@@ -19,10 +19,11 @@ import xml.etree.ElementTree as ET
 from typing import Any, NamedTuple
 
 import derive
+import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
 #: A1 (Kurzinterventionen, Fragen and Antworten counted as Reden) and is warned about.
-VERSION = 18
+VERSION = 19
 
 KURZINTERVENTION = "kurzintervention"
 ERWIDERUNG = "erwiderung"
@@ -60,6 +61,9 @@ CONTRIBUTION_KINDS = (
 SITZUNGSLEITUNG = "sitzungsleitung_rede"
 PROCEDURAL = "procedural_rede"
 UNREVIEWED_PRESIDIUM = "unreviewed_presidium"
+#: The labels of a presidium ``<rede>`` (ADR 0004), which ``classify_reden`` passes
+#: over: such a ``<rede>`` breaks no exchange of Kurzintervention and Erwiderung.
+CHAIR_LABELS = frozenset({ANSPRACHE, SITZUNGSLEITUNG, PROCEDURAL, UNREVIEWED_PRESIDIUM})
 
 #: The status a whole ``<rede>`` of the source takes in the parser's reconciliation
 #: (``validate_dip_protocol.reconcile_reden``) when it is emitted as this kind;
@@ -695,7 +699,8 @@ def announces_kurzintervention(
     return False
 
 
-def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool = False) -> list[RedeLabel]:
+def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool = False,
+                   sitting: str = "") -> list[RedeLabel]:
     """One label per ``<rede>`` of the agenda item, in document order.
 
     In a Befragung the leading ``<rede>``s of officials, up to the first MdB's,
@@ -713,6 +718,12 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     none), and so do the Kurzinterventionen right before it when no Erwiderung of
     another Rede follows them too: the Redner they answered spoke before someone
     else did (19/3, 19/61). In a Befragung only an Erklärung can be listed.
+
+    Where any Kurzintervention of the open run (since the last Rede or
+    Erwiderung) is listed, the main Redner's reply needs an entry of its own
+    (``erwiderung`` or ``rede``): the chair's words that left the
+    Kurzintervention unsettled leave its pair unsettled too (20/210 Steiniger). Without one, ``reviewed_units.ReviewedUnitsError`` names
+    the reply; ``sitting`` (``WP/NR``) goes into that message.
     """
     labels: list[RedeLabel] = []
     befragung = BEFRAGUNG in formats
@@ -725,6 +736,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     previous_rede = None
     own_reden: dict[str, str | None] = {}  # each Redner's last Rede
     listed_replies: set[int] = set()
+    listed_kurzintervention = False  # a listed Kurzintervention in the open run, since the last Rede or Erwiderung
     for child in top:
         if child.tag == "p" and seen_rede and child.attrib.get("klasse") != "redner":
             between += " " + _text(child)
@@ -796,6 +808,11 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                     parent = own_reden.get(_redner_key(redner) or "", answered)
                 label = RedeLabel(None if listed == "rede" else listed, parent)
             elif previous == KURZINTERVENTION and (same_person or delegated_reply):
+                if listed_kurzintervention:
+                    raise reviewed_units.ReviewedUnitsError(
+                        f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
+                        f"(Redner-ID {_redner_key(redner)}): the main Redner answers a listed Kurzintervention, "
+                        "and no entry says what the answer is; list it as erwiderung or rede")
                 label = RedeLabel(ERWIDERUNG, main_id)
             elif (main_id and names_asker(redner, intervention_exchange)
                   and re.search(r"Herr [^.]+, Sie können eine Kurzintervention machen, eine einzige\.", intervention_exchange)
@@ -808,6 +825,10 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
             else:
                 label = RedeLabel(None)
         labels.append(label)
+        if listed == KURZINTERVENTION:
+            listed_kurzintervention = True
+        if label.kind in (None, ERWIDERUNG):
+            listed_kurzintervention = False  # an Erwiderung closes the exchange (19/23, 20/211, 21/33)
         if label.kind is None:
             main_id, main_key = child.attrib.get("id"), _redner_key(redner)
             if main_key:
@@ -816,18 +837,22 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
         seen_rede = True
         between = trailing_sitzungsleitung_text(child)
         previous_rede = child
-    # The Kurzinterventionen a listed Erwiderung answers.
+    # The Kurzinterventionen a listed Erwiderung answers. A presidium <rede> between
+    # them breaks no exchange, as it leaves the main loop's state alone: its labels
+    # are passed over and keep their own.
+    order = [i for i, label in enumerate(labels) if label.kind not in CHAIR_LABELS]
     index = 0
-    while index < len(labels):
+    while index < len(order):
         start = index
-        while index < len(labels) and labels[index].kind == KURZINTERVENTION:
+        while index < len(order) and labels[order[index]].kind == KURZINTERVENTION:
             index += 1
         replies = index
-        while replies < len(labels) and labels[replies].kind == ERWIDERUNG:
+        while replies < len(order) and labels[order[replies]].kind == ERWIDERUNG:
             replies += 1
-        parents = {label.parent_rede_id for label in labels[index:replies]}
-        if len(parents) == 1 and listed_replies & set(range(index, replies)):
-            labels[start:index] = [label._replace(parent_rede_id=min(parents, key=str)) for label in labels[start:index]]
+        parents = {labels[i].parent_rede_id for i in order[index:replies]}
+        if len(parents) == 1 and listed_replies & set(order[index:replies]):
+            for i in order[start:index]:
+                labels[i] = labels[i]._replace(parent_rede_id=min(parents, key=str))
         index = max(replies, start + 1)
     return labels
 

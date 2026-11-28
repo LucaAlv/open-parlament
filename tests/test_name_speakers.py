@@ -230,14 +230,116 @@ class MarkerTests(unittest.TestCase):
         self.assertEqual(self.fields('Bodo Ramelow, Ministerpräsident (Thüringen)'),
                          ('Bodo Ramelow', 'Ramelow', None, 'Ministerpräsident (Thüringen)'))
 
+    # Value: protects=a presidium label's role word is no first name, its title stays a title, and the label stays as printed;
+    #   fails_when=„Vizepräsidentin“ becomes part of her name, or the „Dr.“ is swallowed with the role (_NAME_TAG_CHAIR_NAME);
+    #   why_new=TODOS item 8; seam=none
+    def test_a_presidium_label_drops_its_role_word(self):
+        self.assertEqual(self.fields('Vizepräsidentin Aydan Özoğuz'), ('Aydan Özoğuz', 'Özoğuz', None, None))
+        self.assertEqual(self.fields('Vizepräsident Dr. Hermann Otto Solms'), ('Dr. Hermann Otto Solms', 'Solms', None, None))
+        self.assertEqual(dip.name_tag_marker('Vizepräsidentin Aydan Özoğuz', '1', None).find('redner').tail,
+                         'Vizepräsidentin Aydan Özoğuz: ')
+
     def test_every_tag_of_the_shipped_list_reads_as_a_person_with_a_side(self):
         for item in (e for entries in reviewed_units.load().values() for e in entries
                      if e['kind'] in reviewed_units.NAME_KINDS and e['redner_id']):
             with self.subTest(item['sitting'], tag=item['name']):
                 speaker = dip.parse_redner(dip.name_tag_marker(item['name'], item['redner_id'], None).find('redner'))
                 self.assertTrue(speaker['last_name'])
+                if dip.NAME_TAG_CHAIR_ROLE.match(item['name']):
+                    # A presidium member speaking as an MdB (20/196): the label prints no side, and none is
+                    # invented; the reader falls back to the person's party.
+                    self.assertEqual((speaker['fraktion'], speaker['role']), (None, None), item['name'])
+                    continue
                 self.assertTrue(speaker['fraktion'] or dip.derive.sprechrolle(speaker), item['name'])
 
+
+
+KUBICKI = '<name>Vizepräsident Wolfgang Kubicki:</name>'
+BEISPIEL = '<p klasse="N">Vizepräsidentin Dr. Anna Beispiel: </p>'
+ERKLAERUNG = '<p klasse="J_1">Liebe Kolleginnen und Kollegen! Meine persönliche Erklärung.</p>'
+
+
+class PresidiumLabelTests(unittest.TestCase):
+    """A presidium label outside any <rede> that prints someone speaking as an MdB, not chairing (20/196 Özoğuz, ADR 0004
+    amendment 2026-11-22 on name speakers)."""
+
+    # Value: protects=a <p klasse="N"> standing directly in a TOP is a tag an N<ordinal> entry can name, counted in document order
+    #   with the <name> tags; fails_when=it is left out, so no entry can reach 20/196's Erklärung, or counted out of order, so
+    #   ordinals shift; why_new=TODOS item 8; seam=none
+    def test_a_label_paragraph_in_a_top_is_a_tag_in_document_order(self):
+        root = dip.ET.fromstring(document(
+            KUBICKI + '<p>Bitte.</p>' + rede('ID1', HOST, SPEECH + CHAIR + '<p>Danke.</p>')
+            + BEISPIEL + ERKLAERUNG + KUBICKI + '<p>Weiter.</p>',
+            beginn='<p klasse="N">Präsident Dr. Norbert Lammert: </p>'))
+        self.assertEqual([dip.name_tag(tag) for tag in dip.name_tags(root)],
+                         ['Vizepräsident Wolfgang Kubicki', 'Vizepräsidentin Edelgard Bulmahn',
+                          'Vizepräsidentin Dr. Anna Beispiel', 'Vizepräsident Wolfgang Kubicki'])
+
+    BODY = (KUBICKI + '<p>Bitte.</p>' + rede('ID1', HOST, SPEECH + KUBICKI + '<p>Frau Beispiel hat um das Wort gebeten.</p>')
+            + BEISPIEL + ERKLAERUNG + '<kommentar>(Beifall)</kommentar>'
+            + KUBICKI + '<p>Weiter.</p>' + rede('ID2', OTHER, SPEECH))
+    ENTRIES = (listed('N3', 'Vizepräsidentin Dr. Anna Beispiel', 'name_rede', '11000099'),
+               entry('N3', '11000099', 'erklaerung', '18/30'))
+
+    # Value: protects=a listed presidium label, while another person chairs, is that person speaking as an MdB: an Erklärung of
+    #   the entry's Redner-ID with the printed title, no role and no Fraktion (none is printed), ending at the next chair label;
+    #   fails_when=chair_tag skips it before the entry is read, the role word becomes a first name, or the turn runs on into the
+    #   chair's words; why_new=TODOS item 8 (20/196 Özoğuz); seam=reviewed
+    def test_a_listed_label_while_another_person_chairs_is_an_erklaerung(self):
+        parsed = parse(self.BODY, self.ENTRIES)
+        self.assertEqual([rid for rid, _, _ in speeches(parsed)], ['ID1', 'ID2'])
+        [unit] = top(parsed)['contributions']
+        speaker = unit['speaker']
+        self.assertEqual((unit['rede_id'], unit['kind'], unit['parent_rede_id'], unit['text']),
+                         ('N3', 'erklaerung', None, 'Liebe Kolleginnen und Kollegen! Meine persönliche Erklärung.'))
+        self.assertEqual((speaker['xml_redner_id'], speaker['display_name'], speaker['last_name'], speaker['role'],
+                          speaker['fraktion']), ('11000099', 'Dr. Anna Beispiel', 'Beispiel', None, None))
+        self.assertIsNone(dip.derive.sprechrolle(speaker))
+        self.assertEqual(top(parsed)['withheld'], [])
+
+    # Value: protects=an entry on a presidium label where that person chairs stops the run, as a stale entry does (D3), and so does
+    #   one with no chair label before it; fails_when=a mis-numbered entry turns one of her chair turns into a Beitrag in silence;
+    #   why_new=plan review D3; seam=reviewed
+    def test_an_entry_on_the_chairs_own_label_stops_the_run(self):
+        own = '<name>Vizepräsidentin Dr. Anna Beispiel:</name>'
+        for name_, body in (
+            ('she chairs', own + '<p>Bitte.</p>' + rede('ID1', HOST, SPEECH + own + '<p>Danke.</p>') + BEISPIEL + ERKLAERUNG
+             + rede('ID2', OTHER, SPEECH)),
+            ('no chair label before it', rede('ID1', HOST, SPEECH) + rede('ID9', OTHER, SPEECH) + '<p>Bitte.</p>'
+             + BEISPIEL + ERKLAERUNG + rede('ID2', OTHER, SPEECH)),
+        ):
+            entries = (listed('N3' if name_ == 'she chairs' else 'N1', 'Vizepräsidentin Dr. Anna Beispiel', 'name_rede', '11000099'),)
+            with self.subTest(name_), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                                             r"<name>Vizepräsidentin Dr\. Anna Beispiel</name>: the label is the chair's own"):
+                parse(body, entries)
+
+    # Value: protects=the listed label's turn ends where the next speaker or chair label starts: a <name>, another N label, a
+    #   marker or a <rede>; fails_when=the wrap runs on into the chair's or the next speaker's words; why_new=TODOS item 8; seam=reviewed
+    def test_the_turn_ends_at_the_next_label_or_rede(self):
+        endings = {
+            'name': KUBICKI + '<p>Weiter.</p>' + rede('ID2', OTHER, SPEECH),
+            'N label': '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Weiter.</p>' + rede('ID2', OTHER, SPEECH),
+            'rede': rede('ID2', OTHER, SPEECH),
+        }
+        for name_, ending in endings.items():
+            with self.subTest(name_):
+                body = (KUBICKI + '<p>Bitte.</p>' + rede('ID1', HOST, SPEECH + KUBICKI + '<p>Frau Beispiel, bitte.</p>')
+                        + BEISPIEL + ERKLAERUNG + ending)
+                [unit] = top(parse(body, self.ENTRIES))['contributions']
+                self.assertEqual(unit['text'], 'Liebe Kolleginnen und Kollegen! Meine persönliche Erklärung.')
+        # A listed guest's address outside any <rede> ends at an N label too.
+        body = (KUBICKI + '<p>Unser Gast.</p><name>Wolf Biermann:</name><p>Ein Lied.</p>'
+                + '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Danke.</p>' + rede('ID1', HOST, SPEECH))
+        parsed = parse(body, [listed('N2', 'Wolf Biermann', 'name_ansprache', '')])
+        self.assertEqual([c['text'] for c in top(parsed)['contributions'] + parsed['sitting_contributions']
+                          if c['kind'] == sk.ANSPRACHE], ['Ein Lied.'])
+
+    # Value: protects=an unlisted presidium label in a TOP stays chair text, stored nowhere, as before (20/1 Bas, 21/1 Klöckner,
+    #   ADR 0004 O16); fails_when=counting N labels as tags refuses those sittings as unlisted speakers; why_new=TODOS item 8; seam=reviewed
+    def test_an_unlisted_label_stays_chair_text(self):
+        parsed = parse(self.BODY)
+        self.assertEqual([rid for rid, _, _ in speeches(parsed)], ['ID1', 'ID2'])
+        self.assertEqual((top(parsed)['contributions'], top(parsed)['withheld']), ([], []))
 
 
 class MakeEntriesTests(unittest.TestCase):
@@ -290,6 +392,49 @@ class LoaderTests(unittest.TestCase):
                    entry('ID1', '11000001', 'procedural', '18/30'), listed('N3', 'Wolf Biermann', 'name_ansprache', '')]
             path.write_text(json.dumps({'entries': two}), encoding='utf-8')
             self.assertEqual(len(reviewed_units.load(path)['18/30']), 4)
+
+
+STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/dip-pulse-site/data/xml')
+
+
+def store_root(number):
+    wp, nr = number.split('/')
+    return dip.ET.parse(STORE_XML / f'plenarprotokoll-{wp}-{nr}.xml').getroot()
+
+
+@unittest.skipUnless(STORE_XML.is_dir(), 'reference store XML not present')
+class StoreLabelTests(unittest.TestCase):
+    # Value: protects=20/196's § 32 Erklärung is stored as printed: her six paragraphs, from the first to the interruption
+    #   sentence printed under her label, with her Redner-ID and no Fraktion, before Hoffmann's Erwiderung; fails_when=the wrap
+    #   takes the chair's words after it or stops early, or her label binds to the chair; why_new=TODOS item 8; seam=reviewed
+    def test_oezoguz_erklaerung_in_20_196(self):
+        with _support.shipped_reviewed_units():
+            parsed = dip.parse_protocol_xml((STORE_XML / 'plenarprotokoll-20-196.xml').read_text(encoding='utf-8'))
+        [zp1] = [t for t in parsed['agenda_items'] if t['top_id'] == 'Zusatzpunkt 1']
+        units = {c['rede_id']: c for c in zp1['contributions']}
+        unit, reply = units['N150'], units['ID2019611800']
+        paragraphs = unit['text'].split('\n')
+        self.assertEqual((unit['kind'], unit['parent_rede_id'], unit['speaker']['xml_redner_id'], unit['speaker']['fraktion'],
+                          unit['speaker']['role'], len(paragraphs)), ('erklaerung', None, '11004124', None, None, 6))
+        self.assertTrue(paragraphs[0].startswith('Liebe Kolleginnen und Kollegen! Am 16. Oktober habe ich'))
+        self.assertEqual(paragraphs[-1], 'Jetzt unterbrechen wir die Sitzung für zwei Minuten.')
+        self.assertEqual((reply['kind'], reply['parent_rede_id'], reply['sequence']), ('erwiderung', None, unit['sequence'] + 1))
+
+    # Value: protects=counting the TOP-level N labels as tags moves no N<ordinal> a shipped entry names: each still names the
+    #   element it named when only <name> elements counted, or the N label it was written for; fails_when=an N label before a
+    #   listed tag shifts its ordinal and the entry goes stale or names another tag; why_new=TODOS item 8; seam=none
+    def test_no_shipped_ordinal_moves(self):
+        for number, entries in sorted(reviewed_units.load().items()):
+            ordinals = {int(e['rede_id'][1:]) for e in entries
+                        if e['kind'] in reviewed_units.NAME_KINDS and e['rede_id'].startswith('N')}
+            if not ordinals:
+                continue
+            root = store_root(number)
+            tags = dip.name_tags(root)
+            names = [n for n in root.find('sitzungsverlauf').iter('name') if len(n) == 0]
+            for ordinal in sorted(ordinals):
+                with self.subTest(number, ordinal=ordinal):
+                    self.assertTrue(dip.label_paragraph(tags[ordinal - 1]) or tags[ordinal - 1] is names[ordinal - 1])
 
 
 if __name__ == '__main__':
