@@ -1187,16 +1187,34 @@ def name_tag(name: ET.Element) -> str:
     return elem_text(name).strip(" :")
 
 
+def label_paragraph(element: ET.Element) -> bool:
+    """A ``<p klasse="N">``: a speaker's label the source prints as a paragraph."""
+    return element.tag == "p" and element.get("klasse") == "N"
+
+
 def name_tags(root: ET.Element) -> list[ET.Element]:
-    """The Sitzungsverlauf's ``<name>`` elements in source order: the tag
-    elements, not a structured name inside ``<redner>``. An entry outside any
-    ``<rede>`` names one by its 1-based position here, ``N<ordinal>``."""
+    """The Sitzungsverlauf's tags in source order: its ``<name>`` elements (the
+    tag elements, not a structured name inside ``<redner>``) and each
+    ``<p klasse="N">`` label that stands directly in a Tagesordnungspunkt
+    (20/196). An entry outside any ``<rede>`` names one by its 1-based position
+    here, ``N<ordinal>``."""
     verlauf = root.find("sitzungsverlauf")
-    return [name for name in verlauf.iter("name") if len(name) == 0] if verlauf is not None else []
+    if verlauf is None:
+        return []
+    in_top = {id(child) for top in verlauf.iter("tagesordnungspunkt") for child in top if label_paragraph(child)}
+    return [element for element in verlauf.iter()
+            if (element.tag == "name" and len(element) == 0) or id(element) in in_top]
 
 
 def chair_tag(tag: str, chairs: set[str]) -> bool:
     return bool(NAME_TAG_CHAIR_ROLE.match(tag)) or tag.startswith("(") or any(tag.endswith(chair) for chair in chairs)
+
+
+def chair_person(tag: str) -> str:
+    """Who a chair label names: the name after its presidium role and title
+    ("Wolfgang Kubicki" for "Vizepräsident Wolfgang Kubicki"), else the tag."""
+    match = _NAME_TAG_CHAIR_NAME.match(tag)
+    return match.group("name") if match else tag
 
 
 def sitting_chairs(tags: list[ET.Element]) -> set[str]:
@@ -1209,13 +1227,17 @@ def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
     the name fields read from the tag, the tag itself as the label. A role after
     the comma ("Heiko Maas, Bundesminister der Justiz …") stays in the label,
     where ``speech_kinds.effective_role`` reads printed roles; a Fraktion in
-    parentheses ends a tag without one."""
+    parentheses ends a tag without one. A leading presidium role word
+    ("Vizepräsidentin Aydan Özoğuz", a label a reviewed entry names) is dropped
+    from the name fields and kept in the label; a title after it stays a title."""
     rest, fraktion = tag, None
     if "," not in tag:
         match = re.fullmatch(r"(?P<rest>.*?)\s*\(\s*(?P<fraktion>[^()]*?)\s*\)", tag)
         if match:
             rest, fraktion = match.group("rest"), match.group("fraktion")
     rest = rest.split(",", 1)[0]
+    # A presidium label a reviewed entry names (20/196): the role word is no name.
+    rest = NAME_TAG_CHAIR_ROLE.sub("", rest, count=1).strip()
     place = re.fullmatch(r"(?P<rest>.*?)\s*\(\s*(?P<ort>[^()]*?)\s*\)", rest)
     if place:
         rest = place.group("rest")
@@ -1276,17 +1298,16 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
         paragraphs: list[str] = []
         flow = speech_kinds.ParagraphFlow()
         for following in children[children.index(element) + 1:]:
-            if following.tag in ("name", "rede") or following.get("klasse") == "redner":
+            if following.tag in ("name", "rede") or following.get("klasse") == "redner" or label_paragraph(following):
                 break
             flow.see(following)
             if following.tag == "p" and elem_text(following):
                 flow.add(following, elem_text(following), paragraphs)
         return paragraphs
 
+    last_chair: str | None = None  # the last chair label so far
     for ordinal, element in enumerate(tags, 1):
         tag = name_tag(element)
-        if chair_tag(tag, chairs):
-            continue
         host, node = None, parents.get(element)
         while node is not None and host is None:
             host = node if node.tag == "rede" else None
@@ -1294,6 +1315,19 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
         key = (host.get("id") if host is not None else f"N{ordinal}", tag)
         entry = listed.get(key)
         where = f"{sitting} {key[0]} <name>{tag}</name>"
+        if chair_tag(tag, chairs):
+            if entry is None:
+                last_chair = tag
+                continue
+            # Only reviewed data makes a chair label a speaker (20/196 Özoğuz), and only
+            # where another person chairs: the last chair label before it names someone
+            # else. The guarantee is partial: a mis-keyed entry on the first label after
+            # another person's (a handover) still passes; the 806-file parse diff covers it.
+            if last_chair is None or chair_person(last_chair) == chair_person(tag):
+                raise reviewed_units.ReviewedUnitsError(
+                    f"scripts/reviewed_units.json: {where}: the label is the chair's own here "
+                    f"(the last chair label before it is {last_chair!r}); an entry names a presidium label only where "
+                    "another person chairs, so the entry is stale or misapplied")
         if entry is None:
             if host is None:
                 raise UnlistedNameSpeakerError(f"{where}: a speaker printed as <name> outside any <rede> has no entry in "
@@ -1354,7 +1388,8 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
         children = list(parent)
         start = children.index(marker)
         end = next((index for index in range(start + 1, len(children))
-                    if children[index].tag in ("name", "rede") or children[index].get("klasse") == "redner"), len(children))
+                    if children[index].tag in ("name", "rede") or children[index].get("klasse") == "redner"
+                    or label_paragraph(children[index])), len(children))
         rede = ET.Element("rede", {"id": rid})
         for moved in children[start:end]:
             parent.remove(moved)
@@ -2776,7 +2811,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 rid_pages.setdefault(rede.get("id"), rid_pages[outer])
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         try:
-            labels = speech_kinds.classify_reden(top, top_format.formats, top_format.continuation)
+            labels = speech_kinds.classify_reden(top, top_format.formats, top_format.continuation, sitting=sitting)
         except ValueError as exc:
             raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')} {top.get('top-id')}: {exc}") from exc
         if len(labels) != len(redes):

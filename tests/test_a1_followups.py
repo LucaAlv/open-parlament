@@ -621,7 +621,7 @@ class ReplayAndGuardTests(unittest.TestCase):
             r = report(parsed)
             conn = store.connect(path)
             store.persist_report(conn, r)
-            self.assertEqual(sk.VERSION, 18)
+            self.assertEqual(sk.VERSION, 19)
             # pregate-literal: VERSION=16 store schema 16, not the speech rule
             self.assertEqual(store.SCHEMA_VERSION, 17)
             store.require_current_speech_rules(conn)

@@ -102,6 +102,53 @@ class KurzinterventionTests(unittest.TestCase):
                 labels = sk.classify_reden(top, frozenset())
                 self.assertEqual([(label.kind, label.parent_rede_id) for label in labels], expected)
 
+    @staticmethod
+    def exchange(*redes: str) -> list[tuple[str | None, str | None]]:
+        top = ET.fromstring(f"<tagesordnungspunkt>{''.join(redes)}</tagesordnungspunkt>")
+        return [(label.kind, label.parent_rede_id) for label in sk.classify_reden(top, frozenset())]
+
+    #: A chair <rede> of each label the final pass passes over, as the parser hands it to classify_reden.
+    CHAIR_REDEN = {
+        sk.SITZUNGSLEITUNG: '<rede id="C1" reviewed_kind="sitzungsleitung"><p>Weiter im Text.</p></rede>',
+        sk.PROCEDURAL: '<rede id="C1" reviewed_kind="procedural"><p>Ich nehme die Wahl an.</p></rede>',
+        sk.ANSPRACHE: '<rede id="C1" reviewed_kind="ansprache"><p>Liebe Gäste.</p></rede>',
+        sk.UNREVIEWED_PRESIDIUM: synthetic_rede("C1", "1009", "Petra Pau", rolle="Vizepräsidentin"),
+    }
+
+    @staticmethod
+    def listed(rede: str, kind: str) -> str:
+        return rede.replace("<rede ", f'<rede listed_unit="{kind}" ', 1)
+
+    # Value: protects=a chair <rede> between a Kurzintervention and the listed Erwiderung that answers it leaves the pair together,
+    #   so the Kurzintervention names the Rede of the Redner who answers; fails_when=the final pass stops at the chair <rede> and the
+    #   Kurzintervention keeps the last Rede, of someone else; why_new=TODOS item 7 (0 held cases); seam=none
+    def test_a_chair_rede_does_not_break_a_listed_exchange(self) -> None:
+        for chair_kind, chair in self.CHAIR_REDEN.items():
+            with self.subTest(chair_kind):
+                self.assertEqual(self.exchange(
+                    synthetic_rede("R1", "1001", "Anna Haupt", fraktion="SPD"),
+                    synthetic_rede("R2", "1002", "Berta Schulz", fraktion="CDU/CSU"),
+                    self.listed(synthetic_rede("R3", "1003", "Max Müller", fraktion="AfD"), sk.KURZINTERVENTION),
+                    chair,
+                    self.listed(synthetic_rede("R4", "1001", "Anna Haupt", fraktion="SPD"), sk.ERWIDERUNG),
+                ), [(None, None), (None, None), (sk.KURZINTERVENTION, "R1"), (chair_kind, None), (sk.ERWIDERUNG, "R1")])
+
+    # Value: protects=the replies of one exchange stay one run across a chair <rede> (the D1 caveat), so where two Redner answer, the
+    #   Kurzintervention stays at the last Rede; fails_when=the first reply alone decides and the Kurzintervention moves to its Rede;
+    #   why_new=plan review D1; seam=none
+    def test_replies_across_a_chair_rede_stay_one_run(self) -> None:
+        for chair_kind, chair in self.CHAIR_REDEN.items():
+            with self.subTest(chair_kind):
+                self.assertEqual(self.exchange(
+                    synthetic_rede("R1", "1001", "Anna Haupt", fraktion="SPD"),
+                    synthetic_rede("R2", "1002", "Berta Schulz", fraktion="CDU/CSU"),
+                    self.listed(synthetic_rede("R3", "1003", "Max Müller", fraktion="AfD"), sk.KURZINTERVENTION),
+                    self.listed(synthetic_rede("R4", "1001", "Anna Haupt", fraktion="SPD"), sk.ERWIDERUNG),
+                    chair,
+                    self.listed(synthetic_rede("R5", "1002", "Berta Schulz", fraktion="CDU/CSU"), sk.ERWIDERUNG),
+                ), [(None, None), (None, None), (sk.KURZINTERVENTION, "R2"), (sk.ERWIDERUNG, "R1"), (chair_kind, None),
+                    (sk.ERWIDERUNG, "R2")])
+
     def test_the_rede_after_an_erwiderung_is_a_rede_again(self) -> None:
         ids = [s["rede_id"] for s in self.top["speeches"]]
         self.assertIn("ID216604600", ids)

@@ -146,9 +146,49 @@ class ListedUnitTests(unittest.TestCase):
     #   the Kurzintervention so the answer stays a Rede; why_new=new entry kinds; seam=reviewed
     def test_a_listed_kurzintervention_takes_its_place(self):
         self.assertEqual(kinds(parse(body())), (['ID1', 'ID2', 'ID3', 'ID4'], []))
-        parsed = parse(body(), [entry('ID2', '11000002', 'kurzintervention')])
+        parsed = parse(body(), [entry('ID2', '11000002', 'kurzintervention'), entry('ID3', '11000001', 'erwiderung')])
         self.assertEqual(kinds(parsed), (['ID1', 'ID4'],
                                          [('ID2', 'kurzintervention', 'ID1'), ('ID3', 'erwiderung', 'ID1')]))
+
+    # Value: protects=the main Redner's reply to a listed Kurzintervention is only what its own entry says, since the chair's words
+    #   that left the Kurzintervention unsettled leave its pair unsettled too (20/210 Steiniger); fails_when=an unlisted reply is
+    #   stored as an Erwiderung in silence, which the DIP guard cannot see where the Rede has no page; why_new=TODOS item 7; seam=reviewed
+    def test_the_reply_to_a_listed_kurzintervention_needs_its_own_entry(self):
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                    r'^scripts/reviewed_units\.json: 19/1 T1 ID3 \(Redner-ID 11000001\): .*'
+                                    r'list it as erwiderung or rede'):
+            parse(body(), [entry('ID2', '11000002', 'kurzintervention')])
+        parsed = parse(body(), [entry('ID2', '11000002', 'kurzintervention'), entry('ID3', '11000001', 'rede')])
+        self.assertEqual(kinds(parsed), (['ID1', 'ID3', 'ID4'], [('ID2', 'kurzintervention', 'ID1')]))
+
+    # Value: protects=a parsed Kurzintervention after a listed one leaves the reply as unsettled as before (the C wording: any listed
+    #   one in the open run), while a run of parsed ones alone keeps the pair the chair's words give; fails_when=only the
+    #   Kurzintervention right before the reply is looked at; why_new=TODOS item 7; seam=reviewed
+    def test_a_parsed_kurzintervention_after_a_listed_one_still_needs_the_entry(self):
+        text = (rede('ID1', HIRTE, MAIN + CHAIR + '<p>Herr De Masi, bitte.</p>')
+                + rede('ID2', DEMASI, REMARK + CHAIR + '<p>Zu einer weiteren Kurzintervention erhält Dr. Lothar Maier das Wort.</p>')
+                + rede('ID3', MAIER, REMARK + CHAIR + '<p>Sie möchten antworten?</p>')
+                + rede('ID4', HIRTE, '<p>Das tue ich gerne.</p>') + rede('ID5', NEXT, MAIN))
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, r'19/1 T1 ID4 .*list it as erwiderung or rede'):
+            parse(text, [entry('ID2', '11000002', 'kurzintervention')])
+        self.assertEqual(kinds(parse(text, [entry('ID2', '11000002', 'kurzintervention'), entry('ID4', '11000001', 'erwiderung')]))[1],
+                         [('ID2', 'kurzintervention', 'ID1'), ('ID3', 'kurzintervention', 'ID1'), ('ID4', 'erwiderung', 'ID1')])
+        granted = text.replace('Herr De Masi, bitte.', 'Zu einer Kurzintervention erhält Herr De Masi das Wort.')
+        self.assertEqual(kinds(parse(granted))[1],
+                         [('ID2', 'kurzintervention', 'ID1'), ('ID3', 'kurzintervention', 'ID1'), ('ID4', 'erwiderung', 'ID1')])
+
+    # Value: protects=an Erwiderung closes the listed Kurzintervention's exchange, so a further Kurzintervention the chair grants
+    #   is answered as the chair's words say, with no entry (19/23 Binding, 20/211 Baerbock, 21/33 Moll); fails_when=the open run
+    #   reaches back to the last Rede and stops those sittings; why_new=found by the 806-file parse of this build; seam=reviewed
+    def test_an_erwiderung_closes_the_listed_exchange(self):
+        text = (rede('ID1', HIRTE, MAIN + CHAIR + '<p>Herr De Masi, bitte.</p>')
+                + rede('ID2', DEMASI, REMARK + CHAIR + '<p>Sie möchten antworten?</p>')
+                + rede('ID3', HIRTE, '<p>Das tue ich gerne.</p>' + CHAIR
+                       + '<p>Zu einer weiteren Kurzintervention erhält Dr. Lothar Maier das Wort.</p>')
+                + rede('ID4', MAIER, REMARK) + rede('ID5', HIRTE, '<p>Auch Ihnen antworte ich.</p>') + rede('ID6', NEXT, MAIN))
+        parsed = parse(text, [entry('ID2', '11000002', 'kurzintervention'), entry('ID3', '11000001', 'erwiderung')])
+        self.assertEqual(kinds(parsed), (['ID1', 'ID6'], [('ID2', 'kurzintervention', 'ID1'), ('ID3', 'erwiderung', 'ID1'),
+                                                          ('ID4', 'kurzintervention', 'ID1'), ('ID5', 'erwiderung', 'ID1')]))
 
     # Value: protects=an Erklärung keeps its text as a Beitrag with no parent, and a listed answer to it names the last Rede;
     #   fails_when=the Erklärung stays a Rede, loses its text, or becomes the Rede the next turn answers; why_new=new Kind; seam=reviewed
@@ -286,7 +326,7 @@ class WithholdOneTests(unittest.TestCase):
     #   leaves the rest as it was; fails_when=the check parses without unit entries and never withholds a listed one (TODOS item 10);
     #   why_new=TODOS items 10 and 11; seam=reviewed
     def test_the_exchange_picks_reach_listed_units(self):
-        result = self.check(body(), [entry('ID2', '11000002', 'kurzintervention')])
+        result = self.check(body(), [entry('ID2', '11000002', 'kurzintervention'), entry('ID3', '11000001', 'erwiderung')])
         self.assertEqual(result['exchange-kurzintervention'], {'withheld': 1, 'problems': []})
         self.assertEqual(result['exchange-erwiderung'], {'withheld': 1, 'problems': []})
 

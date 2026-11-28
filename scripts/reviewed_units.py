@@ -16,7 +16,10 @@ entry with a ``kind``:
   printed tag without its colon. ``rede_id`` names the source ``<rede>`` that
   holds the tag, read before any split, or ``N<ordinal>`` for a tag outside any
   ``<rede>``: its 1-based position among the Sitzungsverlauf's ``<name>``
-  elements (``validate_dip_protocol.name_tags``). ``redner_id`` may be
+  elements and the ``<p klasse="N">`` labels that stand directly in a
+  Tagesordnungspunkt, in document order (``validate_dip_protocol.name_tags``).
+  An entry may name a presidium label, a chair tag, only where another person
+  chairs (20/196 Özoğuz): the last chair label before it names someone else. ``redner_id`` may be
   ``dip:<n>``, a DIP Personenkennung, for a speaker the Bundestag gave no
   Redner-ID, and is empty for ``name_procedural``, ``name_ansprache`` and
   ``name_remark``.

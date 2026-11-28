@@ -5958,6 +5958,21 @@
     },
     {
       "sitting": "20/196",
+      "rede_id": "N150",
+      "redner_id": "11004124",
+      "kind": "name_rede",
+      "name": "Vizepräsidentin Aydan Özoğuz",
+      "reason": "read 2026-11-28: her persönliche Erklärung nach § 32 is printed under a presidium label <p klasse=\"N\"> directly in Zusatzpunkt 1, outside any <rede>, while Kubicki chairs (he announces her and resumes after the interruption); she speaks as an MdB (ADR 0004), so no role, and no Fraktion is printed"
+    },
+    {
+      "sitting": "20/196",
+      "rede_id": "N150",
+      "redner_id": "11004124",
+      "kind": "erklaerung",
+      "reason": "DIP lists persönliche Erklärung nach § 32 GO-BT (p. 25667C); read 2026-11-28: chair 'Die Kollegin Aydan Özoğuz hat für eine persönliche Erklärung um das Wort gebeten.' Its last sentence, 'Jetzt unterbrechen wir die Sitzung für zwei Minuten.', is printed under her label, in the XML and in DIP's text of the PDF alike; most likely Kubicki said it, but it stays in her unit as printed (TODOS)"
+    },
+    {
+      "sitting": "20/196",
       "rede_id": "ID2019611800",
       "redner_id": "11004304",
       "kind": "erwiderung",
@@ -6026,6 +6041,13 @@
       "redner_id": "11004731",
       "kind": "kurzintervention",
       "reason": "DIP lists nothing (p. None); read twice, readers agree, 2026-11-23: persönlich angesprochen ... darauf zu reagieren after Steiniger's Rede; no § 30; Steiniger calls it Kurzintervention"
+    },
+    {
+      "sitting": "20/210",
+      "rede_id": "ID2021004000",
+      "redner_id": "11004418",
+      "kind": "erwiderung",
+      "reason": "DIP lists Erwiderung (p. 27259C; the XML prints no page here); read 2026-11-28: the main Redner's answer to the listed Kurzintervention ID2021003900; Chair: 'Herr Steiniger, Sie möchten reagieren. Bitte schön.'"
     },
     {
       "sitting": "20/210",
