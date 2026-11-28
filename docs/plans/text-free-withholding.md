@@ -83,6 +83,8 @@ The planned refusal on a repeated 12-word window is dropped: 3.17% of units shar
 
 ## Decisions for the owner
 
+**Both answered by the owner on 2026-11-29: yes to both, as recommended.** Beiträge are in scope, so every "(Beiträge)" part of the design and tests is required work; erased units keep speaker, page and counts.
+
 1. **Which units can be erased.** Recommended: any unit (43% of units with text are Beiträge, otherwise out of reach). Alternative: TOP Reden and split parts only, and the takedown draft says that an erasure request against a written Rede, a Fragestunde turn or a Zwischenfrage cannot be met. Cost of the Beiträge half (review): the `withheld_contributions` table and schema 18, the `fragestunde:` key, the manifest list and gate check for it; about a third of the build. D3, D7 and the Beitrag parts of D4, D8 and D10 apply only if this decision includes Beiträge.
 2. **Counts stay public.** Recommended: keep speaker, page and word counts of an erased unit (coverage stays honest; a count is not the third party's data). The takedown draft already proposes this.
 
@@ -499,7 +501,7 @@ History: none
 
 - D11 "Add to TODOS.md (recommended)" (answered 2026-11-28): item (d) under "Site hosting plan": the stale deploy sentence in `README.md:455-461` and what the report JSONs and the build store hold. Added on this branch.
 
-Approval readiness: PASS. Checked: R1 (D3), R2 (D4, superseded in part by D8 and D9), R3 (D5), R4 (D6), R5 (D7), R6 (D8), R7 (D9), R8 (D10), D11; scope D1, D2. Every accepted remedy cites its adjudicated answer of 2026-11-28. The regression contract (no `erase` entry, no report or row changes) is carried forward from the plan as written, verification step 1. Owner decisions 1 and 2 are product decisions outside this ledger and stay open.
+Approval readiness: PASS. Checked: R1 (D3), R2 (D4, superseded in part by D8 and D9), R3 (D5), R4 (D6), R5 (D7), R6 (D8), R7 (D9), R8 (D10), D11; scope D1, D2. Every accepted remedy cites its adjudicated answer of 2026-11-28. The regression contract (no `erase` entry, no report or row changes) is carried forward from the plan as written, verification step 1. Owner decisions 1 and 2 are product decisions outside this ledger; both answered yes on 2026-11-29.
 
 ## NOT in scope
 
@@ -579,7 +581,7 @@ Effort ratios assumed: features ~30x, tests ~50x, docs ~20x.
 
 ## Unresolved decisions
 
-None in this review. Outside it, for the owner: decision 1 (which units can be erased; the Beitrag parts of D3, D4, D7, D8, D10 hang on it) and decision 2 (counts stay public).
+None. Owner decisions 1 and 2 answered 2026-11-29: Beiträge in scope, counts stay public.
 
 ## Completion summary
 
@@ -614,6 +616,6 @@ None below confidence 5.
 
 - **OUTSIDE COVERAGE:** Codex, plan-review phase, completed, 6 findings; each checked against the code and resolved through D6 to D10.
 - **CROSS-MODEL:** Claude and Codex agreed on the post-parse pass's reach for emitted units; Codex found what the Claude review missed (procedural D7 source, merged Zwischenfragen, cut rule, units without Redner-ID, equal word counts, reason transitions). No disagreement remains.
-- **VERDICT:** no review CLEAR; eng review required. The Eng Review's open issues are mapped work (T1 to T7), not unresolved choices; the plan is ready to implement once the owner settles decision 1.
+- **VERDICT:** no review CLEAR; eng review required. The Eng Review's open issues are mapped work (T1 to T7), not unresolved choices; the plan is ready to implement (owner decisions answered 2026-11-29).
 
 NO UNRESOLVED DECISIONS
