@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.46.65.0] - 2026-11-28
+
+Aydan Özoğuz's persönliche Erklärung nach § 32 in Sitzung 20/196 is now stored. The Protokoll prints it under her title as Vizepräsidentin, outside any speech, while Wolfgang Kubicki chairs, so until now no rule read it. On the 806 replayed sittings Beiträge go from 46,509 to 46,510 and mündliche Erklärungen from 121 to 122. 20/196 now has 163 Beiträge instead of 162, and Özoğuz has 1 Erklärung where she had none. Alexander Hoffmann's Erwiderung after it keeps no parent Rede and moves one place down the order. Reden stay at 61,104, withheld units at 99, and no Fakt moves (0 of 1,944). The 20/196 page gains her card, and her Personenseite lists the Erklärung. Schema and export format are unchanged. Speech rule 18 → 19, so every cached report reads as stale until one `--offline --repersist`.
+
+### Added
+
+- **A presidium member's own turn printed under a chair label can be listed and stored.** A listed entry turns that label into a speaker, with no role and no Fraktion printed, but only where someone else chairs. Unlisted, such a label stays chair text, as before.
+
+### Changed
+
+- **A speech by the chair between a Kurzintervention and the Erwiderung that answers it no longer splits the exchange.** No stored parent moves today.
+- **The answer to a listed Kurzintervention needs a listed kind of its own.** If it has none, the build stops and names it, instead of assuming it is an Erwiderung. The one case, Johannes Steiniger in 20/210, is listed as the Erwiderung it already was, so no figure moves.
+
 ## [0.46.64.0] - 2026-11-28
 
 The check that compares each stored Rede and Beitrag with the kind DIP gives it now covers the cases it used to miss, and the store gate fails when it has nothing to check. It now also names a Kurzintervention, Erwiderung or Erklärung that DIP calls a Rede. On the 806 replayed sittings that found four: 18/54 Tauber, 19/165 Bystron, 19/179 Dehm and 19/200 Spaniel. In each, the chair's words give the kind the rules store, so each is now listed with that kind and no figure moves (0 of 1,944 Fakten, every table row equal). The store gate passes. On the pages, only the summary line under an agenda item changes, on 251 Protokoll pages: "mündliche Erklärung" and "zu Protokoll gegebener Beitrag" now read in lower case mid-sentence. Schema and export format are unchanged. The four sittings' cached reports read as stale until one `--offline --repersist`.
