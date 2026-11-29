@@ -173,7 +173,7 @@ Die Kennungen der Reden und Redner in diesem Datensatz sind die des Bundestages 
 | --- | ---: | --- |
 | Erklärungen nach § 31 GO | 2.092 | nicht enthalten, durch benannte Regel ausgeschlossen (siehe „Begriffe und Zählgrenzen“); 2.055 in Anlagen, 37 in 18/158 im Sitzungsverlauf gedruckt |
 | Verfahrensschritte, die das XML als eigene `<rede>` druckt: Wahlvorschläge, Eidesantworten, Wahlannahmen, Sitzungsleitung (ADR 0004) | 125 | nicht als Rede oder Beitrag gespeichert |
-| Zurückgehaltene Reden (ADR 0005) | 93 | mit Grund und Text in `withheld_units`, in keiner Zählung |
+| Zurückgehaltene Reden (ADR 0005) | 93 | mit Grund und Text in `withheld_units` (eine auf Verlangen entfernte ohne Text, ADR 0007), in keiner Zählung |
 | Neudruck eines Redebeitrages (19/35, 19/45) | 2 | nicht enthalten; die Rede steht in der Sitzung davor |
 | Anträge zur Geschäftsordnung: 21/43 (`ID214301700`) und 43 der geprüften Liste | 44 | als Verfahrensbeitrag vermerkt, siehe „Begriffe und Zählgrenzen“ |
 | Zweite Hälfte einer zweigeteilt gedruckten Rede | 6 | Teil der Rede davor, unter deren Kennung |
