@@ -420,10 +420,11 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         # printed Rede of its sitting (item index past any real one, then page),
         # and it binds by the mps row of its DIP person, not by a Redner-ID.
         #
-        # Also v4 (ADR 0007 D8): a withheld Rede of a speaker the Bundestag gave
-        # no Redner-ID (an erased one keeps its dip_person_id, schema 18) binds
-        # the mps row of that DIP person. No row before schema 18 carried one,
-        # so no v4 figure moves and the version stays.
+        # Also v4 (ADR 0007 D8): an erased Rede of a speaker the Bundestag gave
+        # no Redner-ID binds the mps row of its DIP person (dip_person_id, schema
+        # 18); any other withheld Rede binds by Redner-ID alone, and the store
+        # gate lists one without for the owner. No row before schema 18 carried
+        # one, so no v4 figure moves and the version stays.
         "sql": (
             "WITH speaker AS (\n"
             "  SELECT s.id AS speech_id, NULL AS withheld_id, 0 AS withheld,\n"
@@ -445,7 +446,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             "         'p#' || mc.canonical_id\n"
             "  FROM withheld_units w\n"
             "  JOIN mps m ON (w.xml_redner_id <> '' AND m.xml_redner_id = w.xml_redner_id)\n"
-            "            OR (w.dip_person_id IS NOT NULL AND m.dip_person_id = w.dip_person_id)\n"
+            "            OR (w.reason = 'erased' AND w.dip_person_id IS NOT NULL AND m.dip_person_id = w.dip_person_id)\n"
             "  JOIN mp_canonical mc ON mc.mp_id = m.id\n"
             "  JOIN protocols p ON p.id = w.protocol_id\n"
             "  JOIN agenda_items ai ON ai.id = w.agenda_item_id\n"

@@ -917,6 +917,22 @@ class ErsteRedenTests(StoreCase):
         self.assertEqual((first["value"], second["value"]), (1, 1))
         self.assertEqual(second["citation"]["speakers"], ["Grace Hopper"])
 
+    # Value: protects=D8 (ADR 0007) as the gate reads it: only an erased Rede binds by DIP identity; a refused one of
+    #   a speaker with no Redner-ID binds no one (withheld_without_redner_id flags it for the owner); fails_when=the
+    #   DIP arm binds every withheld reason and suppresses Ada's week-2 debut; why_new=the test above covers erased
+    #   only; seam=the metric SQL; no_claim=figures on the real store (0 such rows there)
+    def test_only_an_erased_rede_binds_by_dip_identity(self) -> None:
+        weeks = self.withheld_people()
+        weeks[0]["withheld"] = [{"redner_id": "x-Ada Lovelace", "rede_id": "IDA1", "sequence": 5}]
+        self.seed(weeks)
+        conn = self.writable()
+        conn.execute("UPDATE withheld_units SET xml_redner_id = NULL, dip_person_id = '4242', "
+                     "reason = 'refused_nested_contribution'")
+        conn.execute("UPDATE mps SET dip_person_id = '4242' WHERE display_name = 'Ada Lovelace'")
+        conn.commit()
+        _first, second = self.debut_rows()
+        self.assertIn("Ada Lovelace", second["citation"]["speakers"])
+
     def fresh_store(self) -> None:
         """A new store file, so one test can seed a variant of its weeks."""
         self.path = self.path.with_name(f"store-{len(list(self.path.parent.iterdir()))}.sqlite")

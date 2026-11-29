@@ -702,6 +702,10 @@ class ReleaseTests(unittest.TestCase):
         over = release([unit("R1", "reviewed"), unit("R2", "reviewed")], [], [beitrag])
         self.assertIn("21/6:fragestunde:2:4", publish.withheld_cap_problem(over, []))
         self.assertEqual(release([], [], [], [beitrag])["withheld_beitraege_released"], [beitrag])
+        # ADR 0007 "Releases": a released erased Beitrag gets its text back, so it
+        # counts against the cap and is named for --confirm-withheld as an added one is.
+        released_over = release([unit("R1", "reviewed"), unit("R2", "reviewed")], [], [], [beitrag])
+        self.assertIn("21/6:fragestunde:2:4", publish.withheld_cap_problem(released_over, []))
         older = release_changes.assemble(
             version="2026.11.02", released=date(2026, 11, 2),
             manifest={"tag": "2026.11.02", "export_format": release_changes.ERASED_LIST_FORMAT, "withheld_reden": [],

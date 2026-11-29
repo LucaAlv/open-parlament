@@ -320,12 +320,12 @@ def vote_link_review_text(refusals: list[str]) -> str:
 def withheld_cap_problem(changes: dict[str, Any], confirmed: list[str]) -> str | None:
     """D9 (ADR 0005), D10 (ADR 0007): why a release that adds more than
     ``WITHHELD_CAP`` withheld units may not go out, or None. Counted are newly
-    withheld Reden, keys whose reason turned to or from ``erased``, and newly
-    erased Beiträge. A pile-up is parser drift until the owner has checked each
-    one and names it (``WP/NR:REDE_ID``); the initial release has no previous
-    one to drift from."""
+    withheld Reden, keys whose reason turned to or from ``erased``, and erased
+    Beiträge the release adds or releases (a released one gets its text back). A
+    pile-up is parser drift until the owner has checked each one and names it
+    (``WP/NR:REDE_ID``); the initial release has no previous one to drift from."""
     added = [*changes["withheld_reden_added"], *(changes.get("withheld_reason_changed") or []),
-             *(changes.get("withheld_beitraege_added") or [])]
+             *(changes.get("withheld_beitraege_added") or []), *(changes.get("withheld_beitraege_released") or [])]
     if changes["initial_release"] or len(added) <= release_changes.WITHHELD_CAP:
         return None
     named = {value.replace(":", " ", 1).strip() for value in confirmed}
