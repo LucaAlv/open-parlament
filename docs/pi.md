@@ -57,7 +57,7 @@ The rename's first PR moved the build script to `scripts/build_site.py`, the sto
 ```
 <!-- pre-rename names: end -->
 
-The block runs in a subshell under `set -e`: a refusal or a failed step stops it there and leaves the timer stopped, so no build runs the new code against a missing store. Fix the cause and run the block again; `git pull` and the `sed` are safe to repeat. Check one run with `sudo systemctl start --no-block poliwatch-update.service && sudo journalctl -fu poliwatch-update.service`.
+The block runs in a subshell under `set -e`: a refusal or a failed step stops it there and leaves the timer stopped, so no build runs the new code against a missing store. A refusal before the `mv` changes nothing that matters: fix the cause and run the block again (`git pull` and the `sed` are safe to repeat). Once the `mv` has run, the store is renamed and a second run refuses with "no store": finish the remaining steps (the `ExecStart` edit, `daemon-reload`, starting the timer) by hand. Check one run with `sudo systemctl start --no-block poliwatch-update.service && sudo journalctl -fu poliwatch-update.service`.
 
 ## Run an update and watch it live
 

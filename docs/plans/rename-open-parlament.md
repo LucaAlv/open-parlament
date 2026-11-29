@@ -117,6 +117,8 @@ Every row of the table above except the brand words, the attribution, `CITATION.
 **Operator migration after PR A merges** (the reference store, once; the clones used for proofs do the same):
 ```bash
 cd ~/Projects/poliwatch
+# a preview server started before the rename keeps the old PID file, which preview_site.sh no longer reads
+[ -f .context/dip-pulse-server.pid ] && kill "$(cat .context/dip-pulse-server.pid)" 2>/dev/null; rm -f .context/dip-pulse-server.pid
 ( set -e
   for p in .context/site .context/.site.private; do
     if [ -e "$p" ]; then echo "refused: $p exists (a build ran with the new default?); move it aside first, nothing was moved" >&2; exit 1; fi
