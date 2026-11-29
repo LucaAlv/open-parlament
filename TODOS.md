@@ -184,7 +184,13 @@ Left by the code review of `919959b` (2026-11-29); the owner then asked for all 
 
 (h) ~~The test that the dictionary's `reason` meaning names every code of `WITHHELD_REASONS`~~ **Done 2026-11-29** (`tests/test_withholding.py`, `test_the_reason_meaning_names_every_code`).
 
-**Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
+Left by the `/ship` review of v0.47.0.0 (2026-11-29), both latent or for the owner:
+
+(i) The export guard does not refuse an erased Beitrag that is also still stored in `contributions` with its text. Only the store gate checks that (`validate_store_gate.erased_beitrag_also_counted`), and the export never runs the gate. No build path writes such a store: `apply_erasures` takes the unit out of its list before persist, and persist deletes a protocol's `contributions` and `withheld_contributions` rows before rewriting them. Codex reproduced it only on a store built by hand. Fix: let `_run_export` refuse on the gate's duplicate query too (key, or TOP and place for a Fragestunde turn), with a test beside `test_erased_units_reach_the_export_without_text_and_text_refuses_it`.
+
+(j) Owner decision: should a release that releases an erased Rede (the entry removed, so its text comes back) count against `WITHHELD_CAP` and need `--confirm-withheld`, as a released erased Beitrag now does (`publish_dip_pulse_data.withheld_cap_problem`)? ADR 0007 names only Beiträge, and released withheld Reden of any reason have never counted. Codex and a native reviewer both raised it.
+
+**Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed; (i) is a second guard for a store the build cannot write today; (j) decides whether returning an erased Rede's text needs a confirmation.
 
 **Effort:** S each.
 **Priority:** P3 (no request has come in).

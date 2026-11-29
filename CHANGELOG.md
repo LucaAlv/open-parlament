@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.47.0.0] - 2026-11-29
+
+A person who asks for their words to be removed under Art. 17 or Art. 21 DSGVO can now have them removed from the dataset and the site, while what they did stays counted. One `erase` entry in the reviewed list, naming the unit, the speaker and the case number, takes a Rede, a split part, a Zwischenfrage, a Kurzintervention or Erwiderung, a Befragung or Fragestunde turn, a written Rede or a guest's Ansprache out of every count with reason `erased` and keeps no copy of its words in the report, the store, any CSV, DATA.md, any page or the release notes. Speaker, page, paragraph, character and word counts stay. A turn inside a Rede that is already withheld cannot be erased on its own yet; the whole Rede is erased then. The shipped list holds no `erase` entry, so on the 806 replayed sittings no stored figure moves: Reden, Beiträge per kind, withheld units (99) and all 1,944 Fakten are unchanged. Ten Protokoll pages lose a false notice that the XML counts one or two Kurzinterventionen or Erwiderungen fewer than DIP, because a withheld Kurzintervention is now counted as printed: 18/11, 18/21, 18/42, 18/88, 18/110, 19/12, 19/14, 19/20, 19/102 and 19/189. Schema 17 → 18, export format 29 → 30 and speech rule 19 → 20, so every cached report reads as stale until one `--offline --repersist`.
+
+### Added
+
+- **Erase a unit's text on request.** The new `erase` entry kind in `scripts/reviewed_units.json` names a unit by its parser key, the speaker's Redner-ID (or DIP id, or none for a guest) and, for a key built from positions, a fingerprint of its text. A stale key, a wrong speaker or a fingerprint that no longer matches stops the build and says what to correct, so an entry never erases the wrong unit.
+- **Erased Beiträge have their own table and CSV,** `withheld_contributions`, with kind, key, speaker as printed, page and counts, and never any text. The release manifest lists them beside the withheld Reden, and the changelog lists every erased Beitrag a release adds or releases.
+- **The store gate and the export refuse erased text.** Both run one shared query over the three tables where an erased unit's words could sit, and the gate also fails on an erased Beitrag that is still counted. `scripts/check_withhold_one.py --kind erase` erases one Rede and one Beitrag per agenda item across the corpus and checks that nothing else moves: 806 sittings, 6,441 Reden and 3,878 Beiträge, no failure.
+
+### Changed
+
+- **A release that adds, releases or re-reasons erased units counts them against the confirmation cap.** Past two such units, each one must be named with `--confirm-withheld`.
+- **The comparison with DIP's activity list counts every printed Beitrag,** stored, erased or withheld, so a withheld Kurzintervention no longer shows as a gap.
+- **Erste Reden binds an erased Rede of a speaker without a Redner-ID through the speaker's DIP id,** so their next stored Rede is not counted as a first one. No such Rede exists today.
+- **The Datenschutz page now limits an erasure to the published dataset and this site.** The Bundestag's own Plenarprotokoll and versions already published stay as they are.
+
 ## [0.46.65.0] - 2026-11-28
 
 Aydan Özoğuz's persönliche Erklärung nach § 32 in Sitzung 20/196 is now stored. The Protokoll prints it under her title as Vizepräsidentin, outside any speech, while Wolfgang Kubicki chairs, so until now no rule read it. On the 806 replayed sittings Beiträge go from 46,509 to 46,510 and mündliche Erklärungen from 121 to 122. 20/196 now has 163 Beiträge instead of 162, and Özoğuz has 1 Erklärung where she had none. Alexander Hoffmann's Erwiderung after it keeps no parent Rede and moves one place down the order. Reden stay at 61,104, withheld units at 99, and no Fakt moves (0 of 1,944). The 20/196 page gains her card, and her Personenseite lists the Erklärung. Schema and export format are unchanged. Speech rule 18 → 19, so every cached report reads as stale until one `--offline --repersist`.
