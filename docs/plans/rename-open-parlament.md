@@ -74,7 +74,7 @@ The local checkout folder `~/Projects/poliwatch` keeps its name (owner answer to
 
 ## The GitHub rename (owner action) and the order
 
-0. **Owner, before the build session of PR A starts** (agreed 2026-11-29, owner question 3; not done yet): GitHub → Settings → General → Repository name `open-parlament`. Then once, in `~/Projects/poliwatch` (worktrees share this config):
+0. **Owner, before the build session of PR A starts. Done 2026-11-29** (owner question 3): the repository is `LucaAlv/open-parlament` (`gh repo view` reads it), origin in `~/Projects/poliwatch` is `https://github.com/LucaAlv/open-parlament.git`, and `gstack-slug` still prints `LucaAlv-poliwatch`, so the branch below that leaves the three `~/.gstack/projects/LucaAlv-poliwatch/…` references applies. The steps as planned: GitHub → Settings → General → Repository name `open-parlament`. Then once, in `~/Projects/poliwatch` (worktrees share this config):
    ```bash
    git remote set-url origin https://github.com/LucaAlv/open-parlament.git
    gh repo view --json nameWithOwner
@@ -88,12 +88,12 @@ The local checkout folder `~/Projects/poliwatch` keeps its name (owner answer to
    - Unaffected: secret scanning and push protection (repository settings move with it), Zenodo (upload API with a token, not the GitHub integration), the Cyber Law Clinic letter (names the old URL, which redirects).
 
    Why first: every later PR, CI run and dry run sees the final name, and PR B's literal `repository-code` is true the moment it merges. Between step 0 and PR B, `CITATION.cff` on main names the old URL, which redirects; no release happens in that window.
-1. **PR A** (files and identifiers), started only after the work in progress on `claude/erased-rede-release-cap` has merged (on 2026-11-29 the main checkout holds it uncommitted, with edits to `scripts/publish_dip_pulse_data.py`, which PR A renames), shipped and merged. Then the operator migration below, on the reference store.
+1. **PR A** (files and identifiers), started only after `claude/erased-rede-release-cap` has merged (PR LucaAlv/open-parlament#234, v0.47.1.0, open on 2026-11-29; it edits `scripts/publish_dip_pulse_data.py`, which PR A renames), shipped and merged. Then the operator migration below, on the reference store.
 2. **PR B** (wording, citation, format), with the replay proof. Shipped and merged.
 3. Final replay, store gate and CPP-BT rerun on main (roadmap Stage 1, item 1).
 4. The first `--publish`.
 
-**The Raspberry Pi (review D8), if it still runs** (owner question 5). Its service does not pull (`docs/pi.md:28-34` deploys by hand), so merging PR A breaks nothing there. At the first Pi pull after PR A: stop `poliwatch-update.timer`, `git pull`, change `ExecStart` to `scripts/build_site.py` and any renamed variable in `.env.local` to `OPEN_PARLAMENT_*`, `sudo systemctl daemon-reload`, rename `/srv/poliwatch/site/data/bundestag-pulse.sqlite` to `open-parlament.sqlite` before any run of the new code (otherwise it starts an empty store; the private directory `/srv/poliwatch/.site.private` keeps its name because the output directory does), then start the timer again. PR A updates `docs/pi.md:129-131` and `:301` and adds this procedure there.
+**The Raspberry Pi (review D8), whenever it comes back online** (owner answer to question 5, 2026-11-29: the Pi is offline, so nothing is due now). Its service does not pull (`docs/pi.md:28-34` deploys by hand), so merging PR A breaks nothing there. At the first Pi pull after PR A: stop `poliwatch-update.timer`, `git pull`, change `ExecStart` to `scripts/build_site.py` and any renamed variable in `.env.local` to `OPEN_PARLAMENT_*`, `sudo systemctl daemon-reload`, rename `/srv/poliwatch/site/data/bundestag-pulse.sqlite` to `open-parlament.sqlite` before any run of the new code (otherwise it starts an empty store; the private directory `/srv/poliwatch/.site.private` keeps its name because the output directory does), then start the timer again. PR A updates `docs/pi.md:129-131` and `:301` and adds this procedure there.
 
 ## PR slicing
 
@@ -202,9 +202,11 @@ Record the old/new values of 2 (schema hash, format, licence string) in PR B's d
 
 1. ~~**The person in the attribution string**~~ **Answered by the owner (2026-11-29): „Adrian Luca Veh“.** The short string becomes „Namensnennung: open-parlament, Adrian Luca Veh“, matching `CITATION.cff` and Zenodo; applied above (the name table, PR B, ADR 0003). The answer covers the attribution only: the MIT copyright line in `LICENSE` and the operator named in ADR 0003 (`:80`) are not attribution strings and are not part of this plan.
 2. ~~**The clinic letter**~~ **Answered: sent on 2026-11-28**, so `docs/legal/clinic-2026-11/` stays as written, a historical record.
-3. ~~**Step 0**~~ **Answered by the owner (2026-11-29): yes**, rename the GitHub repository to exactly `LucaAlv/open-parlament` before PR A's build session, then run the two commands in step 0. Not done yet; PR A's build session starts only after it.
+3. ~~**Step 0**~~ **Answered by the owner (2026-11-29): yes, and done the same day**: the repository is `LucaAlv/open-parlament`, origin is set, the gstack slug stays `LucaAlv-poliwatch`.
 4. ~~**The local folder**~~ **Answered by the owner (2026-11-29): keep `~/Projects/poliwatch`.** The hygiene test's `/Users/luca/Projects/poliwatch/` allowance (D10) stays.
-5. **The Raspberry Pi** (`docs/pi.md`): does it still run `poliwatch-update.timer`? If yes, the Pi step above applies at its next pull. Hostname, paths and service name stay (recommended).
+5. ~~**The Raspberry Pi**~~ **Answered by the owner (2026-11-29): the Pi is offline**; it does not run `poliwatch-update.timer`, so no Pi migration happens now. PR A still updates `docs/pi.md` with the procedure, for whenever the Pi comes back. Hostname, paths and service name stay.
+
+All five owner questions are answered.
 
 ---
 
