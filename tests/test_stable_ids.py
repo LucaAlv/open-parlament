@@ -28,6 +28,7 @@ def report(pid='s1', names=('Ada Example',)):
             'validation_summary':{'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None},
             'agenda_items':[{'index':1,'heading':'Debatte','xml_speakers':[
                 {'rede_id':f'{pid}-r{index}', 'speaker':{'display_name':name,'xml_redner_id':str(index+1),'fraktion':'SPD'},
+                 # pregate-literal: VERSION=19 a fixture value, not the speech rule
                  'paragraph_count':1,'char_count':19,'text':'Ein geprüfter Text.'} for index,name in enumerate(names)]}]}
 
 class StableIDsTests(unittest.TestCase):

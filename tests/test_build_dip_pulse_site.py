@@ -2370,6 +2370,7 @@ class WeekTopicRowsTests(unittest.TestCase):
 
     def test_rows_rank_across_sittings_with_formats_in_the_denominator(self) -> None:
         radar, stats = self._radar(self._week())
+        # pregate-literal: EXPORT_FORMAT=29 the 29 is a speech count, not the export format
         self.assertEqual(stats["speech_count"], 29)
         rows = radar["rows"]
         self.assertEqual([r["speech_count"] for r in rows], [7, 4, 3, 3, 3])

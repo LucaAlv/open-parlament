@@ -2696,20 +2696,20 @@ def erased_contribution(kind: str, key: str, parent: str | None, sequence: int, 
 #: words; ``merged_zwischenfrage`` stays inside its own Rede. A future rule that
 #: moves the source owner's words is listed here.
 MOVED_OUT_TREATMENTS: frozenset[str] = frozenset()
-FRAGESTUNDE_KEY = re.compile(r"^fragestunde:([1-9]\d*):([1-9]\d*)$")
+FRAGESTUNDE_POSITION = re.compile(r"^fragestunde:([1-9]\d*):([1-9]\d*)$")
 
 
 def erase_key(top_index: int, unit: dict[str, Any]) -> str:
     """The parser key an ``erase`` entry names an emitted Beitrag of TOP
     ``top_index`` by (ADR 0007, D4): its ``rede_id``, or for a Fragestunde turn,
-    which has none, ``fragestunde:<TOP index>:<sequence>`` (``FRAGESTUNDE_KEY``)."""
+    which has none, ``fragestunde:<TOP index>:<sequence>`` (``FRAGESTUNDE_POSITION``)."""
     return unit["rede_id"] or f"fragestunde:{top_index}:{unit['sequence']}"
 
 
 def _locate_erased_beitrag(key: str, agenda_items: list[dict[str, Any]], sitting_contributions: list[dict[str, Any]]
                            ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None] | None:
     """The emitted Beitrag a key names: the list holding it, the unit, its TOP."""
-    fragestunde = FRAGESTUNDE_KEY.fullmatch(key)
+    fragestunde = FRAGESTUNDE_POSITION.fullmatch(key)
     if fragestunde:
         index, sequence = int(fragestunde.group(1)), int(fragestunde.group(2))
         for top in agenda_items:

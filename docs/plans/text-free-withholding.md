@@ -187,7 +187,7 @@ Clones in the session scratchpad: `base` replayed `--offline --repersist` with m
 - **1 Sibling path.** The parse covers the online build and the replay in one place (`apply_erasures` inside `parse_protocol_xml`; `build_report` and `reparse_report_xml` both carry `xml_withheld_contributions`). The gate and the export guard read one query (`persist_dip_pulse_store.erased_rows_with_text`). The other readers of report text are rebuilt from the reports (`bills.json`, the Dossier, the a1 diagnostics, which read stored units only), as the real-data search confirms.
 - **2 Stale beats fresh.** A replay replaces every XML field of a cached report (`xml_top_fields`, plus the sitting list); an AI summary is built from Reden only and dropped when its source fingerprint changes, which an erased Rede changes.
 - **3 Order.** `apply_erasures` visits keys sorted; lists keep their order.
-- **4 One key.** The Fragestunde key is built by `validate_dip_protocol.erase_key` and read by `FRAGESTUNDE_KEY`; `check_withhold_one` uses the builder.
+- **4 One key.** The Fragestunde key is built by `validate_dip_protocol.erase_key` and read by `FRAGESTUNDE_POSITION`; `check_withhold_one` uses the builder.
 - **5 Absent vs zero.** `dip_person_id` binds only `IS NOT NULL`; the gate's place match uses `IS` for the nullable agenda item.
 - **6 Derived columns.** Contribution counts, `withheld_rede_count` and the cut summary are recomputed from the parse; an erased Beitrag is in no Reden count (completeness reads Reden).
 - **9 Input shape.** The validator refuses a non-string field, a malformed key, identity or fingerprint, and any reason but the formula (`test_malformed_erase_entries_are_refused`).
