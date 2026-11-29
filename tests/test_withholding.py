@@ -476,6 +476,16 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(unit, "Einer der Codes " + ", ".join(sk.WITHHELD_REASONS) + ".")
         self.assertEqual(set(dip.WITHHELD_REASONS), set(sk.WITHHELD_REASONS))
 
+    # Value: protects=the reason column's meaning explains every code it may hold, in speech_kinds' own words
+    #   (Code quality 2 of the text-free withholding review: unreviewed_name_speaker had gone missing from it);
+    #   fails_when=a code is added to WITHHELD_REASONS and the meaning is not rewritten; why_new=ADR 0007; seam=none
+    def test_the_reason_meaning_names_every_code(self):
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
+        meaning = dictionary["tables"]["withheld_units"]["columns"]["reason"]["meaning"]
+        for code, (_label, text) in sk.WITHHELD_REASONS.items():
+            with self.subTest(code):
+                self.assertIn(f"{code}: {text}", meaning)
+
     # Value: protects=the Dossier names a withheld Rede, its speaker and reason, instead of dropping a speaker;
     #   fails_when=the line is missing or an all-withheld TOP reads "Keine Reden im XML"; why_new=new line; seam=none
     def test_the_dossier_names_a_withheld_rede(self):

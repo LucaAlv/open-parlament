@@ -23,7 +23,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 
 - An earlier rule can move text before the refusal. A resumed Rede's words go back to the same speaker's previous Rede (`merged_rede`), and a reply goes to its Erwiderung (`merged_erwiderung`). That text stays where the rule put it, also when the Rede it came from is withheld later. The withheld record holds what was left.
 - Text another Rede gave to a withheld Rede goes with it.
-- An erased Rede (ADR 0007) may not leave its moved text behind: its entry refuses until the target is erased too.
+- The same holds for an erased unit (ADR 0007): both rules move the target speaker's own words, never the source owner's, so the target stays stored, unchanged.
 - The source Rede reconciles as `withheld`. Its moved segments are recorded in the diagnostics, which name their target. That is how "partly merged into X, rest withheld" is carried: one status plus the diagnostics. Turns a rule treated as procedural (Sitzungsleitung, an election acceptance) are not speech and are in neither field.
 
 ## What stays the same

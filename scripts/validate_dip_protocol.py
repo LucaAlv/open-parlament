@@ -2686,9 +2686,15 @@ def erased_contribution(kind: str, key: str, parent: str | None, sequence: int, 
             "text": text, "paragraphs": paragraphs}
 
 
-#: Diagnostics of text a pass-1 rule moved out of its source ``<rede>`` into
-#: another unit (ADR 0005 D7). ``merged_zwischenfrage`` stays inside its own Rede.
-MOVED_OUT_TREATMENTS = frozenset({"merged_rede", "merged_erwiderung"})
+#: Treatments of a pass-1 rule that would move the erased owner's own words out
+#: of the source ``<rede>`` into another unit, where they would stay (ADR 0007,
+#: D7). None does today (code review of 2026-11-29): ``merged_rede`` gives a
+#: resumed Rede's continuation back to its own speaker's previous Rede, and
+#: ``merged_erwiderung`` moves the Erwiderung speaker's reply printed inside a
+#: Kurzintervention into that Erwiderung, so both carry the target speaker's
+#: words; ``merged_zwischenfrage`` stays inside its own Rede. A future rule that
+#: moves the source owner's words is listed here.
+MOVED_OUT_TREATMENTS: frozenset[str] = frozenset()
 FRAGESTUNDE_KEY = re.compile(r"^fragestunde:([1-9]\d*):([1-9]\d*)$")
 
 
@@ -2736,9 +2742,10 @@ def apply_erasures(sitting: str, agenda_items: list[dict[str, Any]], sitting_con
     already withhold names a Beitrag (nested, annex, Fragestunde, Ansprache), which
     leaves ``contributions`` for its TOP's ``withheld_contributions``, or the
     sitting's list it returns. Then no erased record, none of its turns and no
-    diagnostic whose source or target is erased keeps text or evidence. Text a
-    pass-1 rule moved out of an erased unit into one with no entry of its own
-    stops the run naming that unit (D7); an entry naming nothing stops it too."""
+    diagnostic whose source or target is erased keeps text or evidence. The
+    erased owner's words that a pass-1 rule listed in ``MOVED_OUT_TREATMENTS``
+    moved into a unit with no entry of its own stop the run naming that unit
+    (D7; no rule is listed today); an entry naming nothing stops it too."""
     erased = set(entries)
     sitting_withheld: list[dict[str, Any]] = []
     for key in sorted(erased - matched):

@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 from datetime import date
+from unittest import mock
 from pathlib import Path
 
 import _support  # noqa: F401  (puts scripts/ on the path, installs an empty reviewed list)
@@ -222,30 +223,59 @@ class ParserTests(unittest.TestCase):
         others = [c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] != "nested:ID202111200:3"]
         self.assertEqual(top["contributions"], others)
 
-    # Value: protects=D7 (O1): text a rule moved out of the erased procedural source ID214301700 into ID214301600
-    #   refuses the entry alone and names the target; with both entries no text, diagnostic text or evidence survives
-    #   (real 21/43 source); fails_when=the moved words stay at the target; why_new=erase kind; seam=parser
-    def test_moved_text_refuses_until_its_target_is_erased_too(self):
+    # Value: protects=D7 as amended by the code review of 2026-11-29 (owner approved): merged_rede gives the
+    #   continuation of the resumed Rede back to its own speaker's previous Rede, so the moved words are the target
+    #   speaker's, never the erased owner's. Erasing the procedural source ID214301700 (Brandner) needs one entry,
+    #   ID214301600 (Frömming) stays stored unchanged, and the source's own words and every diagnostic naming it keep no
+    #   text (real 21/43 source). The refusal itself stays for a future rule listed in MOVED_OUT_TREATMENTS;
+    #   fails_when=the entry refuses, the target changes, or the source's words survive; why_new=D7 amendment; seam=parser
+    def test_an_erased_resumed_rede_leaves_the_continuation_with_its_speaker(self):
         xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
         source = erase("ID214301700", owner(xml, "ID214301700"), "21/43")
-        target = erase("ID214301600", owner(xml, "ID214301600"), "21/43")
-        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "into ID214301600 \\(merged_rede"):
-            dip.parse_protocol_xml(xml, reviewed=[source])
         base = dip.parse_protocol_xml(xml, reviewed=[])
         top_index = next(t["index"] for t in base["agenda_items"]
                          if any(d["treatment"] == "merged_rede" for d in t["xml_turn_diagnostics"]))
         base_top = base["agenda_items"][top_index - 1]
-        moved = [d["text"] for d in base_top["xml_turn_diagnostics"] if d["source_rede_id"] == "ID214301700"]
-        original = next(s for s in base_top["speeches"] if s["rede_id"] == "ID214301600")["text"]
-        parsed = dip.parse_protocol_xml(xml, reviewed=[source, target])
+        own = [d["text"] for d in base_top["xml_turn_diagnostics"]
+               if d["source_rede_id"] == "ID214301700" and d["treatment"] == "procedural"]
+        parsed = dip.parse_protocol_xml(xml, reviewed=[source])
         top = parsed["agenda_items"][top_index - 1]
-        self.assertEqual(sorted(w["rede_id"] for w in top["withheld"]), ["ID214301600", "ID214301700"])
-        for diagnostic in top["xml_turn_diagnostics"]:
-            if {diagnostic["source_rede_id"], diagnostic.get("target_rede_id")} & {"ID214301600", "ID214301700"}:
-                self.assertEqual((diagnostic["text"], diagnostic["evidence"]), (None, None))
+        self.assertEqual([(w["rede_id"], w["reason"], w["text"]) for w in top["withheld"]],
+                         [("ID214301700", "erased", None)])
+        self.assertEqual(top["speeches"], base_top["speeches"])
+        self.assertEqual([(d["text"], d["evidence"]) for d in top["xml_turn_diagnostics"]
+                          if d["source_rede_id"] == "ID214301700"],
+                         [(None, None)] * sum(d["source_rede_id"] == "ID214301700" for d in base_top["xml_turn_diagnostics"]))
         everything = json.dumps(fields(parsed), ensure_ascii=False)
-        for passage in [original[:60], original[-60:], *(t[:60] for t in moved if t)]:
-            self.assertNotIn(passage, everything)
+        for passage in own:
+            self.assertNotIn(passage[:40], everything)
+        with mock.patch.object(dip, "MOVED_OUT_TREATMENTS", frozenset({"merged_rede"})):
+            with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "into ID214301600 \\(merged_rede"):
+                dip.parse_protocol_xml(xml, reviewed=[source])
+
+    # Value: protects=D7 as amended by the code review of 2026-11-29 (owner approved): merged_erwiderung moves the
+    #   Erwiderung speaker's own reply out of a Kurzintervention, so erasing the Kurzintervention needs one entry and
+    #   the reply stays in the stored Erwiderung, unchanged; the Kurzintervention's own words leave everywhere, and the
+    #   diagnostics naming it keep no text (real 21/66 source, the one D7 refusal of the corpus run);
+    #   fails_when=the entry still refuses, or the Erwiderung loses or changes text; why_new=D7 amendment; seam=parser
+    def test_an_erased_kurzintervention_leaves_its_reply_in_the_erwiderung(self):
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-66.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        top = base["agenda_items"][0]
+        kurz = next(c for c in top["contributions"] if c["rede_id"] == "ID216607300")
+        reply = next(c for c in top["contributions"] if c["rede_id"] == "ID216607400")
+        moved = [d["text"] for d in top["xml_turn_diagnostics"] if d["treatment"] == "merged_erwiderung"]
+        self.assertTrue(moved and all(m in reply["text"] for m in moved))
+        parsed = dip.parse_protocol_xml(xml, reviewed=[erase("ID216607300", dip.unit_identity(kurz["speaker"]), "21/66")])
+        erased_top = parsed["agenda_items"][0]
+        [held] = erased_top["withheld_contributions"]
+        self.assertEqual((held["kind"], held["rede_id"], held["text"]), ("kurzintervention", "ID216607300", None))
+        self.assertEqual(next(c for c in erased_top["contributions"] if c["rede_id"] == "ID216607400"), reply)
+        self.assertEqual([(d["text"], d["evidence"]) for d in erased_top["xml_turn_diagnostics"]
+                          if d["treatment"] == "merged_erwiderung"], [(None, None)] * len(moved))
+        everything = json.dumps(fields(parsed), ensure_ascii=False)
+        self.assertNotIn(kurz["text"][:60], everything)
+        self.assertNotIn(kurz["text"][-60:], everything)
 
 
 class BeitragTests(unittest.TestCase):
@@ -627,8 +657,9 @@ class EraseOneTests(unittest.TestCase):
         self.assertEqual(real["erase-beitrag"]["erased"], 2)
 
     # Value: protects=D2 caveat and Performance 1: an expected D7 refusal is re-run TOP by TOP, so it is counted and
-    #   named while every other TOP of the Sitzung is still checked; fails_when=one refusal hides the other TOPs or
-    #   counts as a failure; why_new=--kind erase; seam=check_withhold_one
+    #   named while every other TOP of the Sitzung is still checked. No treatment refuses today (D7 as amended
+    #   2026-11-29), so the test lists merged_rede the way a future rule would be listed; fails_when=one refusal hides
+    #   the other TOPs or counts as a failure; why_new=--kind erase; seam=check_withhold_one
     def test_a_d7_refusal_is_isolated_to_its_top(self):
         import check_withhold_one
         xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
@@ -640,7 +671,8 @@ class EraseOneTests(unittest.TestCase):
                       if any(d["treatment"] == "merged_rede" for d in t["xml_turn_diagnostics"]))
         other = next(t for t in base["agenda_items"] if t["index"] != merged and t["speeches"])
         picks = {merged: "ID214301700", other["index"]: other["speeches"][0]["rede_id"]}
-        row = check_withhold_one.check_erase_picks(xml, "21/43", [], base, picks)
+        with mock.patch.object(dip, "MOVED_OUT_TREATMENTS", frozenset({"merged_rede"})):
+            row = check_withhold_one.check_erase_picks(xml, "21/43", [], base, picks)
         self.assertEqual(row["problems"], [])
         [refusal] = row["refusals"]
         self.assertIn("into ID214301600 (merged_rede", refusal)

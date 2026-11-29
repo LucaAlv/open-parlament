@@ -13063,9 +13063,10 @@ def render_datenschutz_page(
          "nachträglich geändert; eine Berichtigung erscheint in der nächsten Version. Einen Widerspruch nach "
          "Art. 21 DSGVO prüfen wir; gibt er Anlass zu einer Änderung, erscheint sie in der nächsten Version.</p>"
          "<p>Geben wir einem Lösch- oder Widerspruchsverlangen statt, entfernen wir den Text der betroffenen Rede "
-         "oder des betroffenen Beitrags ab der nächsten Version aus allen Daten und Seiten; Redner, Seite und "
-         "Umfang bleiben stehen, damit Zählungen nachprüfbar bleiben. Veröffentlichte Versionen bleiben "
-         "unverändert.</p>"),
+         "oder des betroffenen Beitrags ab der nächsten Version aus dem veröffentlichten Datensatz und von den "
+         "Seiten dieser Website; Redner, Seite und Umfang bleiben stehen, damit Zählungen nachprüfbar bleiben. "
+         "Veröffentlichte Versionen bleiben unverändert. Das Plenarprotokoll des Deutschen Bundestages selbst "
+         "bleibt bei der Quelle öffentlich.</p>"),
         ("Ihre Rechte",
          "<p>Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), "
          "Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). "

@@ -12,7 +12,7 @@ A reviewed `withhold` entry takes a Rede out of `speeches` and every count, but 
 
 1. **An erasure entry removes the unit's words from every artefact the project publishes or builds for publishing:** the build store, the distribution SQLite (bytes, not just rows: `VACUUM INTO` already rewrites the file), the CSVs, DATA.md, the site pages, the release manifest and changelog, and the cached report JSONs (`data/plenarprotokoll-*.json`, which today hold `xml_withheld[].text`, `.paragraphs`, `.nested_turns[].text` and `xml_turn_diagnostics[].text` / `.evidence`).
 2. **It keeps everything a figure needs and nothing more:** id, Sitzung, TOP, sequence, Redner-ID, speaker name, Fraktion, page, `char_count`, `word_count`, `nested_word_count`, and for each turn inside it the marker, speaker and counts. The Rede counts nowhere, exactly as a withheld one (ADR 0005 "What is withheld", "Facts"); coverage stays right because it reads the stored `word_count`, not the text (`build_dip_pulse_site.py:4779`).
-3. **No copy survives elsewhere.** Text that an earlier rule moved out of the erased unit into another one (ADR 0005 D7: `merged_rede`, `merged_erwiderung`) must not stay at its target. Text moved *into* the erased unit (`join_own_words`, loose `attach`) leaves with it, as today.
+3. **No copy survives elsewhere.** The erased owner's own words must not stay in another unit an earlier rule moved them into (ADR 0005 D7). (Both moving rules, `merged_rede` and `merged_erwiderung`, carry the target speaker's words, not the erased owner's, so neither refuses: amended after the code review, see D7 below.) Text moved *into* the erased unit (`join_own_words`, loose `attach`) leaves with it, as today.
 4. **The public trail names no requester.** `reason` in `scripts/reviewed_units.json` is public in git and is exported as `reason_detail`. For an erasure it is a fixed formula with a register number only.
 5. **Every other unit is unchanged** (id, text, speaker, kind, sequence), as `check_withhold_one.py` checks for withholding today, except where requirement 3 forces a change, and then only by refusing (see Design, D7).
 6. **A gate proves it** on every build: no erased row or turn carries text, and no report holds text for an erased unit.
@@ -49,8 +49,8 @@ parse_protocol_xml(xml, reviewed)
         │      (an erased Kurzintervention / Erwiderung <rede> from pass 2 also goes here, D6)
         ├─ every erased record and its turns ──► text None, paragraphs [] (counts kept from withheld_record)
         ├─ every diagnostic whose source or target is erased ──► text None, evidence None
-        ├─ D7: a merged_rede / merged_erwiderung diagnostic from an erased source whose target
-        │      has no erase entry ──► ReviewedUnitsError naming the target (merged_zwischenfrage excluded)
+        ├─ D7: a diagnostic of a MOVED_OUT_TREATMENTS rule (none today) from an erased source whose
+        │      target has no erase entry ──► ReviewedUnitsError naming the target
         └─ a key matching nothing ──► ReviewedUnitsError (stale entry)
 report JSON written (no erased text) ──► persist ──► store ──► gate ──► export guard
 ```
@@ -62,6 +62,8 @@ report JSON written (no erased text) ──► persist ──► store ──►
 ### D7: text moved out of the erased unit
 
 `merged_rede` puts a resumed Rede's continuation into the same speaker's previous Rede; `merged_erwiderung` puts a reply printed inside a Kurzintervention into the following Erwiderung. Both are applied to the target before any withholding (`:2958-2962`). Rule: **refuse and name** until the target has its own `erase` entry. Rejected: cutting the segment out of the target (changes a stored unit and breaks ADR 0005 "Ids, text, speaker and kind of every other unit") and erasing the target automatically (a second unit without a recorded decision). `merged_zwischenfrage` carries a target too but stays inside its own Rede (`:3048-3049`) and does not trigger the rule. How often the rule fires is unmeasured (premise P8); the corpus run counts it.
+
+**Amended 2026-11-29 after the code review of `919959b` (owner: "Yes, apply them", then for `merged_rede` "Yes, drop it").** No rule refuses. Both moves carry the target speaker's own words, never the erased owner's: pass 1 builds `merged_erwiderung` only when the segment's speaker is the Erwiderung's speaker (21/66: the reply printed inside the Kurzintervention `ID216607300` is the speaker of `ID216607400`'s), and `merged_rede` only when the segment's speaker is the previous Rede's (21/43: the resumed `<rede>` `ID214301700` is Brandner's, the continuation segments are Frömming's, back in Frömming's `ID214301600`). Refusing made the operator erase another person's unit unasked. An erasure now takes one entry; the target stays stored, unchanged; the diagnostics naming the erased unit lose text and evidence as before. The refusal stays in the parser for a future rule that moves the source owner's own words (`MOVED_OUT_TREATMENTS`, empty today), and the rejected alternatives above still hold for it. Tests: `test_an_erased_kurzintervention_leaves_its_reply_in_the_erwiderung` (21/66), `test_an_erased_resumed_rede_leaves_the_continuation_with_its_speaker` (21/43, which also lists `merged_rede` for the test to show the kept refusal).
 
 ### No leak check in the build (D5)
 
@@ -172,6 +174,13 @@ Clones in the session scratchpad: `base` replayed `--offline --repersist` with m
 
    Before, the Rede also stood in `bills/bill-324745.html` and `data/bills.json` (the bill pages quote the debate's Reden); both are rebuilt from the reports and hold it no more. The one hit left for each Frage passage is `data/dip-vorgang-cache.json`, DIP's own Vorgang record of the written question (DIP prints it with other wording, so the full sentence does not match): cached source data, case D of the takedown draft, in no export file and on no page. The build store holds none of the passages, not even in free pages. The surnames stay by design (owner decision 2: an erased unit keeps its speaker), in the erased row and in the person's other units. Their counts move both ways: the name leaves the erased text and the pages that showed the unit (site pages 427 → 421 for Birghan) and enters the new rows' speaker field (export files 90 → 93).
 6. The two entries existed only in the scratch copy of the code; the shipped list holds no `erase` entry.
+
+## After the code review of `919959b` (2026-11-29, owner approved)
+
+- **Datenschutz page narrowed.** It said a granted erasure removes the text „aus allen Daten und Seiten“; under the documented deploy, `data/xml/` (the source text) and `data/dip-vorgang-cache.json` ship too. It now says: from the published dataset and from the pages of this site, and the Bundestag's own Plenarprotokoll stays public at the source. Deploy setup unchanged (TODOS (d)).
+- **D7 refuses nothing** (see D7, "Amended"): `MOVED_OUT_TREATMENTS` is empty. **Premise P8, re-measured:** `check_withhold_one.py --kind erase` over the 806 cached XMLs: 6,441 Reden and 3,878 Beiträge erased, 0 failed checks, 0 named refusals. Before: 3,877 Beiträge and 1 D7 refusal (21/66 `ID216607300`, now erased with one entry, hence +1). No resumed Rede is among the corpus check's picks, so 21/43 is covered by the unit test, not the corpus run.
+- **Reason meaning test written:** `test_the_reason_meaning_names_every_code` checks the dictionary's `reason` meaning names every code of `WITHHELD_REASONS` with its text.
+- **Deferred to TODOS.md** (section "Text-free withholding (ADR 0007)"): (e) the Redner-ID gate passes any withheld Rede with `dip_person_id`, not only an erased one; (f) the Dossier's Kind notice counts an erased Beitrag against DIP; (g) the codebook unit of `withheld_contributions.reason` lists six codes where only `erased` occurs.
 
 ## Review checklist (`docs/agents/review-checklist.md`)
 
