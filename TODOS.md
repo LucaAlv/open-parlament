@@ -663,6 +663,16 @@ Measured on the A3 store, 2026-11-07: 590 links, 556 votes, 0 across protocols. 
 **Priority:** P1
 **Depends on:** None
 
+### Reference-store tests bound to one laptop path
+
+**What:** `tests/test_annex_texts.py:639`, `tests/test_name_speakers.py:397` and `tests/test_presidium_kinds.py:776` read the reference store's XML at the fixed path `/Users/luca/Projects/poliwatch/.context/dip-pulse-site/data/xml` (the rename's PR A changes it to `.context/site`) and skip with "reference store XML not present" elsewhere. Derive the path from one place (an environment variable, or the main checkout of the repository) so these checks run wherever the store exists.
+
+**Why:** These checks only run where this laptop path exists: not in CI, not in a checkout under another folder name. Found by the eng review of `docs/plans/rename-open-parlament.md` (2026-11-29, D12). Fixing it also lets PR B's hygiene-test allowance for `/Users/luca/Projects/poliwatch/` be dropped.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None (easier after the rename's PR A)
+
 ### Apply the v1 surface list
 
 **What:** Cut `api-sitzungen.html` (WP 1–17 metadata goes to the release through slice 2, the exclusion list to `overview.html`) and `settings.html`. Remove the 333 KB sitting list from `sources.html`. Take Fakt der Woche off `puls.html`, the nav and its archive pages, ~~and its `facts` tables out of the release~~ (done 2026-11-27, v0.46.60.0, export format 29; `docs/plans/facts-out-of-export.md`). Once the pages are gone, also drop the sentences on the Daten page (intro and transformation note) that say the download lacks the Fakt der Woche tables, or reread them. Set the nav to Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen (once it exists), Daten, and the footer to Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz. Drop the "Erfasste Quelldaten" block in slice 7, after checking no field readers need exists only there. Shorten the Daten page.
