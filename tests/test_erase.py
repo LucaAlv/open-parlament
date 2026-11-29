@@ -404,6 +404,22 @@ class BeitragTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "names identity dip:1829"):
             dip.parse_protocol_xml(xml, reviewed=[senator, erase("N2", "dip:1829", "18/30", text_sha256=fingerprint)])
 
+    # Value: protects=D3/D7: an erase entry for a Beitrag <rede> that holds a turn no rule reads stops the run, since the
+    #   located refusal would withhold the unit whole, with that turn's text; fails_when=the entry is applied and the
+    #   other speaker's unread words are kept in a withheld record, or the unit is erased silently; why_new=the
+    #   "holds a turn no rule reads" refusal had no test; seam=none; no_claim=erasure of readable Beiträge (tests above)
+    def test_an_erased_beitrag_rede_with_an_unreadable_turn_stops_the_run(self):
+        import test_withholding as tw
+        member = (f'<rede id="R2">{tw.owner("R2", "Frager")}<p>Eine Frage an die Ministerin?</p>'
+                  '<p klasse="redner"><redner id="X"><name><nachname>Ohne</nachname></name></redner></p>'
+                  '<p>Noch eine Frage?</p></rede>')
+        xml = tw.BEFRAGUNG(tw.rede("R1", "Minister", "").replace(tw.owner("R1", "Minister"), tw.MINISTER), member)
+        [held] = dip.parse_protocol_xml(xml, reviewed=[])["agenda_items"][0]["withheld"]
+        self.assertEqual((held["rede_id"], held["would_be"]), ("R2", "beitrag"))
+        identity = dip.unit_identity(held["speaker"])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "erase R2: this .* holds a turn no rule reads"):
+            dip.parse_protocol_xml(xml, reviewed=[erase("R2", identity, "18/7")])
+
     # Value: protects=a stale erase entry stops the run, never a silent no-op; fails_when=an unmatched key is skipped;
     #   why_new=erase kind; seam=parser
     def test_an_entry_naming_nothing_stops_the_run(self):
@@ -530,6 +546,38 @@ class StoreTests(unittest.TestCase):
                      "WHERE rede_id = 'nested:ID2:2'")
         conn.commit()
         self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 nested:ID2:2"])
+
+    # Value: protects=D3 for the Fragestunde branch of the gate query: a stored Beitrag with no key is the erased turn
+    #   when TOP and sequence agree, and another turn of the TOP is not; fails_when=the place match is dropped (a
+    #   counted Fragestunde turn passes unnoticed) or loosened to the TOP alone (every Fragestunde erasure flags);
+    #   why_new=the existing test reaches only the key branch; seam=none; no_claim=the key branch (test above)
+    def test_the_gate_flags_a_counted_fragestunde_turn_by_its_place(self):
+        conn, path = self.persisted(mixed_entries)
+        conn.execute("UPDATE withheld_contributions SET rede_id = 'fragestunde:1:7', kind = 'fragestunde_frage', "
+                     "sequence = 7 WHERE rede_id = 'nested:ID2:2'")
+        conn.commit()
+        insert = ("INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, sequence, created_at, updated_at) "
+                  "SELECT 'c1', protocol_id, agenda_item_id, 'fragestunde_frage', NULL, ?, 'x', 'x' FROM withheld_contributions "
+                  "WHERE rede_id = 'fragestunde:1:7'")
+        conn.execute(insert, (8,))
+        conn.commit()
+        self.assertEqual(gate.erased_beitrag_also_counted(path), [])
+        conn.execute("UPDATE contributions SET sequence = 7")
+        conn.commit()
+        self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 fragestunde:1:7"])
+
+    # Value: protects=run_gate counts the owner's store before the replay that upgrades it: a store without the schema 18
+    #   withheld_contributions table reads as None, and counts the erased Beiträge once present; fails_when=store_counts
+    #   queries the table unconditionally (OperationalError on a schema 17 store); why_new=the existing test drops only
+    #   the schema 12 tables; seam=none
+    def test_counts_a_store_from_before_the_erased_beitraege(self):
+        conn, path = self.persisted(mixed_entries)
+        conn.execute("CREATE TABLE IF NOT EXISTS facts (id TEXT)")  # the facts engine's table, which persist alone leaves out
+        conn.commit()
+        self.assertEqual(gate.store_counts(path)["withheld_contributions"], 2)
+        conn.execute("DROP TABLE withheld_contributions")
+        conn.commit()
+        self.assertIsNone(gate.store_counts(path)["withheld_contributions"])
 
     # Value: protects=D8 in the gate: an erased Rede with no Redner-ID passes only when it carries a DIP identity or
     #   its entry names none; fails_when=the gate makes units without a Redner-ID impossible to erase, or lets an erased
