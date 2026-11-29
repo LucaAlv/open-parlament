@@ -58,7 +58,7 @@ Live documents change: README, `CONTEXT.md`, PRODUCT.md, DESIGN.md, `CLAUDE.md`,
 | `ATTRIBUTION_NAME = "Bundestag-Puls"` and the short string „Namensnennung: Bundestag-Puls, Luca Veh“ | `open-parlament` and „Namensnennung: open-parlament, Adrian Luca Veh“ | Owner answer to question 1 (2026-11-29): the person's name matches `CITATION.cff` and the Zenodo record |
 | GitHub `LucaAlv/poliwatch` | `LucaAlv/open-parlament` | owner action, step 0 |
 
-The local checkout folder `~/Projects/poliwatch` keeps its name (owner question 4): Claude's memory directory and every worktree path are keyed on it, and nothing in the repository depends on it except three tests that hard-code the reference store's absolute path and skip when it is missing.
+The local checkout folder `~/Projects/poliwatch` keeps its name (owner answer to question 4, 2026-11-29): Claude's memory directory and every worktree path are keyed on it, and nothing in the repository depends on it except three tests that hard-code the reference store's absolute path and skip when it is missing.
 
 ## `CITATION.cff`
 
@@ -74,7 +74,7 @@ The local checkout folder `~/Projects/poliwatch` keeps its name (owner question 
 
 ## The GitHub rename (owner action) and the order
 
-0. **Owner, before the build session of PR A starts:** GitHub → Settings → General → Repository name `open-parlament`. Then once, in `~/Projects/poliwatch` (worktrees share this config):
+0. **Owner, before the build session of PR A starts** (agreed 2026-11-29, owner question 3; not done yet): GitHub → Settings → General → Repository name `open-parlament`. Then once, in `~/Projects/poliwatch` (worktrees share this config):
    ```bash
    git remote set-url origin https://github.com/LucaAlv/open-parlament.git
    gh repo view --json nameWithOwner
@@ -202,8 +202,8 @@ Record the old/new values of 2 (schema hash, format, licence string) in PR B's d
 
 1. ~~**The person in the attribution string**~~ **Answered by the owner (2026-11-29): „Adrian Luca Veh“.** The short string becomes „Namensnennung: open-parlament, Adrian Luca Veh“, matching `CITATION.cff` and Zenodo; applied above (the name table, PR B, ADR 0003). The answer covers the attribution only: the MIT copyright line in `LICENSE` and the operator named in ADR 0003 (`:80`) are not attribution strings and are not part of this plan.
 2. ~~**The clinic letter**~~ **Answered: sent on 2026-11-28**, so `docs/legal/clinic-2026-11/` stays as written, a historical record.
-3. **Step 0:** rename the GitHub repository to exactly `LucaAlv/open-parlament` (not an organisation) before PR A's build session, and run the two commands above.
-4. **The local folder** `~/Projects/poliwatch`: keep it (recommended). Renaming it orphans Claude's memory directory and breaks open worktrees.
+3. ~~**Step 0**~~ **Answered by the owner (2026-11-29): yes**, rename the GitHub repository to exactly `LucaAlv/open-parlament` before PR A's build session, then run the two commands in step 0. Not done yet; PR A's build session starts only after it.
+4. ~~**The local folder**~~ **Answered by the owner (2026-11-29): keep `~/Projects/poliwatch`.** The hygiene test's `/Users/luca/Projects/poliwatch/` allowance (D10) stays.
 5. **The Raspberry Pi** (`docs/pi.md`): does it still run `poliwatch-update.timer`? If yes, the Pi step above applies at its next pull. Hostname, paths and service name stay (recommended).
 
 ---
