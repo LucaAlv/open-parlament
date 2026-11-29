@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 import _support
 import _facts_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import facts
-import persist_dip_pulse_store as store
-import render_dip_pulse_html as html
+import persist_store as store
+import render_html as html
 import speech_kinds as sk
 import validate_dip_protocol as dip
 from stable_ids import contribution_occurrence_id

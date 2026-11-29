@@ -17,10 +17,10 @@ from unittest import mock
 import _support  # noqa: F401
 import protocol_cut as cut
 import reviewed_end_times
-import build_dip_pulse_site as site
+import build_site as site
 import facts
 import validate_store_gate as gate
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import validate_dip_protocol as dip
 
 NOTICE = ('Der gesamte und damit end­gültige Stenografische Bericht der 99. Sitzung wird am '
@@ -998,7 +998,7 @@ class GateTests(unittest.TestCase):
         (data / "xml" / f"plenarprotokoll-{number.replace('/', '-')}.xml").write_text(xml, encoding="utf-8")
         (data / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(report), encoding="utf-8")
         (data / "plenarprotokoll-catalog.json").write_text(json.dumps({"protocols": catalog or []}), encoding="utf-8")
-        conn = pulse_store.connect(data / "bundestag-pulse.sqlite")
+        conn = pulse_store.connect(data / "open-parlament.sqlite")
         try:
             pulse_store.persist_report(conn, report, None)
             # The build binds unprinted entries once the roster is in: x1's DIP person is an MdB here.
@@ -1007,7 +1007,7 @@ class GateTests(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
-        return output, data / "bundestag-pulse.sqlite"
+        return output, data / "open-parlament.sqlite"
 
     def gate_report(self, protocol_cut, aktivitaeten=CUT_AKTIVITAETEN):
         report = cut_report(protocol_cut)
@@ -1041,10 +1041,10 @@ class GateTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         output = Path(tmp.name)
         (output / "data").mkdir()
-        conn = pulse_store.connect(output / "data" / "bundestag-pulse.sqlite")
+        conn = pulse_store.connect(output / "data" / "open-parlament.sqlite")
         pulse_store.initialize(conn)
         conn.close()
-        result = gate.cut_protocol_check(output, output / "data" / "bundestag-pulse.sqlite")
+        result = gate.cut_protocol_check(output, output / "data" / "open-parlament.sqlite")
         self.assertIn("no cached report was read", " ".join(result["problems"]))
 
     # Value: protects=check 8 re-runs the rule on each marked sitting's cached XML and Aktivitäten: a mark the current
@@ -1196,7 +1196,7 @@ class GateTests(unittest.TestCase):
 
 
 
-import render_dip_pulse_html as pulse_html  # noqa: E402
+import render_html as pulse_html  # noqa: E402
 
 
 class CutSentenceTests(unittest.TestCase):
@@ -1340,7 +1340,7 @@ class PulsWeekSentenceTests(unittest.TestCase):
     def test_the_week_names_its_cut_sitting(self):
         import io
         from datetime import date
-        from test_build_dip_pulse_site import SittingWeekComparisonTests as W
+        from test_build_site import SittingWeekComparisonTests as W
         entries = [W._entry("2026-06-11", "21/83", [W._item(1, [("SPD", 100)])]),
                    W._entry("2026-06-12", "21/84", [W._item(1, [("CDU/CSU", 100)])])]
         for entry in entries:
@@ -1363,7 +1363,7 @@ class PulsWeekSentenceTests(unittest.TestCase):
 
 def week_entry(datum, number, party="SPD", *, protocol_cut=None, indexed=True):
     """A sitting of the Puls week fixtures with one Rede; ``protocol_cut`` marks it cut."""
-    from test_build_dip_pulse_site import SittingWeekComparisonTests as W
+    from test_build_site import SittingWeekComparisonTests as W
     entry = W._entry(datum, number, [W._item(1, [(party, 100)])])
     entry["report"]["validation_summary"].update(
         {"xml_top_count": 1, "xml_speech_count": 1, "protocol_cut": copy.deepcopy(protocol_cut)})

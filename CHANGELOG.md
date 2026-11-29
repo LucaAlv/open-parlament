@@ -2,7 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.47.1.0] - 2026-11-29
+## [0.48.0.0] - 2026-11-29
+
+Every script, module, environment variable, output folder and the build store now carry brand-free names, the first step of renaming the project to open-parlament. The build runs as `scripts/build_site.py`, the store is `data/open-parlament.sqlite`, the default output folder is `.context/site`, and the variables are `OPEN_PARLAMENT_*`. No figure, table, column or id moves; export format 30 → 31, because the codebook names the renamed modules. An existing store has to be moved once before the next build, or the build starts an empty one.
+
+### Changed
+
+- **The scripts have brand-free names:** `build_site.py`, `persist_store.py`, `render_html.py`, `publish_release.py` and `.sh`, `preview_site.sh`. The architecture diagram is `docs/architecture.html`.
+- **The environment variables start with `OPEN_PARLAMENT_`**, and the preview script's with `OPEN_PARLAMENT_PREVIEW_`. A variable still set under its old name is ignored.
+- **The build store is `data/open-parlament.sqlite`, defined once** for the build, the store gate, the comparisons and the demo, so they cannot name different files.
+- **The default output folder is `.context/site`** (`.context/demo` for the demo). Move an existing `.context/dip-pulse-site`, its private folder and its store before the next build; the Raspberry Pi runbook has a guarded one-time block for the Pi.
+- **The codebook names the renamed modules** (export format 31). The release asset, the download recipe, the project name on the site and the attribution keep the old name until the next step of the rename.
 
 A data release that brings an erased Rede's words back now has to be confirmed. When an `erase` entry for a Rede is removed, its text returns to the export, so publish counts that Rede against the cap of two, as it already did for a released erased Beitrag, and past the cap refuses until the Rede is named with `--confirm-withheld`. A released Rede withheld for any other reason still does not count. No figure, schema or export format moves.
 

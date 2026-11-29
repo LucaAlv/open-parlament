@@ -5,12 +5,12 @@ puls.html shows the newest week with a Sitzung. This module renders the same row
 a versioned JSON file and an RSS 2.0 feed with one item per finished week.
 
 RSS needs absolute URLs and there is no domain yet. The JSON is always written;
-``feeds/week-radar.xml`` only when ``BUNDESTAG_PULSE_SITE_URL`` holds an
+``feeds/week-radar.xml`` only when ``OPEN_PARLAMENT_SITE_URL`` holds an
 absolute https URL ending in "/". A build without it deletes an older feed, so
 a stale one cannot be deployed.
 
 Design record: docs/plans/todo-batch-7-puls-outward.md (item 2). This module
-does not import build_dip_pulse_site: the dossier link function is passed in.
+does not import build_site: the dossier link function is passed in.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import derive
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 import sitzungskalender
 import validate_dip_protocol as dip
 
@@ -38,7 +38,7 @@ SCHEMA_VERSION = 1
 FEEDS_DIR = "feeds"
 JSON_NAME = "week-radar.json"
 RSS_NAME = "week-radar.xml"
-SITE_URL_ENV = "BUNDESTAG_PULSE_SITE_URL"
+SITE_URL_ENV = "OPEN_PARLAMENT_SITE_URL"
 #: The page title of puls.html ("Bundestag-Puls · Wochenübersicht"); one place to change on a rename.
 CHANNEL_TITLE = "Bundestag-Puls · Wochenübersicht"
 CHANNEL_DESCRIPTION = "Die Tagesordnungspunkte mit den meisten Reden je Woche mit Sitzung des Deutschen Bundestages."

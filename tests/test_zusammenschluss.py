@@ -14,8 +14,8 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import derive
-import persist_dip_pulse_store as pulse_store
-import render_dip_pulse_html as html
+import persist_store as pulse_store
+import render_html as html
 import validate_dip_protocol as dip
 
 

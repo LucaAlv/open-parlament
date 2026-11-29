@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-import build_dip_pulse_site as build_site  # noqa: E402
+import build_site as build_site  # noqa: E402
 import derive  # noqa: E402
 import validate_dip_protocol as dip  # noqa: E402
 from _votes_fixture import vote_summary  # noqa: E402
@@ -173,7 +173,7 @@ class RollCallScrapingTests(unittest.TestCase):
         with patch.object(sys, "argv", ["validate_dip_protocol.py", "--roll-call-list-id", "111111-111111"]):
             self.assertEqual(dip.parse_args().roll_call_list_id, "111111-111111")
 
-        with patch.object(sys, "argv", ["build_dip_pulse_site.py", "--roll-call-list-id", "222222-222222"]):
+        with patch.object(sys, "argv", ["build_site.py", "--roll-call-list-id", "222222-222222"]):
             self.assertEqual(build_site.parse_args().roll_call_list_id, "222222-222222")
 
 

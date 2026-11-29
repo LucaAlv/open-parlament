@@ -28,9 +28,9 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _daten_fixture
-import build_dip_pulse_site as b
+import build_site as b
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 
 
 def _pipeline_args(**overrides) -> SimpleNamespace:
@@ -55,10 +55,10 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
             data_issues_url="https://cli.example/issues",
         )
         env = {
-            "BUNDESTAG_PULSE_DATA_BASE_URL": "https://env.example/",
-            "BUNDESTAG_PULSE_DATA_MANIFEST": "env-manifest.json",
-            "BUNDESTAG_PULSE_DATA_LICENSE": "ENV licence",
-            "BUNDESTAG_PULSE_DATA_ISSUES_URL": "https://env.example/issues",
+            "OPEN_PARLAMENT_DATA_BASE_URL": "https://env.example/",
+            "OPEN_PARLAMENT_DATA_MANIFEST": "env-manifest.json",
+            "OPEN_PARLAMENT_DATA_LICENSE": "ENV licence",
+            "OPEN_PARLAMENT_DATA_ISSUES_URL": "https://env.example/issues",
         }
         with mock.patch.dict(os.environ, env, clear=False):
             result = b.resolve_data_export_options(args)
@@ -70,10 +70,10 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
     def test_env_fallback_used_when_cli_absent(self) -> None:
         args = _pipeline_args()
         env = {
-            "BUNDESTAG_PULSE_DATA_BASE_URL": "https://env.example/",
-            "BUNDESTAG_PULSE_DATA_MANIFEST": "env-manifest.json",
-            "BUNDESTAG_PULSE_DATA_LICENSE": "ENV licence",
-            "BUNDESTAG_PULSE_DATA_ISSUES_URL": "https://env.example/issues",
+            "OPEN_PARLAMENT_DATA_BASE_URL": "https://env.example/",
+            "OPEN_PARLAMENT_DATA_MANIFEST": "env-manifest.json",
+            "OPEN_PARLAMENT_DATA_LICENSE": "ENV licence",
+            "OPEN_PARLAMENT_DATA_ISSUES_URL": "https://env.example/issues",
         }
         with mock.patch.dict(os.environ, env, clear=False):
             result = b.resolve_data_export_options(args)
@@ -101,10 +101,10 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
         # tested elsewhere with such a bare stub that predates these flags,
         # so resolve_data_export_options must not raise via getattr().
         env_keys = (
-            "BUNDESTAG_PULSE_DATA_BASE_URL",
-            "BUNDESTAG_PULSE_DATA_MANIFEST",
-            "BUNDESTAG_PULSE_DATA_LICENSE",
-            "BUNDESTAG_PULSE_DATA_ISSUES_URL",
+            "OPEN_PARLAMENT_DATA_BASE_URL",
+            "OPEN_PARLAMENT_DATA_MANIFEST",
+            "OPEN_PARLAMENT_DATA_LICENSE",
+            "OPEN_PARLAMENT_DATA_ISSUES_URL",
         )
         for args in (_pipeline_args(), SimpleNamespace()):
             with self.subTest(args=args):
@@ -252,29 +252,29 @@ class OperatorFileTests(unittest.TestCase):
         with self.assertRaisesRegex(b.OperatorFileError, "is larger than 64 KiB"):
             b.load_operator(over)
 
-    # Value: protects=--operator-file "" or an empty $BUNDESTAG_PULSE_OPERATOR_FILE (an unset CI secret expands to nothing) is an error naming its source, not "not set", while None stays "not set"; fails_when=an empty value builds placeholder legal pages with exit 0, or the flag's empty value falls through to the variable; why_new=TODOS "Impressum/licence branch: deferred /gstack-review findings" item 4 (owner decision); seam=resolve_operator
+    # Value: protects=--operator-file "" or an empty $OPEN_PARLAMENT_OPERATOR_FILE (an unset CI secret expands to nothing) is an error naming its source, not "not set", while None stays "not set"; fails_when=an empty value builds placeholder legal pages with exit 0, or the flag's empty value falls through to the variable; why_new=TODOS "Impressum/licence branch: deferred /gstack-review findings" item 4 (owner decision); seam=resolve_operator
     def test_an_empty_operator_path_is_an_error_not_unset(self) -> None:
         good = self.write({"name": "Aus der Datei"})
         with mock.patch.dict(os.environ):
-            os.environ.pop("BUNDESTAG_PULSE_OPERATOR_FILE", None)
+            os.environ.pop("OPEN_PARLAMENT_OPERATOR_FILE", None)
             for empty in ("", "  "):
                 with self.subTest(flag=empty), self.assertRaisesRegex(b.OperatorFileError, r"--operator-file is set but empty"):
                     b.resolve_operator(_pipeline_args(operator_file=empty))
-            os.environ["BUNDESTAG_PULSE_OPERATOR_FILE"] = str(good)
+            os.environ["OPEN_PARLAMENT_OPERATOR_FILE"] = str(good)
             with self.assertRaisesRegex(b.OperatorFileError, r"--operator-file is set but empty"):
                 b.resolve_operator(_pipeline_args(operator_file=""))  # an empty flag is not "unset": the variable does not rescue it
             self.assertEqual(b.resolve_operator(_pipeline_args(operator_file=None)), {"name": "Aus der Datei"})
             for empty in ("", "  "):
-                os.environ["BUNDESTAG_PULSE_OPERATOR_FILE"] = empty
-                with self.subTest(env=empty), self.assertRaisesRegex(b.OperatorFileError, r"\$BUNDESTAG_PULSE_OPERATOR_FILE is set but empty"):
+                os.environ["OPEN_PARLAMENT_OPERATOR_FILE"] = empty
+                with self.subTest(env=empty), self.assertRaisesRegex(b.OperatorFileError, r"\$OPEN_PARLAMENT_OPERATOR_FILE is set but empty"):
                     b.resolve_operator(SimpleNamespace())
-            os.environ.pop("BUNDESTAG_PULSE_OPERATOR_FILE")
+            os.environ.pop("OPEN_PARLAMENT_OPERATOR_FILE")
             self.assertIsNone(b.resolve_operator(SimpleNamespace()))
 
-    # Value: protects=the operator file is read only by a run that renders pages, so a stale or empty $BUNDESTAG_PULSE_OPERATOR_FILE does not block --validate-publication, the listing modes or --fetch-xml, and stops every other run before DIP is asked; fails_when=resolve_operator runs before those modes return again, or an empty variable builds a placeholder site; why_new=TODOS "Impressum/licence branch: deferred /gstack-review findings" item 4; seam=main (argv)
+    # Value: protects=the operator file is read only by a run that renders pages, so a stale or empty $OPEN_PARLAMENT_OPERATOR_FILE does not block --validate-publication, the listing modes or --fetch-xml, and stops every other run before DIP is asked; fails_when=resolve_operator runs before those modes return again, or an empty variable builds a placeholder site; why_new=TODOS "Impressum/licence branch: deferred /gstack-review findings" item 4; seam=main (argv)
     def test_the_operator_file_blocks_only_the_runs_that_render_pages(self) -> None:
         for value in ("", str(self.tmp / "tippfehler.json")):
-            with self.subTest(value=value), mock.patch.dict(os.environ, {"BUNDESTAG_PULSE_OPERATOR_FILE": value}):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"OPEN_PARLAMENT_OPERATOR_FILE": value}):
                 site = self.tmp / "site"
                 base = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(site)]
                 for mode in ("--list-capabilities", "--explain-config"):
@@ -298,16 +298,16 @@ class OperatorFileTests(unittest.TestCase):
                     ):
                         self.assertEqual(b.main(), 1)
                     render.assert_not_called()
-                    self.assertIn("BUNDESTAG_PULSE_OPERATOR_FILE is set but empty" if not value else "tippfehler.json", err.getvalue())
+                    self.assertIn("OPEN_PARLAMENT_OPERATOR_FILE is set but empty" if not value else "tippfehler.json", err.getvalue())
 
-    # Value: protects=with neither --operator-file nor $BUNDESTAG_PULSE_OPERATOR_FILE there is no operator data (placeholders), the flag beats the env, and a set path that does not exist stops main() with exit 1 naming the path before any page is written; fails_when=a mistyped path renders an Impressum of placeholders with exit 0, or the env var is ignored; why_new=eng review D3 A; seam=resolve_operator, main; no_claim=what the pages say
+    # Value: protects=with neither --operator-file nor $OPEN_PARLAMENT_OPERATOR_FILE there is no operator data (placeholders), the flag beats the env, and a set path that does not exist stops main() with exit 1 naming the path before any page is written; fails_when=a mistyped path renders an Impressum of placeholders with exit 0, or the env var is ignored; why_new=eng review D3 A; seam=resolve_operator, main; no_claim=what the pages say
     def test_operator_resolution_and_a_missing_path_stops_the_build(self) -> None:
         good = self.write({"name": "Aus der Datei"})
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("BUNDESTAG_PULSE_OPERATOR_FILE", None)
+            os.environ.pop("OPEN_PARLAMENT_OPERATOR_FILE", None)
             self.assertIsNone(b.resolve_operator(SimpleNamespace()))
             self.assertIsNone(b.resolve_operator(_pipeline_args(operator_file=None)))
-            os.environ["BUNDESTAG_PULSE_OPERATOR_FILE"] = str(good)
+            os.environ["OPEN_PARLAMENT_OPERATOR_FILE"] = str(good)
             self.assertEqual(b.resolve_operator(SimpleNamespace()), {"name": "Aus der Datei"})
             other = self.write({"name": "Vom Flag"}, "flag.json")
             self.assertEqual(b.resolve_operator(_pipeline_args(operator_file=str(other))), {"name": "Vom Flag"})
@@ -326,8 +326,8 @@ class MainDataOptionRefusalTests(unittest.TestCase):
     render nothing and before any network or store work."""
 
     ENV_KEYS = (
-        "BUNDESTAG_PULSE_DATA_BASE_URL", "BUNDESTAG_PULSE_DATA_MANIFEST", "BUNDESTAG_PULSE_DATA_LICENSE",
-        "BUNDESTAG_PULSE_DATA_ISSUES_URL", "BUNDESTAG_PULSE_OPERATOR_FILE",
+        "OPEN_PARLAMENT_DATA_BASE_URL", "OPEN_PARLAMENT_DATA_MANIFEST", "OPEN_PARLAMENT_DATA_LICENSE",
+        "OPEN_PARLAMENT_DATA_ISSUES_URL", "OPEN_PARLAMENT_OPERATOR_FILE",
     )
 
     def setUp(self) -> None:
@@ -354,14 +354,14 @@ class MainDataOptionRefusalTests(unittest.TestCase):
             code = b.main()
         return code, stderr.getvalue(), fetch
 
-    # Value: protects=a typo in --data-base-url, --data-issues-url, their environment variables, or a release tag beside $BUNDESTAG_PULSE_DATA_MANIFEST ends an online run before the catalog is fetched and before anything is written, in the offline run too; fails_when=the refusal waits for run_data_pipeline (after fetch, persist and the facts engine) or for the export; why_new=TODOS "Impressum/licence branch: deferred /gstack-ship findings" item 8 and "/gstack-review findings" item 9; seam=main (argv), DIP stubbed to fail
+    # Value: protects=a typo in --data-base-url, --data-issues-url, their environment variables, or a release tag beside $OPEN_PARLAMENT_DATA_MANIFEST ends an online run before the catalog is fetched and before anything is written, in the offline run too; fails_when=the refusal waits for run_data_pipeline (after fetch, persist and the facts engine) or for the export; why_new=TODOS "Impressum/licence branch: deferred /gstack-ship findings" item 8 and "/gstack-review findings" item 9; seam=main (argv), DIP stubbed to fail
     def test_a_bad_data_option_stops_main_before_any_work(self) -> None:
         cases = (
             (("--data-base-url", "javascript:x"), {}, "unsupported scheme"),
-            ((), {"BUNDESTAG_PULSE_DATA_BASE_URL": "https://h:abc/"}, "not a valid URL"),
+            ((), {"OPEN_PARLAMENT_DATA_BASE_URL": "https://h:abc/"}, "not a valid URL"),
             (("--data-issues-url", "ftp://example.org/x"), {}, "--data-issues-url"),
-            (("--data-tag", "2026.11.01"), {"BUNDESTAG_PULSE_DATA_MANIFEST": "elsewhere/datenstand.json"},
-             "$BUNDESTAG_PULSE_DATA_MANIFEST skips the export"),
+            (("--data-tag", "2026.11.01"), {"OPEN_PARLAMENT_DATA_MANIFEST": "elsewhere/datenstand.json"},
+             "$OPEN_PARLAMENT_DATA_MANIFEST skips the export"),
         )
         for extra, env, fragment in cases:
             for mode in ((), ("--offline",)):
@@ -531,7 +531,7 @@ class RunDataPipelineTests(unittest.TestCase):
         self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp, ignore_errors=True))
         self.output_dir = self.tmp / "site"
         (self.output_dir / "data").mkdir(parents=True)
-        self.database_path = self.output_dir / "data" / "bundestag-pulse.sqlite"
+        self.database_path = self.output_dir / "data" / "open-parlament.sqlite"
         _daten_fixture.seed_store(self.database_path)
         conn = pulse_store.connect(self.database_path)
         try:
@@ -632,12 +632,12 @@ class RunDataPipelineTests(unittest.TestCase):
             self.assertEqual(export_mock.call_args.kwargs["tag"], expected)
             self.assertEqual(export_mock.call_args.kwargs["commit"], "0123456789ab")
 
-    # Value: protects=a release --data-tag that exports nothing (store missing, old SQLite, a $BUNDESTAG_PULSE_DATA_MANIFEST override) stops the build instead of exiting 0 beside an older release-tagged export; fails_when=any of the three is reported as a warning and the build succeeds; why_new=release item 10c (P1), reachable once --publish opens; seam=run_data_pipeline; no_claim=the local tag (unchanged: a warning)
+    # Value: protects=a release --data-tag that exports nothing (store missing, old SQLite, a $OPEN_PARLAMENT_DATA_MANIFEST override) stops the build instead of exiting 0 beside an older release-tagged export; fails_when=any of the three is reported as a warning and the build succeeds; why_new=release item 10c (P1), reachable once --publish opens; seam=run_data_pipeline; no_claim=the local tag (unchanged: a warning)
     def test_a_release_tag_that_exports_nothing_stops_the_build(self) -> None:
         missing_db = self.output_dir / "data" / "does-not-exist.sqlite"
-        # A $BUNDESTAG_PULSE_DATA_MANIFEST left in the developer's shell would turn these into the third case.
+        # A $OPEN_PARLAMENT_DATA_MANIFEST left in the developer's shell would turn these into the third case.
         with mock.patch.dict(os.environ):
-            os.environ.pop("BUNDESTAG_PULSE_DATA_MANIFEST", None)
+            os.environ.pop("OPEN_PARLAMENT_DATA_MANIFEST", None)
             with self.assertRaisesRegex(RuntimeError, "release 2026.11.01 was not exported: there is no store"):
                 b.run_data_pipeline(
                     args=_pipeline_args(data_tag="2026.11.01"), output_dir=self.output_dir, database_path=missing_db,
@@ -648,10 +648,10 @@ class RunDataPipelineTests(unittest.TestCase):
                     self._run(data_tag="2026.11.01")
         override_path = self._override_manifest()
         # Value: protects=a release tag beside a manifest override is refused before the facts engine writes its tables into the store; fails_when=the refusal moves back after run_facts_engine, which would pass every other assertion here; why_new=the store exists in this class, so only a call check on the engine tells the two orders apart; seam=none; no_claim=what the engine writes
-        with mock.patch.dict(os.environ, {"BUNDESTAG_PULSE_DATA_MANIFEST": str(override_path)}), \
+        with mock.patch.dict(os.environ, {"OPEN_PARLAMENT_DATA_MANIFEST": str(override_path)}), \
                 mock.patch.object(b, "export_distribution_data") as export_mock, \
                 mock.patch.object(b, "run_facts_engine") as engine_mock:
-            with self.assertRaisesRegex(RuntimeError, "BUNDESTAG_PULSE_DATA_MANIFEST"):
+            with self.assertRaisesRegex(RuntimeError, "OPEN_PARLAMENT_DATA_MANIFEST"):
                 self._run(data_tag="2026.11.01")
         export_mock.assert_not_called()
         engine_mock.assert_not_called()
@@ -796,7 +796,7 @@ class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
             (output_dir / "data").mkdir()
             b.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[],
                 entries=[],
                 abg_mps=[],

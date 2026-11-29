@@ -20,7 +20,7 @@ from typing import Any
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import politikfelder
 from _support import FIXTURES
 

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 import _support
-import build_dip_pulse_site as build
+import build_site as build
 import validate_dip_protocol as dip
 
 
@@ -41,7 +41,7 @@ class Wp18And19PipelineTests(unittest.TestCase):
             output_dir = Path(tmp) / "site"
             for name in ("protocols", "data"):
                 (output_dir / name).mkdir(parents=True)
-            database = output_dir / "data" / "bundestag-pulse.sqlite"
+            database = output_dir / "data" / "open-parlament.sqlite"
             entries = [{"report": r, "report_path": output_dir / "data" / f"{r['protocol']['id']}.json"} for r in reports]
             with contextlib.redirect_stderr(io.StringIO()):
                 build.rebuild_database_from_entries(database, entries)

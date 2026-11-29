@@ -4,8 +4,8 @@ Bundestag-Puls is a dependency-free static-site pipeline for German Bundestag pr
 
 There is no package manager, no framework, and no build toolchain. Two things happen:
 
-1. `scripts/build_dip_pulse_site.py` fetches DIP data (or reads the local cache) and writes plain HTML/JSON/SQLite into `.context/dip-pulse-site/`.
-2. `scripts/preview_dip_pulse_site.sh` runs that build and serves the output with `python3 -m http.server` on localhost.
+1. `scripts/build_site.py` fetches DIP data (or reads the local cache) and writes plain HTML/JSON/SQLite into `.context/site/`.
+2. `scripts/preview_site.sh` runs that build and serves the output with `python3 -m http.server` on localhost.
 
 `.context/` is gitignored: it is build output and cache, never source.
 
@@ -47,7 +47,7 @@ pd.read_sql("SELECT * FROM speeches", conn)
 pd.read_csv("speeches-local.csv.gz", keep_default_na=False, dtype={"mp_id": "string"})
 ```
 
-SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Formel-Escaping (in Tabellenkalkulationen als Text importieren). Einen versionierten Release über GitHub Releases bereitet `scripts/publish_dip_pulse_data.sh` vor (Trockenlauf als Voreinstellung; jeder Export enthält die Datenlizenz als `LICENSE-DATA.md`). Bisher wurde kein Release veröffentlicht, und die Links der Seite setzen die Verzeichnisstruktur des Release-Verzeichnisses voraus, die GitHub-Release-URLs nicht abbilden (offen, TODOS „Site hosting plan“). Die Daten stehen unter den geschichteten Bedingungen von [LICENSE-DATA.md](LICENSE-DATA.md) (je Quelle eine Schicht: DIP-Nutzungsbedingungen, Deutscher Bundestag, CC0 1.0, CC BY 4.0), der Code unter MIT ([LICENSE](LICENSE)); jeder Export enthält `LICENSE-DATA.md` (die Seite „Daten“ verlinkt die Datei; ein einzeln geladenes CSV enthält sie nicht), und die Seite „Quellen und Methode“ zeigt die Schichten unter „Lizenz und Weiterverwendung“.
+SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Formel-Escaping (in Tabellenkalkulationen als Text importieren). Einen versionierten Release über GitHub Releases bereitet `scripts/publish_release.sh` vor (Trockenlauf als Voreinstellung; jeder Export enthält die Datenlizenz als `LICENSE-DATA.md`). Bisher wurde kein Release veröffentlicht, und die Links der Seite setzen die Verzeichnisstruktur des Release-Verzeichnisses voraus, die GitHub-Release-URLs nicht abbilden (offen, TODOS „Site hosting plan“). Die Daten stehen unter den geschichteten Bedingungen von [LICENSE-DATA.md](LICENSE-DATA.md) (je Quelle eine Schicht: DIP-Nutzungsbedingungen, Deutscher Bundestag, CC0 1.0, CC BY 4.0), der Code unter MIT ([LICENSE](LICENSE)); jeder Export enthält `LICENSE-DATA.md` (die Seite „Daten“ verlinkt die Datei; ein einzeln geladenes CSV enthält sie nicht), und die Seite „Quellen und Methode“ zeigt die Schichten unter „Lizenz und Weiterverwendung“.
 
 ### Lizenz
 
@@ -60,7 +60,7 @@ SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Fo
 | Requirement | Notes |
 |---|---|
 | Python 3.11+ | `python3 --version`. Entry-point scripts reject older versions. No third-party packages are needed. |
-| bash + git | The preview script is bash. On Windows use WSL, or call `build_dip_pulse_site.py` directly. |
+| bash + git | The preview script is bash. On Windows use WSL, or call `build_site.py` directly. |
 | `DIP_API_KEY` | Required for every online fetch. Not needed for offline rebuilds. |
 | `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | Only for generating optional AI summaries. |
 | `DIP_REQUEST_LOG` | Optional. A file path: every DIP API, XML and bundestag.de request attempt appends one tab-separated line (UTC time, `dip` or the host, path and query, attempt, status or error, seconds). The API key is never written. Use it to see exactly when a source stopped answering. |
@@ -83,22 +83,22 @@ ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
 ```
 
-`.env.local` is gitignored. The preview script loads it, as do `build_dip_pulse_site.py` and `validate_dip_protocol.py` (the two scripts that make API calls); `render_dip_pulse_html.py` never reads it, nor does `persist_dip_pulse_store.py`, which is a library whose script mode only refuses. Precedence differs by entry point: the preview script sources the file, so `.env.local` overrides an already-exported variable; the Python scripts skip keys that are already exported, so there the environment wins.
+`.env.local` is gitignored. The preview script loads it, as do `build_site.py` and `validate_dip_protocol.py` (the two scripts that make API calls); `render_html.py` never reads it, nor does `persist_store.py`, which is a library whose script mode only refuses. Precedence differs by entry point: the preview script sources the file, so `.env.local` overrides an already-exported variable; the Python scripts skip keys that are already exported, so there the environment wins.
 
 That asymmetry has one sharp edge worth knowing before it bites you. `.env.example` ships `DIP_API_KEY=` with an empty value, so a copied-but-unedited `.env.local` will wipe a key you passed on the command line, and the preview script then aborts with `DIP_API_KEY is not set`. Either fill the key in `.env.local` or delete the empty line before passing one from the environment.
 
 A fresh clone can build and open a representative site immediately, without credentials or network access:
 
 ```bash
-scripts/preview_dip_pulse_site.sh demo
+scripts/preview_site.sh demo
 ```
 
-The demo uses a committed extract of the official Plenarprotokoll 21/84, TOP 32 a/b, including its 14 Reden, 3 Beiträge (a Kurzintervention, its Erwiderung and a Zwischenfrage) and the linked Drucksachen 21/6354 and 21/4833. It persists that extract into a store under `.context/dip-pulse-demo/data/`, renders every page from the store as a real build does, validates the public output, and starts a local server. No credentials or network requests are involved, so it is the quickest way to inspect the product or verify a frontend change.
+The demo uses a committed extract of the official Plenarprotokoll 21/84, TOP 32 a/b, including its 14 Reden, 3 Beiträge (a Kurzintervention, its Erwiderung and a Zwischenfrage) and the linked Drucksachen 21/6354 and 21/4833. It persists that extract into a store under `.context/demo/data/`, renders every page from the store as a real build does, validates the public output, and starts a local server. No credentials or network requests are involved, so it is the quickest way to inspect the product or verify a frontend change.
 
 To work with current Bundestag data, run an online build:
 
 ```bash
-scripts/preview_dip_pulse_site.sh update --limit 5 --detail-limit 2
+scripts/preview_site.sh update --limit 5 --detail-limit 2
 ```
 
 This fetches the 5 newest Bundestag protocols into the catalog, enriches the 2 newest into full dossiers, writes the SQLite store, and starts a background server on `http://localhost:8000/` (or `$CONDUCTOR_PORT` when that is set). On macOS it also opens the browser; elsewhere open the printed URL yourself. Budget roughly half a minute per enriched sitting; refreshing votes, profiles, or the full MdB roster makes it substantially slower.
@@ -112,18 +112,18 @@ python3 -m unittest discover -s tests
 
 The tests run from committed fixtures under `tests/fixtures/` and need no network, no `.context/`, and no API keys. The supported floor is Python 3.11; CI runs the same two checks on Python 3.11, 3.12, and 3.13.
 
-Run every command from the repository root. The preview script `cd`s there itself; the Python scripts resolve `.context/dip-pulse-site` relative to the current directory.
+Run every command from the repository root. The preview script `cd`s there itself; the Python scripts resolve `.context/site` relative to the current directory.
 
 ## 3. Everyday loop
 
 ```bash
-scripts/preview_dip_pulse_site.sh        # offline rebuild from cache + serve
+scripts/preview_site.sh        # offline rebuild from cache + serve
 ```
 
 The default mode is offline: it re-renders all HTML from cached JSON/SQLite and makes zero API calls, which is what makes it the right command for UI and rendering work. It is not instant. On the 290-Sitzungen pilot store (2026-10-20), a plain `--offline` render took 335 s and peaked at 1.5 GB, and `--offline --repersist` took 453 s and 2.6 GB (A3 pilot record, `docs/plans/a3-pilot.md`). Both grow with the number of Sitzungen. A repersist with render and export took 1,650 s on the 716-Sitzungen A3 store, and 356 s on the 718-Sitzungen reference store (2026-11-12, on a faster machine; `docs/plans/a3-phase4.md`). For a single dossier, build into a scratch directory (below). The Daten export (`data/exports/`) re-runs only when its inputs changed (the store, the recipes, the export format, the tag/licence/issues-URL flags, or the catalog/dossier/Baustein coverage it reports).
 
 ```bash
-scripts/preview_dip_pulse_site.sh stop   # stop the background server
+scripts/preview_site.sh stop   # stop the background server
 ```
 
 The server keeps running between rebuilds. `http.server` reads from disk on every request, so a rebuild never needs a restart — just reload the page.
@@ -137,21 +137,21 @@ Three different things get called "refresh". They need different commands.
 Reload the page (Cmd-R / Ctrl-R). Re-running the preview script while the server is up prints `Vorschau aktualisiert` and leaves the same PID serving the new files. If a page still looks stale, hard-reload; if the server itself is wedged:
 
 ```bash
-scripts/preview_dip_pulse_site.sh stop
-scripts/preview_dip_pulse_site.sh
+scripts/preview_site.sh stop
+scripts/preview_site.sh
 ```
 
 ### 4b. After new Bundestag data — refresh the data
 
-`update`, `refresh`, and `fetch` are the same alias for "online build". Everything after that word goes to `build_dip_pulse_site.py`.
+`update`, `refresh`, and `fetch` are the same alias for "online build". Everything after that word goes to `build_site.py`.
 
 Pull the current catalog and re-enrich the newest sittings; every dossier already built stays:
 
 ```bash
-scripts/preview_dip_pulse_site.sh update
+scripts/preview_site.sh update
 ```
 
-Every online build holds the whole catalog — every Bundestag plenary protocol back to 1949, 4,667 entries in an August 2026 run — and caches it as an *authoritative* catalog (`data/plenarprotokoll-catalog.json`). It fetches all of it (48 DIP requests) when that cache is missing or its last full fetch is more than 7 days old. Otherwise it takes the closed Wahlperioden and the Sonderdrucke from the cache and fetches only the newest Wahlperiode (3 requests in a replay on that catalog: DIP's total count and two list pages), plus any closed one in which some sittings still lack the XML the others have. It uses the merge only when it adds up to DIP's total count, and fetches the whole catalog if it does not. Delete the file to force a full fetch. It is what completeness is judged against: a week or month is complete only when every sitting the catalog lists for it is in the store and fully acquired (§5). Only the newest `--detail-limit` sittings become dossiers; the rest stay catalog rows. Two more DIP caches spare requests across runs; both are saved after every sitting, so a run stopped part-way keeps what it fetched. `data/dip-vorgang-drucksachen-cache.json` holds a Vorgang's Drucksachen, only for a Vorgang met in a sitting of a closed Wahlperiode, with no expiry. `data/dip-person-cache.json` holds `/person` records for 30 days. Delete either file to fetch afresh. Before a long backfill of a closed Wahlperiode, `python3 scripts/prefetch_dip_bulk.py --output-dir .context/dip-pulse-site --wahlperiode 18 --drucksachen --persons` fills both from a few bulk lists instead of one request per Vorgang and per person (it stops with exit 2 when a Drucksache list is not yet complete, so re-run it; never run it while a build writes the same directory, and re-run `--persons` when the person records are older than 30 days).
+Every online build holds the whole catalog — every Bundestag plenary protocol back to 1949, 4,667 entries in an August 2026 run — and caches it as an *authoritative* catalog (`data/plenarprotokoll-catalog.json`). It fetches all of it (48 DIP requests) when that cache is missing or its last full fetch is more than 7 days old. Otherwise it takes the closed Wahlperioden and the Sonderdrucke from the cache and fetches only the newest Wahlperiode (3 requests in a replay on that catalog: DIP's total count and two list pages), plus any closed one in which some sittings still lack the XML the others have. It uses the merge only when it adds up to DIP's total count, and fetches the whole catalog if it does not. Delete the file to force a full fetch. It is what completeness is judged against: a week or month is complete only when every sitting the catalog lists for it is in the store and fully acquired (§5). Only the newest `--detail-limit` sittings become dossiers; the rest stay catalog rows. Two more DIP caches spare requests across runs; both are saved after every sitting, so a run stopped part-way keeps what it fetched. `data/dip-vorgang-drucksachen-cache.json` holds a Vorgang's Drucksachen, only for a Vorgang met in a sitting of a closed Wahlperiode, with no expiry. `data/dip-person-cache.json` holds `/person` records for 30 days. Delete either file to fetch afresh. Before a long backfill of a closed Wahlperiode, `python3 scripts/prefetch_dip_bulk.py --output-dir .context/site --wahlperiode 18 --drucksachen --persons` fills both from a few bulk lists instead of one request per Vorgang and per person (it stops with exit 2 when a Drucksache list is not yet complete, so re-run it; never run it while a build writes the same directory, and re-run `--persons` when the person records are older than 30 days).
 
 An online build also fills `data/dip-vorgang-cache.json`, the DIP Vorgänge and Drucksache numbers the Politikfelder of each TOP and vote are derived from. The fetch pauses before every DIP request and a Drucksache lookup takes two, so the first fill of the reference archive (about 2,400 numbers) takes about 45 minutes; later builds fetch only what is new. Offline builds read the cache as it is and never call DIP. The same pass fills `data/dip-drucksache-text-cache.json.gz`: for votes whose Vorgang has no DIP abstract, the DIP metadata of the vote's Drucksache numbers, then the full text of the Anträge among them, whose demands the vote panel quotes (`scripts/antrag_text.py`). It fetches only what is missing, plus numbers DIP had no record for or had not yet linked to a Vorgang.
 
@@ -160,7 +160,7 @@ An online build also fills `data/dip-vorgang-cache.json`, the DIP Vorgänge and 
 Acquire exactly one sitting, leaving every other dossier untouched:
 
 ```bash
-scripts/preview_dip_pulse_site.sh update --document-number 21/90
+scripts/preview_site.sh update --document-number 21/90
 ```
 
 Related knobs, in the order you will reach for them:
@@ -186,16 +186,16 @@ Related knobs, in the order you will reach for them:
 
 ```bash
 # Newest five protocols of WP 21
-scripts/preview_dip_pulse_site.sh update --limit 5 --protocol-wahlperiode 21
+scripts/preview_site.sh update --limit 5 --protocol-wahlperiode 21
 # Newest five protocols of an older Wahlperiode
-scripts/preview_dip_pulse_site.sh update --limit 5 --protocol-wahlperiode 20
+scripts/preview_site.sh update --limit 5 --protocol-wahlperiode 20
 # Newest five protocols across all Wahlperioden (the default)
-scripts/preview_dip_pulse_site.sh update --limit 5
+scripts/preview_site.sh update --limit 5
 ```
 
 `--detail-limit` still caps dossier enrichment within that selection. To acquire every protocol with XML across all Wahlperioden, use `update --limit 0 --detail-limit 0`. Explicit `--document-number` selections bypass the `--limit` and `--protocol-wahlperiode` selection; `--backfill-incomplete` ignores `--limit` but keeps `--protocol-wahlperiode`.
 
-To iterate on one dossier without touching the rest of a site, build it into its own directory: `scripts/build_dip_pulse_site.py --output-dir .context/scratch --document-number 21/90`.
+To iterate on one dossier without touching the rest of a site, build it into its own directory: `scripts/build_site.py --output-dir .context/scratch --document-number 21/90`.
 
 ### Backfill incomplete sittings
 
@@ -208,7 +208,7 @@ warning: [facts] 4 weeks and 3 months are incomplete: a Fakt needs every sitting
   285 sittings are in the store but not fully acquired:
     votes: no vote acquisition metadata (report predates it) (285×)
   incomplete weeks (newest 4 of 4): 2026-W39 (missing 21/95, 21/96, 21/97); …
-  Fix: python3 scripts/build_dip_pulse_site.py --output-dir .context/dip-pulse-site --backfill-incomplete   (acquires 296 sittings; every other cached dossier is kept)
+  Fix: python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete   (acquires 296 sittings; every other cached dossier is kept)
   Docs: README.md#backfill-incomplete-sittings
 ```
 
@@ -232,7 +232,7 @@ The `facts` pages name the missing sitting too (`unvollständig erfasst: Sitzung
 One recipe fixes all of them except `withheld_reden`:
 
 ```bash
-python3 scripts/build_dip_pulse_site.py --output-dir .context/dip-pulse-site --backfill-incomplete
+python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete
 # add --vote-scan-pages 60 when the list names scan_budget_exhausted
 ```
 
@@ -242,26 +242,26 @@ Every online build ends with a `[summary]` of the sittings it tried and did not 
 
 ### Try a fetch or a backfill in a scratch directory
 
-Before an online run rewrites the site you serve, run it into a copy and look at the result. Call `build_dip_pulse_site.py` directly with its own `--output-dir`: the preview wrapper always builds into and serves its own `OUTPUT_DIR` (`DIP_PULSE_OUTPUT_DIR`, default `.context/dip-pulse-site`), so passing `--output-dir` through `update` would build somewhere it does not serve.
+Before an online run rewrites the site you serve, run it into a copy and look at the result. Call `build_site.py` directly with its own `--output-dir`: the preview wrapper always builds into and serves its own `OUTPUT_DIR` (`OPEN_PARLAMENT_PREVIEW_OUTPUT_DIR`, default `.context/site`), so passing `--output-dir` through `update` would build somewhere it does not serve.
 
 ```bash
 # 1. A copy of the cache (a clone copy, so it is cheap on macOS and APFS; use --reflink=auto elsewhere)
-cp -cR .context/dip-pulse-site .context/scratch
+cp -cR .context/site .context/scratch
 #    and the cached MdB-Stammdaten from the private directory beside it, without which the
 #    copy's rebuild leaves the seat tables empty and every Stimme under the group its page lists
 #    (or pass --enrich mdb-stammdaten to fetch them)
 mkdir -p .context/.scratch.private
-cp .context/.dip-pulse-site.private/mdb-stammdaten.* .context/.scratch.private/
+cp .context/.site.private/mdb-stammdaten.* .context/.scratch.private/
 
 # 2. The run under test, into the copy only
-python3 scripts/build_dip_pulse_site.py --output-dir .context/scratch --backfill-incomplete
+python3 scripts/build_site.py --output-dir .context/scratch --backfill-incomplete
 
 # 3. Look at it, on another port than the real preview
 python3 -m http.server 8001 --directory .context/scratch
 
 # 4. Compare the store with the original
-for d in dip-pulse-site scratch; do
-  sqlite3 .context/$d/data/bundestag-pulse.sqlite "SELECT COUNT(*), MAX(date) FROM votes"
+for d in site scratch; do
+  sqlite3 .context/$d/data/open-parlament.sqlite "SELECT COUNT(*), MAX(date) FROM votes"
 done
 ```
 
@@ -272,7 +272,7 @@ The copy has its own `data/` (cached reports, catalog, store, abgeordnetenwatch 
 ```bash
 git pull
 python3 -m unittest discover -s tests
-scripts/preview_dip_pulse_site.sh
+scripts/preview_site.sh
 ```
 
 The offline rebuild regenerates every page from the existing cache, so template, renderer, navigation, and presentation changes land without re-fetching. A store from before schema 18 (integer IDs, documents keyed by URL, no Politikfeld tables, no vote context, no `votes.debate_url` column, no quoted Antrag passages, no seat tables, no stored link and fraction order, no `vote_members.listed_party_id` column, no `withheld_units`/`withheld_turns` tables and `speech_rule_inputs.reviewed_digest`, no `votes.application_result`, `votes.abweichler_count` and `vote_members.abweichung` columns, no `agenda_item_votes.basis` column, no `votes.top_link_step` column, or no `protocols.xml_cut` and `protocols.sitting_end_corrected` columns, `unprinted_contributions` table, `speech_rule_inputs.cut_rule_version`, `protocols.xml_cut_unplaced_reden` column, or no `withheld_contributions` table and `withheld_units.dip_person_id` column) requires explicit `--offline --repersist`; plain offline rendering and direct export print the exact upgrade command instead of migrating them.
@@ -290,7 +290,7 @@ Otherwise the offline rebuild is enough.
 #### Re-persist the cached reports
 
 ```bash
-python3 scripts/build_dip_pulse_site.py --offline --repersist --output-dir .context/dip-pulse-site
+python3 scripts/build_site.py --offline --repersist --output-dir .context/site
 ```
 
 `--repersist` (only with `--offline`) persists every cached `plenarprotokoll-*.json` into a uniquely staged database. It preserves the person registry independently of roster preservation, keeps roster attributes without inherited speaker IDs, carries previous facts for comparison, reconciles people, recomputes facts and checks integrity before replacement. Then it renders as usual. A nonblocking writer lock protects the rebuild; the lock and the staged database live in `.OUTPUT.private/` beside the output directory, never inside it (docs/stable-ids.md). Missing evidence for an existing protocol aborts. The new database replaces the old one only when every stage succeeds:
@@ -308,9 +308,9 @@ Rule version 3 rejected unproven nested turns instead of counting them as Zwisch
 
 Each persisted protocol records its actual input rule version in `speech_rule_inputs`. Facts, export and the offline render refuse missing/stale versions before writing output. Fresh report JSON cannot certify an old database. Repair with the command above; missing XML requires `--fetch-xml` first. Replay validates the XML/report SHA when present and proves one-to-one TOP associations before updating DIP/vote enrichment. A changed or ambiguous source set requires reacquiring the whole sitting report. Detailed DIP kind differences are retained in `data/a1-classification-diagnostics.json`; one build warning points to that file. See [A1 source and scratch validation](docs/plans/a1-validation.md).
 
-Schema 18 / export format 30 uses stable text row IDs and issued person URLs. Export format 8 added the nullable `votes.debate_url` source link; format 9 added the B4 vote-passage data; format 10 added the generated `DATA.md` codebook, the recipe result CSVs and a typed file inventory; format 11 makes the Daten recipes r1–r6 Wahlperiode-aware; format 12 adds the data licence `LICENSE-DATA.md` to every export as a file of its own; schema 9 / format 13 add the Zugehörigkeit and seat tables `mdb_zugehoerigkeiten` and `party_seats` from the MdB-Stammdaten, with the file's Stand and sha256 in `mdb_stammdaten_stand` and the manifest's `stammdaten`, and recipe r2 gains `sitzanteil_prozent`, the mean seat share over the Wahlperiode's sitting dates; schema 10 / format 14 store the order of a vote's Drucksachen and Fraktionen (`vote_documents.rank`, `vote_fractions.rank`) and each agenda item's own Drucksache url and order (`agenda_item_documents.url`, `.rank`), which `votes/index.html` now renders from, store a missing vote total as NULL rather than 0, and recipe r4 leaves out votes without a Ja or Nein total; format 15 renames recipe r2 to `r2-textanteil-fraktion` (a Textanteil ordered by characters) and takes a vote's first sitting and r5's `erste_drucksache` by sitting number, so 21/99 comes before 21/100; schema 11 / format 16 count a Stimme for the group the MdB-Stammdaten prove on the vote's day where the roll-call page lists another (`docs/source-errors.md` E4), with the page's group in `vote_members.listed_party_id`; schema 12 / format 17 add the withheld Reden of ADR 0005 (`withheld_units`, `withheld_turns`), the reviewed-list digest `speech_rule_inputs.reviewed_digest` and the source position as `speeches.sequence`; format 18 adds the code `ansprache` to `contributions.kind`, an address of the presidium or a guest that counts as no Rede (ADR 0004); schema 13 / format 19 store each vote's outcome (`votes.application_result`), its Abweichler count (`votes.abweichler_count`) and per Stimme whether it is an Abweichung (`vote_members.abweichung`), and recipe r3 counts that column; schema 14 / format 20 record why a vote is linked to a Tagesordnungspunkt (`agenda_item_votes.basis`: a Drucksache printed in the XML, one a DIP Vorgang of the TOP holds, or a unique title match); schema 15 / format 21 add the bases `einzelplan` and `drucksache_call`, the step of the link rule that decided a vote's TOPs (`votes.top_link_step`), and `agenda_item_votes.review_note` and the table `vote_link_reviews` for reviewed one-off links, both empty until vote PR C2; format 22 adds the withheld reason `unreviewed_name_speaker` (a speaker the WP 18 and 19 protocols print in the chair's `<name>` element that `scripts/reviewed_units.json` does not name, ADR 0004); format 23 makes `CITATION.cff` a codebook input and names the release tag `data-<version>` and the repository in the DATA.md of a release export. DATA.md states the vote-link review's figures from `scripts/reviewed_vote_links.json`. Export format 24 adds the kind `erklaerung` (mündliche Erklärungen nach §§ 30 bis 32 GO-BT) to `contributions`; format 25 keeps the printed paragraph breaks in `speeches.text` and `contributions.text` (one `\n` between paragraphs) and makes `speeches.paragraph_count` count those paragraphs. Schema 16 / format 26 mark a Protokoll file that stops partway through its sitting (`protocols.xml_cut`, `xml_final_announced`, `xml_last_rede_id`, `speech_rule_inputs.cut_rule_version`), store the end time a reviewed list corrects from the printed PDF (`protocols.sitting_end_corrected`) and add the table `unprinted_contributions`, the DIP Reden and Reden zu Protokoll the cut part does not print. Format 27 adds `mp_canonical.accented_name`, the person's name with the accents another printing adds, which the Daten recipes r1 and r3 show. Schema 17 / format 28 add `protocols.xml_cut_unplaced_reden`, the DIP Reden a cut can place neither before nor after it (NULL where DIP has not indexed the sitting), `coverage.cut_protocols` to the manifest and a generated table of the cut Protokoll files per Wahlperiode and per sitting to DATA.md, which says „mindestens“ where a count is a floor and „offen“ where DIP has not indexed the sitting. Cut rule 3 (`speech_rule_inputs.cut_rule_version`) counts a withheld Rede as printed, compares a place without a quadrant by page and counts the unplaced DIP Reden. Cut rule 4 counts a withheld unit as printed only where it would be a Rede (one that would be a Rede zu Protokoll counts with those, one not yet reviewed as neither), orders two Reden on one page and quadrant as the sitting ran, and stops a sitting on a DIP Aktivität without an id only where it could become an entry. Format 29 leaves the facts engine's tables `fact_metrics`, `facts` and `fact_sources` out of the export; the build store keeps them and the Fakt der Woche pages render from it. Schema 18 / format 30 add units erased on request (ADR 0007): the withheld reason `erased`, which keeps no text, `withheld_units.dip_person_id`, the table `withheld_contributions` for erased Beiträge, and the manifest's `withheld_beitraege`. Speech rules are version 20; since 15 the WP 18 block quotes inside `<zitat>` are read, since 16 a Rede the XML prints as two is one, and since 20 an `erase` entry withholds any unit without its text. See the [key dictionary, correction format and backup requirements](docs/stable-ids.md). Back up the build store with all cached evidence: the registry retains issued keys, aliases and historical occurrence bindings that cannot be reconstructed from current reports alone.
+Schema 18 / export format 31 uses stable text row IDs and issued person URLs. Export format 8 added the nullable `votes.debate_url` source link; format 9 added the B4 vote-passage data; format 10 added the generated `DATA.md` codebook, the recipe result CSVs and a typed file inventory; format 11 makes the Daten recipes r1–r6 Wahlperiode-aware; format 12 adds the data licence `LICENSE-DATA.md` to every export as a file of its own; schema 9 / format 13 add the Zugehörigkeit and seat tables `mdb_zugehoerigkeiten` and `party_seats` from the MdB-Stammdaten, with the file's Stand and sha256 in `mdb_stammdaten_stand` and the manifest's `stammdaten`, and recipe r2 gains `sitzanteil_prozent`, the mean seat share over the Wahlperiode's sitting dates; schema 10 / format 14 store the order of a vote's Drucksachen and Fraktionen (`vote_documents.rank`, `vote_fractions.rank`) and each agenda item's own Drucksache url and order (`agenda_item_documents.url`, `.rank`), which `votes/index.html` now renders from, store a missing vote total as NULL rather than 0, and recipe r4 leaves out votes without a Ja or Nein total; format 15 renames recipe r2 to `r2-textanteil-fraktion` (a Textanteil ordered by characters) and takes a vote's first sitting and r5's `erste_drucksache` by sitting number, so 21/99 comes before 21/100; schema 11 / format 16 count a Stimme for the group the MdB-Stammdaten prove on the vote's day where the roll-call page lists another (`docs/source-errors.md` E4), with the page's group in `vote_members.listed_party_id`; schema 12 / format 17 add the withheld Reden of ADR 0005 (`withheld_units`, `withheld_turns`), the reviewed-list digest `speech_rule_inputs.reviewed_digest` and the source position as `speeches.sequence`; format 18 adds the code `ansprache` to `contributions.kind`, an address of the presidium or a guest that counts as no Rede (ADR 0004); schema 13 / format 19 store each vote's outcome (`votes.application_result`), its Abweichler count (`votes.abweichler_count`) and per Stimme whether it is an Abweichung (`vote_members.abweichung`), and recipe r3 counts that column; schema 14 / format 20 record why a vote is linked to a Tagesordnungspunkt (`agenda_item_votes.basis`: a Drucksache printed in the XML, one a DIP Vorgang of the TOP holds, or a unique title match); schema 15 / format 21 add the bases `einzelplan` and `drucksache_call`, the step of the link rule that decided a vote's TOPs (`votes.top_link_step`), and `agenda_item_votes.review_note` and the table `vote_link_reviews` for reviewed one-off links, both empty until vote PR C2; format 22 adds the withheld reason `unreviewed_name_speaker` (a speaker the WP 18 and 19 protocols print in the chair's `<name>` element that `scripts/reviewed_units.json` does not name, ADR 0004); format 23 makes `CITATION.cff` a codebook input and names the release tag `data-<version>` and the repository in the DATA.md of a release export. DATA.md states the vote-link review's figures from `scripts/reviewed_vote_links.json`. Export format 24 adds the kind `erklaerung` (mündliche Erklärungen nach §§ 30 bis 32 GO-BT) to `contributions`; format 25 keeps the printed paragraph breaks in `speeches.text` and `contributions.text` (one `\n` between paragraphs) and makes `speeches.paragraph_count` count those paragraphs. Schema 16 / format 26 mark a Protokoll file that stops partway through its sitting (`protocols.xml_cut`, `xml_final_announced`, `xml_last_rede_id`, `speech_rule_inputs.cut_rule_version`), store the end time a reviewed list corrects from the printed PDF (`protocols.sitting_end_corrected`) and add the table `unprinted_contributions`, the DIP Reden and Reden zu Protokoll the cut part does not print. Format 27 adds `mp_canonical.accented_name`, the person's name with the accents another printing adds, which the Daten recipes r1 and r3 show. Schema 17 / format 28 add `protocols.xml_cut_unplaced_reden`, the DIP Reden a cut can place neither before nor after it (NULL where DIP has not indexed the sitting), `coverage.cut_protocols` to the manifest and a generated table of the cut Protokoll files per Wahlperiode and per sitting to DATA.md, which says „mindestens“ where a count is a floor and „offen“ where DIP has not indexed the sitting. Cut rule 3 (`speech_rule_inputs.cut_rule_version`) counts a withheld Rede as printed, compares a place without a quadrant by page and counts the unplaced DIP Reden. Cut rule 4 counts a withheld unit as printed only where it would be a Rede (one that would be a Rede zu Protokoll counts with those, one not yet reviewed as neither), orders two Reden on one page and quadrant as the sitting ran, and stops a sitting on a DIP Aktivität without an id only where it could become an entry. Format 29 leaves the facts engine's tables `fact_metrics`, `facts` and `fact_sources` out of the export; the build store keeps them and the Fakt der Woche pages render from it. Schema 18 / format 30 add units erased on request (ADR 0007): the withheld reason `erased`, which keeps no text, `withheld_units.dip_person_id`, the table `withheld_contributions` for erased Beiträge, and the manifest's `withheld_beitraege`. Format 31 changes no table, column or id: the codebook names the renamed modules (`scripts/persist_store.py`, `scripts/build_site.py`), and the build store is `data/open-parlament.sqlite`. Speech rules are version 20; since 15 the WP 18 block quotes inside `<zitat>` are read, since 16 a Rede the XML prints as two is one, and since 20 an `erase` entry withholds any unit without its text. See the [key dictionary, correction format and backup requirements](docs/stable-ids.md). Back up the build store with all cached evidence: the registry retains issued keys, aliases and historical occurrence bindings that cannot be reconstructed from current reports alone.
 
-It applies what is derived when persisting, and re-reads the Reden and Beiträge of every report from its cached Plenarprotokoll XML (`data/xml/plenarprotokoll-<sitting>.xml`, written by every online update since A1), so a change to what counts as a Rede needs no re-fetch. A store built before A1 has no cached XML: run `python3 scripts/build_dip_pulse_site.py --fetch-xml --output-dir .context/dip-pulse-site` once (public bundestag.de files, no API key, about 0.3 s per sitting), then `--offline --repersist`. A report from before A1 with no cached XML stops the re-persist with the store untouched, so old Reden counts never sit next to new ones; a report whose XML cannot be fetched (no `xml_url`) has to be moved out of `data/` and its sitting re-fetched with an online update and `--document-number <its number>` (a plain update re-fetches only the newest sittings; the error prints the command with the number filled in). It does not re-resolve profiles or re-fetch anything else; those need an online update (4b). To prove what a correction moved, compare against a copy of the directory made beforehand (`scripts/compare_store_values.py`, see "Validate a data correction").
+It applies what is derived when persisting, and re-reads the Reden and Beiträge of every report from its cached Plenarprotokoll XML (`data/xml/plenarprotokoll-<sitting>.xml`, written by every online update since A1), so a change to what counts as a Rede needs no re-fetch. A store built before A1 has no cached XML: run `python3 scripts/build_site.py --fetch-xml --output-dir .context/site` once (public bundestag.de files, no API key, about 0.3 s per sitting), then `--offline --repersist`. A report from before A1 with no cached XML stops the re-persist with the store untouched, so old Reden counts never sit next to new ones; a report whose XML cannot be fetched (no `xml_url`) has to be moved out of `data/` and its sitting re-fetched with an online update and `--document-number <its number>` (a plain update re-fetches only the newest sittings; the error prints the command with the number filled in). It does not re-resolve profiles or re-fetch anything else; those need an online update (4b). To prove what a correction moved, compare against a copy of the directory made beforehand (`scripts/compare_store_values.py`, see "Validate a data correction").
 
 The replay also interprets every cached vote again, once per vote id for every copy of it in a report: whether a Ja rejects an Antrag (read from the chair's announcement of the Beschlussempfehlung in the cached XML, `inversion_source = bundestag-protocol`; where the chair does not settle it, from the wording of the vote listing or a matched Drucksache title, `bundestag-roll-call` or `bundestag-dip`, and failing those from the decision DIP records in the cached Vorgang positions, `bundestag-dip-beschlussfassung`) and the outcome derived from the final tally. Reports cached before votes were interpreted need this one repersist. The replay cannot recover what the bundestag.de page printed as the outcome (`result_source = official`) where that was never cached; refresh such a sitting once online, for example `--document-number 21/67` into a scratch copy of the directory, then repersist. An official result and its scope already in a report are kept, except that "Antrag … angenommen" on a Ja majority for rejecting that Antrag is read as the ballot's word where the chair's announcement or DIP's decision says the ballot was on the recommendation (`docs/source-errors.md`, E6). A report without cached XML keeps an inversion the XML once gave it; the listing's wording and DIP's decisions still count there, as they do with XML.
 
@@ -320,7 +320,7 @@ A change that moves a stored value (a parsing rule, a derivation, an identity ru
 
 ```bash
 # 1. The baseline: a copy of the whole output directory, made before the change
-cp -cR .context/dip-pulse-site .context/baseline          # clone copy; use cp -R elsewhere
+cp -cR .context/site .context/baseline          # clone copy; use cp -R elsewhere
 
 # 2. Apply the change to a second copy, by the route it needs (4c)
 cp -cR .context/baseline .context/after
@@ -329,15 +329,15 @@ cp -cR .context/baseline .context/after
 #    the compare reports both as moved (`baseline` keeps the copied rows; on a machine without the cache,
 #    skip this and expect both to read as moved)
 mkdir -p .context/.after.private
-cp .context/.dip-pulse-site.private/mdb-stammdaten.* .context/.after.private/
+cp .context/.site.private/mdb-stammdaten.* .context/.after.private/
 #    derived from the cached reports (Mehrheitsvotum, Zusammenschluss, Sprechrolle, ...), or from the cached
 #    Plenarprotokoll XML (what counts as a Rede, Redner parsing; run `--fetch-xml` first if data/xml/ is empty):
-python3 scripts/build_dip_pulse_site.py --offline --repersist --output-dir .context/after
+python3 scripts/build_site.py --offline --repersist --output-dir .context/after
 #    needs a fresh DIP or profile lookup (match kinds, abgeordnetenwatch profiles): an online run into
 #    the copy, e.g. `--document-number 21/84`, or `--backfill-incomplete` (see "Try a fetch or a backfill in a
 #    scratch directory"). To re-fetch every cached sitting, name each one (about 30 s per sitting without votes,
 #    so 2 to 3 hours for 300 sittings; `--no-votes` keeps the votes already cached):
-python3 scripts/build_dip_pulse_site.py --output-dir .context/after --no-votes \
+python3 scripts/build_site.py --output-dir .context/after --no-votes \
   $(ls .context/after/data/plenarprotokoll-2*-*.json | sed -E 's#.*plenarprotokoll-([0-9]+)-([0-9]+)\.json#--document-number \1/\2#')
 
 # 3. Compare, old first
@@ -356,9 +356,9 @@ Tests for the script are in `tests/test_compare_store_values.py`; `scripts/compa
 Hard reset, when the cache itself is suspect:
 
 ```bash
-scripts/preview_dip_pulse_site.sh stop
-rm -rf .context/dip-pulse-site
-scripts/preview_dip_pulse_site.sh update --limit 5 --detail-limit 2
+scripts/preview_site.sh stop
+rm -rf .context/site
+scripts/preview_site.sh update --limit 5 --detail-limit 2
 ```
 
 ## 5. Public presentation and operator controls
@@ -372,8 +372,8 @@ AI summaries are visible when a usable, structurally validated summary exists. T
 Operators control only optional acquisition work. List those controls and their effective provenance without network or build work with:
 
 ```bash
-python3 scripts/build_dip_pulse_site.py --list-capabilities
-python3 scripts/build_dip_pulse_site.py --explain-config
+python3 scripts/build_site.py --list-capabilities
+python3 scripts/build_site.py --explain-config
 ```
 
 | Enrichment | Network work |
@@ -388,20 +388,20 @@ On `puls.html` the week radar ([docs/designs/puls-wochenradar.md](docs/designs/p
 The ordinary offline preview needs no feature arguments:
 
 ```bash
-scripts/preview_dip_pulse_site.sh
+scripts/preview_site.sh
 ```
 
 An online update acquires roll-call votes by default: a sitting fetched without them is recorded as `not_requested`, and the newest votes never reach the store. Use `--enrich` for the enrichments that are not on by default. It is repeatable and accepts `votes`, `aw-profiles`, `mp-roster`, `mdb-stammdaten`, or `all`. `all` expands to every enrichment in the table, `mdb-stammdaten` included, so it also downloads the Stammdaten zip and may replace the cached file (only after it passes the seat checks, and only when its Stand is no older than the cached one):
 
 ```bash
-scripts/preview_dip_pulse_site.sh update --enrich aw-profiles
-scripts/preview_dip_pulse_site.sh update --enrich all --summary-mode auto
-scripts/preview_dip_pulse_site.sh update --no-votes     # skip the roll-call scan this time
+scripts/preview_site.sh update --enrich aw-profiles
+scripts/preview_site.sh update --enrich all --summary-mode auto
+scripts/preview_site.sh update --no-votes     # skip the roll-call scan this time
 ```
 
 The vote scan reads the Bundestag's roll-call list newest first, at most `--vote-scan-pages` pages (default 30, 200 with `--backfill-incomplete`) per sitting; one build shares the pages between its sittings. A sitting's votes are recorded `complete` only when the scan passed the sitting's date or reached the end of the list. When it used every page without doing either, the sitting is `partial` (or `failed` if no vote was found) with the reason `scan_budget_exhausted`, and the build prints `raise --vote-scan-pages`. A scan's result replaces the cached votes of that sitting; nothing is merged from the cache. A scan that fails for a network or server reason (`source_unavailable`, `source_changed`) while the cache holds votes for the sitting is treated like any failed dossier refresh: the whole cached dossier stays untouched and the build logs it. Without cached votes the failed scan stands and the sitting's votes are `failed`. A fetched roll-call vote stays attached to its sitting even when it cannot be assigned to one unique agenda item; it appears under “TOP nicht zugeordnet” and does not make the acquisition incomplete. Votes count as verified only when the report also records how the scan ended (`validation_summary.roll_call_scan_end` is `date_passed` or `list_end`); a stamp from an older build has no such evidence and is re-acquired by the backfill.
 
-**Precedence.** Sources speak in this order, later ones winning: the built-in default (`votes`), `features.json`, `features.local.json`, `--features-file`, `BUNDESTAG_PULSE_ENRICHMENTS`, then `--enrich` and `--vote-scan-pages N` (N > 0, which selects votes). A config file's `enrich` list replaces the set built up by earlier config layers but never removes the default, so a `features.local.json` that lists only `aw-profiles` still acquires votes. Only a veto switches a default off: `--no-votes` (which beats everything, including `--enrich votes` on the same command line), `--vote-scan-pages 0`, a `-votes` entry in an `enrich` list or in `BUNDESTAG_PULSE_ENRICHMENTS`, or the legacy `disable` key. `--explain-config` prints the effective set with the source of each entry and this precedence line.
+**Precedence.** Sources speak in this order, later ones winning: the built-in default (`votes`), `features.json`, `features.local.json`, `--features-file`, `OPEN_PARLAMENT_ENRICHMENTS`, then `--enrich` and `--vote-scan-pages N` (N > 0, which selects votes). A config file's `enrich` list replaces the set built up by earlier config layers but never removes the default, so a `features.local.json` that lists only `aw-profiles` still acquires votes. Only a veto switches a default off: `--no-votes` (which beats everything, including `--enrich votes` on the same command line), `--vote-scan-pages 0`, a `-votes` entry in an `enrich` list or in `OPEN_PARLAMENT_ENRICHMENTS`, or the legacy `disable` key. `--explain-config` prints the effective set with the source of each entry and this precedence line.
 
 Without `--summary-mode auto` the default `reuse` carries existing summaries forward and makes no LLM request. Generating summaries needs `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` and may incur provider cost. `--enrich all` deliberately does not imply summary generation.
 
@@ -413,9 +413,9 @@ For durable operator defaults, use the gitignored `features.local.json` next to 
 { "enrich": ["aw-profiles", "-votes"] }
 ```
 
-`BUNDESTAG_PULSE_ENRICHMENTS=aw-profiles,-votes` is the environment-variable equivalent. The example adds profile links and vetoes the vote scan; drop `-votes` to keep the default. The old `--features`, `--enable`, `--disable`, `--list-features`, and `BUNDESTAG_PULSE_FEATURES` inputs remain accepted with a warning throughout `0.5.x`; they no longer remove published UI and are scheduled for removal in `0.6.0`.
+`OPEN_PARLAMENT_ENRICHMENTS=aw-profiles,-votes` is the environment-variable equivalent. The example adds profile links and vetoes the vote scan; drop `-votes` to keep the default. The old `--features`, `--enable`, `--disable`, `--list-features`, and `OPEN_PARLAMENT_FEATURES` inputs remain accepted with a warning throughout `0.5.x`; they no longer remove published UI and are scheduled for removal in `0.6.0`.
 
-Developer payloads are separate from presentation and enrichment. Use `--include-dev-view` only with a dedicated output directory such as `.context/dip-pulse-site-dev`; the builder rejects attempts to mix it into the ordinary public output.
+Developer payloads are separate from presentation and enrichment. Use `--include-dev-view` only with a dedicated output directory such as `.context/site-dev`; the builder rejects attempts to mix it into the ordinary public output.
 
 ## 6. Server settings
 
@@ -424,12 +424,12 @@ Developer payloads are separate from presentation and enrichment. Use `--include
 | `PORT` | `$CONDUCTOR_PORT` or `8000` | HTTP port |
 | `PREVIEW_BIND` | `127.0.0.1` | Bind host; set `0.0.0.0` to expose on the LAN deliberately |
 | `OPEN_BROWSER` | `1` | Set `0` to not open a browser on start |
-| `DIP_PULSE_OUTPUT_DIR` | `.context/dip-pulse-site` | Static output directory |
-| `DIP_PULSE_PID_FILE` | `.context/dip-pulse-server.pid` | Background server PID |
-| `DIP_PULSE_LOG_FILE` | `.context/dip-pulse-server.log` | Server log |
+| `OPEN_PARLAMENT_PREVIEW_OUTPUT_DIR` | `.context/site` | Static output directory |
+| `OPEN_PARLAMENT_PREVIEW_PID_FILE` | `.context/site-server.pid` | Background server PID |
+| `OPEN_PARLAMENT_PREVIEW_LOG_FILE` | `.context/site-server.log` | Server log |
 
 ```bash
-PORT=9000 OPEN_BROWSER=0 scripts/preview_dip_pulse_site.sh
+PORT=9000 OPEN_BROWSER=0 scripts/preview_site.sh
 ```
 
 `--today`, `SOURCE_DATE_EPOCH`, and `--week` pin the build clock and sitting week for `puls.html` and the homepage's weekly entry. The selected week on the homepage now matches `puls.html`; the weekly page uses the date to label a running week, state the age of an older week ("Letzte Woche mit Sitzung: vor 3 Wochen", or past four weeks a "Nicht aktuell" flag after the heading), and print the "Auswertung vom" date. Pin them so two builds of the same cache are byte-identical:
@@ -442,18 +442,18 @@ PORT=9000 OPEN_BROWSER=0 scripts/preview_dip_pulse_site.sh
 | `--week YYYY-WW` | The ISO sitting week shown by `puls.html` and the homepage; without it, the newest dated week. A week the build cannot hold is refused before any file is written (offline: no cached dossier; online: none of the dossiers this run builds, per `--detail-limit`/`--dossier-document-number`, or keeps: every cached dossier stays) and the message lists the available weeks. Online, if every dossier of that week then fails to build, the build stops after the dossiers, before `puls.html` |
 
 ```bash
-python3 scripts/build_dip_pulse_site.py --offline --today 2026-09-15 --week 2026-24
+python3 scripts/build_site.py --offline --today 2026-09-15 --week 2026-24
 ```
 
-Stop the server before changing `PORT`, `PREVIEW_BIND`, or `DIP_PULSE_OUTPUT_DIR`. The script only checks whether *a* server is alive, not which port or directory it serves, so changing these while it runs rebuilds the files, leaves the old server in place, and prints the new URL even though nothing is listening there.
+Stop the server before changing `PORT`, `PREVIEW_BIND`, or `OPEN_PARLAMENT_PREVIEW_OUTPUT_DIR`. The script only checks whether *a* server is alive, not which port or directory it serves, so changing these while it runs rebuilds the files, leaves the old server in place, and prints the new URL even though nothing is listening there.
 
 ## 7. Hosting the generated site elsewhere
 
-`.context/dip-pulse-site/` is self-contained static output. Every internal link is relative (only citations to bundestag.de and abgeordnetenwatch.de are absolute), so it can be copied to any static host, including a subdirectory:
+`.context/site/` is self-contained static output. Every internal link is relative (only citations to bundestag.de and abgeordnetenwatch.de are absolute), so it can be copied to any static host, including a subdirectory:
 
 ```bash
-python3 scripts/build_dip_pulse_site.py
-rsync -a .context/dip-pulse-site/ user@host:/var/www/bundestag-puls/
+python3 scripts/build_site.py
+rsync -a .context/site/ user@host:/var/www/bundestag-puls/
 ```
 
 Calling the builder directly instead of the preview script keeps the deploy build from starting a local server.
@@ -463,24 +463,24 @@ Note that `data/` ships alongside the pages and contains the cached DIP JSON and
 `feeds/` ships beside the pages as well and is the stable place for machine-readable output of the week radar:
 
 - `feeds/week-radar.json` is written on every build: the newest 12 weeks with a Sitzung (the shown week and the 11 before it), newest first, with the ranked rows, the Redeanteil as `fraktion`/`sprechrolle` counts, and links relative to the site root. `sprechrolle` holds the release's codes (`bundesregierung`, `bundesrat`, `weitere`, as in `speeches.sprechrolle`), for example `{"fraktion": null, "sprechrolle": "bundesregierung", "speech_count": 3}`. A Rede in a Sprechrolle is counted on that side only, so a row need not equal `GROUP BY fraktion, sprechrolle` on the release (the store also tags some role speeches with the speaker's fraktion). Schema 1: fields are only added; a rename or removal raises `schema_version`.
-- `feeds/week-radar.xml` (RSS 2.0, one item per finished week, GUID like `2026-W43`) needs absolute links, so it is written only when `BUNDESTAG_PULSE_SITE_URL` is set to an absolute `https://` URL ending in `/` (for example `https://example.org/puls/`) with no user or password, whitespace or control character. Without it, or with an invalid value, the build writes no feed and deletes an older one, so a stale feed is never deployed.
+- `feeds/week-radar.xml` (RSS 2.0, one item per finished week, GUID like `2026-W43`) needs absolute links, so it is written only when `OPEN_PARLAMENT_SITE_URL` is set to an absolute `https://` URL ending in `/` (for example `https://example.org/puls/`) with no user or password, whitespace or control character. Without it, or with an invalid value, the build writes no feed and deletes an older one, so a stale feed is never deployed.
 - `data/sitzungskalender.json` caches the Bundestag's planned Sitzungswochen for the "Nächste Sitzungswoche" line of `puls.html`. An online build refreshes it when it is more than 7 days old, and from October on daily until next year's calendar is listed (one request for the calendar page and one per `.ics` file) and never fails because of it: an error leaves the old cache in place with a warning. `--offline` never fetches. Without the file the line is left out.
 
 ## 8. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
-| `error: DIP_API_KEY is not set.` | Online mode without a key. Put it in `.env.local`. A `DIP_API_KEY=... scripts/preview_dip_pulse_site.sh update ...` prefix only works when `.env.local` does not define the key at all — an empty `DIP_API_KEY=` line overwrites it (§2). |
-| `error: No cached protocols found in .context/dip-pulse-site/data.` | Offline build on an empty cache. Run one online update first (§2). |
+| `error: DIP_API_KEY is not set.` | Online mode without a key. Put it in `.env.local`. A `DIP_API_KEY=... scripts/preview_site.sh update ...` prefix only works when `.env.local` does not define the key at all — an empty `DIP_API_KEY=` line overwrites it (§2). |
+| `error: No cached protocols found in .context/site/data.` | Offline build on an empty cache. Run one online update first (§2). |
 | Weeks or months read `unvollständig erfasst` and no Fakt is posted | Their sittings are missing, not fully acquired, or withheld Reden (ADR 0005). The build prints which, and for the first two the command that fixes it: see "Backfill incomplete sittings" in §4b. Withheld Reden come back only through a parser rule or `scripts/reviewed_units.json`, then `--offline --repersist`. |
-| Port already in use | `PORT=9000 scripts/preview_dip_pulse_site.sh` |
+| Port already in use | `PORT=9000 scripts/preview_site.sh` |
 | Votes or profile links are unavailable | Check `sources.html#datenstand` for whether acquisition was skipped, partial, or failed. Votes are acquired by default, so `not_requested` means `--no-votes`, `--vote-scan-pages 0` or a `-votes` config entry was in effect: run an online update without it. `partial` or `failed` with `scan_budget_exhausted` means the roll-call scan ran out of pages before reaching the sitting's date: raise `--vote-scan-pages`. Profile links need `--enrich aw-profiles` (§5). |
 | `warning:` about roll-call votes | The Bundestag list markup or filterlist id changed. Pass `--roll-call-list-id NEW-ID` or set `BT_ROLL_CALL_LIST_ID`. |
 | `warning:` about the Namenslisten page | "0 rows" means the id rotated or the markup drifted — set `BT_NAMENSLISTEN_LIST_ID` (no CLI flag exists for it). "returned N rows (the request limit)" is informational, not fixable by that variable: the page's window is a fixed 200 rows, so an older vote gets no link this build, but keeps one a previous build already found. The outcome badge is unaffected either way. |
 | abgeordnetenwatch 429s / timeouts | The resolver keeps 2 s between requests, and an HTTP 429 waits 60 s before each of up to 4 retries. A timeout, a dropped connection or a reply cut short is not retried: it counts as a failure, and after 8 in a row the resolver stops asking for the rest of the run. The update continues either way, and a lookup that got no answer is not cached, so the next update asks again. Omit `--enrich aw-profiles` for debug runs. |
 | `ERROR [sprechrolle]: N speaker role(s) map to no Sprechrolle: …` | A speaker's `<rolle_lang>` in a cached protocol is one no rule in `SPRECHROLLE_RULES` maps. The message lists every such role with the protocol and Rede id; the store is left as it was. Add each role to the rules, see [Sprechrolle rules](#sprechrolle-rules), then re-run. |
 | `Missing/stale persisted speech rules` | The store contains missing or old per-protocol rule versions. Facts, export and store-consuming rendering stop before writes; repair with `--fetch-xml` if needed, then `--offline --repersist`. Current report JSON alone does not repair the store. |
-| `warning: N of M cached reports are stale and keep their older classifications (… predate the current speech-counting rule …; … were parsed under other entries of scripts/reviewed_units.json …)` | The warning names each cause that applies and the sittings it hits: an older speech-counting rule, or other entries of `scripts/reviewed_units.json` than the file holds now (a report with no reviewed digest counts as the second). Reden counts, Redeanteil and facts may mix rule versions. The warning appears on an `--offline` render without `--repersist`; a warned report the store does not hold then stops the render (next row). Re-read cached XML with `--offline --repersist` (§4c); if a report has no cached XML, run `build_dip_pulse_site.py --fetch-xml` first. |
+| `warning: N of M cached reports are stale and keep their older classifications (… predate the current speech-counting rule …; … were parsed under other entries of scripts/reviewed_units.json …)` | The warning names each cause that applies and the sittings it hits: an older speech-counting rule, or other entries of `scripts/reviewed_units.json` than the file holds now (a report with no reviewed digest counts as the second). Reden counts, Redeanteil and facts may mix rule versions. The warning appears on an `--offline` render without `--repersist`; a warned report the store does not hold then stops the render (next row). Re-read cached XML with `--offline --repersist` (§4c); if a report has no cached XML, run `build_site.py --fetch-xml` first. |
 | `error: the store and the cached reports cover different sittings …` | Every render reads the store and the cached reports side by side, so both must hold the same sittings (matched on the protocol id, recorded exclusions left out). The message names up to 5 sittings per direction. A cached report the store does not hold (an online run whose rebuild failed, or a report from before the current rule): run `--offline --repersist`; if that refuses a report, follow the Fix it prints, or move a report the store does not hold out of `data/` (a stored one has to stay: the repersist refuses a stored sitting without its report), or keep the sitting out with `--exclude-document-number` in an online run. A stored sitting whose report is gone: restore the report in `data/` (or exclude the sitting with `--exclude-document-number` in an online run), then `--offline --repersist`. A sitting recorded as excluded that the store still holds (a record edited by hand; an online run writes the record only after its rebuild): `--offline --repersist` drops it. An `--offline` render runs the check before it writes any page. While an online update into the same directory is still running, an `--offline` render can see this gap: the update writes its reports before its staged rebuild replaces the store, and its exclusion record right after. Wait for it to finish, then re-run the render. An online run checks after its staged rebuild, so the dossier pages of the sittings it fetched are already written by then; the other pages (`puls.html`, the Daten page, …) are not. |
 | `error: no store at …; the offline render reads it` | An `--offline` render found no SQLite store. If a store was there before, restore it from a backup ([Backup and recovery](docs/stable-ids.md#backup-and-recovery)): a rebuilt store issues its person keys anew, so person keys and page URLs can change. Otherwise build one: `--offline --repersist` builds it from the cached reports without the MdB roster; an online update with `--enrich mp-roster` fetches the roster too. No page is written. |
 | `ERROR [cached input]: the cached MdB-Stammdaten file (Stand …) is not the file the store was built with …`, `… a MdB-Stammdaten file is cached …, but the store was built without one …` or `… no MdB-Stammdaten file is cached, but the store was built with one …` | A plain `--offline` render files the vote panels from the cached MdB-Stammdaten file in the store's private directory (`.OUTPUT.private/mdb-stammdaten.zip`), so it must be the file the store was built with (the sha256 in `mdb_stammdaten_stand`). They differ after an `--enrich mdb-stammdaten` refresh whose rebuild then failed, or in a copy of the output directory made without its private directory. Run `--offline --repersist` to rebuild the store from the cached file (or, with `--without-stammdaten`, without one), or put the store's own file back and re-run. No page is written. |
@@ -511,10 +511,10 @@ A role no rule maps stops the persist step (`ERROR [sprechrolle]`), so a new tit
 - [B4 vote lead and Bundestag report link](docs/plans/b4-vote-lead-and-article.md) — implementation scope; [source validation](docs/research/b4-vote-lead-validation.md) records the acquisition, replay, export, and browser checks.
 - [Quoted Antrag context fallback](docs/plans/b4-extractive-antrag.md) — implementation and open acceptance gate; its [research note](docs/research/b4-antrag-extraction.md) records coverage, quotation-fidelity findings, and reproduction details.
 - [ADR 0003 legal research note](docs/research/adr-0003-legal-questions-2026-11.md) — research, not legal advice, on the open licence and data-protection questions; [docs/legal/clinic-2026-11/](docs/legal/clinic-2026-11/README.md) holds the German draft packet for the Cyber Law Clinic (question 4), not yet sent.
-- [Runtime architecture diagram](docs/bundestag-puls-architecture.html) — generated overview of the build, data, and served-site flow.
+- [Runtime architecture diagram](docs/architecture.html) — generated overview of the build, data, and served-site flow.
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) — product intent and the design system.
 - [docs/designs/](docs/designs/) — per-feature design docs from review sessions, e.g. [puls-wochenradar.md](docs/designs/puls-wochenradar.md) for the `puls.html` week radar or [fakt-der-woche.md](docs/designs/fakt-der-woche.md) for the `fakt/` pages.
 - [LICENSE-DATA.md](LICENSE-DATA.md) — the data licence, layered per source, including which SQLite columns are DIP-sourced vs. derived; every export carries it. The code is under [LICENSE](LICENSE) (MIT).
-- [docs/data-changelog.md](docs/data-changelog.md) — format of the public per-release data changelog (`CHANGES.md`, `changes.json`) that `scripts/publish_dip_pulse_data.sh` writes. [CITATION.cff](CITATION.cff) — citation metadata (working title; no DOI or version yet).
+- [docs/data-changelog.md](docs/data-changelog.md) — format of the public per-release data changelog (`CHANGES.md`, `changes.json`) that `scripts/publish_release.sh` writes. [CITATION.cff](CITATION.cff) — citation metadata (working title; no DOI or version yet).
 - [CHANGELOG.md](CHANGELOG.md) — release history. [TODOS.md](TODOS.md) — tracked follow-up work.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development checks and how to report errors; [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — rules for issues and pull requests; [SECURITY.md](SECURITY.md) — how to report a vulnerability privately.

@@ -14,8 +14,8 @@ from pathlib import Path
 from html.parser import HTMLParser
 
 import _support  # noqa: F401
-import build_dip_pulse_site as build
-import render_dip_pulse_html as html
+import build_site as build
+import render_html as html
 from stable_ids import speech_occurrence_id, synthetic_rede_id
 
 

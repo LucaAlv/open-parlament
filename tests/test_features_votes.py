@@ -598,7 +598,7 @@ class VoteContextPanelTests(unittest.TestCase):
     # Value: protects=derive and persist read one vote id (cleaned), and a missing id raises instead of becoming "None"; fails_when=vote_identity is str(vote["id"]) again; why_new=B4 review items 5 and 10; seam=none
     def test_vote_identity_cleans_like_persist_and_refuses_no_id(self) -> None:
         import derive
-        from persist_dip_pulse_store import _vote_id
+        from persist_store import _vote_id
 
         for raw, expected in (("7", "7"), (" 7 ", "7"), ("a\xa0 b", "a b"), (7, "7")):
             with self.subTest(raw=raw):

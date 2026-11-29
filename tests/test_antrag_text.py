@@ -16,8 +16,8 @@ from unittest import mock
 
 import _support  # noqa: F401
 import antrag_text
-import build_dip_pulse_site as build
-import persist_dip_pulse_store as pulse_store
+import build_site as build
+import persist_store as pulse_store
 import politikfelder
 import speech_kinds
 from _support import FIXTURES

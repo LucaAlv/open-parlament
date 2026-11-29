@@ -4,7 +4,7 @@
     python3 scripts/validate_store_gate.py OUTPUT_DIR --receipt RECEIPT.json [--scratch DIR] [--today YYYY-MM-DD]
 
 OUTPUT_DIR is a site output directory (``data/`` holds the cached reports,
-their XML, the catalog and ``bundestag-pulse.sqlite``). It is replayed in place,
+their XML, the catalog and ``open-parlament.sqlite``). It is replayed in place,
 so run the gate on a clone (``cp -cR``), never on the reference directory. The
 checks, in order:
 
@@ -95,15 +95,14 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 from dip_cache import PERSON_FILENAME  # noqa: E402
-import persist_dip_pulse_store  # noqa: E402
+import persist_store  # noqa: E402
 import protocol_cut  # noqa: E402
 import reviewed_end_times  # noqa: E402
 import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
-from sqlite_open import open_readonly  # noqa: E402
+from sqlite_open import STORE_RELATIVE, open_readonly  # noqa: E402
 from stable_ids import canonical_dip_person_id, key_prefix  # noqa: E402
-BUILD = SCRIPTS / "build_dip_pulse_site.py"
-STORE = Path("data") / "bundestag-pulse.sqlite"
+BUILD = SCRIPTS / "build_site.py"
 # The figures of the last combined A1/A2 run (docs/plans/a1-scratch-validation.json,
 # 2026-10-05), which this gate is measured against.
 REFERENCE_2026_10_05 = {"speeches": 26271, "contributions": 16799, "persons": 3370}
@@ -168,7 +167,7 @@ def person_pages(database_path: Path, *, only: set[str] | None = None) -> dict[s
     person id), so two stores compare person by person whatever keys they minted.
     ``only`` keys each person on those of its bindings (as ``grouping_fingerprint``
     restricts them); a person holding none of them keys on all of its own."""
-    import build_dip_pulse_site as site
+    import build_site as site
 
     conn = open_readonly(database_path)
     conn.row_factory = sqlite3.Row
@@ -259,7 +258,7 @@ def check_export(output_dir: Path) -> dict[str, Any]:
     """The export the Daten page publishes matches the store: the manifest passes
     the Daten validator, each listed file has its size and checksum, and the
     protocol and vote counts are the store's."""
-    import build_dip_pulse_site as site
+    import build_site as site
 
     exports = Path(output_dir) / "data" / "exports"
     manifest_path = exports / "datenstand.json"
@@ -275,7 +274,7 @@ def check_export(output_dir: Path) -> dict[str, Any]:
             problems.append(f"{entry['name']}: listed in the manifest, missing in {generation.name}")
         elif path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
             problems.append(f"{entry['name']}: size or sha256 differs from the manifest")
-    conn = open_readonly(Path(output_dir) / "data" / "bundestag-pulse.sqlite")
+    conn = open_readonly(Path(output_dir) / STORE_RELATIVE)
     try:
         store = {
             "protocols": conn.execute("SELECT COUNT(*) FROM protocols").fetchone()[0],
@@ -393,10 +392,10 @@ def withheld_without_redner_id(database_path: Path) -> list[str]:
 
 def erased_rows_with_text(database_path: Path) -> list[str]:
     """Up to five erased rows that hold text (ADR 0007): the query the export guard
-    runs too (``persist_dip_pulse_store.erased_rows_with_text``, D2)."""
+    runs too (``persist_store.erased_rows_with_text``, D2)."""
     conn = open_readonly(database_path)
     try:
-        return persist_dip_pulse_store.erased_rows_with_text(conn)
+        return persist_store.erased_rows_with_text(conn)
     finally:
         conn.close()
 
@@ -454,7 +453,7 @@ def dip_typed_check(output_dir: Path) -> dict[str, Any]:
     """Check 7, over the cached reports of the sittings the store holds (less those
     ``coverage-exclusions.json`` records), read one at a time: the reports read and
     the named rows."""
-    import build_dip_pulse_site as site
+    import build_site as site
 
     recorded = site.recorded_exclusions(output_dir)
     read = 0
@@ -498,7 +497,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     """Check 8, over the cached reports and XML and the replayed store."""
     import xml.etree.ElementTree as ET
 
-    from persist_dip_pulse_store import clean
+    from persist_store import clean
 
     conn = open_readonly(database_path)
     try:
@@ -716,12 +715,12 @@ def persist_only(output_dir: Path, today: str) -> None:
     """The database half of an online build with ``--enrich mp-roster``, offline:
     the cached reports, and the roster answered from the person cache. What the
     order-independence clones need; nothing is fetched, rendered or exported."""
-    import build_dip_pulse_site as site
+    import build_site as site
     import antrag_text
     import politikfelder
 
     roster = cached_roster(output_dir)
-    database_path = output_dir / STORE
+    database_path = output_dir / STORE_RELATIVE
     protocols = site.load_cached_protocols(output_dir)
     periods = site.roster_periods(None, protocols)
     vorgang_cache = politikfelder.load_cache(output_dir)
@@ -787,17 +786,17 @@ def _data_clone(source: Path, target: Path) -> Path:
     import stammdaten
 
     _require_disjoint_paths(source, target)
-    _require_stammdaten_of_store(source / STORE, registry.private_dir(source / STORE) / stammdaten.CACHE_NAME)
+    _require_stammdaten_of_store(source / STORE_RELATIVE, registry.private_dir(source / STORE_RELATIVE) / stammdaten.CACHE_NAME)
     if target.exists():
         shutil.rmtree(target)
     target.mkdir(parents=True)
     clone = ["cp", "-cR"] if sys.platform == "darwin" else ["cp", "-R"]
     subprocess.run([*clone, str(source / "data"), str(target / "data")], check=True)
-    for path in (target / "data").glob("bundestag-pulse.sqlite*"):
+    for path in (target / "data").glob(f"{STORE_RELATIVE.name}*"):
         path.unlink()
     shutil.rmtree(target / "data" / "exports", ignore_errors=True)
-    source_private = registry.private_dir(source / STORE)
-    target_private = registry.private_dir(target / STORE)
+    source_private = registry.private_dir(source / STORE_RELATIVE)
+    target_private = registry.private_dir(target / STORE_RELATIVE)
     _require_disjoint_paths(source_private, target_private)
     cached = sorted(source_private.glob("mdb-stammdaten.*")) if source_private.is_dir() else []
     if target_private.is_dir():
@@ -831,8 +830,8 @@ def order_independence(output_dir: Path, scratch: Path, today: str) -> dict[str,
         report.rename(half / "data" / report.name)
     result["half_then_full"] = _persist_clone(half, today, scratch / "half-then-full.log")
     if all(result[step]["exit_code"] == 0 for step in ("fresh", "half", "half_then_full")):
-        result["fresh"]["grouping"] = grouping_fingerprint(fresh / STORE)
-        result["half_then_full"]["grouping"] = grouping_fingerprint(half / STORE)
+        result["fresh"]["grouping"] = grouping_fingerprint(fresh / STORE_RELATIVE)
+        result["half_then_full"]["grouping"] = grouping_fingerprint(half / STORE_RELATIVE)
         result["equal"] = result["fresh"]["grouping"] == result["half_then_full"]["grouping"]
     else:
         result["equal"] = False
@@ -907,7 +906,7 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
                         if p.name != "plenarprotokoll-catalog.json"]),
         "xml_files": len(list((output_dir / "data" / "xml").glob("*.xml"))),
     }
-    database_path = output_dir / STORE
+    database_path = output_dir / STORE_RELATIVE
     input_store: dict[str, Any] | None = None
     if database_path.exists():
         try:
@@ -965,7 +964,7 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         # this compares with a fresh build of the same reports and roster.
         if "grouping" in receipt["order_independence"]["fresh"]:
             receipt["replay_vs_fresh"] = replay_vs_fresh(
-                scratch / "fresh" / STORE, database_path, input_store.get("roster") if input_store else None)
+                scratch / "fresh" / STORE_RELATIVE, database_path, input_store.get("roster") if input_store else None)
         else:
             receipt["replay_vs_fresh"] = {"equal": False, "roster": {"equal": False},
                                           "reason": "the fresh build failed (order_independence.fresh)"}

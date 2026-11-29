@@ -20,13 +20,13 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import _facts_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import derive
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 
 
-REAL_STORE = _support.ROOT / ".context" / "dip-pulse-site" / "data" / "bundestag-pulse.sqlite"
+REAL_STORE = _support.ROOT / ".context" / "site" / "data" / "open-parlament.sqlite"
 
 def quiet() -> io.StringIO:
     """The engine's progress lines go to stderr in a build; tests keep them."""
@@ -620,7 +620,7 @@ class LaengsteSitzungTests(StoreCase):
         self.assertEqual(row["value"], 990)
         self.assertEqual(row["week_n"], 2)
         self.assertEqual(row["citation"]["document_number"], "21/1")
-        self.assertEqual(row["citation"]["sitzung_end"], "01:30")
+        self.assertEqual(row["citation"]["sitzung_end"], "01:30")  # pregate-literal: EXPORT_FORMAT=30 a time of day (01:30), not the export format
         self.assertEqual(
             [(r["entity_kind"], r["document_number"], r["official_url"], r["position"]) for r in row["receipts"]],
             [("protocol", "21/1", "https://example.test/p1.pdf", 0)],
@@ -1216,7 +1216,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
     # Value: protects=the SQL single-Vorgang rule equals derive.debated_vorgang (agenda_procedures' set, Entschließungsanträge only when alone), item by item and Vorgang by Vorgang; fails_when=either side changes what counts as an item's Vorgang (twins, a repeated Vorgang, an int twin id, an Entschließungsantrag) without the other; why_new=the facts SQL and topic_identity disagreed on the lead rule (TODOS 2026-10-03); seam=persist_report to SQL
     def test_single_vorgang_items_match_derive_debated_vorgang(self) -> None:
         import derive
-        import persist_dip_pulse_store as pulse_store
+        import persist_store as pulse_store
         from _support import FIXTURES
 
         ea = "Entschließungsantrag BT"
@@ -2589,7 +2589,7 @@ class ReplayTests(StoreCase):
 
 
 # ---------------------------------------------------------------------------
-# T6: the pages (scripts/build_dip_pulse_site.py's write_facts_pages and its
+# T6: the pages (scripts/build_site.py's write_facts_pages and its
 # render_facts_archive/render_facts_week/render_facts_methodik). The engine
 # (T5/T10) persists stable receipt keys, never a name (D2A/D14); these tests
 # pin that every one of the five receipt kinds resolves back to its row

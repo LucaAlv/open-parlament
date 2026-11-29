@@ -62,7 +62,7 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
             enriched = dict(display_name="Alexander Föhr", identity_key="xml:11005304", xml="11005304", aw=123, match="ext_id")
             plain = dict(display_name="Alexander Föhr", identity_key="xml:11005304", xml="11005304")
             for occurrence, kwargs in ((speech("1"), enriched), (speech("2"), plain)) if order == "aw first" else ((speech("2"), plain), (speech("1"), enriched)):
-                import persist_dip_pulse_store as store
+                import persist_store as store
                 store.upsert_mp(conn, now=store.utc_now(), party_id=None, display_name=kwargs["display_name"], identity_key=kwargs["identity_key"],
                                 xml_redner_id=kwargs["xml"], aw_politician_id=kwargs.get("aw"), aw_match=kwargs.get("match"),
                                 profile_url="https://www.abgeordnetenwatch.de/profile/foehr" if kwargs.get("aw") else None, occurrence_id=occurrence)
@@ -74,7 +74,7 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
 
     # Value: protects=a person bound only to roll-call vote-member occurrences, and never a speaker or MdB, gets no page; fails_when=_prefix_range loses its upper bound or the prefix, so the vote-member keys that sort after speech-v1- count as speeches; why_new=no test had a vote-only person who is not an MdB; seam=none
     def test_a_vote_only_person_has_no_page_and_the_speech_prefix_range_is_tight(self):
-        import build_dip_pulse_site as build
+        import build_site as build
         from stable_ids import vote_member_occurrence_id
         low, high = build._prefix_range("speech-v1-")
         self.assertTrue(low <= "speech-v1-abc" < high)
@@ -89,7 +89,7 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
 
     # Value: protects=a person known only from roll calls has no page and no link, now and after its rows left the store; a roster-only former MdB whose rows left the store keeps a page as a former member; fails_when=collect_abgeordnete adds historical records without the page-eligibility filter, or links persons that have no page; why_new=A.2 test follow-ups: page eligibility of persons with no current mps row (vote-only history, a vanished roster row) was never asserted; seam=next_build carries the registry into a store without mps rows
     def test_historical_page_eligibility_for_vote_only_and_roster_only_persons(self):
-        import build_dip_pulse_site as build
+        import build_site as build
         first = self.open_store()
         vera = self.vote_up(first, "v1", "Vera Vote", "SPD", "https://www.bundestag.de/abgeordnete/vera")
         rita = self.up(first, roster_occurrence_id("5"), "dip:5", "Rita Roster", dip="5", mdb=True, party="SPD")

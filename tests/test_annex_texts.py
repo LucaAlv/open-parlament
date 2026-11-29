@@ -252,7 +252,7 @@ class CallerTests(unittest.TestCase):
         import tempfile
         from types import SimpleNamespace
         from unittest.mock import patch
-        import build_dip_pulse_site as build
+        import build_site as build
         xml = document(block(f'{SCHUSTER}Ich hoffe auch.</p>'))
         protocol = {'id': 'p1', 'dokumentnummer': SITTING, 'fundstelle': {'xml_url': 'https://dserver.bundestag.de/btp/18/18010.xml'}}
         reviewed_units.use([])
@@ -636,7 +636,7 @@ class ListFormatTests(unittest.TestCase):
                 self.assertTrue(speaker['fraktion'] or derive.sprechrolle(speaker), item['name'])
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/dip-pulse-site/data/xml')
+STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
 
 #: (sitting, unit id, Redner-ID, page DIP gives, start of the text, the <rede> it came out of or None).
 EXPECTED = [
@@ -716,7 +716,7 @@ class ReplayTests(unittest.TestCase):
     #   fails_when=the speech rule stays at 16, so only the ten sittings whose reviewed digest changed are re-read;
     #   why_new=code review of 2026-11-26 (the page rule and the guard change parses outside the listed sittings); seam=stale_causes
     def test_a_report_parsed_before_the_annex_rules_is_stale(self):
-        import build_dip_pulse_site as build
+        import build_site as build
         import vote_links
         protocol = {"dokumentnummer": "19/36", "xml_url": "https://example.test/19-36.xml"}
         summary = {"speech_kinds_version": 16, "vote_inputs_version": vote_links.INPUTS_VERSION}
@@ -728,7 +728,7 @@ class ReplayTests(unittest.TestCase):
     #   at 17; why_new=TODOS "Bullet points of written Reden" (the guard changes parses outside the listed sittings);
     #   seam=stale_causes
     def test_a_report_parsed_before_the_loose_text_guard_is_stale(self):
-        import build_dip_pulse_site as build
+        import build_site as build
         import vote_links
         protocol = {"dokumentnummer": "19/104", "xml_url": "https://example.test/19-104.xml"}
         summary = {"speech_kinds_version": 17, "vote_inputs_version": vote_links.INPUTS_VERSION}

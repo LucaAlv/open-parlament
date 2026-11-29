@@ -1,6 +1,6 @@
 from typing import Any
 
-import render_dip_pulse_html as html
+import render_html as html
 
 from . import BaseComponent, REGISTRY
 

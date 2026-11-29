@@ -9,7 +9,7 @@ from datetime import date
 
 import _support  # noqa: F401
 import release_changes as rc
-from build_dip_pulse_site import EXPORT_FORMAT
+from build_site import EXPORT_FORMAT
 
 
 def manifest(**overrides):

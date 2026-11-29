@@ -14,9 +14,9 @@ from pathlib import Path
 import re
 from unittest import mock
 import _support
-import build_dip_pulse_site as build
+import build_site as build
 import derive
-import persist_dip_pulse_store as store
+import persist_store as store
 import person_registry as registry
 import reviewed_units
 import stable_ids
@@ -177,7 +177,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         row = conn.execute("SELECT display_name, xml_redner_id, dip_person_id FROM mps WHERE identity_key='dip:1809'").fetchone()
         self.assertEqual(tuple(row), ("Peter Beuth", None, "1809"))
 
-    # Value: protects=each person keeps the name-found profile of their own name and gets no one else's; fails_when=the fold picks one profile for the id's speakers (Ferlemann showed Beuth's), a Redner-ID lookup under a shared id survives, or reparse copies a profile across the id; why_new=the store linked Ferlemann to peter-beuth and Daimagüler to judith-gerlach; seam=build_dip_pulse_site.py enrich_report_with_profiles
+    # Value: protects=each person keeps the name-found profile of their own name and gets no one else's; fails_when=the fold picks one profile for the id's speakers (Ferlemann showed Beuth's), a Redner-ID lookup under a shared id survives, or reparse copies a profile across the id; why_new=the store linked Ferlemann to peter-beuth and Daimagüler to judith-gerlach; seam=build_site.py enrich_report_with_profiles
     def test_a_profile_stays_with_its_own_person(self):
         conn = self.open_store("profiles.sqlite")
         registry.begin_build(conn)
@@ -284,7 +284,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(self.person_of(conn, "18/119/ID1811903700"), self.person_of(conn, "18/100/ID1810007200"))
         self.assertEqual(self.person_of(conn, "18/180/ID1818001000"), self.person_of_identity(conn, "dip:6983"))
 
-    # Value: protects=the holder keeps the abgeordnetenwatch profile its Redner-ID found and stays a join key, and the speaker printed under it does not get it; fails_when=the holder's record is marked partitioned or loses its ext_id profile, or Steinmeier's occurrence keeps de Maizière's profile; why_new=a holder is new; seam=build_dip_pulse_site.py reparse_cached_xml (redner_id_profile_reaches)
+    # Value: protects=the holder keeps the abgeordnetenwatch profile its Redner-ID found and stays a join key, and the speaker printed under it does not get it; fails_when=the holder's record is marked partitioned or loses its ext_id profile, or Steinmeier's occurrence keeps de Maizière's profile; why_new=a holder is new; seam=build_site.py reparse_cached_xml (redner_id_profile_reaches)
     def test_a_holder_keeps_the_profile_of_its_id(self):
         profile = {"id": 79042, "match": "ext_id", "url": "https://www.abgeordnetenwatch.de/profile/thomas-de-maiziere"}
         units = [unit for unit in t4_units() if unit[2]["xml_redner_id"] == "11004105"]
@@ -420,7 +420,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
             registry.reconcile(conn)
         self.assertEqual(loads.call_count, 2)
 
-    # Value: protects=a re-parse gives no speaker of a shared id with no reviewed profile owner the profile another speaker of that id carried, while the profile owner of 11005304 still gets the profile found for its id in another sitting; fails_when=the redner_id_profile_reaches check in reparse_cached_xml is dropped (Ferlemann shows Beuth's profile) or blocks every partitioned id (Föhr loses his); why_new=TODOS "Shared Redner-IDs" item 6: the clause was tested only through a direct call; seam=build_dip_pulse_site.reparse_cached_xml
+    # Value: protects=a re-parse gives no speaker of a shared id with no reviewed profile owner the profile another speaker of that id carried, while the profile owner of 11005304 still gets the profile found for its id in another sitting; fails_when=the redner_id_profile_reaches check in reparse_cached_xml is dropped (Ferlemann shows Beuth's profile) or blocks every partitioned id (Föhr loses his); why_new=TODOS "Shared Redner-IDs" item 6: the clause was tested only through a direct call; seam=build_site.reparse_cached_xml
     def test_a_reparse_copies_no_profile_across_a_shared_id(self):
         beuth = {"id": 135405, "match": "name", "url": "https://www.abgeordnetenwatch.de/profile/peter-beuth"}
         foehr = {"id": 177000, "match": "ext_id", "url": "https://www.abgeordnetenwatch.de/profile/alexander-foehr"}
@@ -594,7 +594,7 @@ class ReparseProfileTests(unittest.TestCase):
         self.assertEqual(derive.first_redner_id(speech["speaker"]["xml_redner_id"]), xml_id)
         return speech["speaker"].get("abgeordnetenwatch")
 
-    # Value: protects=a name-found profile of a partition's profile owner stays off the other owners' occurrences, and theirs off the owner's, while the owner's other occurrences and an unpartitioned id still get it; fails_when=reparse_cached_xml copies a profile found under a Redner-ID with a profile_owner to every speaker printed under it (de Maizière's name-found profile on Steinmeier's Rede), or the shared-id check is dropped (Beuth's on Ferlemann's); why_new=corrected_speaker drops only an ext_id profile for a non-owner, and the clause was only tested through a direct call; seam=build_dip_pulse_site.py reparse_cached_xml
+    # Value: protects=a name-found profile of a partition's profile owner stays off the other owners' occurrences, and theirs off the owner's, while the owner's other occurrences and an unpartitioned id still get it; fails_when=reparse_cached_xml copies a profile found under a Redner-ID with a profile_owner to every speaker printed under it (de Maizière's name-found profile on Steinmeier's Rede), or the shared-id check is dropped (Beuth's on Ferlemann's); why_new=corrected_speaker drops only an ext_id profile for a non-owner, and the clause was only tested through a direct call; seam=build_site.py reparse_cached_xml
     def test_a_profile_found_under_a_redner_id_reaches_only_its_own_person(self):
         maiziere = {"id": 79042, "match": "name", "url": "https://www.abgeordnetenwatch.de/profile/thomas-de-maiziere"}
         steinmeier = {"id": 13001, "match": "name", "url": "https://www.abgeordnetenwatch.de/profile/frank-walter-steinmeier"}

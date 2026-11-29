@@ -371,8 +371,8 @@ class CommitteeRecipeParityTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        import build_dip_pulse_site as build
-        import persist_dip_pulse_store as pulse_store
+        import build_site as build
+        import persist_store as pulse_store
 
         report = self.report()
         panel = Counter(
@@ -408,9 +408,9 @@ class CommitteeRecipeParityTests(unittest.TestCase):
 class VoteMemberIdentityTests(unittest.TestCase):
     """derive.vote_member_identity is the key persist hands upsert_mp for a vote member."""
 
-    # Value: protects=derive and persist key a vote member identically, so the Abweichler dedupe and vote_members cannot drift; fails_when=either side changes its rule alone; why_new=Codex review of 143a49d; seam=persist_dip_pulse_store.mp_identity
+    # Value: protects=derive and persist key a vote member identically, so the Abweichler dedupe and vote_members cannot drift; fails_when=either side changes its rule alone; why_new=Codex review of 143a49d; seam=persist_store.mp_identity
     def test_it_matches_what_persist_passes_mp_identity(self) -> None:
-        from persist_dip_pulse_store import mp_identity
+        from persist_store import mp_identity
 
         biography = "https://www.bundestag.de/abgeordnete/biografien/A/ada-1"
         shapes = [

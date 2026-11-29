@@ -55,7 +55,7 @@ from pathlib import Path
 from typing import Any
 
 import abgeordnetenwatch as aw
-import build_dip_pulse_site as build
+import build_site as build
 import derive
 import person_registry as registry
 import reviewed_units
@@ -63,7 +63,6 @@ import sqlite_open
 import stammdaten
 
 SCRIPTS = Path(__file__).resolve().parent
-STORE = Path("data") / "bundestag-pulse.sqlite"
 STORE_CACHE = Path("data") / "abgeordnetenwatch-cache.json"
 WAHLPERIODEN = (18, 19)
 #: Name-search links reviewed by hand: all of them up to this many, else a sample.
@@ -602,7 +601,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="measure_aw_match_share.py",
         description="Measure the abgeordnetenwatch ext_id match share of the WP 18/19 Redner of a store. Reads "
                     "OUTPUT_DIR only. Exit codes: 0 a complete result, 1 a lookup had no answer (rerun), 2 bad input.")
-    parser.add_argument("output_dir", type=Path, help="site output directory (holds data/bundestag-pulse.sqlite)")
+    parser.add_argument("output_dir", type=Path, help="site output directory (holds data/open-parlament.sqlite)")
     parser.add_argument("--cache", type=Path, required=True,
                         help="scratch abgeordnetenwatch cache, outside OUTPUT_DIR; a first run seeds it from the store's")
     parser.add_argument("--stammdaten", type=Path,
@@ -619,7 +618,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(args: argparse.Namespace) -> int:
     output_dir = args.output_dir.resolve()
-    database_path = output_dir / STORE
+    database_path = output_dir / sqlite_open.STORE_RELATIVE
     if not database_path.is_file():
         raise UsageError(f"{database_path} does not exist")
     # The store's private directory (its Stammdaten zip, writer lock and staged

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import _support  # noqa: F401  (puts scripts/ on the path)
 
-import build_dip_pulse_site as build
+import build_site as build
 import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
@@ -303,7 +303,7 @@ class ListedUnitTests(unittest.TestCase):
     # Value: protects=the architecture docs name every Kind the contributions table holds; fails_when=a new Kind ships and the docs
     #   still list the old set (erklaerung and ansprache were missing, TODOS item 10); why_new=hand-synced list; seam=none
     def test_the_architecture_docs_name_every_kind(self):
-        for name in ('bundestag-puls-architecture.json', 'bundestag-puls-architecture.html'):
+        for name in ('architecture.json', 'architecture.html'):
             text = (_support.ROOT / 'docs' / name).read_text(encoding='utf-8')
             for kind in (sk.KURZINTERVENTION, sk.ERWIDERUNG, sk.ERKLAERUNG, sk.ZWISCHENFRAGE, sk.ZU_PROTOKOLL, sk.ANSPRACHE):
                 with self.subTest(name=name, kind=kind):

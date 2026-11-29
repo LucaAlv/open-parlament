@@ -18,10 +18,10 @@ from unittest import mock
 
 import _support  # noqa: F401
 import protocol_cut
-import build_dip_pulse_site as build
+import build_site as build
 import derive
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import speech_kinds
 import stammdaten
 from _support import FIXTURES
@@ -86,7 +86,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
         self.output_dir = Path(self._tmp.name) / "site"
         (self.output_dir / "data" / "xml").mkdir(parents=True)
         (self.output_dir / "protocols").mkdir()
-        self.database = self.output_dir / "data" / "bundestag-pulse.sqlite"
+        self.database = self.output_dir / "data" / "open-parlament.sqlite"
         xml = (FIXTURES / "speech-kinds-befragung-fragestunde.xml").read_text(encoding="utf-8")
         (self.output_dir / "data" / "xml" / "plenarprotokoll-21-6.xml").write_text(xml, encoding="utf-8")
         # The report as the parser of before A1 wrote it: every <rede> a Rede.
@@ -559,7 +559,7 @@ class RepersistTests(unittest.TestCase):
         self.output_dir = Path(self._tmp.name) / "site"
         (self.output_dir / "data").mkdir(parents=True)
         (self.output_dir / "protocols").mkdir()
-        self.database = self.output_dir / "data" / "bundestag-pulse.sqlite"
+        self.database = self.output_dir / "data" / "open-parlament.sqlite"
         for fixture, slug in (("report.json", "20-999"), ("demo-report-21-84.json", "21-84")):
             report = json.loads((FIXTURES / fixture).read_text(encoding="utf-8"))
             report.setdefault("validation_summary", {})["speech_kinds_version"] = speech_kinds.VERSION

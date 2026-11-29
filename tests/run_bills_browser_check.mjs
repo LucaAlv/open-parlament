@@ -85,7 +85,7 @@ async function main() {
   if (fixture.status !== 0) throw new Error(`fixture generation failed (${py}): ${fixture.error?.message || fixture.stderr || fixture.stdout}`);
   const recipeFixture = spawnSync(py, [path.join(__dirname, 'test_daten_page.py'), '--browser-fixture', path.join(publicDir, 'recipes.html')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (recipeFixture.status !== 0) throw new Error(`recipe fixture generation failed (${py}): ${recipeFixture.error?.message || recipeFixture.stderr || recipeFixture.stdout}`);
-  const weekFixture = spawnSync(py, [path.join(__dirname, 'test_build_dip_pulse_site.py'), '--browser-fixture', path.join(publicDir, 'weeks')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  const weekFixture = spawnSync(py, [path.join(__dirname, 'test_build_site.py'), '--browser-fixture', path.join(publicDir, 'weeks')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (weekFixture.status !== 0) throw new Error(`week fixture generation failed (${py}): ${weekFixture.error?.message || weekFixture.stderr || weekFixture.stdout}`);
   const radarFixture = spawnSync(py, [path.join(__dirname, 'test_politikfelder.py'), '--browser-fixture', path.join(publicDir, 'radar')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (radarFixture.status !== 0) throw new Error(`radar fixture generation failed (${py}): ${radarFixture.error?.message || radarFixture.stderr || radarFixture.stdout}`);

@@ -10,199 +10,199 @@
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "_fraction_position",
         "expression": "counts.get(key) or 0",
         "count": 2
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "annotate_report_acquisition",
         "expression": "(report.get('summary_generation') or {}).get('invalid_cache_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "annotate_report_acquisition",
         "expression": "prior_votes.get('records') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "annotate_report_acquisition",
         "expression": "prior_votes.get('rejected') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "build_publication_manifest.aggregate_report_domain",
         "expression": "fact.get('records') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "build_publication_manifest.aggregate_report_domain",
         "expression": "fact.get('rejected') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "build_publication_manifest.aggregate_report_domain",
         "expression": "fact.get('reused') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "build_publication_manifest.aggregate_report_domain",
         "expression": "fact.get(key) or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "collect_abgeordnete",
         "expression": "mp['speech_count'] or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "collect_abgeordnete",
         "expression": "row['char_count'] or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "collect_bill_pages",
         "expression": "item.get('xml_speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "collect_bill_pages",
         "expression": "speaker.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "collect_bill_pages",
         "expression": "speaker.get('speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "collect_bill_pages",
         "expression": "speech.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "has_abgeordnete_page",
         "expression": "mp.get('contribution_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "has_abgeordnete_page",
         "expression": "mp.get('speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "has_spoken",
         "expression": "mp.get('contribution_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "has_spoken",
         "expression": "mp.get('speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "keep_cached_dossier_when_votes_failed",
         "expression": "fresh.get('records') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "reconcile_generated_and_cached_summaries",
         "expression": "raw.get('eligible') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "reconcile_generated_and_cached_summaries",
         "expression": "raw.get('failed') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "reconcile_generated_and_cached_summaries",
         "expression": "raw.get('generated') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_abgeordnete_detail",
         "expression": "mp.get('speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_abgeordnete_index",
         "expression": "mp.get('speech_count') or 0",
         "count": 6
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_daten_datenstand",
         "expression": "_share(held_words, stored_words) or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_overview",
         "expression": "i.get('xml_speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_votes_card",
         "expression": "stats.get('vote_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "render_votes_card",
         "expression": "stats.get('vote_top_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "resolve_fact_citation",
         "expression": "fact_row.get('denominator') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "resolve_fact_citation",
         "expression": "resolved['no_count'] or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_dip_pulse_site.py",
+        "file": "scripts/build_site.py",
         "function": "resolve_fact_citation",
         "expression": "resolved['yes_count'] or 0",
         "count": 1
@@ -316,13 +316,13 @@
         "count": 1
       },
       {
-        "file": "scripts/persist_dip_pulse_store.py",
+        "file": "scripts/persist_store.py",
         "function": "_repoint_party",
         "expression": "duplicate[name] or 0",
         "count": 1
       },
       {
-        "file": "scripts/persist_dip_pulse_store.py",
+        "file": "scripts/persist_store.py",
         "function": "_repoint_party",
         "expression": "existing[name] or 0",
         "count": 1
@@ -334,31 +334,31 @@
         "count": 1
       },
       {
-        "file": "scripts/render_dip_pulse_html.py",
+        "file": "scripts/render_html.py",
         "function": "item_stats",
         "expression": "s.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/render_dip_pulse_html.py",
+        "file": "scripts/render_html.py",
         "function": "render_sparkline",
         "expression": "point.get('value') or 0",
         "count": 1
       },
       {
-        "file": "scripts/render_dip_pulse_html.py",
+        "file": "scripts/render_html.py",
         "function": "render_vote_pills",
         "expression": "counts.get(key) or 0",
         "count": 1
       },
       {
-        "file": "scripts/render_dip_pulse_html.py",
+        "file": "scripts/render_html.py",
         "function": "render_vote_stack",
         "expression": "counts.get(key) or 0",
         "count": 2
       },
       {
-        "file": "scripts/render_dip_pulse_html.py",
+        "file": "scripts/render_html.py",
         "function": "week_topic_rows",
         "expression": "row['index'] or 0",
         "count": 1
@@ -427,43 +427,43 @@
   },
   "nullable_comparisons": [
     {
-      "file": "scripts/build_dip_pulse_site.py",
+      "file": "scripts/build_site.py",
       "function": "_fact_speech_citation",
       "comparison": "speeches.rede_id = ?",
       "reason": "Runs only behind `if rede_id:`, so the bound value is never None; a speech without a rede id is cited by its speech id instead."
     },
     {
-      "file": "scripts/build_dip_pulse_site.py",
+      "file": "scripts/build_site.py",
       "function": "_fact_vote_citation",
       "comparison": "votes.detail_url = ?",
       "reason": "official_url is checked non-empty just above, so the bound value is never None; a vote without a detail_url cannot be the one a URL cites."
     },
     {
-      "file": "scripts/persist_dip_pulse_store.py",
+      "file": "scripts/persist_store.py",
       "function": "require_current_speech_rules",
       "comparison": "speech_rule_inputs.version != ?",
       "reason": "Binds the constant speech_kinds.VERSION; a NULL version is caught by the `r.version IS NULL OR` branch of the same WHERE."
     },
     {
-      "file": "scripts/persist_dip_pulse_store.py",
+      "file": "scripts/persist_store.py",
       "function": "_repoint_party",
       "comparison": "mps.party_id = ?",
       "reason": "Binds old_id, the id of an existing parties row being merged away, never None; a row without a party (NULL) must not be repointed."
     },
     {
-      "file": "scripts/persist_dip_pulse_store.py",
+      "file": "scripts/persist_store.py",
       "function": "_repoint_party",
       "comparison": "vote_members.party_id = ?",
       "reason": "Binds old_id, the id of an existing parties row being merged away, never None; a row without a party (NULL) must not be repointed."
     },
     {
-      "file": "scripts/persist_dip_pulse_store.py",
+      "file": "scripts/persist_store.py",
       "function": "_repoint_party",
       "comparison": "vote_members.listed_party_id = ?",
       "reason": "Binds old_id, the id of an existing parties row being merged away, never None; a row without a party (NULL) must not be repointed."
     },
     {
-      "file": "scripts/persist_dip_pulse_store.py",
+      "file": "scripts/persist_store.py",
       "function": "persist_report",
       "comparison": "votes.protocol_id = ?",
       "reason": "Binds protocol_id, which persist_report refuses when empty; a vote without a protocol is not this report's."

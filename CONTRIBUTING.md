@@ -45,13 +45,13 @@ Adjust the path if gstack is installed elsewhere. The default pre-gate reads
 the configuration committed on `origin/main`.
 
 ```bash
-scripts/preview_dip_pulse_site.sh
+scripts/preview_site.sh
 ```
 
 Rebuilds the site from cached data and serves it locally. See [Everyday loop (§3)](README.md#3-everyday-loop) and [Server settings (§6)](README.md#6-server-settings).
 
 ```bash
-scripts/preview_dip_pulse_site.sh update --limit 5 --detail-limit 2
+scripts/preview_site.sh update --limit 5 --detail-limit 2
 ```
 
 Fetches recent Bundestag data and builds dossiers; requires a `DIP_API_KEY`. See [Refreshing (§4)](README.md#4-refreshing) and [First-time setup (§2)](README.md#2-first-time-setup).

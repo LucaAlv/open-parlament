@@ -5,7 +5,7 @@ Every data release carries two files that say what changed since the previous re
 - `CHANGES.md`: the text a reader sees (German, like `DATA.md`).
 - `changes.json`: the same content for a program. A researcher checks with it whether a figure they cited from version N was touched by a later release.
 
-Both are produced by `scripts/release_changes.py`; the release script (`scripts/publish_dip_pulse_data.py`) writes them into the release directory and lists them in `SHA256SUMS`. The version scheme is in `scripts/release_version.py`.
+Both are produced by `scripts/release_changes.py`; the release script (`scripts/publish_release.py`) writes them into the release directory and lists them in `SHA256SUMS`. The version scheme is in `scripts/release_version.py`.
 
 ## Two sources
 

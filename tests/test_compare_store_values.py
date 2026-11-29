@@ -14,7 +14,7 @@ from unittest import mock
 import _support  # noqa: F401
 import compare_store_values as compare
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 
 NOW = "2026-01-01T00:00:00Z"
 METRIC = facts.REGISTRY[0]["id"]
@@ -56,7 +56,7 @@ def make_output(
     number, kind) rows; ``None`` is an older schema: the store predates the table.
     """
     (root / "data").mkdir(parents=True)
-    conn = pulse_store.connect(root / "data" / "bundestag-pulse.sqlite")
+    conn = pulse_store.connect(root / "data" / "open-parlament.sqlite")
     try:
         pulse_store.initialize(conn)
         if not sprechrolle:
@@ -174,7 +174,7 @@ class CompareStoreValuesTests(unittest.TestCase):
     def test_vote_totals_list_each_moved_vote_and_count_null_totals(self) -> None:
         old, new = self.stores()
         for root, totals in ((old, {"v1": (0, 0, 0, 0), "v2": (5, 3, 1, 0)}), (new, {"v1": (None, None, None, None), "v2": (5, 3, 1, 0)})):
-            conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+            conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
             try:
                 for vote_id, (yes, no, abstain, absent) in totals.items():
                     conn.execute(
@@ -200,7 +200,7 @@ class CompareStoreValuesTests(unittest.TestCase):
                   "v3": ("accepted", 0, {})},
         }
         for root, votes in figures.items():
-            conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+            conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
             try:
                 for vote_id, (result, count, members) in votes.items():
                     conn.execute("UPDATE votes SET application_result = ?, abweichler_count = ? WHERE id = ?", (result, count, vote_id))
@@ -240,13 +240,13 @@ class CompareStoreValuesTests(unittest.TestCase):
         import gzip
         import json
 
-        import build_dip_pulse_site as build
+        import build_site as build
 
         old, new = self.stores()
         generation = new / "data" / "exports" / "g-0123456789ab"
         generation.mkdir(parents=True)
         name = "bundestag-pulse-v1.2.0.sqlite.gz"
-        with (new / "data" / "bundestag-pulse.sqlite").open("rb") as source, gzip.open(generation / name, "wb") as target:
+        with (new / "data" / "open-parlament.sqlite").open("rb") as source, gzip.open(generation / name, "wb") as target:
             target.write(source.read())
         (new / "data" / "exports" / "datenstand.json").write_text(
             json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8"
@@ -263,7 +263,7 @@ class CompareStoreValuesTests(unittest.TestCase):
     # Value: protects=a store from before schema 13 reads "unavailable" in the vote figure rows and the list of moved votes is skipped, never a crash or a 0; fails_when=the figure columns are read without the has() guard or a missing side counts as zero; why_new=the new test fills both stores, so the older-store branches are unexercised; seam=none
     def test_an_older_store_without_the_vote_figure_columns_is_unavailable(self) -> None:
         old, new = self.stores()
-        conn = sqlite3.connect(old / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(old / "data" / "open-parlament.sqlite")
         try:
             conn.execute("ALTER TABLE votes DROP COLUMN application_result")
             conn.execute("ALTER TABLE votes DROP COLUMN abweichler_count")
@@ -286,7 +286,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             new: {"v1": ("accepted", 0, {"mp-R1": 1, "mp-R2": 1}), "v2": ("accepted", 0, {})},
         }
         for root, votes in rows.items():
-            conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+            conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
             try:
                 for vote_id, (result, count, members) in votes.items():
                     conn.execute("UPDATE votes SET application_result = ?, abweichler_count = ? WHERE id = ?", (result, count, vote_id))
@@ -335,7 +335,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             votes=[("v1", "2026-03-04", "21/1", "yes", "SPD")],
             roster=False,
         )
-        path = root / "data" / "bundestag-pulse.sqlite"
+        path = root / "data" / "open-parlament.sqlite"
         conn = pulse_store.connect(path)
         try:
             conn.row_factory = sqlite3.Row
@@ -366,7 +366,7 @@ class CompareStoreValuesTests(unittest.TestCase):
     # Value: protects=the Zusammenführung diagnostic reports each statistic of this tree's matching under its own label: rows, persons, merges per provenance and name buckets left split; fails_when=_zusammenfuehrung maps a totals key to the wrong field, miscounts rows, or the report prints a value under another label; why_new=A.2 test follow-ups: only entries and unique_name were asserted, on a case where every merge count is 0; seam=none
     def test_zusammenfuehrung_reports_every_statistic_under_its_label(self) -> None:
         root = make_output(self.tmp / "zusammen", protocols={"21/1": []}, roster=False)
-        conn = pulse_store.connect(root / "data" / "bundestag-pulse.sqlite")
+        conn = pulse_store.connect(root / "data" / "open-parlament.sqlite")
         try:
             def mp(name, identity, *, party="SPD", **fields):
                 return pulse_store.upsert_mp(conn, now=NOW, display_name=name, party_id=pulse_store.upsert_party(conn, party, NOW),
@@ -436,7 +436,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             (root / "abgeordnete" / "index.html").write_text("index")
             for page in pages:
                 (root / "abgeordnete" / f"{page}.html").write_text("page")
-        conn = pulse_store.connect(new / "data" / "bundestag-pulse.sqlite")
+        conn = pulse_store.connect(new / "data" / "open-parlament.sqlite")
         try:
             conn.executemany("INSERT INTO persons(id, ordinal) VALUES (?, ?)", [("p-1", 901), ("p-gone", 902)])
             conn.execute("INSERT INTO person_aliases(id, person_id) VALUES ('p-gone', 'p-1')")
@@ -453,7 +453,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             (root / "abgeordnete").mkdir()
             for page in pages:
                 (root / "abgeordnete" / f"{page}.html").write_text("page")
-        conn = pulse_store.connect(new / "data" / "bundestag-pulse.sqlite")
+        conn = pulse_store.connect(new / "data" / "open-parlament.sqlite")
         try:
             conn.executemany("INSERT INTO persons(id, ordinal) VALUES (?, ?)", [("p-1", 901), ("p-moved", 902)])
             conn.executemany(
@@ -485,7 +485,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             self.tmp / "s",
             protocols={"21/1": [("r1", "SPD", 10, None), ("r2", "SPD", 10, None)], "21/2": [("r3", "SPD", 10, None)]},
         )
-        conn = pulse_store.connect(root / "data" / "bundestag-pulse.sqlite")
+        conn = pulse_store.connect(root / "data" / "open-parlament.sqlite")
         try:
             conn.execute("UPDATE speeches SET unattributed_char_count = 7 WHERE rede_id IN ('r1', 'r3')")
             conn.commit()
@@ -513,7 +513,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         old = make_output(self.tmp / "o", protocols=protocols)
         new = make_output(self.tmp / "n", protocols=protocols)
         for root, rows in ((old, [("R9", "reviewed", 50)]), (new, [("R9", "reviewed", 70), ("R8", "refused_nested_contribution", 30)])):
-            conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+            conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
             try:
                 item = conn.execute("SELECT id FROM agenda_items").fetchone()[0]
                 for sequence, (rede_id, reason, words) in enumerate(rows, start=5):
@@ -541,7 +541,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         protocols = {"21/1": [("R1", "SPD", 100, None)]}
         old = make_output(self.tmp / "o", protocols=protocols)
         new = make_output(self.tmp / "n", protocols=protocols)
-        conn = sqlite3.connect(new / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
         try:
             item = conn.execute("SELECT id FROM agenda_items").fetchone()[0]
             conn.execute(
@@ -666,7 +666,7 @@ class CompareStoreValuesTests(unittest.TestCase):
 
     def _add_members(self, root: Path, rows: list[tuple]) -> None:
         """rows: (vote id, mp identity key or None for an orphan mp_id, abweichung, party, listed party)."""
-        conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
         try:
             for vote_id, key, flag, party, listed in rows:
                 mp_id = "orphan-" + vote_id if key is None else conn.execute("SELECT id FROM mps WHERE identity_key = ?", (key,)).fetchone()[0]
@@ -680,7 +680,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             conn.close()
 
     def _figures(self, root: Path) -> None:
-        conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
         try:
             conn.execute("UPDATE votes SET application_result = 'accepted', abweichler_count = 0")
             conn.commit()
@@ -698,7 +698,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "votes only in old", section), "votes only in old: 0; only in new: 1")
         self.assertEqual(line_of(out, "only in new:", section), "only in new: v3")
         # Votes only the old store holds are named too, and a long list is cut with a count.
-        conn = sqlite3.connect(old / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(old / "data" / "open-parlament.sqlite")
         try:
             item = conn.execute("SELECT agenda_item_id FROM agenda_item_votes WHERE vote_id = 'v1'").fetchone()[0]
             for vote_id in ("v8", "v9"):
@@ -735,7 +735,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         import gzip
         import json
 
-        import build_dip_pulse_site as build
+        import build_site as build
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -754,7 +754,7 @@ class CompareStoreValuesTests(unittest.TestCase):
     # Value: protects=the "... N more members" and "... N more votes" lines under the member rows found on one side only; fails_when=either tail line of the one-sided block is dropped or counts the wrong rest; why_new=the truncation test has every member on both sides, so only the moved-vote lists were cut; seam=none
     def test_one_sided_member_rows_are_cut_with_a_count_of_the_rest(self) -> None:
         old, new = self.stores()
-        conn = sqlite3.connect(old / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(old / "data" / "open-parlament.sqlite")
         try:
             for vote_id, keys in (("v1", ("mp-R1", "mp-R2", "mp-R3")), ("v2", ("mp-R1",))):
                 for key in keys:
@@ -791,7 +791,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         import gzip
         import json
 
-        import build_dip_pulse_site as build
+        import build_site as build
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -868,7 +868,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertIn("0 of 2 shared votes changed a group's vote_fractions counts", same)
         self.assertIn("0 of 2 shared votes changed a member's party_id or listed_party_id", same)
 
-        conn = sqlite3.connect(new / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
         try:
             conn.execute(
                 "INSERT INTO parties(id, name, created_at, updated_at) VALUES ('party-AfD', 'AfD', ?, ?)", (NOW, NOW)
@@ -890,7 +890,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertIn("0 votes in both stores changed their outcome", out)
 
     def _sql(self, root: Path, *statements: str) -> None:
-        conn = sqlite3.connect(root / "data" / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
         try:
             for statement in statements:
                 conn.execute(statement)
@@ -976,7 +976,7 @@ class CompareStoreValuesTests(unittest.TestCase):
 
     def test_it_only_reads(self) -> None:
         old, new = self.stores()
-        paths = [old / "data" / "bundestag-pulse.sqlite", new / "data" / "bundestag-pulse.sqlite"]
+        paths = [old / "data" / "open-parlament.sqlite", new / "data" / "open-parlament.sqlite"]
         before = [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths]
         run(old, new)
         self.assertEqual(before, [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths])

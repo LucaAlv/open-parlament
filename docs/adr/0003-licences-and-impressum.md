@@ -38,7 +38,7 @@ DIP clause 5 and the duties to name the source and mark changes are conditions w
 | abgeordnetenwatch | `mps.aw_politician_id`, `profile_url`, `birth_year`, `gender`, `profession`, `wahlkreis`, `bundesland` | CC0 1.0 |
 | Our own work | everything tagged `derived` (`facts`, `fact_metrics`, `fact_sources`, `mp_canonical`, `datenstand`, `votes.inverted`/`inversion_source`/`inversion_excerpt`, `votes.result_raw`/`result_source`/`result_scope`/`procedure_type`, `mps.person_id`/`aw_match`) | CC BY 4.0; DIP's source duty still applies to what they are computed from |
 
-**Amended 2026-10-29 (export format 10, the codebook layout).** A column's layer is now the „Lizenzschicht" `DATA.md` gives it from `scripts/data_dictionary.json`; the manifest `source` tag is the coarser origin class, and the export fails when the layer does not allow the tag (`LICENSE_LAYER_SOURCES` in `scripts/build_dip_pulse_site.py`). The check catches cross-origin contradictions only; the CC BY metadata layers also allow source tags, so the authored layer decides metadata versus content. This refines the table above: our own ids and timestamps on source tables are project metadata under CC BY 4.0, and computed columns such as `vote_fractions.leading_vote` are our own work although their table is a roll-call table.
+**Amended 2026-10-29 (export format 10, the codebook layout).** A column's layer is now the „Lizenzschicht" `DATA.md` gives it from `scripts/data_dictionary.json`; the manifest `source` tag is the coarser origin class, and the export fails when the layer does not allow the tag (`LICENSE_LAYER_SOURCES` in `scripts/build_site.py`). The check catches cross-origin contradictions only; the CC BY metadata layers also allow source tags, so the authored layer decides metadata versus content. This refines the table above: our own ids and timestamps on source tables are project metadata under CC BY 4.0, and computed columns such as `vote_fractions.leading_vote` are our own work although their table is a roll-call table.
 
 **Change marking (DIP 4b).** The notice lists what we changed:
 - text and structure are extracted from the protocol XML and the DIP API into tables;
@@ -62,7 +62,7 @@ Rejected alternatives:
 
 ### D2 `speeches.text` ships in full
 
-The text is an extraction from the Plenarprotokoll, an amtliches Werk, not a verbatim copy: non-breaking spaces become plain spaces, whitespace runs collapse, and the printed paragraphs are separated by one line feed (`speech_kinds.ParagraphFlow`, `speech_kinds.join_paragraphs`, `persist_dip_pulse_store.clean_wording`; until 2026-11-23 they were joined with spaces). Wording and punctuation are untouched. Whether that meets § 62 (no changes) is open question 7. § 63 (name the source) is met by the source line.
+The text is an extraction from the Plenarprotokoll, an amtliches Werk, not a verbatim copy: non-breaking spaces become plain spaces, whitespace runs collapse, and the printed paragraphs are separated by one line feed (`speech_kinds.ParagraphFlow`, `speech_kinds.join_paragraphs`, `persist_store.clean_wording`; until 2026-11-23 they were joined with spaces). Wording and punctuation are untouched. Whether that meets § 62 (no changes) is open question 7. § 63 (name the source) is met by the source line.
 
 The full-corpus file is not a collection that consists „überwiegend" of one speaker's speeches ([§ 48 Abs. 2 UrhG](https://www.gesetze-im-internet.de/urhg/__48.html)).
 
@@ -157,7 +157,7 @@ Tracked in `TODOS.md`:
 
 ## Amendment, 2026-11-01: where the operator data and the licence text live
 
-- **Operator data (D4) stays out of git.** Name, postal address, e-mail, host and supervisory authority come from a local JSON file passed as `--operator-file` (or `$BUNDESTAG_PULSE_OPERATOR_FILE`), not from the repository: the repository will go public, and an address in its history cannot be taken back, which matters if question 1 allows a c/o address or the address changes. A value the file does not give renders as a `data-operator-missing` placeholder, and the future deploy step must refuse any page that still carries one (TODOS, hosting item).
+- **Operator data (D4) stays out of git.** Name, postal address, e-mail, host and supervisory authority come from a local JSON file passed as `--operator-file` (or `$OPEN_PARLAMENT_OPERATOR_FILE`), not from the repository: the repository will go public, and an address in its history cannot be taken back, which matters if question 1 allows a c/o address or the address changes. A value the file does not give renders as a `data-operator-missing` placeholder, and the future deploy step must refuse any page that still carries one (TODOS, hosting item).
 - **One source for the data licence (D1).** The root `LICENSE-DATA.md` is the only copy of the licence text. Every export carries it next to `DATA.md`, which quotes it from „Short string“ on, and its short string is the default `--data-license`. The maintainer notes of the former `docs/data-license.md` moved to `docs/project-documentation.md`.
 - **Provenance fix (completed 2026-10-22).** Export format 6 tags `mps.birth_year`, `gender`, `profession`, `wahlkreis` and `bundesland` as `abgeordnetenwatch`, matching the roster enrichment and the D1 table.
 - **Citation format:** protocol citations must read „BT-PlPr." with the period.

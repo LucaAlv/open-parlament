@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 import _support  # noqa: F401
-import persist_dip_pulse_store as store
+import persist_store as store
 import person_registry as registry
 
 

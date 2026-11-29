@@ -9,7 +9,7 @@ build, the release script or CI calls it.
 
 It reads three things and writes one TSV:
 
-* ``--export``: the release's SQLite (``bundestag-pulse.sqlite`` or ``.sqlite.gz``),
+* ``--export``: the release's SQLite (``.sqlite`` or ``.sqlite.gz``),
   opened read-only;
 * ``--xml-dir``: the source ``plenarprotokoll-<WP>-<NR>.xml`` files, used only to say
   what an id only CPP-BT has is (by its parent element);

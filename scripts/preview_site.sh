@@ -22,35 +22,35 @@ BIND="${PREVIEW_BIND:-127.0.0.1}"
 MODE="${1:-offline}"
 if [ "$MODE" = "demo" ]; then
   shift
-  OUTPUT_DIR="${DIP_PULSE_OUTPUT_DIR:-.context/dip-pulse-demo}"
-  PID_FILE="${DIP_PULSE_PID_FILE:-.context/dip-pulse-demo-server.pid}"
-  LOG_FILE="${DIP_PULSE_LOG_FILE:-.context/dip-pulse-demo-server.log}"
+  OUTPUT_DIR="${OPEN_PARLAMENT_PREVIEW_OUTPUT_DIR:-.context/demo}"
+  PID_FILE="${OPEN_PARLAMENT_PREVIEW_PID_FILE:-.context/demo-server.pid}"
+  LOG_FILE="${OPEN_PARLAMENT_PREVIEW_LOG_FILE:-.context/demo-server.log}"
 else
-  OUTPUT_DIR="${DIP_PULSE_OUTPUT_DIR:-.context/dip-pulse-site}"
-  PID_FILE="${DIP_PULSE_PID_FILE:-.context/dip-pulse-server.pid}"
-  LOG_FILE="${DIP_PULSE_LOG_FILE:-.context/dip-pulse-server.log}"
+  OUTPUT_DIR="${OPEN_PARLAMENT_PREVIEW_OUTPUT_DIR:-.context/site}"
+  PID_FILE="${OPEN_PARLAMENT_PREVIEW_PID_FILE:-.context/site-server.pid}"
+  LOG_FILE="${OPEN_PARLAMENT_PREVIEW_LOG_FILE:-.context/site-server.log}"
 fi
 URL="http://localhost:${PORT}/"
 
 usage() {
   cat <<'EOF'
 Usage:
-  scripts/preview_dip_pulse_site.sh [render options]
-  scripts/preview_dip_pulse_site.sh demo
-  scripts/preview_dip_pulse_site.sh update [fetch/build options]
-  scripts/preview_dip_pulse_site.sh stop
+  scripts/preview_site.sh [render options]
+  scripts/preview_site.sh demo
+  scripts/preview_site.sh update [fetch/build options]
+  scripts/preview_site.sh stop
 
-Default mode renders the site from cached files in .context/dip-pulse-site/data
+Default mode renders the site from cached files in .context/site/data
 and never calls the DIP API. Use "update" when you explicitly want to fetch or
 refresh DIP data before serving the preview.
 
 Examples:
-  scripts/preview_dip_pulse_site.sh demo
-  scripts/preview_dip_pulse_site.sh
-  scripts/preview_dip_pulse_site.sh update --limit 2 --detail-limit 2
-  scripts/preview_dip_pulse_site.sh update --enrich aw-profiles
-  scripts/preview_dip_pulse_site.sh update --no-votes
-  scripts/preview_dip_pulse_site.sh update --enrich all --summary-mode auto
+  scripts/preview_site.sh demo
+  scripts/preview_site.sh
+  scripts/preview_site.sh update --limit 2 --detail-limit 2
+  scripts/preview_site.sh update --enrich aw-profiles
+  scripts/preview_site.sh update --no-votes
+  scripts/preview_site.sh update --enrich all --summary-mode auto
 EOF
 }
 
@@ -80,7 +80,7 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
 fi
 
 BUILD_ARGS=(--output-dir "$OUTPUT_DIR")
-BUILD_PROGRAM=(python3 scripts/build_dip_pulse_site.py)
+BUILD_PROGRAM=(python3 scripts/build_site.py)
 if [ "$MODE" = "demo" ]; then
   info "Demo mode enabled; building the committed fixture without network access or API keys."
   BUILD_PROGRAM=(python3 scripts/build_demo_site.py)
@@ -123,7 +123,7 @@ else
   info "Background preview server started with PID $(cat "$PID_FILE")."
   disown 2>/dev/null || true
   echo "Bundestag-Puls-Vorschau läuft auf ${URL}"
-  echo "Stoppen mit: scripts/preview_dip_pulse_site.sh stop"
+  echo "Stoppen mit: scripts/preview_site.sh stop"
   if command -v open >/dev/null 2>&1 && [ "${OPEN_BROWSER:-1}" != "0" ]; then
     info "Opening ${URL} in the default browser."
     open "$URL" || true

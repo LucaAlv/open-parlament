@@ -20,7 +20,7 @@ from unittest import mock
 
 import _support
 import abgeordnetenwatch as aw
-import build_dip_pulse_site as site
+import build_site as site
 import measure_aw_match_share as share
 import person_registry as registry
 import reviewed_units
@@ -133,7 +133,7 @@ class Fixture:
         for number, items in REPORTS.items():
             report = {"protocol": {"dokumentnummer": number}, "agenda_items": items}
             site.report_paths(self.output, number)[0].write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
-        conn = sqlite3.connect(data / "bundestag-pulse.sqlite")
+        conn = sqlite3.connect(data / "open-parlament.sqlite")
         conn.executescript(
             "CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT);"
             "CREATE TABLE mps (id TEXT PRIMARY KEY, xml_redner_id TEXT, aw_match TEXT);"
@@ -148,7 +148,7 @@ class Fixture:
         conn.commit()
         conn.close()
         if zip_:
-            stammdaten_dir = registry.private_dir(data / "bundestag-pulse.sqlite")
+            stammdaten_dir = registry.private_dir(data / "open-parlament.sqlite")
             stammdaten_dir.mkdir()
             with zipfile.ZipFile(stammdaten_dir / "mdb-stammdaten.zip", "w") as archive:
                 archive.writestr("MDB_STAMMDATEN.XML", STAMMDATEN)
@@ -485,7 +485,7 @@ class MeasureTests(unittest.TestCase):
         xml_path = site.xml_cache_path(fixture.output, "18/44")
         xml_path.parent.mkdir(parents=True)
         xml_path.write_text(xml, encoding="utf-8")
-        with sqlite3.connect(fixture.output / "data" / "bundestag-pulse.sqlite") as conn:
+        with sqlite3.connect(fixture.output / "data" / "open-parlament.sqlite") as conn:
             conn.execute("INSERT INTO protocols VALUES ('p44', '18/44')")
         code, receipt, calls = fixture.run("--offline")
         self.assertEqual(code, 0)
@@ -553,7 +553,7 @@ class MeasureTests(unittest.TestCase):
                                          "--stammdaten", str(self.root / "none.zip")]), 2)
             self.assertEqual(share.main([str(fixture.output), "--cache", str(self.root / "c.json"), "--sleep", "0.1"]), 2)
             # The receipt never lands on the store or an input of the run.
-            store = fixture.output / "data" / "bundestag-pulse.sqlite"
+            store = fixture.output / "data" / "open-parlament.sqlite"
             before = store.read_bytes()
             cache = self.root / "c.json"
             private_zip = registry.private_dir(store) / "mdb-stammdaten.zip"

@@ -13,10 +13,10 @@ from pathlib import Path
 import _support  # noqa: F401
 import protocol_cut
 import person_registry
-import build_dip_pulse_site as build
+import build_site as build
 import derive
-import persist_dip_pulse_store as pulse_store
-import render_dip_pulse_html as html
+import persist_store as pulse_store
+import render_html as html
 
 
 class TrustedIdTests(unittest.TestCase):

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import _support  # noqa: F401
 from _support import FIXTURES
-import build_dip_pulse_site as build
+import build_site as build
 import speech_kinds as sk
 import validate_dip_protocol as dip
 

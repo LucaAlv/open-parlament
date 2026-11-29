@@ -14,9 +14,9 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import derive
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 from _support import FIXTURES
 from _votes_fixture import fractions_of, vote_summary
 
@@ -327,7 +327,7 @@ class AbweichlerParityTests(unittest.TestCase):
 
 class LabelTests(unittest.TestCase):
     def test_an_uncast_stimme_is_labelled_nicht_abgegeben_everywhere(self) -> None:
-        import render_dip_pulse_html as html
+        import render_html as html
 
         self.assertEqual(html.VOTE_LABELS["absent"], "nicht abgegeben")
         page = build.render_abgeordnete_detail(

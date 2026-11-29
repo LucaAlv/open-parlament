@@ -11,7 +11,7 @@ import antrag_text
 import derive
 import dip_text
 import politikfelder
-import render_dip_pulse_html as html
+import render_html as html
 
 from . import BaseComponent, REGISTRY
 

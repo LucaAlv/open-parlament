@@ -7,7 +7,7 @@ import re
 import unittest
 
 import _support
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 
 
 class DossierLayoutTests(unittest.TestCase):
@@ -559,7 +559,7 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertEqual(f"#{aside_id}", re.search(r'class="back-to-rank" href="([^"]+)"', head).group(1))
 
     def test_js_marker_is_set_in_head_on_every_page_even_without_storage(self) -> None:
-        # Every page (dossier and build_dip_pulse_site pages alike) emits the
+        # Every page (dossier and build_site pages alike) emits the
         # marker through page_head. It has to sit outside the sessionStorage
         # try/catch so a blocked storage API still marks scripts as running.
         markup = self._render([self._item(1, 1)])

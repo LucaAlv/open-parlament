@@ -24,7 +24,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import derive
 import speech_kinds
 import protocol_cut
@@ -814,7 +814,7 @@ class RepairedReportsTests(unittest.TestCase):
         self.output_dir = Path(self._tmp.name) / "site"
         (self.output_dir / "data" / "xml").mkdir(parents=True)
         (self.output_dir / "protocols").mkdir()
-        self.database = self.output_dir / "data" / "bundestag-pulse.sqlite"
+        self.database = self.output_dir / "data" / "open-parlament.sqlite"
         (self.output_dir / "data" / "xml" / "plenarprotokoll-20-157.xml").write_text(PROTOCOL_XML, encoding="utf-8")
         self.report_path = self.output_dir / "data" / "plenarprotokoll-20-157.json"
         self.report_path.write_text(json.dumps(self.legacy_report()), encoding="utf-8")

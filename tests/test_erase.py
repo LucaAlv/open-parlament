@@ -10,8 +10,8 @@ from unittest import mock
 from pathlib import Path
 
 import _support  # noqa: F401  (puts scripts/ on the path, installs an empty reviewed list)
-import persist_dip_pulse_store as store
-import publish_dip_pulse_data as publish
+import persist_store as store
+import publish_release as publish
 import release_changes
 import reviewed_units
 import validate_dip_protocol as dip
@@ -641,7 +641,7 @@ class SiteTests(unittest.TestCase):
     # Value: protects=the Dossier names an erased Rede's speaker and says its text is removed, and stops pointing at
     #   withheld_units for a text that is not there; fails_when=the line claims the text is kept; why_new=erase kind; seam=render
     def test_the_dossier_says_an_erased_redes_text_is_removed(self):
-        import render_dip_pulse_html as html
+        import render_html as html
         erased = dip.xml_top_fields(dip.parse_protocol_xml(THREE, reviewed=[erase("R2", "102")])["agenda_items"][0])
         line = html.render_top_withheld(erased)
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): Text auf Verlangen entfernt", line)

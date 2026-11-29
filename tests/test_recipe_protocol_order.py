@@ -8,8 +8,8 @@ import sqlite3
 import unittest
 
 import _support  # noqa: F401
-import build_dip_pulse_site as build
-import persist_dip_pulse_store as pulse_store
+import build_site as build
+import persist_store as pulse_store
 
 STAMP = "2026-11-04T00:00:00Z"
 

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 import _support
-import build_dip_pulse_site as site
+import build_site as site
 import validate_dip_protocol as dip
 
 FIXTURES = _support.FIXTURES / "reden-outside-tops"

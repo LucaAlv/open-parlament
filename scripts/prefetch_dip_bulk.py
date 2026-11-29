@@ -43,7 +43,7 @@ import facts
 import validate_dip_protocol as dip
 
 STAGING_DIRNAME = "dip-bulk"
-#: The build's backfill pace (build_dip_pulse_site.BACKFILL_SLEEP_SECONDS).
+#: The build's backfill pace (build_site.BACKFILL_SLEEP_SECONDS).
 SLEEP_SECONDS = 2.0
 #: Fields of a person record that change without the person changing.
 VOLATILE_PERSON_FIELDS = frozenset({"aktualisiert"})
