@@ -63,7 +63,7 @@ def data_dir(root, number, xml, activities=ACTIVITIES, positions=()):
         'protocol': {'dokumentnummer': number, 'datum': '2026-10-08'},
         'api_records': {'aktivitaeten': activities, 'vorgangspositionen': list(positions)},
     }), encoding='utf-8')
-    conn = sqlite3.connect(root / 'bundestag-pulse.sqlite')
+    conn = sqlite3.connect(root / 'open-parlament.sqlite')
     conn.executescript('''
         CREATE TABLE protocols (id, document_number);
         CREATE TABLE contributions (protocol_id, kind);

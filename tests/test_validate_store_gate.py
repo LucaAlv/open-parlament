@@ -14,8 +14,8 @@ import _support  # noqa: F401
 import protocol_cut
 import _daten_fixture
 import antrag_text
-import build_dip_pulse_site as site
-import persist_dip_pulse_store as pulse_store
+import build_site as site
+import persist_store as pulse_store
 import politikfelder
 import reviewed_units
 import reviewed_vote_links
@@ -75,7 +75,7 @@ class PersistOnlyRosterTests(unittest.TestCase):
             _person_cache(output, listed, later)
             with contextlib.redirect_stderr(io.StringIO()):
                 gate.persist_only(output, "2024-05-15")
-            database = output / "data" / "bundestag-pulse.sqlite"
+            database = output / "data" / "open-parlament.sqlite"
             with sqlite3.connect(database) as conn:
                 mdbs = conn.execute("SELECT dip_person_id FROM mps WHERE is_mdb = 1").fetchall()
             self.assertEqual(mdbs, [("5",)])
@@ -102,7 +102,7 @@ class PersistOnlyRosterTests(unittest.TestCase):
             _person_cache(output, {**dip_person("7", "Di Neu"), "wahlperiode": 21})
             with contextlib.redirect_stderr(io.StringIO()):
                 gate.persist_only(output, "2025-05-15")
-            with sqlite3.connect(output / "data" / "bundestag-pulse.sqlite") as conn:
+            with sqlite3.connect(output / "data" / "open-parlament.sqlite") as conn:
                 mdbs = conn.execute("SELECT dip_person_id FROM mps WHERE is_mdb = 1").fetchall()
             self.assertEqual(mdbs, [("7",)])
 
@@ -200,7 +200,7 @@ class ReviewedVoteLinkCheckTests(unittest.TestCase):
                     "note": "", "evidence": "", "reviewer": "", "source": "sheet 2026-11-21", **fields}
 
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
-            database = Path(tmp) / "data" / "bundestag-pulse.sqlite"
+            database = Path(tmp) / "data" / "open-parlament.sqlite"
             database.parent.mkdir()
             site.rebuild_database_from_entries(database, [{"report": report}])
             holding = reviewed_vote_links.check({"entries": [entry("T1", "right"), entry("T2", "wrong"),
@@ -261,13 +261,13 @@ class PersistOnlyAntragCacheTests(unittest.TestCase):
             normal_cache = politikfelder.load_cache(outputs[1])
             normal_cache[antrag_text.CACHE_NAMESPACE] = antrag_text.load_cache(outputs[1])
             site.repersist_cached_reports(
-                outputs[1], outputs[1] / "data" / "bundestag-pulse.sqlite",
+                outputs[1], outputs[1] / "data" / "open-parlament.sqlite",
                 site.load_cached_protocols(outputs[1]), today=date(2024, 5, 15),
                 vorgang_cache=normal_cache,
             )
 
             def stored(output: Path) -> tuple[object, ...]:
-                with sqlite3.connect(output / "data" / "bundestag-pulse.sqlite") as conn:
+                with sqlite3.connect(output / "data" / "open-parlament.sqlite") as conn:
                     vote = conn.execute("SELECT passage_state FROM votes WHERE id='12345'").fetchone()
                     passage = conn.execute(
                         "SELECT d.document_number, d.forderung, d.forderung_state "
@@ -632,14 +632,14 @@ class ClonePathSafetyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source, target = Path(tmp) / "site", Path(tmp) / "scratch" / "fresh"
             (source / "data" / "exports").mkdir(parents=True)
-            for relative in ("evidence.txt", "bundestag-pulse.sqlite", "bundestag-pulse.sqlite-wal", "exports/old.txt"):
+            for relative in ("evidence.txt", "open-parlament.sqlite", "open-parlament.sqlite-wal", "exports/old.txt"):
                 (source / "data" / relative).write_text("keep")
             gate._data_clone(source, target)
             self.assertEqual((target / "data" / "evidence.txt").read_text(), "keep")
-            self.assertFalse((target / "data" / "bundestag-pulse.sqlite").exists())
-            self.assertFalse((target / "data" / "bundestag-pulse.sqlite-wal").exists())
+            self.assertFalse((target / "data" / "open-parlament.sqlite").exists())
+            self.assertFalse((target / "data" / "open-parlament.sqlite-wal").exists())
             self.assertFalse((target / "data" / "exports").exists())
-            self.assertEqual((source / "data" / "bundestag-pulse.sqlite").read_text(), "keep")
+            self.assertEqual((source / "data" / "open-parlament.sqlite").read_text(), "keep")
 
     # Value: protects=the gate's fresh and half clones get the source's cached MdB-Stammdaten (zip and ETag
     #   sidecar) in their own private directory, so their rebuilds re-file the Stimmen as the input store
@@ -654,16 +654,16 @@ class ClonePathSafetyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source, target = Path(tmp) / "site", Path(tmp) / "scratch" / "fresh"
             (source / "data").mkdir(parents=True)
-            private = registry.private_dir(source / gate.STORE)
+            private = registry.private_dir(source / gate.STORE_RELATIVE)
             private.mkdir(mode=0o700)
             (private / stammdaten.CACHE_NAME).write_bytes(b"zip bytes")
             (private / stammdaten.ETAG_NAME).write_text('{"etag": "x"}', encoding="utf-8")
             (private / "seat-crosscheck.json").write_text("{}", encoding="utf-8")
-            cloned = registry.private_dir(target / gate.STORE)
+            cloned = registry.private_dir(target / gate.STORE_RELATIVE)
             gate._data_clone(source, target)
             self.assertEqual(sorted(path.name for path in cloned.iterdir()), [stammdaten.ETAG_NAME, stammdaten.CACHE_NAME])
             self.assertEqual((cloned / stammdaten.CACHE_NAME).read_bytes(), b"zip bytes")
-            self.assertEqual(stammdaten.cache_path(target / gate.STORE), cloned / stammdaten.CACHE_NAME)
+            self.assertEqual(stammdaten.cache_path(target / gate.STORE_RELATIVE), cloned / stammdaten.CACHE_NAME)
 
             with mock.patch.object(gate.shutil, "copy2"), self.assertRaisesRegex(ValueError, "MdB-Stammdaten"):
                 gate._data_clone(source, target)
@@ -688,7 +688,7 @@ class ClonePathSafetyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source, target = Path(tmp) / "site", Path(tmp) / "scratch" / "fresh"
             (source / "data").mkdir(parents=True)
-            conn = sqlite3.connect(source / gate.STORE)
+            conn = sqlite3.connect(source / gate.STORE_RELATIVE)
             conn.execute("CREATE TABLE mdb_stammdaten_stand (sha256 TEXT, stand TEXT)")
             conn.commit()
             gate._data_clone(source, target)  # built without a file, none cached
@@ -698,14 +698,14 @@ class ClonePathSafetyTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "built with a MdB-Stammdaten file"):
                 gate._data_clone(source, Path(tmp) / "scratch" / "none")
             self.assertFalse((Path(tmp) / "scratch" / "none").exists())
-            private = registry.private_dir(source / gate.STORE)
+            private = registry.private_dir(source / gate.STORE_RELATIVE)
             private.mkdir(mode=0o700)
             (private / stammdaten.CACHE_NAME).write_bytes(b"other bytes")
             with self.assertRaisesRegex(ValueError, "built with a MdB-Stammdaten file"):
                 gate._data_clone(source, Path(tmp) / "scratch" / "other")
             (private / stammdaten.CACHE_NAME).write_bytes(b"zip bytes")
             gate._data_clone(source, target)
-            self.assertEqual(stammdaten.cache_path(target / gate.STORE).read_bytes(), b"zip bytes")
+            self.assertEqual(stammdaten.cache_path(target / gate.STORE_RELATIVE).read_bytes(), b"zip bytes")
 
 class LinkAuditTest(unittest.TestCase):
     # Value: protects=every page a replay renders links only to pages and anchors that exist;
@@ -740,7 +740,7 @@ def _export_dir(root: Path, *, protocols_in_manifest: int | None = None, corrupt
     ``corrupt`` damages the votes table CSV after the export."""
     data = root / "data"
     data.mkdir(parents=True)
-    db_path = data / "bundestag-pulse.sqlite"
+    db_path = data / "open-parlament.sqlite"
     _daten_fixture.seed_store(db_path)
     conn = pulse_store.connect(db_path)
     try:
@@ -851,12 +851,12 @@ class GateVerdictTest(unittest.TestCase):
             root = Path(tmp)
             current = ReplayVsInputTest.build(self, root / "current")
             (root / "site" / "data" / "xml").mkdir(parents=True)
-            shutil.copy(current, root / "site" / gate.STORE)
-            _drop_snippet(root / "site" / gate.STORE)
+            shutil.copy(current, root / "site" / gate.STORE_RELATIVE)
+            _drop_snippet(root / "site" / gate.STORE_RELATIVE)
             receipt = root / "out" / "receipt.json"
 
             def replay(output_dir: Path, today: str, log_path: Path) -> dict:
-                shutil.copy(current, output_dir / gate.STORE)
+                shutil.copy(current, output_dir / gate.STORE_RELATIVE)
                 return {"exit_code": 0, "store_replaced": True, "store_kept": True, "tail": []}
 
             with mock.patch.object(gate, "replay", side_effect=replay), \

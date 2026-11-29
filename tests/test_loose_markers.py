@@ -161,7 +161,7 @@ class RefusalTests(unittest.TestCase):
         from pathlib import Path
         from types import SimpleNamespace
         from unittest.mock import patch
-        import build_dip_pulse_site as build
+        import build_site as build
         xml = document(OPENING)
         protocol = {"id": "p1", "dokumentnummer": "18/10", "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/18/18010.xml"}}
         reviewed_units.use([])

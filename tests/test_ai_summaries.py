@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import _support  # noqa: F401
-import render_dip_pulse_html as html
+import render_html as html
 import validate_dip_protocol as dip
 
 

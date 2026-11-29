@@ -168,7 +168,7 @@ class RefusalTests(unittest.TestCase):
     def test_a_sitting_refused_for_an_unlisted_outside_speaker_names_the_reviewed_list(self):
         from types import SimpleNamespace
         from unittest.mock import patch
-        import build_dip_pulse_site as build
+        import build_site as build
         xml = document(CHAIR + '<p>Frau Pantel.</p>' + name('Sylvia Pantel (CDU/CSU)') + SPEECH)
         protocol = {"id": "p1", "dokumentnummer": "18/30", "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/18/18030.xml"}}
         reviewed_units.use([])
@@ -394,7 +394,7 @@ class LoaderTests(unittest.TestCase):
             self.assertEqual(len(reviewed_units.load(path)['18/30']), 4)
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/dip-pulse-site/data/xml')
+STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
 
 
 def store_root(number):

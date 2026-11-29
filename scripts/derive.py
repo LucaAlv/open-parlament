@@ -551,7 +551,7 @@ def person_profile_url(url: Any) -> str | None:
 
 def vote_member_identity(member: Mapping[str, Any]) -> str:
     """The identity key persist hands ``upsert_mp`` for a roll-call member, built
-    as ``persist_dip_pulse_store.mp_identity`` builds it from what a vote row
+    as ``persist_store.mp_identity`` builds it from what a vote row
     carries: a trusted abgeordnetenwatch id, else the profile URL, else name and
     Zusammenschluss. Merges the identity registry makes later are not seen here."""
     aw_id = trusted_aw_id(member.get("abgeordnetenwatch"))

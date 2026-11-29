@@ -22,9 +22,9 @@ from unittest import mock
 
 import _support  # noqa: F401
 import build_demo_site as demo
-import build_dip_pulse_site
+import build_site
 import sitzungskalender as cal
-import test_build_dip_pulse_site as page_tests
+import test_build_site as page_tests
 import validate_dip_protocol as dip
 
 FIXTURES = _support.FIXTURES / "sitzungskalender"
@@ -448,7 +448,7 @@ class FrontPageTests(unittest.TestCase):
     def render(self, **kwargs) -> str:
         today = kwargs.pop("today", self.TODAY)
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_dip_pulse_site.render_front_page(
+            return build_site.render_front_page(
                 self.entries, database_href=None, features=page_tests.all_selection(), today=today, **kwargs
             )
 
@@ -533,7 +533,7 @@ class MainWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp) / "site"
             patches = [
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html"),
+                mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html"),
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ]
@@ -542,11 +542,11 @@ class MainWiringTests(unittest.TestCase):
                     output_dir=output_dir, database_path=None, offline=True, week=None, today=date(2026, 9, 15)
                 )
                 patches += [
-                    mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                    mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
-                    mock.patch.object(build_dip_pulse_site, "load_existing_detail_entries", return_value=[entry]),
-                    mock.patch.object(build_dip_pulse_site, "rebuild_cached_detail_pages", return_value=[entry]),
-                    mock.patch.object(build_dip_pulse_site, "run_data_pipeline", return_value=({}, None, set(), None, False)),
+                    mock.patch.object(build_site, "parse_args", return_value=args),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({}, None, set(), None, False)),
                 ]
             else:
                 argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *argv_extra]
@@ -554,26 +554,26 @@ class MainWiringTests(unittest.TestCase):
                 # whether main() reaches the calendar hook, not the store pipeline.
                 patches += [
                     mock.patch.object(sys, "argv", argv),
-                    mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=[protocol]),
-                    mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[entry]),
-                    mock.patch.object(build_dip_pulse_site, "run_data_pipeline", return_value=({}, None, set(), None, False)),
-                    mock.patch.object(build_dip_pulse_site, "refresh_vorgang_cache"),
-                    mock.patch.object(build_dip_pulse_site, "require_parsed_reports"),
-                    mock.patch.object(build_dip_pulse_site, "reparse_cached_xml"),
-                    mock.patch.object(build_dip_pulse_site, "rebuild_database_from_entries", return_value=SimpleNamespace(facts_report={})),
-                    mock.patch.object(build_dip_pulse_site.facts, "open_readonly"),
-                    mock.patch.object(build_dip_pulse_site.pulse_store, "require_current_schema"),
-                    mock.patch.object(build_dip_pulse_site.pulse_store, "require_build_store"),
-                    mock.patch.object(build_dip_pulse_site, "store_coverage_gap", return_value=None),
-                    mock.patch.object(build_dip_pulse_site, "collect_abgeordnete", return_value=([], {})),
-                    mock.patch.object(build_dip_pulse_site, "write_report_files", return_value=entry),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[protocol]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({}, None, set(), None, False)),
+                    mock.patch.object(build_site, "refresh_vorgang_cache"),
+                    mock.patch.object(build_site, "require_parsed_reports"),
+                    mock.patch.object(build_site, "reparse_cached_xml"),
+                    mock.patch.object(build_site, "rebuild_database_from_entries", return_value=SimpleNamespace(facts_report={})),
+                    mock.patch.object(build_site.facts, "open_readonly"),
+                    mock.patch.object(build_site.pulse_store, "require_current_schema"),
+                    mock.patch.object(build_site.pulse_store, "require_build_store"),
+                    mock.patch.object(build_site, "store_coverage_gap", return_value=None),
+                    mock.patch.object(build_site, "collect_abgeordnete", return_value=([], {})),
+                    mock.patch.object(build_site, "write_report_files", return_value=entry),
                 ]
             refresher = mock.patch.object(cal, "refresh_if_due")
             with ExitStack() as stack:
                 for patch in patches:
                     stack.enter_context(patch)
                 refresh_mock = stack.enter_context(refresher)
-                build_dip_pulse_site.main()
+                build_site.main()
             return refresh_mock, output_dir
 
     # Value: protects=--offline never reaches bundestag.de for the calendar; fails_when=the offline path calls refresh_if_due; why_new=the new hook sits in main(), and CI must stay off the network; seam=main; no_claim=the store pipeline (stubbed)
@@ -594,7 +594,7 @@ def write_next_sitting_browser_fixture(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     entries = page_tests.WeekRadarPageTests("test_header_running_week")._week()
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-        markup = build_dip_pulse_site.render_front_page(
+        markup = build_site.render_front_page(
             entries, database_href=None, features=page_tests.default_selection(), today=date(2026, 9, 15),
             sitzungskalender_cache=synthetic_cache(),
         )

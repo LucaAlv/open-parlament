@@ -178,7 +178,7 @@
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
-          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
         "updated_at": {
@@ -279,7 +279,7 @@
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
-          "source": "Lokale Projektbuchhaltung: contributions.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "source": "Lokale Projektbuchhaltung: contributions.created_at wird gesetzt, wenn persist_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
         "updated_at": {
@@ -302,7 +302,7 @@
         "export_format": {
           "meaning": "Ganzzahlige Version des Exportformats, mit der diese Distribution erzeugt wurde.",
           "unit": "Formatversionsnummer als Ganzzahl.",
-          "source": "Konstante des Exportformats in scripts/build_dip_pulse_site.py.",
+          "source": "Konstante des Exportformats in scripts/build_site.py.",
           "license": "eigene-auswertung"
         },
         "license": {
@@ -391,19 +391,19 @@
         "forderung": {
           "meaning": "Zitierter Forderungsteil eines Antrags oder Entschließungsantrags („Der Bundestag fordert die Bundesregierung … auf“): Einleitungssatz und Forderungen im Wortlaut, Layoutreste entfernt.",
           "unit": "Text, Absätze durch eine Leerzeile getrennt; NULL, wenn kein Forderungsteil gefunden, der Text nicht abgerufen oder das Dokument nicht geprüft wurde.",
-          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "forderung_state": {
           "meaning": "Ergebnis der Forderungsteil-Suche für dieses Dokument: extracted (gefunden), no_passage (Text gelesen, keiner gefunden oder leerer Text), not_fetched (Text nicht im Cache).",
           "unit": "Textcode extracted, no_passage oder not_fetched; NULL für nie geprüfte Dokumente.",
-          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "forderung_version": {
           "meaning": "Version des Extraktors (antrag_text.EXTRACTOR_VERSION), die forderung und forderung_state geschrieben hat.",
           "unit": "Versionsnummer als Ganzzahl; NULL für nie geprüfte Dokumente.",
-          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         }
       }
@@ -1002,31 +1002,31 @@
         "xml_cut": {
           "meaning": "1, wenn das Plenarprotokoll-XML eine Erstausgabe ist, die vor dem Ende der Sitzung abbricht: Es druckt den Hinweis auf den endgültigen Bericht, und DIP nennt mehr Reden oder zu Protokoll gegebene Reden, als es enthält (oder DIP hat die Sitzung noch nicht erfasst). Reden, Beiträge und Tagesordnungspunkte nach dem Abbruch fehlen im Datensatz; was DIP dort nennt, steht in unprinted_contributions. Sonst 0.",
           "unit": "Ganzzahl 0 oder 1.",
-          "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "xml_final_announced": {
           "meaning": "Tag, für den der Hinweis einer abgebrochenen Protokolldatei den endgültigen Stenografischen Bericht ankündigt; NULL ohne Abbruch.",
           "unit": "Kalenderdatum YYYY-MM-DD oder NULL.",
-          "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "xml_last_rede_id": {
           "meaning": "Rede-ID der letzten Rede, die eine abgebrochene Protokolldatei im Sitzungsverlauf druckt: die späteste nach Seite und Viertel im Inhaltsverzeichnis oder, wo das Inhaltsverzeichnis keine Seiten nennt (20/210), die letzte in der Reihenfolge der Datei; NULL ohne Abbruch.",
           "unit": "Rede-ID des Plenarprotokoll-XML als Text oder NULL.",
-          "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "xml_cut_unplaced_reden": {
           "meaning": "Bei einer abgebrochenen Protokolldatei die Zahl der DIP-Reden, die sich weder vor noch hinter die letzte gedruckte Rede legen lassen: die an ihrer Stelle (in ihrem Seitenviertel oder, wo ein Viertel fehlt, auf ihrer Seite) ohne die eine des letzten Redners, die diese Rede selbst ist, und die ohne Seite. 0: die Zahl der Reden nach dem Abbruch in unprinted_contributions ist genau; mehr: sie ist eine Untergrenze. NULL, wenn DIP die Sitzung noch nicht erfasst hat (die Zahl ist offen), und ohne Abbruch.",
           "unit": "Ganzzahl ab 0 oder NULL.",
-          "source": "scripts/protocol_cut.py (unplaced): Seite und Seitenviertel der DIP-Aktivitäten „Rede“ der Sitzung, verglichen mit der letzten gedruckten Rede; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/protocol_cut.py (unplaced): Seite und Seitenviertel der DIP-Aktivitäten „Rede“ der Sitzung, verglichen mit der letzten gedruckten Rede; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "sitting_end_corrected": {
           "meaning": "Ende der Sitzung laut gedrucktem Plenarprotokoll (PDF), wo es vom Kopf der XML-Datei abweicht und scripts/reviewed_end_times.json es mit PDF-Seite und Prüfsumme belegt (vier Sitzungen: 19/55, 20/178, 21/89, 21/96); die Kennzahl „Längste Sitzung“ liest diese Zeit. NULL für jede andere Sitzung.",
           "unit": "Uhrzeit HH:MM oder NULL.",
-          "source": "Gedrucktes Plenarprotokoll (PDF auf dserver.bundestag.de), „(Schluss: …)“, übernommen über die geprüfte Liste scripts/reviewed_end_times.json; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "Gedrucktes Plenarprotokoll (PDF auf dserver.bundestag.de), „(Schluss: …)“, übernommen über die geprüfte Liste scripts/reviewed_end_times.json; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "created_at": {
@@ -1049,7 +1049,7 @@
         "version": {
           "meaning": "Ganzzahlige Versionsnummer der initialisierten Store-Schemamigration.",
           "unit": "Versionsnummer als nichtnegative Ganzzahl.",
-          "source": "Lokale Store-Schemaverwaltung in scripts/persist_dip_pulse_store.py; kein externes Quelldatum.",
+          "source": "Lokale Store-Schemaverwaltung in scripts/persist_store.py; kein externes Quelldatum.",
           "license": "eigene-metadaten-zuordnung"
         },
         "applied_at": {
@@ -1107,13 +1107,13 @@
         "dip_activity_id": {
           "meaning": "Kennung der DIP-Aktivität.",
           "unit": "DIP-Kennung als Text.",
-          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
         "kind": {
           "meaning": "rede: eine Rede nach dem Abbruch; zu_protokoll: eine zu Protokoll gegebene Rede, die keiner gespeicherten entspricht.",
           "unit": "Textcode rede oder zu_protokoll.",
-          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "mp_id": {
@@ -1125,25 +1125,25 @@
         "dip_person_id": {
           "meaning": "DIP-Personenkennung der Aktivität.",
           "unit": "DIP-Kennung als Text oder NULL.",
-          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
         "speaker": {
           "meaning": "Redner, wie DIP ihn im Titel der Aktivität nennt (Name, Funktion, Fraktion).",
           "unit": "Text, wie DIP ihn druckt.",
-          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
         "page": {
           "meaning": "Druckseite, die DIP für die Aktivität angibt.",
           "unit": "Ganzzahl oder NULL.",
-          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Viertel der Druckseite (A bis D), das DIP angibt.",
           "unit": "Buchstabe A bis D oder NULL.",
-          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
         "created_at": {
@@ -1256,7 +1256,7 @@
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
-          "source": "Lokale Projektbuchhaltung: speeches.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "source": "Lokale Projektbuchhaltung: speeches.created_at wird gesetzt, wenn persist_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
         "updated_at": {
@@ -1396,25 +1396,25 @@
         "vote_id": {
           "meaning": "Kennung der Abstimmung, deren Kontext aus diesem Antrag zitiert werden kann.",
           "unit": "Kennung der Abstimmung als Text.",
-          "source": "scripts/persist_dip_pulse_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
+          "source": "scripts/persist_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
           "license": "eigene-auswertung"
         },
         "document_id": {
           "meaning": "Kennung der geprüften Antrag- oder Entschließungsantrag-Drucksache (documents.id); ihr Zitat steht in documents.forderung.",
           "unit": "Projektkennung des Dokuments als Text.",
-          "source": "scripts/persist_dip_pulse_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
+          "source": "scripts/persist_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
           "license": "eigene-auswertung"
         },
         "proceeding_id": {
           "meaning": "DIP-Kennung des Vorgangs ohne Zusammenfassung, für den der Antrag zitiert wird.",
           "unit": "DIP-Vorgangskennung als Text.",
-          "source": "scripts/persist_dip_pulse_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
+          "source": "scripts/persist_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
           "license": "eigene-auswertung"
         },
         "rank": {
           "meaning": "Reihenfolge der Anträge innerhalb der Abstimmung, über alle ihre Vorgänge hinweg; 1 ist der erste.",
           "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
-          "source": "scripts/persist_dip_pulse_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
+          "source": "scripts/persist_store.py (persist_vote_passages) aus scripts/antrag_text.py: Antrag- und Entschließungsantrag-Drucksachen der Abstimmung, deren Vorgang keine DIP-Zusammenfassung hat.",
           "license": "eigene-auswertung"
         }
       }
@@ -1627,7 +1627,7 @@
         "passage_state": {
           "meaning": "Ob die Abstimmung einen Forderungsteil zitiert: extracted (mindestens einer gezeigt), no_passage (alle Kandidaten gelesen, keiner hat einen), not_fetched (Metadaten oder Text eines Kandidaten fehlen), not_applicable (jeder Vorgang hat eine DIP-Zusammenfassung, keine Drucksache ist ein Antrag eines solchen Vorgangs, oder kein Vorgang der Abstimmung ist bekannt bzw. im Cache; dann steht votes.context_state auf none oder not_fetched).",
           "unit": "Textcode extracted, no_passage, not_fetched oder not_applicable; not_applicable heißt nicht geprüft, nicht ohne Antrag.",
-          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_dip_pulse_store.py.",
+          "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "top_link_step": {
@@ -1704,7 +1704,7 @@
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
-          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
         "updated_at": {
@@ -1823,7 +1823,7 @@
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
-          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
         "updated_at": {
@@ -1936,7 +1936,7 @@
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
-          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
         "updated_at": {

@@ -25,10 +25,10 @@ import person_registry
 import publication_state as publication
 import sqlite_open
 import _daten_fixture
-import build_dip_pulse_site as b
+import build_site as b
 import facts
-import persist_dip_pulse_store as pulse_store
-import publish_dip_pulse_data as publish
+import persist_store as pulse_store
+import publish_release as publish
 import release_changes
 import validate_dip_protocol as dip
 from stable_ids import stable_key
@@ -330,7 +330,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     # Value (ADR 0007): protects=an erased Rede and erased Beiträge reach the export with no text in any shipped file
     #   (the SQLite bytes, every CSV, DATA.md), and the export refuses a store whose erased row holds text, since the
     #   export never runs the gate; fails_when=the guard is dropped or reads another query than the gate; why_new=erase kind;
-    #   seam=none; no_claim=the site pages (test_render_dip_pulse_html)
+    #   seam=none; no_claim=the site pages (test_render_html)
     def test_erased_units_reach_the_export_without_text_and_text_refuses_it(self) -> None:
         import reviewed_units
         import test_erase as te
@@ -710,7 +710,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         first = self.export(commit=None)
         # No operator licence text (the default): DATA.md says so instead of leaving the line blank.
         first_codebook = (self.exports_dir / first["generation"] / "DATA.md").read_text()
-        self.assertIn("sofern `--data-license` oder `$BUNDESTAG_PULSE_DATA_LICENSE` keinen anderen setzt): keiner; es gelten die geschichteten Quellenbedingungen unten.", first_codebook)
+        self.assertIn("sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): keiner; es gelten die geschichteten Quellenbedingungen unten.", first_codebook)
         self.assertIn("beim bloßen Öffnen per Doppelklick", first_codebook)
         self.assertIn("entschärfen solchen Quelltext nicht", first_codebook)
         with mock.patch.object(b, "EXPORTER_SHA256", "0" * 64):
@@ -718,7 +718,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotEqual(first["generation"], second["generation"])
         manifest = self.export(commit=None, license_text="CC BY 4.0\n## Gefälschter Abschnitt\n")
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
-        self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$BUNDESTAG_PULSE_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
+        self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
 
     # Value: protects=DATA.md names the MdB-Stammdaten, as well as the roll-call data, as redistribution terms still open; fails_when=_codebook_sources_and_citation drops "der MdB-Stammdaten" from the open-question sentence; why_new=only the roll-call data was named although the seat tables and Stammdaten-derived rows ship; seam=none; no_claim=the wording of the rest of the paragraph
@@ -1486,7 +1486,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 30)
+        self.assertEqual(manifest["export_format"], 31)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

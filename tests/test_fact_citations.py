@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401
-import build_dip_pulse_site as build
+import build_site as build
 import facts
 from test_facts import DEBATTE, LAENGSTE, VORGANG, StoreCase, quiet, week_specs
 

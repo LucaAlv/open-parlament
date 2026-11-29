@@ -12,12 +12,12 @@ from datetime import date
 from pathlib import Path
 
 import _support
-import build_dip_pulse_site as build
+import build_site as build
 import check_withhold_one
-import persist_dip_pulse_store as store
-import publish_dip_pulse_data as publish
+import persist_store as store
+import publish_release as publish
 import release_changes
-import render_dip_pulse_html as html
+import render_html as html
 import reviewed_units
 import protocol_cut
 import vote_links

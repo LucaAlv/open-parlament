@@ -4,7 +4,7 @@
     python3 scripts/compare_store_values.py OLD_DIR NEW_DIR [--cohort shared|all]
 
 OLD_DIR and NEW_DIR are output directories of the site build (the ones holding
-``data/bundestag-pulse.sqlite`` and the generated pages), the baseline first.
+``data/open-parlament.sqlite`` and the generated pages), the baseline first.
 Every commit that changes a stored value quotes this script's output, so a
 reader can see the old value, the new value and the delta without re-deriving
 them (CLAUDE.md, "When a fix moves a number, report the old and new values").
@@ -57,7 +57,6 @@ import facts
 import sqlite_open
 
 UNAVAILABLE = "unavailable"
-STORE_RELATIVE = Path("data") / "bundestag-pulse.sqlite"
 #: Per-protocol tables print at most this many changed protocols.
 PER_PROTOCOL_LIMIT = 15
 #: A list of changed periods prints at most this many lines.
@@ -98,9 +97,9 @@ class Store:
 
 
 def open_store(directory: Path) -> Store:
-    path = directory / STORE_RELATIVE
+    path = directory / sqlite_open.STORE_RELATIVE
     if not path.is_file():
-        raise CompareError(f"{directory}: no {STORE_RELATIVE} (pass the site output directory)")
+        raise CompareError(f"{directory}: no {sqlite_open.STORE_RELATIVE} (pass the site output directory)")
     try:
         conn = sqlite_open.open_readonly(path)
         conn.execute("SELECT 1 FROM sqlite_master LIMIT 1")
@@ -453,7 +452,7 @@ def _recipe_rows(store: Store, recipe_id: str) -> int | None:
     copy = _distribution_copy(store.directory)
     if copy is None:
         return None
-    import build_dip_pulse_site as build
+    import build_site as build
 
     recipe = build.RECIPES_BY_ID.get(recipe_id)
     if recipe is None:
@@ -1118,7 +1117,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Exit codes: 0 compared, 2 an input is not a readable output directory."
         ),
     )
-    parser.add_argument("old_dir", type=Path, help="baseline output directory (holds data/bundestag-pulse.sqlite)")
+    parser.add_argument("old_dir", type=Path, help="baseline output directory (holds data/open-parlament.sqlite)")
     parser.add_argument("new_dir", type=Path, help="output directory after the change")
     parser.add_argument(
         "--cohort",

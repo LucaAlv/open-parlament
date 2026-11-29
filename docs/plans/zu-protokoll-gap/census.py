@@ -6,7 +6,7 @@ Read-only. Usage, from a data directory of a replay:
 
     uv run --no-project --python 3.13 python -I census.py DATA_DIR > per-sitting.tsv
 
-DATA_DIR holds `bundestag-pulse.sqlite`, `plenarprotokoll-*.json` and
+DATA_DIR holds `open-parlament.sqlite`, `plenarprotokoll-*.json` and
 `xml/plenarprotokoll-*.xml`. A row is printed for each sitting whose DIP and
 stored count of Reden zu Protokoll differ or whose XML prints the notice of a
 first edition ("Der gesamte und damit endgültige Stenografische Bericht der N.
@@ -101,7 +101,7 @@ def xml_cut(xml: str) -> tuple[int, str]:
 
 
 def main(data: Path) -> None:
-    con = sqlite3.connect(f"file:{data}/bundestag-pulse.sqlite?mode=ro", uri=True)
+    con = sqlite3.connect(f"file:{data}/open-parlament.sqlite?mode=ro", uri=True)
     stored_kinds: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     for number, kind, count in con.execute(
         "SELECT p.document_number, c.kind, COUNT(*) FROM contributions c JOIN protocols p ON p.id = c.protocol_id GROUP BY 1, 2"

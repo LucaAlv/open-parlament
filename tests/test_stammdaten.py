@@ -275,7 +275,7 @@ class RefreshTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name)
-        self.database = self.tmp / "site" / "data" / "bundestag-pulse.sqlite"
+        self.database = self.tmp / "site" / "data" / "open-parlament.sqlite"
         self.database.parent.mkdir(parents=True)
         self.cache = stammdaten.cache_path(self.database)
         self.good = whole_bundestag_zip(self.tmp / "good.zip")
@@ -657,7 +657,7 @@ class CachePathTests(unittest.TestCase):
     #   OUTPUT/data; why_new=C1 step 4 owner decision; seam=stammdaten.cache_path
     def test_the_cache_lives_in_the_stores_private_directory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            database = Path(tmp) / "site" / "data" / "bundestag-pulse.sqlite"
+            database = Path(tmp) / "site" / "data" / "open-parlament.sqlite"
             database.parent.mkdir(parents=True)
             path = stammdaten.cache_path(database)
             self.assertEqual(path.parent, registry.private_dir(database))

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build an immutable, versioned data release from an existing Daten export.
 
-Typical use (see scripts/publish_dip_pulse_data.sh for the wrapper):
+Typical use (see scripts/publish_release.sh for the wrapper):
 
-    scripts/publish_dip_pulse_data.sh --next-version        # e.g. 2026.11.01
-    python scripts/build_dip_pulse_site.py ... --data-tag 2026.11.01   # builds the export
-    scripts/publish_dip_pulse_data.sh --exports-dir <site>/data/exports \
+    scripts/publish_release.sh --next-version        # e.g. 2026.11.01
+    python scripts/build_site.py ... --data-tag 2026.11.01   # builds the export
+    scripts/publish_release.sh --exports-dir <site>/data/exports \
         --output-dir release --base-url https://host/path/ --initial
 
 The default is a dry run: it checks the export, writes the release directory
@@ -71,10 +71,10 @@ class ReleaseError(RuntimeError):
 
 
 def _site():
-    # build_dip_pulse_site is large; only a release build needs its manifest validator.
-    import build_dip_pulse_site
+    # build_site is large; only a release build needs its manifest validator.
+    import build_site
 
-    return build_dip_pulse_site
+    return build_site
 
 
 def _sha256(path: Path) -> str:
@@ -471,7 +471,7 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     if not release_version.is_version(version):
         raise ReleaseError(
             f"the export's tag {version!r} is not a release version; build the export with --data-tag <version> "
-            "(scripts/publish_dip_pulse_data.sh --next-version prints it)"
+            "(scripts/publish_release.sh --next-version prints it)"
         )
     commit = manifest.get("commit")
     if not build_revision.is_release_revision(commit):
@@ -501,7 +501,7 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     if manifest.get("license") != short:
         raise ReleaseError(
             f"the export's licence string {manifest.get('license')!r} is not the short string of {license_file} at commit {commit}; "
-            "rebuild the export without --data-license and without $BUNDESTAG_PULSE_DATA_LICENSE"
+            "rebuild the export without --data-license and without $OPEN_PARLAMENT_DATA_LICENSE"
         )
     generation = exports_dir / manifest["generation"]
     listed = {entry["name"]: entry for entry in manifest["files"]}

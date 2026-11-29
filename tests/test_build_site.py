@@ -19,11 +19,11 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_dip_pulse_site
+import build_site
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import person_registry
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
 import protocol_cut
@@ -58,7 +58,7 @@ class DossierProgressTests(unittest.TestCase):
 
         stderr = io.StringIO()
         with mock.patch("sys.stderr", stderr):
-            entries = build_dip_pulse_site.build_dossiers_with_progress(
+            entries = build_site.build_dossiers_with_progress(
                 protocols,
                 load_existing=load_existing,
                 build_dossier=build_dossier,
@@ -80,12 +80,12 @@ class DossierProgressTests(unittest.TestCase):
 
         def build(protocol: dict[str, Any], _existing: dict[str, Any] | None) -> dict[str, Any]:
             if protocol["id"] == "5805":
-                raise build_dip_pulse_site.dip.DipError("XML unavailable")
+                raise build_site.dip.DipError("XML unavailable")
             return {"report": {"protocol": protocol}}
 
         stderr = io.StringIO()
         with mock.patch("sys.stderr", stderr):
-            entries = build_dip_pulse_site.build_dossiers_with_progress(
+            entries = build_site.build_dossiers_with_progress(
                 protocols,
                 load_existing=lambda _protocol: None,
                 build_dossier=build,
@@ -106,12 +106,12 @@ class DossierProgressTests(unittest.TestCase):
 
         def build(protocol: dict[str, Any], _existing: dict[str, Any] | None) -> dict[str, Any]:
             if protocol["id"] == "5805":
-                raise build_dip_pulse_site.dip.DipError("18/84: protocol source rejected: 18/84 T1", source_rejected=True)
+                raise build_site.dip.DipError("18/84: protocol source rejected: 18/84 T1", source_rejected=True)
             return {"report": {"protocol": protocol}}
 
         with mock.patch("sys.stderr", io.StringIO()):
-            with self.assertRaises(build_dip_pulse_site.dip.DipError):
-                build_dip_pulse_site.build_dossiers_with_progress(
+            with self.assertRaises(build_site.dip.DipError):
+                build_site.build_dossiers_with_progress(
                     [dict(p) for p in protocols], load_existing=lambda _p: None, build_dossier=build)
 
 
@@ -147,7 +147,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             finally:
                 conn.close()
 
-            build_dip_pulse_site.rebuild_database_from_entries(database_path, [])
+            build_site.rebuild_database_from_entries(database_path, [])
 
             def snapshot():
                 conn = pulse_store.connect(database_path)
@@ -172,7 +172,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
             before = database_path.read_bytes()
             before_stat = database_path.stat()
-            rebuilt = build_dip_pulse_site.rebuild_database_from_entries(
+            rebuilt = build_site.rebuild_database_from_entries(
                 database_path, [], keep_if_unchanged=True,
             )
             self.assertFalse(rebuilt.replaced)
@@ -180,7 +180,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             self.assertEqual(database_path.stat().st_ino, before_stat.st_ino)
             self.assertEqual(snapshot()[0]["dip:br"]["is_mdb"], 0)
 
-            build_dip_pulse_site.rebuild_database_from_entries(
+            build_site.rebuild_database_from_entries(
                 database_path,
                 [],
                 preserve_roster=False,
@@ -237,7 +237,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                 conn.close()
 
             with mock.patch.object(facts, "write_snapshot", wraps=facts.write_snapshot) as writes:
-                build_dip_pulse_site.rebuild_database_from_entries(database_path, [])
+                build_site.rebuild_database_from_entries(database_path, [])
             self.assertEqual(writes.call_args_list[0].args[1], before)
 
 
@@ -262,13 +262,13 @@ class CollectAbgeordneteTests(unittest.TestCase):
             def read_snapshot(conn):
                 calls.append(conn)
                 if len(calls) == 1:  # the carry-over read of the previous store
-                    raise build_dip_pulse_site.sqlite3.OperationalError("disk I/O error")
+                    raise build_site.sqlite3.OperationalError("disk I/O error")
                 return real_read_snapshot(conn)
 
             with mock.patch.object(
-                build_dip_pulse_site.facts, "read_snapshot", side_effect=read_snapshot,
+                build_site.facts, "read_snapshot", side_effect=read_snapshot,
             ), mock.patch("sys.stderr", stderr):
-                build_dip_pulse_site.rebuild_database_from_entries(database_path, [])
+                build_site.rebuild_database_from_entries(database_path, [])
 
             self.assertIn("previous facts unreadable", stderr.getvalue())
             conn = pulse_store.connect(database_path)
@@ -305,7 +305,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             }],
         }
 
-        build_dip_pulse_site.reuse_existing_dossier_enrichments(
+        build_site.reuse_existing_dossier_enrichments(
             report,
             previous,
             votes=True,
@@ -326,7 +326,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
         report = {"agenda_items": [{"votes": [{
             "id": "1007", "total": dict(total), "result_raw": "accepted", "result_source": "derived", "xlsx_url": None,
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         vote = report["agenda_items"][0]["votes"][0]
         self.assertEqual(vote["xlsx_url"], "https://www.bundestag.de/resource/blob/1/x_xls.xlsx")
         self.assertEqual((vote["result_raw"], vote["result_source"]), ("accepted", "derived"))
@@ -344,7 +344,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
         report = {"agenda_items": [{"votes": [{
             "id": "1007", "total": dict(total), "result_raw": "rejected", "result_source": "derived",
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         vote = report["agenda_items"][0]["votes"][0]
         self.assertEqual((vote["result_raw"], vote["result_source"]), ("rejected", "derived"))
 
@@ -356,7 +356,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             "id": "1007", "total": {"yes": 3, "no": 2}, "result_raw": "accepted", "result_source": "derived",
             "xlsx_url": "https://www.bundestag.de/resource/blob/2/new_xls.xlsx",
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         vote = report["agenda_items"][0]["votes"][0]
         self.assertEqual((vote["result_raw"], vote["result_source"]), ("accepted", "derived"))
         self.assertEqual(vote["xlsx_url"], "https://www.bundestag.de/resource/blob/2/new_xls.xlsx")
@@ -373,13 +373,13 @@ class CollectAbgeordneteTests(unittest.TestCase):
         report = {"agenda_items": [{"votes": [{
             "id": "1007", "total": dict(total), "result_raw": "accepted", "result_source": "official",
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         vote = report["agenda_items"][0]["votes"][0]
         self.assertEqual((vote["result_raw"], vote["result_source"]), ("accepted", "official"))
 
     def test_carry_forward_with_no_existing_report_is_a_safe_no_op(self) -> None:
         report = {"agenda_items": [{"votes": [{"id": "1007", "total": {"yes": 1, "no": 0}}]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, None)
+        build_site.carry_forward_vote_provenance(report, None)
         vote = report["agenda_items"][0]["votes"][0]
         self.assertNotIn("xlsx_url", vote)
         self.assertEqual(vote["total"], {"yes": 1, "no": 0})
@@ -393,7 +393,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             "id": "1007", "date": "2026-06-11", "title": "Bundeswehreinsatz  (KFOR)", "total": {"yes": 1, "no": 0},
             "xlsx_url": None,
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         self.assertEqual(report["agenda_items"][0]["votes"][0]["xlsx_url"], "https://www.bundestag.de/resource/blob/1/x_xls.xlsx")
 
     def test_carry_forward_drops_an_xlsx_link_once_the_title_changed(self) -> None:
@@ -404,7 +404,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
         report = {"agenda_items": [{"votes": [{
             "id": "1007", "date": "2026-06-11", "title": "Neu", "total": {"yes": 1, "no": 0}, "xlsx_url": None,
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         self.assertIsNone(report["agenda_items"][0]["votes"][0]["xlsx_url"])
 
     def test_carry_forward_respects_a_fresh_ambiguous_xlsx_refusal(self) -> None:
@@ -416,7 +416,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             "id": "1007", "date": "2026-06-11", "title": "T", "total": {"yes": 1, "no": 0},
             "xlsx_url": None, "xlsx_ambiguous": True,
         }]}]}
-        build_dip_pulse_site.carry_forward_vote_provenance(report, previous)
+        build_site.carry_forward_vote_provenance(report, previous)
         self.assertIsNone(report["agenda_items"][0]["votes"][0]["xlsx_url"])
 
     def test_reuse_existing_dossier_enrichments_carries_vote_provenance_forward(self) -> None:
@@ -431,7 +431,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
         report = {"agenda_items": [{"votes": [{
             "id": "1007", "total": dict(total), "result_raw": "accepted", "result_source": "derived", "xlsx_url": None,
         }]}]}
-        build_dip_pulse_site.reuse_existing_dossier_enrichments(report, previous, votes=False, profiles=False)
+        build_site.reuse_existing_dossier_enrichments(report, previous, votes=False, profiles=False)
         vote = report["agenda_items"][0]["votes"][0]
         self.assertEqual(vote["xlsx_url"], "https://www.bundestag.de/resource/blob/1/x_xls.xlsx")
         self.assertEqual(vote["result_source"], "derived")
@@ -439,7 +439,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
     def test_offline_main_rejects_legacy_database_before_collecting_mps(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp) / "site"
-            database_path = output_dir / "data" / "bundestag-pulse.sqlite"
+            database_path = output_dir / "data" / "open-parlament.sqlite"
             conn = pulse_store.connect(database_path)
             try:
                 conn.executescript(
@@ -476,16 +476,16 @@ class CollectAbgeordneteTests(unittest.TestCase):
                 offline=True,
             )
             with (
-                mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=[{"id": "cached"}]),
-                mock.patch.object(build_dip_pulse_site, "rebuild_cached_detail_pages", return_value=[]),
+                mock.patch.object(build_site, "parse_args", return_value=args),
+                mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached"}]),
+                mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[]),
                 mock.patch.object(
-                    build_dip_pulse_site,
+                    build_site,
                     "render_site",
                     return_value=output_dir / "index.html",
                 ),
             ):
-                self.assertEqual(build_dip_pulse_site.main(), 1)
+                self.assertEqual(build_site.main(), 1)
 
             conn = pulse_store.connect(database_path)
             try:
@@ -505,14 +505,14 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(build_dip_pulse_site.dip, "build_report", return_value=report) as build_report,
+            mock.patch.object(build_site.dip, "build_report", return_value=report) as build_report,
             mock.patch.object(
-                build_dip_pulse_site,
+                build_site,
                 "write_report_files",
                 return_value=expected_entry,
             ),
         ):
-            entry = build_dip_pulse_site.write_report_and_page(
+            entry = build_site.write_report_and_page(
                 protocol=protocol,
                 output_dir=Path(tmp),
                 api_key="test-key",
@@ -544,17 +544,17 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
         def run(tmp: str, *, accepted: bool) -> Path:
             output_dir = Path(tmp)
-            path = build_dip_pulse_site.xml_cache_path(output_dir, "21/87")
+            path = build_site.xml_cache_path(output_dir, "21/87")
             path.parent.mkdir(parents=True)
             path.write_text("<cached/>", encoding="utf-8")
-            verdict = {} if accepted else {"side_effect": build_dip_pulse_site.dip.DipError("scan failed")}
+            verdict = {} if accepted else {"side_effect": build_site.dip.DipError("scan failed")}
             with (
-                mock.patch.object(build_dip_pulse_site.dip, "build_report", side_effect=fake_build_report),
-                mock.patch.object(build_dip_pulse_site, "keep_cached_dossier_when_votes_failed", **verdict),
-                mock.patch.object(build_dip_pulse_site, "write_report_files", return_value={"report": report}),
+                mock.patch.object(build_site.dip, "build_report", side_effect=fake_build_report),
+                mock.patch.object(build_site, "keep_cached_dossier_when_votes_failed", **verdict),
+                mock.patch.object(build_site, "write_report_files", return_value={"report": report}),
             ):
                 try:
-                    build_dip_pulse_site.write_report_and_page(
+                    build_site.write_report_and_page(
                         protocol=protocol,
                         output_dir=output_dir,
                         api_key="test-key",
@@ -569,7 +569,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         summary_model=None,
                         existing_report={"agenda_items": []},
                     )
-                except build_dip_pulse_site.dip.DipError:
+                except build_site.dip.DipError:
                     pass
             return path
 
@@ -589,13 +589,13 @@ class CollectAbgeordneteTests(unittest.TestCase):
             for index in range(1, 5)
         ]
         top = {"top_id": "TOP 1", "heading": "Beratung", "speeches": speeches}
-        chunks = build_dip_pulse_site.dip.summary_source_chunks(top)[:3]
+        chunks = build_site.dip.summary_source_chunks(top)[:3]
         cached_summary = {
             "provider": "test",
             "model": "test",
-            "summary_schema_version": build_dip_pulse_site.dip.SUMMARY_SCHEMA_VERSION,
-            "prompt_version": build_dip_pulse_site.dip.SUMMARY_PROMPT_VERSION,
-            "source_fingerprint": build_dip_pulse_site.dip.summary_source_fingerprint(top),
+            "summary_schema_version": build_site.dip.SUMMARY_SCHEMA_VERSION,
+            "prompt_version": build_site.dip.SUMMARY_PROMPT_VERSION,
+            "source_fingerprint": build_site.dip.summary_source_fingerprint(top),
             "text": "Eine belegte Zusammenfassung.",
             "source_chunk_ids": [chunk["id"] for chunk in chunks],
             "source_chunks": chunks,
@@ -639,14 +639,14 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as tmp,
-            mock.patch.object(build_dip_pulse_site.dip, "build_report", return_value=report),
+            mock.patch.object(build_site.dip, "build_report", return_value=report),
             mock.patch.object(
-                build_dip_pulse_site,
+                build_site,
                 "write_report_files",
                 return_value={"report": report},
             ) as write_files,
         ):
-            build_dip_pulse_site.write_report_and_page(
+            build_site.write_report_and_page(
                 protocol={"id": "5805"},
                 output_dir=Path(tmp),
                 api_key="test-key",
@@ -693,7 +693,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
             }},
         }
 
-        build_dip_pulse_site.reconcile_generated_and_cached_summaries(report, None)
+        build_site.reconcile_generated_and_cached_summaries(report, None)
 
         facts = report["acquisition"]["summaries"]
         self.assertEqual(facts["acquisition_state"], "failed")
@@ -760,7 +760,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                     )
 
                 person_registry.reconcile(conn)
-                mps, lookup = build_dip_pulse_site.collect_abgeordnete(conn)
+                mps, lookup = build_site.collect_abgeordnete(conn)
 
                 self.assertEqual(len(mps), 1)
                 mp = mps[0]
@@ -783,15 +783,15 @@ class CitationLabelTests(unittest.TestCase):
         protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
         with tempfile.TemporaryDirectory() as tmp:
             entry = CurrentPulseOrderTests._entry(Path(tmp), protocol)
-            overview = build_dip_pulse_site.render_overview([protocol], [entry])
-            rows, _ = build_dip_pulse_site.build_catalog_rows([protocol], [entry])
+            overview = build_site.render_overview([protocol], [entry])
+            rows, _ = build_site.build_catalog_rows([protocol], [entry])
         for markup in (overview, "".join(rows)):
             self.assertIn("BT-PlPr. 21/84", markup)
             self.assertIn('href="protocols/plenarprotokoll-21-84.html"', markup)
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
         mp["contribution_counts"] = {"zwischenfrage": 1}
         mp["contribution_links"] = [{"document_number": "21/84", "id": "c1", "kind": "zwischenfrage"}]
-        markup = build_dip_pulse_site.render_abgeordnete_detail(mp)
+        markup = build_site.render_abgeordnete_detail(mp)
         self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-c1">BT-PlPr. 21/84', markup)
         self.assertIn('href="../protocols/plenarprotokoll-21-84.html">BT-PlPr. 21/84</a>', markup)
         self.assertIn("S. 7B", markup)
@@ -804,7 +804,7 @@ class CitationLabelTests(unittest.TestCase):
             {"dokumentnummer": "<21/2>", "herausgeber": "BR", "url": "javascript:alert(1)"},
             {"dokumentnummer": "<21/3>", "herausgeber": "BR"},
         ]
-        markup = build_dip_pulse_site.pulse_html.render_source_links({"xml_drucksachen": docs})
+        markup = build_site.pulse_html.render_source_links({"xml_drucksachen": docs})
         self.assertIn('>21/1</a>', markup)
         self.assertIn('>BR-Drs. 21/1</a>', markup)
         # A link off the XML host is no Drucksache (persist skips it too); one
@@ -812,18 +812,18 @@ class CitationLabelTests(unittest.TestCase):
         self.assertNotIn("21/2", markup)
         self.assertIn('<span class="doc-link muted">BR-Drs. &lt;21/3&gt;</span>', markup)
         self.assertNotIn("javascript:", markup)
-        self.assertEqual(build_dip_pulse_site.pulse_html.document_chamber({"url": "https://[invalid"}), "")
+        self.assertEqual(build_site.pulse_html.document_chamber({"url": "https://[invalid"}), "")
 
     def test_recipe_protocol_label_does_not_change_manifest(self) -> None:
         row = {"proceeding_id": "1", "title": "Test", "typ": "Gesetzgebung", "erste_drucksache": "21/84", "reden": 2, "sitzungen": 1}
         manifest = {"generation": "g-0123456789ab",
                     "recipes": [{"id": "r5-vorgaenge-meiste-reden", "title": "Test", "sql": "SELECT ...", "rows": [row],
                                  "file": "recipe-r5-vorgaenge-meiste-reden-local.csv"}]}
-        markup = build_dip_pulse_site.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
+        markup = build_site.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
         self.assertIn("<td>BT-PlPr. 21/84</td>", markup)
         self.assertEqual(row["erste_drucksache"], "21/84")
         # Title and SQL are this build's, never the manifest's text.
-        local = build_dip_pulse_site.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
+        local = build_site.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
         self.assertIn(f">{local['title']}</h3>", markup)
         self.assertNotIn("SELECT ...", markup)
         self.assertNotIn(">Test</h3>", markup)
@@ -849,7 +849,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
     @staticmethod
     def _entry(output_dir: Path, protocol: dict[str, Any]) -> dict[str, Any]:
-        report_path, page_path, slug = build_dip_pulse_site.report_paths(
+        report_path, page_path, slug = build_site.report_paths(
             output_dir, protocol["dokumentnummer"]
         )
         return {
@@ -906,7 +906,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 entries[0]["report"]["warnings"] = warnings
             kwargs: dict[str, Any] = dict(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[protocol for protocol, _ in sittings],
                 entries=entries,
                 abg_mps=[],
@@ -914,7 +914,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             if features is not None:
                 kwargs["features"] = features
-            build_dip_pulse_site.render_site(**kwargs, today=date(2026, 9, 15))
+            build_site.render_site(**kwargs, today=date(2026, 9, 15))
             return (output_dir / "puls.html").read_text(encoding="utf-8")
 
     def test_render_site_puts_newest_sitting_first(self) -> None:
@@ -928,9 +928,9 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             entries = [self._entry(output_dir, old), self._entry(output_dir, new)]
 
-            build_dip_pulse_site.render_site(
+            build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=protocols,
                 entries=entries,
                 abg_mps=[],
@@ -1108,14 +1108,14 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             # Written through write_report_files() so the dossier page really
             # exists on disk, the way it does in a production build.
-            entry = build_dip_pulse_site.write_report_files(
+            entry = build_site.write_report_files(
                 report={"protocol": protocol, "validation_summary": {}, "agenda_items": items},
                 output_dir=output_dir,
             )
 
-            build_dip_pulse_site.render_site(
+            build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[protocol],
                 entries=[entry],
                 abg_mps=[],
@@ -1148,9 +1148,9 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
-            build_dip_pulse_site.render_site(
+            build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=protocols,
                 entries=[],
                 abg_mps=[],
@@ -1175,9 +1175,9 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             path = output_dir / "data" / "plenarprotokoll-catalog.json"
             path.write_text('{"authoritative": true, "protocols": []}', encoding="utf-8")
-            build_dip_pulse_site.render_site(
+            build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[self._protocol("21/84", "5799", "2026-06-12")],
                 entries=[],
                 abg_mps=[],
@@ -1189,7 +1189,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
     def test_entry_sort_key_tolerates_incomplete_reports(self) -> None:
         # A truncated or hand-edited dossier JSON must sort last, not crash the build.
         complete = {"report": {"protocol": self._protocol("21/84", "5799", "2026-06-12")}}
-        self.assertEqual(build_dip_pulse_site.entry_sort_key(complete), ("2026-06-12", "5799"))
+        self.assertEqual(build_site.entry_sort_key(complete), ("2026-06-12", "5799"))
 
         for label, entry in (
             ("no report", {"slug": "21-84"}),
@@ -1199,17 +1199,17 @@ class CurrentPulseOrderTests(unittest.TestCase):
             ("no datum", {"report": {"protocol": {"id": "5799"}}}),
         ):
             with self.subTest(entry=label):
-                key = build_dip_pulse_site.entry_sort_key(entry)
+                key = build_site.entry_sort_key(entry)
                 self.assertEqual(key[0], "")
-                self.assertLess(key, build_dip_pulse_site.entry_sort_key(complete))
+                self.assertLess(key, build_site.entry_sort_key(complete))
 
     def test_reduced_enrichment_selection_still_publishes_addon_pages(self) -> None:
         protocol = self._protocol("21/84", "5799", "2026-06-12")
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
-            build_dip_pulse_site.render_site(
+            build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[protocol],
                 entries=[self._entry(output_dir, protocol)],
                 abg_mps=[],
@@ -1235,20 +1235,20 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             kwargs = dict(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[protocol],
                 entries=[self._entry(output_dir, protocol)],
                 abg_mps=[],
                 mp_lookup={},
             )
-            build_dip_pulse_site.render_site(**kwargs, features=all_selection(), today=date(2026, 9, 15))
+            build_site.render_site(**kwargs, features=all_selection(), today=date(2026, 9, 15))
             self.assertTrue((output_dir / "bills" / "index.html").exists())
             self.assertTrue((output_dir / "abgeordnete" / "index.html").exists())
             stale_bill = output_dir / "bills" / "bill-removed.html"
             stale_mp = output_dir / "abgeordnete" / "999.html"
             stale_bill.write_text("stale", encoding="utf-8")
             stale_mp.write_text("stale", encoding="utf-8")
-            build_dip_pulse_site.render_site(**kwargs, features=default_selection(), today=date(2026, 9, 15))
+            build_site.render_site(**kwargs, features=default_selection(), today=date(2026, 9, 15))
             self.assertTrue((output_dir / "bills" / "index.html").exists())
             self.assertTrue((output_dir / "abgeordnete" / "index.html").exists())
             self.assertTrue((output_dir / "data" / "bills.json").exists())
@@ -1261,9 +1261,9 @@ class CurrentPulseOrderTests(unittest.TestCase):
         selection = all_selection()
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
-            build_dip_pulse_site.render_site(
+            build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[protocol],
                 entries=[],
                 abg_mps=[],
@@ -1285,7 +1285,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 self.assertNotIn("settings-toggle", markup, msg=str(page))
 
     def test_settings_page_is_compatibility_copy_without_switches(self) -> None:
-        markup = build_dip_pulse_site.render_settings_page(
+        markup = build_site.render_settings_page(
             default_selection(),
             {"votes": "unavailable", "summaries": "partial"},
         )
@@ -1296,7 +1296,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn('href="sources.html#datenstand"', markup)
 
     def test_mp_pages_render_separate_roster_and_profile_provenance(self) -> None:
-        markup = build_dip_pulse_site.render_abgeordnete_index(
+        markup = build_site.render_abgeordnete_index(
             [],
             default_selection(),
             {
@@ -1321,24 +1321,24 @@ class CurrentPulseOrderTests(unittest.TestCase):
         answers_only = {**base, "id": "p5", "name": "Emil Antwort", "party": None, "is_mdb": False, "speech_count": 0,
                         "contribution_count": 2, "sprechrollen": ["Bundesregierung"], "mandat_in_protocols": False}
 
-        page = build_dip_pulse_site.render_abgeordnete_detail(minister, default_selection())
+        page = build_site.render_abgeordnete_detail(minister, default_selection())
         self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page)
         self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page)
         self.assertNotIn("<span>Fraktion</span>", page)
         self.assertIn('href="index.html#weitere-redner"', page)
         # Without the roster (or for an MdB in a government office) the protocols still give the Fraktion.
-        protocol_page = build_dip_pulse_site.render_abgeordnete_detail(spoke_as_mdb, default_selection())
+        protocol_page = build_site.render_abgeordnete_detail(spoke_as_mdb, default_selection())
         self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", protocol_page)
         self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", protocol_page)
-        orphan_page = build_dip_pulse_site.render_abgeordnete_detail(orphan, default_selection())
+        orphan_page = build_site.render_abgeordnete_detail(orphan, default_selection())
         self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', orphan_page)
         self.assertNotIn("Redner", orphan_page)
         self.assertNotIn("<span>Sprechrolle</span>", orphan_page)
-        mdb_page = build_dip_pulse_site.render_abgeordnete_detail(mdb, default_selection())
+        mdb_page = build_site.render_abgeordnete_detail(mdb, default_selection())
         self.assertIn('<span class="eyebrow">SPD</span>', mdb_page)
         self.assertIn("<span>Fraktion</span><strong>SPD</strong>", mdb_page)
 
-        index = build_dip_pulse_site.render_abgeordnete_index([mdb, minister, spoke_as_mdb, orphan, answers_only], default_selection())
+        index = build_site.render_abgeordnete_index([mdb, minister, spoke_as_mdb, orphan, answers_only], default_selection())
         roster, redner = index.split('id="weitere-redner"', 1)
         self.assertEqual(roster.count("data-mp-row"), 1)
         self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>1</strong></div>', roster)
@@ -1347,7 +1347,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<a href="(p\d)\.html">', redner), ["p2", "p3", "p5"])
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
-        empty = build_dip_pulse_site.render_abgeordnete_index([mdb], default_selection())
+        empty = build_site.render_abgeordnete_index([mdb], default_selection())
         self.assertIn('id="weitere-redner"', empty)
         self.assertIn("sprach niemand außerhalb der Liste", empty)
 
@@ -1361,7 +1361,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             }
         }
         with tempfile.TemporaryDirectory() as tmp:
-            cached = build_dip_pulse_site.build_publication_manifest(
+            cached = build_site.build_publication_manifest(
                 root=Path(tmp),
                 protocols=[self._protocol("21/84", "5799", "2026-06-12")],
                 entries=[],
@@ -1376,7 +1376,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             self.assertEqual(cached["domains"]["catalog"]["acquired_at"], previous_time)
             self.assertEqual(cached["domains"]["roster"]["acquired_at"], previous_time)
 
-            failed = build_dip_pulse_site.build_publication_manifest(
+            failed = build_site.build_publication_manifest(
                 root=Path(tmp),
                 protocols=[self._protocol("21/84", "5799", "2026-06-12")],
                 entries=[],
@@ -1409,7 +1409,7 @@ class PeriodOrderTests(unittest.TestCase):
     def test_period_sort_key_orders_numerically_with_fallback_last(self) -> None:
         periods = ["9", "21", "1", "unbekannt", "10", "2"]
         self.assertEqual(
-            sorted(periods, key=build_dip_pulse_site.period_sort_key),
+            sorted(periods, key=build_site.period_sort_key),
             ["1", "2", "9", "10", "21", "unbekannt"],
         )
 
@@ -1426,7 +1426,7 @@ class PeriodOrderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp) / "site"
-            markup = build_dip_pulse_site.render_catalog_page(
+            markup = build_site.render_catalog_page(
                 protocols,
                 [],
                 output_dir / "data" / "katalog.json",
@@ -1447,7 +1447,7 @@ class PeriodOrderTests(unittest.TestCase):
             self._protocol(10, 4),
         ]
 
-        markup = build_dip_pulse_site.render_overview(protocols, [])
+        markup = build_site.render_overview(protocols, [])
 
         self.assertEqual(re.findall(r'class="badge">WP ([^ ]+) ', markup), ["1", "9", "10", "21"])
 
@@ -1476,14 +1476,14 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
             (
                 "canonical env follows legacy env",
                 {},
-                {"env": {"BUNDESTAG_PULSE_FEATURES": "votes", "BUNDESTAG_PULSE_ENRICHMENTS": "aw-profiles"}},
+                {"env": {"OPEN_PARLAMENT_FEATURES": "votes", "OPEN_PARLAMENT_ENRICHMENTS": "aw-profiles"}},
                 {"votes", "aw-profiles"},
             ),
             ("canonical CLI supersedes legacy negative", {}, {"args": {"no_roster": True, "enrich": ["mp-roster"]}}, {"mp-roster", "votes"}),
             ("empty local replacement clears repository but not the default", {"repo": ["aw-profiles"], "local": []}, {}, {"votes"}),
             ("config without votes keeps the default", {"local": ["aw-profiles"]}, {}, {"aw-profiles", "votes"}),
             ("a -votes entry in a config vetoes the default", {"local": ["aw-profiles", "-votes"]}, {}, {"aw-profiles"}),
-            ("a -votes entry in the environment vetoes the default", {}, {"env": {"BUNDESTAG_PULSE_ENRICHMENTS": "-votes"}}, set()),
+            ("a -votes entry in the environment vetoes the default", {}, {"env": {"OPEN_PARLAMENT_ENRICHMENTS": "-votes"}}, set()),
             ("--no-votes vetoes the default", {}, {"args": {"no_votes": True}}, set()),
             ("--no-votes beats --enrich votes", {}, {"args": {"no_votes": True, "enrich": ["votes"]}}, set()),
             ("--no-votes beats --vote-scan-pages", {}, {"args": {"no_votes": True, "vote_scan_pages": 5}}, set()),
@@ -1504,7 +1504,7 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
                     explicit.write_text(json.dumps({"enrich": files["explicit"]}), encoding="utf-8")
                     args_values["features_file"] = explicit
                 with mock.patch.dict("os.environ", inputs.get("env") or {}, clear=True):
-                    selection = build_dip_pulse_site.resolve_from_args(
+                    selection = build_site.resolve_from_args(
                         self._config_args(**args_values), root=root
                     )
                 self.assertEqual(set(selection), expected)
@@ -1513,7 +1513,7 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
     def test_legacy_flags_map_with_sparse_namespaces(self) -> None:
         args = SimpleNamespace(no_roster=True, no_abgeordnetenwatch=True, summary_mode="off")
         with tempfile.TemporaryDirectory() as tmp:
-            selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
+            selection = build_site.resolve_from_args(args, root=Path(tmp))
         self.assertNotIn("mp-roster", selection)
         self.assertNotIn("aw-profiles", selection)
         self.assertNotIn("summaries", selection)
@@ -1522,8 +1522,8 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
         args = SimpleNamespace(enable=["votes"], disable=["bills"], features=None, features_file=None)
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "features.json").write_text('{"disable":["votes"]}', encoding="utf-8")
-            with mock.patch.dict("os.environ", {"BUNDESTAG_PULSE_FEATURES": "+bills"}):
-                selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
+            with mock.patch.dict("os.environ", {"OPEN_PARLAMENT_FEATURES": "+bills"}):
+                selection = build_site.resolve_from_args(args, root=Path(tmp))
         self.assertIn("votes", selection)
         self.assertNotIn("bills", selection)
 
@@ -1537,8 +1537,8 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
             vote_scan_pages=None,
         )
         with tempfile.TemporaryDirectory() as tmp:
-            selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
-        build_dip_pulse_site.apply_to_args(args, selection)
+            selection = build_site.resolve_from_args(args, root=Path(tmp))
+        build_site.apply_to_args(args, selection)
         self.assertIn("votes", selection)
         self.assertIn("mp-roster", selection)
         self.assertNotIn("bills", selection)
@@ -1549,8 +1549,8 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
     def test_default_update_acquires_votes_and_nothing_else(self) -> None:
         args = self._config_args(no_votes=False)
         with tempfile.TemporaryDirectory() as tmp:
-            selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
-        build_dip_pulse_site.apply_to_args(args, selection)
+            selection = build_site.resolve_from_args(args, root=Path(tmp))
+        build_site.apply_to_args(args, selection)
         self.assertEqual(set(selection), {"votes"})
         self.assertEqual(args.vote_scan_pages, 30)
         self.assertTrue(args.no_roster)
@@ -1560,8 +1560,8 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
     def test_no_votes_turns_the_scan_off_and_keeps_the_rest(self) -> None:
         args = self._config_args(no_votes=True, enrich=["mp-roster"])
         with tempfile.TemporaryDirectory() as tmp:
-            selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
-        build_dip_pulse_site.apply_to_args(args, selection)
+            selection = build_site.resolve_from_args(args, root=Path(tmp))
+        build_site.apply_to_args(args, selection)
         self.assertEqual(set(selection), {"mp-roster"})
         self.assertEqual(args.vote_scan_pages, 0)
         self.assertFalse(args.no_roster)
@@ -1576,8 +1576,8 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
             (root / "features.local.json").write_text('{"enrich": ["aw-profiles"]}', encoding="utf-8")
             args = self._config_args(no_votes=False)
             with mock.patch.dict("os.environ", {}, clear=True):
-                selection = build_dip_pulse_site.resolve_from_args(args, root=root)
-            build_dip_pulse_site.apply_to_args(args, selection)
+                selection = build_site.resolve_from_args(args, root=root)
+            build_site.apply_to_args(args, selection)
         self.assertEqual(set(selection), {"votes", "aw-profiles"})
         self.assertEqual(args.vote_scan_pages, 30)
 
@@ -1589,33 +1589,33 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
             with self.subTest(source), tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {}, clear=True):
                 if source == "config":
                     (Path(tmp) / "features.local.json").write_text('{"enrich": ["-vote"]}', encoding="utf-8")
-                with self.assertRaisesRegex(build_dip_pulse_site.FeatureError, "invalid-enrichment"):
-                    build_dip_pulse_site.resolve_from_args(self._config_args(**kwargs), root=Path(tmp))
+                with self.assertRaisesRegex(build_site.FeatureError, "invalid-enrichment"):
+                    build_site.resolve_from_args(self._config_args(**kwargs), root=Path(tmp))
 
     def test_legacy_config_disable_still_vetoes_votes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "features.local.json").write_text('{"disable": ["votes"]}', encoding="utf-8")
             with mock.patch.dict("os.environ", {}, clear=True):
-                selection = build_dip_pulse_site.resolve_from_args(self._config_args(), root=Path(tmp))
+                selection = build_site.resolve_from_args(self._config_args(), root=Path(tmp))
         self.assertNotIn("votes", selection)
 
     def test_explain_config_states_precedence_and_default_source(self) -> None:
         args = self._config_args(no_votes=False)
         with tempfile.TemporaryDirectory() as tmp:
-            selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
+            selection = build_site.resolve_from_args(args, root=Path(tmp))
         stdout = io.StringIO()
         with mock.patch("sys.stdout", stdout):
-            build_dip_pulse_site.print_effective_config(selection, args)
+            build_site.print_effective_config(selection, args)
         output = stdout.getvalue()
         self.assertIn("enrichment=votes source=default", output)
         self.assertIn("precedence=built-in default < features.json", output)
         self.assertIn("--no-votes beats all of them", output)
 
     def test_no_votes_flag_is_documented_and_parsed(self) -> None:
-        with mock.patch("sys.argv", ["build_dip_pulse_site.py", "--no-votes"]):
-            self.assertTrue(build_dip_pulse_site.parse_args().no_votes)
-        with mock.patch("sys.argv", ["build_dip_pulse_site.py"]):
-            self.assertFalse(build_dip_pulse_site.parse_args().no_votes)
+        with mock.patch("sys.argv", ["build_site.py", "--no-votes"]):
+            self.assertTrue(build_site.parse_args().no_votes)
+        with mock.patch("sys.argv", ["build_site.py"]):
+            self.assertFalse(build_site.parse_args().no_votes)
 
     def test_positive_vote_scan_pages_implies_vote_enrichment(self) -> None:
         args = SimpleNamespace(
@@ -1627,8 +1627,8 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
             vote_scan_pages=4,
         )
         with tempfile.TemporaryDirectory() as tmp:
-            selection = build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
-        build_dip_pulse_site.apply_to_args(args, selection)
+            selection = build_site.resolve_from_args(args, root=Path(tmp))
+        build_site.apply_to_args(args, selection)
         self.assertIn("votes", selection)
         self.assertEqual(args.vote_scan_pages, 4)
 
@@ -1642,19 +1642,19 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
             vote_scan_pages=None,
         )
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(
-            build_dip_pulse_site.FeatureError,
+            build_site.FeatureError,
             "invalid-enrichment",
         ):
-            build_dip_pulse_site.resolve_from_args(args, root=Path(tmp))
+            build_site.resolve_from_args(args, root=Path(tmp))
 
     def test_capability_commands_exit_before_network_access(self) -> None:
         stdout = io.StringIO()
-        with mock.patch("sys.argv", ["build_dip_pulse_site.py", "--list-capabilities"]), mock.patch(
-            "build_dip_pulse_site.dip.load_local_env"
-        ), mock.patch("build_dip_pulse_site.dip.ApiClient") as api_client, mock.patch(
+        with mock.patch("sys.argv", ["build_site.py", "--list-capabilities"]), mock.patch(
+            "build_site.dip.load_local_env"
+        ), mock.patch("build_site.dip.ApiClient") as api_client, mock.patch(
             "sys.stdout", stdout
         ):
-            self.assertEqual(build_dip_pulse_site.main(), 0)
+            self.assertEqual(build_site.main(), 0)
         api_client.assert_not_called()
         self.assertIn("Feste öffentliche Bereiche", stdout.getvalue())
         self.assertIn("mp-roster", stdout.getvalue())
@@ -1662,11 +1662,11 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
         stdout = io.StringIO()
         with mock.patch(
             "sys.argv",
-            ["build_dip_pulse_site.py", "--enrich", "votes", "--explain-config"],
-        ), mock.patch("build_dip_pulse_site.dip.load_local_env"), mock.patch(
-            "build_dip_pulse_site.dip.ApiClient"
+            ["build_site.py", "--enrich", "votes", "--explain-config"],
+        ), mock.patch("build_site.dip.load_local_env"), mock.patch(
+            "build_site.dip.ApiClient"
         ) as api_client, mock.patch("sys.stdout", stdout):
-            self.assertEqual(build_dip_pulse_site.main(), 0)
+            self.assertEqual(build_site.main(), 0)
         api_client.assert_not_called()
         self.assertIn("enrichment=votes", stdout.getvalue())
         self.assertIn("source=--enrich", stdout.getvalue())
@@ -1674,11 +1674,11 @@ class FeatureArgumentCompatibilityTests(unittest.TestCase):
     def test_developer_view_refuses_the_public_output_directory_before_writes(self) -> None:
         stderr = io.StringIO()
         with mock.patch(
-            "sys.argv", ["build_dip_pulse_site.py", "--include-dev-view"]
-        ), mock.patch("build_dip_pulse_site.dip.load_local_env"), mock.patch(
+            "sys.argv", ["build_site.py", "--include-dev-view"]
+        ), mock.patch("build_site.dip.load_local_env"), mock.patch(
             "sys.stderr", stderr
         ):
-            self.assertEqual(build_dip_pulse_site.main(), 2)
+            self.assertEqual(build_site.main(), 2)
         self.assertIn("unsafe-dev-output", stderr.getvalue())
 
 
@@ -2037,7 +2037,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
     # -- rendered markup ---------------------------------------------------
 
     def _render(self, entries: list[dict[str, Any]]) -> str:
-        return build_dip_pulse_site.render_front_page(entries, features=default_selection())
+        return build_site.render_front_page(entries, features=default_selection())
 
     def test_front_page_renders_the_week_comparison(self) -> None:
         entries = [
@@ -2177,7 +2177,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=every section of the explainer names its legal basis with a working GG or GOBT link, and the page links back to the glossary; fails_when=a section is added without a citation, or a citation link points outside the allowlisted law sources; why_new=bundestag.html is the first prose page that states rules rather than data (TODOS "So arbeitet der Bundestag"); seam=none
     def test_bundestag_page_cites_a_legal_basis_in_every_section(self) -> None:
-        markup = build_dip_pulse_site.render_bundestag_page(features=default_selection())
+        markup = build_site.render_bundestag_page(features=default_selection())
         sections = re.findall(r'<section class="panel explainer-section" id="([^"]+)">(.*?)</section>', markup, re.S)
         self.assertEqual([key for key, _ in sections], ["vorlagen", "sitzungen", "abstimmen", "mandat", "gesetzgebung"])
         for key, body in sections:
@@ -2191,12 +2191,12 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIn("bis zum Beginn der Sitzung", markup)  # § 52 GOBT, as worded
         self.assertIn(f'href="sources.html#{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}"', markup)
         self.assertIn('aria-current="page"', markup)
-        sources = build_dip_pulse_site.render_sources_page([], features=default_selection())
+        sources = build_site.render_sources_page([], features=default_selection())
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
         self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)  # from the Vorgangstyp glossary
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
-        markup = build_dip_pulse_site.render_sources_page([], features=default_selection())
+        markup = build_site.render_sources_page([], features=default_selection())
 
         self.assertIn(
             '<strong>Meiste Reden</strong><span>'
@@ -2209,8 +2209,8 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
-        sources = build_dip_pulse_site.render_sources_page([], features=default_selection())
-        overview = build_dip_pulse_site.render_overview(
+        sources = build_site.render_sources_page([], features=default_selection())
+        overview = build_site.render_overview(
             [{"id": "5799", "dokumentnummer": "21/84", "datum": "2026-06-12", "titel": "Plenarprotokoll 21/84"}],
             [],
             features=default_selection(),
@@ -2223,7 +2223,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
 
     def test_sources_page_has_a_glossary_entry_per_vorgangstyp(self) -> None:
-        markup = build_dip_pulse_site.render_sources_page([], features=default_selection())
+        markup = build_site.render_sources_page([], features=default_selection())
 
         self.assertIn('id="vorgangstypen"', markup)
         self.assertIn("Vorgangstypen im Debattenprofil", markup)
@@ -2594,8 +2594,8 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     data.mkdir()
                     report = {"protocol": {"dokumentnummer": "21/82"}, "agenda_items": [item]}
                     (data / "plenarprotokoll-21-82.json").write_text(json.dumps(report), encoding="utf-8")
-                    with self.assertRaisesRegex(build_dip_pulse_site.CachedReportError, "plenarprotokoll-21-82.json"):
-                        build_dip_pulse_site.load_existing_detail_entries(
+                    with self.assertRaisesRegex(build_site.CachedReportError, "plenarprotokoll-21-82.json"):
+                        build_site.load_existing_detail_entries(
                             Path(tmp), [{"dokumentnummer": "21/82"}], strict=strict
                         )
 
@@ -2609,10 +2609,10 @@ class LegacyVoteShapeTests(unittest.TestCase):
                 data.mkdir()
                 (data / "plenarprotokoll-21-82.json").write_text(json.dumps(report), encoding="utf-8")
                 catalog = [{"dokumentnummer": "21/82"}]
-                with self.assertRaises(build_dip_pulse_site.CachedReportError):
-                    build_dip_pulse_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                with self.assertRaises(build_site.CachedReportError):
+                    build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
                 (data / "coverage-exclusions.json").write_text(json.dumps(record), encoding="utf-8")
-                entries = build_dip_pulse_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                entries = build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
                 self.assertEqual([entry["report"]["protocol"]["dokumentnummer"] for entry in entries], ["21/82"])
 
     # Value: protects=a stale report outside the build's catalog, or one whose "vote"/"votes" value is null or empty, loads without stopping the build; fails_when=the check runs before the catalog filter or tests key presence, so one unused file stops every build; why_new=B4 ship review (2026-10-22); seam=none
@@ -2629,7 +2629,7 @@ class LegacyVoteShapeTests(unittest.TestCase):
                 data.mkdir()
                 for stem, report in reports.items():
                     (data / f"plenarprotokoll-{stem}.json").write_text(json.dumps(report), encoding="utf-8")
-                entries = build_dip_pulse_site.load_existing_detail_entries(
+                entries = build_site.load_existing_detail_entries(
                     Path(tmp), [{"dokumentnummer": "21/82"}], strict=strict
                 )
                 self.assertEqual([entry["report"]["protocol"]["dokumentnummer"] for entry in entries], ["21/82"])
@@ -2665,12 +2665,12 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     week=None, today=None, fetch_xml=mode == "fetch_xml",
                 )
                 with (
-                    mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                    mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=[{"dokumentnummer": "21/82"}]),
-                    mock.patch.object(build_dip_pulse_site, "render_site") as render_site,
+                    mock.patch.object(build_site, "parse_args", return_value=args),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"dokumentnummer": "21/82"}]),
+                    mock.patch.object(build_site, "render_site") as render_site,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 ):
-                    self.assertEqual(build_dip_pulse_site.main(), 1)
+                    self.assertEqual(build_site.main(), 1)
                 render_site.assert_not_called()
                 self.assertIn("ERROR [cached input]: ", stderr.getvalue())
                 self.assertIn("plenarprotokoll-21-82.json", stderr.getvalue())
@@ -2698,18 +2698,18 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     detail_limit=None, dossier_document_number=[],
                 )
                 with (
-                    mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                    mock.patch.object(build_dip_pulse_site.dip, "ApiClient"),
-                    mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=protocols),
-                    mock.patch.object(build_dip_pulse_site, "select_acquisition_protocols", return_value=protocols),
-                    mock.patch.object(build_dip_pulse_site, "protocols_for_detail_pages", return_value=protocols),
+                    mock.patch.object(build_site, "parse_args", return_value=args),
+                    mock.patch.object(build_site.dip, "ApiClient"),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=protocols),
+                    mock.patch.object(build_site, "select_acquisition_protocols", return_value=protocols),
+                    mock.patch.object(build_site, "protocols_for_detail_pages", return_value=protocols),
                     mock.patch.object(
-                        build_dip_pulse_site, "add_explicit_dossier_protocols", return_value=(protocols, protocols)
+                        build_site, "add_explicit_dossier_protocols", return_value=(protocols, protocols)
                     ),
-                    mock.patch.object(build_dip_pulse_site, "render_site") as render_site,
+                    mock.patch.object(build_site, "render_site") as render_site,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 ):
-                    self.assertEqual(build_dip_pulse_site.main(), 1)
+                    self.assertEqual(build_site.main(), 1)
                 render_site.assert_not_called()
                 self.assertIn("ERROR [cached input]: ", stderr.getvalue())
                 self.assertIn("plenarprotokoll-21-82.json", stderr.getvalue())
@@ -2724,9 +2724,9 @@ class LegacyVoteShapeTests(unittest.TestCase):
 
     # Value: protects=the printed fix names every refused sitting's number and falls back to a placeholder only when none is known; fails_when=cached_report_fix drops a number or prints "--document-number" for an unnumbered report; why_new=TODOS "Stale cached-report error lines: polish"; seam=none
     def test_the_cached_report_fix_names_each_known_number(self) -> None:
-        fix = build_dip_pulse_site.cached_report_fix
-        error = build_dip_pulse_site.CachedReportError
-        self.assertEqual(fix(error("x")), build_dip_pulse_site.CACHED_REPORT_FIX)
+        fix = build_site.cached_report_fix
+        error = build_site.CachedReportError
+        self.assertEqual(fix(error("x")), build_site.CACHED_REPORT_FIX)
         self.assertIn("<its number>", fix(error("x", [None, ""])))
         self.assertTrue(fix(error("x", ["21/82"])).endswith("--document-number 21/82"))
         self.assertIn(
@@ -2737,11 +2737,11 @@ class LegacyVoteShapeTests(unittest.TestCase):
 
     # Value: protects=a --backfill-incomplete run's fix keeps the error's own fix and numbers and, wherever it names --document-number, says that flag is a separate run (parse_args refuses it beside --backfill-incomplete) and when a backfill re-run acquires the sitting again; fails_when=backfill_report_fix drops exc.fix or a number, or appends the note to a fix without --document-number; why_new=TODOS "Stale cached-report error lines: polish" point 1; seam=none
     def test_the_backfill_fix_says_document_number_is_a_separate_run(self) -> None:
-        fix = build_dip_pulse_site.backfill_report_fix
-        error = build_dip_pulse_site.CachedReportError
-        note = build_dip_pulse_site.BACKFILL_DOCUMENT_NUMBER_NOTE
+        fix = build_site.backfill_report_fix
+        error = build_site.CachedReportError
+        note = build_site.BACKFILL_DOCUMENT_NUMBER_NOTE
         one = fix(error("x", ["21/82"]))
-        self.assertTrue(one.startswith(build_dip_pulse_site.cached_report_fix(error("x", ["21/82"]))))
+        self.assertTrue(one.startswith(build_site.cached_report_fix(error("x", ["21/82"]))))
         self.assertTrue(one.endswith(f"({note})"))
         self.assertIn("--document-number 21/82 --document-number 21/83", fix(error("x", ["21/82", "21/83"])))
         own = "Fix: run --fetch-xml, then --offline --repersist; 1 of them have no xml_url: move them out of data/, then re-fetch their sittings with an online update and --document-number 21/82"
@@ -2759,14 +2759,14 @@ class LegacyVoteShapeTests(unittest.TestCase):
             return {"report": {"protocol": protocol, "validation_summary": {}}}
 
         fetchable = [stale("21/1", "https://dserver.bundestag.de/btp/21/21001.xml"), stale("21/2", "https://dserver.bundestag.de/btp/21/21002.xml")]
-        with self.assertRaises(build_dip_pulse_site.CachedReportError) as caught:
-            build_dip_pulse_site.require_parsed_reports(fetchable)
+        with self.assertRaises(build_site.CachedReportError) as caught:
+            build_site.require_parsed_reports(fetchable)
         self.assertIn("(21/1, 21/2)", str(caught.exception))
-        self.assertEqual(build_dip_pulse_site.cached_report_fix(caught.exception), "Fix: run --fetch-xml, then --offline --repersist")
+        self.assertEqual(build_site.cached_report_fix(caught.exception), "Fix: run --fetch-xml, then --offline --repersist")
 
-        with self.assertRaises(build_dip_pulse_site.CachedReportError) as caught:
-            build_dip_pulse_site.require_parsed_reports([*fetchable, stale("21/3", None)])
-        fix = build_dip_pulse_site.cached_report_fix(caught.exception)
+        with self.assertRaises(build_site.CachedReportError) as caught:
+            build_site.require_parsed_reports([*fetchable, stale("21/3", None)])
+        fix = build_site.cached_report_fix(caught.exception)
         self.assertTrue(fix.startswith("Fix: run --fetch-xml, then --offline --repersist; 1 of them have no xml_url"))
         self.assertTrue(fix.endswith("with an online update and --document-number 21/3"))
         self.assertNotIn("21/1", fix)
@@ -2787,8 +2787,8 @@ class VoteContextPageWiringTests(unittest.TestCase):
             "dokumentnummern": {"21/100": ["vg-1"]},
         }
         writers = {
-            "write_report_files": lambda out: build_dip_pulse_site.write_report_files(report, out, vorgang_cache=cache),
-            "rebuild_cached_detail_pages": lambda out: build_dip_pulse_site.rebuild_cached_detail_pages(
+            "write_report_files": lambda out: build_site.write_report_files(report, out, vorgang_cache=cache),
+            "rebuild_cached_detail_pages": lambda out: build_site.rebuild_cached_detail_pages(
                 out, [], cached_entries=[{"report": report}], vorgang_cache=cache
             ),
         }
@@ -2824,7 +2824,7 @@ class VotesArchiveTests(unittest.TestCase):
         item = self._item(1, [vote])
         item["api"] = {"linked_drucksachen": [{"dokumentnummer": "21/1", "herausgeber": "BR", "url": "https://dip.bundestag.de/x"}]}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [item])])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertIn('href="https://dip.bundestag.de/x">BR-Drs. 21/1</a>', markup)
 
     def test_collect_deduplicates_a_vote_attached_to_two_agenda_items(self) -> None:
@@ -2838,7 +2838,7 @@ class VotesArchiveTests(unittest.TestCase):
 
     # Value: protects=the archive fits a 375px phone: the Abweichler sentence wraps, the row column may shrink, a long compound title breaks; fails_when=the badge is nowrap again or the column is plain 1fr (measured: 492px, then 407px, then 394px wide at 375px); why_new=no test checked the badge's wrapping; seam=none; no_claim=layout itself (string-level CSS check; the browser measurement was manual)
     def test_the_abweichler_badge_can_wrap(self) -> None:
-        css = build_dip_pulse_site.votes_archive_styles()
+        css = build_site.votes_archive_styles()
         rule = re.search(r"\.archive-abweichler \{[^}]*\}", css)
         self.assertIsNotNone(rule)
         self.assertNotIn("nowrap", rule.group(0))
@@ -2849,7 +2849,7 @@ class VotesArchiveTests(unittest.TestCase):
     def test_render_index_shows_a_live_count_line_instead_of_a_metric_tile(self) -> None:
         vote = {"id": "v1", "date": "2026-06-10", "title": "T", "total": {"yes": 1, "no": 0}}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertIn('data-archive-count data-total="1" aria-live="polite"><strong>1</strong> Abstimmungen</p>', markup)
         self.assertNotIn('class="summary-grid"', markup)
         self.assertIn("von ${total} Abstimmungen", markup)
@@ -2865,7 +2865,7 @@ class VotesArchiveTests(unittest.TestCase):
         ]}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual(rows[0]["fraction_positions"], {"SPD": "yes", "AfD": "no"})
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertNotIn('data-fraktion-chip="fraktionslos"', markup)
         self.assertIn('data-fraktion-chip="SPD"', markup)
 
@@ -2877,16 +2877,16 @@ class VotesArchiveTests(unittest.TestCase):
         ]}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual(rows[0]["fraction_positions"], {"SPD": "yes"})
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertNotIn('data-fraktion-chip="FDP"', markup)
         self.assertNotIn('"absent"', markup.split("data-fraktion-positions=")[1].split(">")[0])
 
     def test_ja_plurality_below_half_of_the_votes_is_not_a_ja_majority(self) -> None:
         # The chip stays stricter than the Mehrheitsvotum, which is Ja here.
         fraction = {"counts": {"yes": 40, "no": 35, "abstain": 25}, "leading_vote": "yes"}
-        self.assertEqual(build_dip_pulse_site._fraction_position(fraction), "tie")
+        self.assertEqual(build_site._fraction_position(fraction), "tie")
         self.assertEqual(
-            build_dip_pulse_site._fraction_position({"counts": {"yes": 51, "no": 30, "abstain": 19}}), "yes"
+            build_site._fraction_position({"counts": {"yes": 51, "no": 30, "abstain": 19}}), "yes"
         )
 
     def test_rows_sort_reverse_chronological(self) -> None:
@@ -3002,7 +3002,7 @@ class VotesArchiveTests(unittest.TestCase):
         })
         # The type of the vote's first Drucksache in the TOP's DIP order (21/1 is listed first there).
         self.assertEqual(row["procedure_type"], "Antrag")
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertLess(markup.index(">21/2</a>"), markup.index(">21/1</a>"))
 
     # Value: protects=data-fraktion-positions lists the Zusammenschlüsse in the order the source gives them, from vote_fractions.rank (R8), so the archive needs no key-order exemption; fails_when=the rank is dropped and the store returns fractions by party id or name; why_new=A4 slice 1; seam=none
@@ -3019,7 +3019,7 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual(list(rows[0]["fraction_positions"]), ["SPD", "AfD", "Gruppe BSW", "CDU/CSU"])
         self.assertEqual(
-            list(rows[0]["fraction_positions"]), [row["name"] for row in build_dip_pulse_site.derive.merge_fractions(fractions)]
+            list(rows[0]["fraction_positions"]), [row["name"] for row in build_site.derive.merge_fractions(fractions)]
         )
 
     # Value: protects=a vote whose source gave no total gets no Abweichler count from the store, where persist used to write 0 and vote_groups_cover_total then passed on invented zeros; fails_when=persist writes a missing total as 0 again or the adapter hands the rule 0 for NULL; why_new=A4 slice 1 (checklist class 5); seam=none
@@ -3052,13 +3052,13 @@ class VotesArchiveTests(unittest.TestCase):
         vote = {"id": "v1", "date": "2026-06-10", "title": "Ohne Drucksache"}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual((rows[0]["vote"]["document_numbers"], rows[0]["procedure_type"]), ([], "–"))
-        self.assertNotIn("Drucksachen <span", build_dip_pulse_site.render_votes_archive_index(rows))
+        self.assertNotIn("Drucksachen <span", build_site.render_votes_archive_index(rows))
 
     # Value: protects=with no store file the archive is empty, as the Fakten pages are, rather than a crash; fails_when=votes_archive_rows opens a missing file (sqlite creates it, or mode=ro raises); why_new=A4 slice 1 reads the store; seam=none
     def test_no_store_file_gives_an_empty_archive(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "missing.sqlite"
-            self.assertEqual(build_dip_pulse_site.votes_archive_rows(path), [])
+            self.assertEqual(build_site.votes_archive_rows(path), [])
             self.assertFalse(path.exists())
 
     # Value: protects=the archive badge never reads a partial roll call as a count; fails_when=a gap counts as zero or the badge ignores completeness; why_new=badge is new (plan Slice 1); seam=none
@@ -3089,7 +3089,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(
             tuple(by_id[key]["abweichler"] for key in ("v1", "v2", "v3", "v4", "v5", "v6")), (1, None, 0, None, None, None)
         )
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertIn('data-abweichler="1"', markup)
         self.assertIn('data-abweichler="0"', markup)
         self.assertEqual(markup.count("data-abweichler="), 2)
@@ -3125,7 +3125,7 @@ class VotesArchiveTests(unittest.TestCase):
         entry = {"report": {"protocol": {"datum": "2026-06-10", "dokumentnummer": "21/82"}, "agenda_items": [self._item(1, [vote])]},
                  "page_path": Path("anything-else.html")}
         rows = _site_store_fixture.archive_rows([entry])
-        _, page_path, _ = build_dip_pulse_site.report_paths(Path("out"), "21/82")
+        _, page_path, _ = build_site.report_paths(Path("out"), "21/82")
         self.assertEqual(rows[0]["href"], f"../protocols/{page_path.name}#vote-v_20_1")
 
     def test_collect_sorts_same_date_ties_by_id_descending(self) -> None:
@@ -3157,7 +3157,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual([row["vote"]["id"] for row in rows], ["b-legacy", "a-legacy"])
 
     def test_render_index_shows_empty_state_message_when_there_are_no_rows(self) -> None:
-        markup = build_dip_pulse_site.render_votes_archive_index([])
+        markup = build_site.render_votes_archive_index([])
         self.assertIn("keine namentlichen Abstimmungen erkannt", markup)
         self.assertNotIn('class="archive-row"', markup)
 
@@ -3169,7 +3169,7 @@ class VotesArchiveTests(unittest.TestCase):
             "2026-05-01", "21/80", [self._item(1, [{"id": "v-may", "date": "2026-05-01", "title": "Mai"}])]
         )
         rows = _site_store_fixture.archive_rows([may, june])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertEqual(markup.count('class="archive-month"'), 2)
         self.assertIn("Juni 2026", markup)
         self.assertIn("Mai 2026", markup)
@@ -3186,7 +3186,7 @@ class VotesArchiveTests(unittest.TestCase):
             ],
         )
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertEqual(markup.count('class="archive-month"'), 1)
         self.assertEqual(markup.count('class="archive-row"'), 2)
 
@@ -3202,7 +3202,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertIn('data-fraktion-chip="SPD"', markup)
         self.assertIn('data-fraktion-chip="CDU/CSU"', markup)
         positions_match = re.search(r"data-fraktion-positions='([^']*)'", markup)
@@ -3226,7 +3226,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         chip_order = re.findall(r'data-fraktion-chip="([^"]+)"', markup)
         self.assertEqual(chip_order, ["AfD", "SPD", "fraktionslos"])
 
@@ -3234,7 +3234,7 @@ class VotesArchiveTests(unittest.TestCase):
         vote = {"id": "v1", "date": "2026-06-10", "title": "T"}
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertNotIn('class="archive-filters"', markup)
         # A concrete chip button has data-fraktion-chip="<name>"; the embedded
         # filter script also mentions the bare attribute selector, so match on
@@ -3259,7 +3259,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         entry = self._entry("2026-06-10", "21/82", [item])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertIn('vote-result-accepted vote-result-derived"', markup)
         self.assertIn('>Angenommen <span class="vote-result-note">(berechnet)</span></span>', markup)
         self.assertIn('href="https://dserver.bundestag.de/btd/21/065/2106561.pdf"', markup)
@@ -3267,7 +3267,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertIn('<a href="../protocols/plenarprotokoll-21-82.html#vote-v1">T</a>', markup)
 
     def test_render_index_carries_the_site_foundation_and_a_working_hidden_rule(self) -> None:
-        markup = build_dip_pulse_site.render_votes_archive_index([])
+        markup = build_site.render_votes_archive_index([])
         # Same base stylesheet as bills/abgeordnete: tokens, shell width, header.
         self.assertIn("--ink:#171a1f", markup)
         self.assertIn(".shell { max-width:1280px", markup)
@@ -3285,32 +3285,32 @@ class VotesArchiveTests(unittest.TestCase):
             "fractions": [{"name": "SPD", "counts": {"yes": 10, "no": 1, "abstain": 0}}],
         }
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
-        markup = build_dip_pulse_site.render_votes_archive_index(_site_store_fixture.archive_rows([entry]))
+        markup = build_site.render_votes_archive_index(_site_store_fixture.archive_rows([entry]))
         self.assertIn('aria-pressed="false" data-fraktion-chip="SPD"', markup)
         self.assertIn('<h2 class="archive-month" data-month="Juni 2026">', markup)
         self.assertIn('<article class="archive-row" data-row data-month="Juni 2026"', markup)
 
     def test_outcome_columns_are_labelled_derived_in_the_data_dictionary(self) -> None:
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "result_raw"), "derived")
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "result_source"), "derived")
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "inverted"), "derived")
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "inversion_source"), "derived")
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "inversion_excerpt"), "derived")
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "xlsx_url"), "bundestag.de")
+        self.assertEqual(build_site.column_source("votes", "result_raw"), "derived")
+        self.assertEqual(build_site.column_source("votes", "result_source"), "derived")
+        self.assertEqual(build_site.column_source("votes", "inverted"), "derived")
+        self.assertEqual(build_site.column_source("votes", "inversion_source"), "derived")
+        self.assertEqual(build_site.column_source("votes", "inversion_excerpt"), "derived")
+        self.assertEqual(build_site.column_source("votes", "xlsx_url"), "bundestag.de")
 
     # Value: protects=the Daten dictionary labels the Politikfeld tables derived and keeps the raw Sachgebiet list as DIP data; fails_when=a tag table drops out of _TABLE_SOURCE_DERIVED, so derived tags are captioned as DIP data; why_new=the export test checks table names and keys, not provenance; seam=none
     def test_politikfeld_columns_are_labelled_derived_and_sachgebiet_stays_dip(self) -> None:
         for table in ("agenda_item_politikfelder", "vote_politikfelder"):
             for column in ("politikfeld", "rank", "source"):
-                self.assertEqual(build_dip_pulse_site.column_source(table, column), "derived", (table, column))
-        self.assertEqual(build_dip_pulse_site.column_source("proceedings", "sachgebiet"), "dip")
+                self.assertEqual(build_site.column_source(table, column), "derived", (table, column))
+        self.assertEqual(build_site.column_source("proceedings", "sachgebiet"), "dip")
 
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):
-            self.assertEqual(build_dip_pulse_site.column_source("vote_proceedings", column), "derived", column)
-        self.assertEqual(build_dip_pulse_site.column_source("votes", "context_state"), "derived")
-        self.assertEqual(build_dip_pulse_site.column_source("proceedings", "abstract"), "dip")
+            self.assertEqual(build_site.column_source("vote_proceedings", column), "derived", column)
+        self.assertEqual(build_site.column_source("votes", "context_state"), "derived")
+        self.assertEqual(build_site.column_source("proceedings", "abstract"), "dip")
 
     # Value: protects=the Daten dictionary labels C1's seat tables by origin: the Stammdaten fields as bundestag.de, the interval bounds cut by the rules and the counted seats as derived; fails_when=a seat table drops out of _TABLE_SOURCE_BUNDESTAG/_TABLE_SOURCE_DERIVED (falling back to dip) or valid_from/valid_until lose their override, so a cut stretch is captioned as copied source data; why_new=schema 9 adds them; seam=none
     def test_seat_count_columns_are_labelled_by_origin(self) -> None:
@@ -3324,19 +3324,19 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for table, columns in expected.items():
             for column, source in columns.items():
-                self.assertEqual(build_dip_pulse_site.column_source(table, column), source, (table, column))
+                self.assertEqual(build_site.column_source(table, column), source, (table, column))
 
     def test_month_label_out_of_range_month_is_unknown_not_wrapped(self) -> None:
-        self.assertEqual(build_dip_pulse_site._month_label("2026-00-10"), "Unbekanntes Datum")
-        self.assertEqual(build_dip_pulse_site._month_label("2026-13-10"), "Unbekanntes Datum")
-        self.assertEqual(build_dip_pulse_site._month_label("2026-12-10"), "Dezember 2026")
+        self.assertEqual(build_site._month_label("2026-00-10"), "Unbekanntes Datum")
+        self.assertEqual(build_site._month_label("2026-13-10"), "Unbekanntes Datum")
+        self.assertEqual(build_site._month_label("2026-12-10"), "Dezember 2026")
 
     def test_render_index_title_is_plain_text_when_href_is_missing(self) -> None:
         vote = {"id": "v1", "date": "2026-06-10", "title": "Ohne Link"}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         # A vote whose protocol row is gone (votes.protocol_id is ON DELETE SET NULL) has no dossier to link.
         rows[0]["href"] = None
-        markup = build_dip_pulse_site.render_votes_archive_index(rows)
+        markup = build_site.render_votes_archive_index(rows)
         self.assertIn("Ohne Link", markup)
         self.assertNotRegex(markup, r'<a href="[^"]*">Ohne Link</a>')
 
@@ -3350,11 +3350,11 @@ class BuildClockAndWeekTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         # An online build persists (A4 R1); its Vorgang refresh must never reach DIP from a test.
-        refresh = mock.patch.object(build_dip_pulse_site, "refresh_vorgang_cache", return_value={})
+        refresh = mock.patch.object(build_site, "refresh_vorgang_cache", return_value={})
         refresh.start()
         self.addCleanup(refresh.stop)
         # Every online build refreshes the Sitzungskalender; never reach bundestag.de from a test.
-        calendar = mock.patch.object(build_dip_pulse_site.sitzungskalender, "refresh_if_due")
+        calendar = mock.patch.object(build_site.sitzungskalender, "refresh_if_due")
         calendar.start()
         self.addCleanup(calendar.stop)
 
@@ -3369,7 +3369,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
         old = self._entry("2026-05-20", "21/70", [])
         newest = self._entry("2026-06-12", "21/84", [])
         # pregate-literal: VERSION=16 a date, not the speech rule
-        markup = build_dip_pulse_site.render_landing_page([old, newest], today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 a date (2026-06-16), not the export format
+        markup = build_site.render_landing_page([old, newest], today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 a date (2026-06-16), not the export format
         sitting = self._home_section(markup, "latest-sitting")
         self.assertIn('href="protocols/plenarprotokoll-21-84.html">Sitzungsprotokoll öffnen', sitting)
         self.assertIn('Zuletzt verfügbar · Protokoll 21/84', sitting)
@@ -3389,7 +3389,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
     def test_homepage_empty_and_undated_recovery_and_error_contracts(self) -> None:
         for entries in ([], [self._entry("", "21/85", [])], [self._entry("invalid", "21/86", [])]):
             with self.subTest(entries=entries):
-                markup = build_dip_pulse_site.render_landing_page(entries, today=date(2026, 9, 15))
+                markup = build_site.render_landing_page(entries, today=date(2026, 9, 15))
                 weekly = self._home_section(markup, "selected-week")
                 self.assertIn('Noch keine Woche auswertbar', weekly)
                 self.assertIn('href="overview.html">Sitzungen ansehen', weekly)
@@ -3403,10 +3403,10 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertIn('Noch kein Sitzungsprotokoll verfügbar', sitting)
                     self.assertNotIn('Sitzungsprotokoll öffnen', sitting)
                 with self.assertRaises(ValueError):
-                    build_dip_pulse_site.render_landing_page(entries, week=(2026, 1), today=date(2026, 9, 15))
+                    build_site.render_landing_page(entries, week=(2026, 1), today=date(2026, 9, 15))
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
             with self.assertRaises(ValueError):
-                build_dip_pulse_site.render_landing_page([])
+                build_site.render_landing_page([])
 
     def test_homepage_comparison_promises_follow_weekly_eligibility(self) -> None:
         current = self._entry("2026-06-12", "21/84", [])
@@ -3415,20 +3415,20 @@ class BuildClockAndWeekTests(unittest.TestCase):
             if gap is not None:
                 entries.append(self._entry((date(2026, 6, 12) - timedelta(weeks=gap)).isoformat(), "21/70", []))
             with self.subTest(gap=gap):
-                home = build_dip_pulse_site.render_landing_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+                home = build_site.render_landing_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
                 weekly = self._home_section(home, "selected-week")
                 eligible = gap == 12
                 self.assertEqual('mit Vergleich zur vorherigen erfassten Woche' in weekly, eligible)
                 self.assertEqual('Wochenübersicht und Vergleich öffnen' in weekly, eligible)
                 if not eligible:
                     self.assertIn('Wochenübersicht öffnen', weekly)
-                pulse = build_dip_pulse_site.render_front_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+                pulse = build_site.render_front_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
                 self.assertIn('id="wochenvergleich"', pulse)
                 self.assertEqual('Noch keine Vergleichswoche' not in pulse, eligible)
 
     def test_homepage_running_year_boundary_and_partial_week(self) -> None:
         entries = [self._entry("2027-01-01", "21/100", []), self._entry("", "21/101", [])]
-        markup = build_dip_pulse_site.render_landing_page(entries, today=date(2027, 1, 1))
+        markup = build_site.render_landing_page(entries, today=date(2027, 1, 1))
         weekly = self._home_section(markup, "selected-week")
         self.assertIn('KW 53/2026 · 1 Sitzung bisher erfasst', weekly)
         self.assertIn('<time datetime="2026-12-28">28.12.2026</time>', weekly)
@@ -3438,12 +3438,12 @@ class BuildClockAndWeekTests(unittest.TestCase):
 
     # Value: protects=optional Daten link and escaped manifest label; fails_when=link gating or HTML escaping is removed; why_new=homepage tests cover periods and core routes, not manifest-driven content; seam=none
     def test_homepage_data_link_is_optional_and_manifest_label_is_escaped(self) -> None:
-        plain = build_dip_pulse_site.render_landing_page([], today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        plain = build_site.render_landing_page([], today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         source_data = self._home_section(plain, "sources-data")
         self.assertNotIn('href="database.html"', source_data)
         self.assertNotIn(">Daten</a>", source_data)
 
-        linked = build_dip_pulse_site.render_landing_page(
+        linked = build_site.render_landing_page(
             [], database_page_href="database.html", data_stand="Stand <aktuell>", today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         )
         source_data = self._home_section(linked, "sources-data")
@@ -3457,10 +3457,10 @@ class BuildClockAndWeekTests(unittest.TestCase):
             protocols = [CurrentPulseOrderTests._protocol(doc, doc, datum) for doc, datum in (
                 ("21/70", "2026-05-20"), ("21/71", "2026-05-21"), ("21/84", "2026-06-12"), ("21/99", "2026-09-15"))]
             entries = [CurrentPulseOrderTests._entry(output_dir, protocol) for protocol in protocols[:3]]
-            kwargs = dict(output_dir=output_dir, database_path=output_dir / 'data' / 'bundestag-pulse.sqlite',
+            kwargs = dict(output_dir=output_dir, database_path=output_dir / 'data' / 'open-parlament.sqlite',
                           protocols=protocols, entries=entries, abg_mps=[], mp_lookup={})
             for week, count, start, end in ((None, 1, "2026-06-08", "2026-06-14"), ((2026, 21), 2, "2026-05-18", "2026-05-24")):
-                build_dip_pulse_site.render_site(**kwargs, today=date(2026, 9, 15), week=week)
+                build_site.render_site(**kwargs, today=date(2026, 9, 15), week=week)
                 home = (output_dir / 'index.html').read_bytes()
                 pulse = (output_dir / 'puls.html').read_bytes()
                 markup = home.decode()
@@ -3475,39 +3475,39 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
                 self.assertEqual(len(re.findall(r'<a href="protocols/', pulse.decode().split('<nav class="week-chips"')[1].split('</nav>')[0])), count)
-                build_dip_pulse_site.render_site(**kwargs, today=datetime(2026, 9, 15, 23, 59), week=week)
+                build_site.render_site(**kwargs, today=datetime(2026, 9, 15, 23, 59), week=week)
                 self.assertEqual(home, (output_dir / 'index.html').read_bytes())
                 self.assertEqual(pulse, (output_dir / 'puls.html').read_bytes())
                 with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1789453800"}):
-                    build_dip_pulse_site.render_site(**kwargs, week=week)
+                    build_site.render_site(**kwargs, week=week)
                 self.assertEqual(home, (output_dir / 'index.html').read_bytes())
                 self.assertEqual(pulse, (output_dir / 'puls.html').read_bytes())
 
     def test_resolve_today_prefers_explicit_then_epoch_then_clock(self) -> None:
-        self.assertEqual(build_dip_pulse_site.resolve_today(date(2026, 9, 15)), date(2026, 9, 15))
-        self.assertEqual(build_dip_pulse_site.resolve_today(datetime(2026, 9, 15, 23, 59)), date(2026, 9, 15))
+        self.assertEqual(build_site.resolve_today(date(2026, 9, 15)), date(2026, 9, 15))
+        self.assertEqual(build_site.resolve_today(datetime(2026, 9, 15, 23, 59)), date(2026, 9, 15))
         # 2026-09-13T22:30Z is still Sunday in UTC even though it is Monday in CEST.
-        self.assertEqual(build_dip_pulse_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": "1789338600"}), date(2026, 9, 13))
-        self.assertEqual(build_dip_pulse_site.resolve_today(None, environ={}), date.today())
+        self.assertEqual(build_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": "1789338600"}), date(2026, 9, 13))
+        self.assertEqual(build_site.resolve_today(None, environ={}), date.today())
         with self.assertRaises(ValueError):
-            build_dip_pulse_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": "gestern"})
+            build_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": "gestern"})
 
     def test_today_converter_accepts_only_the_dashed_form(self) -> None:
-        self.assertEqual(build_dip_pulse_site.parse_iso_date_arg(" 2026-06-15 "), date(2026, 6, 15))
+        self.assertEqual(build_site.parse_iso_date_arg(" 2026-06-15 "), date(2026, 6, 15))
         for bad in ("20260615", "2026-W25-1", "2026-6-15", "15.06.2026", ""):
             with self.assertRaises(argparse.ArgumentTypeError):
-                build_dip_pulse_site.parse_iso_date_arg(bad)
+                build_site.parse_iso_date_arg(bad)
 
     def test_argparse_converters_reject_bad_values_with_a_readable_error(self) -> None:
-        self.assertEqual(build_dip_pulse_site.parse_iso_date_arg("2026-09-15"), date(2026, 9, 15))
-        self.assertEqual(build_dip_pulse_site.parse_iso_week_arg("2026-24"), (2026, 24))
-        self.assertEqual(build_dip_pulse_site.parse_iso_week_arg("2026-W05"), (2026, 5))
+        self.assertEqual(build_site.parse_iso_date_arg("2026-09-15"), date(2026, 9, 15))
+        self.assertEqual(build_site.parse_iso_week_arg("2026-24"), (2026, 24))
+        self.assertEqual(build_site.parse_iso_week_arg("2026-W05"), (2026, 5))
         for bad in ("15.09.2026", "2026-13-01"):
             with self.assertRaises(argparse.ArgumentTypeError):
-                build_dip_pulse_site.parse_iso_date_arg(bad)
+                build_site.parse_iso_date_arg(bad)
         for bad in ("2026-99", "24", "2026/24"):
             with self.assertRaises(argparse.ArgumentTypeError):
-                build_dip_pulse_site.parse_iso_week_arg(bad)
+                build_site.parse_iso_week_arg(bad)
 
     def test_select_pulse_week_defaults_to_newest_and_fails_fast_on_an_unknown_week(self) -> None:
         entries = [
@@ -3515,31 +3515,31 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])]),
             self._entry("", "21/85", [self._item(1, [("SPD", 100)])]),
         ]
-        selected, weeks = build_dip_pulse_site.select_pulse_week(entries)
+        selected, weeks = build_site.select_pulse_week(entries)
         self.assertEqual(selected, (2026, 24))
         self.assertEqual(sorted(weeks), [(2026, 21), (2026, 24)])
-        self.assertEqual(build_dip_pulse_site.select_pulse_week(entries, (2026, 21))[0], (2026, 21))
+        self.assertEqual(build_site.select_pulse_week(entries, (2026, 21))[0], (2026, 21))
         with self.assertRaises(ValueError) as caught:
-            build_dip_pulse_site.select_pulse_week(entries, (2026, 30))
+            build_site.select_pulse_week(entries, (2026, 30))
         self.assertIn("2026-21, 2026-24", str(caught.exception))
-        self.assertEqual(build_dip_pulse_site.select_pulse_week([])[0], None)
+        self.assertEqual(build_site.select_pulse_week([])[0], None)
 
     def test_render_front_page_accepts_the_clock_and_week_keywords(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
         for entry in entries:
             entry["report"]["validation_summary"] = {"xml_top_count": 1, "xml_speech_count": 1}
-        markup = build_dip_pulse_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        markup = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("Bundestag-Puls", markup)
         with self.assertRaises(ValueError):
-            build_dip_pulse_site.render_front_page(entries, database_href=None, week=(2025, 1))
+            build_site.render_front_page(entries, database_href=None, week=(2025, 1))
 
     def test_cli_parses_the_new_flags(self) -> None:
         with mock.patch.object(sys, "argv", ["build", "--offline", "--today", "2026-09-15", "--week", "2026-24"]):
-            args = build_dip_pulse_site.parse_args()
+            args = build_site.parse_args()
         self.assertEqual(args.today, date(2026, 9, 15))
         self.assertEqual(args.week, (2026, 24))
         with mock.patch.object(sys, "argv", ["build", "--offline"]):
-            args = build_dip_pulse_site.parse_args()
+            args = build_site.parse_args()
         self.assertIsNone(args.today)
         self.assertIsNone(args.week)
 
@@ -3549,14 +3549,14 @@ class BuildClockAndWeekTests(unittest.TestCase):
             entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
             args = SimpleNamespace(output_dir=output_dir, database_path=None, offline=True, week=(2030, 1), today=None)
             with (
-                mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
-                mock.patch.object(build_dip_pulse_site, "load_existing_detail_entries", return_value=[entry]),
-                mock.patch.object(build_dip_pulse_site, "rebuild_cached_detail_pages", return_value=[entry]) as rebuild,
-                mock.patch.object(build_dip_pulse_site, "render_site") as render_site,
+                mock.patch.object(build_site, "parse_args", return_value=args),
+                mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]) as rebuild,
+                mock.patch.object(build_site, "render_site") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 2)
             rebuild.assert_not_called()  # nothing written before the week check
             render_site.assert_not_called()
@@ -3572,16 +3572,16 @@ class BuildClockAndWeekTests(unittest.TestCase):
         older = self._entry("2026-05-20", "21/70", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
         newest = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)] * 3), self._item(2, [("AfD", 100)])])
         entries = [newest, older]
-        pinned = build_dip_pulse_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
-        again = build_dip_pulse_site.render_front_page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
+        pinned = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        again = build_site.render_front_page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
         self.assertEqual(pinned, again)
         self.assertIn("Wochenvergleich", pinned)
         # 1789453800 is 2026-09-15 06:30 UTC.
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1789453800"}):
-            via_epoch = build_dip_pulse_site.render_front_page(entries, database_href=None, week=(2026, 24))
+            via_epoch = build_site.render_front_page(entries, database_href=None, week=(2026, 24))
         self.assertEqual(pinned, via_epoch)
-        other_day = build_dip_pulse_site.render_front_page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-        other_week = build_dip_pulse_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
+        other_day = build_site.render_front_page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        other_week = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
         self.assertNotEqual(pinned, other_day)
         self.assertIn("Stand: 1 Sitzung", other_day)
         self.assertIn("KW 21/2026 verhandelt hat", other_week)
@@ -3589,36 +3589,36 @@ class BuildClockAndWeekTests(unittest.TestCase):
     def test_render_front_page_fails_on_a_bad_epoch_and_on_an_unknown_week_even_for_an_empty_archive(self) -> None:
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
             with self.assertRaises(ValueError) as caught:
-                build_dip_pulse_site.render_front_page([], database_href=None)
+                build_site.render_front_page([], database_href=None)
         self.assertIn("SOURCE_DATE_EPOCH", str(caught.exception))
         with mock.patch.dict(os.environ, {}, clear=True):
-            empty = build_dip_pulse_site.render_front_page([], database_href=None)
+            empty = build_site.render_front_page([], database_href=None)
         self.assertIn("Es wurden noch keine Sitzungen erzeugt.", empty)
         with self.assertRaises(ValueError) as caught:
-            build_dip_pulse_site.render_front_page([], database_href=None, week=(2026, 1))
+            build_site.render_front_page([], database_href=None, week=(2026, 1))
         self.assertIn("vorhanden: keine", str(caught.exception))
 
     def test_resolve_today_edge_cases_for_the_epoch_convention(self) -> None:
-        self.assertEqual(build_dip_pulse_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": ""}), date.today())
-        self.assertEqual(build_dip_pulse_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": "0"}), date(1970, 1, 1))
+        self.assertEqual(build_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": ""}), date.today())
+        self.assertEqual(build_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": "0"}), date(1970, 1, 1))
         for bad in ("99999999999999999999", "1.5", "-"):
             with self.assertRaises(ValueError) as caught:
-                build_dip_pulse_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": bad})
+                build_site.resolve_today(None, environ={"SOURCE_DATE_EPOCH": bad})
             self.assertIn(repr(bad), str(caught.exception))
         # environ=None reads the process environment.
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1789338600"}):
-            self.assertEqual(build_dip_pulse_site.resolve_today(), date(2026, 9, 13))
+            self.assertEqual(build_site.resolve_today(), date(2026, 9, 13))
         # An explicit value wins over the environment without even reading it.
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
-            self.assertEqual(build_dip_pulse_site.resolve_today(date(2026, 9, 15)), date(2026, 9, 15))
+            self.assertEqual(build_site.resolve_today(date(2026, 9, 15)), date(2026, 9, 15))
 
     def test_parse_iso_week_arg_knows_which_years_have_a_53rd_week(self) -> None:
-        self.assertEqual(build_dip_pulse_site.parse_iso_week_arg("2020-53"), (2020, 53))
-        self.assertEqual(build_dip_pulse_site.parse_iso_week_arg(" 2026-24 "), (2026, 24))
-        self.assertEqual(build_dip_pulse_site.parse_iso_week_arg("2026-1"), (2026, 1))
+        self.assertEqual(build_site.parse_iso_week_arg("2020-53"), (2020, 53))
+        self.assertEqual(build_site.parse_iso_week_arg(" 2026-24 "), (2026, 24))
+        self.assertEqual(build_site.parse_iso_week_arg("2026-1"), (2026, 1))
         for bad in ("2021-53", "2026-00", "2026-W", "2026-W123", ""):
             with self.assertRaises(argparse.ArgumentTypeError):
-                build_dip_pulse_site.parse_iso_week_arg(bad)
+                build_site.parse_iso_week_arg(bad)
 
     def test_unknown_week_error_skips_undated_protocols_and_lists_what_exists(self) -> None:
         protocols = [
@@ -3627,15 +3627,15 @@ class BuildClockAndWeekTests(unittest.TestCase):
             {"dokumentnummer": "21/85"},
             {"dokumentnummer": "21/86", "datum": "12.06.2026"},
         ]
-        self.assertIsNone(build_dip_pulse_site.unknown_week_error(None, protocols))
-        self.assertIsNone(build_dip_pulse_site.unknown_week_error(None, []))
-        self.assertIsNone(build_dip_pulse_site.unknown_week_error((2026, 21), protocols))
+        self.assertIsNone(build_site.unknown_week_error(None, protocols))
+        self.assertIsNone(build_site.unknown_week_error(None, []))
+        self.assertIsNone(build_site.unknown_week_error((2026, 21), protocols))
         self.assertEqual(
-            build_dip_pulse_site.unknown_week_error((2026, 30), protocols),
+            build_site.unknown_week_error((2026, 30), protocols),
             "--week 2026-30 ist nicht im Archiv; vorhanden: 2026-21, 2026-24",
         )
         self.assertEqual(
-            build_dip_pulse_site.unknown_week_error((2026, 5), []),
+            build_site.unknown_week_error((2026, 5), []),
             "--week 2026-05 ist nicht im Archiv; vorhanden: keine",
         )
 
@@ -3646,25 +3646,25 @@ class BuildClockAndWeekTests(unittest.TestCase):
             entries = [CurrentPulseOrderTests._entry(output_dir, protocol)]
             kwargs: dict[str, Any] = dict(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "bundestag-pulse.sqlite",
+                database_path=output_dir / "data" / "open-parlament.sqlite",
                 protocols=[protocol],
                 entries=entries,
                 abg_mps=[],
                 mp_lookup={},
             )
             with (
-                mock.patch.object(build_dip_pulse_site, "render_front_page", return_value="<html></html>") as front,
+                mock.patch.object(build_site, "render_front_page", return_value="<html></html>") as front,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
             ):
-                build_dip_pulse_site.render_site(**kwargs, today=date(2026, 9, 15), week=(2026, 24))
+                build_site.render_site(**kwargs, today=date(2026, 9, 15), week=(2026, 24))
                 self.assertEqual(front.call_args.kwargs["today"], date(2026, 9, 15))
                 self.assertEqual(front.call_args.kwargs["week"], (2026, 24))
-                build_dip_pulse_site.render_site(**kwargs)
-                self.assertEqual(front.call_args.kwargs["today"], build_dip_pulse_site.resolve_today())
+                build_site.render_site(**kwargs)
+                self.assertEqual(front.call_args.kwargs["today"], build_site.resolve_today())
                 self.assertIsNone(front.call_args.kwargs["week"])
             # Unmocked, an unknown week is the renderer's ValueError, so main() must pre-check.
             with mock.patch.object(sys, "stderr", new_callable=io.StringIO), self.assertRaises(ValueError):
-                build_dip_pulse_site.render_site(**kwargs, week=(2030, 1))
+                build_site.render_site(**kwargs, week=(2030, 1))
 
     def test_offline_main_threads_a_known_week_and_the_clock_into_render_site(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -3676,15 +3676,15 @@ class BuildClockAndWeekTests(unittest.TestCase):
             )
             with (
                 mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}),  # --today wins, the env is never read
-                mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
-                mock.patch.object(build_dip_pulse_site, "load_existing_detail_entries", return_value=[entry]),
-                mock.patch.object(build_dip_pulse_site, "rebuild_cached_detail_pages", return_value=[entry]) as rebuild,
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html") as render_site,
+                mock.patch.object(build_site, "parse_args", return_value=args),
+                mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]) as rebuild,
+                mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 0)
             rebuild.assert_called_once()
             # The dossiers loaded for the --week check are handed on, not parsed twice.
@@ -3711,26 +3711,26 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 operator_file=str(operator_file),
             )
             with (
-                mock.patch.object(build_dip_pulse_site, "parse_args", return_value=offline_args),
-                mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
-                mock.patch.object(build_dip_pulse_site, "load_existing_detail_entries", return_value=[entry]),
-                mock.patch.object(build_dip_pulse_site, "rebuild_cached_detail_pages", return_value=[entry]),
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=root / "offline" / "index.html") as offline_render,
+                mock.patch.object(build_site, "parse_args", return_value=offline_args),
+                mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
+                mock.patch.object(build_site, "render_site", return_value=root / "offline" / "index.html") as offline_render,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                self.assertEqual(build_dip_pulse_site.main(), 0)
+                self.assertEqual(build_site.main(), 0)
             self.assertEqual(offline_render.call_args.kwargs["operator"], expected)
             online_argv = self._online_argv(root / "online", "--operator-file", str(operator_file))
             with (
                 mock.patch.object(sys, "argv", online_argv),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[entry]),
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=root / "online" / "index.html") as online_render,
+                mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                mock.patch.object(build_site, "render_site", return_value=root / "online" / "index.html") as online_render,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                self.assertEqual(build_dip_pulse_site.main(), 0)
+                self.assertEqual(build_site.main(), 0)
             self.assertEqual(online_render.call_args.kwargs["operator"], expected)
 
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
@@ -3752,12 +3752,12 @@ class BuildClockAndWeekTests(unittest.TestCase):
             output_dir = Path(tmp) / "site"
             with (
                 mock.patch.object(sys, "argv", self._online_argv(output_dir, "--week", "2030-01")),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=catalog),
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress") as build_dossiers,
-                mock.patch.object(build_dip_pulse_site, "render_site") as render_site,
+                mock.patch.object(build_site, "fetch_protocols", return_value=catalog),
+                mock.patch.object(build_site, "build_dossiers_with_progress") as build_dossiers,
+                mock.patch.object(build_site, "render_site") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 2)
             self.assertIn("--week 2030-01 ist nicht im Archiv; vorhanden: 2026-21, 2026-24", stderr.getvalue())
             build_dossiers.assert_not_called()
@@ -3773,13 +3773,13 @@ class BuildClockAndWeekTests(unittest.TestCase):
             entry["report"]["protocol"]["id"] = "5799"
             with (
                 mock.patch.object(sys, "argv", self._online_argv(output_dir, "--week", "2026-24", "--today", "2026-09-15")),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=[protocol]),
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[entry]) as build_dossiers,
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html") as render_site,
+                mock.patch.object(build_site, "fetch_protocols", return_value=[protocol]),
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]) as build_dossiers,
+                mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 0)
             build_dossiers.assert_called_once()
             self.assertEqual(render_site.call_args.kwargs["today"], date(2026, 9, 15))
@@ -3801,14 +3801,14 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     sys, "argv",
                     self._online_argv(output_dir, "--week", "2026-21", "--detail-limit", "1"),
                 ),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=catalog),
-                mock.patch.object(build_dip_pulse_site, "load_existing_detail_entries", return_value=[preserved]),
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[fresh]),
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html") as render_site,
+                mock.patch.object(build_site, "fetch_protocols", return_value=catalog),
+                mock.patch.object(build_site, "load_existing_detail_entries", return_value=[preserved]),
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[fresh]),
+                mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 0, stderr.getvalue())
             self.assertEqual(render_site.call_args.kwargs["week"], (2026, 21))
             self.assertEqual([e["slug"] for e in render_site.call_args.kwargs["entries"]], ["21-84", "21-70"])
@@ -3821,14 +3821,14 @@ class BuildClockAndWeekTests(unittest.TestCase):
             fresh["report"]["protocol"]["id"] = "5799"
             with (
                 mock.patch.object(sys, "argv", self._online_argv(output_dir, "--week", "2026-21")),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=catalog),
+                mock.patch.object(build_site, "fetch_protocols", return_value=catalog),
                 # 21/70 is in the catalog (so the pre-check passes) but its dossier never materialises.
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[fresh]),
-                mock.patch.object(build_dip_pulse_site, "render_site") as render_site,
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[fresh]),
+                mock.patch.object(build_site, "render_site") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 2)
             self.assertIn("--week 2026-21 ist nicht im Archiv; vorhanden: 2026-24 (Dossiers wurden bereits geschrieben", stderr.getvalue())
             render_site.assert_not_called()
@@ -3845,14 +3845,14 @@ class BuildClockAndWeekTests(unittest.TestCase):
             output_dir = Path(tmp) / "site"
             with (
                 mock.patch.object(sys, "argv", self._online_argv(output_dir, "--document-number", "21/84")),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=catalog) as fetch,
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
-                mock.patch.object(build_dip_pulse_site, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html") as render_site,
+                mock.patch.object(build_site, "fetch_protocols", return_value=catalog) as fetch,
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
+                mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
+                mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 0)
             self.assertEqual(fetch.call_args.args[1:], (0, [], None))
             self.assertEqual([p["dokumentnummer"] for p in build_dossiers.call_args.args[0]], ["21/84"])
@@ -3870,11 +3870,11 @@ class BuildClockAndWeekTests(unittest.TestCase):
             output_dir = Path(tmp) / "site"
             with (
                 mock.patch.object(sys, "argv", self._online_argv(output_dir, "--document-number", "21/999")),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=catalog),
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress") as build_dossiers,
+                mock.patch.object(build_site, "fetch_protocols", return_value=catalog),
+                mock.patch.object(build_site, "build_dossiers_with_progress") as build_dossiers,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 1)
             self.assertIn("No BT Plenarprotokoll found for 21/999", stderr.getvalue())
             build_dossiers.assert_not_called()
@@ -3886,14 +3886,14 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self._catalog_protocol("21/83", "5798", "2026-06-11"),
             self._catalog_protocol("21/70", "5780", "2026-05-20"),
         ]
-        select = build_dip_pulse_site.select_acquisition_protocols
+        select = build_site.select_acquisition_protocols
         numbers = lambda rows: [p["dokumentnummer"] for p in rows]  # noqa: E731
         self.assertEqual(numbers(select(catalog, [], 0, None)), ["21/84", "21/83", "21/70", "20/213"])
         self.assertEqual(numbers(select(catalog, [], 2, 21)), ["21/84", "21/83"])
         self.assertEqual(numbers(select(catalog, [], 2, None)), ["21/84", "21/83"])
         self.assertEqual(numbers(select(catalog, [], 9, 20)), ["20/213"])
         self.assertEqual(numbers(select(catalog, ["21/70", "20/213"], 1, 21)), ["21/70", "20/213"])
-        with self.assertRaises(build_dip_pulse_site.dip.DipError):
+        with self.assertRaises(build_site.dip.DipError):
             select(catalog, ["21/1"], 0, None)
         self.assertEqual(len(catalog), 4)
 
@@ -3915,16 +3915,16 @@ class BuildClockAndWeekTests(unittest.TestCase):
             ):
                 path.write_text(json.dumps(payload), encoding="utf-8")
                 with (
-                    mock.patch.object(build_dip_pulse_site, "parse_args", return_value=args),
-                    mock.patch.object(build_dip_pulse_site, "load_cached_protocols", return_value=cached),
-                    mock.patch.object(build_dip_pulse_site, "load_existing_detail_entries", return_value=[entry]),
-                    mock.patch.object(build_dip_pulse_site, "rebuild_cached_detail_pages", return_value=[entry]),
-                    mock.patch.object(build_dip_pulse_site, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
-                    mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html") as render_site,
+                    mock.patch.object(build_site, "parse_args", return_value=args),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=cached),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
+                    mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                     mock.patch.object(sys, "stdout", new_callable=io.StringIO),
                 ):
-                    self.assertEqual(build_dip_pulse_site.main(), 0)
+                    self.assertEqual(build_site.main(), 0)
                 outcomes.append((label, pipeline.call_args.kwargs["catalog"]))
                 # An offline render never rewrites the catalog it read.
                 self.assertFalse(render_site.call_args.kwargs.get("authoritative_catalog", False))
@@ -3939,11 +3939,11 @@ class BuildClockAndWeekTests(unittest.TestCase):
             path = output_dir / "data" / "plenarprotokoll-catalog.json"
             protocol = self._catalog_protocol("21/84", "5799", "2026-06-12")
             path.write_text(json.dumps({"authoritative": True, "protocols": [protocol]}), encoding="utf-8")
-            self.assertEqual([p["id"] for p in build_dip_pulse_site.load_cached_protocols(output_dir)], ["5799"])
+            self.assertEqual([p["id"] for p in build_site.load_cached_protocols(output_dir)], ["5799"])
             path.write_text(json.dumps([protocol]), encoding="utf-8")
             stderr = io.StringIO()
             with mock.patch.object(sys, "stderr", stderr):
-                self.assertEqual(build_dip_pulse_site.load_cached_protocols(output_dir), [])
+                self.assertEqual(build_site.load_cached_protocols(output_dir), [])
             self.assertIn("predates the catalog format", stderr.getvalue())
 
     def test_online_main_without_week_skips_the_archive_check(self) -> None:
@@ -3952,14 +3952,14 @@ class BuildClockAndWeekTests(unittest.TestCase):
             output_dir = Path(tmp) / "site"
             with (
                 mock.patch.object(sys, "argv", self._online_argv(output_dir)),
-                mock.patch.object(build_dip_pulse_site, "fetch_protocols", return_value=[protocol]),
-                mock.patch.object(build_dip_pulse_site, "unknown_week_error", wraps=build_dip_pulse_site.unknown_week_error) as check,
-                mock.patch.object(build_dip_pulse_site, "build_dossiers_with_progress", return_value=[]),
-                mock.patch.object(build_dip_pulse_site, "render_site", return_value=output_dir / "index.html") as render_site,
+                mock.patch.object(build_site, "fetch_protocols", return_value=[protocol]),
+                mock.patch.object(build_site, "unknown_week_error", wraps=build_site.unknown_week_error) as check,
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[]),
+                mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 0)
             # Both archive checks (catalog, then built entries) run with no week and refuse nothing.
             self.assertEqual([c.args[0] for c in check.call_args_list], [None, None])
@@ -3993,7 +3993,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             mock.patch.object(sys, "stdout", new_callable=io.StringIO),
         ):
             os.environ.pop("SOURCE_DATE_EPOCH", None)
-            code = build_dip_pulse_site.main()
+            code = build_site.main()
         return code, stderr.getvalue()
 
     # Value: protects=an exported distribution SQLite (user_version or datenstand table) given as the store is refused by the offline render and by the read-only helper every read path uses, with the existing "distribution copy" message and no page written, and the helper closes the connection it opened when it refuses; fails_when=a read-only path checks the schema only and renders a downloaded release as if it were the build store, or the refusal leaks its read-only connection; why_new=A.2 follow-up (1): only the rebuild paths called require_build_store; seam=open_checked_store
@@ -4015,17 +4015,17 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
                 self.assertFalse((output_dir / "puls.html").exists())
                 # A refusal closes the connection it opened: main()'s finally holds none yet.
                 opened: list[sqlite3.Connection] = []
-                real_open = build_dip_pulse_site.facts.open_readonly
+                real_open = build_site.facts.open_readonly
 
                 def capture(path: Path) -> sqlite3.Connection:
                     opened.append(real_open(path))
                     return opened[-1]
 
                 with (
-                    mock.patch.object(build_dip_pulse_site.facts, "open_readonly", side_effect=capture),
+                    mock.patch.object(build_site.facts, "open_readonly", side_effect=capture),
                     self.assertRaisesRegex(RuntimeError, "distribution copy"),
                 ):
-                    build_dip_pulse_site.open_checked_store(store)
+                    build_site.open_checked_store(store)
                 self.assertEqual(len(opened), 1)
                 with self.assertRaises(sqlite3.ProgrammingError):
                     opened[0].execute("SELECT 1")
@@ -4078,7 +4078,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertIn("1 of 2 cached reports are stale", stderr)
             self.assertIn("1 cached report(s) are not in the store (20/998)", stderr)
             self.assertIn("If that refuses a report, follow the Fix it prints", stderr)
-            self.assertIn(build_dip_pulse_site.CONCURRENT_UPDATE_NOTE, stderr)
+            self.assertIn(build_site.CONCURRENT_UPDATE_NOTE, stderr)
             self.assertFalse((output_dir / "puls.html").exists())
             old["validation_summary"] = {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}
             path.write_text(json.dumps(old), encoding="utf-8")
@@ -4205,9 +4205,9 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             with (
                 mock.patch.object(sys, "argv", argv),
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as err,
-                mock.patch.object(build_dip_pulse_site, "fetch_missing_xml") as fetch,
+                mock.patch.object(build_site, "fetch_missing_xml") as fetch,
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             stderr = err.getvalue()
             fetch.assert_not_called()
             self.assertEqual(code, 1, stderr)
@@ -4225,7 +4225,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
             self.assertEqual(
                 sorted(p.name for p in (output_dir / "data").iterdir()),
-                ["bundestag-pulse.sqlite", "plenarprotokoll-20-999.json"],
+                ["open-parlament.sqlite", "plenarprotokoll-20-999.json"],
             )
 
     def test_offline_rebuild_with_a_bad_epoch_exits_before_reading_the_cache(self) -> None:
@@ -4237,7 +4237,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
                 mock.patch.object(sys, "argv", argv),
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             ):
-                code = build_dip_pulse_site.main()
+                code = build_site.main()
             self.assertEqual(code, 2)
             self.assertIn("SOURCE_DATE_EPOCH must be an integer Unix timestamp, got 'gestern'", stderr.getvalue())
             self.assertFalse((output_dir / "protocols").exists())
@@ -4259,42 +4259,42 @@ class StoreCoverageGapTests(unittest.TestCase):
 
     def test_the_same_sittings_pass_whatever_the_order(self) -> None:
         store = self._store([("pp-2", "21/2"), ("pp-1", "21/1")])
-        self.assertIsNone(build_dip_pulse_site.store_coverage_gap(store, self._entries(("pp-1", "21/1"), ("pp-2", "21/2"))))
+        self.assertIsNone(build_site.store_coverage_gap(store, self._entries(("pp-1", "21/1"), ("pp-2", "21/2"))))
 
     def test_matches_on_the_protocol_id_the_store_is_keyed_by(self) -> None:
         # A report whose id is padded is the same sitting to persist (clean), so not a gap.
         store = self._store([("pp-1", "21/1")])
-        self.assertIsNone(build_dip_pulse_site.store_coverage_gap(store, self._entries((" pp-1 ", "21/1"))))
-        gap = build_dip_pulse_site.store_coverage_gap(store, self._entries(("pp-9", "21/1")))
+        self.assertIsNone(build_site.store_coverage_gap(store, self._entries((" pp-1 ", "21/1"))))
+        gap = build_site.store_coverage_gap(store, self._entries(("pp-9", "21/1")))
         self.assertIn("1 cached report(s) are not in the store (21/1)", gap)
         self.assertIn("1 stored sitting(s) have no cached report (21/1)", gap)
 
     def test_names_both_directions_up_to_the_limit_and_counts_the_rest(self) -> None:
         store = self._store([(f"s-{n}", f"21/{n}") for n in range(1, 8)])
-        gap = build_dip_pulse_site.store_coverage_gap(store, self._entries(("r-1", "20/1")), limit=5)
+        gap = build_site.store_coverage_gap(store, self._entries(("r-1", "20/1")), limit=5)
         self.assertIn("1 cached report(s) are not in the store (20/1). Fix: run --offline --repersist", gap)
         self.assertIn("A cached report the store does not hold can instead be moved out of data/", gap)
         self.assertIn("--exclude-document-number in an online run", gap)
         # Only the offline render adds the concurrent-update note: the online run
         # and the demo build are the writers themselves.
-        self.assertNotIn(build_dip_pulse_site.CONCURRENT_UPDATE_NOTE, gap)
+        self.assertNotIn(build_site.CONCURRENT_UPDATE_NOTE, gap)
         self.assertIn("7 stored sitting(s) have no cached report (21/1, 21/2, 21/3, 21/4, 21/5 and 2 more)", gap)
 
     def test_a_stored_sitting_recorded_as_excluded_is_its_own_case(self) -> None:
         store = self._store([("pp-1", "21/1"), ("pp-2", "21/2"), ("pp-3", "21/3")])
-        gap = build_dip_pulse_site.store_coverage_gap(store, self._entries(("pp-1", "21/1")), excluded={" 21/2"})
+        gap = build_site.store_coverage_gap(store, self._entries(("pp-1", "21/1")), excluded={" 21/2"})
         self.assertIn("1 stored sitting(s) have no cached report (21/3)", gap)
         self.assertIn("1 sitting(s) recorded as excluded are still in the store (21/2)", gap)
-        self.assertIsNone(build_dip_pulse_site.store_coverage_gap(self._store([("pp-1", "21/1")]), self._entries(("pp-1", "21/1")), excluded={"21/2"}))
+        self.assertIsNone(build_site.store_coverage_gap(self._store([("pp-1", "21/1")]), self._entries(("pp-1", "21/1")), excluded={"21/2"}))
 
     # Value: protects=a cached report with no dokumentnummer that the store lacks is named by its protocol id, not by a blank or a crash; fails_when=the label falls back to None/"" or the sort of mixed labels raises;
     #   why_new=every row above carries a number; unnumbered reports reach the build (cached_report_fix has a placeholder for them); seam=none; no_claim=none beyond protects
     def test_an_unnumbered_report_is_named_by_its_protocol_id(self) -> None:
-        gap = build_dip_pulse_site.store_coverage_gap(self._store([]), self._entries(("pp-7", None), ("pp-8", "21/8")))
+        gap = build_site.store_coverage_gap(self._store([]), self._entries(("pp-7", None), ("pp-8", "21/8")))
         self.assertIn("2 cached report(s) are not in the store (21/8, pp-7)", gap)
 
     def test_an_empty_store_and_no_reports_agree(self) -> None:
-        self.assertIsNone(build_dip_pulse_site.store_coverage_gap(self._store([]), []))
+        self.assertIsNone(build_site.store_coverage_gap(self._store([]), []))
 
 
 class SourceLinkGuardTests(unittest.TestCase):
@@ -4304,8 +4304,8 @@ class SourceLinkGuardTests(unittest.TestCase):
         protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
         with tempfile.TemporaryDirectory() as tmp:
             entry = CurrentPulseOrderTests._entry(CurrentPulseOrderTests._output_dir(tmp), protocol)
-            overview = build_dip_pulse_site.render_overview([protocol], [entry], features=default_selection())
-            sources = build_dip_pulse_site.render_sources_page([entry], features=default_selection())
+            overview = build_site.render_overview([protocol], [entry], features=default_selection())
+            sources = build_site.render_sources_page([entry], features=default_selection())
         return overview, sources
 
     def test_unsafe_protocol_urls_are_omitted(self) -> None:
@@ -4387,7 +4387,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
     def _render(self, entries=None, *, today=None, features=None, week=None) -> str:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_dip_pulse_site.render_front_page(
+            return build_site.render_front_page(
                 entries if entries is not None else self._week(),
                 database_href=None,
                 features=features or all_selection(),
@@ -4441,7 +4441,7 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertNotIn("stale-flag", header)
         # A build dated before the week renders as a past week and warns.
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            early = build_dip_pulse_site.render_front_page(self._week(), database_href=None, today=date(2026, 6, 1))
+            early = build_site.render_front_page(self._week(), database_href=None, today=date(2026, 6, 1))
         self.assertIn("Stand: 3 Sitzungen", early)
         self.assertIn("warning: [puls] Auswertung liegt vor der ausgewählten Woche", stderr.getvalue())
 
@@ -4487,7 +4487,7 @@ class WeekRadarPageTests(unittest.TestCase):
         entries.append(self._entry("", "21/90", [self._item(1, [("SPD", 100)])]))
         entries.append(self._entry("kein Datum", "21/91", [self._item(1, [("SPD", 100)])]))
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_dip_pulse_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
         self.assertIn('<p class="week-note">2 neuere Sitzungen ohne Datum nicht ber&uuml;cksichtigt</p>', markup)
         self.assertIn("warning: [puls] 2 Sitzungen ohne Datum ausgeschlossen (21/90, 21/91)", stderr.getvalue())
         self.assertRegex(stderr.getvalue(), r"\[puls\] KW 24/2026: 3 Sitzungen, 5 Themen, 1 Frageformat, 2 weitere, today=2026-09-15, 2 Sitzungen ohne gültiges Datum")
@@ -4495,7 +4495,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_only_undated_sittings_render_the_shell_sentence(self) -> None:
         entries = [self._entry("", "21/90", [self._item(1, [("SPD", 100)])])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_dip_pulse_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
         self.assertIn("Die erzeugten Sitzungen tragen kein Datum, ein Wochenradar ist nicht möglich.", markup)
         self.assertNotIn("Es wurden noch keine Sitzungen erzeugt.", markup)
         self.assertNotIn('<li class="radar-row"', markup)
@@ -4506,7 +4506,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_zero_speech_week_keeps_the_heading_and_one_note(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, []), xml_speech_count=0), dict(self._item(2, []), xml_speech_count=0)])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_dip_pulse_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
         radar = self._section(markup, "radar")
         self.assertIn("<h2 id=\"radar-h2\">Wor&uuml;ber am meisten gesprochen wurde</h2>", radar)
         self.assertIn('<p class="week-note">In dieser Woche wurden keine Reden extrahiert.</p>', radar)
@@ -4529,7 +4529,7 @@ class WeekRadarPageTests(unittest.TestCase):
         )
         entries = [self._entry("2026-06-12", "21/84", [item])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            markup = build_dip_pulse_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
         radar = self._section(markup, "radar")
         self.assertIn("In dieser Woche wurden keine Reden extrahiert, nur Fragen und Antworten aus Frageformaten.", radar)
         self.assertIn("Fragestunde</a> · 2 Fragen, 3 Antworten", radar)
@@ -4814,18 +4814,18 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
     Reden, never in them, and are reason enough for a page."""
 
     def test_a_person_who_only_contributed_gets_a_page(self) -> None:
-        self.assertTrue(build_dip_pulse_site.has_abgeordnete_page({"contribution_count": 3}))
-        self.assertTrue(build_dip_pulse_site.has_abgeordnete_page({"speech_count": 1}))
-        self.assertTrue(build_dip_pulse_site.has_abgeordnete_page({"is_mdb": True}))
-        self.assertFalse(build_dip_pulse_site.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
+        self.assertTrue(build_site.has_abgeordnete_page({"contribution_count": 3}))
+        self.assertTrue(build_site.has_abgeordnete_page({"speech_count": 1}))
+        self.assertTrue(build_site.has_abgeordnete_page({"is_mdb": True}))
+        self.assertFalse(build_site.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}
-        panel = build_dip_pulse_site.render_contributions_panel(mp)
+        panel = build_site.render_contributions_panel(mp)
         self.assertIn("Weitere Beiträge (keine Reden)", panel)
         self.assertIn("<span>Kurzinterventionen</span><strong>2</strong>", panel)
         self.assertIn("<span>Fragen in der Befragung der Bundesregierung</span><strong>40</strong>", panel)
-        self.assertEqual(build_dip_pulse_site.render_contributions_panel({"contribution_counts": {}}), "")
+        self.assertEqual(build_site.render_contributions_panel({"contribution_counts": {}}), "")
 
 class DossierDatenLinkTests(unittest.TestCase):
     """Dossiers are written before the manifest exists, so their footer
@@ -4833,14 +4833,14 @@ class DossierDatenLinkTests(unittest.TestCase):
 
     def _href(self, *, store: bool, data_manifest: str | None = None, env: str | None = None):
         args = SimpleNamespace(data_manifest=data_manifest)
-        environ = {"BUNDESTAG_PULSE_DATA_MANIFEST": env} if env else {}
+        environ = {"OPEN_PARLAMENT_DATA_MANIFEST": env} if env else {}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environ, clear=False):
             if not env:
-                os.environ.pop("BUNDESTAG_PULSE_DATA_MANIFEST", None)
-            database_path = Path(tmp) / "bundestag-pulse.sqlite"
+                os.environ.pop("OPEN_PARLAMENT_DATA_MANIFEST", None)
+            database_path = Path(tmp) / "open-parlament.sqlite"
             if store:
                 database_path.write_bytes(b"")
-            return build_dip_pulse_site.dossier_database_page_href(args, database_path)
+            return build_site.dossier_database_page_href(args, database_path)
 
     def test_persisted_store_links_daten(self) -> None:
         self.assertEqual(self._href(store=True), "../database.html")
@@ -4863,11 +4863,11 @@ class DossierDatenLinkTests(unittest.TestCase):
             (output_dir / "data").mkdir()
             (output_dir / "protocols").mkdir()
             footer = lambda entry: re.search(r"<footer>.*?</footer>", entry["page_path"].read_text(encoding="utf-8"), re.S).group(0)
-            with_link = build_dip_pulse_site.write_report_files(report, output_dir, database_page_href="../database.html")
+            with_link = build_site.write_report_files(report, output_dir, database_page_href="../database.html")
             self.assertIn('<a href="../database.html">Daten</a>', footer(with_link))
             # The site-wide header links Daten on every page regardless; only
             # the footer link follows the build's data state.
-            without = build_dip_pulse_site.write_report_files(report, output_dir)
+            without = build_site.write_report_files(report, output_dir)
             self.assertNotIn("database.html", footer(without))
 
 
@@ -4877,8 +4877,8 @@ class AgendaItemReuseKeyTests(unittest.TestCase):
     def test_a_malformed_previous_index_matches_by_top_id_only(self) -> None:
         for index in ("abc", -1, 2.5, True):
             with self.subTest(index=index):
-                self.assertEqual(build_dip_pulse_site.agenda_item_reuse_keys({"top_id": "TOP 1", "index": index}), ["top:TOP 1"])
-        self.assertEqual(build_dip_pulse_site.agenda_item_reuse_keys({"top_id": "TOP 1", "index": " 03 "}), ["top:TOP 1", "index:3"])
+                self.assertEqual(build_site.agenda_item_reuse_keys({"top_id": "TOP 1", "index": index}), ["top:TOP 1"])
+        self.assertEqual(build_site.agenda_item_reuse_keys({"top_id": "TOP 1", "index": " 03 "}), ["top:TOP 1", "index:3"])
 
 
 def write_week_comparison_browser_fixture(output: Path) -> None:
@@ -4893,7 +4893,7 @@ def write_week_comparison_browser_fixture(output: Path) -> None:
     ]
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
         for name, entries in (("current-only", current), ("comparison", comparison)):
-            markup = build_dip_pulse_site.render_front_page(
+            markup = build_site.render_front_page(
                 entries, features=default_selection(), today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
             )
             (output / f"{name}.html").write_text(markup, encoding="utf-8")

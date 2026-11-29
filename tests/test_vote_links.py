@@ -16,11 +16,11 @@ from typing import Any
 
 import _support
 import protocol_cut
-import build_dip_pulse_site as build
+import build_site as build
 import speech_kinds
 import validate_dip_protocol as dip
 import xml.etree.ElementTree as ET
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import vote_links
 from _support import FIXTURES
 

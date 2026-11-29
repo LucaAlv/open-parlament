@@ -23,9 +23,9 @@ from unittest import mock
 import _facts_fixture
 import _support
 import protocol_cut
-import build_dip_pulse_site as build
+import build_site as build
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import speech_kinds
 from test_facts import StoreCase, week_specs
 
@@ -94,7 +94,7 @@ class RetainedScopeTests(unittest.TestCase):
             catalog_protocol("21/1", "pp-1", "2026-06-11"),
         ]
         self.cached = [write_cached(self.output_dir, report_for(n, acquisition=COMPLETE_VOTES)) for n in (1, 2, 3)]
-        self.database = self.output_dir / "data" / "bundestag-pulse.sqlite"
+        self.database = self.output_dir / "data" / "open-parlament.sqlite"
         build.rebuild_database_from_entries(self.database, self.cached)
 
     def counts(self) -> dict[str, int]:
@@ -1019,7 +1019,7 @@ class IncompleteReportTests(StoreCase):
     def lines(self, report, catalog_protocols, **kwargs) -> list[str]:
         return build.format_incomplete_report(
             report,
-            output_dir=Path(".context/dip-pulse-site"),
+            output_dir=Path(".context/site"),
             catalog_protocols=catalog_protocols,
             vote_scan_pages=30,
             **kwargs,
@@ -1032,7 +1032,7 @@ class IncompleteReportTests(StoreCase):
         self.assertIn("2 listed sittings are not in the store: 21/50, 21/51", text)
         self.assertIn("incomplete weeks: 2025-W07 (missing 21/50, 21/51)", text)
         self.assertIn(
-            "Fix: python3 scripts/build_dip_pulse_site.py --output-dir .context/dip-pulse-site --backfill-incomplete",
+            "Fix: python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete",
             text,
         )
         self.assertIn("(acquires 2 sittings; every other cached dossier is kept)", text)

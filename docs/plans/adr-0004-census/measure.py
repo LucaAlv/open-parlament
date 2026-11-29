@@ -9,7 +9,7 @@ total, the Reden share per sitting, Textanteil (characters), TOP Reden counts,
 Reden per Person, and erste-reden (the facts.py debut rule).
 
 Usage (Python 3.11+):
-  python3 measure.py --store-dir <.context/dip-pulse-site> --census docs/plans/adr-0004-census.tsv [--with-nominations]
+  python3 measure.py --store-dir <.context/site> --census docs/plans/adr-0004-census.tsv [--with-nominations]
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def main():
             if r["stored"] == "kept" and r["proposed_kind"] in leaving and r["store_today"].startswith("speeches")
             and not r["marker"]]
     keys = {(r["sitting"], r["rede_id"]) for r in rows}
-    source = sqlite3.connect(f"file:{args.store_dir / 'data' / 'bundestag-pulse.sqlite'}?mode=ro", uri=True)
+    source = sqlite3.connect(f"file:{args.store_dir / 'data' / 'open-parlament.sqlite'}?mode=ro", uri=True)
     conn = sqlite3.connect(":memory:")
     source.backup(conn)
     source.close()

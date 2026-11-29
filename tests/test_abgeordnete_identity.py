@@ -18,11 +18,11 @@ sys.path.insert(0, str(SCRIPTS))
 import _support
 import protocol_cut
 import derive
-import render_dip_pulse_html as render
+import render_html as render
 import speech_kinds
 from stable_ids import roster_occurrence_id, vote_member_occurrence_id
-import build_dip_pulse_site as site  # noqa: E402
-import persist_dip_pulse_store as store  # noqa: E402
+import build_site as site  # noqa: E402
+import persist_store as store  # noqa: E402
 import person_registry
 
 

@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 import _support  # noqa: F401
-import build_dip_pulse_site as build_site
+import build_site as build_site
 import publication_state as publication
 import validate_dip_protocol as dip
 

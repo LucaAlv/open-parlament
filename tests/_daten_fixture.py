@@ -20,7 +20,7 @@ from typing import Any
 
 import _support  # noqa: F401
 import derive
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 from stable_ids import stable_key, synthetic_rede_id
 import person_registry
 

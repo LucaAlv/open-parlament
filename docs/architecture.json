@@ -120,7 +120,7 @@
       "id": "cli",
       "type": "backend",
       "label": "Preview CLI",
-      "sublabel": "preview_dip_pulse_site.sh",
+      "sublabel": "preview_site.sh",
       "tag": "update | offline | stop",
       "pos": [
         45,
@@ -135,7 +135,7 @@
       "id": "builder",
       "type": "backend",
       "label": "Site Builder",
-      "sublabel": "build_dip_pulse_site.py",
+      "sublabel": "build_site.py",
       "tag": "--fetch-xml | --offline --repersist",
       "pos": [
         300,
@@ -165,7 +165,7 @@
       "id": "store",
       "type": "database",
       "label": "SQLite Store",
-      "sublabel": "bundestag-pulse.sqlite",
+      "sublabel": "open-parlament.sqlite",
       "tag": "Staged rebuild; speech_rule_inputs",
       "pos": [
         810,
@@ -195,7 +195,7 @@
       "id": "site",
       "type": "cloud",
       "label": "Static Site Output",
-      "sublabel": ".context/dip-pulse-site/",
+      "sublabel": ".context/site/",
       "tag": "pages + data/ cache",
       "pos": [
         555,

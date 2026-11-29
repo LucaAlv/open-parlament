@@ -177,7 +177,7 @@ def surname_of_marker(marker: ET.Element) -> str:
 
 def main(output: Path) -> None:
     data = output / "data"
-    db = sqlite3.connect(f"file:{data / 'bundestag-pulse.sqlite'}?mode=ro&immutable=1", uri=True)
+    db = sqlite3.connect(f"file:{data / 'open-parlament.sqlite'}?mode=ro&immutable=1", uri=True)
     db.row_factory = sqlite3.Row
     units = stored_units(db)
     writer = csv.DictWriter(sys.stdout, COLUMNS, delimiter="\t", lineterminator="\n")

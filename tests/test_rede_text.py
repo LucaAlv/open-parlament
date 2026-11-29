@@ -10,7 +10,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 import _support  # noqa: F401
-import persist_dip_pulse_store as store
+import persist_store as store
 import speech_kinds
 import validate_dip_protocol as dip
 from _support import FIXTURES
@@ -350,7 +350,7 @@ class PersistedCountsTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        import persist_dip_pulse_store as pulse_store
+        import persist_store as pulse_store
 
         def report(speech_extra: dict) -> dict:
             return {

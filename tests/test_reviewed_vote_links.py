@@ -303,7 +303,7 @@ class ReviewParagraphTests(unittest.TestCase):
     """What DATA.md says about who reviewed the links must match the entries."""
 
     def test_the_paragraph_names_the_agent_readers_not_a_hand_review(self) -> None:
-        import build_dip_pulse_site as b
+        import build_site as b
 
         entries = reviewed.load()
         # The sheet's verdicts were read by agents (vote-links-review-summary.md, "Outcome of passes 1 and 2").
@@ -314,7 +314,7 @@ class ReviewParagraphTests(unittest.TestCase):
 
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:
-        import build_dip_pulse_site as b
+        import build_site as b
 
         self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(reviewed.load()))
         acting = reviewed.check({"entries": [raw(verdict="wrong", action="drop", note="nicht dazu"),

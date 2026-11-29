@@ -35,6 +35,28 @@ git pull --ff-only origin main
 
 `--ff-only` refuses unexpected merges if the Pi's checkout has diverged from `origin/main`.
 
+### First pull after the open-parlament rename
+
+The rename's first PR moved the build script to `scripts/build_site.py`, the store to `data/open-parlament.sqlite` and the environment variables to `OPEN_PARLAMENT_*`. The service never pulls, so nothing breaks until this deploy. Do it once, at the first pull that brings the rename, before the service runs the new code. Otherwise the service runs a script that no longer exists, and a build pointed at `/srv/poliwatch/site` without the renamed store starts an empty one. The machine's own names stay: the hostname, `/home/luca/apps/poliwatch`, `/srv/poliwatch/site`, `poliwatch-update.*` and the private directory `/srv/poliwatch/.site.private`, which follows the output directory's name.
+
+<!-- pre-rename names: start (tests/test_repo_hygiene.py allows the old names only inside this block) -->
+```bash
+sudo systemctl stop poliwatch-update.timer
+cd /home/luca/apps/poliwatch
+git pull --ff-only origin main
+sed -i 's/^BUNDESTAG_PULSE_/OPEN_PARLAMENT_/' .env.local
+( set -e
+  test ! -e /srv/poliwatch/site/data/open-parlament.sqlite || { echo "refused: open-parlament.sqlite exists (a build ran with the new code?); nothing was moved" >&2; exit 1; }
+  mv /srv/poliwatch/site/data/bundestag-pulse.sqlite /srv/poliwatch/site/data/open-parlament.sqlite
+  echo "migrated" )
+sudo nano /etc/systemd/system/poliwatch-update.service   # ExecStart runs scripts/build_site.py (see "Update service")
+sudo systemctl daemon-reload
+sudo systemctl start poliwatch-update.timer
+```
+<!-- pre-rename names: end -->
+
+Check one run with `sudo systemctl start --no-block poliwatch-update.service && sudo journalctl -fu poliwatch-update.service`.
+
 ## Run an update and watch it live
 
 Use this for an interactive update:
@@ -127,7 +149,7 @@ sudo nano /etc/systemd/system/poliwatch-update.service
 The `ExecStart` line controls the build:
 
 ```ini
-ExecStart=/usr/bin/python3 scripts/build_dip_pulse_site.py --output-dir /srv/poliwatch/site --limit 0 --detail-limit 20 --summary-mode reuse
+ExecStart=/usr/bin/python3 scripts/build_site.py --output-dir /srv/poliwatch/site --limit 0 --detail-limit 20 --summary-mode reuse
 ```
 
 Useful values:
@@ -162,7 +184,7 @@ From the Pi repository:
 ```bash
 cd /home/luca/apps/poliwatch
 
-python3 scripts/build_dip_pulse_site.py \
+python3 scripts/build_site.py \
   --output-dir /srv/poliwatch/site \
   --document-number 21/90 \
   --summary-mode reuse
@@ -177,7 +199,7 @@ This is useful for troubleshooting:
 ```bash
 cd /home/luca/apps/poliwatch
 
-python3 scripts/build_dip_pulse_site.py \
+python3 scripts/build_site.py \
   --output-dir /srv/poliwatch/site \
   --limit 0 \
   --detail-limit 20 \
@@ -298,7 +320,7 @@ Type=oneshot
 User=luca
 WorkingDirectory=/home/luca/apps/poliwatch
 EnvironmentFile=/home/luca/apps/poliwatch/.env.local
-ExecStart=/usr/bin/python3 scripts/build_dip_pulse_site.py --output-dir /srv/poliwatch/site --limit 0 --detail-limit 20 --summary-mode reuse
+ExecStart=/usr/bin/python3 scripts/build_site.py --output-dir /srv/poliwatch/site --limit 0 --detail-limit 20 --summary-mode reuse
 PrivateTmp=true
 NoNewPrivileges=true
 ```

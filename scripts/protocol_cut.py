@@ -18,8 +18,8 @@ from typing import Any
 import speech_kinds
 
 #: The version of the rule below. A cached report parsed under another (or none)
-#: is stale (build_dip_pulse_site.stale_causes), and so is a store persisted
-#: under another (persist_dip_pulse_store.require_current_speech_rules).
+#: is stale (build_site.stale_causes), and so is a store persisted
+#: under another (persist_store.require_current_speech_rules).
 #: 2: a withheld Rede counts as printed in the "whole" test and in rule 3, and a
 #: place without a quadrant compares by page alone (``after_cut``).
 #: 3: the cut gives ``unplaced_reden`` (``unplaced``), None where DIP has not

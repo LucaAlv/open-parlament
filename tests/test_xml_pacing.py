@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
-import build_dip_pulse_site as build
+import build_site as build
 import validate_dip_protocol as dip
 
 

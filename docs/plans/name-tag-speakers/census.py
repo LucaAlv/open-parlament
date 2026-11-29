@@ -6,7 +6,7 @@ import collections, glob, json, re, sqlite3, sys
 import xml.etree.ElementTree as ET
 
 C = sys.argv[1]
-db = sqlite3.connect(f"file:{C}/data/bundestag-pulse.sqlite?mode=ro&immutable=1", uri=True)
+db = sqlite3.connect(f"file:{C}/data/open-parlament.sqlite?mode=ro&immutable=1", uri=True)
 norm = lambda s: " ".join((s or "").split())
 tabs = ("speeches", "contributions", "withheld_units", "withheld_turns")
 blob = {t: "\n".join(norm(x) for (x,) in db.execute(f"select text from {t}")) for t in tabs}

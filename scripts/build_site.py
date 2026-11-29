@@ -6,7 +6,7 @@
 #
 # This is the top-level build script for the whole site. It fetches parliamentary
 # data, persists it into SQLite, and writes every HTML file of the site into
-# ``--output-dir`` (default ``.context/dip-pulse-site``). The site is fully static:
+# ``--output-dir`` (default ``.context/site``). The site is fully static:
 # the only code that runs in a visitor's browser are the small inline ``<script>``
 # blocks that this file emits.
 #
@@ -23,7 +23,7 @@
 #   4. Rebuild the SQLite graph store from those dossiers
 #      -> ``rebuild_database_from_entries``: staged under the writer lock, with the
 #      optional roster ingest, ``person_registry.reconcile``, the facts engine and
-#      the integrity checks (schema and writes live in ``persist_dip_pulse_store``).
+#      the integrity checks (schema and writes live in ``persist_store``).
 #   5. Read the store back to assemble the MP ("Abgeordnete") data
 #      -> ``collect_abgeordnete``.
 #   6. Export a distribution copy of the store, its CSVs and the executed SQL
@@ -41,7 +41,7 @@
 #   bundestag.html       ``render_bundestag_page``   how the Bundestag works (GG, GOBT)
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
 #   settings.html        ``render_settings_page``    0.5.x compatibility notice
-#   protocols/*.html     ``render_dip_pulse_html``   per-sitting dossier (own module)
+#   protocols/*.html     ``render_html``   per-sitting dossier (own module)
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
 #   abgeordnete/index.html   ``render_abgeordnete_index``   MP roster with filters
@@ -54,7 +54,7 @@
 # so a ``render_*`` function is self-contained: its Python code computes the
 # numbers, and the f-string right below it is the literal page markup. Shared
 # chrome (header, theme switch, AI disclosure runtime) comes from
-# ``render_dip_pulse_html`` and is imported as ``pulse_html``.
+# ``render_html`` and is imported as ``pulse_html``.
 #
 # The site copy is German because the audience is German; code and comments are
 # English.
@@ -102,8 +102,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 #   dip         - DIP API client and the protocol -> report extraction pipeline
 #   aw          - abgeordnetenwatch.de profile lookup and caching
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
-import render_dip_pulse_html as pulse_html
-import persist_dip_pulse_store as pulse_store
+import render_html as pulse_html
+import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
 import protocol_cut
@@ -1119,7 +1119,7 @@ def format_incomplete_report(
         more = f" (newest {len(newest)} of {len(group)})" if len(group) > len(newest) else ""
         lines.append(f"  incomplete {label}{more}: {'; '.join(rendered)}")
     if acquirable:
-        command = f"python3 scripts/build_dip_pulse_site.py --output-dir {shlex.quote(str(output_dir))} --backfill-incomplete"
+        command = f"python3 scripts/build_site.py --output-dir {shlex.quote(str(output_dir))} --backfill-incomplete"
         vote_gaps = any("votes" in gap["reasons"] for gap in gaps.values())
         if vote_scan_pages == 0 and vote_gaps:
             # Votes are switched off in this build's configuration; an
@@ -1427,7 +1427,7 @@ def report_paths(output_dir: Path, document_number: str) -> tuple[Path, Path, st
 
 
 # Persist one dossier: the JSON report plus its HTML page. The page itself is
-# rendered by the sibling module render_dip_pulse_html; mp_lookup lets speaker
+# rendered by the sibling module render_html; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
 def write_report_files(
     report: dict[str, Any],
@@ -3856,7 +3856,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 30
+EXPORT_FORMAT = 31
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4944,7 +4944,7 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
         f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
         f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
         f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
-        f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$BUNDESTAG_PULSE_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
+        f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
         "Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt eine Ebene darüber und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
@@ -5144,7 +5144,7 @@ def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
     so the tag and the repository are named, not a download URL: GitHub release
-    assets are flat and the site links <base><generation>/<file> (scripts/publish_dip_pulse_data.py)."""
+    assets are flat and the site links <base><generation>/<file> (scripts/publish_release.py)."""
     if manifest["tag"] == "local":
         return ["Eine unveränderliche Downloadreferenz wurde diesem Export nicht mitgegeben; beim Zitieren die tatsächlich archivierte Release-Referenz ergänzen. Dieser Export besitzt keinen Versions-DOI."]
     tag = release_version.tag_for(manifest["tag"])
@@ -7443,7 +7443,7 @@ def reject_unknown_week(week: tuple[int, int] | None, protocols: list[dict[str, 
 #
 # One sitting week, topics first, receipts on every row (design record:
 # docs/designs/puls-wochenradar.md). The data layer lives in
-# render_dip_pulse_html (week_stats, week_topic_rows, topic_identity); the
+# render_html (week_stats, week_topic_rows, topic_identity); the
 # helpers below only turn those rows into markup. Every clause that depends on
 # the build clock takes `today` explicitly so the page is reproducible.
 # ---------------------------------------------------------------------------
@@ -7922,7 +7922,7 @@ def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str) -> str:
 
 def render_front_page(
     entries: list[dict[str, Any]],
-    database_href: str | None = "data/bundestag-pulse.sqlite",
+    database_href: str | None = sqlite_open.STORE_RELATIVE.as_posix(),
     features: Selection | None = None,
     *,
     today: date | datetime | None = None,
@@ -11853,7 +11853,7 @@ def render_overview(
     protocols: list[dict[str, Any]],
     detail_entries: list[dict[str, Any]],
     bill_count: int = 0,
-    database_href: str | None = "data/bundestag-pulse.sqlite",
+    database_href: str | None = sqlite_open.STORE_RELATIVE.as_posix(),
     database_page_href: str | None = None,
     catalog_href: str = "api-sitzungen.html",
     features: Selection | None = None,
@@ -14183,7 +14183,7 @@ DEFAULT_ENRICHMENTS: tuple[str, ...] = ("votes",)
 # Order in which sources speak, lowest first; shown by --explain-config.
 ENRICHMENT_PRECEDENCE = (
     "built-in default < features.json < features.local.json < --features-file < "
-    "BUNDESTAG_PULSE_ENRICHMENTS < --enrich / --vote-scan-pages N > 0; "
+    "OPEN_PARLAMENT_ENRICHMENTS < --enrich / --vote-scan-pages N > 0; "
     "a veto (--no-votes, --vote-scan-pages 0, a '-votes' entry, legacy 'disable') "
     "beats every default and every layer below it, and --no-votes beats all of them"
 )
@@ -14278,10 +14278,10 @@ def resolve_from_args(args: argparse.Namespace, *, root: Path) -> EnrichmentSele
     if getattr(args, "features_file", None):
         load_config(Path(args.features_file), replace_enrich=True)
 
-    legacy_env = _split_feature_tokens(os.environ.get("BUNDESTAG_PULSE_FEATURES"))
+    legacy_env = _split_feature_tokens(os.environ.get("OPEN_PARLAMENT_FEATURES"))
     if legacy_env:
-        replace([token for token in legacy_env if token in ENRICHMENT_REGISTRY or token == "all"], "BUNDESTAG_PULSE_FEATURES")
-    add(os.environ.get("BUNDESTAG_PULSE_ENRICHMENTS"), "BUNDESTAG_PULSE_ENRICHMENTS")
+        replace([token for token in legacy_env if token in ENRICHMENT_REGISTRY or token == "all"], "OPEN_PARLAMENT_FEATURES")
+    add(os.environ.get("OPEN_PARLAMENT_ENRICHMENTS"), "OPEN_PARLAMENT_ENRICHMENTS")
 
     if getattr(args, "features", None):
         tokens = [token for token in _split_feature_tokens(args.features) if token in ENRICHMENT_REGISTRY or token == "all"]
@@ -14334,8 +14334,8 @@ def warn_deprecated_feature_configuration(args: argparse.Namespace, *, root: Pat
         used.append("--enable")
     if getattr(args, "disable", None):
         used.append("--disable")
-    if os.environ.get("BUNDESTAG_PULSE_FEATURES"):
-        used.append("BUNDESTAG_PULSE_FEATURES")
+    if os.environ.get("OPEN_PARLAMENT_FEATURES"):
+        used.append("OPEN_PARLAMENT_FEATURES")
     if getattr(args, "no_roster", False):
         used.append("--no-roster")
     if getattr(args, "no_abgeordnetenwatch", False):
@@ -14721,7 +14721,7 @@ def parse_args() -> argparse.Namespace:
             "without restricting the catalog. Can be repeated."
         ),
     )
-    parser.add_argument("--output-dir", type=Path, default=Path(".context/dip-pulse-site"))
+    parser.add_argument("--output-dir", type=Path, default=Path(".context/site"))
     parser.add_argument(
         "--include-dev-view",
         action="store_true",
@@ -14779,7 +14779,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--database-path",
         type=Path,
-        help="SQLite graph store path. Defaults to OUTPUT_DIR/data/bundestag-pulse.sqlite.",
+        help="SQLite graph store path. Defaults to OUTPUT_DIR/data/open-parlament.sqlite.",
     )
     parser.add_argument(
         "--backfill-incomplete",
@@ -14954,7 +14954,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help=(
             "Base URL the Daten page's download links are built from. Defaults to "
-            "data/exports/ (or $BUNDESTAG_PULSE_DATA_BASE_URL); absolute only for "
+            "data/exports/ (or $OPEN_PARLAMENT_DATA_BASE_URL); absolute only for "
             "https://, http:// or a leading /. No credentials, query, fragment or whitespace."
         ),
     )
@@ -14963,7 +14963,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help=(
             "Path or URL of the datenstand.json the Daten page renders from. Defaults to "
-            "OUTPUT_DIR/data/exports/datenstand.json (or $BUNDESTAG_PULSE_DATA_MANIFEST). "
+            "OUTPUT_DIR/data/exports/datenstand.json (or $OPEN_PARLAMENT_DATA_MANIFEST). "
             "A URL is an explicit opt-in fetch and is rejected under --offline. While an override is "
             "given the local export is skipped unless --force-export is passed."
         ),
@@ -14978,20 +14978,20 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help=(
             "Tag of the Daten export, which ends every file name of it (default: local). A release tag "
-            "(scripts/publish_dip_pulse_data.py passes it) also requires a clean, committed checkout."
+            "(scripts/publish_release.py passes it) also requires a clean, committed checkout."
         ),
     )
     parser.add_argument(
         "--data-license",
         default=None,
-        help="Licence string recorded in the Daten manifest (or $BUNDESTAG_PULSE_DATA_LICENSE). Default: the short string of LICENSE-DATA.md.",
+        help="Licence string recorded in the Daten manifest (or $OPEN_PARLAMENT_DATA_LICENSE). Default: the short string of LICENSE-DATA.md.",
     )
     parser.add_argument(
         "--operator-file",
         default=None,
         help=(
             "Local JSON file with the operator's name, address, e-mail, hosting and supervisory authority for "
-            "impressum.html and datenschutz.html (or $BUNDESTAG_PULSE_OPERATOR_FILE). Keep it outside git; "
+            "impressum.html and datenschutz.html (or $OPEN_PARLAMENT_OPERATOR_FILE). Keep it outside git; "
             "docs/project-documentation.md shows its shape. Without it those values render as marked placeholders; "
             "an empty value is an error, not 'without it'."
         ),
@@ -14999,14 +14999,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--data-issues-url",
         default=None,
-        help="Optional URL for the 'Datenfehler melden' link on the Daten page (or $BUNDESTAG_PULSE_DATA_ISSUES_URL); https://, http://, mailto: or a leading / only. docs/project-documentation.md gives the GitHub form URL that pre-fills the page.",
+        help="Optional URL for the 'Datenfehler melden' link on the Daten page (or $OPEN_PARLAMENT_DATA_ISSUES_URL); https://, http://, mailto: or a leading / only. docs/project-documentation.md gives the GitHub form URL that pre-fills the page.",
     )
     args = parser.parse_args()
     if args.sleep is None:
         args.sleep = BACKFILL_SLEEP_SECONDS if args.backfill_incomplete else 0.0
     # The tag ends every export file name and is shown as "Release <tag>".
     if args.data_tag is not None and args.data_tag != "local" and not release_version.is_version(args.data_tag):
-        parser.error(f"--data-tag {args.data_tag!r} is neither 'local' nor a release version (YYYY.MM.DD[.N]; scripts/publish_dip_pulse_data.sh --next-version)")
+        parser.error(f"--data-tag {args.data_tag!r} is neither 'local' nor a release version (YYYY.MM.DD[.N]; scripts/publish_release.sh --next-version)")
     # A release tag means "export this release": with another manifest rendered
     # instead, nothing carries the tag, and an older release-tagged export left
     # in OUTPUT_DIR would pass as this one.
@@ -15049,7 +15049,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def data_manifest_source(args: argparse.Namespace) -> str | None:
-    return getattr(args, "data_manifest", None) or os.environ.get("BUNDESTAG_PULSE_DATA_MANIFEST")
+    return getattr(args, "data_manifest", None) or os.environ.get("OPEN_PARLAMENT_DATA_MANIFEST")
 
 
 # Dossiers are written before run_data_pipeline produces the manifest that every
@@ -15178,8 +15178,8 @@ def resolve_operator(args: argparse.Namespace) -> dict[str, str] | None:
     raw = getattr(args, "operator_file", None)
     source = "--operator-file"
     if raw is None:
-        raw = os.environ.get("BUNDESTAG_PULSE_OPERATOR_FILE")
-        source = "$BUNDESTAG_PULSE_OPERATOR_FILE"
+        raw = os.environ.get("OPEN_PARLAMENT_OPERATOR_FILE")
+        source = "$OPEN_PARLAMENT_OPERATOR_FILE"
     if raw is None:
         return None
     if not str(raw).strip():
@@ -15221,11 +15221,11 @@ def license_short_string(text: str, source: str = CODEBOOK_INPUT_FILES["license"
 # a bare SimpleNamespace lacking these attributes.
 def resolve_data_export_options(args: argparse.Namespace) -> tuple[str, str | None, str, str | None]:
     base_url_raw = (
-        getattr(args, "data_base_url", None) or os.environ.get("BUNDESTAG_PULSE_DATA_BASE_URL") or "data/exports/"
+        getattr(args, "data_base_url", None) or os.environ.get("OPEN_PARLAMENT_DATA_BASE_URL") or "data/exports/"
     )
     manifest_raw = data_manifest_source(args)
-    license_text = getattr(args, "data_license", None) or os.environ.get("BUNDESTAG_PULSE_DATA_LICENSE") or default_license_text()
-    issues_url = getattr(args, "data_issues_url", None) or os.environ.get("BUNDESTAG_PULSE_DATA_ISSUES_URL")
+    license_text = getattr(args, "data_license", None) or os.environ.get("OPEN_PARLAMENT_DATA_LICENSE") or default_license_text()
+    issues_url = getattr(args, "data_issues_url", None) or os.environ.get("OPEN_PARLAMENT_DATA_ISSUES_URL")
     issues_url = (issues_url or "").strip() or None
     if issues_url and safe_issues_url(issues_url) is None:
         raise ValueError(f"--data-issues-url {issues_url!r} must start with https://, http://, mailto: or /")
@@ -15237,7 +15237,7 @@ def resolve_data_export_options(args: argparse.Namespace) -> tuple[str, str | No
 # parse_args; the variable is only read here.)
 def refuse_release_beside_manifest_override(tag: str, manifest_raw: str | None) -> None:
     if tag != "local" and manifest_raw:
-        raise RuntimeError(f"--data-tag {tag} exports a release, but $BUNDESTAG_PULSE_DATA_MANIFEST skips the export; unset it")
+        raise RuntimeError(f"--data-tag {tag} exports a release, but $OPEN_PARLAMENT_DATA_MANIFEST skips the export; unset it")
 
 
 # What run_data_pipeline would refuse about the data options, asked at the head of
@@ -15497,7 +15497,7 @@ def main() -> int:
     if not coverage_exclusions_readable(args.output_dir):
         return 1
     # Everything below renders pages: --validate-publication, the listing modes
-    # and --fetch-xml have returned, so a stale $BUNDESTAG_PULSE_OPERATOR_FILE
+    # and --fetch-xml have returned, so a stale $OPEN_PARLAMENT_OPERATOR_FILE
     # does not block them. A mistyped operator path stops here, naming the path,
     # and so does a bad data option, not after the fetch and the persist.
     try:
@@ -15513,10 +15513,10 @@ def main() -> int:
     warn_deprecated_feature_configuration(args, root=root)
     apply_to_args(args, enrichments)
     features = publication_selection()
-    if args.include_dev_view and args.output_dir.resolve() == Path(".context/dip-pulse-site").resolve():
+    if args.include_dev_view and args.output_dir.resolve() == Path(".context/site").resolve():
         print(
             "ERROR [unsafe-dev-output]: --include-dev-view cannot write to the ordinary publication directory. "
-            "Fix: add --output-dir .context/dip-pulse-site-dev. Docs: README.md#developer-output",
+            "Fix: add --output-dir .context/site-dev. Docs: README.md#developer-output",
             file=sys.stderr,
         )
         return 2
@@ -15545,7 +15545,7 @@ def main() -> int:
         (output_dir / "abgeordnete").mkdir(parents=True, exist_ok=True)
     if "facts" in features:
         (output_dir / "fakt").mkdir(parents=True, exist_ok=True)
-    database_path = args.database_path or output_dir / "data" / "bundestag-pulse.sqlite"
+    database_path = args.database_path or output_dir / sqlite_open.STORE_RELATIVE
     # The Vorgang cache the Politikfelder are derived from, loaded once per
     # build; an online build fills it before it persists.
     try:

@@ -5,7 +5,7 @@ revised P4 and P5 over every stored Rede and Beitrag and reports any hit the
 census did not review as procedural (a detector false positive would refuse a
 sitting once the code lands).
 
-Usage: python3 sweep.py --store-dir <.context/dip-pulse-site>
+Usage: python3 sweep.py --store-dir <.context/site>
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def main():
     tsv = ROOT / "docs" / "plans" / "adr-0004-census.tsv"
     reviewed = {(r["sitting"], r["rede_id"]) for r in csv.DictReader(tsv.open(encoding="utf-8"), delimiter="\t")
                 if r["proposed_kind"] == "procedural"}
-    conn = sqlite3.connect(f"file:{args.store_dir / 'data' / 'bundestag-pulse.sqlite'}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"file:{args.store_dir / 'data' / 'open-parlament.sqlite'}?mode=ro", uri=True)
     q = ("SELECT 'speech', p.document_number, s.rede_id, s.char_count, s.text FROM speeches s "
          "JOIN protocols p ON p.id = s.protocol_id "
          "UNION ALL SELECT c.kind, p.document_number, c.rede_id, c.char_count, c.text FROM contributions c "

@@ -1,7 +1,7 @@
 """Parametric fixture store for the Fakt der Woche tests (plan D8).
 
 seed_weeks(path, weeks=[...]) creates the live-store schema through
-persist_dip_pulse_store.initialize and one protocol per listed week spec.
+persist_store.initialize and one protocol per listed week spec.
 Each spec is a dict:
 
   document_number  "21/91" (required; the Wahlperiode is derived from it)
@@ -67,7 +67,7 @@ from typing import Any
 import _support  # noqa: F401
 import derive
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 from stable_ids import stable_key, synthetic_rede_id
 
 

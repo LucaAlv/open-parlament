@@ -32,7 +32,7 @@ No build check looks for repeated passages (D5): 3.17% of units share a 12-word 
 
 - **An erased Rede** stays in `withheld_units` with reason `erased` and NULL text, its turns in `withheld_turns` with NULL text. It keeps `dip_person_id` for a speaker with no Redner-ID, and *Erste Reden* binds it through that identity, so an erased first Rede posts no false debut later (schema 18).
 - **An erased Beitrag** goes to `withheld_contributions` (schema 18): kind, parser key, speaker, page and counts, text always NULL. `withheld_units` stays Reden only, so *Erste Reden*, coverage and completeness read it unchanged. An erased Beitrag counts nowhere and is not in the report's `withheld_rede_count`.
-- **One query, two guards (D2).** `persist_dip_pulse_store.erased_rows_with_text` reads all three tables. The store gate fails on any hit, and the export refuses on any, because the export never runs the gate. The gate also fails on an erased Beitrag that is still in `contributions`, and passes an erased Rede without Redner-ID only when it carries `dip_person_id` or its entry names no identity.
+- **One query, two guards (D2).** `persist_store.erased_rows_with_text` reads all three tables. The store gate fails on any hit, and the export refuses on any, because the export never runs the gate. The gate also fails on an erased Beitrag that is still in `contributions`, and passes an erased Rede without Redner-ID only when it carries `dip_person_id` or its entry names no identity.
 - **The cut rule** counts an erased written Rede as printed, so an erasure never marks a whole Protokoll file cut.
 - **The site** names an erased Rede's speaker and says its text is removed on request.
 

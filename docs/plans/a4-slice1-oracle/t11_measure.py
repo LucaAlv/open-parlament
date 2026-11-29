@@ -13,13 +13,13 @@ from pathlib import Path
 scripts_dir, out = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path.insert(0, str(scripts_dir))
 
-import build_dip_pulse_site as b  # noqa: E402
+import build_site as b  # noqa: E402
 import derive  # noqa: E402
 import politikfelder  # noqa: E402
-import render_dip_pulse_html as pulse_html  # noqa: E402
+import render_html as pulse_html  # noqa: E402
 from features import votes as vf  # noqa: E402
 
-db = out / "data" / "bundestag-pulse.sqlite"
+db = out / "data" / "open-parlament.sqlite"
 conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
 conn.row_factory = sqlite3.Row
 

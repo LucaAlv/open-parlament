@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 from _support import FIXTURES
 
 

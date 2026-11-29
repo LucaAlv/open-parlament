@@ -11,8 +11,8 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import _daten_fixture
-import build_dip_pulse_site as b
-import persist_dip_pulse_store as pulse_store
+import build_site as b
+import persist_store as pulse_store
 from features import all_selection
 
 

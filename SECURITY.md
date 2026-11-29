@@ -11,7 +11,7 @@
 
 - **Injection through source text into HTML.** DIP, protocol XML, bundestag.de or abgeordnetenwatch text that reaches a generated page unescaped, or a link `href` with a scheme that is not allowed.
 - **Leaked keys.** `DIP_API_KEY` or an LLM provider key in the repository, its history, build output, an export or a release asset.
-- **A tampered download.** A release asset or export file that does not match its published `SHA256SUMS` or manifest `sha256`. The release script (`scripts/publish_dip_pulse_data.py`) writes both.
+- **A tampered download.** A release asset or export file that does not match its published `SHA256SUMS` or manifest `sha256`. The release script (`scripts/publish_release.py`) writes both.
 
 ## Out of scope
 

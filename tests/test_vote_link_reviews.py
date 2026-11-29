@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 import _support
-import build_dip_pulse_site as build
-import persist_dip_pulse_store as pulse_store
-import render_dip_pulse_html as page
+import build_site as build
+import persist_store as pulse_store
+import render_html as page
 import reviewed_vote_links as reviewed
 import vote_links
 from _support import FIXTURES

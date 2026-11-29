@@ -19,8 +19,8 @@ from pathlib import Path
 from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
-import build_dip_pulse_site as build
-import persist_dip_pulse_store as pulse_store
+import build_site as build
+import persist_store as pulse_store
 import person_registry as registry
 import politikfelder
 from _registry_fixture import RegistryFixture
@@ -66,7 +66,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         # The layout of a real build: the store in OUTPUT/data/, the private directory beside OUTPUT.
         self.output = self.root / "site"
         (self.output / "data").mkdir(parents=True)
-        self.db = self.output / "data" / "bundestag-pulse.sqlite"
+        self.db = self.output / "data" / "open-parlament.sqlite"
         self.private = self.root / ".site.private"
 
     def rebuild(self, reports, **kwargs):
@@ -275,7 +275,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         parent = self.root / "readonly"
         output = parent / "site"
         (output / "data").mkdir(parents=True)
-        self.db = output / "data" / "bundestag-pulse.sqlite"
+        self.db = output / "data" / "open-parlament.sqlite"
         parent.chmod(0o555)
         self.addCleanup(parent.chmod, 0o755)
         with self.assertRaises(build.DatabaseRebuildError) as caught:

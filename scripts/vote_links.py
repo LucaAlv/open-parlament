@@ -1,9 +1,9 @@
 """Which TOPs of a sitting a namentliche Abstimmung is linked to (N10).
 
 One rule, applied online (``validate_dip_protocol.enrich_with_api``), on every
-replay (``build_dip_pulse_site.reparse_cached_xml``), after cached votes are
+replay (``build_site.reparse_cached_xml``), after cached votes are
 carried forward into a fresh report, and to every report right before persist
-(``build_dip_pulse_site.rebuild_database_from_entries``), so a cached placement
+(``build_site.rebuild_database_from_entries``), so a cached placement
 never outlives the rule. Persist writes the links, their basis and the step that
 decided them, and refuses a report whose placement disagrees with the rule.
 
@@ -71,7 +71,7 @@ CONTESTED_STEPS = reviewed_vote_links.CONTESTED_STEPS
 
 #: What the rule reads from the parsed XML. A change of it (a new parse field,
 #: another reading of one) bumps this, so every cached report is re-read from its
-#: XML (``build_dip_pulse_site.stale_causes``, cause "votes"). 1: ``called_drucksachen``.
+#: XML (``build_site.stale_causes``, cause "votes"). 1: ``called_drucksachen``.
 INPUTS_VERSION = 1
 
 

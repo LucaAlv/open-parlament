@@ -3,7 +3,7 @@
 
 The site renders from a store, so the demo builds one as an offline build does:
 the fixture report is persisted through the production rebuild
-(``rebuild_database_from_entries``) into ``OUTPUT/data/bundestag-pulse.sqlite``,
+(``rebuild_database_from_entries``) into ``OUTPUT/data/open-parlament.sqlite``,
 with its writer lock and staged copies in ``.OUTPUT.private`` beside OUTPUT
 (``person_registry.private_dir``). The Abgeordnete come out of that store, and
 the dossier and every other page are rendered with it.
@@ -24,12 +24,13 @@ from pathlib import Path
 from typing import Any
 
 import derive
-import build_dip_pulse_site as site
+import build_site as site
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import publication_state as publication
 import reviewed_units
 import speech_kinds
+import sqlite_open
 import vote_links
 import validate_dip_protocol as dip
 from features import EnrichmentSelection
@@ -37,7 +38,7 @@ from features import EnrichmentSelection
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_FIXTURE = ROOT / "tests" / "fixtures" / "demo-report-21-84.json"
-DEFAULT_OUTPUT = ROOT / ".context" / "dip-pulse-demo"
+DEFAULT_OUTPUT = ROOT / ".context" / "demo"
 DEMO_ACQUIRED_AT = "2026-09-17T00:00:00Z"
 
 
@@ -118,7 +119,7 @@ def build_demo_store(
             f"the fixture {' and '.join(reasons[cause] for cause in site.stale_causes(report))}. "
             "Fix: regenerate it from the official XML with scripts/extract_demo_fixture.py"
         )
-    database_path = output_dir / "data" / "bundestag-pulse.sqlite"
+    database_path = output_dir / sqlite_open.STORE_RELATIVE
     site.rebuild_database_from_entries(database_path, entries, preserve_roster=True)
     store = facts.open_readonly(database_path)
     try:
@@ -220,7 +221,7 @@ def main() -> int:
     dossier_path = index_path.parent / "protocols" / f"plenarprotokoll-{site.slugify_document_number(document_number)}.html"
     print(index_path)
     print(f"Demo dossier: {dossier_path}")
-    print("Next online update: scripts/preview_dip_pulse_site.sh update --limit 2 --detail-limit 2")
+    print("Next online update: scripts/preview_site.sh update --limit 2 --detail-limit 2")
     return 0
 
 

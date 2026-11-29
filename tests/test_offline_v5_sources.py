@@ -9,7 +9,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 import _support
-import build_dip_pulse_site as build
+import build_site as build
 import validate_dip_protocol as dip
 from stable_ids import contribution_occurrence_id
 

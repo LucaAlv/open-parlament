@@ -16,10 +16,10 @@ from unittest import mock
 import _support  # noqa: F401
 import _site_store_fixture
 import build_demo_site as demo
-import build_dip_pulse_site as site
+import build_site as site
 import publication_state as publication
 import reviewed_units
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 import speech_kinds
 from features import EnrichmentSelection
 
@@ -256,7 +256,7 @@ class DemoSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "site"
             demo.build_demo(output)
-            database = output / "data" / "bundestag-pulse.sqlite"
+            database = output / "data" / "open-parlament.sqlite"
             conn = sqlite3.connect(database)
             try:
                 self.assertEqual(
@@ -302,7 +302,7 @@ class DemoSiteTests(unittest.TestCase):
             output = root / "site"
             with self.assertRaisesRegex(demo.DemoFixtureError, r"speech rule \(none\), not the current rule"):
                 demo.build_demo(output, fixture)
-            self.assertFalse((output / "data" / "bundestag-pulse.sqlite").exists())
+            self.assertFalse((output / "data" / "open-parlament.sqlite").exists())
             stderr = io.StringIO()
             with mock.patch("sys.argv", ["build_demo_site.py", "--output-dir", str(output), "--fixture", str(fixture)]), \
                     contextlib.redirect_stderr(stderr):

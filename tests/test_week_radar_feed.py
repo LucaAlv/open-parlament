@@ -1,4 +1,4 @@
-"""The week radar as data: feeds/week-radar.json and the RSS feed behind BUNDESTAG_PULSE_SITE_URL."""
+"""The week radar as data: feeds/week-radar.json and the RSS feed behind OPEN_PARLAMENT_SITE_URL."""
 
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ from unittest import mock
 
 import _support  # noqa: F401
 import build_demo_site as demo
-import build_dip_pulse_site as site
+import build_site as site
 import publication_state as publication
-import render_dip_pulse_html as pulse_html
-import test_build_dip_pulse_site as page_tests
+import render_html as pulse_html
+import test_build_site as page_tests
 import week_radar_feed as feed
 
 SITE = "https://pulse.example.org/"
@@ -383,12 +383,12 @@ class WriteTests(unittest.TestCase):
             )
         return err.getvalue()
 
-    # Value: protects=without BUNDESTAG_PULSE_SITE_URL the JSON is written, no RSS exists, and the log says why; fails_when=an RSS appears without a base URL or the skip is silent; why_new=route B of the plan: no domain yet; seam=write; no_claim=none
+    # Value: protects=without OPEN_PARLAMENT_SITE_URL the JSON is written, no RSS exists, and the log says why; fails_when=an RSS appears without a base URL or the skip is silent; why_new=route B of the plan: no domain yet; seam=write; no_claim=none
     def test_no_site_url_writes_json_only(self) -> None:
         log = self.write()
         self.assertTrue((self.out / "feeds" / "week-radar.json").is_file())
         self.assertFalse((self.out / "feeds" / "week-radar.xml").exists())
-        self.assertIn("week-radar: RSS übersprungen (BUNDESTAG_PULSE_SITE_URL nicht gesetzt)", log)
+        self.assertIn("week-radar: RSS übersprungen (OPEN_PARLAMENT_SITE_URL nicht gesetzt)", log)
         data = json.loads((self.out / "feeds" / "week-radar.json").read_text(encoding="utf-8"))
         self.assertEqual((data["schema_version"], data["site_url"], len(data["weeks"])), (1, None, 2))  # KW 24 and KW 21
 
@@ -456,7 +456,7 @@ class WriteTests(unittest.TestCase):
                 self.assertNotIn(secret, log)
                 self.assertIn(f"war {shown};", log)
 
-    # Value: protects=a malformed BUNDESTAG_PULSE_SITE_URL (an unclosed IPv6 bracket, an impossible port) takes the documented invalid-URL path: the JSON is written, no RSS exists, a stale RSS is removed, one warning, and the build does not raise; fails_when=urlparse's ValueError (or the port check) escapes write() and aborts the build; why_new=Codex review found valid_site_url crashing on "https://[example.org/"; seam=valid_site_url, write; no_claim=that every possible malformed string is listed
+    # Value: protects=a malformed OPEN_PARLAMENT_SITE_URL (an unclosed IPv6 bracket, an impossible port) takes the documented invalid-URL path: the JSON is written, no RSS exists, a stale RSS is removed, one warning, and the build does not raise; fails_when=urlparse's ValueError (or the port check) escapes write() and aborts the build; why_new=Codex review found valid_site_url crashing on "https://[example.org/"; seam=valid_site_url, write; no_claim=that every possible malformed string is listed
     def test_malformed_site_url_does_not_abort_the_build(self) -> None:
         self.write({feed.SITE_URL_ENV: SITE})
         rss = self.out / "feeds" / "week-radar.xml"

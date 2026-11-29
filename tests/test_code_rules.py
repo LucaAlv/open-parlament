@@ -27,7 +27,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 
 ROOT = _support.ROOT
 SCRIPTS = _support.SCRIPTS
@@ -120,7 +120,7 @@ def literals(tree: ast.Module) -> tuple[tuple[ast.AST, str, str], ...]:
 SQLITE_OPENERS = {
     ("sqlite_open", "open_readonly"): "reading any SQLite file",
     ("sqlite_open", "create_database"): "a new file this run writes",
-    ("persist_dip_pulse_store", "connect"): "writing the build store or a staged copy of it",
+    ("persist_store", "connect"): "writing the build store or a staged copy of it",
     ("compare_cpp_bt", "open_export"): (
         "a published export, read-only, in the one check that imports only the standard library "
         "(tests/test_compare_cpp_bt.py)"
@@ -181,7 +181,7 @@ def sqlite_open_message(finding: Finding) -> str:
     if finding.text == "ATTACH":
         return (
             f"{finding.file}:{finding.line} ATTACHes a database in {finding.function}. ATTACH opens a second file "
-            "on an existing connection and can write it without persist_dip_pulse_store.connect's refusals "
+            "on an existing connection and can write it without persist_store.connect's refusals "
             f"(review-checklist class 1). Open each file with its own opener instead: {openers}."
         )
     return (
@@ -353,19 +353,19 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({
             "build_demo_site", "check_withhold_one", "compare_cpp_bt", "compare_store_values",
             "extract_demo_fixture", "measure_aw_match_share", "prefetch_dip_bulk",
-            "publish_dip_pulse_data", "validate_store_gate", "vote_link_review",
+            "publish_release", "validate_store_gate", "vote_link_review",
         }),
         "standalone checks, comparisons and release scripts; nothing outside tools imports them",
     ),
-    "build": (frozenset({"build_dip_pulse_site"}), "the site build CLI; only tools import it"),
+    "build": (frozenset({"build_site"}), "the site build CLI; only tools import it"),
     "facts": (frozenset({"facts"}), "the Fakt der Woche engine over the store"),
     "feeds": (frozenset({"week_radar_feed"}), "the week radar feed"),
     "store": (
-        frozenset({"persist_dip_pulse_store"}),
+        frozenset({"persist_store"}),
         "writes parsed reports into the build store; it never renders pages",
     ),
     "pages": (
-        frozenset({"render_dip_pulse_html", "features"}),
+        frozenset({"render_html", "features"}),
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "parse": (
@@ -579,7 +579,7 @@ class RuleTestCase(unittest.TestCase):
 
 
 class SqliteOpenRuleTests(RuleTestCase):
-    # Value: protects=every SQLite open in scripts/ goes through the three openers, so a write to an existing store always passes persist_dip_pulse_store.connect's refusals; fails_when=a script calls sqlite3.connect directly; why_new=PR #91 shipped a write path that skipped the distribution-copy refusal and nothing caught it until ship; seam=none
+    # Value: protects=every SQLite open in scripts/ goes through the three openers, so a write to an existing store always passes persist_store.connect's refusals; fails_when=a script calls sqlite3.connect directly; why_new=PR #91 shipped a write path that skipped the distribution-copy refusal and nothing caught it until ship; seam=none
     def test_sqlite_is_opened_only_through_the_openers(self):
         found = sqlite_open_violations(script_modules())
         self.assertNoProblems([sqlite_open_message(finding) for finding in found])
@@ -824,18 +824,18 @@ class DetectorTests(unittest.TestCase):
 
     # Value: protects=the layer check flags upward and sideways imports and unplaced modules; fails_when=the layer order test drifts; why_new=see above; seam=a hand-built graph over real group names
     def test_layer_check(self):
-        modules = {name: SCRIPTS / f"{name}.py" for name in ("derive", "persist_dip_pulse_store", "render_dip_pulse_html", "newcomer")}
+        modules = {name: SCRIPTS / f"{name}.py" for name in ("derive", "persist_store", "render_html", "newcomer")}
         graph = {
-            "derive": [("persist_dip_pulse_store", 3)],
-            "render_dip_pulse_html": [("persist_dip_pulse_store", 4), ("derive", 5)],
-            "persist_dip_pulse_store": [("derive", 6)],
+            "derive": [("persist_store", 3)],
+            "render_html": [("persist_store", 4), ("derive", 5)],
+            "persist_store": [("derive", 6)],
             "newcomer": [],
         }
         problems = layer_violations(graph, modules)
         self.assertEqual(3, len(problems), problems)
         self.assertIn("newcomer is in no group", problems[0])
-        self.assertIn("derive.py:3 imports persist_dip_pulse_store, which is in a group above it", problems[1])
-        self.assertIn("render_dip_pulse_html.py:4 imports persist_dip_pulse_store, which is in a sibling group", problems[2])
+        self.assertIn("derive.py:3 imports persist_store, which is in a group above it", problems[1])
+        self.assertIn("render_html.py:4 imports persist_store, which is in a sibling group", problems[2])
 
     # Value: protects=the cycle finder reports a two-module cycle and nothing for a DAG; fails_when=Tarjan's bookkeeping breaks; why_new=see above; seam=a hand-built graph
     def test_cycle_finder(self):

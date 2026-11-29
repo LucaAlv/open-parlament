@@ -4,7 +4,7 @@ not a Fragestunde, outside any ``<rede>`` (docs/plans/loose-speaker-markers.md).
 usage: python -I docs/plans/loose-speaker-markers/census.py <store> <out.tsv>
 
 <store> is a site directory with data/xml/plenarprotokoll-*.xml and
-data/bundestag-pulse.sqlite (opened read-only). One row per marker:
+data/open-parlament.sqlite (opened read-only). One row per marker:
 - ``marker``: ``M<ordinal>``, the marker's 1-based position among all
   ``<p klasse="redner">`` children of the sitting's TOPs (Fragestunde TOPs
   included), in source order;
@@ -61,7 +61,7 @@ def words(e: ET.Element) -> int:
 
 def main() -> None:
     store, out_path = pathlib.Path(sys.argv[1]), sys.argv[2]
-    db = sqlite3.connect(f"file:{store / 'data/bundestag-pulse.sqlite'}?mode=ro&immutable=1", uri=True)
+    db = sqlite3.connect(f"file:{store / 'data/open-parlament.sqlite'}?mode=ro&immutable=1", uri=True)
     paths = sorted((store / "data/xml").glob("plenarprotokoll-*.xml"), key=lambda p: [int(x) for x in p.stem.split("-")[1:]])
     rows = []
     for path in paths:

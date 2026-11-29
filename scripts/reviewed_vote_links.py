@@ -23,7 +23,7 @@ never stand in for a pattern. Persist writes a flag's note on its link
 (``agenda_item_votes.review_note``) and every acting entry it applied to
 ``vote_link_reviews``. Three readers check every entry: the CI oracle
 (``tests/test_vote_link_oracle.py``), the store gate (``validate_store_gate.py``)
-and the release (``publish_dip_pulse_data.run_release``). A malformed file raises
+and the release (``publish_release.run_release``). A malformed file raises
 ``ReviewedVoteLinksError``, and so does an acting entry that no longer fits its
 sitting (``apply``): it stops the run until it is deleted or corrected, as
 ``reviewed_units`` does. Whether an entry still holds is otherwise

@@ -7,7 +7,7 @@ stored. Writes one raw JSON of candidate rows; ``review.py`` joins it with
 the reviewed decisions.
 
 Usage (Python 3.11+):
-  python3 census.py --store-dir <.context/dip-pulse-site> --extra-xml-dir <W1 xml dir> --out raw.json
+  python3 census.py --store-dir <.context/site> --extra-xml-dir <W1 xml dir> --out raw.json
 """
 from __future__ import annotations
 
@@ -261,7 +261,7 @@ def main():
     ap.add_argument("--extra-xml-dir", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    db = args.store_dir / "data" / "bundestag-pulse.sqlite"
+    db = args.store_dir / "data" / "open-parlament.sqlite"
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     stored_numbers = {n for (n,) in conn.execute("select document_number from protocols")}
     files = {}

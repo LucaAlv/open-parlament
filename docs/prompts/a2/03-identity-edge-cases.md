@@ -2,7 +2,7 @@
 
 Implement remaining identity findings in “A.2 third ship round: deferred findings” (4), (8), (9), after 02 lands.
 
-Own registry binding/merge logic, roster source-identity construction in `persist_dip_pulse_store.py`/`build_dip_pulse_site.py`, and focused tests. Roster key type normalization belongs to 04.
+Own registry binding/merge logic, roster source-identity construction in `persist_store.py`/`build_site.py`, and focused tests. Roster key type normalization belongs to 04.
 
 1. Corrected vote-member profile: reproduce an existing occurrence whose profile URL changes. Keep its record/person continuity when this is enrichment, while a changed official ID still moves the occurrence. Require equivalent current grouping for incremental and fresh replay; explain any intentionally retained historical rows.
 2. Missing roster IDs: reproduce two distinct DIP roster rows with no ID. Determine whether other trustworthy evidence permits distinct identities; otherwise reject/skip with a clear diagnostic rather than collapse unknown persons. Missing roster IDs must not fabricate one shared occurrence. Pin behavior with fixtures.

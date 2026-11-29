@@ -49,7 +49,7 @@ def stamp_reviewed(report: dict) -> dict:
     """Give a hand-built report the reviewed digest a parse under the active list
     would record for its sitting, the vote-link inputs version and the cut rule
     (with its count of printed Reden) every parse records, unless it has them. Without them the report reads as
-    stale (build_dip_pulse_site.stale_causes, P3b, "votes" and "cut")."""
+    stale (build_site.stale_causes, P3b, "votes" and "cut")."""
     import protocol_cut
     import vote_links
 

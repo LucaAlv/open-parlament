@@ -5144,7 +5144,7 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
     contributions = [c for top in agenda_items for c in top["contributions"]] + (sitting_contributions or [])
     return {
         "speech_kinds_version": speech_kinds.VERSION,
-        # What the vote-link rule reads from this parse (build_dip_pulse_site.stale_causes, "votes").
+        # What the vote-link rule reads from this parse (build_site.stale_causes, "votes").
         "vote_inputs_version": vote_links.INPUTS_VERSION,
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
         "xml_contribution_counts": speech_kinds.kind_counts(contributions),
@@ -5860,7 +5860,7 @@ def build_report(
             "xml_header": parsed_xml["xml_protocol"],
             "xml_sha256": xml_source_sha256(xml_text),
             # What DIP listed for the file this fetch read, and when: a backfill leaves a cut sitting whose file
-            # differs from that hash alone for a while (build_dip_pulse_site.replaced_cut_files). A replay keeps both.
+            # differs from that hash alone for a while (build_site.replaced_cut_files). A replay keeps both.
             "xml_listed_hash": str(protocol.get("xml_hash") or "").strip().lower() or None,
             "xml_fetched_at": xml_fetched_at,
             "reviewed_digest": parsed_xml.get("reviewed_digest"),

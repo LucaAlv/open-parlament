@@ -16,10 +16,10 @@ from typing import Any
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import derive
 import facts
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import validate_store_gate as gate
 from _support import FIXTURES
 

@@ -11,10 +11,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 import _support
-import build_dip_pulse_site as build
-import persist_dip_pulse_store as store
+import build_site as build
+import persist_store as store
 import person_registry as registry
-import render_dip_pulse_html as render
+import render_html as render
 import facts
 import speech_kinds
 from stable_ids import stable_key
@@ -242,7 +242,7 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(before,self.db.read_bytes())
 
     def test_legacy_cli_requires_explicit_replay_then_builds_pages_facts_and_exports(self):
-        site=self.root/'site';data=site/'data';data.mkdir(parents=True);db=data/'bundestag-pulse.sqlite'
+        site=self.root/'site';data=site/'data';data.mkdir(parents=True);db=data/'open-parlament.sqlite'
         r=report();r['protocol']['reviewed_digest']=_support.shipped_digest('21/1')  # the CLI runs in a subprocess
         (data/'plenarprotokoll-21-1.json').write_text(json.dumps(r))
         with sqlite3.connect(db) as conn:
@@ -250,7 +250,7 @@ class StableIDsTests(unittest.TestCase):
             conn.execute('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT)')
             conn.execute("INSERT INTO schema_migrations VALUES (1, 'legacy fixture')")
             conn.execute("INSERT INTO protocols VALUES ('s1','21/1')")
-        before=db.read_bytes();cmd=[sys.executable,str(_support.ROOT/'scripts/build_dip_pulse_site.py'),'--offline','--output-dir',str(site)]
+        before=db.read_bytes();cmd=[sys.executable,str(_support.ROOT/'scripts/build_site.py'),'--offline','--output-dir',str(site)]
         plain=subprocess.run(cmd,capture_output=True,text=True);self.assertEqual(plain.returncode,1);self.assertIn(store.UPGRADE_INSTRUCTION,plain.stderr);self.assertEqual(db.read_bytes(),before)
         with self.assertRaisesRegex(RuntimeError,'--offline --repersist'):build.export_distribution_data(db,site/'exports')
         upgraded=subprocess.run(cmd+['--repersist'],capture_output=True,text=True);self.assertEqual(upgraded.returncode,0,upgraded.stderr)

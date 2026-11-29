@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import _facts_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import facts
 import validate_dip_protocol as dip
 from test_facts import StoreCase, week_specs

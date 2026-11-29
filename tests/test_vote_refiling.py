@@ -18,9 +18,9 @@ from unittest import mock
 
 import _support  # noqa: F401
 import protocol_cut
-import build_dip_pulse_site as build
+import build_site as build
 import derive
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import stammdaten
 from _votes_fixture import vote_summary
 

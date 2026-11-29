@@ -4,7 +4,7 @@ import re
 import unittest
 
 import _support  # noqa: F401
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 
 
 class GlobalHeaderTests(unittest.TestCase):

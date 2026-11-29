@@ -4,7 +4,7 @@ How data releases are cut, which of them count as stable, and what may change be
 
 ## Two kinds of release
 
-**Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_dip_pulse_data.py` from an export that carries a release tag. It holds the export's files, `CHANGES.md`, `changes.json` and `SHA256SUMS`, and `--publish` creates one GitHub release for it.
+**Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `CHANGES.md`, `changes.json` and `SHA256SUMS`, and `--publish` creates one GitHub release for it.
 - It is published only if every check of the release script passes.
 - Every main release is kept, with its date and checksums.
 - Until "Scheduled data-release workflow" (TODOS.md) is built, each main release is cut by hand. After that, one is cut for each completed Sitzungswoche.

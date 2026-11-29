@@ -63,8 +63,8 @@ import derive
 import protocol_cut
 import sqlite_open
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, stable_key
-from persist_dip_pulse_store import require_current_schema, require_current_speech_rules
-from render_dip_pulse_html import agenda_topic, format_int, iso_week_key, speaker_party
+from persist_store import require_current_schema, require_current_speech_rules
+from render_html import agenda_topic, format_int, iso_week_key, speaker_party
 
 
 class FactsError(RuntimeError):
@@ -81,7 +81,7 @@ MIN_HISTORY_MONTHS = 6
 # population. Measured on the A0 replay (30 weeks): 50 keeps 20 weeks, 25 keeps
 # 25, 75 keeps 12. The human rejected the two 0 % cards outright.
 PUBLICATION_FLOOR = 0.50
-DEFAULT_STORE = Path(".context/dip-pulse-site/data/bundestag-pulse.sqlite")
+DEFAULT_STORE = Path(".context/site") / sqlite_open.STORE_RELATIVE
 
 # A metric may not be read without its caveat, so the registry carries it and
 # validate_registry() refuses to run without one. D27 named the first two; the
@@ -196,7 +196,7 @@ _MALFORMED_NUMBER = (
     "AND p.document_number NOT GLOB '*/*/*' THEN 0 ELSE 1 END"
 )
 
-# The registry mirrors RECIPES (build_dip_pulse_site.py). ``sql`` lists every
+# The registry mirrors RECIPES (build_site.py). ``sql`` lists every
 # candidate row with the protocol it belongs to; ``compute`` groups the rows
 # into periods and applies ``direction`` (or ``aggregation`` "count", which
 # observes how many rows the period has). ``coverage`` names the completeness

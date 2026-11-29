@@ -16,7 +16,7 @@ from typing import Any
 
 import _support  # noqa: F401
 import protocol_cut
-import build_dip_pulse_site as site
+import build_site as site
 import facts
 import speech_kinds
 
@@ -26,7 +26,7 @@ TODAY = date(2026, 9, 15)
 
 def store_path(output_dir: Path) -> Path:
     """Where a build keeps OUTPUT_DIR's store."""
-    return output_dir / "data" / "bundestag-pulse.sqlite"
+    return output_dir / "data" / "open-parlament.sqlite"
 
 
 def build_site_store(

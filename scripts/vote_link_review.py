@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the vote-link review sheet (docs/plans/vote-links-and-figures.md, "The review").
 
-    python3 scripts/vote_link_review.py --output-dir .context/dip-pulse-site \\
+    python3 scripts/vote_link_review.py --output-dir .context/site \\
         --out docs/plans/vote-links-review.tsv
 
 Read-only: it opens the store of a site directory with ``mode=ro`` and reads the
@@ -46,7 +46,7 @@ It refuses a row without a verdict and a row whose key the file holds with
 another verdict, so no verdict is overwritten silently. ``SOURCE`` is
 ``sheet YYYY-MM-DD`` or ``plan vote-pr-c``; the option repeats.
 
-    python3 scripts/vote_link_review.py --output-dir .context/dip-pulse-site \
+    python3 scripts/vote_link_review.py --output-dir .context/site \
         --entries docs/plans/vote-links-review.tsv "sheet 2026-11-21"
 
 ``--fixture OUT`` writes the oracle's fixture instead
@@ -83,14 +83,13 @@ from typing import Any, Iterable, Mapping, Sequence
 import gzip
 
 import derive
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
 import reviewed_vote_links as reviewed
 import sqlite_open
 from stable_ids import source_index
 
-STORE = Path("data") / "bundestag-pulse.sqlite"
 COLUMNS = (
     "stratum", "batch", "protocol", "date", "vote_id", "vote_title", "item_index", "top_id", "top_occurrence", "top_heading",
     "basis", "shared", "announced", "tally", "other_tops", "verdict", "pattern", "action", "evidence", "reviewer",
@@ -323,7 +322,7 @@ def build_sheet(output_dir: Path, seed: int, sample_vorgang: int, sample_xml: in
     verdicts = {entry.key: entry for entry in entries}
     batches = dict(batches or {})
     batch_name = {sitting: name for name, sittings in batches.items() for sitting in sittings}
-    database = output_dir / STORE
+    database = output_dir / sqlite_open.STORE_RELATIVE
     if not database.is_file():
         raise ReviewInputError(f"no store at {database}")
     conn = sqlite_open.open_readonly(database)
@@ -459,7 +458,7 @@ def merge_entries(existing: Iterable[reviewed.Entry], new: Iterable[reviewed.Ent
 
 def write_entries(output_dir: Path, sheets: Sequence[tuple[str, str]], entries_file: Path) -> int:
     """``--entries``: merge the filled ``sheets`` (path, source) into ``entries_file``. Returns how many entries it holds."""
-    database = output_dir / STORE
+    database = output_dir / sqlite_open.STORE_RELATIVE
     if not database.is_file():
         raise ReviewInputError(f"no store at {database}")
     conn = sqlite_open.open_readonly(database)
@@ -561,7 +560,7 @@ def render_sheet(rows: Iterable[Mapping[str, str]], header: Mapping[str, Any]) -
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--output-dir", type=Path, required=True, help="site directory holding data/bundestag-pulse.sqlite")
+    parser.add_argument("--output-dir", type=Path, required=True, help="site directory holding data/open-parlament.sqlite")
     parser.add_argument("--out", type=Path, help="the TSV to write (not with --entries)")
     parser.add_argument("--entries", nargs=2, action="append", default=[], metavar=("SHEET", "SOURCE"),
                         help="merge a filled sheet's verdicts into the entries file instead of writing a sheet; "

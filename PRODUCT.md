@@ -58,7 +58,7 @@ Comparable sites:
 - Visitors read German parliamentary material: Plenarprotokolle, Tagesordnungspunkte (TOPs), Reden, Drucksachen, Vorgänge, namentliche Abstimmungen, and Fraktionen.
 - Data comes from the DIP API (dip.bundestag.de), the Plenarprotokoll XML, bundestag.de roll-call publications, the DIP MdB roster, and abgeordnetenwatch.de profile data.
 - Coverage for version 1 is WP 18 to the present. The protocol catalog reaches back to 1949, but only as metadata. It does not produce Dossiers.
-- An operator runs the build (`scripts/preview_dip_pulse_site.sh`). Operators decide what data gets fetched and enriched. They do not decide what visitors see.
+- An operator runs the build (`scripts/preview_site.sh`). Operators decide what data gets fetched and enriched. They do not decide what visitors see.
 - It is currently hosted locally only. The public host will be a German host with SSH, provider not picked yet, with data files on GitHub Releases and Zenodo. Design decisions must be ones that could ship to a public audience within weeks.
 
 ## Capabilities and Constraints
@@ -85,7 +85,7 @@ Comparable sites:
 
 ## Evidence on Hand
 
-- Real official data. `scripts/preview_dip_pulse_site.sh demo` builds offline from a committed extract of Plenarprotokoll 21/84, TOP 32 a/b (16 Reden, Drucksachen 21/6354 and 21/4833). The reference store (`.context/dip-pulse-site`, built online from main 28799ac on 2026-11-10 to 11-12) holds 718 Sitzungen of WP 18–21, 18/4 to 21/105 (2013-12-17 to 2026-11-05). That is every Sitzung the DIP catalog of 2026-11-12 lists with Plenarprotokoll XML for WP 18–21, except the 86 on the reviewed exclusion list (WP 18: 51, WP 19: 33, 20/11, 21/106). 21/107 to 21/109 had no XML yet. The store has 619 namentliche Abstimmungen and passes the store gate (`docs/plans/fresh-store-gate.json`, record in `docs/plans/a3-phase4.md`).
+- Real official data. `scripts/preview_site.sh demo` builds offline from a committed extract of Plenarprotokoll 21/84, TOP 32 a/b (16 Reden, Drucksachen 21/6354 and 21/4833). The reference store (`.context/site`, built online from main 28799ac on 2026-11-10 to 11-12) holds 718 Sitzungen of WP 18–21, 18/4 to 21/105 (2013-12-17 to 2026-11-05). That is every Sitzung the DIP catalog of 2026-11-12 lists with Plenarprotokoll XML for WP 18–21, except the 86 on the reviewed exclusion list (WP 18: 51, WP 19: 33, 20/11, 21/106). 21/107 to 21/109 had no XML yet. The store has 619 namentliche Abstimmungen and passes the store gate (`docs/plans/fresh-store-gate.json`, record in `docs/plans/a3-phase4.md`).
 - Design plans and sketches in `docs/designs/` (`fixed-public-experience.md` with its wireframe PNG, `puls-wochenradar.md` with a sketch, `daten-page.md`, `fakt-der-woche.md`, `gesetzesvorhaben.md`).
 - There are no users, testimonials, press, usage metrics or partners yet, because the product is pre-release. Do not invent any.
 

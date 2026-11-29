@@ -38,7 +38,7 @@ from stable_ids import (
 
 
 SCHEMA_VERSION = 18
-UPGRADE_INSTRUCTION = "Run python3 scripts/build_dip_pulse_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
+UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
     columns = {row[1]: row[2] for row in conn.execute("PRAGMA table_info(mps)")}
@@ -1886,7 +1886,7 @@ def persist_vote(
           -- (date, title), so once either changes it no longer vouches
           -- for this row (coverage audit, 2026-09-27). Across builds the
           -- store is rebuilt, so ordinary carry-forward happens in the
-          -- report (build_dip_pulse_site.carry_forward_vote_provenance).
+          -- report (build_site.carry_forward_vote_provenance).
           xlsx_url = CASE
             WHEN ? THEN NULL
             WHEN excluded.date IS NOT votes.date OR excluded.title IS NOT votes.title THEN excluded.xlsx_url
@@ -2287,7 +2287,7 @@ def main() -> int:
     # Writing one report straight into a carried store bypassed the staged rebuild:
     # it committed before the registry was reconciled and re-read each touched
     # person record from that one report. Every write now goes through the build.
-    print("error: persisting a single report is not supported. Run python3 scripts/build_dip_pulse_site.py "
+    print("error: persisting a single report is not supported. Run python3 scripts/build_site.py "
           "--offline --repersist --output-dir <site-dir> to persist every cached report.", file=sys.stderr)
     return 2
 

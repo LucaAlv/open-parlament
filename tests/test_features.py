@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 import _support  # noqa: F401
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 from features import ENRICHMENT_REGISTRY, EnrichmentSelection, FeatureError, NAV_ITEMS
 from features import loader
 

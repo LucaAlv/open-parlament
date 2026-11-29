@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401
-import build_dip_pulse_site as b
+import build_site as b
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -98,15 +98,24 @@ class RepoHygieneTests(unittest.TestCase):
         recipe = re.compile(r'(?:\bopen|sqlite3\.connect)\("bundestag-pulse\.sqlite"')
         historical = (
             "CHANGELOG.md", "TODOS.md", "docs/plans/", "docs/designs/", "docs/research/", "docs/release-reviews/",
-            "docs/audit-remediation-plan.md", "docs/legal/clinic-2026-11/", "tests/test_repo_hygiene.py",
+            "docs/audit-remediation-plan.md", "docs/legal/clinic-2026-11/",
         )
         self.assertEqual([], [p for p in _git("ls-files").stdout.splitlines() if old.search(p)])
         found = _git("grep", "-n", "-I", "-E", r"dip_pulse|dip-pulse|DIP_PULSE|BUNDESTAG_PULSE|bundestag-puls")
         self.assertIn(found.returncode, (0, 1), found.stderr)
+        # The Pi runbook's one-time migration must name what it renames, inside its marked block only.
+        pi = (ROOT / "docs" / "pi.md").read_text(encoding="utf-8").splitlines()
+        start = next(i for i, text in enumerate(pi, 1) if text.startswith("<!-- pre-rename names: start"))
+        end = next(i for i, text in enumerate(pi, 1) if text.startswith("<!-- pre-rename names: end"))
+        self.assertLess(end - start, 15, "the docs/pi.md migration block grew; keep it to the migration commands")
         hits = []
         for line in found.stdout.splitlines():
-            path, _, text = line.partition(":")
-            if not path.startswith(historical) and old.search(recipe.sub("", text)):
+            path, lineno, text = line.split(":", 2)
+            # A script kept beside a historical record runs against the current store, so it follows the rename.
+            code = path.endswith((".py", ".sh"))
+            if path == "tests/test_repo_hygiene.py" or (path.startswith(historical) and not code) or (path == "docs/pi.md" and start < int(lineno) < end):
+                continue
+            if old.search(recipe.sub("", text)):
                 hits.append(line[:200])
         self.assertEqual([], hits)
 

@@ -279,7 +279,7 @@ class LoaderTests(unittest.TestCase):
                           kinds.count('withhold'), kinds.count('own_words')), (161, 14, 9, 14, 13))  # withhold: 4 N7 (18/29's fifth is an erklaerung now) + 10 N8
 
     def test_a_broken_list_stops_the_entry_points_before_any_work(self):
-        import build_dip_pulse_site as build
+        import build_site as build
         import extract_demo_fixture
         real_read = Path.read_text
 
@@ -620,7 +620,7 @@ class RoleCheckTests(unittest.TestCase):
 class PersistTests(unittest.TestCase):
     def test_an_ansprache_row(self):
         # T16: sprechrolle NULL, fraktion as printed, the person bound; no Reden figure moves.
-        import persist_dip_pulse_store as pulse_store
+        import persist_store as pulse_store
         conn = pulse_store.connect(Path(tempfile.mkdtemp()) / 'store.sqlite')
         self.addCleanup(conn.close)
         pulse_store.persist_report(conn, store_report('18/178', [ADA], [('ansprache', LAMMERT), ('ansprache', DREYER)]))
@@ -630,7 +630,7 @@ class PersistTests(unittest.TestCase):
         self.assertEqual(rows, {'Dr. Norbert Lammert': ('ansprache', 'CDU/CSU', None, 1),
                                 'Malu Dreyer': ('ansprache', None, None, 1)})
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM speeches').fetchone()[0], 1)
-        recipe = __import__('build_dip_pulse_site').RECIPES_BY_ID['r2-textanteil-fraktion']
+        recipe = __import__('build_site').RECIPES_BY_ID['r2-textanteil-fraktion']
         self.assertEqual([(r['fraktion'], r['reden']) for r in conn.execute(recipe['sql'])], [('SPD', 1)])
 
 
@@ -646,9 +646,9 @@ def site_report(xml, entries, number):
 
 class SiteTests(unittest.TestCase):
     def build(self, report):
-        import build_dip_pulse_site as build
-        import persist_dip_pulse_store as pulse_store
-        import render_dip_pulse_html as html
+        import build_site as build
+        import persist_store as pulse_store
+        import render_html as html
         tmp = Path(tempfile.mkdtemp())
         path = tmp / 'store.sqlite'
         self.assertTrue(build.rebuild_database_from_entries(path, [{'report': report}]).replaced)
@@ -659,7 +659,7 @@ class SiteTests(unittest.TestCase):
 
     def test_the_dossier_and_the_person_page_show_an_ansprache(self):
         # T17.
-        import build_dip_pulse_site as build
+        import build_site as build
         xml = sitting(rede('ID1', SCHAEUBLE, '<p>Liebe Kolleginnen und Kollegen, ich danke Ihnen.</p>'
                            '<name>Präsident Dr. Wolfgang Schäuble:</name><p>Das Wort hat die Kollegin Meier.</p>')
                       + rede('ID2', MEMBER_A, DEBATE), wp=19, nr=73)
@@ -672,7 +672,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn('<span>Ansprachen</span><strong>1</strong>', panel)
         self.assertIn('Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.', panel)
         # The role printed with the name (18/178) is shown without it.
-        import render_dip_pulse_html as html
+        import render_html as html
         card = html.render_contribution_details({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
@@ -681,7 +681,7 @@ class SiteTests(unittest.TestCase):
 
     def test_an_ansprache_card_without_a_printed_role_is_labelled_plain(self):
         # Value: protects=an Ansprache whose speaker prints no role is labelled "Ansprache" with no dangling separator; fails_when=the empty-role guard in render_contribution_details is removed; why_new=T17 covers only cards with a role; seam=none; no_claim=page layout (card fragment only)
-        import render_dip_pulse_html as html
+        import render_html as html
         card = html.render_contribution_details({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
@@ -691,7 +691,7 @@ class SiteTests(unittest.TestCase):
 
     def test_a_sitting_whose_every_rede_is_procedural(self):
         # T21: 18/4, 20/5, 21/2's shape. 0 Reden is a real zero, not an extraction gap.
-        import build_dip_pulse_site as build
+        import build_site as build
         minister = redner('11000003', 'Ministerin', role='Bundesministerin für Bildung', first='Eva')
         xml = sitting(rede('ID1', MEMBER_A, '<p>Ich nehme die Wahl an.</p>')
                       + rede('ID2', minister, '<p>Ich schwöre es, so wahr mir Gott helfe.</p>'),
@@ -733,7 +733,7 @@ class KindListTests(unittest.TestCase):
 class RepersistTests(unittest.TestCase):
     # Value: protects=offline, a stale list entry stops the repersist naming scripts/reviewed_units.json, never "corrupt XML, delete it"; fails_when=a ReviewedUnitsError is caught as a refused XML; why_new=the merged design moved both from a CachedReportError; seam=none; no_claim=online path
     def run_reparse(self, xml, entries):
-        import build_dip_pulse_site as build
+        import build_site as build
         reviewed_units.use(list(entries))
         self.addCleanup(reviewed_units.use, [])
         with tempfile.TemporaryDirectory() as tmp:
@@ -773,7 +773,7 @@ class CensusToolTests(unittest.TestCase):
         self.assertEqual(reviewed_units.PATH, _support.ROOT / 'scripts/reviewed_units.json')
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/dip-pulse-site/data/xml')
+STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
 CENSUS = _support.ROOT / 'docs' / 'plans' / 'adr-0004-census.tsv'
 
 

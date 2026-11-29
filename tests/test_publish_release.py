@@ -20,9 +20,9 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _daten_fixture
-import build_dip_pulse_site as b
-import persist_dip_pulse_store as pulse_store
-import publish_dip_pulse_data as publish
+import build_site as b
+import persist_store as pulse_store
+import publish_release as publish
 
 VERSION = "2026.11.01"
 TODAY = date(2026, 11, 1)
@@ -268,12 +268,12 @@ class DryRunTests(ReleaseTestCase):
 
 
 class WrapperTests(unittest.TestCase):
-    # Value: protects=the shell wrapper reaches the Python script and passes its arguments through; fails_when=the wrapper is not executable or drops arguments; why_new=the TODO names scripts/publish_dip_pulse_data.sh; seam=the wrapper; no_claim=release logic
+    # Value: protects=the shell wrapper reaches the Python script and passes its arguments through; fails_when=the wrapper is not executable or drops arguments; why_new=the TODO names scripts/publish_release.sh; seam=the wrapper; no_claim=release logic
     def test_the_shell_wrapper_runs_the_script(self) -> None:
         import os
         import sys
 
-        wrapper = b.REPO_ROOT / "scripts" / "publish_dip_pulse_data.sh"
+        wrapper = b.REPO_ROOT / "scripts" / "publish_release.sh"
         self.assertTrue(os.access(wrapper, os.X_OK))
         result = subprocess.run([str(wrapper), "--help"], env={**os.environ, "PYTHON": sys.executable}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -781,7 +781,7 @@ class PublishTests(ReleaseTestCase):
         self.assertEqual(release.read_text(encoding="utf-8"), "not a directory")
 
     # pregate-literal: VERSION=16 text, not the speech rule
-    # Value: protects=a release refuses an export whose licence string (manifest field license) is not the short string of the LICENSE-DATA.md its commit holds, in a dry run and under --publish; fails_when=a leftover $BUNDESTAG_PULSE_DATA_LICENSE or a deliberate --data-license override ships another string in datenstand.json, the Daten page and DATA.md than the licence file states; why_new=the gate tied the file to the commit but not the string to the file (Impressum/licence items 3 and 16); seam=verify_export via main; no_claim=string content
+    # Value: protects=a release refuses an export whose licence string (manifest field license) is not the short string of the LICENSE-DATA.md its commit holds, in a dry run and under --publish; fails_when=a leftover $OPEN_PARLAMENT_DATA_LICENSE or a deliberate --data-license override ships another string in datenstand.json, the Daten page and DATA.md than the licence file states; why_new=the gate tied the file to the commit but not the string to the file (Impressum/licence items 3 and 16); seam=verify_export via main; no_claim=string content
     def test_a_release_refuses_a_licence_string_that_is_not_the_commits_short_string(self) -> None:
         for label, string in (("another string", "Quelldaten: frei verwendbar."), ("padded", self.manifest_license() + " "), ("empty", "")):
             with self.subTest(label):

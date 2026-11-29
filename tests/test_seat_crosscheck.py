@@ -13,10 +13,10 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
-import build_dip_pulse_site as build
+import build_site as build
 import derive
 import person_registry as registry
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import stammdaten
 
 NOW = "2026-11-01T00:00:00+00:00"

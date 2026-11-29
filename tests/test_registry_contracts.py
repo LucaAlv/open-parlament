@@ -19,8 +19,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 import _support  # noqa: F401
-import build_dip_pulse_site as build
-import persist_dip_pulse_store as store
+import build_site as build
+import persist_store as store
 import person_registry as registry
 from _registry_fixture import RegistryFixture
 from stable_ids import roster_occurrence_id, stable_key
@@ -644,7 +644,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             self.rebuild([reviewed, unreviewed])
         self.assertEqual(before, self.db.read_bytes())
 
-    # Value: protects=standalone fact computation honours the writer lock, and the standalone persist command refuses to write a single report outside the staged rebuild; fails_when=run_facts_engine skips the lock, or persist_dip_pulse_store main() writes into the store again; why_new=only rebuild_database_from_entries was tested under lock contention, and the removed single-report path half-updated stores; seam=none
+    # Value: protects=standalone fact computation honours the writer lock, and the standalone persist command refuses to write a single report outside the staged rebuild; fails_when=run_facts_engine skips the lock, or persist_store main() writes into the store again; why_new=only rebuild_database_from_entries was tested under lock contention, and the removed single-report path half-updated stores; seam=none
     def test_facts_share_the_writer_lock_and_single_report_persist_is_refused(self):
         r = report()
         path = self.root / "report.json"
@@ -653,7 +653,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             with self.assertRaisesRegex(registry.RegistryError, "Another writer"):
                 build.run_facts_engine(self.db, [{"report": r, "report_path": path}], None)
         stderr = io.StringIO()
-        with mock.patch.object(sys, "argv", ["persist_dip_pulse_store.py", str(path)]), contextlib.redirect_stderr(stderr):
+        with mock.patch.object(sys, "argv", ["persist_store.py", str(path)]), contextlib.redirect_stderr(stderr):
             self.assertEqual(store.main(), 2)
         self.assertIn("--offline --repersist", stderr.getvalue())
         self.assertFalse(self.db.exists())
@@ -741,7 +741,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
 
     # Value: protects=the dossier page prints the reviewed name of a shared-Redner-ID occurrence, not the garbled printed one; fails_when=render_html stops applying registry.corrected_speaker so the page shows a name the store has corrected; why_new=the shipped-partition test only checks the store rows; seam=none
     def test_render_prints_the_reviewed_name_of_a_partitioned_occurrence(self):
-        import render_dip_pulse_html as render
+        import render_html as render
         reviewed = report("5570", names=("Garbled Name",), rede_ids={"Garbled Name": "ID2010305900"})
         reviewed["agenda_items"][0]["xml_speakers"][0]["speaker"]["xml_redner_id"] = "11005304"
         markup = render.render_html(reviewed)
@@ -1005,13 +1005,13 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         # Value: protects=an offline render, which applies the corrections file to the pages without a reconcile, refuses the store too; fails_when=only reconcile checks, so --offline renders reverted reviewed names beside the store's partition persons; why_new=the render-only path never reaches reconcile; seam=none
         site = self.root / "site"
         (site / "data").mkdir(parents=True)
-        (site / "data" / "bundestag-pulse.sqlite").write_bytes(before)
+        (site / "data" / "open-parlament.sqlite").write_bytes(before)
         stderr = io.StringIO()
         with self.correction_file({}), mock.patch.object(sys, "argv", ["build", "--offline", "--output-dir", str(site)]), \
                 contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(build.main(), 1)
         self.assertIn("error: Redner-ID 11005304 is partitioned in this registry", stderr.getvalue())
-        self.assertEqual((site / "data" / "bundestag-pulse.sqlite").read_bytes(), before)
+        self.assertEqual((site / "data" / "open-parlament.sqlite").read_bytes(), before)
         # A new history from the cached reports does not drop it either while the Redner-ID
         # prints two unrelated names: the name check refuses to file them as one person.
         self.db = self.root / "fresh.sqlite"
@@ -1297,19 +1297,19 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         data.mkdir(parents=True)
         r = report()
         (data / "plenarprotokoll-21-1.json").write_text(json.dumps(r))
-        self.db = data / "bundestag-pulse.sqlite"
+        self.db = data / "open-parlament.sqlite"
         self.rebuild([r])
         with contextlib.closing(sqlite3.connect(self.db)) as conn:
             conn.execute("DROP TABLE person_bindings")
             conn.commit()
-        done = subprocess.run([sys.executable, str(_support.ROOT / "scripts/build_dip_pulse_site.py"), "--offline", "--output-dir", str(site)],
+        done = subprocess.run([sys.executable, str(_support.ROOT / "scripts/build_site.py"), "--offline", "--output-dir", str(site)],
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 1)
         self.assertNotIn("Traceback", done.stderr)
         self.assertIn("Incomplete person registry", done.stderr)
         # Value: protects=--offline on a store that is not a database exits 1 with an error line naming it; fails_when=the precheck lets sqlite3.Error escape as a traceback; why_new=only a damaged registry inside a valid database was tested; seam=none
         self.db.write_bytes(b"not a database, " * 64)
-        script = [sys.executable, str(_support.ROOT / "scripts/build_dip_pulse_site.py"), "--offline", "--output-dir", str(site)]
+        script = [sys.executable, str(_support.ROOT / "scripts/build_site.py"), "--offline", "--output-dir", str(site)]
         corrupt = subprocess.run(script, capture_output=True, text=True)
         self.assertEqual(corrupt.returncode, 1)
         self.assertNotIn("Traceback", corrupt.stderr)
@@ -1505,11 +1505,11 @@ class WriterRobustnessTests(RegistryFixture, unittest.TestCase):
     def site(self):
         site = self.root / "site"
         (site / "data").mkdir(parents=True, exist_ok=True)
-        self.db = site / "data" / "bundestag-pulse.sqlite"
+        self.db = site / "data" / "open-parlament.sqlite"
         return site
 
     def offline(self, site, *extra):
-        script = [sys.executable, str(_support.ROOT / "scripts/build_dip_pulse_site.py"), "--offline", "--output-dir", str(site), *extra]
+        script = [sys.executable, str(_support.ROOT / "scripts/build_site.py"), "--offline", "--output-dir", str(site), *extra]
         return subprocess.run(script, capture_output=True, text=True)
 
     # Value: protects=--offline and --offline --repersist over a store path that is a directory exit 1 with an error line naming the store and leave it as it was; fails_when=open_readonly sits outside the CLI's try, so the open error is a traceback; why_new=third ship round (3) was only read, the CLI tests used a file that is not a database; seam=none
@@ -1609,15 +1609,15 @@ class WriterRobustnessTests(RegistryFixture, unittest.TestCase):
 
         def observe(staged):
             seen.append(sorted(p.relative_to(site).as_posix() for p in site.rglob("*")))
-            self.assertEqual(len(list(registry.private_dir(self.db).glob("bundestag-pulse.sqlite.*.tmp"))), 1)
+            self.assertEqual(len(list(registry.private_dir(self.db).glob("open-parlament.sqlite.*.tmp"))), 1)
 
         self.rebuild([report()], roster_ingest=observe)
         self.rebuild([report(), report(pid="s2")], roster_ingest=observe)
         with self.assertRaises(build.DatabaseRebuildError):
             self.rebuild([report()], roster_ingest=mock.Mock(side_effect=RuntimeError("roster down")))
         after = sorted(p.relative_to(site).as_posix() for p in site.rglob("*"))
-        self.assertEqual(seen, [["data"], ["data", "data/bundestag-pulse.sqlite"]])
-        self.assertEqual(after, ["data", "data/bundestag-pulse.sqlite"])
+        self.assertEqual(seen, [["data"], ["data", "data/open-parlament.sqlite"]])
+        self.assertEqual(after, ["data", "data/open-parlament.sqlite"])
         self.assertTrue(registry.writer_lock_path(self.db).exists())
 
     # Value: protects=every spelling of one store (a symlink to it, a .. path) takes the same writer lock, for the rebuild and for the facts engine; fails_when=the lock path is derived from the unresolved store path, so a symlinked store gets its own lock and two writers run at once; why_new=lock tests used one spelling only; seam=none

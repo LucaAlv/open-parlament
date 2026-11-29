@@ -18,11 +18,11 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_dip_pulse_site as build
+import build_site as build
 import derive
-import persist_dip_pulse_store as pulse_store
+import persist_store as pulse_store
 import politikfelder as pf
-import render_dip_pulse_html as pulse_html
+import render_html as pulse_html
 import validate_dip_protocol as dip
 from _support import FIXTURES
 
@@ -124,7 +124,7 @@ class ClosedListTests(unittest.TestCase):
             self.assertIn(pair, pf.EINZELPLAN_TO_POLITIKFELDER)
 
     def test_every_einzelplan_of_the_real_store_is_mapped(self) -> None:
-        data = Path(__file__).resolve().parent.parent / ".context" / "dip-pulse-site" / "data"
+        data = Path(__file__).resolve().parent.parent / ".context" / "site" / "data"
         reports = sorted(path for path in data.glob("plenarprotokoll-*.json") if path.name != "plenarprotokoll-catalog.json")
         if not reports:
             self.skipTest("no cached store in this checkout")
@@ -565,7 +565,7 @@ class CacheFileTests(unittest.TestCase):
             site = Path(tmp) / "site"
             staging = Path(tmp) / ".site.private"
             staging.mkdir()
-            old, young, other = (staging / ".dip-vorgang-cache.json.old.tmp", staging / ".dip-vorgang-cache.json.young.tmp", staging / "bundestag-pulse.sqlite.x.tmp")
+            old, young, other = (staging / ".dip-vorgang-cache.json.old.tmp", staging / ".dip-vorgang-cache.json.young.tmp", staging / "open-parlament.sqlite.x.tmp")
             for path in (old, young, other):
                 path.write_text("x", encoding="utf-8")
             hours_ago = time.time() - 2 * pf.STALE_TEMP_SECONDS
@@ -1218,7 +1218,7 @@ class RepersistGuardTests(unittest.TestCase):
         return pulse_store.stable_key("agenda", pulse_store.clean(protocol), build.source_index(index))
 
     def store(self, tmp: str, tops: list[tuple[str, str]], votes: list[tuple[str, str]]) -> Path:
-        path = Path(tmp) / "site" / "data" / "bundestag-pulse.sqlite"
+        path = Path(tmp) / "site" / "data" / "open-parlament.sqlite"
         path.parent.mkdir(parents=True)
         conn = sqlite3.connect(path)
         conn.execute("CREATE TABLE agenda_item_politikfelder (agenda_item_id, politikfeld, rank, source)")
@@ -1360,7 +1360,7 @@ class RepersistGuardTests(unittest.TestCase):
                 # Within one report ids equal after cleaning are one vote (derive.vote_identity
                 # cleans as persist does), so the first copy decides, here the plain "v1".
                 # The original order (" v1 " first, last copy decides) cannot hold any more: it
-                # is the behaviour change, pinned in test_derive and test_persist_dip_pulse_store.
+                # is the behaviour change, pinned in test_derive and test_persist_store.
                 late["sitting_votes"] = late["sitting_votes"] + early["sitting_votes"]
                 if final_missing:
                     with self.assertRaises(build.DatabaseRebuildError):
