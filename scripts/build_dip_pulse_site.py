@@ -161,9 +161,10 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
     "speech_rule_inputs": "Tatsächlich persistierte Zählregel je Plenarprotokoll und Prüfsumme der angewendeten Einträge der geprüften Liste; fehlende oder alte Version oder eine geänderte Liste verlangt einen expliziten XML-Replay.",
-    "withheld_units": "Zurückgehaltene Reden (ADR 0005): Reden, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder Reden auf der geprüften Liste, je mit Grund, Redner wie gedruckt, Seite, eigenen Worten und Wortzahl. Sie stehen in keiner Zählung; nur Erste Reden bindet sie über die Redner-ID an Personen: Ist die erste Rede einer Person zurückgehalten, zählt sie in keiner Woche als Debüt (ADR 0005).",
+    "withheld_units": "Zurückgehaltene Reden (ADR 0005): Reden, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder Reden auf der geprüften Liste, je mit Grund, Redner wie gedruckt, Seite, eigenen Worten und Wortzahl; eine auf Verlangen entfernte Rede (Grund erased, ADR 0007) ohne Wortlaut. Sie stehen in keiner Zählung; nur Erste Reden bindet sie über die Redner-ID oder, ist sie gelöscht, über die DIP-Personenkennung an Personen: Ist die erste Rede einer Person zurückgehalten, zählt sie in keiner Woche als Debüt (ADR 0005).",
+    "withheld_contributions": "Beiträge, deren Text auf ein Lösch- oder Widerspruchsverlangen nach DSGVO entfernt ist (ADR 0007), je mit Art, Parserschlüssel, Redner wie gedruckt, Seite und Zahlen, ohne Wortlaut. Sie stehen in keiner Zählung und nie in contributions.",
     "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
-    "withheld_turns": "Beiträge anderer Redner innerhalb einer zurückgehaltenen Rede, in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut; getrennt von den eigenen Worten des Redners in withheld_units.",
+    "withheld_turns": "Beiträge anderer Redner innerhalb einer zurückgehaltenen Rede, in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Rede ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
     "contributions": "Beiträge, die keine Rede sind: Zwischenfrage, schriftlicher Beitrag (zu_protokoll), Kurzintervention, Erwiderung, mündliche Erklärung (erklaerung), Frage und Antwort der Befragung der Bundesregierung und der Fragestunde, Ansprache (ansprache) des Präsidiums oder eines Gastes, je mit kind, Redner, Textumfang und Volltext. Ohne Seitenangabe bei Fragestunde-Beiträgen; Ein vorgelesener Fragesteller erhält mp_id nur bei eindeutiger Quellevidenz.",
     "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine Drucksache der Abstimmung fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
     "agenda_item_votes": "Zuordnung von namentlichen Abstimmungen zu Tagesordnungspunkten, mit dem Grund jeder Verknüpfung (basis).",
@@ -3855,7 +3856,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 29
+EXPORT_FORMAT = 30
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4808,7 +4809,15 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         for number, row in sorted(sittings.items(), key=lambda item: _document_number_order(item[0]))
     ]
     units.sort(key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
-    return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "units": units}
+    # Erased Beiträge (ADR 0007): listed by key for the release, in no share (a
+    # Beitrag is no Rede, and the share is of Reden's own words).
+    has_erased = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_contributions'").fetchone()
+    beitraege = sorted(
+        ({"document_number": number, "rede_id": rede_id, "reason": reason} for number, rede_id, reason in conn.execute(
+            "SELECT p.document_number, w.rede_id, w.reason FROM withheld_contributions w JOIN protocols p ON p.id = w.protocol_id"
+        )) if has_erased else (),
+        key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
+    return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "units": units, "beitraege": beitraege}
 
 
 def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -5025,12 +5034,18 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
              "**Zurückgehaltene Rede:** eine Rede, die der Parser wegen eines Beitrags eines anderen Redners nicht "
              "eindeutig lesen kann, oder eine Rede auf der geprüften Liste (`scripts/reviewed_units.json`). Die Sitzung "
              "bleibt mit allen übrigen Reden, Tagesordnungspunkten und Abstimmungen erhalten; die Rede steht mit Grund und "
-             "Text in `withheld_units` (die Beiträge anderer Redner darin in `withheld_turns`) und in keiner Zählung, weder "
+             "Text in `withheld_units` (die Beiträge anderer Redner darin in `withheld_turns`; zu entfernten Texten siehe "
+             "unten) und in keiner Zählung, weder "
              "als Rede noch als Beitrag noch für eine Person oder Fraktion. Ausnahme *Erste Reden*: Die erste Rede einer "
              "Person in unserer Abdeckung kann eine zurückgehaltene sein, gebunden über ihre Redner-ID an jede Person mit "
              "dieser ID; dann zählt diese Person in keiner Woche als Debütantin oder Debütant (ADR 0005, „Facts“). Eine "
              "Sitzung mit zurückgehaltenen Reden ist für Reden nicht vollständig erfasst: Jeder Fakt auf Basis der Reden "
              "in ihrer Woche und ihrem Monat bleibt *unvollständig erfasst*.", "",
+             "**Auf Verlangen entfernt (ADR 0007):** Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text "
+             "einer Einheit entfernt: Sie steht mit Grund `erased`, Redner, Seite und Zahlen, aber ohne Wortlaut in "
+             "`withheld_units` (eine Rede, die Beiträge anderer Redner darin ohne Wortlaut in `withheld_turns`) oder in "
+             "`withheld_contributions` (ein Beitrag), und in keiner Zählung. Die Begründung nennt nur ein Aktenzeichen. "
+             "Eine veröffentlichte Version bleibt unverändert; der Text fehlt ab der nächsten.", "",
              "Anteil = zurückgehaltene eigene Wörter / (eigene Wörter gespeicherter Reden + zurückgehaltene eigene "
              "Wörter); Wörter sind durch Leerraum getrennte Tokens. Beiträge anderer Redner in einer zurückgehaltenen "
              "Rede zählen nicht mit. `speeches.sequence` ist die Stelle der Rede im Tagesordnungspunkt; eine "
@@ -5433,6 +5448,13 @@ def _run_export(
     if (after.st_ino, after.st_size, after.st_mtime_ns) != (source_stat.st_ino, source_stat.st_size, source_stat.st_mtime_ns):
         dist_conn.close()
         raise RuntimeError("export: the build store changed while it was copied; re-run the export")
+    # An erased unit's words must not ship (ADR 0007). The export never runs the
+    # store gate, so it reads the gate's own query on the copy it will publish.
+    erased_text = pulse_store.erased_rows_with_text(dist_conn)
+    if erased_text:
+        dist_conn.close()
+        raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
+                           + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:
         # The Fakt der Woche tables stay in the build store (Q5,
@@ -5722,6 +5744,8 @@ def _run_export(
         },
         # Every withheld Rede by key, so a release names the ones it adds (D5, D9).
         "withheld_reden": withheld_coverage.pop("units"),
+        # Every erased Beitrag by key (ADR 0007, D10), for the same reason.
+        "withheld_beitraege": withheld_coverage.pop("beitraege"),
     }
     # The bytes _read_codebook_inputs hashed, so the listed sha256 equals
     # codebook_inputs["LICENSE-DATA.md"], which a release checks against its
@@ -5902,7 +5926,7 @@ def render_daten_datenstand(manifest: dict[str, Any]) -> str:
         share = _share(held_words, stored_words) or 0
         coverage_line += (
             f" &middot; {pulse_html.format_int(held)} {'Rede' if held == 1 else 'Reden'} zurückgehalten ({pulse_html.format_int(held_words)} Wörter, "
-            f"{share * 100:.2f} % der Redewörter; nicht mitgezählt, Text in withheld_units)"
+            f"{share * 100:.2f} % der Redewörter; nicht mitgezählt, Text in withheld_units, soweit nicht auf Verlangen entfernt)"
         )
     cut_sittings = (coverage.get("cut_protocols") or {}).get("by_sitting") or []
     if cut_sittings:
@@ -13037,7 +13061,12 @@ def render_datenschutz_page(
          "auf GitHub und, für geprüfte Versionen, bei Zenodo veröffentlicht und als versioniertes Archiv "
          "dauerhaft aufbewahrt, damit Zitate nachprüfbar bleiben. Eine veröffentlichte Version wird nicht "
          "nachträglich geändert; eine Berichtigung erscheint in der nächsten Version. Einen Widerspruch nach "
-         "Art. 21 DSGVO prüfen wir; gibt er Anlass zu einer Änderung, erscheint sie in der nächsten Version.</p>"),
+         "Art. 21 DSGVO prüfen wir; gibt er Anlass zu einer Änderung, erscheint sie in der nächsten Version.</p>"
+         "<p>Geben wir einem Lösch- oder Widerspruchsverlangen statt, entfernen wir den Text der betroffenen Rede "
+         "oder des betroffenen Beitrags ab der nächsten Version aus dem veröffentlichten Datensatz und von den "
+         "Seiten dieser Website; Redner, Seite und Umfang bleiben stehen, damit Zählungen nachprüfbar bleiben. "
+         "Veröffentlichte Versionen bleiben unverändert. Das Plenarprotokoll des Deutschen Bundestages selbst "
+         "bleibt bei der Quelle öffentlich.</p>"),
         ("Ihre Rechte",
          "<p>Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), "
          "Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). "

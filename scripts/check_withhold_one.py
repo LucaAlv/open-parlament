@@ -25,8 +25,20 @@ Zu-Protokoll Beiträge by id, speaker, kind and text (their sequence may shift,
 D3); Fragestunde turns whole; and the TOP's diagnostics except the withheld
 Rede's own same-asker merges. The withheld Rede must be the one picked.
 
+With ``--kind erase`` (ADR 0007) it erases instead of withholding, in two pick
+sets: ``erase-rede``, the middle Rede of each TOP, and ``erase-beitrag``, one
+Beitrag of each TOP (rotating over its Beiträge by the TOP's index: a nested
+Zwischenfrage, a Kurzintervention, a Fragestunde turn, a written Rede) and the
+sitting's first Beitrag outside any TOP. Each set is parsed once; a parse that
+refuses is re-run TOP by TOP, so a named refusal (text a rule moved into
+another unit, D7, or a Beitrag ``<rede>`` whose inner turn no rule reads) is
+counted and listed while every other TOP is still checked. Every other unit
+must come out byte-identical; the diagnostics naming an erased unit lose their
+text and evidence, and an erased Rede's own same-asker merges go, as withholding
+drops them.
+
 Usage:
-  python3 scripts/check_withhold_one.py XML_DIR [--wahlperiode 18 --wahlperiode 19] [--output result.json]
+  python3 scripts/check_withhold_one.py XML_DIR [--kind erase] [--wahlperiode 18 --wahlperiode 19] [--output result.json]
 
 Exit code 0 when every check passes, 1 otherwise. Run before shipping a change
 to the parser; it takes minutes, not seconds, so it is not in the unit suite.
@@ -188,28 +200,198 @@ def check_sitting(xml_text: str, entries: list[dict[str, str]] | None = None) ->
     return result
 
 
+ERASE_PICK_SETS = ("erase-rede", "erase-beitrag")
+#: A register number no real case has: the corpus check's entries only exist in memory.
+ERASE_REASON = "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 0000-000"
+#: How the parser names a refusal the plan expects (ADR 0007): moved text (D7),
+#: or a Beitrag <rede> that holds other speakers' turns.
+NAMED_REFUSALS = ("(ADR 0007, D7)", "needs a decision of its own (ADR 0007)")
+
+
+def erase_picks(base: dict[str, Any], pick_set: str) -> dict[int | None, str]:
+    """TOP index (None: outside any TOP) -> the key to erase, for one pick set."""
+    chosen: dict[int | None, str] = {}
+    for top in base["agenda_items"]:
+        if pick_set == "erase-rede":
+            rid = picks(top, "middle")
+        else:
+            units = top["contributions"]
+            rid = dip.erase_key(top["index"], units[top["index"] % len(units)]) if units else None
+        if rid:
+            chosen[top["index"]] = rid
+    if pick_set == "erase-beitrag" and base.get("sitting_contributions"):
+        chosen[None] = base["sitting_contributions"][0]["rede_id"]
+    return chosen
+
+
+def _picked_unit(base: dict[str, Any], index: int | None, key: str) -> dict[str, Any] | None:
+    """The emitted unit a key names, or None for a <rede> emitted as none (a resumed Rede)."""
+    if index is None:
+        return next(c for c in base["sitting_contributions"] if c["rede_id"] == key)
+    top = next(t for t in base["agenda_items"] if t["index"] == index)
+    for unit in [*top["speeches"], *top["withheld"]]:
+        if unit["rede_id"] == key:
+            return unit
+    return next((c for c in top["contributions"] if dip.erase_key(index, c) == key), None)
+
+
+def _erase_entry(xml_root, sitting: str, base: dict[str, Any], index: int | None, key: str) -> dict[str, str]:
+    unit = _picked_unit(base, index, key)
+    if unit is not None:
+        identity = dip.unit_identity(unit.get("speaker"))
+    else:  # a <rede> stored as no unit: its owner from the source, its own text empty
+        identity = _owner(xml_root, next(t for t in base["agenda_items"] if t["index"] == index), key) or ""
+    entry = {"sitting": sitting, "rede_id": key, "redner_id": identity, "kind": reviewed_units.ERASE, "reason": ERASE_REASON}
+    if reviewed_units.is_positional_key(key):
+        entry["text_sha256"] = reviewed_units.text_sha256((unit or {}).get("text") or "")
+    return entry
+
+
+def _scrubbed(diagnostic: dict[str, Any], erased: set[str]) -> dict[str, Any]:
+    if diagnostic.get("source_rede_id") in erased or diagnostic.get("target_rede_id") in erased:
+        return {**diagnostic, "text": None, "evidence": None}
+    return diagnostic
+
+
+def _placed(unit: dict[str, Any]) -> dict[str, Any]:
+    """A Beitrag as the check compares it: a nested or Zu-Protokoll Beitrag
+    without its sequence, which shifts when an erased Rede's nested Beiträge
+    leave (ADR 0005 D3, as for withholding)."""
+    if str(unit.get("rede_id") or "").startswith("nested:") or unit["kind"] == speech_kinds.ZU_PROTOKOLL:
+        return {k: v for k, v in unit.items() if k != "sequence"}
+    return unit
+
+
+def _unit_diff(label: str, expected: dict[str, Any], got: dict[str, Any]) -> list[str]:
+    problems = []
+    for key in sorted(set(expected) | set(got)):
+        if key not in got:
+            problems.append(f"{label} {key}: vanished")
+        elif key not in expected:
+            problems.append(f"{label} {key}: appeared")
+        elif expected[key] != got[key]:
+            problems.append(f"{label} {key}: changed")
+    return problems
+
+
+def compare_erased(base: dict[str, Any], forced: dict[str, Any], erased: dict[int | None, str]) -> list[str]:
+    """Every difference between the two parses that erasing ``erased`` (TOP index,
+    None outside any TOP, -> key) does not explain. Empty when the check passes."""
+    problems = []
+    forced_tops = {top["index"]: top for top in forced["agenda_items"]}
+    if len(forced_tops) != len(base["agenda_items"]):
+        return [f"TOP count {len(base['agenda_items'])} -> {len(forced_tops)}"]
+    keys = set(erased.values())
+    for top in base["agenda_items"]:
+        index, label = top["index"], top["top_id"]
+        other = forced_tops[index]
+        key = erased.get(index)
+        rede = key is not None and any(u["rede_id"] == key for u in [*top["speeches"], *top["withheld"]])
+        problems += _unit_diff(label, {s["rede_id"]: s for s in top["speeches"] if s["rede_id"] != key},
+                               {s["rede_id"]: s for s in other["speeches"]})
+        inside = {c["rede_id"] for c in top["contributions"]
+                  if rede and c.get("parent_rede_id") == key and str(c.get("rede_id") or "").startswith("nested:")}
+        problems += _unit_diff(label, {dip.erase_key(index, c): _placed(c) for c in top["contributions"]
+                                       if dip.erase_key(index, c) != key and c["rede_id"] not in inside},
+                               {dip.erase_key(index, c): _placed(c) for c in other["contributions"]})
+        expected_withheld = {w["rede_id"]: w for w in top["withheld"] if w["rede_id"] != key}
+        got_withheld = {w["rede_id"]: w for w in other["withheld"]}
+        if rede:
+            record = got_withheld.pop(key, None)
+            if record is None or record["reason"] != speech_kinds.ERASED or record["text"] is not None \
+                    or any(turn["text"] is not None for turn in record["nested_turns"]):
+                problems.append(f"{label} {key}: not erased, or erased with text")
+        problems += _unit_diff(f"{label} withheld", expected_withheld, got_withheld)
+        erased_beitraege = [c["rede_id"] for c in other.get("withheld_contributions") or []]
+        if erased_beitraege != ([key] if key is not None and not rede else []):
+            problems.append(f"{label}: erased Beiträge {erased_beitraege}, picked {key}")
+        if any(c["text"] is not None for c in other.get("withheld_contributions") or []):
+            problems.append(f"{label}: an erased Beitrag holds text")
+        expected_diagnostics = [_scrubbed(d, keys) for d in top["xml_turn_diagnostics"]
+                                if not (rede and d["source_rede_id"] == key and d["treatment"] == "merged_zwischenfrage")]
+        if expected_diagnostics != other["xml_turn_diagnostics"]:
+            problems.append(f"{label}: diagnostics changed")
+    sitting_key = erased.get(None)
+    problems += _unit_diff("outside any TOP", {c["rede_id"]: c for c in base.get("sitting_contributions") or []
+                                               if c["rede_id"] != sitting_key},
+                           {c["rede_id"]: c for c in forced.get("sitting_contributions") or []})
+    outside = [(c["rede_id"], c["text"]) for c in forced.get("sitting_withheld_contributions") or []]
+    if outside != ([(sitting_key, None)] if sitting_key else []):
+        problems.append(f"outside any TOP: erased Beiträge {outside}, picked {sitting_key}")
+    return problems
+
+
+def check_erase_picks(xml_text: str, sitting: str, names: list[dict[str, str]], base: dict[str, Any],
+                      chosen: dict[int | None, str]) -> dict[str, Any]:
+    """Erase ``chosen`` in one parse; on a refusal, re-run each pick alone so a
+    named refusal is listed and the other TOPs are still checked."""
+    root = dip.ET.fromstring(xml_text)
+    entries = [_erase_entry(root, sitting, base, index, key) for index, key in chosen.items()]
+    try:
+        forced = dip.parse_protocol_xml(xml_text, reviewed=list(names) + entries)
+    except Exception as exc:  # a refusal or a crash: isolate it to its TOP
+        if len(chosen) > 1:
+            total: dict[str, Any] = {"erased": 0, "problems": [], "refusals": []}
+            for index, key in chosen.items():
+                row = check_erase_picks(xml_text, sitting, names, base, {index: key})
+                total["erased"] += row["erased"]
+                total["problems"] += row["problems"]
+                total["refusals"] += row["refusals"]
+            return total
+        [key] = chosen.values()
+        if isinstance(exc, reviewed_units.ReviewedUnitsError) and any(marker in str(exc) for marker in NAMED_REFUSALS):
+            return {"erased": 0, "problems": [], "refusals": [f"{key}: {exc}"]}
+        return {"erased": 0, "problems": [f"{key}: parse failed: {type(exc).__name__}: {exc}"], "refusals": []}
+    return {"erased": len(chosen), "problems": compare_erased(base, forced, chosen), "refusals": []}
+
+
+def check_sitting_erase(xml_text: str, entries: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    """Both erase pick sets for one sitting: {pick set: {"erased": n, "problems": [...], "refusals": [...]}}."""
+    root = dip.ET.fromstring(xml_text)
+    sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
+    names = reviewed_units.for_sitting(sitting) if entries is None else entries
+    base = dip.parse_protocol_xml(xml_text, reviewed=list(names))
+    result = {}
+    for pick_set in ERASE_PICK_SETS:
+        chosen = erase_picks(base, pick_set)
+        if chosen:
+            result[pick_set] = check_erase_picks(xml_text, sitting, names, base, chosen)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("xml_dir", type=Path)
     parser.add_argument("--wahlperiode", action="append", default=[], help="only these Wahlperioden (repeatable)")
     parser.add_argument("--output", type=Path, help="write the full result as JSON")
+    parser.add_argument("--kind", choices=("withhold", "erase"), default="withhold",
+                        help="withhold one Rede per TOP (default), or erase one Rede and one Beitrag (ADR 0007)")
     args = parser.parse_args(argv)
     paths = sorted(args.xml_dir.glob("plenarprotokoll-*.xml"))
     if args.wahlperiode:
         paths = [p for p in paths if p.stem.split("-")[1] in set(args.wahlperiode)]
-    results, failed, totals = {}, 0, {name: 0 for name in PICK_SETS}
+    erase = args.kind == "erase"
+    count = "erased" if erase else "withheld"
+    results, failed, totals = {}, 0, {name: 0 for name in (ERASE_PICK_SETS if erase else PICK_SETS)}
+    refusals: dict[str, int] = {}
     for path in paths:
         try:
-            outcome = check_sitting(path.read_text(encoding="utf-8"))
+            outcome = (check_sitting_erase if erase else check_sitting)(path.read_text(encoding="utf-8"))
         except Exception as exc:
-            outcome = {"base": {"withheld": 0, "problems": [f"base parse failed: {type(exc).__name__}: {exc}"]}}
+            outcome = {"base": {count: 0, "problems": [f"base parse failed: {type(exc).__name__}: {exc}"], "refusals": []}}
         results[path.name] = outcome
         for name, row in outcome.items():
-            totals[name] = totals.get(name, 0) + row["withheld"]
+            totals[name] = totals.get(name, 0) + row[count]
+            for refusal in row.get("refusals") or []:
+                kind = "d7_moved_text" if NAMED_REFUSALS[0] in refusal else "beitrag_with_unread_turn"
+                refusals[kind] = refusals.get(kind, 0) + 1
             if row["problems"]:
                 failed += 1
                 print(f"{path.name} {name}: {row['problems'][:3]}", file=sys.stderr)
-    summary = {"sittings": len(paths), "withheld_per_pick_set": totals, "failed_checks": failed}
+    summary = {"sittings": len(paths), f"{count}_per_pick_set": totals, "failed_checks": failed}
+    if erase:
+        # Premise P8 of the plan: how often an erasure needs a second decision.
+        summary["named_refusals"] = refusals
     print(json.dumps(summary, ensure_ascii=False))
     if args.output:
         args.output.write_text(json.dumps({"summary": summary, "sittings": results}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

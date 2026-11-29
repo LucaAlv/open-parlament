@@ -23,7 +23,7 @@ import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
 #: A1 (Kurzinterventionen, Fragen and Antworten counted as Reden) and is warned about.
-VERSION = 19
+VERSION = 20
 
 KURZINTERVENTION = "kurzintervention"
 ERWIDERUNG = "erwiderung"
@@ -110,7 +110,19 @@ WITHHELD_REASONS: dict[str, tuple[str, str]] = {
         "jemand anderes spricht; er steht noch nicht auf der geprüften Liste (scripts/reviewed_units.json, "
         "ADR 0004), daher wird die Rede zurückgehalten, bis er einer Person und Art zugeordnet ist.",
     ),
+    "erased": (
+        "Text auf Verlangen entfernt",
+        "Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO (Art. 17, Art. 21) ist der Text entfernt "
+        "(scripts/reviewed_units.json, Art erase, ADR 0007); Redner, Seite und Zahlen bleiben, die Einheit "
+        "zählt nirgends mit.",
+    ),
 }
+#: The reason code of an ``erase`` entry (ADR 0007): the one withheld reason whose
+#: record keeps no text.
+ERASED = "erased"
+#: The reasons an entry of the reviewed list gives (``withhold``, ``erase``); every
+#: other code is a refusal the parser locates itself.
+LISTED_REASONS = frozenset({"reviewed", ERASED})
 #: The status of a ``<rede>`` the parser withholds (ADR 0005): stored in
 #: ``withheld_units``, outside every count, instead of under one of the kinds above.
 WITHHELD_STATUS = "withheld"

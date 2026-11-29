@@ -39,6 +39,7 @@ def mdb(mdb_id: str, names: list[tuple[str, str]], periods: list[int], adel: str
 
 
 STAMMDATEN = "<DOCUMENT><VERSION>1777449783</VERSION>{}</DOCUMENT>".format("".join([
+    # pregate-literal: VERSION=19 Wahlperiode 19, not the speech rule
     mdb("11000001", [("Ada", "Byron"), ("Ada", "Lovelace")], [18, 19]),  # a historical surname
     mdb("11000002", [("Bob", "Builder")], [17]),  # an MdB of WP 17 only: M1a
     mdb("11000005", [("Eve", "Merged")], [18]),

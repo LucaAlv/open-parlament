@@ -327,6 +327,43 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual([u["rede_id"] for u in changes["withheld_reden_added"]], ["R2"])
         self.assertIsNone(publish.withheld_cap_problem(changes, []))
 
+    # Value (ADR 0007): protects=an erased Rede and erased Beiträge reach the export with no text in any shipped file
+    #   (the SQLite bytes, every CSV, DATA.md), and the export refuses a store whose erased row holds text, since the
+    #   export never runs the gate; fails_when=the guard is dropped or reads another query than the gate; why_new=erase kind;
+    #   seam=none; no_claim=the site pages (test_render_dip_pulse_html)
+    def test_erased_units_reach_the_export_without_text_and_text_refuses_it(self) -> None:
+        import reviewed_units
+        import test_erase as te
+        xml = te.mixed_sitting()
+        reviewed_units.use(te.mixed_entries(xml))
+        self.addCleanup(reviewed_units.use, [])
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, te.report(dip.parse_protocol_xml(xml), "18/30"))
+        finally:
+            conn.close()
+        manifest = self.export()
+        gen_dir = self.exports_dir / manifest["generation"]
+        shipped = b"".join(path.read_bytes() if path.suffix != ".gz" else gzip.decompress(path.read_bytes())
+                           for path in sorted(gen_dir.iterdir()) if path.is_file())
+        for passage in ("Ein Lied", "Antwort von Meier", "Rede von Meier", "ob das wirklich stimmt"):
+            self.assertNotIn(passage.encode("utf-8"), shipped)
+        self.assertIn(b"withheld_contributions", shipped)
+        # D10: the manifest names each erased unit, and publish reconciles the lists with the exported rows.
+        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/30", "rede_id": "ID1", "reason": "erased"}])
+        self.assertEqual(manifest["withheld_beitraege"],
+                         [{"document_number": "18/30", "rede_id": "N2", "reason": "erased"},
+                          {"document_number": "18/30", "rede_id": "nested:ID2:2", "reason": "erased"}])
+        self.assertIsNone(publish.withheld_export_problem(manifest, gen_dir))
+        tampered = {**manifest, "withheld_beitraege": manifest["withheld_beitraege"][:1]}
+        self.assertIn("only in the export: 18/30 nested:ID2:2", publish.withheld_export_problem(tampered, gen_dir))
+        conn = sqlite3.connect(self.db_path)
+        conn.execute("UPDATE withheld_contributions SET text = 'Ein Lied' WHERE rede_id = 'N2'")
+        conn.commit()
+        conn.close()
+        with self.assertRaisesRegex(RuntimeError, "erased.*withheld_contributions 18/30 N2"):
+            self.export()
+
     # Value: protects=a real export (DATA.md with the authored inputs, datenstand.json) passes the public-output validator that now scans both; fails_when=authored text or the manifest holds a denylisted pattern, which would turn CI red on every build; why_new=validate_public_output started scanning data/exports documents; seam=none; no_claim=other surfaces
     def test_a_real_export_passes_the_public_output_validator(self) -> None:
         self.exports_dir = self.tmp / "site" / "data" / "exports"
@@ -1396,15 +1433,16 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
-    def test_all_thirty_three_csvs_named_and_headered(self) -> None:
+    def test_all_thirty_four_csvs_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 33)
+        self.assertEqual(len(csv_files), 34)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
-            "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "vote_link_reviews-local.csv.gz",
+            "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
+            "vote_link_reviews-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -1448,7 +1486,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 29)
+        self.assertEqual(manifest["export_format"], 30)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2020,7 +2058,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "vote_members": ["vote_id", "mp_id"], "vote_passages": ["vote_id", "document_id"],
             "vote_politikfelder": ["vote_id", "politikfeld"],
             "vote_proceedings": ["vote_id", "proceeding_id"], "votes": ["id"],
-            "withheld_turns": ["id"], "withheld_units": ["id"],
+            "withheld_contributions": ["id"], "withheld_turns": ["id"], "withheld_units": ["id"],
         })
 
     def _export_acting_after_copy(self, act):

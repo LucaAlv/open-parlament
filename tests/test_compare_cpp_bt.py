@@ -207,6 +207,23 @@ class CompareCppBtTests(unittest.TestCase):
         self.assertRegex(summary["input:cpp_bt"], r"^[0-9a-f]{64}  cpp\.zip$")
         self.assertRegex(summary["input:export"], r"^[0-9a-f]{64}  export\.sqlite$")
 
+    # Value: protects=ADR 0007: a <rede> whose Beitrag is erased (withheld_contributions) is ours, held back, not an
+    #   id we lack; fails_when=load_ours reads withheld_units alone and the erased Kurzintervention counts as unclassified;
+    #   why_new=schema 18; seam=none; no_claim=the real store
+    def test_an_erased_beitrag_counts_as_withheld(self) -> None:
+        db = sqlite3.connect(self.export)
+        db.execute("CREATE TABLE withheld_contributions (protocol_id TEXT, rede_id TEXT, speaker_name TEXT, fraktion TEXT)")
+        db.executemany("INSERT INTO withheld_contributions VALUES (?, ?, ?, ?)",
+                       [("1", "ID1800109999", "Gone", None), ("1", "fragestunde:2:4", "Frager", None)])
+        db.commit()
+        db.close()
+        cpp = self.dir / "cpp.zip"
+        write_cpp(cpp, cpp_rows(), as_zip=True)
+        code, message = self.run_main(cpp)
+        self.assertEqual(code, 0, message)
+        one = {row["sitting"]: row for row in self.sections()["sittings"]}["18/1"]
+        self.assertEqual((one["withheld"], one["unclassified"]), ("2", "0"))
+
     # Value: protects=surname and Fraktion differences are listed per Rede, a known-differences row turns a difference into "known", an unlisted one stays "read_by_hand", and label folding hides only label noise (Die Linke vs DIE LINKE.); fails_when=a diacritic difference is folded away, a known row stops matching, or a label difference passes; why_new=the script did not exist; seam=none; no_claim=who is right
     def test_surname_and_fraktion_differences_and_the_known_file(self) -> None:
         cpp = self.dir / "cpp.csv"

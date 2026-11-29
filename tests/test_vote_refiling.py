@@ -234,6 +234,7 @@ class ReportTests(unittest.TestCase):
     def test_every_copy_of_a_vote_is_marked(self) -> None:
         fractions = [fraction("AfD", no=1), fraction("fraktionslos", no=1)]
         report = {
+            # pregate-literal: VERSION=19 the Dokumentnummer 19/30, not the speech rule
             "protocol": {"dokumentnummer": "19/30"},
             "agenda_items": [{"votes": [vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions)]},
                              {"votes": [vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions)]}],

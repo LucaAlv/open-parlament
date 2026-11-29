@@ -33,11 +33,11 @@ from stable_ids import (
     canonical_dip_person_id, contribution_occurrence_id, document_id, document_issuer,
     document_number as document_number_canonical,
     roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, stable_key,
-    unprinted_contribution_id, withheld_occurrence_id, withheld_turn_id,
+    unprinted_contribution_id, withheld_contribution_id, withheld_occurrence_id, withheld_turn_id,
 )
 
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_dip_pulse_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -107,6 +107,11 @@ def require_current_schema(conn):
     if protocols and "xml_cut_unplaced_reden" not in protocols:
         # Schema 16: no count of the DIP Reden a cut cannot place, so a floor
         # and a sitting DIP has not indexed would read as exact counts.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    withheld = {row[1] for row in conn.execute("PRAGMA table_info(withheld_units)")}
+    if withheld and "dip_person_id" not in withheld:
+        # Schema 17: no erased units (ADR 0007): no withheld_contributions and no
+        # DIP identity on a withheld Rede; the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     documents = {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
     if documents and "herausgeber" not in documents:
@@ -438,7 +443,8 @@ def initialize(conn: sqlite3.Connection) -> None:
 
         -- Reden the parser withheld (ADR 0005): a refused Rede, or one on the
         -- reviewed list. Outside every count; no person bound. speeches and
-        -- contributions never hold them.
+        -- contributions never hold them. An erased Rede (reason erased, ADR
+        -- 0007) keeps no text here or in its turns.
         CREATE TABLE IF NOT EXISTS withheld_units (
           id TEXT PRIMARY KEY NOT NULL,
           protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
@@ -448,6 +454,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           reason TEXT NOT NULL,
           reason_detail TEXT NOT NULL,
           xml_redner_id TEXT,
+          -- DIP Personenkennung of a speaker with no Redner-ID (D8): erste-reden binds it
+          dip_person_id TEXT,
           speaker_name TEXT,
           fraktion TEXT,
           page INTEGER,
@@ -477,6 +485,33 @@ def initialize(conn: sqlite3.Connection) -> None:
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(withheld_unit_id, marker)
+        );
+
+        -- Beiträge erased on request (ADR 0007): a Zwischenfrage, Kurzintervention,
+        -- Erwiderung, Fragestunde turn, written Rede or Ansprache. Outside every
+        -- count; no person bound; never in contributions. text is always NULL.
+        -- withheld_units holds Reden only, so erste-reden and coverage read it alone.
+        CREATE TABLE IF NOT EXISTS withheld_contributions (
+          id TEXT PRIMARY KEY NOT NULL,
+          protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
+          agenda_item_id TEXT REFERENCES agenda_items(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL,
+          -- the parser key the erase entry names
+          rede_id TEXT NOT NULL,
+          sequence INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          reason_detail TEXT NOT NULL,
+          xml_redner_id TEXT,
+          dip_person_id TEXT,
+          speaker_name TEXT,
+          fraktion TEXT,
+          page INTEGER,
+          char_count INTEGER NOT NULL DEFAULT 0,
+          word_count INTEGER NOT NULL DEFAULT 0,
+          text TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE(protocol_id, rede_id)
         );
 
         CREATE TABLE IF NOT EXISTS contributions (
@@ -1170,6 +1205,8 @@ def replace_protocol(conn: sqlite3.Connection, report: dict[str, Any], now: str)
 
     conn.execute("DELETE FROM agenda_items WHERE protocol_id = ?", (protocol_id,))
     conn.execute("DELETE FROM contributions WHERE protocol_id = ?", (protocol_id,))
+    # Erased Beiträge outside any TOP have no agenda item to cascade from.
+    conn.execute("DELETE FROM withheld_contributions WHERE protocol_id = ?", (protocol_id,))
     conn.execute(
         """
         INSERT INTO protocols(
@@ -1636,15 +1673,16 @@ def persist_withheld(
             """
             INSERT INTO withheld_units(
               id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail,
-              xml_redner_id, speaker_name, fraktion, page, page_quadrant, char_count, word_count,
+              xml_redner_id, dip_person_id, speaker_name, fraktion, page, page_quadrant, char_count, word_count,
               nested_word_count, text, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 unit_id, protocol_id, agenda_item_id, rede_id, int(unit["sequence"]),
                 unit["reason"], unit["reason_detail"],
                 derive.first_redner_id(speaker.get("xml_redner_id")),
+                canonical_dip_person_id(speaker.get("dip_person_id")),
                 clean(derive.undouble(speaker.get("display_name"))), clean(speaker.get("fraktion")),
                 page, quadrant, int(unit["char_count"]), int(unit["word_count"]),
                 int(unit["nested_word_count"]), clean_wording(unit.get("text")), now, now,
@@ -1667,6 +1705,61 @@ def persist_withheld(
                     int(turn["char_count"]), int(turn["word_count"]), clean_wording(turn.get("text")), now, now,
                 ),
             )
+
+
+def persist_withheld_contributions(
+    conn: sqlite3.Connection, protocol_id: str, units: list[dict[str, Any]], agenda_item_id: str | None, now: str
+) -> None:
+    """Beiträge erased on request (ADR 0007), of one TOP or, with
+    ``agenda_item_id`` None, of the sitting outside any TOP. The speaker is kept
+    as printed and bound to no person; no text is written."""
+    for unit in units:
+        speech_kinds.validate_kind(unit["kind"])
+        key = clean(unit.get("rede_id"))
+        speaker = unit.get("speaker") or {}
+        page, _quadrant = source_page_ref(unit.get("source_page"))
+        conn.execute(
+            """
+            INSERT INTO withheld_contributions(
+              id, protocol_id, agenda_item_id, kind, rede_id, sequence, reason, reason_detail,
+              xml_redner_id, dip_person_id, speaker_name, fraktion, page, char_count, word_count,
+              text, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                withheld_contribution_id(protocol_id, key), protocol_id, agenda_item_id, unit["kind"], key,
+                int(unit["sequence"]), unit["reason"], unit["reason_detail"],
+                derive.first_redner_id(speaker.get("xml_redner_id")),
+                canonical_dip_person_id(speaker.get("dip_person_id")),
+                clean(derive.undouble(speaker.get("display_name"))), clean(speaker.get("fraktion")),
+                page, int(unit["char_count"]), int(unit["word_count"]), clean_wording(unit.get("text")), now, now,
+            ),
+        )
+
+
+#: Where an erased unit's text would sit (ADR 0007), as (table, query of its
+#: protocol and unit): one tuple, so the gate and the export guard read the same
+#: tables (D2). A table that may hold an erased unit's words joins it here.
+ERASED_TEXT_QUERIES = (
+    ("withheld_units", "SELECT protocol_id, rede_id FROM withheld_units "
+                       "WHERE reason = 'erased' AND text IS NOT NULL"),
+    ("withheld_turns", "SELECT t.protocol_id, w.rede_id || ' marker ' || t.marker FROM withheld_turns t "
+                       "JOIN withheld_units w ON w.id = t.withheld_unit_id "
+                       "WHERE w.reason = 'erased' AND t.text IS NOT NULL"),
+    ("withheld_contributions", "SELECT protocol_id, rede_id FROM withheld_contributions WHERE text IS NOT NULL"),
+)
+
+
+def erased_rows_with_text(conn: sqlite3.Connection, limit: int = 5) -> list[str]:
+    """Up to ``limit`` erased rows that hold text, as "<table> <protocol> <unit>":
+    an erasure that left words behind (ADR 0007). The store gate fails on any,
+    and the export refuses to write a distribution copy (the export never runs
+    the gate)."""
+    hits: list[str] = []
+    for table, query in ERASED_TEXT_QUERIES:
+        hits += [f"{table} {protocol_id} {unit}" for protocol_id, unit in conn.execute(f"{query} LIMIT {int(limit)}")]
+    return hits[:limit]
 
 
 def _vote_id(vote: dict[str, Any]) -> str:
@@ -2138,6 +2231,7 @@ def persist_report(
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
         persist_contributions(conn, protocol_id, {"index": 0, "xml_contributions": report.get("xml_contributions") or []}, None, now, protocol)
+        persist_withheld_contributions(conn, protocol_id, report.get("xml_withheld_contributions") or [], None, now)
         # The report is a complete snapshot for this sitting. Remove old votes
         # from the sitting that disappeared from the refreshed report; linked
         # data is cascaded with them.
@@ -2158,6 +2252,7 @@ def persist_report(
             persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol)
             persist_contributions(conn, protocol_id, item, agenda_item_id, now, protocol)
             persist_withheld(conn, protocol_id, item, agenda_item_id, now)
+            persist_withheld_contributions(conn, protocol_id, item.get("xml_withheld_contributions") or [], agenda_item_id, now)
         for _item, vote in report_vote_pairs:
             persist_vote(conn, vote, protocol_id, now, top_link_step=vote_bases[_vote_id(vote)].step)
         # The sitting's review records are the entries applied now, never an older run's.

@@ -1696,7 +1696,7 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "text": {
-          "meaning": "Wortlaut des Beitrags, gebildet wie speeches.text.",
+          "meaning": "Wortlaut des Beitrags, gebildet wie speeches.text; in einer Rede mit Grund erased immer NULL (ADR 0007).",
           "unit": "Normalisierter Wortlaut als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
           "license": "dip"
@@ -1716,7 +1716,7 @@
       }
     },
     "withheld_units": {
-      "meaning": "Zurückgehaltene Reden (ADR 0005): eine Rede, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Rede auf der geprüften Liste. Sie steht in keiner Zählung, weder als Rede noch als Beitrag; Text und Grund bleiben hier erhalten. Nur Erste Reden bindet sie über die Redner-ID an Personen: Ist die erste Rede einer Person zurückgehalten, zählt diese Person in keiner Woche als Debüt, und ihre Sitzung ist für Reden nicht vollständig erfasst (ADR 0005, „Facts“).",
+      "meaning": "Zurückgehaltene Reden (ADR 0005): eine Rede, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Rede auf der geprüften Liste. Sie steht in keiner Zählung, weder als Rede noch als Beitrag. Text und Grund bleiben hier erhalten, außer bei Grund erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text entfernt (ADR 0007), Redner, Seite und Zahlen bleiben. Nur Erste Reden bindet sie über die Redner-ID oder, ist sie gelöscht, über die DIP-Personenkennung an Personen: Ist die erste Rede einer Person zurückgehalten, zählt diese Person in keiner Woche als Debüt, und ihre Sitzung ist für Reden nicht vollständig erfasst (ADR 0005, „Facts“).",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung aus Protokollkennung und Rede-ID.",
@@ -1749,13 +1749,13 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "reason": {
-          "meaning": "Grund des Zurückhaltens als Code. refused_nested_contribution: Ein Beitrag eines anderen Redners in dieser Rede passt zu keiner geprüften Regel (Zwischenfrage, Kurzintervention, Sitzungsleitung); die Rede wird zurückgehalten.; refused_nested_question_speaker: In einer Befragung der Bundesregierung ist ein Redner in dieser Rede weder als Fragesteller noch als Antwortender erkennbar; die Rede wird zurückgehalten.; reviewed: Auf der geprüften Liste (scripts/reviewed_units.json) mit Begründung zurückgehalten, etwa weil eine ganze Rede als Zwischenfrage gelesen würde.; unreviewed_presidium: Eine Rede des Präsidiums oder eines Gastes, oder eine kurze Rede, die wie ein Eid oder die Annahme einer Wahl liest, steht noch nicht auf der geprüften Liste (scripts/reviewed_units.json, ADR 0004); sie wird zurückgehalten, bis sie als Ansprache, Sitzungsleitung oder Verfahrensschritt eingeordnet ist.",
-          "unit": "Einer der Codes refused_nested_contribution, refused_nested_question_speaker, reviewed, unreviewed_presidium, unreviewed_name_speaker.",
+          "meaning": "Grund des Zurückhaltens als Code. refused_nested_contribution: Ein Beitrag eines anderen Redners in dieser Rede passt zu keiner geprüften Regel (Zwischenfrage, Kurzintervention, Sitzungsleitung); die Rede wird zurückgehalten. refused_nested_question_speaker: In einer Befragung der Bundesregierung ist ein Redner in dieser Rede weder als Fragesteller noch als Antwortender erkennbar; die Rede wird zurückgehalten. reviewed: Auf der geprüften Liste (scripts/reviewed_units.json) mit Begründung zurückgehalten, etwa weil eine ganze Rede als Zwischenfrage gelesen würde. unreviewed_presidium: Eine Rede des Präsidiums oder eines Gastes, oder eine kurze Rede, die wie ein Eid oder die Annahme einer Wahl liest, steht noch nicht auf der geprüften Liste (scripts/reviewed_units.json, ADR 0004); sie wird zurückgehalten, bis sie als Ansprache, Sitzungsleitung oder Verfahrensschritt eingeordnet ist. unreviewed_name_speaker: In der Rede steht ein Beitrag, den die Quelle wie einen Satz der Sitzungsleitung druckt, obwohl ihn jemand anderes spricht; er steht noch nicht auf der geprüften Liste (scripts/reviewed_units.json, ADR 0004), daher wird die Rede zurückgehalten, bis er einer Person und Art zugeordnet ist. erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO (Art. 17, Art. 21) ist der Text entfernt (scripts/reviewed_units.json, Art erase, ADR 0007); Redner, Seite und Zahlen bleiben, die Einheit zählt nirgends mit.",
+          "unit": "Einer der Codes refused_nested_contribution, refused_nested_question_speaker, reviewed, unreviewed_presidium, unreviewed_name_speaker, erased.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "reason_detail": {
-          "meaning": "Wortlaut der Parserverweigerung (mit Marker) oder die Begründung des Eintrags der geprüften Liste.",
+          "meaning": "Wortlaut der Parserverweigerung (mit Marker) oder die Begründung des Eintrags der geprüften Liste; bei erased die feste Formel „Lösch- oder Widerspruchsverlangen nach DSGVO, Az. <Nummer>“, die niemanden nennt.",
           "unit": "Meldungs- oder Begründungstext.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
           "license": "eigene-auswertung-uebernommene-quelldaten"
@@ -1764,6 +1764,12 @@
           "meaning": "Redner-ID der Quelle für den Redner der Rede, wie gedruckt; keine Personenzuordnung.",
           "unit": "Quellkennung als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
+          "license": "dip"
+        },
+        "dip_person_id": {
+          "meaning": "DIP-Personenkennung eines Redners ohne Redner-ID der Quelle, wie die geprüfte Liste ihn bindet (dip:<n>); Erste Reden bindet eine gelöschte Rede (Grund erased) darüber an die Person, jede andere nur über die Redner-ID.",
+          "unit": "DIP-Personenkennung als Text oder NULL.",
+          "source": "Geprüfte Liste (scripts/reviewed_units.json) zum Plenarprotokoll-XML; ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
           "license": "dip"
         },
         "speaker_name": {
@@ -1809,9 +1815,122 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "text": {
-          "meaning": "Eigene Worte des Redners, wie speeches.text gebildet (einschließlich Text, den die Regeln an diese Rede angehängt haben). Beiträge anderer Redner stehen in withheld_turns.",
+          "meaning": "Eigene Worte des Redners, wie speeches.text gebildet (einschließlich Text, den die Regeln an diese Rede angehängt haben). Beiträge anderer Redner stehen in withheld_turns. Bei Grund erased immer NULL (ADR 0007).",
           "unit": "Normalisierter Wortlaut als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
+          "license": "dip"
+        },
+        "created_at": {
+          "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
+          "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
+          "source": "Lokale Projektbuchhaltung: agenda_items.created_at wird gesetzt, wenn persist_dip_pulse_store.replace_protocol die Datensätze der Sitzung neu schreibt, und stammt nicht aus einer externen Quelle.",
+          "license": "eigene-metadaten"
+        },
+        "updated_at": {
+          "meaning": "Zeitpunkt der letzten Speicherung/Änderung dieses Datensatzes im Projekt; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt.",
+          "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
+          "source": "Lokale Projektbuchhaltung: agenda_items.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
+          "license": "eigene-metadaten"
+        }
+      }
+    },
+    "withheld_contributions": {
+      "meaning": "Beiträge, deren Text auf ein Lösch- oder Widerspruchsverlangen nach DSGVO entfernt ist (ADR 0007): eine Zwischenfrage, Kurzintervention, Erwiderung, Frage oder Antwort einer Befragung oder Fragestunde, eine Rede zu Protokoll oder eine Ansprache. Sie stehen in keiner Zählung und nie in contributions; Art, Redner, Seite und Zahlen bleiben, der Text nicht. Entfernte Reden stehen in withheld_units.",
+      "columns": {
+        "id": {
+          "meaning": "Projektseitige Kennung aus Protokollkennung und Parserschlüssel (rede_id).",
+          "unit": "Stabiler Projektschlüssel als Text.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes.",
+          "license": "dip"
+        },
+        "agenda_item_id": {
+          "meaning": "Kennung des Tagesordnungspunkts, in dem der Beitrag steht; NULL für eine Rede zu Protokoll ohne Zuordnung oder eine Ansprache außerhalb jedes Tagesordnungspunkts.",
+          "unit": "Projektschlüssel als Text oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "kind": {
+          "meaning": "Art des Beitrags, wie contributions.kind.",
+          "unit": "Einer der Beitragsart-Codes von contributions.kind.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "rede_id": {
+          "meaning": "Parserschlüssel des Beitrags, den der Eintrag der geprüften Liste nennt: Rede-ID der Quelle, nested:<Rede>:<Marker> für einen eingebetteten Beitrag, annex:<Block>:<Stelle> für eine Rede zu Protokoll ohne ID, fragestunde:<Tagesordnungspunkt>:<Stelle> für einen Fragestundenbeitrag oder N<Nummer> für eine Ansprache.",
+          "unit": "Quell- oder Parserkennung als Text.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "sequence": {
+          "meaning": "Stelle des Beitrags im selben Zahlenraum wie contributions.sequence.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "reason": {
+          "meaning": "Grund des Zurückhaltens als Code; hier immer erased (siehe withheld_units.reason).",
+          "unit": "Der Code erased.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "reason_detail": {
+          "meaning": "Die feste Formel „Lösch- oder Widerspruchsverlangen nach DSGVO, Az. <Nummer>“ des Eintrags der geprüften Liste; sie nennt niemanden.",
+          "unit": "Begründungstext.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "xml_redner_id": {
+          "meaning": "Redner-ID der Quelle für den Redner des Beitrags, wie gedruckt; keine Personenzuordnung.",
+          "unit": "Quellkennung als Text oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "dip"
+        },
+        "dip_person_id": {
+          "meaning": "DIP-Personenkennung eines Redners ohne Redner-ID der Quelle, wie die geprüfte Liste ihn bindet; keine Personenzuordnung.",
+          "unit": "DIP-Personenkennung als Text oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "dip"
+        },
+        "speaker_name": {
+          "meaning": "Name des Redners, wie gedruckt oder wie die Sitzungsleitung ihn ankündigt.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "dip"
+        },
+        "fraktion": {
+          "meaning": "Fraktion des Redners, wie gedruckt (nicht vereinheitlicht).",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "dip"
+        },
+        "page": {
+          "meaning": "Druckseite, auf der der Beitrag beginnt.",
+          "unit": "Seitenzahl als Ganzzahl oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "dip"
+        },
+        "char_count": {
+          "meaning": "Zeichen des entfernten Texts, vor dem Entfernen gezählt.",
+          "unit": "Anzahl Zeichen als Ganzzahl.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "word_count": {
+          "meaning": "Wörter des entfernten Texts als durch Leerraum getrennte Tokens, vor dem Entfernen gezählt.",
+          "unit": "Anzahl Wörter als Ganzzahl.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "text": {
+          "meaning": "Immer NULL: der Text ist auf Verlangen entfernt (ADR 0007).",
+          "unit": "Immer NULL (kein Wortlaut).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
           "license": "dip"
         },
         "created_at": {

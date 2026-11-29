@@ -2620,14 +2620,15 @@ def word_count(paragraphs: list[str]) -> int:
 
 def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: dict[str, Any] | None,
                     page: dict[str, Any] | None, own: "SpeechText", nested: list[dict[str, Any]],
-                    would_be: str) -> dict[str, Any]:
+                    would_be: str, kind: str | None) -> dict[str, Any]:
     """A withheld Rede as it stands after pass 1: its speaker's own words
     (``text``, as a stored speech would hold them, with any text pass 1 merged
     into it) and, apart, the other speakers' turns pass 1 left in it, in marker
     order. Segments pass 1 moved out or ruled procedural are in neither (D7).
     ``would_be`` is the status the ``<rede>`` takes if accepted (``would_be``),
-    which the cut rule reads (``protocol_cut.printed_reden``); the report keeps
-    it, the store does not."""
+    which the cut rule reads (``protocol_cut.printed_reden``). ``kind`` is the
+    Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
+    The report keeps both, the store neither."""
     turns = []
     for segment in nested:
         text = speech_kinds.join_paragraphs(segment["paragraphs"])
@@ -2639,8 +2640,150 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
         "paragraph_count": len(own.paragraphs), "char_count": len(own.text),
         "word_count": word_count(own.paragraphs), "text": own.text, "paragraphs": own.paragraphs,
         "nested_turns": turns, "nested_word_count": sum(turn["word_count"] for turn in turns),
-        "would_be": would_be,
+        "would_be": would_be, "kind": kind,
     }
+
+
+def unit_identity(speaker: dict[str, Any] | None) -> str:
+    """A unit's own identity as an ``erase`` entry names it (D8): its first
+    Redner-ID, else ``dip:<n>`` for a speaker bound by a DIP Personenkennung, else
+    empty (a guest Ansprache, a Fragestunde question read out for an absent asker)."""
+    speaker = speaker or {}
+    redner_id = derive.first_redner_id(speaker.get("xml_redner_id"))
+    if redner_id:
+        return redner_id
+    return f"dip:{speaker['dip_person_id']}" if speaker.get("dip_person_id") else ""
+
+
+def check_erase_entry(entry: dict[str, str], sitting: str, key: str, speaker: dict[str, Any] | None, text: str) -> None:
+    """An ``erase`` entry names its unit (ADR 0007): the speaker's identity
+    matches (D8) and, for a position-built key, the fingerprint of the unit's own
+    text as emitted, checked before the text is dropped (D9). Either mismatch
+    stops the run: the list, not the source, needs correcting."""
+    identity = unit_identity(speaker)
+    if identity != entry["redner_id"]:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} erase {key} names identity {entry['redner_id'] or '(none)'}, "
+            f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
+    if reviewed_units.is_positional_key(key):
+        actual = reviewed_units.text_sha256(text)
+        if actual != entry["text_sha256"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} erase {key} gives text_sha256 {entry['text_sha256']}, but the unit "
+                f"the parser emits there gives {actual}; check that {key} still names the unit the request is about, "
+                f"then set text_sha256 to {actual}")
+
+
+def erased_contribution(kind: str, key: str, parent: str | None, sequence: int, detail: str,
+                        speaker: dict[str, Any] | None, page: dict[str, Any] | None, paragraphs: list[str]) -> dict[str, Any]:
+    """An erased Beitrag (ADR 0007, D3): what ``withheld_contributions`` stores,
+    with its counts taken from the text as emitted; ``apply_erasures`` drops the
+    text. ``rede_id`` is the parser key the entry names, also for a Fragestunde
+    turn, which a stored Beitrag keeps without one."""
+    text = speech_kinds.join_paragraphs(paragraphs)
+    return {"kind": kind, "rede_id": key, "parent_rede_id": parent, "sequence": sequence,
+            "reason": speech_kinds.ERASED, "reason_detail": detail, "speaker": speaker, "source_page": page,
+            "paragraph_count": len(paragraphs), "char_count": len(text), "word_count": word_count(paragraphs),
+            "text": text, "paragraphs": paragraphs}
+
+
+#: Treatments of a pass-1 rule that would move the erased owner's own words out
+#: of the source ``<rede>`` into another unit, where they would stay (ADR 0007,
+#: D7). None does today (code review of 2026-11-29): ``merged_rede`` gives a
+#: resumed Rede's continuation back to its own speaker's previous Rede, and
+#: ``merged_erwiderung`` moves the Erwiderung speaker's reply printed inside a
+#: Kurzintervention into that Erwiderung, so both carry the target speaker's
+#: words; ``merged_zwischenfrage`` stays inside its own Rede. A future rule that
+#: moves the source owner's words is listed here.
+MOVED_OUT_TREATMENTS: frozenset[str] = frozenset()
+FRAGESTUNDE_POSITION = re.compile(r"^fragestunde:([1-9]\d*):([1-9]\d*)$")
+
+
+def erase_key(top_index: int, unit: dict[str, Any]) -> str:
+    """The parser key an ``erase`` entry names an emitted Beitrag of TOP
+    ``top_index`` by (ADR 0007, D4): its ``rede_id``, or for a Fragestunde turn,
+    which has none, ``fragestunde:<TOP index>:<sequence>`` (``FRAGESTUNDE_POSITION``)."""
+    return unit["rede_id"] or f"fragestunde:{top_index}:{unit['sequence']}"
+
+
+def _locate_erased_beitrag(key: str, agenda_items: list[dict[str, Any]], sitting_contributions: list[dict[str, Any]]
+                           ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None] | None:
+    """The emitted Beitrag a key names: the list holding it, the unit, its TOP."""
+    fragestunde = FRAGESTUNDE_POSITION.fullmatch(key)
+    if fragestunde:
+        index, sequence = int(fragestunde.group(1)), int(fragestunde.group(2))
+        for top in agenda_items:
+            if top["index"] != index:
+                continue
+            for unit in top["contributions"]:
+                if (unit["rede_id"] is None and unit["sequence"] == sequence
+                        and unit["kind"] in (speech_kinds.FRAGESTUNDE_FRAGE, speech_kinds.FRAGESTUNDE_ANTWORT)):
+                    return top["contributions"], unit, top
+        return None
+    for top in agenda_items:
+        for unit in top["contributions"]:
+            if unit["rede_id"] == key:
+                return top["contributions"], unit, top
+    for unit in sitting_contributions:
+        if unit["rede_id"] == key:
+            return sitting_contributions, unit, None
+    return None
+
+
+def _drop_text(record: dict[str, Any]) -> None:
+    record["text"] = None
+    record["paragraphs"] = []
+    for turn in record.get("nested_turns") or []:
+        turn["text"] = None
+
+
+def apply_erasures(sitting: str, agenda_items: list[dict[str, Any]], sitting_contributions: list[dict[str, Any]],
+                   entries: dict[str, dict[str, str]], matched: set[str]) -> list[dict[str, Any]]:
+    """The last step of a parse (ADR 0007, D6): every ``erase`` entry pass 2 did not
+    already withhold names a Beitrag (nested, annex, Fragestunde, Ansprache), which
+    leaves ``contributions`` for its TOP's ``withheld_contributions``, or the
+    sitting's list it returns. Then no erased record, none of its turns and no
+    diagnostic whose source or target is erased keeps text or evidence. The
+    erased owner's words that a pass-1 rule listed in ``MOVED_OUT_TREATMENTS``
+    moved into a unit with no entry of its own stop the run naming that unit
+    (D7; no rule is listed today); an entry naming nothing stops it too."""
+    erased = set(entries)
+    sitting_withheld: list[dict[str, Any]] = []
+    for key in sorted(erased - matched):
+        entry = entries[key]
+        found = _locate_erased_beitrag(key, agenda_items, sitting_contributions)
+        if found is None:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} erase {key} names no unit this sitting's XML emits "
+                "(a Rede of a TOP, a split part, a nested Beitrag, an annex Rede, a Fragestunde turn or an Ansprache); "
+                "the entry is stale or misapplied")
+        holder, unit, top = found
+        check_erase_entry(entry, sitting, key, unit["speaker"], unit["text"])
+        holder.remove(unit)
+        record = erased_contribution(unit["kind"], key, unit.get("parent_rede_id"), unit["sequence"], entry["reason"],
+                                     unit["speaker"], unit.get("source_page"), unit["paragraphs"])
+        (top["withheld_contributions"] if top is not None else sitting_withheld).append(record)
+    for top in agenda_items:
+        for diagnostic in top["xml_turn_diagnostics"]:
+            if (diagnostic["treatment"] in MOVED_OUT_TREATMENTS and diagnostic["source_rede_id"] in erased
+                    and diagnostic.get("target_rede_id") not in erased):
+                raise reviewed_units.ReviewedUnitsError(
+                    f"scripts/reviewed_units.json: {sitting} erase {diagnostic['source_rede_id']}: a rule moved words of it "
+                    f"into {diagnostic['target_rede_id']} ({diagnostic['treatment']}, marker {diagnostic['marker_ordinal']}), "
+                    f"which would keep them; erase {diagnostic['target_rede_id']} as well, or decide the request otherwise "
+                    "(ADR 0007, D7)")
+        for diagnostic in top["xml_turn_diagnostics"]:
+            if diagnostic.get("source_rede_id") in erased or diagnostic.get("target_rede_id") in erased:
+                diagnostic["text"] = None
+                diagnostic["evidence"] = None
+        for record in top["withheld"]:
+            if record["reason"] == speech_kinds.ERASED:
+                _drop_text(record)
+        for record in top["withheld_contributions"]:
+            _drop_text(record)
+    for record in sitting_withheld:
+        _drop_text(record)
+    return sitting_withheld
 
 
 #: The ``would_be`` of a withheld ``<rede>`` whose kind ADR 0004 says must be
@@ -2746,6 +2889,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     loose_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.LOOSE_KINDS}
     unit_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.UNIT_KINDS}
     own_words_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.OWN_WORDS}
+    erase_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.ERASE}
+    matched_erase: set[str] = set()
     matched_loose: set[str] = set()
     matched_entries: set[str] = set()
     inventory = raw_rede_inventory(root)
@@ -2821,6 +2966,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         pages: list[dict[str, Any]] = list(rest_pages)
         nested_units: list[dict[str, Any]] = []
         withheld: list[dict[str, Any]] = []
+        withheld_contributions: list[dict[str, Any]] = []
         diagnostics: list[dict[str, Any]] = list(name_diagnostics.pop(id(top), []))
         attachments: dict[str, list[str]] = {}
         procedural_reden = set()
@@ -2983,6 +3129,30 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             }
             if nested and not rid:
                 raise ValueError(f"nested contribution needs a source rede id at {top.get('top-id')} sequence {sequence}")
+            erase_entry = erase_entries.get(rid or "")
+            erased_beitrag = None
+            if erase_entry is not None:
+                # ADR 0007, D6: erased where a withhold entry withholds, before any
+                # same-asker merge, so the turns keep one record per marker; a unit a
+                # located refusal would withhold is erased in its place.
+                matched_erase.add(rid)
+                check_erase_entry(erase_entry, sitting, rid, redner, own_text.text)
+                if label.kind in speech_kinds.CONTRIBUTION_KINDS and rid not in procedural_reden:
+                    # A Kurzintervention, Erwiderung or other Beitrag <rede> (D3). It is
+                    # emitted as usual, so another speaker's turn in it stays the Beitrag
+                    # it is; only its own record is erased (below).
+                    erased_beitrag = erased_contribution(
+                        label.kind, rid, label.parent_rede_id, sequence, erase_entry["reason"], redner, page_ref,
+                        own_text.paragraphs)
+                    if not nested:
+                        withheld_contributions.append(erased_beitrag)
+                        record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
+                        continue
+                else:
+                    withheld.append(withheld_record(rid, sequence, speech_kinds.ERASED, erase_entry["reason"], redner, page_ref,
+                                                    own_text, nested, would_be(label, rid in procedural_reden, refused.get(rid)), label.kind))
+                    record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
+                    continue
             entry = reviewed_entries.get(rid or "")
             if entry is not None:
                 matched_entries.add(rid)
@@ -2994,7 +3164,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 # The entry decides that the unit is withheld, not what it would be: a kind
                 # ADR 0004 says must be reviewed first stays undecided (``refused``).
                 withheld.append(withheld_record(rid, sequence, "reviewed", entry["reason"], redner, page_ref, own_text, nested,
-                                                would_be(label, rid in procedural_reden, refused.get(rid))))
+                                                would_be(label, rid in procedural_reden, refused.get(rid)), label.kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             # Commit on finish (ADR 0005): the Rede's own units and diagnostics
@@ -3053,12 +3223,21 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         nested_kind, f"nested:{rid}:{segment['marker']}", rid, 0,
                         segment["speaker"], segment["paragraphs"], page_ref))
             except LocatedRefusal as refusal:
+                if erased_beitrag is not None:
+                    raise reviewed_units.ReviewedUnitsError(
+                        f"scripts/reviewed_units.json: {sitting} erase {rid}: this {label.kind} holds a turn no rule reads "
+                        f"({refusal}), so it would be withheld whole with that turn's text; it needs a decision of its own "
+                        "(ADR 0007)") from refusal
                 withheld.append(withheld_record(rid, sequence, refusal.reason, str(refusal), redner, page_ref, own_text, nested,
-                                                would_be(label, rid in procedural_reden, refusal)))
+                                                would_be(label, rid in procedural_reden, refusal), label.kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             nested_units.extend(rede_nested)
             diagnostics.extend(rede_diagnostics)
+            if erased_beitrag is not None:
+                withheld_contributions.append(erased_beitrag)
+                record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
+                continue
             if rid in procedural_reden:
                 pass
             elif label.kind is None:
@@ -3129,6 +3308,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 "speeches": speeches,
                 "contributions": contributions,
                 "withheld": withheld,
+                # Erased Beiträge (ADR 0007, D3): never in withheld, which holds Reden.
+                "withheld_contributions": withheld_contributions,
                 "unplaced_turn_count": unplaced_turn_count,
             }
         )
@@ -3153,12 +3334,14 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         ansprache["sequence"] = len(sitting_contributions) + 1
         sitting_contributions.append(ansprache)
     reconcile_reden(sitting, inventory, statuses, split_parts)
+    sitting_withheld_contributions = apply_erasures(sitting, agenda_items, sitting_contributions, erase_entries, matched_erase)
     return {
         "xml_sha256": xml_source_sha256(xml_text),
         # The reviewed-list entries this parse applied, as a digest: the store
         # keeps it so an edit of the list forces a replay (R3).
         "reviewed_digest": reviewed_units.digest(list(sitting_entries)),
         "sitting_contributions": sitting_contributions,
+        "sitting_withheld_contributions": sitting_withheld_contributions,
         "vote_recommendations": parse_vote_recommendations(root),
         "xml_protocol": {
             "wahlperiode": root.attrib.get("wahlperiode"),
@@ -4925,6 +5108,8 @@ def xml_top_fields(top: dict[str, Any]) -> dict[str, Any]:
         "xml_contributions": [dict(c) for c in top["contributions"]],
         # Reden the parser withheld (ADR 0005), outside every count.
         "xml_withheld": [dict(w) for w in top.get("withheld") or []],
+        # Erased Beiträge (ADR 0007), with no text.
+        "xml_withheld_contributions": [dict(c) for c in top.get("withheld_contributions") or []],
         "xml_speakers": [
             {
                 "rede_id": speech["rede_id"],
@@ -4977,6 +5162,19 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         # before an accepted report can contain an unplaced turn.
         "fragestunde_unplaced_turns": sum(top.get("unplaced_turn_count", 0) for top in agenda_items),
     }
+
+
+def printed_kind_counts(parsed_xml: dict[str, Any]) -> dict[str, int]:
+    """Beiträge per Kind as the XML prints them, which the DIP comparison
+    (``speech_kinds.dip_mismatches``) reads: the stored ones, the erased ones
+    (ADR 0007) and the withheld Reden that would be a Beitrag (ADR 0005). An
+    erased or withheld Kurzintervention is still printed, and DIP lists it."""
+    tops = parsed_xml["agenda_items"]
+    units = [c for top in tops for c in top["contributions"]] + list(parsed_xml.get("sitting_contributions") or [])
+    units += [c for top in tops for c in top.get("withheld_contributions") or []]
+    units += parsed_xml.get("sitting_withheld_contributions") or []
+    units += [w for top in tops for w in top.get("withheld") or [] if w["would_be"] == "beitrag"]
+    return speech_kinds.kind_counts(units)
 
 
 KIND_MISMATCH_WARNING = "Die XML zählt "
@@ -5135,10 +5333,11 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> No
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
         generation["available_top_count"] = sum(1 for item in report.get("agenda_items") or [] if item.get("llm_summary"))
     report["xml_contributions"] = parsed_xml.get("sitting_contributions", [])
+    report["xml_withheld_contributions"] = parsed_xml.get("sitting_withheld_contributions", [])
     summary = report.setdefault("validation_summary", {})
     summary.update(contribution_summary(parsed_xml["agenda_items"], parsed_xml.get("sitting_contributions")))
     mismatches = speech_kinds.dip_mismatches(
-        summary["xml_contribution_counts"], (report.get("api_records") or {}).get("aktivitaeten") or []
+        printed_kind_counts(parsed_xml), (report.get("api_records") or {}).get("aktivitaeten") or []
     )
     summary["contribution_dip_mismatches"] = mismatches
     summary.update(protocol_cut.cut_summary(parsed_xml, (report.get("api_records") or {}).get("aktivitaeten")))
@@ -5422,9 +5621,7 @@ def enrich_with_api(
             f"{failed_ids}{suffix}."
         )
 
-    kind_mismatches = speech_kinds.dip_mismatches(
-        speech_kinds.kind_counts(c for top in agenda_items for c in top["contributions"]), activities
-    )
+    kind_mismatches = speech_kinds.dip_mismatches(printed_kind_counts(parsed_xml), activities)
     warnings.extend(kind_mismatch_warnings(kind_mismatches))
 
     vote_records = len(roll_call_cache)
@@ -5685,6 +5882,8 @@ def build_report(
         # The votes no TOP claimed; derive and the store read them from here.
         "sitting_votes": enrichment["sitting_votes"],
         "xml_contributions": parsed_xml.get("sitting_contributions", []),
+        # Erased Beiträge outside any TOP (ADR 0007), with no text.
+        "xml_withheld_contributions": parsed_xml.get("sitting_withheld_contributions", []),
         "acquisition": acquisition,
     }
     if getattr(args, "summary_mode", "off") != "off":

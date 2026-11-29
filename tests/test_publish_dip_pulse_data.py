@@ -1156,7 +1156,22 @@ class FollowUpReleaseTests(ReleaseTestCase):
             for entry in (withheld, protocols):
                 (Path(tmp) / entry["name"]).write_bytes(b"not gzip")
             problem = publish.withheld_export_problem(manifest, Path(tmp))
-            self.assertIn("cannot read the exported withheld_units or protocols table", problem or "")
+            self.assertIn("cannot read the exported protocols table", problem or "")
+
+    # Value: protects=ADR 0007: an export before ERASED_LIST_FORMAT has neither the withheld_contributions table nor the
+    #   withheld_beitraege list and is still reconciled on its Reden; a current export without the table is refused;
+    #   fails_when=the format gate is dropped (every older generation is refused) or inverted (a current export with no
+    #   table passes); why_new=the daten_export test reconciles a current export only; seam=none; no_claim=row comparison
+    def test_an_export_before_the_erased_list_is_reconciled_without_it(self) -> None:
+        manifest = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))
+        generation = self.exports_copy / manifest["generation"]
+        files = [e for e in manifest["files"] if not e["name"].startswith("withheld_contributions")]
+        self.assertLess(len(files), len(manifest["files"]))
+        older = {**manifest, "files": files, "export_format": publish.release_changes.ERASED_LIST_FORMAT - 1}
+        older.pop("withheld_beitraege", None)
+        self.assertIsNone(publish.withheld_export_problem(older, generation))
+        current = {**older, "export_format": publish.release_changes.ERASED_LIST_FORMAT}
+        self.assertIn("lists 0 withheld_contributions tables", publish.withheld_export_problem(current, generation) or "")
 
     # Value: protects=a previous manifest whose export_format is not an integer is refused (class 9); fails_when=previous_manifest_problem only checks the field is present, so "17" decides whether the withheld list may be absent; why_new=P2; seam=main
     def test_a_previous_manifest_needs_an_integer_export_format(self) -> None:

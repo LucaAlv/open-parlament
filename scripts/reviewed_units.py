@@ -73,6 +73,21 @@ entry with a ``kind``:
   a part split from it that ends with ``after``. ``redner_id`` is the owner's
   of that unit. One host can hold several runs: entries differ by ``first``.
 
+- ``erase`` (ADR 0007, ``docs/plans/text-free-withholding.md``): an erasure request
+  (Art. 17 or 21 DSGVO). The parser withholds the unit with reason ``erased`` and
+  keeps no copy of its words: speaker, page and counts stay, text and paragraphs
+  do not (``validate_dip_protocol.apply_erasures``). It names any unit by the
+  parser's own key: a ``<rede>`` id, a split part ``<id>:<marker>``, a nested
+  Beitrag ``nested:<rede>:<marker>``, an annex Rede by its id or
+  ``annex:<block>:<place>``, a Fragestunde turn ``fragestunde:<TOP index>:<sequence>``,
+  or a guest's Ansprache ``N<ordinal>``. A key the parser builds from positions
+  (anything but a plain ``<rede>`` id) adds ``text_sha256``: the first 16 hex of
+  the SHA-256 of the unit's own text as the parser emits it, so a shifted
+  position stops the run. ``redner_id`` is the unit's own identity, a Redner-ID
+  or ``dip:<n>``, and empty exactly when the unit has none. ``reason`` is the
+  fixed formula ``ERASE_REASON_RE`` with a register number and nothing else: the
+  file is public, and no name may slip into it.
+
 ``redner_id`` is the first Redner-ID of that unit's owner marker; an entry whose
 unit the sitting does not hold, or whose owner differs, stops the run
 (``validate_dip_protocol``): the list, not the source, needs correcting.
@@ -144,13 +159,16 @@ ANNEX_PARAGRAPHS = "annex_paragraphs"
 #: The kinds ``mark_annex_texts`` applies; every caller that parses an annex reads
 #: them (``parse_protocol_xml``, ``check_withhold_one``).
 ANNEX_KINDS = frozenset({ANNEX_REDE, ANNEX_PARAGRAPHS})
-KINDS = frozenset({WITHHOLD, OWN_WORDS}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
+#: An erasure request (ADR 0007): withheld like ``withhold``, with no text kept.
+ERASE = "erase"
+KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
 ENTRY_KEYS = frozenset({"sitting", "rede_id", "redner_id", "kind", "reason"})
 NAME_ENTRY_KEYS = ENTRY_KEYS | {"name"}
 LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
 ANNEX_ENTRY_KEYS = ENTRY_KEYS | {"name", "label"}
 ANNEX_PARAGRAPHS_ENTRY_KEYS = ENTRY_KEYS | {"first", "after"}
+ERASE_POSITIONAL_ENTRY_KEYS = ENTRY_KEYS | {"text_sha256"}
 SITTING_RE = re.compile(r"^\d{2}/\d{1,3}$")
 REDE_ID_RE = re.compile(r"^[A-Za-z0-9]+(?::\d+)*$")
 WHOLE_REDE_ID_RE = re.compile(r"^[A-Za-z0-9]+$")
@@ -161,6 +179,29 @@ LOOSE_REDE_ID_RE = re.compile(r"^M[1-9]\d*$")
 ANNEX_REDE_ID_RE = re.compile(r"^(?:A[1-9]\d*|(?!A\d+$)[A-Za-z0-9]+)$")
 ANNEX_HOST_ID_RE = re.compile(r"^(?!A\d+$)[A-Za-z0-9]+$")
 PAGE_RE = re.compile(r"^([1-9]\d{0,5})([A-D])$")
+#: The parser keys an erase entry can name (see the module docstring).
+ERASE_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+(?::\d+)*|nested:[A-Za-z0-9]+(?::\d+)*:\d+"
+                              r"|annex:[1-9]\d*:[1-9]\d*|fragestunde:[1-9]\d*:[1-9]\d*)$")
+#: A key taken from the XML as printed, a ``<rede>`` id: the speaker check alone
+#: guards it. Every other key is built from positions and needs ``text_sha256``.
+XML_REDE_ID_RE = re.compile(r"^(?![NMA][1-9]\d*$)[A-Za-z0-9]+$")
+ERASE_REDNER_ID_RE = re.compile(r"^(?:\d+|dip:[1-9]\d*)?$")
+TEXT_SHA256_RE = re.compile(r"^[0-9a-f]{16}$")
+#: The only reason an erase entry may give: the file is public in git and the
+#: reason is exported, so it names the case by its register number alone.
+ERASE_REASON_RE = re.compile(r"^Lösch- oder Widerspruchsverlangen nach DSGVO, Az\. [0-9]{4}-[0-9]{3}$")
+
+
+def is_positional_key(rede_id: str) -> bool:
+    """Whether the parser builds this key from positions, so an erase entry naming
+    it carries ``text_sha256``."""
+    return not XML_REDE_ID_RE.fullmatch(rede_id)
+
+
+def text_sha256(text: str) -> str:
+    """The fingerprint an erase entry gives for a position-built key: the first 16
+    hex of the SHA-256 of the unit's own text as the parser emits it."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 _cache: dict[Path, dict[str, list[dict[str, str]]]] = {}
 #: Entries ``use`` installed in place of the shipped file (tests), or None.
@@ -178,6 +219,8 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         raise ReviewedUnitsError(f"{where} must be an object with exactly one key, \"entries\", an array")
     by_sitting: dict[str, list[dict[str, str]]] = {}
     seen: set[tuple[str, ...]] = set()
+    erased: set[tuple[str, str]] = set()
+    withheld: set[tuple[str, str]] = set()
     for position, entry in enumerate(data["entries"], 1):
         label = f"{where} entry {position}"
         name_kind = isinstance(entry, dict) and entry.get("kind") in NAME_KINDS
@@ -185,6 +228,16 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         own_words = isinstance(entry, dict) and entry.get("kind") == OWN_WORDS
         annex_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_REDE
         paragraphs_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_PARAGRAPHS
+        erase_kind = isinstance(entry, dict) and entry.get("kind") == ERASE
+        if erase_kind:
+            _check_erase(entry, label)
+            key = (entry["sitting"], entry["rede_id"], ERASE)
+            if key in seen:
+                raise ReviewedUnitsError(f"{label}: {' '.join(key)} is listed twice")
+            seen.add(key)
+            erased.add((entry["sitting"], entry["rede_id"]))
+            by_sitting.setdefault(entry["sitting"], []).append(dict(entry))
+            continue
         keys = (NAME_ENTRY_KEYS if name_kind else LOOSE_ENTRY_KEYS if loose_kind
                 else OWN_WORDS_ENTRY_KEYS if own_words else ANNEX_ENTRY_KEYS if annex_kind
                 else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind else ENTRY_KEYS)
@@ -197,6 +250,8 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
                 raise ReviewedUnitsError(f"{label}: {key} must be a nonempty string")
         if not SITTING_RE.fullmatch(entry["sitting"]):
             raise ReviewedUnitsError(f"{label}: sitting {entry['sitting']!r} is not WP/NR, e.g. 18/2")
+        if entry["kind"] == WITHHOLD:
+            withheld.add((entry["sitting"], entry["rede_id"]))
         if loose_kind:
             if not LOOSE_REDE_ID_RE.fullmatch(entry["rede_id"]):
                 raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a marker as M<ordinal>, not {entry['rede_id']!r}")
@@ -247,7 +302,40 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             raise ReviewedUnitsError(f"{label}: {' '.join(key)} is listed twice")
         seen.add(key)
         by_sitting.setdefault(entry["sitting"], []).append(dict(entry))
+    both = sorted(erased & withheld)
+    if both:
+        raise ReviewedUnitsError(f"{where}: {' '.join(both[0])} has both erase and withhold entries; "
+                                 "an erasure withholds the unit already, keep the erase entry alone")
     return by_sitting
+
+
+def _check_erase(entry: dict[str, Any], label: str) -> None:
+    """The per-kind rules of an ``erase`` entry: ``redner_id`` may be empty,
+    ``text_sha256`` stands exactly on a position-built key, and ``reason`` is the
+    fixed formula."""
+    rede_id = entry.get("rede_id")
+    positional = isinstance(rede_id, str) and is_positional_key(rede_id)
+    keys = ERASE_POSITIONAL_ENTRY_KEYS if positional else ENTRY_KEYS
+    if set(entry) != keys:
+        extra = (" (a position-built key carries text_sha256, a <rede> id does not)"
+                 if set(entry) ^ keys == {"text_sha256"} else "")
+        raise ReviewedUnitsError(f"{label} must have exactly the keys {', '.join(sorted(keys))}{extra}")
+    for key in keys:
+        if not isinstance(entry[key], str):
+            raise ReviewedUnitsError(f"{label}: {key} must be a string")
+    if not SITTING_RE.fullmatch(entry["sitting"]):
+        raise ReviewedUnitsError(f"{label}: sitting {entry['sitting']!r} is not WP/NR, e.g. 18/2")
+    if not ERASE_REDE_ID_RE.fullmatch(rede_id):
+        raise ReviewedUnitsError(f"{label}: rede_id {rede_id!r} is no parser key: a <rede> id, <id>:<n>, "
+                                 "nested:<rede>:<marker>, annex:<block>:<place>, fragestunde:<TOP index>:<sequence> or N<n>")
+    if not ERASE_REDNER_ID_RE.fullmatch(entry["redner_id"]):
+        raise ReviewedUnitsError(f"{label}: redner_id {entry['redner_id']!r} is not a Redner-ID, dip:<n>, "
+                                 "or empty for a unit without identity")
+    if positional and not TEXT_SHA256_RE.fullmatch(entry["text_sha256"]):
+        raise ReviewedUnitsError(f"{label}: text_sha256 {entry['text_sha256']!r} is not 16 lower-case hex digits")
+    if not ERASE_REASON_RE.fullmatch(entry["reason"]):
+        raise ReviewedUnitsError(f"{label}: an erase entry's reason must read exactly "
+                                 "\"Lösch- oder Widerspruchsverlangen nach DSGVO, Az. <JJJJ>-<NNN>\" and name no one")
 
 
 def load(path: Path = PATH) -> dict[str, list[dict[str, str]]]:

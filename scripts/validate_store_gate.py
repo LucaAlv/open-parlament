@@ -95,6 +95,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 from dip_cache import PERSON_FILENAME  # noqa: E402
+import persist_dip_pulse_store  # noqa: E402
 import protocol_cut  # noqa: E402
 import reviewed_end_times  # noqa: E402
 import reviewed_units  # noqa: E402
@@ -313,6 +314,11 @@ def store_counts(database_path: Path) -> dict[str, Any]:
             "SELECT reason, COUNT(*) FROM withheld_units GROUP BY reason ORDER BY reason")) if has_withheld else None
         counts["withheld_words"] = conn.execute(
             "SELECT COALESCE(SUM(word_count), 0) FROM withheld_units").fetchone()[0] if has_withheld else None
+        # Erased Beiträge (schema 18, ADR 0007); None in a store from before them.
+        has_erased = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_contributions'").fetchone() is not None
+        counts["withheld_contributions"] = (conn.execute("SELECT COUNT(*) FROM withheld_contributions").fetchone()[0]
+                                            if has_erased else None)
         counts["persons"] = conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
         # Schema 10 stores a total the source did not give as NULL, not 0.
         counts["votes_without_total"] = conn.execute(
@@ -358,14 +364,53 @@ def withheld_also_counted(database_path: Path) -> list[str]:
 
 
 def withheld_without_redner_id(database_path: Path) -> list[str]:
-    """Up to five withheld Reden with no Redner-ID. erste-reden binds a withheld
-    Rede to its speaker by Redner-ID (ADR 0005 "Facts"); one without binds no
-    one, so the owner reads it before the gate passes."""
+    """Up to five withheld Reden with no Redner-ID, other than an erased Rede with a
+    DIP identity. erste-reden binds a withheld Rede to its speaker by Redner-ID or
+    DIP Personenkennung (ADR 0005 "Facts", ADR 0007 D8); the owner reads one that
+    binds no one before the gate passes. Only an erased Rede passes on its DIP
+    identity (D8): a refused or reviewed Rede of a speaker with no Redner-ID is
+    read, since erste-reden binds a Personenkennung only through an ``mps`` row
+    and a non-MdB has none. An erased Rede whose ``erase`` entry names no
+    identity passes too: its speaker has none (a guest), so there is no one to bind."""
+    conn = open_readonly(database_path)
+    try:
+        rows = conn.execute(
+            "SELECT w.protocol_id, w.rede_id, w.reason, p.document_number FROM withheld_units w "
+            "JOIN protocols p ON p.id = w.protocol_id "
+            "WHERE (w.xml_redner_id IS NULL OR TRIM(w.xml_redner_id) = '') "
+            "AND (w.dip_person_id IS NULL OR w.reason IS NOT 'erased') "
+            "ORDER BY w.protocol_id, w.rede_id").fetchall()
+    finally:
+        conn.close()
+
+    def no_identity_listed(rede_id: str, document_number: str) -> bool:
+        return any(entry["kind"] == reviewed_units.ERASE and entry["rede_id"] == rede_id and entry["redner_id"] == ""
+                   for entry in reviewed_units.for_sitting(document_number))
+
+    return [f"{protocol_id} {rede_id}" for protocol_id, rede_id, reason, number in rows
+            if not (reason == "erased" and no_identity_listed(rede_id, number))][:5]
+
+
+def erased_rows_with_text(database_path: Path) -> list[str]:
+    """Up to five erased rows that hold text (ADR 0007): the query the export guard
+    runs too (``persist_dip_pulse_store.erased_rows_with_text``, D2)."""
+    conn = open_readonly(database_path)
+    try:
+        return persist_dip_pulse_store.erased_rows_with_text(conn)
+    finally:
+        conn.close()
+
+
+def erased_beitrag_also_counted(database_path: Path) -> list[str]:
+    """Up to five erased Beiträge (ADR 0007) also stored in ``contributions`` of
+    their sitting: by key, or, for a Fragestunde turn, which a stored Beitrag keeps
+    without one, by its TOP and place."""
     conn = open_readonly(database_path)
     try:
         return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
-            "SELECT protocol_id, rede_id FROM withheld_units WHERE xml_redner_id IS NULL OR TRIM(xml_redner_id) = '' "
-            "ORDER BY protocol_id, rede_id LIMIT 5")]
+            "SELECT w.protocol_id, w.rede_id FROM withheld_contributions w WHERE EXISTS (SELECT 1 FROM contributions c "
+            "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id OR (c.rede_id IS NULL "
+            "AND c.agenda_item_id IS w.agenda_item_id AND c.sequence = w.sequence))) ORDER BY w.protocol_id, w.rede_id LIMIT 5")]
     finally:
         conn.close()
 
@@ -888,6 +933,10 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         checks["no_withheld_rede_counted"] = not receipt["withheld_also_counted"]
         receipt["withheld_without_redner_id"] = withheld_without_redner_id(database_path)
         checks["every_withheld_rede_has_a_redner_id"] = not receipt["withheld_without_redner_id"]
+        receipt["erased_rows_with_text"] = erased_rows_with_text(database_path)
+        checks["no_erased_text"] = not receipt["erased_rows_with_text"]
+        receipt["erased_beitrag_also_counted"] = erased_beitrag_also_counted(database_path)
+        checks["no_erased_beitrag_counted"] = not receipt["erased_beitrag_also_counted"]
         receipt["abweichler_count_mismatches"] = abweichler_count_mismatches(database_path)
         checks["abweichler_count_matches_members"] = not receipt["abweichler_count_mismatches"]
         receipt["reviewed_vote_links"] = reviewed_vote_link_check(database_path, reviewed_vote_links.load())

@@ -4,7 +4,7 @@ status: accepted
 
 # Withhold a refused Rede instead of leaving out its whole Sitzung
 
-When the parser cannot read one Rede of a Sitzung, that Rede is withheld and the rest of the Sitzung is kept. The same holds for a Rede the owner has reviewed and put on a list. A withheld Rede keeps its text and its reason in `withheld_units`. It counts nowhere: not as a Rede, not as a Beitrag, and not for a Person or a Zusammenschluss. The Sitzung keeps its other Reden, its Tagesordnungspunkte, its Drucksache links and its namentliche Abstimmungen. A Sitzung stays out whole only for a defect of its source, or for a defect that cannot be narrowed to single Reden.
+When the parser cannot read one Rede of a Sitzung, that Rede is withheld and the rest of the Sitzung is kept. The same holds for a Rede the owner has reviewed and put on a list. A withheld Rede keeps its text and its reason in `withheld_units`, except one erased on request, which keeps no text ([ADR 0007](0007-erase-a-units-text-on-request.md)). It counts nowhere: not as a Rede, not as a Beitrag, and not for a Person or a Zusammenschluss. The Sitzung keeps its other Reden, its Tagesordnungspunkte, its Drucksache links and its namentliche Abstimmungen. A Sitzung stays out whole only for a defect of its source, or for a defect that cannot be narrowed to single Reden.
 
 Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the eng review of 2026-11-09 (decisions D1 to D10 in [v1-scope-review.md](../plans/v1-scope-review.md), "Eng review: the withholding build"). Built in coverage gate PR 2 ([coverage-gate-pr2.md](../plans/coverage-gate-pr2.md)). Until then, the decision of 2026-10-22 applied: one refused unit kept its whole Sitzung out. That left out 85 of 801 catalog Sitzungen, the longest days of WP 18 and 19, with every vote held on them.
 
@@ -23,6 +23,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 
 - An earlier rule can move text before the refusal. A resumed Rede's words go back to the same speaker's previous Rede (`merged_rede`), and a reply goes to its Erwiderung (`merged_erwiderung`). That text stays where the rule put it, also when the Rede it came from is withheld later. The withheld record holds what was left.
 - Text another Rede gave to a withheld Rede goes with it.
+- The same holds for an erased unit (ADR 0007): both rules move the target speaker's own words, never the source owner's, so the target stays stored, unchanged.
 - The source Rede reconciles as `withheld`. Its moved segments are recorded in the diagnostics, which name their target. That is how "partly merged into X, rest withheld" is carried: one status plus the diagnostics. Turns a rule treated as procedural (Sitzungsleitung, an election acceptance) are not speech and are in neither field.
 
 ## What stays the same

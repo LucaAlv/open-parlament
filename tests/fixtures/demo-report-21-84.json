@@ -142,6 +142,7 @@
         }
       ],
       "xml_withheld": [],
+      "xml_withheld_contributions": [],
       "xml_speakers": [
         {
           "rede_id": "ID218402000",
@@ -786,7 +787,7 @@
   "warnings": [],
   "validation_summary": {
     "xml_top_count": 1,
-    "speech_kinds_version": 19,
+    "speech_kinds_version": 20,
     "vote_inputs_version": 1,
     "xml_speech_count": 14,
     "xml_contribution_counts": {

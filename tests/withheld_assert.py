@@ -7,6 +7,7 @@ import contextlib
 import re
 from unittest import mock
 
+import speech_kinds
 import validate_dip_protocol as dip
 
 
@@ -26,6 +27,6 @@ def assert_withheld(test, pattern, reason=None):
 
     with mock.patch.object(dip, "parse_protocol_xml", observed):
         yield withheld
-    located = [w for w in withheld if w["reason"] != "reviewed" and reason in (None, w["reason"])]
+    located = [w for w in withheld if w["reason"] not in speech_kinds.LISTED_REASONS and reason in (None, w["reason"])]
     test.assertTrue(any(re.search(pattern, w["reason_detail"]) for w in located),
                     f"no Rede withheld for a refusal matching {pattern!r}; withheld: {[w['reason_detail'] for w in located]}")

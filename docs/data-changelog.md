@@ -39,6 +39,7 @@ What only a person knows is **authored** in a JSON file passed as `--changes`:
 - **First release:** no authored file is needed; the changelog says "Erste Veröffentlichung." (an authored file may give another summary, but no corrections or schema changes). The release script needs `--initial` for this; it never guesses "initial" from missing tags.
 - **Later release:** `--changes` and `--previous-manifest` are required. The previous manifest must be the latest published release (the newest `data-*` tag on origin; with `--publish` also the newest release gh lists; local tags do not count), and its version must be earlier than this one.
 - **Newly withheld Reden (ADR 0005, D5, D9):** the script derives from the two manifests' `withheld_reden` every withheld Rede this release adds and every one it releases, and lists them in `CHANGES.md` with the reason. A previous manifest without the list (export format 16 or older) counts as holding none; from export format 17 on, a missing, malformed or duplicate-holding list in either manifest is refused. A release that adds more than `WITHHELD_CAP = 2` is refused unless every newly withheld Rede is named with `--confirm-withheld WP/NR:REDE_ID` after the owner has read it in `withheld_units`. The first release lists every withheld Rede and has no cap. A change of the cap is recorded here and in the release's `notes`.
+- **Units erased on request (ADR 0007, D10):** from export format 30 the manifest also lists every erased Beitrag (`withheld_beitraege`, matching the exported `withheld_contributions` rows), and a previous manifest before format 30 counts as holding none. `CHANGES.md` lists every erased Beitrag a release adds or releases and every withheld key whose reason turned to or from `erased`, even when nothing was added or released. Each counts against `WITHHELD_CAP` and is named with `--confirm-withheld`.
 - **Schema change:** if `export_format`, `store_schema`, `key_version` or `schema_hash` differ between the two manifests, the release is refused until `schema_changes` describes them. A schema change does not change the version scheme; it is named in the changelog and in `changes.json` (`schema_changed`, `detected`).
 
 ## `changes.json`
@@ -59,6 +60,9 @@ coverage         {protocols, first_protocol, last_protocol, last_protocol_date,
 coverage_added   authored
 withheld_reden_added     derived: [{document_number, rede_id, reason}] withheld in this release, not in the previous one
 withheld_reden_released  derived: [{document_number, rede_id, reason}] withheld in the previous release, not in this one
+withheld_reason_changed  derived: withheld in both releases with the reason turned to or from `erased`, each with previous_reason
+withheld_beitraege_added     derived: erased Beiträge in this release, not in the previous one (ADR 0007)
+withheld_beitraege_released  derived: erased Beiträge in the previous release, not in this one
 corrections      authored
 notes            authored
 ```
