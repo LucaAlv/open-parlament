@@ -691,6 +691,18 @@ class ReleaseTests(unittest.TestCase):
         # A change between two reasons that keep the text is no erasure.
         self.assertEqual(release([unit("R1", "refused_nested_contribution")], [reviewed])["withheld_reason_changed"], [])
 
+    # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede gets its text back, so it counts against the
+    #   cap and is named for --confirm-withheld as a released erased Beitrag is; a released Rede withheld for any other
+    #   reason still does not count; fails_when=removing an erase entry returns a person's words with no confirmation;
+    #   why_new=the cap counted erased Beiträge released but not erased Reden; seam=release
+    def test_a_released_erased_rede_is_capped(self):
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        over = release(others, [unit("R1", "erased")])
+        problem = publish.withheld_cap_problem(over, [])
+        self.assertIn("18/7:R1, 18/7:R2, 18/7:R3", problem)
+        self.assertIsNone(publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2", "18/7:R3"]))
+        self.assertIsNone(publish.withheld_cap_problem(release(others, [unit("R1", "reviewed")]), []))
+
     # Value: protects=D10 for Beiträge: the manifest's list of erased Beiträge gives the changelog its added and released
     #   keys, which count against the cap; a previous manifest before the list held none; fails_when=an erased Beitrag
     #   leaves contributions with no trace in the release; why_new=withheld_contributions; seam=release

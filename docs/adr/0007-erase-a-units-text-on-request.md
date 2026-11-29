@@ -38,7 +38,7 @@ No build check looks for repeated passages (D5): 3.17% of units share a 12-word 
 
 ## Releases (D10)
 
-The manifest lists every erased Beitrag (`withheld_beitraege`) beside the withheld Reden, and publish matches both lists to the exported rows. The changelog lists a key whose reason turned to or from `erased`, even when nothing was added or released, and every erased Beitrag a release adds or releases. Each counts against `WITHHELD_CAP` and is named with `--confirm-withheld`.
+The manifest lists every erased Beitrag (`withheld_beitraege`) beside the withheld Reden, and publish matches both lists to the exported rows. The changelog lists a key whose reason turned to or from `erased`, even when nothing was added or released, every erased Beitrag a release adds or releases, and every erased Rede it releases (withheld Reden it releases are listed for any reason). Each of these counts against `WITHHELD_CAP` and is named with `--confirm-withheld`: a released erased unit gets its text back (owner, 2026-11-29). A released Rede withheld for another reason does not count.
 
 ## Outside this decision
 
