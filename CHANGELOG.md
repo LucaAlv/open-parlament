@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.47.1.0] - 2026-11-29
+
+A data release that brings an erased Rede's words back now has to be confirmed. When an `erase` entry for a Rede is removed, its text returns to the export, so publish counts that Rede against the cap of two, as it already did for a released erased Beitrag, and past the cap refuses until the Rede is named with `--confirm-withheld`. A released Rede withheld for any other reason still does not count. No figure, schema or export format moves.
+
+### Changed
+
+- **Lifting an erasure on a Rede needs the same confirmation as erasing one.** A release that releases an erased Rede counts it with every newly withheld Rede, every change to or from `erased` and every erased Beitrag added or released; past two, each one must be named with `--confirm-withheld`. The option's help now lists all of these.
+
 ## [0.47.0.0] - 2026-11-29
 
 A person who asks for their words to be removed under Art. 17 or Art. 21 DSGVO can now have them removed from the dataset and the site, while what they did stays counted. One `erase` entry in the reviewed list, naming the unit, the speaker and the case number, takes a Rede, a split part, a Zwischenfrage, a Kurzintervention or Erwiderung, a Befragung or Fragestunde turn, a written Rede or a guest's Ansprache out of every count with reason `erased` and keeps no copy of its words in the report, the store, any CSV, DATA.md, any page or the release notes. Speaker, page, paragraph, character and word counts stay. A turn inside a Rede that is already withheld cannot be erased on its own yet; the whole Rede is erased then. The shipped list holds no `erase` entry, so on the 806 replayed sittings no stored figure moves: Reden, Beiträge per kind, withheld units (99) and all 1,944 Fakten are unchanged. Ten Protokoll pages lose a false notice that the XML counts one or two Kurzinterventionen or Erwiderungen fewer than DIP, because a withheld Kurzintervention is now counted as printed: 18/11, 18/21, 18/42, 18/88, 18/110, 19/12, 19/14, 19/20, 19/102 and 19/189. Schema 17 → 18, export format 29 → 30 and speech rule 19 → 20, so every cached report reads as stale until one `--offline --repersist`.
