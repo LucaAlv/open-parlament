@@ -88,6 +88,28 @@ class RepoHygieneTests(unittest.TestCase):
         self.assertIn("300 characters", bullet)
         self.assertIn("…", bullet)
 
+    # Value: protects=no live tracked file names a module, test, doc, env var, output directory or build store by its pre-rename name, so an agent or reader who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces an old name, or the rename's sed missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A); seam=git grep over tracked files; no_claim=the brand words, the attribution, the export asset name, the User-Agent and the sessionStorage keys, which PR B renames and then widens this test to
+    def test_no_live_file_carries_a_pre_rename_module_path_or_key(self) -> None:
+        old = re.compile(
+            r"dip_pulse|dip-pulse|DIP_PULSE|BUNDESTAG_PULSE|bundestag-puls-architecture"
+            r"|bundestag-pulse\.sqlite(?!\.gz)"
+        )
+        # The Daten page's and README's download recipe name the reader's local copy after the release asset; PR B renames both together.
+        recipe = re.compile(r'(?:\bopen|sqlite3\.connect)\("bundestag-pulse\.sqlite"')
+        historical = (
+            "CHANGELOG.md", "TODOS.md", "docs/plans/", "docs/designs/", "docs/research/", "docs/release-reviews/",
+            "docs/audit-remediation-plan.md", "docs/legal/clinic-2026-11/", "tests/test_repo_hygiene.py",
+        )
+        self.assertEqual([], [p for p in _git("ls-files").stdout.splitlines() if old.search(p)])
+        found = _git("grep", "-n", "-I", "-E", r"dip_pulse|dip-pulse|DIP_PULSE|BUNDESTAG_PULSE|bundestag-puls")
+        self.assertIn(found.returncode, (0, 1), found.stderr)
+        hits = []
+        for line in found.stdout.splitlines():
+            path, _, text = line.partition(":")
+            if not path.startswith(historical) and old.search(recipe.sub("", text)):
+                hits.append(line[:200])
+        self.assertEqual([], hits)
+
 
 if __name__ == "__main__":
     unittest.main()
