@@ -1875,7 +1875,7 @@
         },
         "reason": {
           "meaning": "Grund des Zurückhaltens als Code; hier immer erased (siehe withheld_units.reason).",
-          "unit": "Einer der Codes refused_nested_contribution, refused_nested_question_speaker, reviewed, unreviewed_presidium, unreviewed_name_speaker, erased.",
+          "unit": "Der Code erased.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },

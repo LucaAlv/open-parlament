@@ -364,17 +364,21 @@ def withheld_also_counted(database_path: Path) -> list[str]:
 
 
 def withheld_without_redner_id(database_path: Path) -> list[str]:
-    """Up to five withheld Reden with no Redner-ID and no DIP identity. erste-reden
-    binds a withheld Rede to its speaker by Redner-ID or DIP Personenkennung (ADR
-    0005 "Facts", ADR 0007 D8); one with neither binds no one, so the owner reads
-    it before the gate passes. An erased Rede whose ``erase`` entry names no
-    identity passes: its speaker has none (a guest), so there is no one to bind."""
+    """Up to five withheld Reden with no Redner-ID, other than an erased Rede with a
+    DIP identity. erste-reden binds a withheld Rede to its speaker by Redner-ID or
+    DIP Personenkennung (ADR 0005 "Facts", ADR 0007 D8); the owner reads one that
+    binds no one before the gate passes. Only an erased Rede passes on its DIP
+    identity (D8): a refused or reviewed Rede of a speaker with no Redner-ID is
+    read, since erste-reden binds a Personenkennung only through an ``mps`` row
+    and a non-MdB has none. An erased Rede whose ``erase`` entry names no
+    identity passes too: its speaker has none (a guest), so there is no one to bind."""
     conn = open_readonly(database_path)
     try:
         rows = conn.execute(
             "SELECT w.protocol_id, w.rede_id, w.reason, p.document_number FROM withheld_units w "
             "JOIN protocols p ON p.id = w.protocol_id "
-            "WHERE (w.xml_redner_id IS NULL OR TRIM(w.xml_redner_id) = '') AND w.dip_person_id IS NULL "
+            "WHERE (w.xml_redner_id IS NULL OR TRIM(w.xml_redner_id) = '') "
+            "AND (w.dip_person_id IS NULL OR w.reason IS NOT 'erased') "
             "ORDER BY w.protocol_id, w.rede_id").fetchall()
     finally:
         conn.close()

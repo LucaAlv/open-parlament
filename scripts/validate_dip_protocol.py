@@ -2620,14 +2620,15 @@ def word_count(paragraphs: list[str]) -> int:
 
 def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: dict[str, Any] | None,
                     page: dict[str, Any] | None, own: "SpeechText", nested: list[dict[str, Any]],
-                    would_be: str) -> dict[str, Any]:
+                    would_be: str, kind: str | None) -> dict[str, Any]:
     """A withheld Rede as it stands after pass 1: its speaker's own words
     (``text``, as a stored speech would hold them, with any text pass 1 merged
     into it) and, apart, the other speakers' turns pass 1 left in it, in marker
     order. Segments pass 1 moved out or ruled procedural are in neither (D7).
     ``would_be`` is the status the ``<rede>`` takes if accepted (``would_be``),
-    which the cut rule reads (``protocol_cut.printed_reden``); the report keeps
-    it, the store does not."""
+    which the cut rule reads (``protocol_cut.printed_reden``). ``kind`` is the
+    Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
+    The report keeps both, the store neither."""
     turns = []
     for segment in nested:
         text = speech_kinds.join_paragraphs(segment["paragraphs"])
@@ -2639,7 +2640,7 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
         "paragraph_count": len(own.paragraphs), "char_count": len(own.text),
         "word_count": word_count(own.paragraphs), "text": own.text, "paragraphs": own.paragraphs,
         "nested_turns": turns, "nested_word_count": sum(turn["word_count"] for turn in turns),
-        "would_be": would_be,
+        "would_be": would_be, "kind": kind,
     }
 
 
@@ -3149,7 +3150,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         continue
                 else:
                     withheld.append(withheld_record(rid, sequence, speech_kinds.ERASED, erase_entry["reason"], redner, page_ref,
-                                                    own_text, nested, would_be(label, rid in procedural_reden, refused.get(rid))))
+                                                    own_text, nested, would_be(label, rid in procedural_reden, refused.get(rid)), label.kind))
                     record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                     continue
             entry = reviewed_entries.get(rid or "")
@@ -3163,7 +3164,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 # The entry decides that the unit is withheld, not what it would be: a kind
                 # ADR 0004 says must be reviewed first stays undecided (``refused``).
                 withheld.append(withheld_record(rid, sequence, "reviewed", entry["reason"], redner, page_ref, own_text, nested,
-                                                would_be(label, rid in procedural_reden, refused.get(rid))))
+                                                would_be(label, rid in procedural_reden, refused.get(rid)), label.kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             # Commit on finish (ADR 0005): the Rede's own units and diagnostics
@@ -3228,7 +3229,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         f"({refusal}), so it would be withheld whole with that turn's text; it needs a decision of its own "
                         "(ADR 0007)") from refusal
                 withheld.append(withheld_record(rid, sequence, refusal.reason, str(refusal), redner, page_ref, own_text, nested,
-                                                would_be(label, rid in procedural_reden, refusal)))
+                                                would_be(label, rid in procedural_reden, refusal), label.kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             nested_units.extend(rede_nested)
@@ -5163,6 +5164,19 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
     }
 
 
+def printed_kind_counts(parsed_xml: dict[str, Any]) -> dict[str, int]:
+    """Beiträge per Kind as the XML prints them, which the DIP comparison
+    (``speech_kinds.dip_mismatches``) reads: the stored ones, the erased ones
+    (ADR 0007) and the withheld Reden that would be a Beitrag (ADR 0005). An
+    erased or withheld Kurzintervention is still printed, and DIP lists it."""
+    tops = parsed_xml["agenda_items"]
+    units = [c for top in tops for c in top["contributions"]] + list(parsed_xml.get("sitting_contributions") or [])
+    units += [c for top in tops for c in top.get("withheld_contributions") or []]
+    units += parsed_xml.get("sitting_withheld_contributions") or []
+    units += [w for top in tops for w in top.get("withheld") or [] if w["would_be"] == "beitrag"]
+    return speech_kinds.kind_counts(units)
+
+
 KIND_MISMATCH_WARNING = "Die XML zählt "
 
 
@@ -5323,7 +5337,7 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> No
     summary = report.setdefault("validation_summary", {})
     summary.update(contribution_summary(parsed_xml["agenda_items"], parsed_xml.get("sitting_contributions")))
     mismatches = speech_kinds.dip_mismatches(
-        summary["xml_contribution_counts"], (report.get("api_records") or {}).get("aktivitaeten") or []
+        printed_kind_counts(parsed_xml), (report.get("api_records") or {}).get("aktivitaeten") or []
     )
     summary["contribution_dip_mismatches"] = mismatches
     summary.update(protocol_cut.cut_summary(parsed_xml, (report.get("api_records") or {}).get("aktivitaeten")))
@@ -5607,9 +5621,7 @@ def enrich_with_api(
             f"{failed_ids}{suffix}."
         )
 
-    kind_mismatches = speech_kinds.dip_mismatches(
-        speech_kinds.kind_counts(c for top in agenda_items for c in top["contributions"]), activities
-    )
+    kind_mismatches = speech_kinds.dip_mismatches(printed_kind_counts(parsed_xml), activities)
     warnings.extend(kind_mismatch_warnings(kind_mismatches))
 
     vote_records = len(roll_call_cache)

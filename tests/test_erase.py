@@ -346,6 +346,19 @@ class BeitragTests(unittest.TestCase):
                                    "ID216604700", "kurzintervention")
         self.assertEqual(parsed["agenda_items"][0]["withheld"], [])
 
+    # Value: protects=the Dossier's Kind notice: a Kurzintervention erased (ADR 0007) or withheld (ADR 0005) is still
+    #   printed, so the count compared with DIP keeps it; fails_when=the notice says "Die XML zählt N, DIP N+1" while
+    #   the XML prints N+1; why_new=code review of 2026-11-29; seam=parser
+    def test_an_erased_or_withheld_kurzintervention_stays_in_the_count_compared_with_dip(self):
+        for entry in (erase("ID216604700", "11004672", "21/66"), withhold("ID216604700", "11004672", "21/66")):
+            with self.subTest(kind=entry["kind"]):
+                base, parsed = self.parsed_with("speech-kinds-kurzintervention.xml", [entry])
+                activities = [{"aktivitaetsart": "Kurzintervention"}, {"aktivitaetsart": "Erwiderung"}]
+                self.assertEqual(dip.printed_kind_counts(base), {"erwiderung": 1, "kurzintervention": 1})
+                self.assertEqual(dip.printed_kind_counts(parsed), dip.printed_kind_counts(base))
+                self.assertEqual(dip.kind_mismatch_warnings(
+                    dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(parsed), activities)), [])
+
     # Value: protects=D3: an annex Rede (a written Rede given zu Protokoll) is erased by its key into its TOP's
     #   withheld_contributions; fails_when=annex Reden cannot be erased (P5); why_new=erase kind; seam=parser
     def test_an_erased_annex_rede_is_a_withheld_contribution(self):
@@ -533,6 +546,18 @@ class StoreTests(unittest.TestCase):
         conn.commit()
         reviewed_units.use([erase("ID1", "", "18/30")])
         self.addCleanup(reviewed_units.use, [])
+        self.assertEqual(gate.withheld_without_redner_id(path), [])
+
+    # Value: protects=D8 in the gate: only an erased Rede passes on a DIP identity; a refused or reviewed Rede of a
+    #   speaker with no Redner-ID binds no one in erste-reden when that identity has no mps row, so the owner reads it;
+    #   fails_when=a refused non-MdB Rede passes unread; why_new=code review of 2026-11-29; seam=store
+    def test_the_no_redner_id_check_passes_a_dip_identity_only_for_an_erased_row(self):
+        conn, path = self.persisted(mixed_entries)
+        conn.execute("UPDATE withheld_units SET xml_redner_id = NULL, dip_person_id = '1828', reason = 'reviewed'")
+        conn.commit()
+        self.assertEqual(gate.withheld_without_redner_id(path), ["18/30 ID1"])
+        conn.execute("UPDATE withheld_units SET reason = 'erased'")
+        conn.commit()
         self.assertEqual(gate.withheld_without_redner_id(path), [])
 
     # Value: protects=D8: an erased Rede of a dip: speaker stores that identity, so erste-reden can bind it;
