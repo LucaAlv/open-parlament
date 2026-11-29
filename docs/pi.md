@@ -41,21 +41,23 @@ The rename's first PR moved the build script to `scripts/build_site.py`, the sto
 
 <!-- pre-rename names: start (tests/test_repo_hygiene.py allows the old names only inside this block) -->
 ```bash
-sudo systemctl stop poliwatch-update.timer
-cd /home/luca/apps/poliwatch
-git pull --ff-only origin main
-sed -i 's/^BUNDESTAG_PULSE_/OPEN_PARLAMENT_/' .env.local
 ( set -e
-  test ! -e /srv/poliwatch/site/data/open-parlament.sqlite || { echo "refused: open-parlament.sqlite exists (a build ran with the new code?); nothing was moved" >&2; exit 1; }
+  sudo systemctl stop poliwatch-update.timer poliwatch-update.service
+  cd /home/luca/apps/poliwatch
+  git pull --ff-only origin main
+  sed -i -E 's/^([[:space:]]*(export[[:space:]]+)?)BUNDESTAG_PULSE_/\1OPEN_PARLAMENT_/' .env.local
+  if grep -n 'BUNDESTAG_PULSE' .env.local; then echo "refused: rename the variable above by hand" >&2; exit 1; fi
+  test -f /srv/poliwatch/site/data/bundestag-pulse.sqlite || { echo "refused: no store at /srv/poliwatch/site/data" >&2; exit 1; }
+  test ! -e /srv/poliwatch/site/data/open-parlament.sqlite || { echo "refused: open-parlament.sqlite exists (a build ran with the new code?)" >&2; exit 1; }
   mv /srv/poliwatch/site/data/bundestag-pulse.sqlite /srv/poliwatch/site/data/open-parlament.sqlite
+  sudo nano /etc/systemd/system/poliwatch-update.service   # ExecStart runs scripts/build_site.py (see "Update service")
+  sudo systemctl daemon-reload
+  sudo systemctl start poliwatch-update.timer
   echo "migrated" )
-sudo nano /etc/systemd/system/poliwatch-update.service   # ExecStart runs scripts/build_site.py (see "Update service")
-sudo systemctl daemon-reload
-sudo systemctl start poliwatch-update.timer
 ```
 <!-- pre-rename names: end -->
 
-Check one run with `sudo systemctl start --no-block poliwatch-update.service && sudo journalctl -fu poliwatch-update.service`.
+The block runs in a subshell under `set -e`: a refusal or a failed step stops it there and leaves the timer stopped, so no build runs the new code against a missing store. Fix the cause and run the block again; `git pull` and the `sed` are safe to repeat. Check one run with `sudo systemctl start --no-block poliwatch-update.service && sudo journalctl -fu poliwatch-update.service`.
 
 ## Run an update and watch it live
 

@@ -675,6 +675,17 @@ Measured on the A3 store, 2026-11-07: 590 links, 556 votes, 0 across protocols. 
 **Priority:** P1
 **Depends on:** None
 
+### Rename PR A: what the code review of 2026-11-29 leaves open
+
+Left by the code review of the rename's PR A (`docs/plans/rename-open-parlament.md`; standards, spec and review-checklist passes). None moves a figure or a published line. The Pi runbook finding (the migration block restarted the timer after a refused move) was fixed in the PR.
+
+(a) About 20 tests spell the store as `"data" / "open-parlament.sqlite"` instead of `sqlite_open.STORE_RELATIVE`: `tests/_site_store_fixture.py:29`, `test_data_pipeline_cli.py:534`, `test_registry_contracts.py:1300,1508,1619`, `test_private_staging.py:69`, `test_stammdaten.py:278`, and `test_validate_store_gate.py:78,105,203,264,635-642,743`. The plan kept literal fixture paths on purpose, but the next store rename touches all of them again. Pointing `_site_store_fixture.py` at the constant is the cheap first step.
+(b) `validate_store_gate.py` neither refuses nor cleans a directory that still holds a store under another name. `_require_stammdaten_of_store` (`:755`) and the counts in `run_gate` (`:911`) skip when `data/open-parlament.sqlite` is missing. `_data_clone`'s glob (`:795`) no longer removes an old-named store from the clone, so the replay starts a fresh store beside it. An unmigrated `.context/dip-pulse-site` gated on this code fails late and confusingly instead of at once. Refuse at the start when OUTPUT_DIR has no `STORE_RELATIVE`. The plan rejects migration code, not a refusal.
+(c) `tests/test_repo_hygiene.py` test hygiene: the old-name alternation is written twice (the compiled `old` and the broader `git grep -E` string); the `historical` tuple and the `20`-line cap on the `docs/pi.md` block are inline literals; renaming the block's marker comments raises `StopIteration` instead of a message. PR B rewrites this test anyway (D2, D10).
+(d) `docs/project-documentation.md`: the file tree's comment column is misaligned after the shorter module names. The v31 entry puts the store-file clause („the build store is `data/open-parlament.sqlite`“) inside the export-format list, though the export never carries the store's name. Wording only.
+(e) `.gstack/pregate.json` maps `docs/plans/withholding-preflight/fetch_and_audit.py` and `scripts/audit_offline_turns.py`, which do not exist. Both are on main before the rename.
+(f) The rename script rewrote old names inside done and struck-through TODOS entries, so a dated record such as "Done 2026-11-12 … `.context/site`" names the directory by its later name. The hand fixes kept only the quoted names. Leave it unless a reader is misled; PR B's D10 allowlist keeps TODOS.md out of the hygiene test.
+
 ### Reference-store tests bound to one laptop path
 
 **What:** `tests/test_annex_texts.py:639`, `tests/test_name_speakers.py:397` and `tests/test_presidium_kinds.py:776` read the reference store's XML at the fixed path `/Users/luca/Projects/poliwatch/.context/site/data/xml` (`.context/dip-pulse-site` before the rename's PR A) and skip with "reference store XML not present" elsewhere. Derive the path from one place (an environment variable, or the main checkout of the repository) so these checks run wherever the store exists.

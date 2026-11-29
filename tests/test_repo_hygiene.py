@@ -107,7 +107,7 @@ class RepoHygieneTests(unittest.TestCase):
         pi = (ROOT / "docs" / "pi.md").read_text(encoding="utf-8").splitlines()
         start = next(i for i, text in enumerate(pi, 1) if text.startswith("<!-- pre-rename names: start"))
         end = next(i for i, text in enumerate(pi, 1) if text.startswith("<!-- pre-rename names: end"))
-        self.assertLess(end - start, 15, "the docs/pi.md migration block grew; keep it to the migration commands")
+        self.assertLess(end - start, 20, "the docs/pi.md migration block grew; keep it to the migration commands")
         hits = []
         for line in found.stdout.splitlines():
             path, lineno, text = line.split(":", 2)
