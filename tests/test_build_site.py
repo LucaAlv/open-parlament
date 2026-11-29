@@ -560,7 +560,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         api_key="test-key",
                         sleep=0,
                         person_limit=0,
-                        vote_scan_pages=30,
+                        vote_scan_pages=30,  # pregate-literal: EXPORT_FORMAT=30 the roll-call pages scanned per sitting, not the export format
                         roll_call_list_id=None,
                         summary_mode="off",
                         summary_provider="auto",

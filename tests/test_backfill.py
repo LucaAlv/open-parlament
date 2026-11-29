@@ -1021,7 +1021,7 @@ class IncompleteReportTests(StoreCase):
             report,
             output_dir=Path(".context/site"),
             catalog_protocols=catalog_protocols,
-            vote_scan_pages=30,
+            vote_scan_pages=30,  # pregate-literal: EXPORT_FORMAT=30 the roll-call pages scanned per sitting, not the export format
             **kwargs,
         )
 

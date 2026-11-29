@@ -620,7 +620,7 @@ class LaengsteSitzungTests(StoreCase):
         self.assertEqual(row["value"], 990)
         self.assertEqual(row["week_n"], 2)
         self.assertEqual(row["citation"]["document_number"], "21/1")
-        self.assertEqual(row["citation"]["sitzung_end"], "01:30")
+        self.assertEqual(row["citation"]["sitzung_end"], "01:30")  # pregate-literal: EXPORT_FORMAT=30 a time of day (01:30), not the export format
         self.assertEqual(
             [(r["entity_kind"], r["document_number"], r["official_url"], r["position"]) for r in row["receipts"]],
             [("protocol", "21/1", "https://example.test/p1.pdf", 0)],
