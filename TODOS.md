@@ -188,9 +188,21 @@ Left by the `/ship` review of v0.47.0.0 (2026-11-29), both latent or for the own
 
 (i) The export guard does not refuse an erased Beitrag that is also still stored in `contributions` with its text. Only the store gate checks that (`validate_store_gate.erased_beitrag_also_counted`), and the export never runs the gate. No build path writes such a store: `apply_erasures` takes the unit out of its list before persist, and persist deletes a protocol's `contributions` and `withheld_contributions` rows before rewriting them. Codex reproduced it only on a store built by hand. Fix: let `_run_export` refuse on the gate's duplicate query too (key, or TOP and place for a Fragestunde turn), with a test beside `test_erased_units_reach_the_export_without_text_and_text_refuses_it`.
 
-(j) Owner decision: should a release that releases an erased Rede (the entry removed, so its text comes back) count against `WITHHELD_CAP` and need `--confirm-withheld`, as a released erased Beitrag now does (`publish_dip_pulse_data.withheld_cap_problem`)? ADR 0007 names only Beiträge, and released withheld Reden of any reason have never counted. Codex and a native reviewer both raised it.
+(j) ~~Owner decision: should a release that releases an erased Rede (the entry removed, so its text comes back) count against `WITHHELD_CAP` and need `--confirm-withheld`, as a released erased Beitrag now does (`publish_dip_pulse_data.withheld_cap_problem`)? ADR 0007 names only Beiträge, and released withheld Reden of any reason have never counted. Codex and a native reviewer both raised it.~~ **Decided and built 2026-11-29 (owner: yes):** a released erased Rede counts against the cap and is named for `--confirm-withheld`; a released Rede withheld for another reason still does not (`tests/test_erase.py`, `test_a_released_erased_rede_is_capped`).
 
-**Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed; (i) is a second guard for a store the build cannot write today; (j) decides whether returning an erased Rede's text needs a confirmation.
+Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached by the shipped list (it holds no `erase` entry):
+
+(k) The build's run summary (`build_dip_pulse_site.newly_withheld_lines`) gives the cap hint only for newly withheld Reden; a released Rede gets a bare "no longer withheld" line with no reason, so an operator who lifts three erasures learns of `--confirm-withheld` only when publish refuses. Name the reason and add the hint for `erased` (native adversarial reader).
+
+(l) An erased key that moves between `withheld_reden` and `withheld_beitraege` (a Kind override removed while the `erase` entry stays) counts twice in `withheld_cap_problem`: released erased Rede plus added erased Beitrag, or the reverse. The (j) change adds the Rede-to-Beitrag direction; the reverse already counted twice. It over-asks (one confirmation too many, the key named twice) and never releases text. Fix: count unique `(document_number, rede_id)` keys and name each once (Codex, reproduced on the Kurzintervention fixture).
+
+(m) Predates (j): publish checks `--previous-manifest` for shape and the latest release tag only, and the cap trusts its reasons, so a local file carrying that tag but omitting an erased Rede lowers the count. Compare it with the published release asset (sha256) before trusting it (Codex).
+
+(n) Wording: ADR 0007 "Releases" and `docs/data-changelog.md` say a released erased unit gets its text back, which is not so in the move of (l); `docs/data-changelog.md` says released Reden are listed in `CHANGES.md` with their reason, but `release_changes.render_markdown` prints only the key (Codex).
+
+(o) Wording: the cap's refusal (`publish_dip_pulse_data.withheld_cap_problem`) says "adds or changes" and sends the owner to check "an erased unit (no text) against its case in the register"; for a released erased Rede the check is that the `erase` entry was withdrawn on purpose. Name released erased units on their own in the message (native adversarial reader, rerun).
+
+**Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed; (i) is a second guard for a store the build cannot write today.
 
 **Effort:** S each.
 **Priority:** P3 (no request has come in).

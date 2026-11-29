@@ -320,11 +320,15 @@ def vote_link_review_text(refusals: list[str]) -> str:
 def withheld_cap_problem(changes: dict[str, Any], confirmed: list[str]) -> str | None:
     """D9 (ADR 0005), D10 (ADR 0007): why a release that adds more than
     ``WITHHELD_CAP`` withheld units may not go out, or None. Counted are newly
-    withheld Reden, keys whose reason turned to or from ``erased``, and erased
-    Beiträge the release adds or releases (a released one gets its text back). A
-    pile-up is parser drift until the owner has checked each one and names it
-    (``WP/NR:REDE_ID``); the initial release has no previous one to drift from."""
-    added = [*changes["withheld_reden_added"], *(changes.get("withheld_reason_changed") or []),
+    withheld Reden, keys whose reason turned to or from ``erased``, erased Reden
+    the release releases, and erased Beiträge it adds or releases (a released
+    erased unit gets its text back; owner, 2026-11-29). A released Rede withheld
+    for another reason does not count. A pile-up is parser drift until the owner
+    has checked each one and names it (``WP/NR:REDE_ID``); the initial release
+    has no previous one to drift from."""
+    released_erased = [unit for unit in changes.get("withheld_reden_released") or []
+                       if unit["reason"] == release_changes.ERASED]
+    added = [*changes["withheld_reden_added"], *(changes.get("withheld_reason_changed") or []), *released_erased,
              *(changes.get("withheld_beitraege_added") or []), *(changes.get("withheld_beitraege_released") or [])]
     if changes["initial_release"] or len(added) <= release_changes.WITHHELD_CAP:
         return None
@@ -611,8 +615,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--changes", type=Path, help="Authored changes file (docs/data-changelog.md); required for every release but the first.")
     parser.add_argument(
         "--confirm-withheld", action="append", default=[], metavar="WP/NR:REDE_ID",
-        help=f"Confirm one newly withheld Rede (repeatable, e.g. 18/1:ID1800100100) after reading it: a release that adds "
-             f"more than {release_changes.WITHHELD_CAP} is refused unless every one of them is confirmed (ADR 0005).",
+        help=f"Confirm one capped unit (repeatable, e.g. 18/1:ID1800100100) after checking it: a newly withheld Rede, a "
+             f"change to or from erased, or an erased unit added or released. A release with more than "
+             f"{release_changes.WITHHELD_CAP} is refused unless every one of them is confirmed (ADR 0005, ADR 0007).",
     )
     parser.add_argument(
         "--catalog", type=Path,
