@@ -261,7 +261,7 @@ def protocol_cut(parsed: dict[str, Any], aktivitaeten: list[dict[str, Any]] | No
     An entry is a "Rede" DIP places after the last ``<rede>`` (``after_cut``: one
     in the same quadrant may be that Rede's neighbour and is not counted), or a "Rede (zu
     Protokoll gegeben)" that no stored one, nor a withheld one that would be a
-    Rede zu Protokoll, matches by surname within the sitting. Where the
+    Rede zu Protokoll, nor an erased one, matches by surname within the sitting. Where the
     Inhaltsverzeichnis gives no page (20/210), the place is that of DIP's only
     "Rede" by the last speaker; none or several refuse."""
     notice = parsed.get("first_edition")
@@ -272,9 +272,13 @@ def protocol_cut(parsed: dict[str, Any], aktivitaeten: list[dict[str, Any]] | No
     reden = sorted((a for a in activities if _dip_rede(a)), key=_order)
     written = sorted((a for a in activities if a.get("aktivitaetsart") == DIP_ZU_PROTOKOLL), key=_order)
     speech_count = printed_reden(parsed)
+    # Printed written Reden: stored, withheld as one, or erased on request (ADR 0007
+    # D7): an erased one keeps its kind and speaker, so DIP's entry still matches it.
     stored_written = [
         c for c in [*(c for top in parsed.get("agenda_items") or [] for c in top.get("contributions") or []),
-                    *(parsed.get("sitting_contributions") or [])]
+                    *(parsed.get("sitting_contributions") or []),
+                    *(c for top in parsed.get("agenda_items") or [] for c in top.get("withheld_contributions") or []),
+                    *(parsed.get("sitting_withheld_contributions") or [])]
         if c.get("kind") == speech_kinds.ZU_PROTOKOLL
     ] + _withheld(parsed, WOULD_BE_ZU_PROTOKOLL)
     if activities and len(reden) <= speech_count and len(written) <= len(stored_written):

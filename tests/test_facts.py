@@ -902,6 +902,21 @@ class ErsteRedenTests(StoreCase):
         conn.commit()
         self.assertEqual(self.debut_values(), [1, 2])
 
+    # Value: protects=D8 (ADR 0007): an erased first Rede of a speaker the Bundestag gave no Redner-ID binds that
+    #   person through the DIP identity, so their later stored Rede posts no false debut; fails_when=the union binds
+    #   by Redner-ID alone and Ada's week-2 Rede reads as a debut; why_new=withheld_units.dip_person_id; seam=the metric SQL
+    def test_a_withheld_rede_binds_a_speaker_by_dip_identity(self) -> None:
+        weeks = self.withheld_people()
+        weeks[0]["withheld"] = [{"redner_id": "x-Ada Lovelace", "rede_id": "IDA1", "sequence": 5}]
+        self.seed(weeks)
+        conn = self.writable()
+        conn.execute("UPDATE withheld_units SET xml_redner_id = NULL, dip_person_id = '4242', reason = 'erased'")
+        conn.execute("UPDATE mps SET dip_person_id = '4242' WHERE display_name = 'Ada Lovelace'")
+        conn.commit()
+        first, second = self.debut_rows()
+        self.assertEqual((first["value"], second["value"]), (1, 1))
+        self.assertEqual(second["citation"]["speakers"], ["Grace Hopper"])
+
     def fresh_store(self) -> None:
         """A new store file, so one test can seed a variant of its weeks."""
         self.path = self.path.with_name(f"store-{len(list(self.path.parent.iterdir()))}.sqlite")

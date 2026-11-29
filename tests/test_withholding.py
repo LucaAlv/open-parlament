@@ -507,7 +507,8 @@ class OutputTests(unittest.TestCase):
                 self.assertIsNone(publish.withheld_cap_problem(changes, ["18/7:R1", "18/7:R2", "18/7:R3"]))
                 self.assertIn("neu zurückgehalten: 18/7 R3", release_changes.render_markdown(changes))
         initial = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2),
-                                           manifest={"tag": "2026.11.02", "withheld_reden": units}, previous_manifest=None, authored=None)
+                                           manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": []},
+                                           previous_manifest=None, authored=None)
         self.assertIsNone(publish.withheld_cap_problem(initial, []))
 
     # Value: protects=D9 boundary: exactly the cap passes unconfirmed, a partial confirmation names only the missing Rede, and a release shows what it lets go;

@@ -1156,7 +1156,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
             for entry in (withheld, protocols):
                 (Path(tmp) / entry["name"]).write_bytes(b"not gzip")
             problem = publish.withheld_export_problem(manifest, Path(tmp))
-            self.assertIn("cannot read the exported withheld_units or protocols table", problem or "")
+            self.assertIn("cannot read the exported protocols table", problem or "")
 
     # Value: protects=a previous manifest whose export_format is not an integer is refused (class 9); fails_when=previous_manifest_problem only checks the field is present, so "17" decides whether the withheld list may be absent; why_new=P2; seam=main
     def test_a_previous_manifest_needs_an_integer_export_format(self) -> None:

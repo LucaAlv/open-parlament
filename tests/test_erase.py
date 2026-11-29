@@ -1,0 +1,664 @@
+"""Erasing a unit's text on request (ADR 0007, docs/plans/text-free-withholding.md):
+an ``erase`` entry withholds a unit as ``withhold`` does, but no copy of its words
+stays in the report, the store, the export or the site."""
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+import _support  # noqa: F401  (puts scripts/ on the path, installs an empty reviewed list)
+import persist_dip_pulse_store as store
+import publish_dip_pulse_data as publish
+import release_changes
+import reviewed_units
+import validate_dip_protocol as dip
+import validate_store_gate as gate
+
+REASON = "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"
+
+
+def erase(rid, redner="1", sitting_number="18/7", **extra):
+    return {"sitting": sitting_number, "rede_id": rid, "redner_id": redner, "kind": "erase", "reason": REASON, **extra}
+
+
+def withhold(rid, redner, sitting_number="18/7"):
+    return {"sitting": sitting_number, "rede_id": rid, "redner_id": redner, "kind": "withhold", "reason": "Test."}
+
+
+def marker(redner, last, fraktion="SPD"):
+    return (f'<p klasse="redner"><redner id="{redner}"><name><nachname>{last}</nachname>'
+            f'<fraktion>{fraktion}</fraktion></name></redner></p>')
+
+
+ASKER = marker("900", "Gast", "Grüne")
+GRANTED = ASKER + '<p>Herzlichen Dank, dass Sie die Frage zulassen. Ich wollte Sie fragen, ob das stimmt?</p>'
+
+
+def rede(rid, redner, last, nested="", words="Rede von"):
+    return f'<rede id="{rid}">{marker(redner, last)}<p klasse="J">{words} {last}.</p>{nested}</rede>'
+
+
+def sitting(*reden, number="7", anlagen="<anlagen/>"):
+    return (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="{number}"><sitzungsverlauf>'
+            f'<tagesordnungspunkt top-id="T1"><p klasse="T_NaS">Beratung</p>{"".join(reden)}</tagesordnungspunkt>'
+            f'</sitzungsverlauf>{anlagen}</dbtplenarprotokoll>')
+
+
+THREE = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei", GRANTED + marker("102", "Zwei") + "<p>Antwort von Zwei.</p>"),
+                rede("R3", "103", "Drei"))
+
+
+def fields(parsed):
+    """Every agenda item as the report keeps it, and the sitting-level Beiträge."""
+    return ([dip.xml_top_fields(top) for top in parsed["agenda_items"]],
+            parsed["sitting_contributions"], parsed.get("sitting_withheld_contributions", []))
+
+
+def strings(value):
+    """Every string anywhere in a parsed structure."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from strings(item)
+
+
+class EntryTests(unittest.TestCase):
+    def tearDown(self):
+        reviewed_units.use([])
+
+    # Value: protects=D4/D8/D9: an erase entry names a unit by the parser's key, a position-built key with its text
+    #   fingerprint, and a speaker with no Redner-ID by dip:<n> or empty; fails_when=a valid entry is refused; why_new=erase kind; seam=reviewed
+    def test_well_formed_erase_entries_load(self):
+        reviewed_units.use([
+            erase("R1"),
+            erase("R2:3", text_sha256="0123456789abcdef"),
+            erase("nested:R3:2", text_sha256="0123456789abcdef"),
+            erase("nested:R3:4:6", text_sha256="0123456789abcdef"),
+            erase("annex:2:1", redner="dip:1828", text_sha256="fedcba9876543210"),
+            erase("fragestunde:4:12", redner="", text_sha256="fedcba9876543210"),
+            erase("N2", redner="", text_sha256="fedcba9876543210"),
+        ])
+        self.assertEqual(len(reviewed_units.for_sitting("18/7")), 7)
+
+    # Value: protects=the validator refuses each entry the plan names as malformed: a free-text reason (it could
+    #   name the requester), erase and withhold on one unit, a position-built key without its fingerprint, a
+    #   malformed fingerprint, a fingerprint on an XML key, a malformed identity;
+    #   fails_when=one of them loads and the parse acts on it; why_new=erase kind; seam=reviewed
+    def test_malformed_erase_entries_are_refused(self):
+        withhold = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "Test."}
+        cases = {
+            "free-text reason": ([erase("R1") | {"reason": "Verlangen von Erika Mustermann"}], "reason"),
+            "reason without register number": ([erase("R1") | {"reason": "Lösch- oder Widerspruchsverlangen nach DSGVO"}], "reason"),
+            "erase and withhold": ([erase("R1"), withhold], "both erase and withhold"),
+            "split part without hash": ([erase("R1:2")], "text_sha256"),
+            "fragestunde key without hash": ([erase("fragestunde:1:3")], "text_sha256"),
+            "short hash": ([erase("R1:2", text_sha256="0123")], "text_sha256"),
+            "upper-case hash": ([erase("R1:2", text_sha256="0123456789ABCDEF")], "text_sha256"),
+            "hash on an XML key": ([erase("R1", text_sha256="0123456789abcdef")], "text_sha256"),
+            "bad identity": ([erase("R1", redner="dip:")], "redner_id"),
+            "bad key": ([erase("fragestunde:x:3", text_sha256="0123456789abcdef")], "rede_id"),
+            "twice": ([erase("R1"), erase("R1")], "listed twice"),
+        }
+        for label, (entries, message) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                reviewed_units.use(entries)
+
+    # Value: protects=the digest covers the fingerprint, so a changed hash forces the Sitzung's re-parse;
+    #   fails_when=digest skips the new key; why_new=erase kind; seam=reviewed
+    def test_the_digest_covers_the_fingerprint(self):
+        a = erase("R1:2", text_sha256="0123456789abcdef")
+        self.assertNotEqual(reviewed_units.digest([a]), reviewed_units.digest([a | {"text_sha256": "fedcba9876543210"}]))
+
+
+class ParserTests(unittest.TestCase):
+    # Value: protects=requirements 1, 2 and 5: an erased TOP Rede leaves speeches, is withheld with reason erased,
+    #   keeps speaker, page and every count, its other speakers' turns keep marker and counts with no text, no
+    #   string of it survives in the parse, and every other unit is byte-identical to the parse without the entry;
+    #   fails_when=text survives anywhere, a count moves, or a neighbour changes; why_new=erase kind; seam=parser
+    def test_an_erased_rede_keeps_counts_and_no_text(self):
+        base = dip.parse_protocol_xml(THREE, reviewed=[])
+        parsed = dip.parse_protocol_xml(THREE, reviewed=[erase("R2", "102")])
+        top = parsed["agenda_items"][0]
+        self.assertEqual([s["rede_id"] for s in top["speeches"]], ["R1", "R3"])
+        self.assertEqual(top["contributions"], [])
+        [held] = top["withheld"]
+        self.assertEqual((held["rede_id"], held["sequence"], held["reason"], held["reason_detail"]), ("R2", 2, "erased", REASON))
+        self.assertEqual((held["text"], held["paragraphs"]), (None, []))
+        self.assertEqual((held["speaker"]["last_name"], held["char_count"], held["word_count"], held["nested_word_count"]),
+                         ("Zwei", 32, 6, 14))
+        self.assertEqual([(t["marker"], t["speaker"]["last_name"], t["word_count"], t["text"]) for t in held["nested_turns"]],
+                         [(2, "Gast", 14, None)])
+        everything = json.dumps(fields(parsed), ensure_ascii=False)
+        for passage in ("Rede von Zwei", "Antwort von Zwei", "ob das stimmt"):
+            self.assertNotIn(passage, everything)
+        # Every other unit as without the entry.
+        base_top = base["agenda_items"][0]
+        self.assertEqual([s for s in base_top["speeches"] if s["rede_id"] != "R2"], top["speeches"])
+        self.assertEqual(base_top["xml_turn_diagnostics"], top["xml_turn_diagnostics"])
+        self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_rede_count"], 1)
+
+    # Value: protects=Code quality 3: a withheld and an erased record of one Rede carry the same counts;
+    #   fails_when=the erased record recomputes counts from emptied text; why_new=erase kind; seam=parser
+    def test_withheld_and_erased_records_carry_the_same_counts(self):
+        [held] = dip.parse_protocol_xml(THREE, reviewed=[withhold("R2", "102")])["agenda_items"][0]["withheld"]
+        [erased] = dip.parse_protocol_xml(THREE, reviewed=[erase("R2", "102")])["agenda_items"][0]["withheld"]
+        for key in ("char_count", "word_count", "nested_word_count", "paragraph_count", "sequence", "would_be", "source_page"):
+            self.assertEqual(held[key], erased[key], key)
+        self.assertEqual([(t["marker"], t["char_count"], t["word_count"]) for t in held["nested_turns"]],
+                         [(t["marker"], t["char_count"], t["word_count"]) for t in erased["nested_turns"]])
+
+    # Value: protects=D9 and Scope finding 4: a split part a located refusal already withholds is erased in its place,
+    #   one record, reason erased, no text, the outer Rede stored (real 18/10 source); fails_when=two records, the
+    #   refusal's reason wins, or the outer Rede goes too; why_new=erase kind; seam=parser
+    def test_an_erased_split_part_already_withheld_is_one_text_free_record(self):
+        xml = (_support.ROOT / "tests/fixtures/withholding/18-10-top3.xml").read_text(encoding="utf-8")
+        plain = dip.parse_protocol_xml(xml, reviewed=_support.NAME_ENTRIES_18_10_TOP3)
+        [refused] = plain["agenda_items"][0]["withheld"]
+        entry = erase("ID1801002600:2", "11004249", "18/10", text_sha256=reviewed_units.text_sha256(refused["text"]))
+        parsed = dip.parse_protocol_xml(xml, reviewed=_support.NAME_ENTRIES_18_10_TOP3 + [entry])
+        top = parsed["agenda_items"][0]
+        self.assertIn("ID1801002600", [s["rede_id"] for s in top["speeches"]])
+        [held] = top["withheld"]
+        self.assertEqual((held["rede_id"], held["reason"], held["text"]), ("ID1801002600:2", "erased", None))
+        self.assertEqual((held["word_count"], held["nested_word_count"]), (608, 123))
+        self.assertNotIn(refused["text"][100:160], json.dumps(fields(parsed), ensure_ascii=False))
+
+    # Value: protects=D9: a position-built key whose fingerprint does not match stops the run and prints the new value;
+    #   fails_when=a shifted key erases another unit silently; why_new=erase kind; seam=parser
+    def test_a_wrong_fingerprint_stops_the_run_with_the_new_value(self):
+        xml = (_support.ROOT / "tests/fixtures/withholding/18-10-top3.xml").read_text(encoding="utf-8")
+        [refused] = dip.parse_protocol_xml(xml, reviewed=_support.NAME_ENTRIES_18_10_TOP3)["agenda_items"][0]["withheld"]
+        entry = erase("ID1801002600:2", "11004249", "18/10", text_sha256="0000000000000000")
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                    "set text_sha256 to " + reviewed_units.text_sha256(refused["text"])):
+            dip.parse_protocol_xml(xml, reviewed=_support.NAME_ENTRIES_18_10_TOP3 + [entry])
+
+    # Value: protects=O6 / D6: an erased stored Rede whose same asker spoke twice more keeps one text-free turn per
+    #   marker (3, 5, 7), as withholding does, and leaves no Zwischenfrage behind (real 20/21 source);
+    #   fails_when=the turns merge into one or keep text; why_new=erase kind; seam=parser
+    def test_an_erased_rede_keeps_one_text_free_turn_per_marker(self):
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-20-21.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        question = next(c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] == "nested:ID202111200:3")
+        parsed = dip.parse_protocol_xml(xml, reviewed=[erase("ID202111200", owner(xml, "ID202111200"), "20/21")])
+        top = parsed["agenda_items"][0]
+        [held] = top["withheld"]
+        self.assertEqual([(t["marker"], t["text"]) for t in held["nested_turns"]], [(3, None), (5, None), (7, None)])
+        self.assertNotIn("nested:ID202111200:3", [c["rede_id"] for c in top["contributions"]])
+        self.assertNotIn("merged_zwischenfrage", [d["treatment"] for d in top["xml_turn_diagnostics"]])
+        self.assertNotIn(question["text"][:80], json.dumps(fields(parsed), ensure_ascii=False))
+
+    # Value: protects=D3 and D5: an erased nested Zwischenfrage leaves contributions for withheld_contributions with its
+    #   counts, its host Rede stays stored, the merged follow-ups' diagnostics keep no text, and the D7 rule does not
+    #   fire on merged_zwischenfrage; withheld_rede_count does not move; fails_when=the Beitrag lands in withheld,
+    #   merged text survives in a diagnostic, or the rule refuses; why_new=erase kind; seam=parser
+    def test_an_erased_nested_zwischenfrage_is_a_withheld_contribution(self):
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-20-21.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        question = next(c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] == "nested:ID202111200:3")
+        merged = [d["text"] for d in base["agenda_items"][0]["xml_turn_diagnostics"] if d["treatment"] == "merged_zwischenfrage"]
+        entry = erase("nested:ID202111200:3", dip.unit_identity(question["speaker"]), "20/21",
+                      text_sha256=reviewed_units.text_sha256(question["text"]))
+        parsed = dip.parse_protocol_xml(xml, reviewed=[entry])
+        top = parsed["agenda_items"][0]
+        self.assertIn("ID202111200", [s["rede_id"] for s in top["speeches"]])
+        self.assertEqual(top["withheld"], [])
+        [held] = top["withheld_contributions"]
+        self.assertEqual((held["kind"], held["rede_id"], held["reason"], held["text"], held["paragraphs"]),
+                         ("zwischenfrage", "nested:ID202111200:3", "erased", None, []))
+        self.assertEqual((held["char_count"], held["sequence"]), (question["char_count"], question["sequence"]))
+        self.assertEqual([d["text"] for d in top["xml_turn_diagnostics"] if d["treatment"] == "merged_zwischenfrage"], [None, None])
+        everything = json.dumps(fields(parsed), ensure_ascii=False)
+        for passage in [question["text"][:60], *(t[:60] for t in merged)]:
+            self.assertNotIn(passage, everything)
+        self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_rede_count"],
+                         dip.contribution_summary(base["agenda_items"])["withheld_rede_count"])
+        others = [c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] != "nested:ID202111200:3"]
+        self.assertEqual(top["contributions"], others)
+
+    # Value: protects=D7 (O1): text a rule moved out of the erased procedural source ID214301700 into ID214301600
+    #   refuses the entry alone and names the target; with both entries no text, diagnostic text or evidence survives
+    #   (real 21/43 source); fails_when=the moved words stay at the target; why_new=erase kind; seam=parser
+    def test_moved_text_refuses_until_its_target_is_erased_too(self):
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
+        source = erase("ID214301700", owner(xml, "ID214301700"), "21/43")
+        target = erase("ID214301600", owner(xml, "ID214301600"), "21/43")
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "into ID214301600 \\(merged_rede"):
+            dip.parse_protocol_xml(xml, reviewed=[source])
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        top_index = next(t["index"] for t in base["agenda_items"]
+                         if any(d["treatment"] == "merged_rede" for d in t["xml_turn_diagnostics"]))
+        base_top = base["agenda_items"][top_index - 1]
+        moved = [d["text"] for d in base_top["xml_turn_diagnostics"] if d["source_rede_id"] == "ID214301700"]
+        original = next(s for s in base_top["speeches"] if s["rede_id"] == "ID214301600")["text"]
+        parsed = dip.parse_protocol_xml(xml, reviewed=[source, target])
+        top = parsed["agenda_items"][top_index - 1]
+        self.assertEqual(sorted(w["rede_id"] for w in top["withheld"]), ["ID214301600", "ID214301700"])
+        for diagnostic in top["xml_turn_diagnostics"]:
+            if {diagnostic["source_rede_id"], diagnostic.get("target_rede_id")} & {"ID214301600", "ID214301700"}:
+                self.assertEqual((diagnostic["text"], diagnostic["evidence"]), (None, None))
+        everything = json.dumps(fields(parsed), ensure_ascii=False)
+        for passage in [original[:60], original[-60:], *(t[:60] for t in moved if t)]:
+            self.assertNotIn(passage, everything)
+
+
+class BeitragTests(unittest.TestCase):
+    """Owner decision 1 (2026-11-29): any unit can be erased; a Beitrag lands in withheld_contributions."""
+
+    def parsed_with(self, fixture, entries):
+        xml = (_support.FIXTURES / fixture).read_text(encoding="utf-8")
+        return dip.parse_protocol_xml(xml, reviewed=[]), dip.parse_protocol_xml(xml, reviewed=entries)
+
+    def assert_erased_beitrag(self, base, parsed, holder, key, kind):
+        """``holder`` gives the stored and the erased Beiträge of the TOP from a parse."""
+        [unit] = [c for c in holder(base)[0] if c["rede_id"] == key]
+        [held] = holder(parsed)[1]
+        self.assertEqual((held["kind"], held["rede_id"], held["reason"], held["text"], held["paragraphs"]),
+                         (kind, key, "erased", None, []))
+        self.assertEqual((held["char_count"], held["sequence"], held["speaker"]), (unit["char_count"], unit["sequence"], unit["speaker"]))
+        self.assertEqual(holder(parsed)[0], [c for c in holder(base)[0] if c is not unit])
+        self.assertNotIn(unit["text"][:60], json.dumps(fields(parsed), ensure_ascii=False))
+        self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_rede_count"], 0)
+
+    # Value: protects=owner decision 1 for a Befragung turn printed as its own <rede> with another speaker's turn in
+    #   it (8 of 806 Sitzungen in the corpus check): the host's own words are erased into withheld_contributions and
+    #   the nested Beitrag, another speaker's, stays stored unchanged, as every other unit does (requirement 5);
+    #   fails_when=the entry refuses, or the nested Beitrag is erased or changed too; why_new=T7 corpus run; seam=parser
+    def test_an_erased_beitrag_rede_keeps_the_other_speakers_turn_stored(self):
+        xml = (_support.FIXTURES / "a1-historical-18-84.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        top = next(t for t in base["agenda_items"] if any(c["rede_id"] == "ID1808400600" for c in t["contributions"]))
+        host = next(c for c in top["contributions"] if c["rede_id"] == "ID1808400600")
+        answer = next(c for c in top["contributions"] if c["rede_id"] == "nested:ID1808400600:2")
+        parsed = dip.parse_protocol_xml(xml, reviewed=[erase("ID1808400600", dip.unit_identity(host["speaker"]), "18/84")])
+        erased_top = parsed["agenda_items"][top["index"] - 1]
+        [held] = erased_top["withheld_contributions"]
+        self.assertEqual((held["kind"], held["rede_id"], held["text"], held["char_count"], held["sequence"]),
+                         ("befragung_frage", "ID1808400600", None, host["char_count"], host["sequence"]))
+        self.assertEqual(erased_top["contributions"], [c for c in top["contributions"] if c is not host])
+        self.assertIn(answer, erased_top["contributions"])
+        self.assertEqual(erased_top["withheld"], top["withheld"])
+        self.assertNotIn(host["text"][:60], json.dumps(fields(parsed), ensure_ascii=False))
+
+    # Value: protects=D4/D9: a Fragestunde turn is named fragestunde:<TOP index>:<sequence> with its fingerprint and
+    #   erased into withheld_contributions; a key shifted by two onto the same asker's next question stops the run;
+    #   fails_when=the turn stays, or the shifted key erases the wrong question; why_new=erase kind; seam=parser
+    def test_a_fragestunde_turn_is_erased_by_its_position_and_fingerprint(self):
+        xml = (_support.FIXTURES / "speech-kinds-befragung-fragestunde.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        first = next(c for c in base["agenda_items"][1]["contributions"] if c["rede_id"] is None and c["sequence"] == 1)
+        third = next(c for c in base["agenda_items"][1]["contributions"] if c["rede_id"] is None and c["sequence"] == 3)
+        self.assertEqual(dip.unit_identity(first["speaker"]), dip.unit_identity(third["speaker"]))
+        fingerprint = reviewed_units.text_sha256(first["text"])
+        parsed = dip.parse_protocol_xml(xml, reviewed=[erase("fragestunde:2:1", "11004792", "21/6", text_sha256=fingerprint)])
+        top = parsed["agenda_items"][1]
+        [held] = top["withheld_contributions"]
+        self.assertEqual((held["kind"], held["rede_id"], held["text"], held["char_count"]),
+                         ("fragestunde_frage", "fragestunde:2:1", None, first["char_count"]))
+        self.assertEqual(top["contributions"], [c for c in base["agenda_items"][1]["contributions"] if c is not first])
+        self.assertNotIn(first["text"][:60], json.dumps(fields(parsed), ensure_ascii=False))
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                    "set text_sha256 to " + reviewed_units.text_sha256(third["text"])):
+            dip.parse_protocol_xml(xml, reviewed=[erase("fragestunde:2:3", "11004792", "21/6", text_sha256=fingerprint)])
+
+    # Value: protects=D6: a Kurzintervention <rede> erased in pass 2 is a Beitrag, in withheld_contributions, never
+    #   withheld; the Erwiderung stays; fails_when=it lands in withheld and counts as a withheld Rede; why_new=erase kind; seam=parser
+    def test_an_erased_kurzintervention_is_a_withheld_contribution(self):
+        base, parsed = self.parsed_with("speech-kinds-kurzintervention.xml", [erase("ID216604700", "11004672", "21/66")])
+        self.assert_erased_beitrag(base, parsed, lambda p: (p["agenda_items"][0]["contributions"],
+                                                            p["agenda_items"][0]["withheld_contributions"]),
+                                   "ID216604700", "kurzintervention")
+        self.assertEqual(parsed["agenda_items"][0]["withheld"], [])
+
+    # Value: protects=D3: an annex Rede (a written Rede given zu Protokoll) is erased by its key into its TOP's
+    #   withheld_contributions; fails_when=annex Reden cannot be erased (P5); why_new=erase kind; seam=parser
+    def test_an_erased_annex_rede_is_a_withheld_contribution(self):
+        base, parsed = self.parsed_with("a1-written-18-100.xml", [erase("ID1810010500", "11003507", "18/100")])
+        self.assert_erased_beitrag(base, parsed, lambda p: (p["agenda_items"][0]["contributions"],
+                                                            p["agenda_items"][0]["withheld_contributions"]),
+                                   "ID1810010500", "zu_protokoll")
+
+    # Value: protects=D8: a guest's Ansprache has no identity, so its entry's redner_id is empty; it lands in the
+    #   sitting's withheld_contributions; an entry giving an identity for it stops the run;
+    #   fails_when=units without a Redner-ID cannot be erased (O3); why_new=erase kind; seam=parser
+    def test_a_guest_ansprache_is_erased_with_an_empty_identity(self):
+        body = (KUBICKI + '<p>Unser Gast.</p><name>Wolf Biermann:</name><p>Ein Lied für den Bundestag.</p>'
+                + '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Danke.</p>' + rede("ID1", "11000001", "Meier"))
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        guest = {"sitting": "18/30", "rede_id": "N2", "redner_id": "", "kind": "name_ansprache", "reason": "Test.",
+                 "name": "Wolf Biermann"}
+        fingerprint = reviewed_units.text_sha256("Ein Lied für den Bundestag.")
+        parsed = dip.parse_protocol_xml(xml, reviewed=[guest, erase("N2", "", "18/30", text_sha256=fingerprint)])
+        [held] = parsed["sitting_withheld_contributions"]
+        self.assertEqual((held["kind"], held["rede_id"], held["text"], held["speaker"]["display_name"]),
+                         ("ansprache", "N2", None, "Wolf Biermann"))
+        self.assertNotIn("Ein Lied", json.dumps(fields(parsed), ensure_ascii=False))
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "names identity 11000009, but the unit's speaker is \\(none\\)"):
+            dip.parse_protocol_xml(xml, reviewed=[guest, erase("N2", "11000009", "18/30", text_sha256=fingerprint)])
+
+    # Value: protects=D8: a speaker the Bundestag gave no Redner-ID is named dip:<n>; the erased Rede keeps that
+    #   identity for erste-reden; fails_when=such a speaker cannot be erased; why_new=erase kind; seam=parser
+    def test_a_dip_identified_speaker_is_erased_by_dip_identity(self):
+        body = ('<name>Vizepräsidentin Edelgard Bulmahn: </name><p>Das Wort hat Senatorin Blankau-Rosenfeldt.</p>'
+                '<name>Jutta Blankau-Rosenfeldt, Senatorin (Hamburg) : </name>\n'
+                '<p>Frau Präsidentin! Liebe Kolleginnen und Kollegen! Eine Rede zur Sache mit Inhalt.</p>')
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        senator = {"sitting": "18/30", "rede_id": "N2", "redner_id": "dip:1828", "kind": "name_rede", "reason": "Test.",
+                   "name": "Jutta Blankau-Rosenfeldt, Senatorin (Hamburg)"}
+        plain = dip.parse_protocol_xml(xml, reviewed=[senator])
+        fingerprint = reviewed_units.text_sha256(plain["agenda_items"][0]["speeches"][0]["text"])
+        parsed = dip.parse_protocol_xml(xml, reviewed=[senator, erase("N2", "dip:1828", "18/30", text_sha256=fingerprint)])
+        [held] = parsed["agenda_items"][0]["withheld"]
+        self.assertEqual((held["reason"], held["speaker"]["dip_person_id"], held["text"]), ("erased", "1828", None))
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "names identity dip:1829"):
+            dip.parse_protocol_xml(xml, reviewed=[senator, erase("N2", "dip:1829", "18/30", text_sha256=fingerprint)])
+
+    # Value: protects=a stale erase entry stops the run, never a silent no-op; fails_when=an unmatched key is skipped;
+    #   why_new=erase kind; seam=parser
+    def test_an_entry_naming_nothing_stops_the_run(self):
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "erase R9 names no unit"):
+            dip.parse_protocol_xml(THREE, reviewed=[erase("R9", "109")])
+
+
+def report(parsed, number="18/7"):
+    """A cached report as test_withholding builds one."""
+    return {"protocol": {"id": number, "dokumentnummer": number, "datum": "2015-04-23",
+                         "reviewed_digest": parsed["reviewed_digest"]},
+            "agenda_items": [dict(index=t["index"], **dip.xml_top_fields(t)) for t in parsed["agenda_items"]],
+            "xml_contributions": parsed.get("sitting_contributions", []),
+            "xml_withheld_contributions": parsed.get("sitting_withheld_contributions", []),
+            "validation_summary": {**dip.contribution_summary(parsed["agenda_items"], parsed.get("sitting_contributions")),
+                                   **dip.protocol_cut.cut_summary(parsed, [])}}
+
+
+class ReportTests(unittest.TestCase):
+    # Value: protects=requirement 1 for the cached report JSON: a report cached before the entry and replayed under it
+    #   (reparse_report_xml, the --offline path) holds none of the erased words, also not in xml_turn_diagnostics or a
+    #   sitting-level Beitrag; fails_when=the replay keeps an old field or misses the sitting list; why_new=erase kind; seam=parser
+    def test_a_replayed_report_holds_no_erased_text(self):
+        body = (KUBICKI + '<p>Unser Gast.</p><name>Wolf Biermann:</name><p>Ein Lied für den Bundestag.</p>'
+                + '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Danke.</p>' + rede("ID1", "11000001", "Meier"))
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        guest = {"sitting": "18/30", "rede_id": "N2", "redner_id": "", "kind": "name_ansprache", "reason": "Test.",
+                 "name": "Wolf Biermann"}
+        entries = [guest, erase("N2", "", "18/30", text_sha256=reviewed_units.text_sha256("Ein Lied für den Bundestag.")),
+                   erase("ID1", "11000001", "18/30")]
+        cached = report(dip.parse_protocol_xml(xml, reviewed=[guest]), "18/30")
+        self.assertIn("Ein Lied", json.dumps(cached, ensure_ascii=False))
+        dip.reparse_report_xml(cached, dip.parse_protocol_xml(xml, reviewed=entries))
+        everything = json.dumps(cached, ensure_ascii=False)
+        self.assertNotIn("Ein Lied", everything)
+        self.assertNotIn("Rede von Meier", everything)
+        self.assertEqual([c["rede_id"] for c in cached["xml_withheld_contributions"]], ["N2"])
+        self.assertEqual(cached["validation_summary"]["withheld_rede_count"], 1)
+
+
+GUEST = {"sitting": "18/30", "rede_id": "N2", "redner_id": "", "kind": "name_ansprache", "reason": "Test.", "name": "Wolf Biermann"}
+
+
+def mixed_sitting():
+    """18/30 with a guest's Ansprache outside any <rede>, a Rede with a Zwischenfrage, and a second such Rede."""
+    body = (KUBICKI + '<p>Unser Gast.</p><name>Wolf Biermann:</name><p>Ein Lied für den Bundestag.</p>'
+            + '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Danke.</p>'
+            + rede("ID1", "11000001", "Meier", GRANTED + marker("11000001", "Meier") + "<p>Antwort von Meier.</p>")
+            + rede("ID2", "11000002", "Zwei", GRANTED.replace("ob das stimmt", "ob das wirklich stimmt")
+                   + marker("11000002", "Zwei") + "<p>Antwort von Zwei.</p>"))
+    return (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+            f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+
+
+def mixed_entries(xml):
+    plain = dip.parse_protocol_xml(xml, reviewed=[GUEST])
+    question = next(c for c in plain["agenda_items"][0]["contributions"] if c["rede_id"] == "nested:ID2:2")
+    return [GUEST, erase("ID1", "11000001", "18/30"),
+            erase("N2", "", "18/30", text_sha256=reviewed_units.text_sha256("Ein Lied für den Bundestag.")),
+            erase("nested:ID2:2", "900", "18/30", text_sha256=reviewed_units.text_sha256(question["text"]))]
+
+
+class StoreTests(unittest.TestCase):
+    def persisted(self, entries):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "store.sqlite"
+        conn = store.connect(path)
+        self.addCleanup(conn.close)
+        xml = mixed_sitting()
+        store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=entries(xml)), "18/30"))
+        conn.commit()
+        return conn, path
+
+    # Value: protects=D3 and requirement 2 in the store: an erased Rede is a withheld_units row with reason erased,
+    #   NULL text and its counts, its turn NULL text; an erased Beitrag is a withheld_contributions row (TOP or
+    #   sitting) with kind, key, speaker and counts, never in contributions; no row in the store holds an erased
+    #   passage; fails_when=a table keeps text or a Beitrag lands in withheld_units; why_new=schema 18; seam=store
+    def test_erased_units_are_stored_without_text(self):
+        conn, _path = self.persisted(mixed_entries)
+        row = conn.execute("SELECT rede_id, reason, reason_detail, xml_redner_id, speaker_name, word_count, nested_word_count, text "
+                           "FROM withheld_units").fetchone()
+        self.assertEqual(tuple(row), ("ID1", "erased", REASON, "11000001", "Meier", 6, 14, None))
+        self.assertEqual([tuple(r) for r in conn.execute("SELECT marker, xml_redner_id, word_count, text FROM withheld_turns")],
+                         [(2, "900", 14, None)])
+        rows = [tuple(r) for r in conn.execute(
+            "SELECT agenda_item_id IS NULL, kind, rede_id, reason, xml_redner_id, speaker_name, word_count, text "
+            "FROM withheld_contributions ORDER BY rede_id")]
+        self.assertEqual(rows, [(1, "ansprache", "N2", "erased", None, "Wolf Biermann", 5, None),
+                                (0, "zwischenfrage", "nested:ID2:2", "erased", "900", "Gast", 15, None)])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM contributions").fetchone()[0], 0)
+        dump = "\n".join(conn.iterdump())
+        for passage in ("Ein Lied", "Antwort von Meier", "Rede von Meier", "ob das wirklich stimmt", "ob das stimmt"):
+            self.assertNotIn(passage, dump)
+        self.assertEqual(store.erased_rows_with_text(conn), [])
+        # A replay replaces the sitting's erased Beiträge, the sitting-level one included.
+        store.persist_report(conn, report(dip.parse_protocol_xml(mixed_sitting(), reviewed=[GUEST]), "18/30"))
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM withheld_contributions").fetchone()[0], 0)
+
+    # Value: protects=D2: one query finds an erased row that holds text in each of the three tables, which the gate
+    #   and the export both refuse on; fails_when=a table is left out of the shared query; why_new=schema 18; seam=store
+    def test_erased_rows_with_text_finds_each_table(self):
+        conn, path = self.persisted(mixed_entries)
+        for table, where in (("withheld_units", "rede_id = 'ID1'"), ("withheld_turns", "marker = 2"),
+                             ("withheld_contributions", "rede_id = 'N2'")):
+            with self.subTest(table):
+                conn.execute(f"UPDATE {table} SET text = 'Wortlaut' WHERE {where}")
+                conn.commit()
+                [hit] = store.erased_rows_with_text(conn)
+                self.assertIn(table, hit)
+                self.assertEqual(gate.erased_rows_with_text(path), [hit])
+                conn.execute(f"UPDATE {table} SET text = NULL WHERE {where}")
+                conn.commit()
+        self.assertEqual(gate.erased_rows_with_text(path), [])
+
+    # Value: protects=D3: the gate flags an erased Beitrag that is also a stored Beitrag (by key, or by its place for a
+    #   Fragestunde turn); fails_when=an erased Beitrag is counted unnoticed; why_new=schema 18; seam=store
+    def test_the_gate_flags_an_erased_beitrag_also_counted(self):
+        conn, path = self.persisted(mixed_entries)
+        self.assertEqual(gate.erased_beitrag_also_counted(path), [])
+        conn.execute("INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, sequence, created_at, updated_at) "
+                     "SELECT 'c1', protocol_id, agenda_item_id, kind, rede_id, sequence, 'x', 'x' FROM withheld_contributions "
+                     "WHERE rede_id = 'nested:ID2:2'")
+        conn.commit()
+        self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 nested:ID2:2"])
+
+    # Value: protects=D8 in the gate: an erased Rede with no Redner-ID passes only when it carries a DIP identity or
+    #   its entry names none; fails_when=the gate makes units without a Redner-ID impossible to erase, or lets an erased
+    #   row bind no one silently; why_new=D8; seam=store
+    def test_the_no_redner_id_check_passes_an_erased_row_without_identity_only_by_its_entry(self):
+        conn, path = self.persisted(mixed_entries)
+        conn.execute("UPDATE withheld_units SET xml_redner_id = NULL")
+        conn.commit()
+        self.assertEqual(gate.withheld_without_redner_id(path), ["18/30 ID1"])
+        conn.execute("UPDATE withheld_units SET dip_person_id = '1828'")
+        conn.commit()
+        self.assertEqual(gate.withheld_without_redner_id(path), [])
+        conn.execute("UPDATE withheld_units SET dip_person_id = NULL")
+        conn.commit()
+        reviewed_units.use([erase("ID1", "", "18/30")])
+        self.addCleanup(reviewed_units.use, [])
+        self.assertEqual(gate.withheld_without_redner_id(path), [])
+
+    # Value: protects=D8: an erased Rede of a dip: speaker stores that identity, so erste-reden can bind it;
+    #   fails_when=dip_person_id is dropped at persist; why_new=schema 18; seam=store
+    def test_an_erased_dip_speaker_keeps_the_dip_identity(self):
+        senator = {"sitting": "18/30", "rede_id": "N2", "redner_id": "dip:1828", "kind": "name_rede", "reason": "Test.",
+                   "name": "Jutta Blankau-Rosenfeldt, Senatorin (Hamburg)"}
+        body = ('<name>Vizepräsidentin Edelgard Bulmahn: </name><p>Das Wort hat Senatorin Blankau-Rosenfeldt.</p>'
+                '<name>Jutta Blankau-Rosenfeldt, Senatorin (Hamburg) : </name>\n<p>Eine Rede zur Sache mit Inhalt.</p>')
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        fingerprint = reviewed_units.text_sha256("Eine Rede zur Sache mit Inhalt.")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        conn = store.connect(Path(tmp.name) / "store.sqlite")
+        self.addCleanup(conn.close)
+        store.persist_report(conn, report(dip.parse_protocol_xml(
+            xml, reviewed=[senator, erase("N2", "dip:1828", "18/30", text_sha256=fingerprint)]), "18/30"))
+        self.assertEqual(tuple(conn.execute("SELECT xml_redner_id, dip_person_id, text FROM withheld_units").fetchone()),
+                         (None, "1828", None))
+
+    # Value: protects=a schema 17 store (withheld_units without dip_person_id) is refused with the repersist instruction;
+    #   fails_when=initialize stamps 18 on a store with no withheld_contributions; why_new=schema 18; seam=store
+    def test_a_schema_17_store_is_refused(self):
+        conn, _path = self.persisted(lambda xml: [GUEST])
+        store.require_current_schema(conn)
+        conn.execute("ALTER TABLE withheld_units DROP COLUMN dip_person_id")
+        with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+            store.require_current_schema(conn)
+
+
+class SiteTests(unittest.TestCase):
+    # Value: protects=the Dossier names an erased Rede's speaker and says its text is removed, and stops pointing at
+    #   withheld_units for a text that is not there; fails_when=the line claims the text is kept; why_new=erase kind; seam=render
+    def test_the_dossier_says_an_erased_redes_text_is_removed(self):
+        import render_dip_pulse_html as html
+        erased = dip.xml_top_fields(dip.parse_protocol_xml(THREE, reviewed=[erase("R2", "102")])["agenda_items"][0])
+        line = html.render_top_withheld(erased)
+        self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): Text auf Verlangen entfernt", line)
+        self.assertNotIn("Text und Grund in withheld_units", line)
+        both = dip.xml_top_fields(dip.parse_protocol_xml(
+            THREE, reviewed=[erase("R2", "102"), withhold("R1", "101")])["agenda_items"][0])
+        line = html.render_top_withheld(both)
+        self.assertIn("Eins (SPD): auf der geprüften Liste; Zwei (SPD): Text auf Verlangen entfernt", line)
+        self.assertIn("Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist", line)
+
+
+def unit(rede_id, reason, number="18/7"):
+    return {"document_number": number, "rede_id": rede_id, "reason": reason}
+
+
+def release(current, previous, beitraege=(), previous_beitraege=()):
+    fmt = release_changes.ERASED_LIST_FORMAT
+    return release_changes.assemble(
+        version="2026.11.02", released=date(2026, 11, 2),
+        manifest={"tag": "2026.11.02", "export_format": fmt, "withheld_reden": list(current),
+                  "withheld_beitraege": list(beitraege)},
+        previous_manifest={"tag": "2026.11.01", "export_format": fmt, "withheld_reden": list(previous),
+                           "withheld_beitraege": list(previous_beitraege)},
+        authored={"summary": "Test."})
+
+
+class ReleaseTests(unittest.TestCase):
+    # Value: protects=D10 (O5): a key whose reason turns to erased, or back, is listed in the changelog (machine and
+    #   Markdown, with nothing added or released), counts against the cap and is named for --confirm-withheld, whose
+    #   message no longer sends the owner to a text that is gone; fails_when=the key-set diff lets the erasure ship
+    #   silently; why_new=erase kind; seam=release
+    def test_a_change_of_reason_to_or_from_erased_is_listed_and_capped(self):
+        reviewed, erased = unit("R1", "reviewed"), unit("R1", "erased")
+        changes = release([erased], [reviewed])
+        self.assertEqual((changes["withheld_reden_added"], changes["withheld_reden_released"]), ([], []))
+        self.assertEqual(changes["withheld_reason_changed"], [{**erased, "previous_reason": "reviewed"}])
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("Grund geändert: 18/7 R1 (reviewed → erased)", markdown)
+        back = release([reviewed], [erased])
+        self.assertEqual(back["withheld_reason_changed"], [{**reviewed, "previous_reason": "erased"}])
+        # Two others newly withheld plus the change: three, over the cap.
+        over = release([erased, unit("R2", "reviewed"), unit("R3", "reviewed")], [reviewed])
+        problem = publish.withheld_cap_problem(over, [])
+        self.assertIn("18/7:R1, 18/7:R2, 18/7:R3", problem)
+        self.assertNotIn("read each in withheld_units", problem)
+        self.assertIsNone(publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2", "18/7:R3"]))
+        # A change between two reasons that keep the text is no erasure.
+        self.assertEqual(release([unit("R1", "refused_nested_contribution")], [reviewed])["withheld_reason_changed"], [])
+
+    # Value: protects=D10 for Beiträge: the manifest's list of erased Beiträge gives the changelog its added and released
+    #   keys, which count against the cap; a previous manifest before the list held none; fails_when=an erased Beitrag
+    #   leaves contributions with no trace in the release; why_new=withheld_contributions; seam=release
+    def test_erased_beitraege_are_listed_and_capped(self):
+        beitrag = unit("fragestunde:2:4", "erased", "21/6")
+        changes = release([], [], [beitrag])
+        self.assertEqual(changes["withheld_beitraege_added"], [beitrag])
+        self.assertIn("Beitrag entfernt: 21/6 fragestunde:2:4", release_changes.render_markdown(changes))
+        over = release([unit("R1", "reviewed"), unit("R2", "reviewed")], [], [beitrag])
+        self.assertIn("21/6:fragestunde:2:4", publish.withheld_cap_problem(over, []))
+        self.assertEqual(release([], [], [], [beitrag])["withheld_beitraege_released"], [beitrag])
+        older = release_changes.assemble(
+            version="2026.11.02", released=date(2026, 11, 2),
+            manifest={"tag": "2026.11.02", "export_format": release_changes.ERASED_LIST_FORMAT, "withheld_reden": [],
+                      "withheld_beitraege": [beitrag]},
+            previous_manifest={"tag": "2026.11.01", "export_format": release_changes.ERASED_LIST_FORMAT - 1,
+                               "withheld_reden": []},
+            authored={"summary": "Test.", "schema_changes": [
+                {"table": "withheld_contributions", "column": None, "change": "table-added", "description": "x"}]})
+        self.assertEqual(older["withheld_beitraege_added"], [beitrag])
+        with self.assertRaisesRegex(release_changes.ChangesError, "withheld_beitraege"):
+            release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2),
+                                     manifest={"tag": "2026.11.02", "withheld_reden": []}, previous_manifest=None, authored=None)
+
+
+class EraseOneTests(unittest.TestCase):
+    # Value: protects=T5: the corpus check erases one Rede and, apart, one Beitrag per TOP and passes an untouched
+    #   sitting; fails_when=the erase mode reports a false difference; why_new=--kind erase; seam=check_withhold_one
+    def test_an_untouched_sitting_passes_both_erase_sets(self):
+        import check_withhold_one
+        result = check_withhold_one.check_sitting_erase(THREE, [])
+        self.assertEqual(result["erase-rede"], {"erased": 1, "problems": [], "refusals": []})
+        self.assertEqual(result["erase-beitrag"], {"erased": 1, "problems": [], "refusals": []})
+        real = check_withhold_one.check_sitting_erase(
+            (_support.FIXTURES / "speech-kinds-befragung-fragestunde.xml").read_text(encoding="utf-8"), [])
+        self.assertTrue(real and all(row["problems"] == [] for row in real.values()), real)
+        self.assertEqual(real["erase-beitrag"]["erased"], 2)
+
+    # Value: protects=D2 caveat and Performance 1: an expected D7 refusal is re-run TOP by TOP, so it is counted and
+    #   named while every other TOP of the Sitzung is still checked; fails_when=one refusal hides the other TOPs or
+    #   counts as a failure; why_new=--kind erase; seam=check_withhold_one
+    def test_a_d7_refusal_is_isolated_to_its_top(self):
+        import check_withhold_one
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
+        # The excerpt holds one TOP; a second one shows that the refusal hides nothing else.
+        second = f'<tagesordnungspunkt top-id="T9"><p klasse="T_NaS">Beratung</p>{rede("R1", "101", "Eins")}{rede("R2", "102", "Zwei")}</tagesordnungspunkt>'
+        xml = xml.replace("</sitzungsverlauf>", second + "</sitzungsverlauf>", 1)
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        merged = next(t["index"] for t in base["agenda_items"]
+                      if any(d["treatment"] == "merged_rede" for d in t["xml_turn_diagnostics"]))
+        other = next(t for t in base["agenda_items"] if t["index"] != merged and t["speeches"])
+        picks = {merged: "ID214301700", other["index"]: other["speeches"][0]["rede_id"]}
+        row = check_withhold_one.check_erase_picks(xml, "21/43", [], base, picks)
+        self.assertEqual(row["problems"], [])
+        [refusal] = row["refusals"]
+        self.assertIn("into ID214301600 (merged_rede", refusal)
+        self.assertEqual(row["erased"], 1)
+        # A difference the erasure does not explain is still a problem.
+        forced = dip.parse_protocol_xml(xml, reviewed=[erase(picks[other["index"]], dip.unit_identity(other["speeches"][0]["speaker"]), "21/43")])
+        forced["agenda_items"][other["index"] - 1]["speeches"][0]["text"] = "verändert"
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, {other["index"]: picks[other["index"]]}),
+                         [f"{other['top_id']} R2: changed"])
+
+
+KUBICKI = '<name>Vizepräsident Wolfgang Kubicki:</name>'
+
+
+def owner(xml, rid):
+    rede_element = next(r for r in dip.ET.fromstring(xml).iter("rede") if r.get("id") == rid)
+    return dip.derive.first_redner_id(rede_element.find("./p[@klasse='redner']/redner").get("id"))
+
+
+if __name__ == "__main__":
+    unittest.main()

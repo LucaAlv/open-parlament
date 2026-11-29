@@ -243,6 +243,23 @@ class ProtocolCutTests(unittest.TestCase):
         # It counts as no Rede.
         self.assertEqual(cut.printed_reden(cut_file), 5)
 
+    # Value: protects=D7 (ADR 0007, O2): an erased written Rede, in a TOP or outside one, is still printed: DIP's entry
+    #   matches it by surname, so a whole file stays whole and no unprinted entry is added; fails_when=the rule reads
+    #   contributions and withheld only and the erasure marks a whole protocol cut; why_new=withheld_contributions; seam=parser
+    def test_an_erased_written_rede_still_counts_as_printed(self):
+        whole = parsed(NOTICE_READ, reden=5, zu_protokoll=("Dreher", "Esch"))
+        self.assertIsNone(cut.protocol_cut(whole, ACTIVITIES))
+        esch = whole["sitting_contributions"].pop()
+        whole["sitting_withheld_contributions"] = [{**esch, "rede_id": "annex:1:2", "text": None, "reason": "erased"}]
+        self.assertIsNone(cut.protocol_cut(whole, ACTIVITIES))
+        dreher = whole["sitting_contributions"].pop()
+        whole["agenda_items"][0]["withheld_contributions"] = [{**dreher, "rede_id": "A1", "text": None, "reason": "erased"}]
+        self.assertIsNone(cut.protocol_cut(whole, ACTIVITIES))
+        # A cut file lists neither as unprinted.
+        cut_file = parsed(NOTICE_READ, zu_protokoll=())
+        cut_file["sitting_withheld_contributions"] = [{"kind": "zu_protokoll", "speaker": {"display_name": "Emil Esch"}}]
+        self.assertEqual([e["dip_activity_id"] for e in cut.protocol_cut(cut_file, ACTIVITIES)["entries"]], ["a4", "a5", "a9"])
+
     # Value: protects=the rule writes its own count of printed Reden into the report, so gate rule 3 judges an unmarked
     #   file by the number the rule uses (one definition); fails_when=the gate sums the counts on its own again and
     #   drifts from the rule; why_new=TODOS cut-protocols item 15, eng review R1; seam=parser

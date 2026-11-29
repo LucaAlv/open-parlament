@@ -534,6 +534,29 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, same, _ = run(new, new)
         self.assertIn("(none changed)", same)
 
+    # Value: protects=ADR 0007: the comparison lists each erased Beitrag a new store adds, so a replay with an erase
+    #   entry shows exactly the unit that moved from contributions to withheld_contributions; fails_when=measure()
+    #   ignores withheld_contributions; why_new=schema 18; seam=none; no_claim=the real store (tiny fixture stores)
+    def test_erased_beitraege_are_compared_per_unit(self) -> None:
+        protocols = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "o", protocols=protocols)
+        new = make_output(self.tmp / "n", protocols=protocols)
+        conn = sqlite3.connect(new / "data" / "bundestag-pulse.sqlite")
+        try:
+            item = conn.execute("SELECT id FROM agenda_items").fetchone()[0]
+            conn.execute(
+                "INSERT INTO withheld_contributions(id, protocol_id, agenda_item_id, kind, rede_id, sequence, reason, "
+                "reason_detail, word_count, created_at, updated_at) VALUES ('e1', 'p-21/1', ?, 'fragestunde_frage', "
+                "'fragestunde:1:4', 4, 'erased', 'x', 25, ?, ?)", (item, NOW, NOW))
+            conn.commit()
+        finally:
+            conn.close()
+        _, out, _ = run(old, new)
+        units = out.split("== erased Beiträge (ADR 0007) added, released or changed", 1)[1].split("\n== ", 1)[0]
+        self.assertIn("21/1 fragestunde:1:4: not withheld -> erased fragestunde_frage, 25 words", units)
+        _, same, _ = run(new, new)
+        self.assertIn("(none changed)", same.split("== erased Beiträge", 1)[1].split("\n== ", 1)[0])
+
     # Value: protects=the per-kind Beiträge section reports old->new counts on the cohort and shows an older store without the table as unavailable; fails_when=measure or the section drops contributions; why_new=no test read the contributions table; seam=none
     def test_contributions_per_kind_are_compared_and_an_older_store_is_unavailable(self) -> None:
         heading = "== contributions (Beiträge that are no Rede) per kind"

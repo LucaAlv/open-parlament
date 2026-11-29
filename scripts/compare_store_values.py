@@ -131,6 +131,8 @@ class Measured:
     withheld_by_reason: dict[tuple[str, str], int] | None = None
     #: (document_number, rede_id) -> (reason, own words) of each withheld Rede.
     withheld_units: dict[tuple[str, str], tuple[str, int]] | None = None
+    #: (document_number, parser key) -> ("erased <kind>", words) of each erased Beitrag (ADR 0007).
+    withheld_contributions: dict[tuple[str, str], tuple[str, int]] | None = None
     #: (document_number, "current party" | "no Zusammenschluss") -> Reden that name
     #: none in the Plenarprotokoll and are no Rede in a Sprechrolle.
     reden_without_fraktion: dict[tuple[str, str], int] | None = None
@@ -270,6 +272,14 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
         measured.withheld_by_reason = {}
         for (number, _rede_id), (reason, _words) in measured.withheld_units.items():
             measured.withheld_by_reason[(number, reason)] = measured.withheld_by_reason.get((number, reason), 0) + 1
+
+    if store.has("withheld_contributions", "kind", "word_count"):
+        measured.withheld_contributions = {
+            (str(number), str(key)): (f"{reason} {kind}", int(words))
+            for number, key, reason, kind, words in conn.execute(
+                "SELECT p.document_number, w.rede_id, w.reason, w.kind, w.word_count FROM withheld_contributions w "
+                "JOIN protocols p ON p.id = w.protocol_id")
+        }
 
     if store.has("speeches", "sprechrolle", "fraktion") and store.has("mps", "party_id"):
         # ADR 0001: a Rede whose protocol names no Zusammenschluss counts for the
@@ -697,6 +707,8 @@ def compare(
     )
     report.heading(f"withheld Reden added, released or changed (protocol, rede_id: reason, own words) [{cohort}]")
     _withheld_rows(report, old.withheld_units, new.withheld_units, scope)
+    report.heading(f"erased Beiträge (ADR 0007) added, released or changed (protocol, key: kind, words) [{cohort}]")
+    _withheld_rows(report, old.withheld_contributions, new.withheld_contributions, scope)
 
     report.heading(f"Redeanteil: Reden and share per Zusammenschluss and Sprechrolle [{cohort}]")
     _share_rows(report, _collapse(old.reden_by_group, scope), _collapse(new.reden_by_group, scope))
@@ -744,8 +756,8 @@ def _withheld_rows(
     scope: set[str] | None,
     limit: int = 40,
 ) -> None:
-    """Each withheld Rede one side holds and the other does not, or holds with
-    another reason or word count; nothing when both sides agree."""
+    """Each withheld Rede (or erased Beitrag) one side holds and the other does
+    not, or holds with another reason or word count; nothing when both sides agree."""
     if old is None and new is None:
         report.row("(all)", None, None)
         return

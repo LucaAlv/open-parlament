@@ -282,6 +282,12 @@ def load_ours(connection: sqlite3.Connection) -> dict:
     for row in connection.execute(
             "SELECT protocol_id, rede_id, speaker_name, fraktion FROM withheld_units"):
         add("withheld", *row, None)
+    # Erased Beiträge (schema 18, ADR 0007): a Kurzintervention, Erwiderung or annex
+    # Rede keeps its <rede> id there; an export from before has no such table.
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_contributions'").fetchone():
+        for row in connection.execute(
+                "SELECT protocol_id, rede_id, speaker_name, fraktion FROM withheld_contributions"):
+            add("withheld", *row, None)
     return {"sittings": sittings, "skipped": skipped}
 
 

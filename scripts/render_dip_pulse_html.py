@@ -2048,8 +2048,8 @@ def render_top_contributions(item: dict[str, Any]) -> str:
 
 
 def render_top_withheld(item: dict[str, Any]) -> str:
-    """The Reden of one agenda item the parser withheld (ADR 0005): who, and
-    why, without the text. They count nowhere, so the page says so instead of
+    """The Reden of one agenda item the parser withheld (ADR 0005) or erased on
+    request (ADR 0007): who, and why, without the text. They count nowhere, so the page says so instead of
     leaving a speaker out silently. Empty when there are none."""
     rows = item.get("xml_withheld") or []
     if not rows:
@@ -2063,9 +2063,14 @@ def render_top_withheld(item: dict[str, Any]) -> str:
         label = speech_kinds.WITHHELD_REASONS.get(row.get("reason"), (row.get("reason") or "", ""))[0]
         parts.append(f"{name}: {label}")
     noun = "Rede" if len(rows) == 1 else "Reden"
+    # An erased Rede keeps no text anywhere (ADR 0007): the pointer says so.
+    erased = sum(row.get("reason") == speech_kinds.ERASED for row in rows)
+    where = ("Grund in withheld_units." if erased == len(rows)
+             else "Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist." if erased
+             else "Text und Grund in withheld_units.")
     return (
         f'<p class="top-contributions top-withheld">Zurückgehalten, nicht mitgezählt ({format_int(len(rows))} {noun}): '
-        f"{esc('; '.join(parts))}. Text und Grund in withheld_units.</p>"
+        f"{esc('; '.join(parts))}. {where}</p>"
     )
 
 

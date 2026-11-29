@@ -137,6 +137,56 @@ In `tests/test_withholding.py` or a new `tests/test_erase.py`, on fixtures alrea
 
 Apply `docs/agents/review-checklist.md` to the build; list the checks it names for parser, export and gate changes in the build's record.
 
+# Results
+
+Built on branch `claude/recursing-curie-5e2b80` from main `ffbaff1` (2026-11-29). Speech rule 19 → 20, schema 17 → 18, export format 29 → 30 (checked against `origin/main`, still at `ffbaff1`). The demo fixture `tests/fixtures/demo-report-21-84.json` is re-extracted: only `speech_kinds_version` and an empty `xml_withheld_contributions` changed. Full suite: 3,069 tests green (2 skipped), uv CPython 3.13.18. No `erase` entry ships: `scripts/reviewed_units.json` is unchanged.
+
+## How the build differs from the design
+
+- **A Beitrag `<rede>` with another speaker's turn in it.** The design did not say what an erased Kurzintervention, Erwiderung or Befragung turn does with a turn printed inside it. The first build refused it. The corpus run (below) found 8 such Befragung turns in 806 Sitzungen. Now the host's own words are erased and the inner turn stays the stored Beitrag it is, unchanged (requirement 5); only a host whose inner turn no rule reads, so that a located refusal would withhold it whole with that turn's text, still refuses. Test: `test_an_erased_beitrag_rede_keeps_the_other_speakers_turn_stored` (18/84 `ID1808400600`).
+- **`text_sha256` stands exactly on a position-built key**, and is refused on a plain `<rede>` id, so an entry has one shape per key. Position-built is every key but a plain `<rede>` id; `N<n>`, `M<n>` and `A<n>` count as position-built.
+- **`dip_person_id`** is written for any withheld Rede whose speaker carries one, not only an erased one. No stored row had one before (the gate required a Redner-ID of every withheld Rede), so nothing moves, and the binding is right for both.
+- **`erste-reden` stays at version 4.** The metric binds `withheld_units.dip_person_id` as well as the Redner-ID; no row before schema 18 carries one, so no v4 figure moves, and a bump would have rewritten every stored fact's `metric_version`.
+- **The release trail** adds `withheld_reason_changed`, `withheld_beitraege_added` and `withheld_beitraege_released` to `changes.json`; `CHANGES_FORMAT` stays 1 (pre-release, nothing reads an older one).
+
+## Real data (reference store `.context/dip-pulse-site`, 806 Sitzungen)
+
+Clones in the session scratchpad: `base` replayed `--offline --repersist` with main `ffbaff1`, `branch` with this branch, both exit 0.
+
+1. **No entry, nothing moves.** `compare_store_values base branch --cohort all`: every table's row count, every figure, both page counts and all 1,944 fact values are equal. `withheld_contributions` is new and empty (unavailable → 0). Reden 61,104, Beiträge 46,510, withheld units 99 on both sides.
+2. **Store gate** (`validate_store_gate.py`) on a clone of `branch`, final code: all 22 checks pass (`all_passed: true`), among them the new `no_erased_text` and `no_erased_beitrag_counted` and the widened `every_withheld_rede_has_a_redner_id`; counts 806 protocols, 61,104 Reden, 99 withheld units (85 `refused_nested_contribution`, 14 `reviewed`), 0 erased Beiträge.
+3. **`check_withhold_one.py --kind erase`** over the 806 cached XMLs (8 min 40 s): 6,441 Reden (the middle one of each TOP) and 3,877 Beiträge (one per TOP, plus one outside any TOP) erased, 0 failed checks. **Premise P8:** the D7 rule refused once, 21/66 `ID216607300`, a Kurzintervention whose reply went into the Erwiderung `ID216607400` (`merged_erwiderung`). The first run, before the Befragung change above, also refused the 8 Befragung turns (18/25, 18/35, 18/99, 18/169, 19/106, 19/145, 19/151, 21/107).
+4. **Two real erasures** on a clone of `branch` (entries only in a scratch copy of the code, register number 2026-901): the Rede 21/41 `ID214105500` (Dr. Christoph Birghan, AfD, 703 words) and the Fragestunde question 21/33 `fragestunde:3:1` (Tobias Matthias Peterka, AfD, 42 words, `text_sha256` `3f58020284a3bfc8`). Replay exit 0; the run summary named the newly withheld Rede. `compare_store_values branch erased`: exactly these two moved. Reden 61,104 → 61,103 (AfD 7,209 → 7,208), characters of 21/41 299,926 → 294,750 (−5,176, the Rede's own words), `fragestunde_frage` 9,992 → 9,991, `withheld_units` 99 → 100 (reason `erased`, 703 words), `withheld_contributions` 0 → 1 (42 words); no vote, fact value or winner moved.
+5. **Search** (`search.py` in the scratchpad: every export file, gz decompressed, the build store's bytes, every report JSON, every HTML page and the other JSON in `data/`), for one distinctive sentence and two short passages of each unit:
+
+   | needle | before | after |
+   |---|---|---|
+   | Rede, sentence („Geografische Herkunftsangaben sind eine Art kollektives Eigentumsrecht …“) | 10 | **0** |
+   | Rede, passage „Schwarzwälder Schinken, Solinger Messer oder Berchtesgadener Holzschnitzerei“ | 10 | **0** |
+   | Rede, passage „ein neues Kapitel der Bürokratiegeschichte schreiben“ | 10 | **0** |
+   | Frage, sentence („um den Bürger in Anbetracht der … Heizperiode zu entlasten“) | 7 | **0** |
+   | Frage, passage „konkrete energiepolitische Maßnahmen auf den Weg“ | 8 | 1 |
+   | Frage, passage „Unsicherheit-bei-der-Waermewende“ | 7 | 1 |
+   | surname „Birghan“ | 1,397 | 1,394 |
+   | surname „Peterka“ | 10,378 | 10,377 |
+
+   Before, the Rede also stood in `bills/bill-324745.html` and `data/bills.json` (the bill pages quote the debate's Reden); both are rebuilt from the reports and hold it no more. The one hit left for each Frage passage is `data/dip-vorgang-cache.json`, DIP's own Vorgang record of the written question (DIP prints it with other wording, so the full sentence does not match): cached source data, case D of the takedown draft, in no export file and on no page. The build store holds none of the passages, not even in free pages. The surnames stay by design (owner decision 2: an erased unit keeps its speaker), in the erased row and in the person's other units. Their counts move both ways: the name leaves the erased text and the pages that showed the unit (site pages 427 → 421 for Birghan) and enters the new rows' speaker field (export files 90 → 93).
+6. The two entries existed only in the scratch copy of the code; the shipped list holds no `erase` entry.
+
+## Review checklist (`docs/agents/review-checklist.md`)
+
+- **1 Sibling path.** The parse covers the online build and the replay in one place (`apply_erasures` inside `parse_protocol_xml`; `build_report` and `reparse_report_xml` both carry `xml_withheld_contributions`). The gate and the export guard read one query (`persist_dip_pulse_store.erased_rows_with_text`). The other readers of report text are rebuilt from the reports (`bills.json`, the Dossier, the a1 diagnostics, which read stored units only), as the real-data search confirms.
+- **2 Stale beats fresh.** A replay replaces every XML field of a cached report (`xml_top_fields`, plus the sitting list); an AI summary is built from Reden only and dropped when its source fingerprint changes, which an erased Rede changes.
+- **3 Order.** `apply_erasures` visits keys sorted; lists keep their order.
+- **4 One key.** The Fragestunde key is built by `validate_dip_protocol.erase_key` and read by `FRAGESTUNDE_KEY`; `check_withhold_one` uses the builder.
+- **5 Absent vs zero.** `dip_person_id` binds only `IS NOT NULL`; the gate's place match uses `IS` for the nullable agenda item.
+- **6 Derived columns.** Contribution counts, `withheld_rede_count` and the cut summary are recomputed from the parse; an erased Beitrag is in no Reden count (completeness reads Reden).
+- **9 Input shape.** The validator refuses a non-string field, a malformed key, identity or fingerprint, and any reason but the formula (`test_malformed_erase_entries_are_refused`).
+- **10 Interrupted run.** No new write path outside the persist transaction; the export guard raises before any file is written.
+- **11 Claims.** DATA.md, the Daten captions, `datenschutz.html`, `LICENSE-DATA.md`, ADR 0007, `docs/data-methods.md` and the takedown draft were checked against the code lines above; the figures in this section are from the real-data run.
+- **12 Loop cost.** `apply_erasures` is linear in a Sitzung's units and diagnostics and acts only on Sitzungen with an entry; its search over a Sitzung's Beiträge is per entry, and a Sitzung has few.
+- 7, 8, 13: not touched (no matcher, no new scanner of source text, no fix commit yet).
+
 # Review record
 
 Target: this plan, `docs/plans/text-free-withholding.md` (`/plan-eng-review`, 2026-11-28), against main `ffbaff1`. The original plan is the text above this heading as committed in `e53ce89`; amendments the review approves are made in place above and listed in the decision ledger.

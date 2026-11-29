@@ -22,6 +22,7 @@ def manifest(**overrides):
         "protocols": {"count": 285, "first": "18/1", "last": "21/84", "from": "2013-10-22", "to": "2025-11-06"},
         "votes": {"count": 400, "members": 250000},
         "withheld_reden": [],
+        "withheld_beitraege": [],
     }
     base.update(overrides)
     return base

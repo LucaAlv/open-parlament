@@ -135,39 +135,51 @@ def _sittings(count: int) -> str:
 
 
 def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> str | None:
-    """P2 (ADR 0005): why the manifest's withheld_reden list does not match the
-    exported withheld_units rows, or None. The cap and the changelog read the
-    list, a reader downloads the rows; verify_export has already matched both
+    """P2 (ADR 0005, ADR 0007): why the manifest's withheld_reden list does not
+    match the exported withheld_units rows, or its withheld_beitraege list the
+    withheld_contributions rows, or None. The cap and the changelog read the
+    lists, a reader downloads the rows; verify_export has already matched both
     files' hashes. The sqlite file of the generation comes from the same
-    snapshot, so the CSV stands for it."""
+    snapshot, so the CSV stands for it. An export before ERASED_LIST_FORMAT has
+    neither the table nor the list."""
     tables: dict[str, list[str]] = {}
     for entry in manifest.get("files") or []:
         if entry.get("kind") == "table_csv":
             tables.setdefault(str(entry["name"]).partition("-")[0], []).append(entry["name"])
-    for table in ("withheld_units", "protocols"):
+    fmt = manifest.get("export_format")
+    with_erased = not (type(fmt) is int and fmt < release_changes.ERASED_LIST_FORMAT)
+    pairs = [("withheld_units", "withheld_reden")] + ([("withheld_contributions", "withheld_beitraege")] if with_erased else [])
+    for table in ("protocols", *(table for table, _field in pairs)):
         if len(tables.get(table, [])) != 1:
             return f"the export lists {len(tables.get(table, []))} {table} tables, not one; export it again"
+    reading = "protocols"
     try:
         numbers = {row["id"]: row["document_number"] for row in _csv_rows(generation_dir / tables["protocols"][0])}
-        exported: dict[str, str] = {}
-        for row in _csv_rows(generation_dir / tables["withheld_units"][0]):
-            unit = {"document_number": numbers.get(row["protocol_id"]), "rede_id": row["rede_id"]}
-            exported[release_changes._withheld_key(unit)] = row["reason"]
+        exported_by_table: dict[str, dict[str, str]] = {}
+        for table, _field in pairs:
+            reading = table
+            exported: dict[str, str] = {}
+            for row in _csv_rows(generation_dir / tables[table][0]):
+                unit = {"document_number": numbers.get(row["protocol_id"]), "rede_id": row["rede_id"]}
+                exported[release_changes._withheld_key(unit)] = row["reason"]
+            exported_by_table[table] = exported
     except (OSError, EOFError, KeyError, ValueError, csv.Error) as exc:
-        return f"cannot read the exported withheld_units or protocols table ({exc}); export it again"
-    listed = {key: unit["reason"] for key, unit in release_changes.withheld_list(manifest, "the manifest").items()}
-    problems = []
-    if only := sorted(exported.keys() - listed.keys()):
-        problems.append(f"only in the export: {', '.join(only)}")
-    if only := sorted(listed.keys() - exported.keys()):
-        problems.append(f"only in the manifest: {', '.join(only)}")
-    problems.extend(
-        f"{key}: reason {listed[key]} in the manifest, {exported[key]} in the export"
-        for key in sorted(listed.keys() & exported.keys())
-        if listed[key] != exported[key]
-    )
-    if problems:
-        return f"the manifest's withheld_reden does not match the exported withheld_units rows ({'; '.join(problems)}); export it again"
+        return f"cannot read the exported {reading} table ({exc}); export it again"
+    for table, field in pairs:
+        exported = exported_by_table[table]
+        listed = {key: unit["reason"] for key, unit in release_changes.withheld_list(manifest, "the manifest", field_name=field).items()}
+        problems = []
+        if only := sorted(exported.keys() - listed.keys()):
+            problems.append(f"only in the export: {', '.join(only)}")
+        if only := sorted(listed.keys() - exported.keys()):
+            problems.append(f"only in the manifest: {', '.join(only)}")
+        problems.extend(
+            f"{key}: reason {listed[key]} in the manifest, {exported[key]} in the export"
+            for key in sorted(listed.keys() & exported.keys())
+            if listed[key] != exported[key]
+        )
+        if problems:
+            return f"the manifest's {field} does not match the exported {table} rows ({'; '.join(problems)}); export it again"
     return None
 
 
@@ -306,20 +318,24 @@ def vote_link_review_text(refusals: list[str]) -> str:
 
 
 def withheld_cap_problem(changes: dict[str, Any], confirmed: list[str]) -> str | None:
-    """D9 (ADR 0005): why a release that adds more than ``WITHHELD_CAP`` newly
-    withheld Reden may not go out, or None. A pile-up is parser drift until the
-    owner has read each one and names it (``WP/NR:REDE_ID``); the initial
-    release has no previous one to drift from."""
-    added = changes["withheld_reden_added"]
+    """D9 (ADR 0005), D10 (ADR 0007): why a release that adds more than
+    ``WITHHELD_CAP`` withheld units may not go out, or None. Counted are newly
+    withheld Reden, keys whose reason turned to or from ``erased``, and newly
+    erased Beiträge. A pile-up is parser drift until the owner has checked each
+    one and names it (``WP/NR:REDE_ID``); the initial release has no previous
+    one to drift from."""
+    added = [*changes["withheld_reden_added"], *(changes.get("withheld_reason_changed") or []),
+             *(changes.get("withheld_beitraege_added") or [])]
     if changes["initial_release"] or len(added) <= release_changes.WITHHELD_CAP:
         return None
     named = {value.replace(":", " ", 1).strip() for value in confirmed}
-    missing = [f"{unit['document_number']}:{unit['rede_id']}" for unit in added
-               if f"{unit['document_number']} {unit['rede_id']}" not in named]
+    missing = sorted(f"{unit['document_number']}:{unit['rede_id']}" for unit in added
+                     if f"{unit['document_number']} {unit['rede_id']}" not in named)
     if not missing:
         return None
-    return (f"this release adds {len(added)} newly withheld Reden, more than {release_changes.WITHHELD_CAP} (ADR 0005): "
-            f"read each in withheld_units, then confirm with --confirm-withheld for: {', '.join(missing)}")
+    return (f"this release adds or changes {len(added)} withheld units, more than {release_changes.WITHHELD_CAP} "
+            "(ADR 0005, ADR 0007): check each, a withheld Rede by its text in withheld_units, an erased unit (no text) "
+            "against its case in the register, then confirm with --confirm-withheld for: " + ", ".join(missing))
 
 
 def local_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
