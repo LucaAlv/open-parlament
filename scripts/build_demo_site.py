@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a deterministic, zero-network Bundestag-Puls demo from test fixtures.
+"""Build a deterministic, zero-network open-parlament demo from test fixtures.
 
 The site renders from a store, so the demo builds one as an offline build does:
 the fixture report is persisted through the production rebuild

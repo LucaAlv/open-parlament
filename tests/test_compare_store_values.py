@@ -235,7 +235,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, whole, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(whole, "application_result accepted", section), "application_result accepted 1 -> 1 =")
 
-    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy bundestag-pulse-<tag>.sqlite.gz; seam=build.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
+    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=build.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
     def test_recipe_rows_run_on_the_copy_a_tagged_export_names(self) -> None:
         import gzip
         import json
@@ -245,7 +245,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         old, new = self.stores()
         generation = new / "data" / "exports" / "g-0123456789ab"
         generation.mkdir(parents=True)
-        name = "bundestag-pulse-v1.2.0.sqlite.gz"
+        name = "open-parlament-v1.2.0.sqlite.gz"
         with (new / "data" / "open-parlament.sqlite").open("rb") as source, gzip.open(generation / name, "wb") as target:
             target.write(source.read())
         (new / "data" / "exports" / "datenstand.json").write_text(

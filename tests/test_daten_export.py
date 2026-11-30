@@ -539,7 +539,11 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("Status: decided", codebook)
         self.assertNotIn("not yet wired into the build", codebook)
         self.assertNotIn("Die sechs Rezept-CSV-Dateien", codebook)
-        self.assertIn("Bundestag-Puls (Arbeitstitel; der Produktname ist nicht festgelegt), Release v-test", codebook)
+        self.assertIn("open-parlament, Release v-test, Revision", codebook)
+        self.assertNotIn("Arbeitstitel", codebook)
+        # The distribution SQLite a reader downloads names the project and the release.
+        self.assertEqual("open-parlament-v-test.sqlite.gz", manifest["files"][0]["name"])
+        self.assertIn("open-parlament-v-test.sqlite.gz", codebook)
         self.assertNotIn("Einzelstimme", codebook)
         for path in b.CODEBOOK_INPUT_FILES.values():
             self.assertIn(f"- `{path}`: `{manifest['codebook_inputs'][path]}`", codebook)
@@ -1486,7 +1490,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 31)
+        self.assertEqual(manifest["export_format"], 32)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2129,6 +2133,23 @@ class ExportDistributionDataTests(unittest.TestCase):
             dst.write(src.read())
         with self.assertRaises(RuntimeError):
             pulse_store.connect(dist_path)
+
+
+class AttributionTests(unittest.TestCase):
+    # Value: protects=the CC BY attribution is one string wherever a reader meets it: LICENSE-DATA.md's short string (manifest licence, datenstand.license, DATA.md), every CC BY licence layer of the data dictionary (DATA.md's column table) and the Quellen page's licence line, with ATTRIBUTION_NAME as its project part; fails_when=one copy is edited alone, as CITATION.cff's title and the attribution name drifted before (TODOS item 11); why_new=nothing tied the copies; seam=default_license_text, data_dictionary.json, render_sources_page; no_claim=that the name is the right one beyond the owner's answer of 2026-11-29
+    def test_the_attribution_is_the_same_in_every_place_a_reader_meets_it(self) -> None:
+        attribution = "open-parlament, Adrian Luca Veh"
+        self.assertEqual("open-parlament", b.ATTRIBUTION_NAME)
+        self.assertTrue(attribution.startswith(f"{b.ATTRIBUTION_NAME}, "))
+        self.assertIn(f"(Namensnennung: {attribution})", b.default_license_text())
+        licences = json.loads(authored("dictionary").read_text(encoding="utf-8"))["licenses"]
+        cc_by = {key: text for key, text in licences.items() if "CC BY" in text}
+        self.assertEqual(4, len(cc_by), cc_by)
+        for key, text in cc_by.items():
+            with self.subTest(layer=key):
+                self.assertIn(f"CC BY 4.0 ({attribution})", text)
+        sources = b.render_sources_page([], features=b.publication_selection())
+        self.assertIn(f"Namensnennung „{attribution}“", sources)
 
 
 if __name__ == "__main__":

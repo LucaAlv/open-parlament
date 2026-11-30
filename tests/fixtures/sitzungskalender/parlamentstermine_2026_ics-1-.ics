@@ -1,75 +1,75 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//synthetic fixture//poliwatch tests//DE
-X-COMMENT:Synthetic test fixture written by hand for poliwatch; not a copy of the Bundestag file.
+PRODID:-//synthetic fixture//open-parlament tests//DE
+X-COMMENT:Synthetic test fixture written by hand for open-parlament; not a copy of the Bundestag file.
 X-WR-CALNAME:Sitzungswochen (synthetic fixture) 2027
 CALSCALE:GREGORIAN
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-01-11@poliwatch.test
+UID:synthetic-2027-01-11@open-parlament.test
 DTSTART;VALUE=DATE:20270111
 DTEND;VALUE=DATE:20270116
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-01-25@poliwatch.test
+UID:synthetic-2027-01-25@open-parlament.test
 DTSTART;VALUE=DATE:20270125
 DTEND;VALUE=DATE:20270130
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-02-08@poliwatch.test
+UID:synthetic-2027-02-08@open-parlament.test
 DTSTART;VALUE=DATE:20270208
 DTEND;VALUE=DATE:20270213
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-02-22@poliwatch.test
+UID:synthetic-2027-02-22@open-parlament.test
 DTSTART;VALUE=DATE:20270222
 DTEND;VALUE=DATE:20270227
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-03-01@poliwatch.test
+UID:synthetic-2027-03-01@open-parlament.test
 DTSTART;VALUE=DATE:20270301
 DTEND;VALUE=DATE:20270306
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-03-15@poliwatch.test
+UID:synthetic-2027-03-15@open-parlament.test
 DTSTART;VALUE=DATE:20270315
 DTEND;VALUE=DATE:20270320
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-03-22@poliwatch.test
+UID:synthetic-2027-03-22@open-parlament.test
 DTSTART;VALUE=DATE:20270322
 DTEND;VALUE=DATE:20270327
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-04-19@poliwatch.test
+UID:synthetic-2027-04-19@open-parlament.test
 DTSTART;VALUE=DATE:20270419
 DTEND;VALUE=DATE:20270424
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-05-03@poliwatch.test
+UID:synthetic-2027-05-03@open-parlament.test
 DTSTART;VALUE=DATE:20270503
 DTEND;VALUE=DATE:20270508
 SUMMARY:Sitzungswoche Deutscher Bundestag
 END:VEVENT
 BEGIN:VEVENT
 DTSTAMP:20251101T000000Z
-UID:synthetic-2027-05-17@poliwatch.test
+UID:synthetic-2027-05-17@open-parlament.test
 DTSTART;VALUE=DATE:20270517
 DTEND;VALUE=DATE:20270522
 SUMMARY:Sitzungswoche Deutscher Bundestag

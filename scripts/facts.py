@@ -2781,7 +2781,7 @@ def render_card(row: Mapping[str, Any]) -> str:
         ),
         _text_block([footer], x=x, y=CARD_FOOTER_Y, size=CARD_FOOTER_SIZE, line_height=0, fill=CARD_MUTED, css_class="footer"),
         f'<text class="site" x="{CARD_SIZE - x}" y="{CARD_SITE_Y}" font-size="{CARD_SITE_SIZE}" font-weight="bold" '
-        f'fill="{CARD_BLUE}" text-anchor="end">Bundestag-Puls</text>',
+        f'fill="{CARD_BLUE}" text-anchor="end">open-parlament</text>',
         "</svg>",
     ]
     return "\n".join(parts) + "\n"

@@ -1,2 +1,2 @@
-"""Test package for Bundestag Pulse."""
+"""Test package for open-parlament."""
 

@@ -1,4 +1,4 @@
-"""Validated publication-state contract for Bundestag-Puls schema version 2.
+"""Validated publication-state contract for open-parlament schema version 2.
 
 Acquisition code records what happened; renderers consume the resulting
 presentation state.  Keeping that mapping here prevents a missing record from

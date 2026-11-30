@@ -2,7 +2,7 @@
 
 ## Fehler melden und Regeln
 
-Fehler und Datenfehler werden als Issue gemeldet, über eines der [beiden Formulare](https://github.com/LucaAlv/poliwatch/issues/new/choose); dafür ist ein kostenloses GitHub-Konto nötig. Für Beiträge gelten die [Regeln für Beiträge](CODE_OF_CONDUCT.md). Sicherheitslücken gehören nicht in ein öffentliches Issue: siehe [SECURITY.md](SECURITY.md).
+Fehler und Datenfehler werden als Issue gemeldet, über eines der [beiden Formulare](https://github.com/LucaAlv/open-parlament/issues/new/choose); dafür ist ein kostenloses GitHub-Konto nötig. Für Beiträge gelten die [Regeln für Beiträge](CODE_OF_CONDUCT.md). Sicherheitslücken gehören nicht in ein öffentliches Issue: siehe [SECURITY.md](SECURITY.md).
 
 ## Development
 

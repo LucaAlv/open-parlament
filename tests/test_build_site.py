@@ -1280,7 +1280,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             for page in output_dir.rglob("*.html"):
                 markup = page.read_text(encoding="utf-8")
-                self.assertNotIn("bundestag-pulse-features", markup, msg=str(page))
+                self.assertNotIn("open-parlament-features", markup, msg=str(page))
                 self.assertNotIn("data-feature", markup, msg=str(page))
                 self.assertNotIn("settings-toggle", markup, msg=str(page))
 
@@ -3379,7 +3379,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
         self.assertEqual(markup.count('<h1>'), 1)
         self.assertIn('<h1>Debatten und Entscheidungen im Bundestag</h1>', markup)
         self.assertLess(markup.index('id="latest-sitting"'), markup.index('id="selected-week"'))
-        for retired in ('Was gerade', 'Aktueller Puls', 'stat-band', 'snapshot', 'principles', 'Prinzipien', 'Automatisch aktuell', 'Was ist Bundestag-Puls?', 'area-card'):
+        for retired in ('Was gerade', 'Aktueller Puls', 'stat-band', 'snapshot', 'principles', 'Prinzipien', 'Automatisch aktuell', 'Was ist open-parlament?', 'area-card'):
             self.assertNotIn(retired, markup)
         main = re.search(r'<main>(.*?)</main>', markup, re.S).group(1)
         self.assertEqual(main.count('href="puls.html"'), 1)
@@ -3529,7 +3529,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
         for entry in entries:
             entry["report"]["validation_summary"] = {"xml_top_count": 1, "xml_speech_count": 1}
         markup = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
-        self.assertIn("Bundestag-Puls", markup)
+        self.assertIn("open-parlament", markup)
         with self.assertRaises(ValueError):
             build_site.render_front_page(entries, database_href=None, week=(2025, 1))
 

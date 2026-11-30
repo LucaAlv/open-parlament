@@ -35,9 +35,17 @@ class CitationFileTests(unittest.TestCase):
         self.assertIn('family-names: "Veh"', self.text)
         self.assertIn("ADR 0003", self.text)
         self.assertIn("layers", self.text)
-        self.assertIn('repository-code: "https://github.com/LucaAlv/poliwatch"', self.text)
         for key in ("doi", "version", "date-released", "identifiers", "url"):
             self.assertNotIn(key, self.keys)
+
+    # Value: protects=CITATION.cff names the project open-parlament, the author as the Zenodo creator record has him (given names, ORCID) and the renamed repository, which a release's DATA.md copies and the publish script turns into gh's --repo; fails_when=the old title or repository URL returns, a person field is dropped, or the "not final" caveat stays; why_new=TODOS item 11 and 11a (b), docs/plans/rename-open-parlament.md; seam=CITATION.cff text; no_claim=that origin names the same repository (publish_release.origin_problem checks that at publish time)
+    def test_names_open_parlament_its_author_and_repository(self) -> None:
+        self.assertRegex(self.text, r'(?m)^title: "open-parlament"$')
+        self.assertIn('given-names: "Adrian Luca"', self.text)
+        self.assertIn('orcid: "https://orcid.org/0009-0004-1222-5378"', self.text)
+        self.assertIn('repository-code: "https://github.com/LucaAlv/open-parlament"\n', self.text)
+        self.assertNotIn("not final", self.text)
+        self.assertNotIn("will change", self.text)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Persist Bundestag Pulse reports into a linked SQLite entity graph."""
+"""Persist open-parlament reports into a linked SQLite entity graph."""
 
 from __future__ import annotations
 

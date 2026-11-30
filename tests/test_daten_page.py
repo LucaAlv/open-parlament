@@ -293,7 +293,7 @@ class DatenPageTests(unittest.TestCase):
 
     def test_recipe_copy_script_is_emitted_once_after_page_scripts(self) -> None:
         self.assertEqual(self.html.count('document.querySelectorAll(".recipe-copy")'), 1)
-        self.assertLess(self.html.index("bundestag-pulse-ai-summaries-v1"), self.html.rindex("recipe-copy"))
+        self.assertLess(self.html.index("open-parlament-ai-summaries-v1"), self.html.rindex("recipe-copy"))
         self.assertNotIn("file://", self.html)
 
     def test_recipe_copy_button_follows_pre_in_every_recipe_block(self) -> None:
@@ -389,17 +389,17 @@ class DatenPageTests(unittest.TestCase):
 
     # Value: protects=the footer link says "(GitHub)" only where it goes to github.com, so a mailto: or site-relative --data-issues-url is not labelled as GitHub; fails_when=the label is fixed again or a look-alike host (github.com.evil.example, notgithub.com, an http:// or userinfo URL) is labelled GitHub; why_new=--data-issues-url accepts mailto: and a leading /, but the link always read "(GitHub)"; seam=none
     def test_footer_issues_link_says_github_only_for_github(self) -> None:
-        github = "https://github.com/LucaAlv/poliwatch/issues/new?template=datenfehler.yml"
+        github = "https://github.com/LucaAlv/open-parlament/issues/new?template=datenfehler.yml"
         for url, expected in (
             (github, True),
-            ("https://GitHub.com/LucaAlv/poliwatch/issues", True),
+            ("https://GitHub.com/LucaAlv/open-parlament/issues", True),
             ("mailto:daten@example.org", False),
             ("/kontakt.html", False),
             ("https://example.org/issues", False),
             ("https://github.com.evil.example/issues", False),
             ("https://notgithub.com/issues", False),
             ("https://github.com@evil.example/issues", False),
-            ("http://github.com/LucaAlv/poliwatch/issues", False),
+            ("http://github.com/LucaAlv/open-parlament/issues", False),
             ("https://[::1/issues", False),  # urlsplit raises ValueError on the open bracket
         ):
             with self.subTest(url=url):
@@ -410,11 +410,11 @@ class DatenPageTests(unittest.TestCase):
 
     # Value: protects=the documented GitHub form URL (template and seite query) reaches the Daten footer as one href with the & escaped, so the report link opens the Datenfehler form with the page filled in; fails_when=safe_issues_url drops the query string or the href is not escaped; why_new=the footer test only used query-free URLs; seam=none
     def test_footer_issues_link_keeps_the_prefill_query(self) -> None:
-        url = "https://github.com/LucaAlv/poliwatch/issues/new?template=datenfehler.yml&seite=database.html"
+        url = "https://github.com/LucaAlv/open-parlament/issues/new?template=datenfehler.yml&seite=database.html"
         manifest = dict(self.manifest, issues_url=url)
         html = b.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
         self.assertIn(
-            '<a href="https://github.com/LucaAlv/poliwatch/issues/new?template=datenfehler.yml&amp;seite=database.html">Datenfehler melden (GitHub)</a>',
+            '<a href="https://github.com/LucaAlv/open-parlament/issues/new?template=datenfehler.yml&amp;seite=database.html">Datenfehler melden (GitHub)</a>',
             html,
         )
 

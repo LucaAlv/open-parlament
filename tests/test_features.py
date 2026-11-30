@@ -49,9 +49,9 @@ class FixedPresentationTests(unittest.TestCase):
         scripts = pulse_html.page_scripts()
         styles = pulse_html.global_header_styles()
         for output in (head, scripts, styles):
-            self.assertNotIn("bundestag-pulse-features", output)
+            self.assertNotIn("open-parlament-features", output)
             self.assertNotIn("data-feature-", output)
-        self.assertIn("bundestag-pulse-ai-summaries-v1", scripts)
+        self.assertIn("open-parlament-ai-summaries-v1", scripts)
         self.assertIn('root.dataset.aiSummaryController = "ready"', scripts)
         self.assertIn("body.hidden = collapsed", scripts)
 

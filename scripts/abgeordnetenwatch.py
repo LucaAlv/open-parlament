@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 API_BASE = "https://www.abgeordnetenwatch.de/api/v2"
-USER_AGENT = "bundestag-pulse/1.0 (+https://www.abgeordnetenwatch.de/api)"
+USER_AGENT = "open-parlament/1.0 (+https://www.abgeordnetenwatch.de/api)"
 # v2 adds biographical fields to cached profiles and a separate mandate (bio)
 # cache, so the v1 cache is rebuilt on first run after the upgrade.
 CACHE_VERSION = 2

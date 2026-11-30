@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate DIP plenary protocol extraction.
 
-This is an exploratory script for the Bundestag Pulse "Assignment": take one
+This is an exploratory script for the open-parlament "Assignment": take one
 official Plenarprotokoll XML as the canonical transcript and enrich it with DIP
 API metadata for proceedings, activities, people, and linked Drucksachen.
 """

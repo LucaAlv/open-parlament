@@ -233,7 +233,7 @@ The v1 surfaces, navigation and name here follow the owner's decisions of 2026-1
 
 **The surface never carries provenance alone.** In light mode slip and ground are the same white (1.00:1), and in dark mode they differ by 1.40:1, so on the light page the sheet is told apart by its edge alone. Three cues are binding on every slip: the `slip-edge` line (3:1 or better against the ground in both modes), the source line leading to it, and the named source at its top (see Origin line). The footer of every page states the rule in words.
 
-**Light or dark:** dark is a chosen pair of values, not an inversion, and the slip is never darker than the ground. The site follows the saved choice first (`bundestag-pulse-theme`), then `prefers-color-scheme`, and is light when neither says dark. The toggle stays.
+**Light or dark:** dark is a chosen pair of values, not an inversion, and the slip is never darker than the ground. The site follows the saved choice first (`open-parlament-theme`), then `prefers-color-scheme`, and is light when neither says dark. The toggle stays.
 
 **Interaction has no colour.** Links are ink with a 1px underline in `slip-edge`, which turns ink and 2px on hover. Focus is a 2px ink outline with a 2px offset. Selection inverts ink and ground. Visited links look the same as unvisited ones, which keeps source lists calm.
 

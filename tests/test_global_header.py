@@ -28,7 +28,7 @@ class GlobalHeaderTests(unittest.TestCase):
         ):
             with self.subTest(protocol=protocol):
                 markup = pulse_html.render_html({"protocol": protocol, "agenda_items": []})
-                self.assertRegex(markup, r'<span class="eyebrow">Bundestag-Puls</span>\s*<h1>' + re.escape(title) + r'</h1>')
+                self.assertRegex(markup, r'<span class="eyebrow">open-parlament</span>\s*<h1>' + re.escape(title) + r'</h1>')
                 self.assertEqual(len(re.findall(r"<h1>", markup)), 1)
 
     def test_depth_prefixes_every_href(self) -> None:

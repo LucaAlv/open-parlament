@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a static Bundestag Pulse HTML view from validation JSON."""
+"""Render a static open-parlament HTML view from validation JSON."""
 
 from __future__ import annotations
 
@@ -903,7 +903,7 @@ def theme_bootstrap_script() -> str:
     return """
   <script>
     (() => {
-      const key = "bundestag-pulse-theme";
+      const key = "open-parlament-theme";
       const root = document.documentElement;
       let theme = "light";
       try {
@@ -1129,7 +1129,7 @@ def theme_runtime_script() -> str:
     return """
   <script>
     (() => {
-      const key = "bundestag-pulse-theme";
+      const key = "open-parlament-theme";
       const root = document.documentElement;
       const toggles = document.querySelectorAll("[data-theme-toggle]");
       const setTheme = (theme, persist = true) => {
@@ -1162,7 +1162,7 @@ def ai_summary_runtime_script() -> str:
     return """
   <script>
     (() => {
-      const key = "bundestag-pulse-ai-summaries-v1";
+      const key = "open-parlament-ai-summaries-v1";
       const root = document.documentElement;
       const controls = Array.from(document.querySelectorAll("[data-ai-summary-toggle]"));
       const bodies = Array.from(document.querySelectorAll("[data-ai-summary-body]"));
@@ -1272,7 +1272,7 @@ def render_global_header(*, depth: int = 0, active: str | None = None) -> str:
     return (
         '<div class="site-header">'
         f'<a class="site-brand" href="{esc(brand_href)}">'
-        "<strong>Bundestag-Puls</strong>"
+        "<strong>open-parlament</strong>"
         "<span>Primärquellen-Monitor</span>"
         "</a>"
         '<div class="site-actions">'
@@ -1403,8 +1403,8 @@ def item_stats(item: dict[str, Any], protocol: dict[str, Any] | None = None) -> 
 # report which weekday it is (median swing 48%) rather than any political
 # movement; week to week the same figure is 9%.
 #
-# The design decision behind this is recorded in
-# docs/design/bundestag-pulse-design.md: the parliament's own Tagesordnungspunkte
+# The design decision behind this (from a design document since removed from the
+# repository, commit ad389bf): the parliament's own Tagesordnungspunkte
 # are the topics, and the trend is "compare TOPs across sitting weeks". No topic
 # model is involved.
 # ---------------------------------------------------------------------------
@@ -2465,7 +2465,7 @@ def week_topic_rows(
 
 def protocol_title(report: dict[str, Any]) -> str:
     protocol = report.get("protocol") or {}
-    return f"Bundestag-Puls · {protocol.get('dokumentnummer', 'Plenarprotokoll')}"
+    return f"open-parlament · {protocol.get('dokumentnummer', 'Plenarprotokoll')}"
 
 
 def render_badges(items: list[dict[str, Any]], class_name: str = "badge") -> str:
@@ -2966,7 +2966,7 @@ def render_speakers(
         anchor = speech_anchor(item, speech, sequence)
         mp_href = mp_page_href(speaker, mp_lookup, mp_href_prefix)
         profile_cell = (
-            f'<a class="mp-profile-link" href="{esc(mp_href)}" title="Profil von {name} auf Bundestag-Puls">Profil</a> '
+            f'<a class="mp-profile-link" href="{esc(mp_href)}" title="Profil von {name} auf open-parlament">Profil</a> '
             if mp_href
             else ""
         )
@@ -4471,7 +4471,7 @@ def render_html(
     {render_global_header(depth=1, active="pulse")}
     <header class="page-header">
       <div>
-        <span class="eyebrow">Bundestag-Puls</span>
+        <span class="eyebrow">open-parlament</span>
         <h1>{esc(protocol.get('titel') or protocol.get('dokumentnummer') or 'Plenarsitzung')}</h1>
         <p class="subtitle">Sitzung vom {esc(protocol.get('datum'))}{distributed_phrase(protocol)}</p>
       </div>
