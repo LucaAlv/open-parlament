@@ -779,15 +779,13 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
 
 class CitationLabelTests(unittest.TestCase):
-    def test_overview_catalog_and_mp_history_keep_protocol_links(self) -> None:
+    def test_overview_and_mp_history_keep_protocol_links(self) -> None:
         protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
         with tempfile.TemporaryDirectory() as tmp:
             entry = CurrentPulseOrderTests._entry(Path(tmp), protocol)
             overview = build_site.render_overview([protocol], [entry])
-            rows, _ = build_site.build_catalog_rows([protocol], [entry])
-        for markup in (overview, "".join(rows)):
-            self.assertIn("BT-PlPr. 21/84", markup)
-            self.assertIn('href="protocols/plenarprotokoll-21-84.html"', markup)
+        self.assertIn("BT-PlPr. 21/84", overview)
+        self.assertIn('href="protocols/plenarprotokoll-21-84.html"', overview)
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
         mp["contribution_counts"] = {"zwischenfrage": 1}
         mp["contribution_links"] = [{"document_number": "21/84", "id": "c1", "kind": "zwischenfrage"}]
@@ -1284,17 +1282,6 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 self.assertNotIn("data-feature", markup, msg=str(page))
                 self.assertNotIn("settings-toggle", markup, msg=str(page))
 
-    def test_settings_page_is_compatibility_copy_without_switches(self) -> None:
-        markup = build_site.render_settings_page(
-            default_selection(),
-            {"votes": "unavailable", "summaries": "partial"},
-        )
-        self.assertNotIn("data-feature", markup)
-        self.assertNotIn('role="switch"', markup)
-        self.assertIn("Frühere Baustein-Einstellungen", markup)
-        self.assertIn("Datenstand dieser Veröffentlichung", markup)
-        self.assertIn('href="sources.html#datenstand"', markup)
-
     def test_mp_pages_render_separate_roster_and_profile_provenance(self) -> None:
         markup = build_site.render_abgeordnete_index(
             [],
@@ -1412,32 +1399,6 @@ class PeriodOrderTests(unittest.TestCase):
             sorted(periods, key=build_site.period_sort_key),
             ["1", "2", "9", "10", "21", "unbekannt"],
         )
-
-    def test_catalog_page_orders_periods_lowest_first(self) -> None:
-        # Shuffled input so the assertion cannot pass by accident of arrival order.
-        protocols = [
-            self._protocol(9, 1),
-            self._protocol(21, 2),
-            self._protocol(1, 3),
-            self._protocol(None, 4),
-            self._protocol(10, 5),
-            self._protocol(2, 6),
-        ]
-
-        with tempfile.TemporaryDirectory() as tmp:
-            output_dir = Path(tmp) / "site"
-            markup = build_site.render_catalog_page(
-                protocols,
-                [],
-                output_dir / "data" / "katalog.json",
-                output_dir,
-            )
-
-        expected = ["1", "2", "9", "10", "21", "unbekannt"]
-        # The clickable badges in div.periods and the Wahlperiode dropdown render
-        # from the same list, so both must read lowest period first.
-        self.assertEqual(re.findall(r'data-wp-filter="([^"]+)"', markup), expected)
-        self.assertEqual(re.findall(r'<option value="([^"]+)">WP ', markup), expected)
 
     def test_overview_page_orders_periods_lowest_first(self) -> None:
         protocols = [
@@ -3383,8 +3344,9 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self.assertNotIn(retired, markup)
         main = re.search(r'<main>(.*?)</main>', markup, re.S).group(1)
         self.assertEqual(main.count('href="puls.html"'), 1)
-        for href in ('overview.html', 'votes/index.html', 'bills/index.html', 'abgeordnete/index.html', 'fakt/index.html', 'sources.html'):
+        for href in ('overview.html', 'votes/index.html', 'bills/index.html', 'abgeordnete/index.html', 'sources.html'):
             self.assertIn(f'href="{href}"', main)
+        self.assertNotIn('fakt/', markup)
 
     def test_homepage_empty_and_undated_recovery_and_error_contracts(self) -> None:
         for entries in ([], [self._entry("", "21/85", [])], [self._entry("invalid", "21/86", [])]):
@@ -4298,7 +4260,7 @@ class StoreCoverageGapTests(unittest.TestCase):
 
 
 class SourceLinkGuardTests(unittest.TestCase):
-    """The overview cards and Daten table only link to allowlisted https sources."""
+    """The overview cards only link to allowlisted https sources."""
 
     def _pages(self, xml_url: str, pdf_url: str) -> tuple[str, str]:
         protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
@@ -4317,9 +4279,10 @@ class SourceLinkGuardTests(unittest.TestCase):
 
     def test_http_protocol_urls_keep_their_links(self) -> None:
         overview, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        for markup in (overview, sources):
-            self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.xml">XML</a>', markup)
-            self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.pdf">PDF</a>', markup)
+        self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.xml">XML</a>', overview)
+        self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.pdf">PDF</a>', overview)
+        # The sources page lists no sitting since Stage 2 step 0.
+        self.assertNotIn("21084", sources)
 
 
 class WeekRadarPageTests(unittest.TestCase):

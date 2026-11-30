@@ -190,24 +190,6 @@
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
-        "function": "resolve_fact_citation",
-        "expression": "fact_row.get('denominator') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "resolve_fact_citation",
-        "expression": "resolved['no_count'] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "resolve_fact_citation",
-        "expression": "resolved['yes_count'] or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/compare_store_values.py",
         "function": "_compare_maps",
         "expression": "row[1] or 0",
@@ -426,18 +408,6 @@
     ]
   },
   "nullable_comparisons": [
-    {
-      "file": "scripts/build_site.py",
-      "function": "_fact_speech_citation",
-      "comparison": "speeches.rede_id = ?",
-      "reason": "Runs only behind `if rede_id:`, so the bound value is never None; a speech without a rede id is cited by its speech id instead."
-    },
-    {
-      "file": "scripts/build_site.py",
-      "function": "_fact_vote_citation",
-      "comparison": "votes.detail_url = ?",
-      "reason": "official_url is checked non-empty just above, so the bound value is never None; a vote without a detail_url cannot be the one a URL cites."
-    },
     {
       "file": "scripts/persist_store.py",
       "function": "require_current_speech_rules",

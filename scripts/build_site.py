@@ -36,11 +36,9 @@
 #   index.html           ``render_landing_page``     explanatory home page
 #   puls.html            ``render_front_page``       "Wochenübersicht": week radar + Wochenvergleich
 #   overview.html        ``render_overview``         dossier cards + catalog teaser
-#   api-sitzungen.html   ``render_catalog_page``     searchable full DIP catalog
 #   sources.html         ``render_sources_page``     sources and method transparency
 #   bundestag.html       ``render_bundestag_page``   how the Bundestag works (GG, GOBT)
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
-#   settings.html        ``render_settings_page``    0.5.x compatibility notice
 #   protocols/*.html     ``render_html``   per-sitting dossier (own module)
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
@@ -161,7 +159,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
     "speech_rule_inputs": "Tatsächlich persistierte Zählregel je Plenarprotokoll und Prüfsumme der angewendeten Einträge der geprüften Liste; fehlende oder alte Version oder eine geänderte Liste verlangt einen expliziten XML-Replay.",
-    "withheld_units": "Zurückgehaltene Reden (ADR 0005): Reden, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder Reden auf der geprüften Liste, je mit Grund, Redner wie gedruckt, Seite, eigenen Worten und Wortzahl; eine auf Verlangen entfernte Rede (Grund erased, ADR 0007) ohne Wortlaut. Sie stehen in keiner Zählung; nur Erste Reden bindet sie über die Redner-ID oder, ist sie gelöscht, über die DIP-Personenkennung an Personen: Ist die erste Rede einer Person zurückgehalten, zählt sie in keiner Woche als Debüt (ADR 0005).",
+    "withheld_units": "Zurückgehaltene Reden (ADR 0005): Reden, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder Reden auf der geprüften Liste, je mit Grund, Redner wie gedruckt, Seite, eigenen Worten und Wortzahl; eine auf Verlangen entfernte Rede (Grund erased, ADR 0007) ohne Wortlaut. Sie stehen in keiner Zählung; die Redner-ID oder, ist die Rede gelöscht, die DIP-Personenkennung bindet sie an Personen (ADR 0005).",
     "withheld_contributions": "Beiträge, deren Text auf ein Lösch- oder Widerspruchsverlangen nach DSGVO entfernt ist (ADR 0007), je mit Art, Parserschlüssel, Redner wie gedruckt, Seite und Zahlen, ohne Wortlaut. Sie stehen in keiner Zählung und nie in contributions.",
     "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
     "withheld_turns": "Beiträge anderer Redner innerhalb einer zurückgehaltenen Rede, in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Rede ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
@@ -5036,11 +5034,8 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
              "bleibt mit allen übrigen Reden, Tagesordnungspunkten und Abstimmungen erhalten; die Rede steht mit Grund und "
              "Text in `withheld_units` (die Beiträge anderer Redner darin in `withheld_turns`; zu entfernten Texten siehe "
              "unten) und in keiner Zählung, weder "
-             "als Rede noch als Beitrag noch für eine Person oder Fraktion. Ausnahme *Erste Reden*: Die erste Rede einer "
-             "Person in unserer Abdeckung kann eine zurückgehaltene sein, gebunden über ihre Redner-ID an jede Person mit "
-             "dieser ID; dann zählt diese Person in keiner Woche als Debütantin oder Debütant (ADR 0005, „Facts“). Eine "
-             "Sitzung mit zurückgehaltenen Reden ist für Reden nicht vollständig erfasst: Jeder Fakt auf Basis der Reden "
-             "in ihrer Woche und ihrem Monat bleibt *unvollständig erfasst*.", "",
+             "als Rede noch als Beitrag noch für eine Person oder Fraktion. Eine Sitzung mit zurückgehaltenen Reden ist für "
+             "Reden nicht vollständig erfasst.", "",
              "**Auf Verlangen entfernt (ADR 0007):** Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text "
              "einer Einheit entfernt: Sie steht mit Grund `erased`, Redner, Seite und Zahlen, aber ohne Wortlaut in "
              "`withheld_units` (eine Rede, die Beiträge anderer Redner darin ohne Wortlaut in `withheld_turns`) oder in "
@@ -5812,8 +5807,8 @@ def resolve_entity_link(
     """Resolve an entity key into an href, or None when the target page does not
     exist in this build (the caller still renders the row, just as plain text).
 
-    Shared by the recipe tables and the Fakten cards, which cite the same three
-    entity kinds ("mp", "document", "proceeding") from their own receipts.
+    Used by the recipe tables, which cite three entity kinds ("mp",
+    "document", "proceeding").
     """
     if value is None or link_kind is None:
         return None
@@ -6460,7 +6455,7 @@ def render_database_page(
         <div>
           <span class="eyebrow">Rohdaten</span>
           <h1>Daten</h1>
-          <p class="lede">Alle Personen, Reden, Vorgänge und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist, als SQLite-Datei und als CSV. Die Tabellen mit den berechneten Kennzahlen zum Fakt der Woche sind nicht enthalten.</p>
+          <p class="lede">Alle Personen, Reden, Vorgänge und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist, als SQLite-Datei und als CSV.</p>
         </div>
         {downloads_html}
       </header>
@@ -6624,7 +6619,6 @@ def render_landing_page(
         ("Abstimmungen", "votes/index.html", "Namentliche Abstimmungen, Ergebnisse und einzelne Stimmen."),
         ("Gesetzesvorhaben", "bills/index.html", "Beratungen im Plenum, Drucksachen und Verfahrensschritte zu einem Vorhaben."),
         ("Abgeordnete", "abgeordnete/index.html", "Reden und erfasste Abstimmungen einzelner Abgeordneter."),
-        ("Fakten", "fakt/index.html", "Auswertungen zu Wochen und Monaten mit ihren Belegen."),
     ]
     rows = "".join(
         f'<li><h3><a href="{esc(href)}">{esc(title)} &rarr;</a></h3><p>{esc(description)}</p></li>'
@@ -6832,7 +6826,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
     ``votes_feature.document_source_links``. The Abweichler count and the outcome
     are the persisted ``votes.abweichler_count`` and ``votes.application_result``,
     written with the derive functions the panel calls. With no store
-    file the archive is empty, as the Fakten pages are; ``main`` refuses an
+    file the archive is empty; ``main`` refuses an
     offline render without a store before any page is written."""
     if not database_path.exists():
         return []
@@ -6964,7 +6958,7 @@ def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection |
       {''.join(items) if items else '<p>In den erfassten Sitzungen wurden noch keine namentlichen Abstimmungen erkannt.</p>'}
       <p class="archive-empty" data-no-results hidden>Keine Abstimmungen f&uuml;r die gew&auml;hlte Auswahl.</p>
     </section>
-    <footer>Die Liste umfasst die namentlichen Abstimmungen der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier; sie enthält nicht jede Sitzung des Katalogs. <a href="../overview.html">Plenarprotokoll-Katalog</a> &middot; <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>Die Liste umfasst die namentlichen Abstimmungen der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier; sie enthält nicht jede Sitzung der DIP. <a href="../overview.html">Sitzungen</a> &middot; <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {render_votes_archive_script()}
   {pulse_html.page_scripts(features)}
@@ -8468,18 +8462,6 @@ def protocol_source_links(protocol: dict[str, Any]) -> str:
         if url:
             links.append(f'<a href="{pulse_html.esc(url)}">{label}</a>')
     return "".join(links) or '<span class="muted">Keine Quelllinks</span>'
-
-
-# Collapsed <details> holding the raw DIP record for one protocol, appended to
-# every catalog row so the API fields behind a row can be inspected.
-def render_catalog_json(protocol: dict[str, Any]) -> str:
-    text = json.dumps(protocol, ensure_ascii=False, indent=2, sort_keys=True)
-    return (
-        '<details class="api-details">'
-        '<summary>API-Felder</summary>'
-        f"<pre>{pulse_html.esc(text)}</pre>"
-        "</details>"
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -10872,980 +10854,10 @@ def write_abgeordnete_pages(
 
 
 # ---------------------------------------------------------------------------
-# PAGES: fakt/index.html, fakt/<period_key>.html, fakt/<period_key>-<metric>.svg,
-# fakt/methodik.html - "Fakt der Woche" (T6).
-#
-# scripts/facts.py computes and persists the rule (T5/T10) but keeps only
-# stable receipt keys, never a name (D2A/D14): a rebuilt store must not carry
-# a stale display name. This module reads the three tables back and resolves
-# every receipt to its row through a direct join - the join key the plan
-# measured for each of the five receipt kinds - then hands the rebuilt row to
-# the same card helpers (facts.card_title, facts.card_sentence, ...) the A0
-# replay already uses, so a published card and a sample card render
-# identically. The outbound page link (to an MP profile or a protocol page)
-# is a second, separate resolution: resolve_entity_link, shared with the
-# recipe tables (D6A).
-# ---------------------------------------------------------------------------
-
-FACTS_METRIC_LABELS = {
-    "knappste-abstimmung": "Abstimmung",
-    "meiste-abweichler": "Abweichler",
-    "laengste-debatte": "Debatte",
-    "laengste-rede": "Rede",
-    "laengste-sitzung": "Sitzung",
-    "erste-reden": "Erste Reden",
-    "aktivste-abgeordnete": "Aktivste Abgeordnete",
-    "meistdiskutierter-vorgang": "Meistdiskutierter Vorgang",
-}
-
-#: "this <period>" demonstrative phrase per period_kind, for wording that must
-#: not assume every fact is a weekly one (T11). It is its own phrase, not
-#: "diese/dieser" + noun, because German grammatical gender differs between
-#: "diese Woche" (feminine) and "dieser Monat" (masculine).
-_PERIOD_DEMONSTRATIVE = {
-    "week": "Diese Woche",
-    "month": "Dieser Monat",
-}
-
-
-def _facts_page_style() -> str:
-    return f"""
-    :root {{
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --blue-soft:#eef5ff;
-    }}
-    * {{ box-sizing:border-box; }}
-    body {{
-      margin:0;
-      font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-    }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:1000px; margin:0 auto; padding:28px 22px; }}
-    {pulse_html.global_header_styles()}
-    h1 {{ margin:0 0 8px; font-size:32px; line-height:1.15; }}
-    h2 {{ font-size:20px; margin:34px 0 10px; }}
-    p.lead {{ color:var(--muted); max-width:72ch; }}
-    .eyebrow {{
-      display:block; font-size:12px; font-weight:700; letter-spacing:.04em;
-      text-transform:uppercase; color:var(--muted); margin-bottom:6px;
-    }}
-    .table-scroll {{ overflow-x:auto; margin-top:20px; }}
-    table.facts-archive {{ border-collapse:collapse; width:100%; font-size:14px; }}
-    table.facts-archive th, table.facts-archive td {{
-      padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap;
-    }}
-    table.facts-archive td.num, table.facts-archive th.num {{ text-align:right; }}
-    tr.archive-row.greyed td {{ color:var(--muted); }}
-    td.muted {{ color:var(--muted); }}
-    .fact-block {{ padding:22px 0; border-bottom:1px solid var(--line); }}
-    .fact-card {{ display:block; max-width:320px; height:auto; margin:0 0 14px; border:1px solid var(--line); border-radius:8px; }}
-    .fact-sentence {{ font-size:18px; max-width:60ch; }}
-    .caveat {{ color:var(--muted); font-size:13px; max-width:60ch; }}
-    .baseline {{ color:var(--muted); font-size:13px; }}
-    .sources ul, .series ol {{ margin:4px 0 0; padding-left:18px; font-size:13px; }}
-    .sources li, .series li {{ margin-bottom:2px; }}
-    .series li.current {{ font-weight:700; color:var(--ink); }}
-    details.recipe-sql {{ margin-top:10px; }}
-    details.recipe-sql pre {{
-      overflow-x:auto; background:var(--panel); border:1px solid var(--line);
-      border-radius:6px; padding:10px; font-size:12px;
-    }}
-    ul.method-list, ol.method-list {{ list-style:none; margin:0; padding:0; }}
-    ul.method-list li, ol.method-list li {{ padding:10px 0; border-bottom:1px solid var(--line); }}
-    ul.method-list strong, ol.method-list strong {{ display:block; margin-bottom:2px; }}
-    ul.method-list span, ol.method-list span {{ color:var(--muted); font-size:13px; }}
-    footer {{ margin-top:28px; color:var(--muted); font-size:12px; }}
-    """
-
-
-def _ensure_lead_position_tables(conn: sqlite3.Connection) -> None:
-    """Materialize LEAD_POSITION_CTE/SINGLE_VORGANG_CTE once per connection.
-
-    _fact_speech_citation/_fact_agenda_item_citation/_fact_proceeding_citation
-    are each called once per receipt (a monthly grouped_extreme fact can cite
-    dozens), and every call used to re-run the full proceeding_positions
-    scan+GROUP BY these compute, even though the result is the same for every
-    receipt in the build. ``CREATE TEMP TABLE IF NOT EXISTS`` makes repeat
-    calls on the same connection a no-op, so callers can call this freely.
-    """
-    conn.execute(
-        "CREATE TEMP TABLE IF NOT EXISTS _lead_position_topic AS\n"
-        + facts.LEAD_POSITION_CTE
-        + "SELECT agenda_item_id, title FROM lead_position"
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_lead_position_topic ON _lead_position_topic(agenda_item_id)"
-    )
-    conn.execute(
-        "CREATE TEMP TABLE IF NOT EXISTS _single_vorgang AS\n"
-        + facts.SINGLE_VORGANG_CTE
-        + "SELECT agenda_item_id, proceeding_id, title, proceeding_type FROM single_vorgang"
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_single_vorgang ON _single_vorgang(agenda_item_id)"
-    )
-
-
-def _fact_speech_citation(
-    conn: sqlite3.Connection,
-    document_number: Any,
-    rede_id: Any,
-    speech_id: Any,
-) -> dict[str, Any] | None:
-    """Resolve a speech receipt to its row: (document_number, rede_id) when the
-    receipt carries a Rede-ID (D14), else the receipt's source_entity_id
-    (speeches.id, checked against the document number) for a synthetic id,
-    which a page anchor cannot key: the page is NULL for a speech without a
-    printed one, and "= ?" never matches NULL. None when the receipt carries
-    neither."""
-    if rede_id:
-        where, params = "p.document_number = ? AND s.rede_id = ?", (str(document_number), str(rede_id))
-    elif speech_id is not None:
-        where, params = "p.document_number = ? AND s.id = ?", (str(document_number), speech_id)
-    else:
-        return None
-    row = conn.execute(
-        f"""
-        SELECT s.id, s.rede_id, s.page, s.page_quadrant, m.display_name,
-               {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,
-               m.person_id, m.xml_redner_id, m.aw_politician_id, m.aw_match, m.dip_person_id,
-               ai.heading, lp.title AS proceeding_title, p.document_number
-        FROM speeches s
-        JOIN mps m ON m.id = s.mp_id
-        LEFT JOIN parties pa ON pa.id = m.party_id
-        JOIN protocols p ON p.id = s.protocol_id
-        LEFT JOIN agenda_items ai ON ai.id = s.agenda_item_id
-        LEFT JOIN _lead_position_topic lp ON lp.agenda_item_id = s.agenda_item_id
-        WHERE {where}
-        """,
-        params,
-    ).fetchone()
-    return dict(row) if row else None
-
-
-def _fact_agenda_item_citation(
-    conn: sqlite3.Connection, document_number: Any, agenda_item_id: Any
-) -> dict[str, Any] | None:
-    """The receipt's source_entity_id (agenda_items.id), checked against its
-    document number. Not the page: an item without a printed page has a NULL
-    page_start, which "= ?" never matches and "IS ?" would tie across the
-    page-less items of one protocol."""
-    if agenda_item_id is None:
-        return None
-    row = conn.execute(
-        """
-        SELECT ai.id, ai.heading, lp.title AS proceeding_title, p.document_number
-        FROM agenda_items ai
-        JOIN protocols p ON p.id = ai.protocol_id
-        LEFT JOIN _lead_position_topic lp ON lp.agenda_item_id = ai.id
-        WHERE p.document_number = ? AND ai.id = ?
-        """,
-        (str(document_number), agenda_item_id),
-    ).fetchone()
-    return dict(row) if row else None
-
-
-def _fact_proceeding_citation(
-    conn: sqlite3.Connection, document_number: Any, agenda_item_id: Any
-) -> dict[str, Any] | None:
-    """The receipt's source_entity_id (agenda_items.id), resolved to the one
-    Vorgang (proceedings.id) the item deals with -- meistdiskutierter-vorgang's
-    receipt, by the metric's own rule (facts.SINGLE_VORGANG_CTE)."""
-    if agenda_item_id is None:
-        return None
-    row = conn.execute(
-        """
-        SELECT ai.id, lp.proceeding_id, lp.title, lp.proceeding_type, p.document_number
-        FROM agenda_items ai
-        JOIN protocols p ON p.id = ai.protocol_id
-        JOIN _single_vorgang lp ON lp.agenda_item_id = ai.id
-        WHERE p.document_number = ? AND ai.id = ?
-        """,
-        (str(document_number), agenda_item_id),
-    ).fetchone()
-    return dict(row) if row else None
-
-
-def _fact_protocol_citation(conn: sqlite3.Connection, document_number: Any) -> dict[str, Any] | None:
-    """document_number, unique."""
-    row = conn.execute(
-        f"""
-        SELECT p.id, p.document_number, p.date,
-               {facts.SITZUNG_START_SQL} AS sitzung_start,
-               {facts.SITZUNG_END_SQL} AS sitzung_end,
-               p.sitting_end_corrected,
-               json_extract(p.xml_header_json, '$.sitzung_end') AS xml_sitting_end
-        FROM protocols p WHERE p.document_number = ?
-        """,
-        (str(document_number),),
-    ).fetchone()
-    return dict(row) if row else None
-
-
-def _fact_vote_citation(conn: sqlite3.Connection, official_url: Any) -> dict[str, Any] | None:
-    """official_url holds votes.detail_url: unique across every vote, never
-    empty. The receipt carries no vote id; detail_url is the join."""
-    if not official_url:
-        return None
-    row = conn.execute(
-        "SELECT v.id, v.title, v.date, v.yes_count, v.no_count FROM votes v WHERE v.detail_url = ?",
-        (str(official_url),),
-    ).fetchone()
-    return dict(row) if row else None
-
-
-def resolve_fact_citation(
-    conn: sqlite3.Connection, metric: dict[str, Any], fact_row: dict[str, Any]
-) -> dict[str, Any] | None:
-    """Rebuild the in-memory ``citation`` shape facts._citation() produces -
-    never persisted (D2A/D14) - from the fact's own receipts. None when a
-    receipt no longer resolves (a rebuilt store dropped the row), so the
-    caller renders an honest placeholder instead of crashing the build."""
-    receipts = sorted(fact_row.get("receipts") or [], key=lambda r: int(r["position"]))
-    subject = next((r for r in receipts if int(r["position"]) == 0), None)
-    if subject is None:
-        return None
-    kind = metric["receipt"]
-    if kind == "speech":
-        resolved = _fact_speech_citation(
-            conn, subject["document_number"], subject.get("rede_id"), subject.get("source_entity_id")
-        )
-        if resolved is None:
-            return None
-        return {
-            "id": resolved["id"],
-            "document_number": resolved["document_number"],
-            "rede_id": resolved["rede_id"],
-            "display_name": resolved["display_name"],
-            "fraktion": pulse_html.speaker_party({"fraktion": resolved["fraktion"], "sprechrolle": resolved["sprechrolle"]}),
-            "topic": pulse_html.agenda_topic(resolved["proceeding_title"], resolved["heading"]),
-            "speaker_mps": [resolved],
-        }
-    if kind == "speeches":
-        resolved_rows = [
-            row
-            for row in (
-                _fact_speech_citation(conn, r["document_number"], r.get("rede_id"), r.get("source_entity_id"))
-                for r in receipts
-            )
-            if row is not None
-        ]
-        if not resolved_rows:
-            return None
-        first = resolved_rows[0]
-        return {
-            "id": first["id"],
-            "document_number": first["document_number"],
-            "rede_id": first["rede_id"],
-            "display_name": first["display_name"],
-            "fraktion": pulse_html.speaker_party({"fraktion": first["fraktion"], "sprechrolle": first["sprechrolle"]}),
-            "topic": pulse_html.agenda_topic(first["proceeding_title"], first["heading"]),
-            "speakers": [str(row.get("display_name") or "Unbekannt") for row in resolved_rows],
-            "speaker_mps": resolved_rows,
-        }
-    if kind == "agenda_item":
-        resolved = _fact_agenda_item_citation(conn, subject["document_number"], subject.get("source_entity_id"))
-        if resolved is None:
-            return None
-        return {
-            "id": resolved["id"],
-            "document_number": resolved["document_number"],
-            "topic": pulse_html.agenda_topic(resolved["proceeding_title"], resolved["heading"]),
-            "heading": resolved["heading"],
-            "speech_count": int(fact_row.get("denominator") or 0),
-        }
-    if kind == "protocol":
-        resolved = _fact_protocol_citation(conn, subject["document_number"])
-        if resolved is None:
-            return None
-        return {
-            "id": resolved["id"],
-            "document_number": resolved["document_number"],
-            "date": resolved["date"],
-            "sitzung_start": resolved["sitzung_start"],
-            "sitzung_end": resolved["sitzung_end"],
-            "sitting_end_corrected": resolved["sitting_end_corrected"],
-            "xml_sitting_end": resolved["xml_sitting_end"],
-        }
-    if kind == "proceeding":
-        resolved_occurrences = [
-            row
-            for row in (
-                _fact_proceeding_citation(conn, r["document_number"], r.get("source_entity_id"))
-                for r in receipts
-            )
-            if row is not None
-        ]
-        if not resolved_occurrences:
-            return None
-        lead = resolved_occurrences[0]
-        return {
-            "id": lead["proceeding_id"],
-            "document_number": lead["document_number"],
-            "title": lead["title"],
-            "proceeding_type": lead["proceeding_type"],
-            "occurrences": len(resolved_occurrences),
-        }
-    if kind == "vote":
-        resolved = _fact_vote_citation(conn, subject.get("official_url"))
-        if resolved is None:
-            return None
-        return {
-            "id": resolved["id"],
-            "document_number": subject["document_number"],
-            "title": resolved["title"],
-            "date": resolved["date"],
-            "yes_count": int(resolved["yes_count"] or 0),
-            "no_count": int(resolved["no_count"] or 0),
-            "denominator": int(fact_row["denominator"]) if fact_row.get("denominator") is not None else None,
-        }
-    return None
-
-
-def _renderable_fact(conn: sqlite3.Connection, fact_row: dict[str, Any]) -> dict[str, Any] | None:
-    """A persisted ``facts`` row plus its resolved ``citation``, ready for
-    facts.headline/card_title/card_lead/render_card - or None when the
-    citation no longer resolves."""
-    metric = facts.REGISTRY_BY_ID.get(fact_row["metric_id"])
-    if metric is None:
-        return None
-    citation = resolve_fact_citation(conn, metric, fact_row)
-    if citation is None:
-        return None
-    row = dict(fact_row)
-    row["citation"] = citation
-    # Resolve issuer/type from the receipt's exact document id, never its number.
-    row["receipts"] = []
-    for receipt in fact_row.get("receipts") or []:
-        receipt = dict(receipt)
-        if receipt["entity_kind"] == "document":
-            document = conn.execute(
-                "SELECT herausgeber, document_type FROM documents WHERE id = ?",
-                (receipt.get("source_entity_id"),),
-            ).fetchone()
-            if document:
-                receipt.update(herausgeber=document["herausgeber"], dokumentart=document["document_type"])
-        row["receipts"].append(receipt)
-    return row
-
-
-def _fact_status_text(row: dict[str, Any] | None, *, with_note: bool = True) -> tuple[str, str | None, bool]:
-    """(cell text, in-page anchor or None, whether it is posted) for one
-    metric's cell in a period. None row: the metric was not built this
-    update (e.g. --enrich without votes). An incomplete period names the
-    sitting that keeps it incomplete when ``write_facts_pages`` attached a
-    ``gap_note`` (the archive table keeps the short text and puts the note in
-    a tooltip; the week page shows it)."""
-    if row is None:
-        return "–", None, False
-    if not row.get("complete"):
-        note = row.get("gap_note") if with_note else None
-        return (f"unvollständig erfasst: {note}" if note else "unvollständig erfasst"), None, False
-    if row.get("publishable"):
-        return f"Platz {row['rank']}", row["metric_id"], True
-    text = facts.comparison_clause(row) if row.get("withheld") in facts.WITHHELD_CLAUSES else "kein Fakt"
-    return text, None, False
-
-
-def _series_value_text(metric: dict[str, Any], row: dict[str, Any]) -> str:
-    if not row.get("complete"):
-        return "unvollständig erfasst"
-    if row.get("value") is None:
-        return "–"
-    if metric["id"] == "knappste-abstimmung":
-        return f"{row['value'] * 100:.1f} %".replace(".", ",")
-    if metric["id"] == "laengste-sitzung":
-        minutes = int(row["value"])
-        return f"{minutes // 60} h {minutes % 60:02d} min"
-    return pulse_html.format_int(int(row["value"]))
-
-
-def _render_fact_series(
-    metric: dict[str, Any],
-    period_key: str,
-    series: list[dict[str, Any]],
-    series_index: dict[str, int],
-) -> str:
-    """The metric's own last periods, this one marked - every period already
-    has a row (publishable or not), so no extra query beyond what
-    write_facts_pages already loaded once for the whole build.
-
-    ``series_index`` is ``series``'s own ``{period_key: position}`` map,
-    built once per metric by ``_facts_group_by_metric`` - this renders once
-    per posted row per period, so re-scanning ``series`` here would cost
-    O(periods) per call instead of the O(1) lookup this uses.
-    """
-    cursor = series_index.get(period_key)
-    if cursor is None:
-        return ""
-    recent = series[max(0, cursor - 7) : cursor + 1]
-    items = []
-    for entry in recent:
-        current = ' class="current"' if entry["period_key"] == period_key else ""
-        items.append(
-            f"<li{current}>{pulse_html.esc(entry['period_key'])}: {pulse_html.esc(_series_value_text(metric, entry))}</li>"
-        )
-    return f'<div class="series"><span class="eyebrow">Verlauf</span><ol>{"".join(items)}</ol></div>'
-
-
-def _corrected_end_text(document_number: Any, citation: dict[str, Any]) -> str:
-    """The receipt line of a sitting whose end the printed PDF corrects (D2,
-    scripts/reviewed_end_times.json): both ends and the PDF page the list
-    names, so a reader who checks the XML finds why it says another time."""
-    entry = reviewed_end_times.for_sitting(str(document_number or ""))
-    page = ""
-    if entry is not None:
-        href = pulse_html.safe_href(f"{entry.pdf_url}#page={entry.pdf_page}")
-        page = f' (<a href="{pulse_html.esc(href)}">S. {entry.pdf_page} ↗</a>)' if href else f" (S. {entry.pdf_page})"
-    xml_end = citation.get("xml_sitting_end")
-    file_text = f", laut Protokolldatei {pulse_html.esc(xml_end)} Uhr" if xml_end else ""
-    return f"Ende laut PDF {pulse_html.esc(citation['sitting_end_corrected'])} Uhr{page}{file_text}"
-
-
-def _render_fact_sources(
-    row: dict[str, Any],
-    *,
-    mp_lookup: dict[str, str],
-    document_numbers: set[str],
-    bill_slugs: set[str],
-) -> str:
-    """The receipts as a linked list: the protocol they belong to
-    (resolve_entity_link, shared with the recipe tables - D6A), the speaker's
-    MP profile when the receipt names one, and any supporting Drucksache with
-    its own DIP link. Never the raw store id (D14)."""
-    citation = row["citation"]
-    speaker_mps = citation.get("speaker_mps") or []
-    receipts = sorted(row.get("receipts") or [], key=lambda r: int(r["position"]))
-    items: list[str] = []
-    for index, receipt in enumerate(receipts):
-        document_number = receipt.get("document_number")
-        if receipt["entity_kind"] == "document":
-            url = pulse_html.safe_href(receipt.get("official_url"))
-            label = _document_citation({
-                "dokumentnummer": document_number, "url": receipt.get("official_url"),
-                "herausgeber": receipt.get("herausgeber"), "dokumentart": receipt.get("dokumentart"),
-            })
-            items.append(
-                f'<li><a href="{pulse_html.esc(url)}">{pulse_html.esc(label)}</a></li>'
-                if url else f"<li>{pulse_html.esc(label)}</li>"
-            )
-            continue
-        href = resolve_entity_link(
-            "document", document_number, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs
-        )
-        protocol_text = f"BT-PlPr. {document_number}"
-        bits = [
-            f'<a href="../{pulse_html.esc(href)}">{pulse_html.esc(protocol_text)}</a>' if href else pulse_html.esc(protocol_text)
-        ]
-        if receipt.get("page"):
-            bits.append(f"Seite {pulse_html.esc(receipt['page'])}{pulse_html.esc(receipt.get('page_quadrant') or '')}")
-        if receipt["entity_kind"] == "speech" and index < len(speaker_mps):
-            mp = speaker_mps[index]
-            mp_href = pulse_html.mp_page_href(
-                {
-                    "abgeordnetenwatch": (
-                        {"id": mp.get("aw_politician_id"), "match": mp.get("aw_match")} if mp.get("aw_politician_id") else {}
-                    ),
-                    "person_id": mp.get("person_id"),
-                    "xml_redner_id": mp.get("xml_redner_id"),
-                    "dip_person_id": mp.get("dip_person_id"),
-                },
-                mp_lookup,
-                prefix="../abgeordnete/",
-            )
-            name = mp.get("display_name") or "Unbekannt"
-            name_html = f'<a href="{pulse_html.esc(mp_href)}">{pulse_html.esc(name)}</a>' if mp_href else pulse_html.esc(name)
-            bits.insert(0, name_html)
-        # The corrected end is the cited sitting's alone, and belongs only on a Fakt whose metric reads the end.
-        if (receipt["entity_kind"] == "protocol" and citation.get("sitting_end_corrected")
-                and document_number == citation.get("document_number")
-                and facts.SITZUNG_END_SQL in facts.REGISTRY_BY_ID[row["metric_id"]]["sql"]):
-            bits.append(_corrected_end_text(document_number, citation))
-        if receipt["entity_kind"] == "vote":
-            vote_url = pulse_html.safe_href(receipt.get("official_url"))
-            if vote_url:
-                bits.append(f'<a href="{pulse_html.esc(vote_url)}">Abstimmungsdetails ↗</a>')
-        items.append(f"<li>{' · '.join(bits)}</li>")
-    if not items:
-        return ""
-    return f'<div class="sources"><span class="eyebrow">Belege</span><ul>{"".join(items)}</ul></div>'
-
-
-def _render_fact_section(
-    row: dict[str, Any],
-    metric: dict[str, Any],
-    resolved: bool,
-    series: list[dict[str, Any]],
-    series_index: dict[str, int],
-    *,
-    mp_lookup: dict[str, str],
-    document_numbers: set[str],
-    bill_slugs: set[str],
-) -> str:
-    metric_id = metric["id"]
-    eyebrow = f"Platz {row['rank']} · {metric['title']}"
-    if not resolved:
-        return (
-            f'<section id="{pulse_html.esc(metric_id)}" class="fact-block">'
-            f'<span class="eyebrow">{pulse_html.esc(eyebrow)}</span>'
-            "<p>Die zitierte Quelle ist in diesem Build nicht mehr auffindbar.</p>"
-            "</section>"
-        )
-    caveat = facts.card_caveat(row)
-    caveat_html = f'<p class="caveat">{pulse_html.esc(caveat)}</p>' if caveat else ""
-    return f"""
-    <section id="{pulse_html.esc(metric_id)}" class="fact-block">
-      <span class="eyebrow">{pulse_html.esc(eyebrow)}</span>
-      <img class="fact-card" src="{pulse_html.esc(facts.card_filename(row))}" width="320" height="320"
-           alt="{pulse_html.esc(facts.card_title(row))}" loading="lazy">
-      <p class="fact-sentence">{pulse_html.esc(facts.card_sentence(row))}</p>
-      {caveat_html}
-      <p class="baseline">{pulse_html.esc(facts.baseline_comparison_line(row))}</p>
-      {_render_fact_sources(row, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs)}
-      {_render_fact_series(metric, row["period_key"], series, series_index)}
-      <details class="recipe-sql"><summary>SQL</summary><pre><code>{pulse_html.esc(metric["sql"])}</code></pre></details>
-    </section>
-    """
-
-
-def _render_facts_archive_table(
-    all_facts: list[dict[str, Any]], registry: tuple[dict[str, Any], ...], period_kind: str, period_header: str
-) -> str:
-    by_period: dict[str, dict[str, dict[str, Any]]] = {}
-    for row in all_facts:
-        if row["period_kind"] != period_kind:
-            continue
-        by_period.setdefault(row["period_key"], {})[row["metric_id"]] = row
-    if not by_period:
-        return ""
-    rows_html = []
-    for period_key in sorted(by_period, reverse=True):
-        period_rows = by_period[period_key]
-        sample = next(iter(period_rows.values()))
-        period_text = (
-            pulse_html.week_label((sample["iso_year"], sample["iso_week"]))
-            if sample.get("iso_year") and sample.get("iso_week")
-            else period_key
-        )
-        cells = []
-        any_posted = False
-        for metric in registry:
-            cell_row = period_rows.get(metric["id"])
-            text, anchor, posted = _fact_status_text(cell_row, with_note=False)
-            any_posted = any_posted or posted
-            if posted:
-                cells.append(f'<td><a href="{pulse_html.esc(period_key)}.html#{pulse_html.esc(anchor)}">{pulse_html.esc(text)}</a></td>')
-            else:
-                note = (cell_row or {}).get("gap_note") if cell_row and not cell_row.get("complete") else None
-                title = f' title="{pulse_html.esc(note)}"' if note else ""
-                cells.append(f'<td class="muted"{title}>{pulse_html.esc(text)}</td>')
-        row_class = "archive-row" if any_posted else "archive-row greyed"
-        rows_html.append(
-            f'<tr class="{row_class}"><td><a href="{pulse_html.esc(period_key)}.html">{pulse_html.esc(period_text)}</a></td>'
-            f'<td class="num">{pulse_html.esc(sample.get("wahlperiode"))}</td>{"".join(cells)}</tr>'
-        )
-    header_cells = "".join(f"<th>{pulse_html.esc(FACTS_METRIC_LABELS[metric['id']])}</th>" for metric in registry)
-    return (
-        f'<div class="table-scroll"><table class="facts-archive"><thead><tr><th>{pulse_html.esc(period_header)}</th>'
-        f'<th class="num">WP</th>{header_cells}</tr></thead>'
-        f'<tbody>{"".join(rows_html)}</tbody></table></div>'
-    )
-
-
-def render_facts_archive(all_facts: list[dict[str, Any]], features: Selection | None = None) -> str:
-    features = features or publication_selection()
-    weekly_table = _render_facts_archive_table(all_facts, facts.REGISTRY, "week", "Woche")
-    monthly_table = _render_facts_archive_table(all_facts, facts.MONTHLY_REGISTRY, "month", "Monat")
-    sections = []
-    if weekly_table:
-        sections.append(f"<section><h2>Wöchentlich</h2>{weekly_table}</section>")
-    if monthly_table:
-        sections.append(f"<section><h2>Monatlich</h2>{monthly_table}</section>")
-    body = "".join(sections) if sections else '<p class="lead">Noch keine Fakten veröffentlicht.</p>'
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Fakt der Woche</title>
-  {pulse_html.page_head(features)}
-  <style>{_facts_page_style()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="fakten")}
-    <header>
-      <h1>Fakt der Woche</h1>
-      <p class="lead">Ein automatisch berechneter, ungewöhnlicher Wert je Woche mit Sitzung und je Monat
-      - aus den Primärdaten dieser Seite, nicht redaktionell ausgewählt. <a href="methodik.html">Wie
-      das funktioniert</a>.</p>
-    </header>
-    {body}
-    <footer>Primärquellen: Bundestag-DIP und die XML-Plenarprotokolle. <a href="methodik.html">Methodik</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def render_facts_week(
-    period_key: str,
-    period_rows: list[dict[str, Any]],
-    metric_series: dict[str, list[dict[str, Any]]],
-    metric_series_index: dict[str, dict[str, int]],
-    resolved_by_id: dict[Any, dict[str, Any] | None],
-    *,
-    mp_lookup: dict[str, str],
-    document_numbers: set[str],
-    bill_slugs: set[str],
-    features: Selection | None = None,
-) -> str:
-    features = features or publication_selection()
-    sample = period_rows[0]
-    period_kind = sample["period_kind"]
-    demonstrative = _PERIOD_DEMONSTRATIVE.get(period_kind, _PERIOD_DEMONSTRATIVE["week"])
-    if period_kind == "month":
-        period_text = facts.month_display(period_key)
-    else:
-        period_text = (
-            pulse_html.week_label((sample["iso_year"], sample["iso_week"]))
-            if sample.get("iso_year") and sample.get("iso_week")
-            else period_key
-        )
-    period_registry = facts.MONTHLY_REGISTRY if period_kind == "month" else facts.REGISTRY
-    by_metric_id = {row["metric_id"]: row for row in period_rows}
-    posted = sorted((row for row in period_rows if row["publishable"]), key=lambda row: int(row["rank"]))
-    if posted:
-        sections = []
-        for row in posted:
-            metric = facts.REGISTRY_BY_ID[row["metric_id"]]
-            resolved = resolved_by_id.get(row["id"])
-            sections.append(
-                _render_fact_section(
-                    resolved or row,
-                    metric,
-                    resolved is not None,
-                    metric_series.get(row["metric_id"], []),
-                    metric_series_index.get(row["metric_id"], {}),
-                    mp_lookup=mp_lookup,
-                    document_numbers=document_numbers,
-                    bill_slugs=bill_slugs,
-                )
-            )
-        # The metrics the period cannot be judged for, with the sitting that keeps
-        # each incomplete (a cut Protokoll file, withheld Reden, ...): a posted Fakt
-        # must not hide that the period's other metrics are missing data.
-        incomplete = [
-            (metric, by_metric_id[metric["id"]]) for metric in period_registry
-            if metric["id"] in by_metric_id and not by_metric_id[metric["id"]].get("complete")
-        ]
-        if incomplete:
-            items = "".join(
-                f"<li><strong>{pulse_html.esc(metric['title'])}</strong><span>{pulse_html.esc(_fact_status_text(row)[0])}</span></li>"
-                for metric, row in incomplete
-            )
-            sections.append(f'<section class="incomplete-metrics"><h2>Nicht vollständig erfasst</h2><ul class="method-list">{items}</ul></section>')
-        content = "".join(sections)
-    else:
-        floor_pct = facts.format_percentile(facts.PUBLICATION_FLOOR)
-        items = []
-        for metric in period_registry:
-            text, _, _ = _fact_status_text(by_metric_id.get(metric["id"]))
-            items.append(f"<li><strong>{pulse_html.esc(metric['title'])}</strong><span>{pulse_html.esc(text)}</span></li>")
-        content = (
-            f'<p class="lead">{pulse_html.esc(demonstrative)} hat keinen Fakt über die '
-            f"Veröffentlichungsschwelle ({pulse_html.esc(floor_pct)} %) gebracht.</p>"
-            f'<ul class="method-list">{"".join(items)}</ul>'
-        )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Fakt der Woche {pulse_html.esc(period_text)}</title>
-  {pulse_html.page_head(features)}
-  <style>{_facts_page_style()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="fakten")}
-    <header>
-      <span class="eyebrow"><a href="index.html">Fakt der Woche</a></span>
-      <h1>{pulse_html.esc(period_text)}</h1>
-    </header>
-    {content}
-    <footer>
-      Diese Karten werden bei jedem Neubau neu erzeugt; Datenkorrekturen und Änderungen an Regeln oder Formulierungen können sie verändern.
-      <a href="methodik.html">Methodik</a> {pulse_html.render_legal_links(depth=1)}
-    </footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def _facts_methodik_metric_items(
-    registry: tuple[dict[str, Any], ...], period_plural: str, coverage: str | None = None
-) -> str:
-    items = []
-    for metric in registry:
-        gates = [f"mindestens {metric['min_history_weeks']} vergleichbare {period_plural}"]
-        if metric.get("min_value") is not None:
-            gates.append(f"Wert mindestens {pulse_html.format_int(int(metric['min_value']))}")
-        if metric.get("requires_topic"):
-            gates.append("Thema muss bestimmbar sein")
-        caveat = (
-            f'<p class="caveat">{pulse_html.esc(facts.fill_caveat(metric["caveat"], coverage))}</p>'
-            if metric.get("caveat")
-            else ""
-        )
-        direction_text = "größter" if metric["direction"] == "max" else "kleinster"
-        per_period = "je Woche mit Sitzung" if period_plural == "Wochen" else "je Monat"
-        items.append(
-            f'<li id="metrik-{pulse_html.esc(metric["id"])}"><strong>{pulse_html.esc(metric["title"])}</strong>'
-            f'<span>{pulse_html.esc(metric["unit"])} · {direction_text} Wert {per_period} · '
-            f'Vergleichbarkeit: {pulse_html.esc(", ".join(gates))}</span>{caveat}</li>'
-        )
-    return "".join(items)
-
-
-def render_facts_methodik(features: Selection | None = None, coverage: str | None = None) -> str:
-    features = features or publication_selection()
-    weekly_items = _facts_methodik_metric_items(facts.REGISTRY, "Wochen", coverage)
-    monthly_items = _facts_methodik_metric_items(facts.MONTHLY_REGISTRY, "Monate", coverage)
-    floor_pct = facts.format_percentile(facts.PUBLICATION_FLOOR)
-    min_abweichler = int(facts.REGISTRY_BY_ID["meiste-abweichler"]["min_value"])
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Fakt der Woche: Methodik</title>
-  {pulse_html.page_head(features)}
-  <style>{_facts_page_style()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="fakten")}
-    <header>
-      <span class="eyebrow"><a href="index.html">Fakt der Woche</a></span>
-      <h1>Wie „Fakt der Woche“ berechnet wird</h1>
-      <p class="lead">Jede Woche mit Sitzung liefert für sechs Kennzahlen, jeder Monat für zwei weitere,
-      höchstens einen Wert. Veröffentlicht wird eine Kennzahl nur, wenn sie ungewöhnlicher ist als
-      {pulse_html.esc(floor_pct)} % der vergleichbaren Perioden seit Beginn der Erfassung - und, bei
-      einigen Kennzahlen, eine zusätzliche absolute Schwelle erreicht.</p>
-    </header>
-    <section>
-      <h2>Die Regel</h2>
-      <ol class="method-list">
-        <li><strong>Beobachtung</strong><span>Je Periode (Woche mit Sitzung oder Monat) und Kennzahl
-        der größte oder kleinste Wert unter den Kandidatenzeilen dieser Periode, ihre Anzahl - bei
-        „Die meisten ersten Reden der Woche“ - oder, bei den beiden monatlichen Kennzahlen, die
-        größte Summe über alle Kandidatenzeilen einer Abgeordneten oder eines Vorgangs im Monat.
-        Eine Periode ohne passende Zeile liefert keine Beobachtung.</span></li>
-        <li><strong>Vergleichbarkeit</strong><span>Der Anteil der vorherigen Beobachtungen, den
-        der Wert in der Richtung der Kennzahl schlägt (mehr beim Maximum, weniger beim Minimum).
-        Verglichen wird zuerst mit der laufenden Wahlperiode, sobald sie genug frühere Perioden
-        zählt (mindestens {facts.MIN_HISTORY_WEEKS} Wochen mit Sitzung bzw. mindestens
-        {facts.MIN_HISTORY_MONTHS} Monate), sonst mit der gesamten Erfassung; darunter gilt die
-        Periode als „noch nicht vergleichbar“.</span></li>
-        <li><strong>Veröffentlichungsschwelle</strong><span>Ab {pulse_html.esc(floor_pct)} % wird
-        eine Kennzahl veröffentlicht - ungewöhnlicher als die Hälfte der Vergleichsperioden. Jede
-        Kennzahl, die die Schwelle erreicht, bekommt eine Karte; eine Periode kann also mehrere
-        Fakten tragen oder keinen.</span></li>
-        <li><strong>Zusätzliche Schwellen</strong><span>„Die meisten Abweichler der Woche“
-        erscheint erst ab {pulse_html.format_int(min_abweichler)} Abweichlern, sonst ist der Wert
-        eine Anekdote, kein Fakt. „Die längste Debatte der Woche“ erscheint nur, wenn sich ihr
-        Thema bestimmen lässt - sonst würde die Karte nur sagen, dass irgendein
-        Tagesordnungspunkt lang war.</span></li>
-        <li><strong>Was als Rede zählt</strong><span>Alle Kennzahlen über Reden, Zeichen und Redner
-        zählen nur Reden. Kurzinterventionen, Erwiderungen, mündliche Erklärungen nach §§ 30 bis 32
-        der Geschäftsordnung sowie die Fragen und Antworten der
-        Befragung der Bundesregierung und der Fragestunde sind keine Reden; sie werden als eigene
-        Beiträge erfasst und in keiner dieser Kennzahlen mitgezählt. Die Eingangsberichte einer
-        Befragung sind Reden. Ansprachen des Präsidiums oder von Gästen, etwa bei Gedenkstunden
-        oder zur Eröffnung einer Wahlperiode, sind keine Reden und zählen für keine Fraktion.
-        Sitzungsleitung zählt nie, auch wenn das Protokoll sie als eigene Rede druckt; ebenso
-        wenig der Wahlvorschlag einer Fraktion, die Annahme einer Wahl, die Antwort auf einen
-        Eid und eine Wortmeldung, die nur einen Antrag zur Geschäftsordnung stellt.</span></li>
-      </ol>
-    </section>
-    <section>
-      <h2>Die sechs wöchentlichen Kennzahlen</h2>
-      <ul class="method-list">{weekly_items}</ul>
-    </section>
-    <section>
-      <h2>Die zwei monatlichen Kennzahlen</h2>
-      <p class="lead">Dieselbe Regel, mit Monaten statt Wochen mit Sitzung als Perioden: die Beobachtung
-      summiert dafür die Kandidatenzeilen einer Abgeordneten oder eines Vorgangs über alle Sitzungen
-      des Monats, statt die einzelne größte Zeile zu nehmen.</p>
-      <ul class="method-list">{monthly_items}</ul>
-    </section>
-    <section>
-      <h2>Was sich bei einem Neubau ändern kann</h2>
-      <p>Wochen- und Monatskarten werden bei jedem Neubau der Website neu erzeugt.
-      Korrekturen an den Daten und Änderungen an den Regeln (etwa Schwellen oder Mindestwerten)
-      können frühere Karten verändern; auch geänderte Formulierungen erscheinen auf ihnen.
-      Lässt sich ein Beleg nicht mehr auflösen, entfällt die zugehörige Karte.</p>
-    </section>
-    <footer><a href="index.html">Zurück zum Archiv</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def _facts_group_by_period(all_facts: list[dict[str, Any]]) -> dict[tuple[str, str], list[dict[str, Any]]]:
-    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for row in all_facts:
-        grouped.setdefault((row["period_kind"], row["period_key"]), []).append(row)
-    return grouped
-
-
-def _facts_group_by_metric(
-    all_facts: list[dict[str, Any]],
-) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, int]]]:
-    """Each metric's own rows, oldest first, plus each row's position in that
-    list - built once per build so ``_render_fact_series`` (called once per
-    posted row per period) looks its period up instead of scanning."""
-    grouped: dict[str, list[dict[str, Any]]] = {}
-    for row in all_facts:
-        grouped.setdefault(row["metric_id"], []).append(row)
-    index = {
-        metric_id: {row["period_key"]: position for position, row in enumerate(rows)}
-        for metric_id, rows in grouped.items()
-    }
-    return grouped, index
-
-
-def write_facts_pages(
-    output_dir: Path,
-    database_path: Path,
-    mp_lookup: dict[str, str] | None,
-    document_numbers: set[str],
-    bill_slugs: set[str],
-    features: Selection | None = None,
-    entries: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """fakt/index.html, fakt/<period_key>.html, fakt/<period_key>-<metric>.svg
-    and fakt/methodik.html. Reads the three tables scripts/facts.py persisted;
-    []/no rows when the store or its tables are missing (D3A), since
-    facts.load_facts already returns [] rather than raising."""
-    features = features or publication_selection()
-    facts_dir = output_dir / "fakt"
-    facts_dir.mkdir(parents=True, exist_ok=True)
-    mp_lookup = mp_lookup or {}
-
-    all_facts: list[dict[str, Any]] = []
-    expected = {"index.html", "methodik.html"}
-    read_store = database_path.exists()
-    coverage: str | None = None
-    if read_store:
-        conn = facts.open_readonly(database_path)
-        try:
-            all_facts = facts.load_facts(conn)
-            # The caveats that name the coverage start take it from this store.
-            coverage = facts.coverage_label(conn)
-            for row in all_facts:
-                row["coverage_label"] = coverage
-            # An incomplete period says which sitting keeps it incomplete. The
-            # store holds no acquisition state, so the reports the build is
-            # holding and the cached catalog are read again here, exactly as the
-            # engine judged them.
-            notes = facts.gap_notes(
-                facts.load_protocols(conn),
-                facts.completeness_from_entries(entries or []),
-                facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
-            )
-            for row in all_facts:
-                if not row["complete"]:
-                    metric = facts.REGISTRY_BY_ID.get(row["metric_id"])
-                    note = notes.get((row["period_kind"], row["period_key"], (metric or {}).get("coverage")))
-                    if note:
-                        row["gap_note"] = note
-            by_period = _facts_group_by_period(all_facts)
-            by_metric, by_metric_index = _facts_group_by_metric(all_facts)
-            _ensure_lead_position_tables(conn)
-            # Resolved once here and reused for both the page's HTML section
-            # and its SVG card below - each was independently re-resolving
-            # the same citation (a full join per receipt) until this shared.
-            resolved_by_id = {
-                row["id"]: _renderable_fact(conn, row) for row in all_facts if row["publishable"]
-            }
-            for (period_kind, period_key), period_rows in by_period.items():
-                page_name = f"{period_key}.html"
-                expected.add(page_name)
-                (facts_dir / page_name).write_text(
-                    render_facts_week(
-                        period_key,
-                        period_rows,
-                        by_metric,
-                        by_metric_index,
-                        resolved_by_id,
-                        mp_lookup=mp_lookup,
-                        document_numbers=document_numbers,
-                        bill_slugs=bill_slugs,
-                        features=features,
-                    ),
-                    encoding="utf-8",
-                )
-                for row in period_rows:
-                    if not row["publishable"]:
-                        continue
-                    resolved = resolved_by_id.get(row["id"])
-                    if resolved is None:
-                        print(
-                            f"facts: {row['period_key']}-{row['metric_id']} Quelle nicht mehr auffindbar, Karte ausgelassen",
-                            file=sys.stderr,
-                        )
-                        continue
-                    svg_name = facts.card_filename(resolved)
-                    expected.add(svg_name)
-                    (facts_dir / svg_name).write_bytes(facts.render_card(resolved).encode("utf-8"))
-        finally:
-            conn.close()
-
-    # Only prune stale files when the store was actually read: `expected`
-    # otherwise never grows past the two static names, and this loop would
-    # delete every previously published page/card left over from a real
-    # build (a render_site call with no store file must never touch what an
-    # earlier build already published).
-    if read_store:
-        for stale in facts_dir.glob("*"):
-            if stale.name not in expected:
-                stale.unlink()
-
-    # Same reasoning as the stale-file guard above: a run that didn't read
-    # the store has nothing accurate to say about what's published, so it
-    # must not overwrite an already-accurate archive from a prior real
-    # build with a false "nothing published yet" - unless there is no prior
-    # archive to preserve (a fresh site's first page still needs one).
-    archive_path = facts_dir / "index.html"
-    if read_store or not archive_path.exists():
-        archive_path.write_text(render_facts_archive(all_facts, features=features), encoding="utf-8")
-    (facts_dir / "methodik.html").write_text(render_facts_methodik(features=features, coverage=coverage), encoding="utf-8")
-    periods = {(row["period_kind"], row["period_key"]) for row in all_facts}
-    posted = sum(1 for row in all_facts if row["publishable"])
-    return {"periods": len(periods), "posted": posted, "index_path": facts_dir / "index.html"}
-
-
-# ---------------------------------------------------------------------------
-# PAGE: overview.html - "Plenarprotokoll-Katalog"
+# PAGE: overview.html - "Sitzungen"
 #
 # The archive landing page: rich cards for the sittings that actually got a
-# dossier in this build, plus a call-to-action into the full searchable catalog
-# on api-sitzungen.html.
+# dossier in this build.
 # ---------------------------------------------------------------------------
 
 
@@ -11855,7 +10867,6 @@ def render_overview(
     bill_count: int = 0,
     database_href: str | None = sqlite_open.STORE_RELATIVE.as_posix(),
     database_page_href: str | None = None,
-    catalog_href: str = "api-sitzungen.html",
     features: Selection | None = None,
 ) -> str:
     features = features or publication_selection()
@@ -12111,20 +11122,6 @@ def render_overview(
       font-weight:650;
     }}
     .warn {{ color:#8a4a00; }}
-    .catalog-cta {{
-      display:flex;
-      flex-wrap:wrap;
-      gap:16px;
-      align-items:center;
-      justify-content:space-between;
-      margin-top:18px;
-      padding:18px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-    }}
-    .catalog-cta strong {{ display:block; font-size:20px; }}
-    .catalog-cta span {{ display:block; margin-top:4px; color:var(--muted); font-size:14px; max-width:560px; }}
     .section-head {{
       margin-top:26px;
       padding-top:20px;
@@ -12161,7 +11158,7 @@ def render_overview(
     <header class="page-header">
       <div>
         <h1>open-parlament</h1>
-        <p class="subtitle">Umfassender Plenarprotokoll-Katalog aus der DIP-API mit erzeugten Dossiers für ausgewählte Sitzungen.</p>
+        <p class="subtitle">Dossiers zu den Plenarsitzungen dieses Builds, aus dem XML-Protokoll und der DIP-API.</p>
       </div>
       <div>
         <div class="latest">
@@ -12188,567 +11185,14 @@ def render_overview(
     <section class="sessions">
       {''.join(generated_cards) if generated_cards else '<p class="muted">In diesem Build wurden keine Detaildossiers erzeugt.</p>'}
     </section>
-    <div class="section-head">
-      <h2>Alle API-Sitzungen</h2>
-      <p>Der vollständige Plenarprotokoll-Katalog umfasst {pulse_html.esc(len(protocols))} aus der DIP-API geholte Sitzungen. Durchsuchen und filtern lässt er sich auf einer eigenen Seite.</p>
-    </div>
-    <section class="catalog-cta">
-      <div>
-        <strong>{pulse_html.esc(len(protocols))} Sitzungen</strong>
-        <span>Suche nach Dokumentnummer, Titel oder Datum, Filter nach Wahlperiode und Dossier-Status.</span>
-      </div>
-      <a class="open-button" href="{pulse_html.esc(catalog_href)}">Katalog durchsuchen</a>
-    </section>
     <footer>
-      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Mit --detail-limit 0 werden Dossiers für alle geholten Protokolle erzeugt, mit --detail-limit -1 nur der Katalog. <a href="puls.html">Wochenübersicht</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a>{database_footer_link} · <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
+      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. <a href="puls.html">Wochenübersicht</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a>{database_footer_link} · <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
     </footer>
   </div>
   {pulse_html.page_scripts(features)}
 </body>
 </html>
     """
-
-
-# ---------------------------------------------------------------------------
-# PAGE: api-sitzungen.html - "Alle API-Sitzungen"
-#
-# The complete DIP protocol catalog as one searchable, sortable, filterable
-# list. All filtering happens client-side over rows that are already in the
-# HTML (see render_catalog_script), so the page stays static.
-# ---------------------------------------------------------------------------
-
-
-def catalog_sortnum(protocol: dict[str, Any]) -> str:
-    """Zero-padded numeric sort key derived from the document number (WP/Nr)."""
-    match = re.match(r"\s*(\d+)\s*/\s*(\d+)", str(protocol.get("dokumentnummer") or ""))
-    if match:
-        return f"{int(match.group(1)):04d}{int(match.group(2)):07d}"
-    return "00000000000"
-
-
-# Build the catalog rows plus the per-Wahlperiode counts.
-#
-# Each row carries its filter state in data-* attributes (search haystack,
-# Wahlperiode, whether a dossier exists, date and numeric sort key); the inline
-# script only reads those attributes and never re-derives anything.
-def build_catalog_rows(
-    protocols: list[dict[str, Any]],
-    detail_entries: list[dict[str, Any]],
-) -> tuple[list[str], dict[str, int]]:
-    # Index the generated dossiers so a catalog row can tell whether this
-    # sitting has one, and link to it if so.
-    entries_by_id = {
-        str(entry["report"].get("protocol", {}).get("id")): entry for entry in detail_entries
-    }
-    rows: list[str] = []
-    by_period: dict[str, int] = {}
-    for protocol in protocols:
-        period = str(protocol.get("wahlperiode") or "unbekannt")
-        document_number = normalized_document_number(protocol.get("dokumentnummer"))
-        by_period[period] = by_period.get(period, 0) + 1
-        fundstelle = protocol.get("fundstelle") or {}
-        entry = entries_by_id.get(str(protocol.get("id")))
-        has_dossier = "1" if entry else "0"
-        dossier = '<span class="muted">Nicht erzeugt</span>'
-        metrics = '<span class="muted">Nur Quell-Metadaten</span>'
-        if entry:
-            report = entry["report"]
-            summary = report.get("validation_summary") or {}
-            dossier = f'<a class="open-button" href="protocols/{pulse_html.esc(entry["page_path"].name)}">Dossier öffnen</a>'
-            metrics = (
-                f'{pulse_html.esc(summary.get("xml_top_count"))} TOPs · '
-                f'{pulse_html.esc(summary.get("xml_speech_count"))} Reden · '
-                f'{pulse_html.esc(summary.get("aktivitaet_count"))} Aktivitäten'
-            )
-
-        # Everything the search box should match on, lowercased into one string.
-        search_terms = " ".join(
-            str(value)
-            for value in (
-                protocol.get("dokumentnummer"),
-                protocol.get("titel"),
-                protocol.get("datum"),
-                protocol.get("id"),
-                protocol.get("dokumentart") or protocol.get("typ"),
-                f"wp{period}",
-                f"wahlperiode {period}",
-            )
-            if value
-        ).lower()
-
-        rows.append(
-            f"""
-            <article class="catalog-row" data-row data-search="{pulse_html.esc(search_terms)}" data-wp="{pulse_html.esc(period)}" data-dossier="{has_dossier}" data-docnumber="{pulse_html.esc(document_number)}" data-date="{pulse_html.esc(protocol.get('datum') or '')}" data-sortnum="{catalog_sortnum(protocol)}">
-              <div>
-                <span class="eyebrow">BT-PlPr. {pulse_html.esc(protocol.get('dokumentnummer'))} · WP {pulse_html.esc(protocol.get('wahlperiode'))}</span>
-                <h3>{pulse_html.esc(protocol.get('titel'))}</h3>
-                <p>{pulse_html.esc(protocol.get('datum'))} · aktualisiert {pulse_html.esc(protocol.get('aktualisiert'))}</p>
-              </div>
-              <div class="catalog-meta">
-                <span>{pulse_html.esc(protocol.get('dokumentart') or protocol.get('typ'))}</span>
-                <strong>{pulse_html.esc(protocol.get('vorgangsbezug_anzahl', 0))}</strong>
-                <em>Vorgangsbezüge</em>
-              </div>
-              <div class="catalog-meta">
-                <span>Verteilt</span>
-                <strong>{pulse_html.esc(fundstelle.get('verteildatum') or '')}</strong>
-                <em>ID {pulse_html.esc(protocol.get('id'))}</em>
-              </div>
-              <div class="catalog-actions">
-                {dossier}
-                <div class="session-links">
-                  {protocol_source_links(protocol)}
-                </div>
-              </div>
-              <div class="catalog-status">{metrics}</div>
-              {render_catalog_json(protocol)}
-            </article>
-            """
-        )
-    return rows, by_period
-
-
-# Inline script for api-sitzungen.html: filters and sorts the catalog rows in
-# place (search, Wahlperiode, dossier status) and keeps the result counter, the
-# period badges and the reset button in sync with the active filters.
-def render_catalog_script() -> str:
-    return """
-  <script>
-    (() => {
-      const container = document.querySelector('[data-catalog]');
-      if (!container) return;
-      const rows = Array.from(container.querySelectorAll('[data-row]'));
-      const search = document.querySelector('[data-filter-search]');
-      const wpSelect = document.querySelector('[data-filter-wp]');
-      const dossierSelect = document.querySelector('[data-filter-dossier]');
-      const sortSelect = document.querySelector('[data-filter-sort]');
-      const countEl = document.querySelector('[data-result-count]');
-      const noResults = document.querySelector('[data-no-results]');
-      const resetBtn = document.querySelector('[data-filter-reset]');
-      const badges = Array.from(document.querySelectorAll('[data-wp-filter]'));
-      const apply = () => {
-        const terms = (search.value || '').toLowerCase().trim().split(/\\s+/).filter(Boolean);
-        const wp = wpSelect.value;
-        const dossier = dossierSelect.value;
-        let visible = 0;
-        rows.forEach((row) => {
-          const haystack = row.dataset.search || '';
-          const matchesText = terms.every((term) => haystack.includes(term));
-          const matchesWp = !wp || row.dataset.wp === wp;
-          const matchesDossier = !dossier || row.dataset.dossier === dossier;
-          const show = matchesText && matchesWp && matchesDossier;
-          row.hidden = !show;
-          if (show) visible += 1;
-        });
-        if (countEl) countEl.textContent = String(visible);
-        if (noResults) noResults.hidden = visible !== 0;
-        const filtersActive = Boolean(terms.length || wp || dossier);
-        if (resetBtn) resetBtn.hidden = !filtersActive;
-        badges.forEach((badge) => {
-          badge.classList.toggle('is-active', Boolean(wp) && badge.dataset.wpFilter === wp);
-        });
-      };
-
-      const sortRows = () => {
-        const mode = sortSelect.value;
-        const numeric = mode === 'num-asc' || mode === 'num-desc';
-        const ascending = mode === 'date-asc' || mode === 'num-asc';
-        const key = (row) => numeric ? (row.dataset.sortnum || '') : (row.dataset.date || '');
-        rows.slice().sort((a, b) => {
-          const av = key(a);
-          const bv = key(b);
-          const cmp = av < bv ? -1 : av > bv ? 1 : 0;
-          return ascending ? cmp : -cmp;
-        }).forEach((row) => container.appendChild(row));
-      };
-
-      search.addEventListener('input', apply);
-      wpSelect.addEventListener('change', apply);
-      dossierSelect.addEventListener('change', apply);
-      sortSelect.addEventListener('change', sortRows);
-      badges.forEach((badge) => {
-        badge.addEventListener('click', () => {
-          const value = badge.dataset.wpFilter;
-          wpSelect.value = wpSelect.value === value ? '' : value;
-          apply();
-        });
-      });
-      if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
-          search.value = '';
-          wpSelect.value = '';
-          dossierSelect.value = '';
-          apply();
-        });
-      }
-      apply();
-    })();
-  </script>
-"""
-
-
-# PAGE: api-sitzungen.html.
-def render_catalog_page(
-    protocols: list[dict[str, Any]],
-    detail_entries: list[dict[str, Any]],
-    catalog_path: Path,
-    overview_href: str = "overview.html",
-    database_page_href: str | None = None,
-    features: Selection | None = None,
-) -> str:
-    features = features or publication_selection()
-    # Rows first, then the filter controls derived from them: the Wahlperiode
-    # dropdown and the clickable period badges share the same counts.
-    rows, by_period = build_catalog_rows(protocols, detail_entries)
-    rows_html = "".join(rows)
-    periods_sorted = sorted(by_period.items(), key=lambda item: period_sort_key(item[0]))
-    wp_options = "".join(
-        f'<option value="{pulse_html.esc(period)}">WP {pulse_html.esc(period)} ({pulse_html.esc(count)})</option>'
-        for period, count in periods_sorted
-    )
-    period_badges = "".join(
-        f'<button type="button" class="badge" data-wp-filter="{pulse_html.esc(period)}">WP {pulse_html.esc(period)} <strong>{pulse_html.esc(count)}</strong></button>'
-        for period, count in periods_sorted
-    )
-    latest = protocols[0] if protocols else {}
-    total = len(protocols)
-    dossier_count = len(detail_entries)
-    database_page_link = (
-        f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
-    )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Alle API-Sitzungen</title>
-  {pulse_html.page_head(features)}
-  <style>
-    :root {{
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --amber:#9a5a00;
-    }}
-    * {{ box-sizing:border-box; }}
-    body {{
-      margin:0;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-    }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:1360px; margin:0 auto; padding:28px 22px; }}
-    {pulse_html.global_header_styles()}
-    .page-header {{
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:24px;
-      align-items:end;
-      padding-bottom:22px;
-      border-bottom:1px solid var(--line);
-    }}
-    h1 {{ margin:0; font-size:36px; line-height:1.1; }}
-    .subtitle {{ margin:8px 0 0; color:var(--muted); max-width:760px; }}
-    .latest {{
-      display:grid;
-      gap:4px;
-      min-width:220px;
-      padding:12px 14px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:white;
-      font-size:13px;
-    }}
-    .latest span, .eyebrow, .catalog-meta span {{
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .latest strong {{ font-size:18px; }}
-    .summary-band {{
-      display:grid;
-      grid-template-columns:repeat(3, minmax(0,1fr));
-      gap:12px;
-      margin-top:18px;
-    }}
-    .summary-band div {{
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:white;
-      padding:13px 14px;
-    }}
-    .summary-band span {{
-      display:block;
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .summary-band strong {{ display:block; margin-top:4px; font-size:25px; }}
-    .filters {{
-      display:grid;
-      grid-template-columns:minmax(220px,2fr) repeat(3, minmax(150px,1fr));
-      gap:12px;
-      margin-top:22px;
-      padding:16px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-    }}
-    .filter-field {{ display:grid; gap:5px; }}
-    .filter-field label {{
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .filter-field input, .filter-field select {{
-      min-height:38px;
-      padding:7px 10px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:#fff;
-      font:inherit;
-      color:inherit;
-    }}
-    .filter-field input:focus, .filter-field select:focus {{
-      outline:2px solid #bdd0ea;
-      border-color:#bdd0ea;
-    }}
-    .filter-status {{
-      display:flex;
-      flex-wrap:wrap;
-      gap:10px;
-      align-items:center;
-      margin-top:14px;
-      color:var(--muted);
-      font-size:14px;
-    }}
-    .filter-status strong, .filter-status [data-result-count] {{ color:var(--ink); font-weight:700; }}
-    .link-button {{
-      border:0;
-      background:none;
-      padding:0;
-      color:var(--blue);
-      font:inherit;
-      font-weight:650;
-      cursor:pointer;
-    }}
-    .link-button:hover {{ text-decoration:underline; }}
-    .periods {{
-      display:flex;
-      flex-wrap:wrap;
-      gap:8px;
-      margin-top:12px;
-    }}
-    .badge {{
-      display:inline-flex;
-      gap:6px;
-      align-items:center;
-      min-height:28px;
-      padding:3px 10px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:#fff;
-      color:#333a45;
-      font:inherit;
-      font-size:12px;
-      cursor:pointer;
-    }}
-    .badge:hover {{ border-color:#bdd0ea; }}
-    .badge.is-active {{
-      border-color:#174ea6;
-      background:#eef5ff;
-      color:#103a7a;
-    }}
-    .catalog {{ display:grid; gap:10px; margin-top:18px; }}
-    .catalog-row {{
-      display:grid;
-      grid-template-columns:minmax(260px,1.4fr) minmax(130px,.45fr) minmax(150px,.5fr) minmax(190px,.7fr);
-      gap:14px;
-      align-items:start;
-      background:var(--panel);
-      border:1px solid var(--line);
-      border-radius:8px;
-      padding:14px;
-    }}
-    .catalog-row[hidden] {{ display:none; }}
-    .catalog-row h3 {{
-      margin:5px 0 0;
-      font-size:17px;
-      line-height:1.25;
-      overflow-wrap:anywhere;
-    }}
-    .catalog-row p {{ margin:6px 0 0; color:var(--muted); }}
-    .catalog-meta strong {{
-      display:block;
-      margin-top:4px;
-      font-size:18px;
-      overflow-wrap:anywhere;
-    }}
-    .catalog-meta em, .catalog-status {{
-      color:var(--muted);
-      font-size:12px;
-      font-style:normal;
-    }}
-    .catalog-actions {{ display:grid; justify-items:start; gap:8px; }}
-    .catalog-status {{
-      grid-column:1 / -1;
-      padding-top:10px;
-      border-top:1px solid #eef1f5;
-    }}
-    .open-button {{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-width:76px;
-      min-height:34px;
-      padding:5px 12px;
-      border:1px solid #bdd0ea;
-      border-radius:6px;
-      background:#eef5ff;
-      font-weight:700;
-    }}
-    .session-links {{
-      display:flex;
-      flex-wrap:wrap;
-      gap:10px;
-      align-items:center;
-      font-size:13px;
-    }}
-    .session-links a {{
-      display:inline-flex;
-      min-height:26px;
-      align-items:center;
-      padding:3px 8px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:#fff;
-      font-weight:650;
-    }}
-    .api-details {{
-      grid-column:1 / -1;
-      border:1px solid #e3e8ef;
-      border-radius:8px;
-      background:#fbfcfd;
-      overflow:hidden;
-    }}
-    .api-details summary {{
-      min-height:32px;
-      padding:7px 10px;
-      color:var(--blue);
-      cursor:pointer;
-      font-size:13px;
-      font-weight:700;
-    }}
-    .api-details pre {{
-      max-height:300px;
-      overflow:auto;
-      margin:0;
-      padding:10px;
-      border-top:1px solid #e6ebf2;
-      font-size:12px;
-      line-height:1.45;
-      white-space:pre-wrap;
-      overflow-wrap:anywhere;
-    }}
-    .no-results {{
-      margin:14px 0 0;
-      padding:18px;
-      border:1px dashed var(--line);
-      border-radius:8px;
-      background:#fff;
-      color:var(--muted);
-      text-align:center;
-    }}
-    .muted {{ color:var(--muted); }}
-    footer {{ padding-top:24px; color:var(--muted); font-size:12px; }}
-    @media (max-width: 940px) {{
-      .summary-band {{ grid-template-columns:1fr; }}
-      .filters {{ grid-template-columns:1fr; }}
-      .catalog-row {{ grid-template-columns:1fr; }}
-      .catalog-status, .api-details {{ grid-column:auto; }}
-    }}
-    @media (max-width: 740px) {{
-      .shell {{ padding:18px 14px; }}
-      .page-header {{ grid-template-columns:1fr; }}
-      h1 {{ font-size:29px; }}
-    }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="catalog")}
-    <header class="page-header">
-      <div>
-        <h1>Alle API-Sitzungen</h1>
-        <p class="subtitle">Vollständiger Plenarprotokoll-Katalog aus der DIP-API. Suche nach Dokumentnummer, Titel oder Datum und filtere nach Wahlperiode oder Dossier-Status. Der Roh-Katalog steht zusätzlich als <a href="data/{pulse_html.esc(catalog_path.name)}">JSON</a> bereit.</p>
-      </div>
-      <div class="latest">
-        <span>Neueste API-Sitzung</span>
-        <strong>{pulse_html.esc(latest.get('dokumentnummer', ''))}</strong>
-        <em>{pulse_html.esc(latest.get('datum', ''))}</em>
-      </div>
-    </header>
-    <section class="summary-band">
-      <div><span>API-Sitzungen</span><strong>{pulse_html.esc(total)}</strong></div>
-      <div><span>Erzeugte Dossiers</span><strong>{pulse_html.esc(dossier_count)}</strong></div>
-      <div><span>Wahlperioden</span><strong>{pulse_html.esc(len(periods_sorted))}</strong></div>
-    </section>
-    <section class="filters" aria-label="Sitzungen filtern">
-      <div class="filter-field">
-        <label for="catalog-search">Suche</label>
-        <input id="catalog-search" type="search" placeholder="Dokumentnummer, Titel oder Datum …" autocomplete="off" data-filter-search>
-      </div>
-      <div class="filter-field">
-        <label for="catalog-wp">Wahlperiode</label>
-        <select id="catalog-wp" data-filter-wp>
-          <option value="">Alle Wahlperioden</option>
-          {wp_options}
-        </select>
-      </div>
-      <div class="filter-field">
-        <label for="catalog-dossier">Dossier</label>
-        <select id="catalog-dossier" data-filter-dossier>
-          <option value="">Alle Sitzungen</option>
-          <option value="1">Nur mit Dossier</option>
-          <option value="0">Nur ohne Dossier</option>
-        </select>
-      </div>
-      <div class="filter-field">
-        <label for="catalog-sort">Sortierung</label>
-        <select id="catalog-sort" data-filter-sort>
-          <option value="date-desc">Neueste zuerst</option>
-          <option value="date-asc">Älteste zuerst</option>
-          <option value="num-desc">Dokumentnummer absteigend</option>
-          <option value="num-asc">Dokumentnummer aufsteigend</option>
-        </select>
-      </div>
-    </section>
-    <div class="filter-status">
-      <span><span data-result-count>{pulse_html.esc(total)}</span> von {pulse_html.esc(total)} Sitzungen</span>
-      <button type="button" class="link-button" data-filter-reset hidden>Filter zurücksetzen</button>
-    </div>
-    <div class="periods">{period_badges}</div>
-    <section class="catalog" data-catalog>
-      {rows_html}
-    </section>
-    <p class="no-results" data-no-results hidden>Keine Sitzungen entsprechen den Filterkriterien.</p>
-    <footer>
-      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. <a href="{pulse_html.esc(overview_href)}">Zurück zum Plenarprotokoll-Katalog</a> · <a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}
-    </footer>
-  </div>
-  {render_catalog_script()}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
 
 
 # ---------------------------------------------------------------------------
@@ -13095,45 +11539,6 @@ def render_sources_page(
     publication_manifest: dict[str, Any] | None = None,
 ) -> str:
     features = features or publication_selection()
-    # "Erzeugte Sitzungsdatensätze" table: one row per dossier with its metrics
-    # and direct links to the XML, the PDF and the generated JSON.
-    generated_rows = []
-    for entry in entries:
-        report = entry["report"]
-        protocol = report.get("protocol") or {}
-        summary = report.get("validation_summary") or {}
-        source_actions = []
-        for label, key in (("XML", "xml_url"), ("PDF", "pdf_url")):
-            safe_url = pulse_html.safe_href(protocol.get(key))
-            if safe_url:
-                source_actions.append(f'<a href="{pulse_html.esc(safe_url)}">{label}</a>')
-        source_actions.append(
-            f'<a href="data/{pulse_html.esc(entry["report_path"].name)}">JSON</a>'
-        )
-        generated_rows.append(
-            """
-            <tr>
-              <td><a href="protocols/{page}">{document}</a></td>
-              <td>{date}</td>
-              <td>{tops}</td>
-              <td>{speeches}</td>
-              <td class="source-actions">
-                {source_actions}
-              </td>
-            </tr>
-            """.format(
-                page=pulse_html.esc(entry["page_path"].name),
-                document=pulse_html.esc(protocol.get("dokumentnummer")),
-                date=pulse_html.esc(protocol.get("datum")),
-                tops=pulse_html.esc(summary.get("xml_top_count")),
-                speeches=pulse_html.esc(summary.get("xml_speech_count")),
-                source_actions="".join(source_actions),
-            )
-        )
-
-    if not generated_rows:
-        generated_rows.append('<tr><td colspan="5" class="muted">In diesem Build wurden keine Sitzungen erzeugt.</td></tr>')
-
     latest = entries[0]["report"].get("protocol", {}) if entries else {}
     status_manifest = publication_manifest or {}
     status_domains = status_manifest.get("domains") or {}
@@ -13203,7 +11608,7 @@ def render_sources_page(
          "Quelle „Deutscher Bundestag“ (Ergebnisse und Namenslisten auf bundestag.de). Die Einzelstimmen druckt auch das Plenarprotokoll als endgültiges Ergebnis ab."),
         ("abgeordnetenwatch.de: Wahlkreis, Bundesland, Geburtsjahr, Beruf, Geschlecht, Profil-ID und Profil-Link",
          '<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.de">CC0 1.0</a>; die Quelle wird ohne Pflicht genannt.'),
-        ("Eigene Auswertungen: Zählungen, Zuordnungen, Politikfelder, Fakten und Personenregister",
+        ("Eigene Auswertungen: Zählungen, Zuordnungen, Politikfelder und Personenregister",
          f'<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, Namensnennung „{ATTRIBUTION_NAME}, Adrian Luca Veh“. '
          "Die Bedingungen der verwendeten Quelldaten gelten weiter."),
     )
@@ -13508,23 +11913,6 @@ def render_sources_page(
         <h2>Was nicht genutzt wird</h2>
         <p>Für den aktuellen Prototyp werden keine Nachrichtenartikel, Umfrage-Aggregatoren, Wahlkampfmaterialien, Social-Media-Posts oder redaktionellen Kommentare als Quellen genutzt. Die aktuellen Seiten zeigen extrahierte Datensätze und mechanische Kennzahlen; sie treffen keine unbelegten Haltungs-Aussagen.</p>
       </section>
-      <section class="panel">
-        <h2>Erzeugte Sitzungsdatensätze</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Protokoll</th>
-              <th>Datum</th>
-              <th>TOPs</th>
-              <th>Reden</th>
-              <th>Belege</th>
-            </tr>
-          </thead>
-          <tbody>
-            {''.join(generated_rows)}
-          </tbody>
-        </table>
-      </section>
     </main>
     <footer>
       Quellenlinks verweisen auf öffentliche Bundestags- und DIP-Datensätze. Verfügbarkeit und genaue Inhalte werden von diesen offiziellen Diensten bestimmt. <a href="overview.html">Sitzungen</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a> {pulse_html.render_legal_links(depth=0)}
@@ -13537,7 +11925,7 @@ def render_sources_page(
 
 
 # ---------------------------------------------------------------------------
-# PAGE: settings.html - temporary 0.5.x compatibility notice.
+# data/features.json: the publication manifest and the export-metadata readiness.
 # ---------------------------------------------------------------------------
 
 
@@ -13851,58 +12239,6 @@ def derive_feature_readiness(
     }
 
 
-def render_settings_page(
-    features: Selection | None = None,
-    readiness: dict[str, str] | None = None,
-) -> str:
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Feste öffentliche Ansicht</title>
-  {pulse_html.page_head()}
-  <style>
-    :root {{ --ink:#171a1f; --muted:#606a78; --line:#d9dee6; --paper:#f7f8fa; --panel:#fff; --blue:#174ea6; }}
-    * {{ box-sizing:border-box; }}
-    body {{ margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:var(--ink); background:var(--paper); }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:1080px; margin:0 auto; padding:24px; }}
-    {pulse_html.global_header_styles()}
-    .page-header {{ margin-bottom:22px; }}
-    .page-header h1 {{ margin:0; font-size:34px; }}
-    .page-header p {{ max-width:760px; color:var(--muted); line-height:1.55; }}
-    .compatibility-card {{ max-width:760px; padding:24px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }}
-    .compatibility-card h2 {{ margin-top:0; }}
-    .compatibility-card p {{ line-height:1.6; }}
-    .button {{ display:inline-flex; min-height:44px; align-items:center; padding:8px 14px; border:1px solid var(--blue); border-radius:6px; font-weight:700; }}
-    .button:focus-visible {{ outline:2px solid var(--blue); outline-offset:3px; }}
-    footer {{ margin-top:24px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header()}
-    <header class="page-header">
-      <span class="eyebrow">Kompatibilitätsseite · Version 0.5.x</span>
-      <h1>Eine feste öffentliche Ansicht</h1>
-      <p>open-parlament veröffentlicht jetzt eine gemeinsame, redaktionell gestaltete Ansicht. Frühere Baustein-Einstellungen in diesem Browser werden nicht mehr verwendet.</p>
-    </header>
-    <main class="compatibility-card">
-      <h2>Was sich geändert hat</h2>
-      <p>Sitzungen, Abstimmungen, Gesetzesvorhaben und Abgeordnetenprofile werden immer dann gezeigt, wenn sie für die jeweilige Seite gelten. Fehlende oder unvollständige Daten werden direkt am betroffenen Inhalt erklärt.</p>
-      <p>Nur vorhandene KI-Zusammenfassungen lassen sich weiterhin ein- oder ausklappen. Diese Einstellung betrifft ausschließlich KI-generierte Texte, nicht die Quelleninhalte.</p>
-      <a class="button" href="sources.html#datenstand">Datenstand dieser Veröffentlichung</a>
-    </main>
-    <footer>Diese Seite bleibt für alte Lesezeichen bis Version 0.6.0 erreichbar. <a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts()}
-</body>
-</html>
-"""
-
-
 # ---------------------------------------------------------------------------
 # Site assembly
 # ---------------------------------------------------------------------------
@@ -13953,7 +12289,7 @@ def render_site(
     today = resolve_today(today)
 
     # Every protocol document number this build actually produced a dossier
-    # for - the join key resolve_entity_link and the Fakt der Woche pages use
+    # for - the join key resolve_entity_link uses
     # to decide whether a "document" citation gets a link at all.
     document_numbers = {
         entry["report"]["protocol"].get("dokumentnummer")
@@ -14017,7 +12353,6 @@ def render_site(
         "collect_bill_pages": collect_bill_pages,
         "write_bill_pages": write_bill_pages,
         "write_abgeordnete_pages": write_abgeordnete_pages,
-        "write_facts_pages": write_facts_pages,
         "database_path": database_path,
         "document_numbers": document_numbers,
         "bill_slugs": bill_slugs or set(),
@@ -14045,23 +12380,21 @@ def render_site(
         f"{abg_output['detail_count']} Profilseiten",
         file=sys.stderr,
     )
-    facts_output = components["facts"].write_pages(output_dir, component_context)
-    print(
-        f"fakten: {facts_output['posted']} Fakten in {facts_output['periods']} Perioden (Wochen und Monate)",
-        file=sys.stderr,
-    )
     # The archive reads the store, not the reports (A4 slice 1).
     votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), features)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
+    # Pages the site no longer builds: an output directory rendered before the
+    # cut still holds them, and a rebuild must leave the same tree a fresh one does.
+    shutil.rmtree(output_dir / "fakt", ignore_errors=True)
+    for cut_page in ("api-sitzungen.html", "settings.html"):
+        (output_dir / cut_page).unlink(missing_ok=True)
     # The core pages. Each render_* call below owns exactly one output file.
     index_path = output_dir / "index.html"
     pulse_path = output_dir / "puls.html"
     overview_path = output_dir / "overview.html"
-    catalog_page_path = output_dir / "api-sitzungen.html"
     sources_path = output_dir / "sources.html"
     bundestag_path = output_dir / "bundestag.html"
     database_page_path = output_dir / "database.html"
-    settings_path = output_dir / "settings.html"
     feature_manifest_path = output_dir / "data" / "features.json"
     feature_manifest_path.write_text(
         json.dumps(publication_manifest, ensure_ascii=False, indent=2) + "\n",
@@ -14100,16 +12433,6 @@ def render_site(
         ),
         encoding="utf-8",
     )
-    catalog_page_path.write_text(
-        render_catalog_page(
-            protocols,
-            entries,
-            catalog_path,
-            database_page_href=database_page_href,
-            features=features,
-        ),
-        encoding="utf-8",
-    )
     bundestag_path.write_text(render_bundestag_page(features=features), encoding="utf-8")
     sources_path.write_text(
         render_sources_page(
@@ -14139,7 +12462,6 @@ def render_site(
             render_database_unavailable_page(features, reason=data_export_error),
             encoding="utf-8",
         )
-    settings_path.write_text(render_settings_page(), encoding="utf-8")
     (output_dir / "impressum.html").write_text(render_impressum_page(operator, features=features), encoding="utf-8")
     # Without a manifest the Daten page offers no downloads (no store, a failed
     # export), so the privacy page names no download host either.
@@ -15543,8 +13865,6 @@ def main() -> int:
         (output_dir / "bills").mkdir(parents=True, exist_ok=True)
     if "mp-pages" in features:
         (output_dir / "abgeordnete").mkdir(parents=True, exist_ok=True)
-    if "facts" in features:
-        (output_dir / "fakt").mkdir(parents=True, exist_ok=True)
     database_path = args.database_path or output_dir / sqlite_open.STORE_RELATIVE
     # The Vorgang cache the Politikfelder are derived from, loaded once per
     # build; an online build fills it before it persists.

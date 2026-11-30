@@ -1716,7 +1716,7 @@
       }
     },
     "withheld_units": {
-      "meaning": "Zurückgehaltene Reden (ADR 0005): eine Rede, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Rede auf der geprüften Liste. Sie steht in keiner Zählung, weder als Rede noch als Beitrag. Text und Grund bleiben hier erhalten, außer bei Grund erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text entfernt (ADR 0007), Redner, Seite und Zahlen bleiben. Nur Erste Reden bindet sie über die Redner-ID oder, ist sie gelöscht, über die DIP-Personenkennung an Personen: Ist die erste Rede einer Person zurückgehalten, zählt diese Person in keiner Woche als Debüt, und ihre Sitzung ist für Reden nicht vollständig erfasst (ADR 0005, „Facts“).",
+      "meaning": "Zurückgehaltene Reden (ADR 0005): eine Rede, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Rede auf der geprüften Liste. Sie steht in keiner Zählung, weder als Rede noch als Beitrag. Text und Grund bleiben hier erhalten, außer bei Grund erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text entfernt (ADR 0007), Redner, Seite und Zahlen bleiben. Die Redner-ID oder, ist die Rede gelöscht, die DIP-Personenkennung bindet sie an Personen; ihre Sitzung ist für Reden nicht vollständig erfasst (ADR 0005).",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung aus Protokollkennung und Rede-ID.",
@@ -1767,7 +1767,7 @@
           "license": "dip"
         },
         "dip_person_id": {
-          "meaning": "DIP-Personenkennung eines Redners ohne Redner-ID der Quelle, wie die geprüfte Liste ihn bindet (dip:<n>); Erste Reden bindet eine gelöschte Rede (Grund erased) darüber an die Person, jede andere nur über die Redner-ID.",
+          "meaning": "DIP-Personenkennung eines Redners ohne Redner-ID der Quelle, wie die geprüfte Liste ihn bindet (dip:<n>); eine gelöschte Rede (Grund erased) ist darüber an die Person gebunden, jede andere nur über die Redner-ID.",
           "unit": "DIP-Personenkennung als Text oder NULL.",
           "source": "Geprüfte Liste (scripts/reviewed_units.json) zum Plenarprotokoll-XML; ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
           "license": "dip"
