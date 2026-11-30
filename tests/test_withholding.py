@@ -464,8 +464,29 @@ class StoreTests(unittest.TestCase):
             lines = build.newly_withheld_lines(old, new)
             self.assertIn("[summary] 1 newly withheld Rede(n)", lines[0])
             self.assertIn("18/7 R2, Zwei (SPD): refused_nested_contribution", lines[1])
-            self.assertIn("1 Rede(n) no longer withheld: 18/7 R2", build.newly_withheld_lines(new, old)[0])
+            released = build.newly_withheld_lines(new, old)
+            self.assertIn("[summary] 1 Rede(n) no longer in withheld_units", released[0])
+            self.assertIn("18/7 R2, Zwei (SPD): was refused_nested_contribution: ", released[1])
+            self.assertNotIn("--confirm-withheld", "\n".join(released))
             self.assertEqual(build.newly_withheld_lines(Path(tmp) / "missing.sqlite", old), [])
+
+    # Value: protects=TODOS (k): the run summary gives each released Rede the speaker, reason and detail it had, and,
+    #   when one was erased, says that a release may need --confirm-withheld; fails_when=an operator who lifts an
+    #   erasure learns of the cap only when publish refuses; why_new=the test above releases no erased Rede; seam=none
+    def test_the_run_summary_names_why_a_released_rede_was_withheld(self):
+        import test_erase as te
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "old.sqlite", Path(tmp) / "new.sqlite"
+            for path, xml, entries in ((old, sitting(rede("R1"), rede("R2", "Zwei", REFUSED)), [te.erase("R1", "R1-r")]),
+                                       (new, sitting(rede("R1"), rede("R2", "Zwei")), [])):
+                conn = store.connect(path)
+                store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=entries)))
+                conn.close()
+            header, erased, refused = build.newly_withheld_lines(old, new)
+            self.assertIn("2 Rede(n) no longer in withheld_units (1 was erased", header)
+            self.assertIn("--confirm-withheld", header)
+            self.assertEqual(erased, f"  18/7 R1, Haupt (SPD): was erased: {te.REASON}")
+            self.assertIn("18/7 R2, Zwei (SPD): was refused_nested_contribution: ", refused)
 
 
 class OutputTests(unittest.TestCase):
@@ -538,8 +559,10 @@ class OutputTests(unittest.TestCase):
                                         manifest={"tag": "2026.11.02", "export_format": 17, "withheld_reden": units},
                                         previous_manifest={"tag": "2026.11.01", "export_format": 17, "withheld_reden": []}, authored={"summary": "Test."})
         problem = publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2"])
-        self.assertIn("for: 18/7:R3", problem)
-        self.assertNotIn("18/7:R1,", problem.split("for:")[1])
+        self.assertIn("3 withheld units", problem)
+        self.assertIn("18/7:R3", problem)
+        for confirmed in ("18/7:R1", "18/7:R2"):
+            self.assertNotIn(confirmed, problem)
         released = assemble([units[0]])
         self.assertEqual([u["rede_id"] for u in released["withheld_reden_released"]], ["R3"])
         self.assertIn("nicht mehr zurückgehalten: 18/7 R3", release_changes.render_markdown(released))

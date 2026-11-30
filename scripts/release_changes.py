@@ -219,6 +219,17 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
     }
 
 
+def listed_as_erased(changes: dict[str, Any]) -> set[str]:
+    """The keys this release newly lists as erased: an added erased Beitrag, an
+    added erased Rede, or a Rede whose reason turned to ``erased``. A unit that
+    left one list and joined the other as erased is among them: it is still
+    erased."""
+    units = [*(changes.get("withheld_beitraege_added") or []),
+             *(unit for unit in [*(changes.get("withheld_reden_added") or []), *(changes.get("withheld_reason_changed") or [])]
+               if unit["reason"] == ERASED)]
+    return {_withheld_key(unit) for unit in units}
+
+
 def assemble(
     *,
     version: str,
@@ -306,6 +317,26 @@ def _change(delta: dict[str, Any]) -> str:
     return f"{_cell(new)}" if old is None else (f"{_cell(old)} → {_cell(new)}" if old != new else f"{_cell(new)} (unverändert)")
 
 
+def _released_rede_line(unit: dict[str, Any], erased: set[str]) -> str:
+    """What became of a key that left withheld_reden. It says only what the two
+    manifests show: a key in ``erased`` moved to the Beiträge, and another erased
+    one may have been renumbered, so neither line claims its text is back."""
+    if _withheld_key(unit) in erased:
+        label = "jetzt als entfernter Beitrag geführt"
+    elif unit["reason"] == ERASED:
+        label = "unter diesem Schlüssel nicht mehr als entfernt geführt"
+    else:
+        label = "nicht mehr zurückgehalten"
+    return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} (zuvor: {_cell(unit['reason'])})"
+
+
+def _released_beitrag_line(unit: dict[str, Any], erased: set[str]) -> str:
+    """What became of a key that left withheld_beitraege, as ``_released_rede_line``."""
+    label = ("jetzt als entfernte Rede geführt" if _withheld_key(unit) in erased
+             else "unter diesem Schlüssel nicht mehr als entfernt geführt")
+    return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}"
+
+
 def render_markdown(changes: dict[str, Any]) -> str:
     lines = [
         f"# Änderungen in Version {changes['version']}",
@@ -344,16 +375,17 @@ def render_markdown(changes: dict[str, Any]) -> str:
     changed = changes.get("withheld_reason_changed") or []
     beitraege_added = changes.get("withheld_beitraege_added") or []
     beitraege_released = changes.get("withheld_beitraege_released") or []
+    erased = listed_as_erased(changes)
     if added or released or changed:
         lines += ["", "Zurückgehaltene Reden (nicht mitgezählt, siehe withheld_units):", ""]
         lines += [f"- neu zurückgehalten: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} ({_cell(unit['reason'])})" for unit in added]
-        lines += [f"- nicht mehr zurückgehalten: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}" for unit in released]
+        lines += [_released_rede_line(unit, erased) for unit in released]
         lines += [f"- Grund geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "
                   f"({_cell(unit['previous_reason'])} → {_cell(unit['reason'])})" for unit in changed]
     if beitraege_added or beitraege_released:
         lines += ["", "Auf Verlangen entfernte Beiträge (nicht mitgezählt, siehe withheld_contributions):", ""]
         lines += [f"- Beitrag entfernt: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}" for unit in beitraege_added]
-        lines += [f"- nicht mehr entfernt: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}" for unit in beitraege_released]
+        lines += [_released_beitrag_line(unit, erased) for unit in beitraege_released]
     lines += ["", "## Korrekturen", ""]
     if changes["corrections"]:
         lines += ["| Tabelle | Schlüssel | Spalte | Alter Wert | Neuer Wert | Grund |", "|---|---|---|---|---|---|"]
