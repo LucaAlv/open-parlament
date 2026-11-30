@@ -232,7 +232,7 @@ class RssTests(unittest.TestCase):
             self.assertTrue(item.find("link").text.startswith(SITE + "protocols/"))
             self.assertEqual(item.find("guid").get("isPermaLink"), "false")
         channel = root.find("channel")
-        self.assertEqual(channel.find("title").text, "Bundestag-Puls · Wochenübersicht")
+        self.assertEqual(channel.find("title").text, "open-parlament · Wochenübersicht")
         self.assertEqual(channel.find("link").text, SITE + "puls.html")
         self.assertEqual(channel.find("language").text, "de")
 

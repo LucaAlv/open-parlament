@@ -88,20 +88,20 @@ class RepoHygieneTests(unittest.TestCase):
         self.assertIn("300 characters", bullet)
         self.assertIn("…", bullet)
 
-    # Value: protects=no live tracked file names a module, test, doc, env var, output directory or build store by its pre-rename name, so an agent or reader who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces an old name, or the rename's sed missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A); seam=git grep over tracked files; no_claim=the brand words, the attribution, the export asset name, the User-Agent and the sessionStorage keys, which PR B renames and then widens this test to
-    def test_no_live_file_carries_a_pre_rename_module_path_or_key(self) -> None:
-        old = re.compile(
-            r"dip_pulse|dip-pulse|DIP_PULSE|BUNDESTAG_PULSE|bundestag-puls-architecture"
-            r"|bundestag-pulse\.sqlite(?!\.gz)"
-        )
-        # The Daten page's and README's download recipe name the reader's local copy after the release asset; PR B renames both together.
-        recipe = re.compile(r'(?:\bopen|sqlite3\.connect)\("bundestag-pulse\.sqlite"')
+    # Value: protects=no live tracked file names the project, a module, test, doc, env var, output directory, build store, export asset, sessionStorage key or User-Agent by a pre-rename name, so a reader meets one name (open-parlament) and an agent who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces poliwatch, Bundestag-Puls/Pulse or a bundestag-pulse key, or the rename missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A narrow, PR B widened per review D2 with the D10 allowlist); seam=git grep over tracked files; no_claim=the machine names the plan keeps: the laptop folder and gstack slug as literal path prefixes, the Raspberry Pi's hostname and paths in docs/pi.md (D8)
+    def test_no_live_file_carries_a_pre_rename_name(self) -> None:
+        old = re.compile(r"(?i)poliwatch|bundestag[-_ ]?puls|dip[-_]pulse")
+        # Folders on this laptop and in gstack that keep their names (owner question 4, the gstack slug; D10).
+        machine_paths = re.compile(r"/Users/luca/Projects/poliwatch/|~/\.gstack/projects/LucaAlv-poliwatch/")
         historical = (
-            "CHANGELOG.md", "TODOS.md", "docs/plans/", "docs/designs/", "docs/research/", "docs/release-reviews/",
+            "CHANGELOG.md", "docs/plans/", "docs/designs/", "docs/research/", "docs/release-reviews/",
             "docs/audit-remediation-plan.md", "docs/legal/clinic-2026-11/",
+            # History prose (quoted old messages, backup folder names) and the ADR's „Amended“ line quote the old names.
+            "TODOS.md", "docs/adr/0003-licences-and-impressum.md",
         )
         self.assertEqual([], [p for p in _git("ls-files").stdout.splitlines() if old.search(p)])
-        found = _git("grep", "-n", "-I", "-E", r"dip_pulse|dip-pulse|DIP_PULSE|BUNDESTAG_PULSE|bundestag-puls")
+        # Bytes, not text=True: universal newlines would split a line at a bare CR (the .ics fixtures carry CRLF and a CR mid-line).
+        found = subprocess.run(["git", "grep", "-n", "-I", "-i", "-E", r"poliwatch|bundestag[-_ ]?puls|dip[-_]pulse"], cwd=ROOT, capture_output=True, check=False)
         self.assertIn(found.returncode, (0, 1), found.stderr)
         # The Pi runbook's one-time migration must name what it renames, inside its marked block only.
         pi = (ROOT / "docs" / "pi.md").read_text(encoding="utf-8").splitlines()
@@ -109,16 +109,22 @@ class RepoHygieneTests(unittest.TestCase):
         end = next(i for i, text in enumerate(pi, 1) if text.startswith("<!-- pre-rename names: end"))
         self.assertLess(end - start, 20, "the docs/pi.md migration block grew; keep it to the migration commands")
         hits = []
-        for line in found.stdout.splitlines():
+        # split on newlines only: str.splitlines also breaks at a form feed or U+2028 inside a line
+        for line in found.stdout.decode("utf-8", "replace").split("\n"):
+            if not line:
+                continue
             path, lineno, text = line.split(":", 2)
             # A script kept beside a historical record runs against the current store, so it follows the rename.
             code = path.endswith((".py", ".sh"))
             if path == "tests/test_repo_hygiene.py" or (path.startswith(historical) and not code) or (path == "docs/pi.md" and start < int(lineno) < end):
                 continue
-            if old.search(recipe.sub("", text)):
+            text = machine_paths.sub("", text)
+            if path == "docs/pi.md":
+                # The Pi keeps its hostname, paths and service names (review D8); only the project name must go.
+                text = re.sub(r"(?i)poliwatch", "", text)
+            if old.search(text):
                 hits.append(line[:200])
         self.assertEqual([], hits)
-
 
 if __name__ == "__main__":
     unittest.main()
