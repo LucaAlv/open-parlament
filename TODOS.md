@@ -691,6 +691,17 @@ Left by the code review of the rename's PR A (`docs/plans/rename-open-parlament.
 (h) No test reads the rendered default `database_href` (`build_site.py:7925`, `:11856`, now `sqlite_open.STORE_RELATIVE.as_posix()`). The real site build always passes it explicitly (`render_site`, `build_site.py:14083`, `:14097`, `:14117`, from the export manifest or `None`), so the default never reaches a published page; a one-line assertion in an existing render test would pin it.
 (i) Between PR A's merge and the operator migration the three reference-store tests (`test_annex_texts`, `test_name_speakers`, `test_presidium_kinds`) skip, because `.context/site` does not exist yet. Run the migration before relying on the suite as proof for PR B.
 
+### Rename PR B: what the code review of 2026-11-30 leaves open
+
+Left by the code review of the rename's PR B (standards, spec and review-checklist passes). None moves a figure or a published line. One finding was fixed in the PR: README, `docs/stable-ids.md` and `docs/project-documentation.md` said format 32 renamed "the codebook's title line", but DATA.md's title (`build_site.py` `_codebook_header`) is unchanged; the line that changed is the „Diesen Export zitieren“ citation line. They now say "citation line". (The plan's own wording, `docs/plans/rename-open-parlament.md:142, :186`, is a historical record and stays.)
+
+(a) `scripts/build_site.py:3876`: the comment above `ATTRIBUTION_NAME` still says "PRODUCT.md has not settled the product name". The owner settled it on 2026-11-29. One-line comment edit.
+(b) `docs/data-methods.md` (embedded in every DATA.md): „Eine DOI je Release entsteht mit dem Zenodo-Upload und existiert noch nicht.“ No Zenodo upload exists in the code yet (see "A DOI per release"). The sentence is not false today, but „ist geplant“ would claim less. Revisit when the Zenodo step lands.
+(c) `LICENSE:3` ("Copyright (c) 2026 Luca Veh") and ADR 0003:82 still say "Luca Veh", while `CITATION.cff`, the data attribution and Zenodo say "Adrian Luca Veh". The plan leaves the MIT file alone on purpose; the owner decides whether the code licence gets the full name.
+(d) `tests/test_repo_hygiene.py`: TODOS.md and ADR 0003 are exempt as whole files, so an old name could return there unseen. Narrowing to the quoted-history paragraphs would need markers like `docs/pi.md`'s. PR A's (c) (the alternation written twice, inline literals, `StopIteration` on a renamed marker) still applies to the rewritten test; building the `git grep -E` argument from `old.pattern` fixes the duplication.
+(e) No test pins `abgeordnetenwatch.USER_AGENT` (`scripts/abgeordnetenwatch.py:38`); only the repo-wide name scan covers it.
+(f) The attribution's author part („Adrian Luca Veh“) is a literal in `render_sources_page`, `LICENSE-DATA.md`, `scripts/data_dictionary.json` and the test; `AttributionTests` keeps them equal, so a named constant would only save a place to forget.
+
 ### Reference-store tests bound to one laptop path
 
 **What:** `tests/test_annex_texts.py:639`, `tests/test_name_speakers.py:397` and `tests/test_presidium_kinds.py:776` read the reference store's XML at the fixed path `/Users/luca/Projects/poliwatch/.context/site/data/xml` (`.context/dip-pulse-site` before the rename's PR A) and skip with "reference store XML not present" elsewhere. Derive the path from one place (an environment variable, or the main checkout of the repository) so these checks run wherever the store exists.
