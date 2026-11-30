@@ -1101,6 +1101,20 @@ def join_own_words(top: ET.Element, entries: dict[str, dict[str, str]], matched:
     return diagnostics, rest_pages
 
 
+#: What to do when a sitting is refused for a ``<zitat>`` shape: a re-fetch
+#: returns the same XML, and no reviewed-list kind covers it.
+QUOTE_SHAPE_FIX = ("find the <zitat> by the words the message prints, in the sitting's XML and the printed "
+                   "Protokoll. A re-fetch of the same file gives the same refusal, and scripts/reviewed_units.json "
+                   "has no kind for a <zitat>: change unwrap_quotes in scripts/validate_dip_protocol.py to read the "
+                   "shape, or, once the Bundestag serves a corrected XML, move the sitting's report out of data/ and "
+                   "re-fetch it with an online update and --document-number <its number>")
+
+
+class QuoteShapeError(ValueError):
+    """A ``<zitat>`` in a shape ``unwrap_quotes`` cannot unwrap without losing or
+    moving words, so the sitting is refused (``QUOTE_SHAPE_FIX``)."""
+
+
 def unwrap_quotes(root: ET.Element) -> None:
     """A block quote is ``<p klasse="Z">``; WP 18 wraps about half of its own in a
     ``<zitat>`` (1,939 of 3,893), WP 19 on none. The quote is read out by whoever is speaking,
@@ -1113,7 +1127,7 @@ def unwrap_quotes(root: ET.Element) -> None:
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     for paragraph in root.iter("p"):
         if paragraph.find(".//zitat") is not None:
-            raise ValueError(f"{sitting}: a <zitat> inside a <p>: {elem_text(paragraph)[:80]!r}")
+            raise QuoteShapeError(f"{sitting}: a <zitat> inside a <p>: {elem_text(paragraph)[:80]!r}")
     # Deepest first. Each parent's children are listed anew and assigned once: finding,
     # removing or inserting each quote by position is quadratic in the quotes of one parent.
     for parent in reversed([element for element in root.iter() if element.find("zitat") is not None]):
@@ -1124,7 +1138,7 @@ def unwrap_quotes(root: ET.Element) -> None:
                 children.append(child)
                 continue
             if any((text or "").strip() for text in (child.text, *(part.tail for part in child))):
-                raise ValueError(f"{sitting}: text in a <zitat> outside a paragraph: {elem_text(child)[:80]!r}")
+                raise QuoteShapeError(f"{sitting}: text in a <zitat> outside a paragraph: {elem_text(child)[:80]!r}")
             if len(child):
                 child[-1].tail = child.tail
                 children.extend(child)

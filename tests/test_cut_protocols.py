@@ -1096,6 +1096,20 @@ class GateTests(unittest.TestCase):
             self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: stale entry",
                           " ".join(gate.cut_protocol_check(output, database)["problems"]))
 
+    # Value: protects=check 8 keeps naming a <zitat> refusal of the parser; fails_when=the gate's except no longer covers
+    #   the refusals' own exception class and the gate stops with a traceback; why_new=the case above refuses through
+    #   protocol_cut and a stubbed parser, neither through unwrap_quotes; seam=gate
+    def test_a_marked_sitting_a_quote_refuses_is_named(self):
+        for quote, said in (('<p>A<zitat><p>1</p></zitat></p>', "a <zitat> inside a <p>"),
+                            ("<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph")):
+            with self.subTest(said):
+                output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+                path = output / "data" / "xml" / "plenarprotokoll-20-999.xml"
+                path.write_text(cut_fixture_xml().replace("</rede>", quote + "</rede>", 1), encoding="utf-8")
+                [problem] = gate.cut_protocol_check(output, database)["problems"]
+                self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: ", problem)
+                self.assertIn(said, problem)
+
     def test_a_marked_sitting_without_the_notice_fails(self):
         xml = (_support.FIXTURES / "protocol.xml").read_text(encoding="utf-8")
         output, database = self.output(xml, self.gate_report(CUT))

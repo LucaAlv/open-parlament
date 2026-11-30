@@ -5,11 +5,14 @@ Reden cut from Plenarprotokoll 21/84."""
 
 from __future__ import annotations
 
+import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import _support  # noqa: F401
+import build_site as site
 import persist_store as store
 import speech_kinds
 import validate_dip_protocol as dip
@@ -311,6 +314,26 @@ class BlockQuoteTests(unittest.TestCase):
         for quote in ("<zitat>Lose Worte</zitat>", '<zitat><p klasse="Z">1</p> lose </zitat>'):
             with self.subTest(quote=quote), self.assertRaisesRegex(ValueError, "outside a paragraph"):
                 dip.unwrap_quotes(ET.fromstring(f"<rede>{quote}</rede>"))
+
+    # Value: protects=a replay a <zitat> refusal stops names a remedy that can work; fails_when=either refusal falls into
+    #   the generic branch, which says the file is not the Plenarprotokoll XML and to delete it, and a re-fetch returns
+    #   the same file; why_new=the two tests above stop at unwrap_quotes; seam=reparse_cached_xml
+    def test_the_replay_gives_a_quote_refusal_its_own_fix(self) -> None:
+        cases = (("under a paragraph", '<p>Er sagte: <zitat><p klasse="Z">1</p></zitat></p>', "a <zitat> inside a <p>"),
+                 ("loose text", "<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph"))
+        for name, body, said in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = site.xml_cache_path(Path(tmp), "21/1")
+                path.parent.mkdir(parents=True)
+                path.write_text(f'<dbtplenarprotokoll wahlperiode="21" sitzung-nr="1"><rede>{body}</rede></dbtplenarprotokoll>',
+                                encoding="utf-8")
+                with self.assertRaises(site.CachedReportError) as caught:
+                    site.reparse_cached_xml(Path(tmp), [{"report": {"protocol": {"dokumentnummer": "21/1"}}}])
+                self.assertIn(said, str(caught.exception))
+                self.assertIn(str(path), str(caught.exception))
+                self.assertEqual(caught.exception.numbers, ["21/1"])
+                self.assertEqual(site.cached_report_fix(caught.exception), f"Fix: {dip.QUOTE_SHAPE_FIX}.")
+                self.assertNotIn("is not the Plenarprotokoll XML", str(caught.exception))
 
 
 class ParsedProtocolTests(unittest.TestCase):
