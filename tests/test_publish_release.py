@@ -1231,6 +1231,8 @@ class FollowUpReleaseTests(ReleaseTestCase):
             ("a withheld Rede left out", json.dumps(local), ("--publish",)),
             ("same JSON, other formatting", json.dumps(published, indent=2), ("--publish",)),
             ("dry run", json.dumps(local), ()),
+            # Value: protects=the comparison runs before withheld_cap_problem, so a wrong file that pushes the count over WITHHELD_CAP is refused for what it is; fails_when=published_manifest_problem moves below the withheld cap (before build_release_directory), and the operator is sent to --confirm-withheld for units the published release already withheld; why_new=TODOS (q): the subtests above leave out one Rede, under the cap of 2, and stay green after that move; seam=none (main with a recorded gh); no_claim=the cap's own count (withheld cap tests)
+            ("every withheld Rede left out, over the cap", json.dumps({**published, "withheld_reden": []}), ()),
         ):
             with self.subTest(label):
                 previous.write_text(text, encoding="utf-8")
