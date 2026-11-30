@@ -220,6 +220,10 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 
 (p) The build's run summary (`build_site.newly_withheld_lines`) compares only `withheld_units` keys, so an added or released erased Beitrag, and a reason change from or to erased on a kept key, print nothing. `CHANGES.md` lists them and publish counts them toward the cap, but publish refuses only when more than 2 units count and some are unconfirmed, so one or two pass without any prompt. Fix: let the summary name them (`release_changes.withheld_changes` computes the same sets from manifests). Latent: no shipped entry reaches it. S, P3.
 
+(q) The cap hint of a released erased Rede in that summary can promise too much. It reads: if the last published release lists such a unit as erased, a release counts it. A unit that release lists as an erased Beitrag and the new build lists as one again does not count, even when an unpublished build in between held it as an erased Rede: the summary compares two local builds, the cap two published manifests (`publish_release.withheld_cap_problem`). It over-warns on stderr and releases no text. Latent: no shipped entry reaches it. S, P3.
+
+(r) Predates (n): `docs/release-policy.md` ("Withheld Reden are listed") and ADR 0005 ("The cap") say the owner reads each newly withheld Rede before confirming it. An erased Rede has no text; `docs/data-changelog.md` says to check its case in the register. Fix: say the same in both. S, P3.
+
 **Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
 
 **Effort:** S each.
