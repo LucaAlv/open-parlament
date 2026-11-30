@@ -361,6 +361,8 @@ class ChairLabelKeyTests(unittest.TestCase):
         ('more titles', 'Vizepräsidentin Edelgard Bulmahn', 'Vizepräsidentin Dr. h. c. Edelgard Bulmahn'),
         ('19/24 last letter missing', 'Vizepräsident Thomas Oppermann', 'Vizepräsident Thomas Opperman'),
         ('20/11 last letter missing', 'Vizepräsidentin Katrin Göring-Eckardt', 'Vizepräsidentin Katrin Göring-Eckard'),
+        # The 19/24 pair in reverse, so the shorter surname may come in either label.
+        ('19/24 reversed, the short one first', 'Vizepräsident Thomas Opperman', 'Vizepräsident Thomas Oppermann'),
     )
 
     # Value: protects=an entry on the chair's own label stops the run however that label is printed; fails_when=the guard compares
