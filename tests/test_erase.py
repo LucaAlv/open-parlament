@@ -359,6 +359,25 @@ class BeitragTests(unittest.TestCase):
                 self.assertEqual(dip.kind_mismatch_warnings(
                     dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(parsed), activities)), [])
 
+    # Value: protects=a withheld unit its entry reads as a Beitrag (reads_as) is printed under that Kind, so a Zwischenfrage
+    #   printed as a <rede> raises no DIP Kind warning and a Kurzintervention printed as a Rede clears the one DIP lists;
+    #   fails_when=the reading is counted nowhere, or under the label's Kind; why_new=reads_as; seam=parser
+    def test_a_withheld_unit_counts_under_the_kind_its_entry_reads(self):
+        xml = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei"))
+        one_kurzintervention = [{"aktivitaetsart": "Kurzintervention"}]
+        for reading, counts, activities in (("zwischenfrage", {"zwischenfrage": 1}, []),
+                                            ("kurzintervention", {"kurzintervention": 1}, one_kurzintervention)):
+            with self.subTest(reading):
+                parsed = dip.parse_protocol_xml(xml, reviewed=[{**withhold("R2", "102"), "reads_as": reading}])
+                self.assertEqual(dip.printed_kind_counts(parsed), counts)
+                self.assertEqual(dip.kind_mismatch_warnings(
+                    dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(parsed), activities)), [])
+        # Read by its label, the same unit is a Rede, and DIP's Kurzintervention goes unmatched.
+        plain = dip.parse_protocol_xml(xml, reviewed=[withhold("R2", "102")])
+        self.assertEqual(dip.kind_mismatch_warnings(
+            dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(plain), one_kurzintervention)),
+            ["Die XML zählt 0 Kurzinterventionen, DIP 1."])
+
     # Value: protects=D3: an annex Rede (a written Rede given zu Protokoll) is erased by its key into its TOP's
     #   withheld_contributions; fails_when=annex Reden cannot be erased (P5); why_new=erase kind; seam=parser
     def test_an_erased_annex_rede_is_a_withheld_contribution(self):

@@ -215,12 +215,12 @@ class ProtocolCutTests(unittest.TestCase):
         self.assertEqual([e["dip_activity_id"] for e in cut.protocol_cut(whole, ACTIVITIES)["entries"]], ["a4", "a5"])
 
     # Value: protects=only a withheld unit that would be a Rede is printed as one: a would-be Beitrag (a Befragung
-    #   question) or a unit nobody has reviewed yet is not, so it cannot make a cut file look whole and drop the Reden
-    #   DIP lists after the cut; fails_when=a withheld Beitrag fills the count and the sitting is left unmarked;
-    #   why_new=TODOS cut-protocols item 15 (Codex, blocking); seam=parser
+    #   question), a unit nobody has reviewed yet or the rest of a Rede printed apart (own_words) is not, so it cannot
+    #   make a cut file look whole and drop the Reden DIP lists after the cut; fails_when=a withheld Beitrag fills the
+    #   count and the sitting is left unmarked; why_new=TODOS cut-protocols item 15 (Codex, blocking), reads_as; seam=parser
     def test_only_a_withheld_unit_that_would_be_a_rede_counts_as_printed(self):
         cut_file = parsed(NOTICE_READ, reden=3, zu_protokoll=("Dreher", "Esch"))
-        for would_be in ("beitrag", "procedural", "unreviewed", "zu_protokoll"):
+        for would_be in ("beitrag", "procedural", "unreviewed", "zu_protokoll", "own_words"):
             with self.subTest(would_be=would_be):
                 cut_file["agenda_items"][0]["withheld"] = [{"rede_id": "ID4", "would_be": "speech"},
                                                            {"rede_id": "ID5", "would_be": would_be}]

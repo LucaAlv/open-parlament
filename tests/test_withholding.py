@@ -173,7 +173,8 @@ class ParserTests(unittest.TestCase):
     # Value: protects=each withheld unit records what it would be if accepted, the one input the cut rule reads to
     #   count it as a printed Rede, match it as a Rede zu Protokoll, or neither (TODOS cut-protocols item 15, R2, R3);
     #   fails_when=a would-be Beitrag, procedural step, or a unit nobody has reviewed is counted as a printed Rede and a
-    #   cut file reads as whole, or a withheld Rede zu Protokoll is listed as unprinted; why_new=item 15; seam=parser
+    #   cut file reads as whole, or a withheld Rede zu Protokoll is listed as unprinted, or a reviewed entry's reads_as
+    #   is ignored for the parser's misreading; why_new=item 15, reads_as; seam=parser
     def test_a_withheld_unit_records_what_it_would_be(self):
         member_with_unresolved = (f'<rede id="R2">{owner("R2", "Frager")}<p>Eine Frage an die Ministerin?</p>'
                                   '<p klasse="redner"><redner id="X"><name><nachname>Ohne</nachname></name></redner></p>'
@@ -182,30 +183,54 @@ class ParserTests(unittest.TestCase):
                      '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
         oath = f'<rede id="R2">{owner("R2", "Neu")}<p>Ich schwöre es, so wahr mir Gott helfe.</p></rede>'
         listed = {"sitting": "18/7", "rede_id": "R2", "redner_id": "R2-r", "kind": "zu_protokoll", "reason": "Test."}
+        kurz = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
         cases = {
-            # (xml, reviewed entries, the withheld unit's reason, would_be)
-            "speech": (sitting(rede("R1"), rede("R2", "Zwei", REFUSED)), [], "refused_nested_contribution", "speech"),
-            "reviewed speech": (sitting(rede("R1"), rede("R2", "Zwei")), [entry("R2")], "reviewed", "speech"),
+            # (xml, reviewed entries, the withheld unit's reason, would_be, kind)
+            "speech": (sitting(rede("R1"), rede("R2", "Zwei", REFUSED)), [], "refused_nested_contribution", "speech", None),
+            "reviewed speech": (sitting(rede("R1"), rede("R2", "Zwei")), [entry("R2")], "reviewed", "speech", None),
             # A non-opening member's <rede> in a Befragung is a Frage, a Beitrag.
             "beitrag": (BEFRAGUNG(rede("R1", "Minister", "").replace(owner("R1", "Minister"), MINISTER),
-                                  member_with_unresolved), [], "refused_nested_question_speaker", "beitrag"),
+                                  member_with_unresolved), [], "refused_nested_question_speaker", "beitrag", "befragung_frage"),
             "zu_protokoll": (sitting(rede("R1"), rede("R2", "Zwei", REFUSED)), [listed], "refused_nested_contribution",
-                             "zu_protokoll"),
+                             "zu_protokoll", "zu_protokoll"),
             # The resumed Rede after a summons request (21/43 ID214301700) is procedural; another speaker's turn
             # left in it is withheld with it.
-            "procedural": (resumed_with_an_unresolved_turn(), [], "refused_nested_contribution", "procedural"),
+            "procedural": (resumed_with_an_unresolved_turn(), [], "refused_nested_contribution", "procedural", None),
             # ADR 0004: an unlisted presidium <rede> and an unlisted oath answer are undecided (R3).
-            "unreviewed presidium": (sitting(rede("R1"), presidium), [], "unreviewed_presidium", "unreviewed"),
-            "unreviewed oath": (sitting(rede("R1"), oath), [], "unreviewed_presidium", "unreviewed"),
+            "unreviewed presidium": (sitting(rede("R1"), presidium), [], "unreviewed_presidium", "unreviewed",
+                                     "unreviewed_presidium"),
+            "unreviewed oath": (sitting(rede("R1"), oath), [], "unreviewed_presidium", "unreviewed", None),
             # A withhold entry decides that the unit is withheld, not what it would be (Codex, /ship 2026-11-28).
-            "withheld presidium": (sitting(rede("R1"), presidium), [entry("R2", "P")], "reviewed", "unreviewed"),
-            "withheld oath": (sitting(rede("R1"), oath), [entry("R2")], "reviewed", "unreviewed"),
+            "withheld presidium": (sitting(rede("R1"), presidium), [entry("R2", "P")], "reviewed", "unreviewed",
+                                   "unreviewed_presidium"),
+            "withheld oath": (sitting(rede("R1"), oath), [entry("R2")], "reviewed", "unreviewed", None),
+            # Unless the entry states what the unit is (reads_as), where the label is the misreading it was filed
+            # against: 18/158's Zwischenfragen and continuations printed as a <rede> of their own.
+            "reviewed zwischenfrage": (sitting(rede("R1"), rede("R2", "Zwei")), [{**entry("R2"), "reads_as": "zwischenfrage"}],
+                                       "reviewed", "beitrag", "zwischenfrage"),
+            "reviewed own words": (sitting(rede("R1"), rede("R2", "Zwei")), [{**entry("R2"), "reads_as": "own_words"}],
+                                   "reviewed", "own_words", None),
+            # The other way: a <rede> the rules read as a Kurzintervention is a Rede after all.
+            "reviewed rede": (kurz, [{**entry("ID216604700", "11004672", "21/66"), "reads_as": "rede"}], "reviewed", "speech", None),
         }
-        for label, (xml, reviewed, reason, would_be) in cases.items():
+        for label, (xml, reviewed, reason, would_be, kind) in cases.items():
             with self.subTest(label):
                 parsed = dip.parse_protocol_xml(xml, reviewed=reviewed)
                 [held] = [w for top in parsed["agenda_items"] for w in top["withheld"]]
-                self.assertEqual((held["reason"], held["would_be"]), (reason, would_be))
+                self.assertEqual((held["reason"], held["would_be"], held["kind"]), (reason, would_be, kind))
+
+    # Value: protects=would_be names only a status from the closed set the readers know (speech, beitrag, zu_protokoll,
+    #   procedural, unreviewed); a label kind with no status row refuses, as the emit path does;
+    #   fails_when=an unknown label kind passes through as a would_be no reader counts; why_new=reads_as, wave 2; seam=none
+    def test_would_be_refuses_a_kind_with_no_status(self):
+        self.assertEqual(dip.would_be(sk.RedeLabel(None), False), "speech")
+        self.assertEqual(dip.would_be(sk.RedeLabel(sk.KURZINTERVENTION, "R1"), False), "beitrag")
+        self.assertEqual(dip.would_be(sk.RedeLabel(sk.ZU_PROTOKOLL), False), "zu_protokoll")
+        self.assertEqual(dip.would_be(sk.RedeLabel(None), True), "procedural")
+        self.assertEqual(dip.would_be(sk.RedeLabel(sk.UNREVIEWED_PRESIDIUM), False, dip.UnreviewedUnitError("x", rede_id="R1")),
+                         "unreviewed")
+        with self.assertRaisesRegex(dip.ReconciliationError, "18/7 R1 became zwischenfrage, which has no status"):
+            dip.would_be(sk.RedeLabel(sk.ZWISCHENFRAGE), False, unit="18/7 R1")
 
     # Value: protects=Codex's scenario for item 15: in a Befragung, a member's question withheld for an unresolved
     #   speaker is a Beitrag, so the file prints one Rede, not two; withheld_rede_count still counts it (completeness);
@@ -262,29 +287,66 @@ class ReviewedListTests(unittest.TestCase):
         self.assertEqual(parsed["reviewed_digest"], reviewed_units.digest([entry("R1")]))
 
     # Value: protects=a stale or misapplied entry stops the run with the entry named, never a silent no-op;
-    #   fails_when=an unmatched id, a wrong owner or an annex id is skipped; why_new=new list; seam=reviewed
+    #   fails_when=an unmatched id, a wrong owner or an annex id is skipped, or a reads_as silently decides a presidium,
+    #   oath, procedural or Befragung question-format unit; why_new=new list, reads_as; seam=reviewed
     def test_a_stale_or_misapplied_entry_refuses(self):
         annex = ('<anlage><anlagen-text anlagen-typ="Zu Protokoll gegebene Reden">'
                  f'{rede("A1", "Schrift")}</anlagen-text></anlage>')
+        presidium = ('<rede id="R2"><p klasse="redner"><redner id="P"><name><nachname>Bulmahn</nachname><rolle>'
+                     '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
+        oath = f'<rede id="R2">{owner("R2", "Neu")}<p>Ich schwöre es, so wahr mir Gott helfe.</p></rede>'
+        resumed = resumed_with_an_unresolved_turn()
+        question = BEFRAGUNG(f'<rede id="R1">{MINISTER}<p>Einleitung.</p></rede>', rede("R2", "Frager"))
+        presidium_kind = "a presidium unit's kind comes from a presidium entry"
         cases = {"missing": (sitting(rede("R1")), [entry("R9")], "R9, which names no Rede"),
                  "owner": (sitting(rede("R1")), [entry("R1", "OTHER")], "names Redner-ID OTHER"),
-                 "annex": (sitting(rede("R1")).replace("<anlagen/>", f"<anlagen>{annex}</anlagen>"), [entry("A1")], "annex Rede")}
+                 "annex": (sitting(rede("R1")).replace("<anlagen/>", f"<anlagen>{annex}</anlagen>"), [entry("A1")], "annex Rede"),
+                 # reads_as says what a member's unit is; it decides no presidium, oath or procedural unit
+                 # (ADR 0004), and no kind a Befragung's question format decides.
+                 "reading on a presidium unit": (sitting(rede("R1"), presidium), [{**entry("R2", "P"), "reads_as": "rede"}],
+                                                 presidium_kind),
+                 "reading on an oath": (sitting(rede("R1"), oath), [{**entry("R2"), "reads_as": "rede"}], presidium_kind),
+                 "reading on a procedural unit": (
+                     resumed, [{**entry("ID214301700", ParserTests._owner(resumed, "ID214301700"), "21/43"), "reads_as": "rede"}],
+                     presidium_kind),
+                 "reading in a Befragung": (question, [{**entry("R2"), "reads_as": "rede"}],
+                                            "a Befragung's question format decides its kinds")}
         for label, (xml, entries, message) in cases.items():
             with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                 dip.parse_protocol_xml(xml, reviewed=entries)
+        # An Erklärung is no question-format kind, so a Befragung leaves it to the entry.
+        parsed = dip.parse_protocol_xml(question, reviewed=[{**entry("R2"), "reads_as": "erklaerung"}])
+        [held] = parsed["agenda_items"][0]["withheld"]
+        self.assertEqual((held["would_be"], held["kind"]), ("beitrag", "erklaerung"))
 
     # Value: protects=a malformed list stops the run before any sitting; fails_when=a shape slips through; why_new=new file; seam=path
     def test_a_malformed_list_refuses_whole(self):
         good = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x"}
         bad = {"not an object": [], "extra key": {"entries": [], "x": 1}, "missing field": {"entries": [{**good, "reason": None}]},
                "unknown kind": {"entries": [{**good, "kind": "gastrede"}]}, "bad sitting": {"entries": [{**good, "sitting": "18-7"}]},
-               "bad id": {"entries": [{**good, "rede_id": "R 1"}]}, "twice": {"entries": [good, good]}}
+               "bad id": {"entries": [{**good, "rede_id": "R 1"}]}, "twice": {"entries": [good, good]},
+               "unknown reading": {"entries": [{**good, "reads_as": "gastrede"}]},
+               "reading not a string": {"entries": [{**good, "reads_as": ["rede"]}]},
+               "reading on another kind": {"entries": [{**good, "kind": "procedural", "reads_as": "rede"}]}}
         with tempfile.TemporaryDirectory() as tmp:
             for label, payload in bad.items():
                 path = Path(tmp) / f"{label}.json"
                 path.write_text(json.dumps(payload), encoding="utf-8")
                 with self.subTest(label), self.assertRaises(reviewed_units.ReviewedUnitsError):
                     reviewed_units.load(path)
+            path = Path(tmp) / "unknown reading.json"
+            with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "own_words, rede, zu_protokoll, zwischenfrage"):
+                reviewed_units.load(path)
+
+    # Value: protects=a withhold entry may state what the unit is (reads_as) or leave the parser's label to stand, since
+    #   check_withhold_one builds entries without it; fails_when=either shape is refused; why_new=reads_as; seam=path
+    def test_a_withhold_entry_loads_with_or_without_its_reading(self):
+        plain = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x"}
+        read = {**plain, "rede_id": "R2", "reads_as": "zwischenfrage"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "list.json"
+            path.write_text(json.dumps({"entries": [plain, read]}), encoding="utf-8")
+            self.assertEqual(reviewed_units.load(path), {"18/7": [plain, read]})
 
     # Value: protects=a missing reviewed list stops the run instead of releasing every reviewed Rede (P3c); fails_when=load reads FileNotFoundError as no entries; why_new=red team at PR 2's ship; seam=path
     def test_a_missing_list_is_refused_and_an_empty_one_loads(self):
@@ -327,6 +389,15 @@ class ReviewedListTests(unittest.TestCase):
                          ["ID1815821700", "ID1815821800", "ID1815822100", "ID1815822200", "ID1815824500",
                           "ID1815830200", "ID1815831300", "ID1815832200", "ID1815832700"])
         self.assertEqual([(e["rede_id"], e["redner_id"]) for e in withhold["19/18"]], [("ID191802600", "11003753")])
+        # Each states the reading it was reviewed for: the four that hold whole Reden of their owner are Reden;
+        # 18/158's and 19/25's Zwischenfragen printed as a <rede> are Zwischenfragen, and 18/158's two continuations
+        # are the rest of a stored Rede (TODOS "A unit withheld by the reviewed list keeps the parser's reading").
+        readings = {}
+        for units in withhold.values():
+            for unit in units:
+                readings.setdefault(unit["reads_as"], []).append(unit["rede_id"])
+        self.assertEqual({reading: len(ids) for reading, ids in readings.items()}, {"rede": 4, "zwischenfrage": 8, "own_words": 2})
+        self.assertEqual(sorted(readings["own_words"]), ["ID1815821800", "ID1815822200"])
 
     # Value: protects=the digest names a sitting's entries regardless of order, and changes with any field;
     #   fails_when=reordering or rewording leaves the store stale silently; why_new=R3; seam=none

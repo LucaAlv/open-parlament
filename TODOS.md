@@ -162,11 +162,13 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 ### erste-reden counts withheld units known not to be Reden
 
-**What:** `erste-reden` (`facts.py`, the `withheld_units` branch of its speaker set) counts every withheld unit bound by Redner-ID as an earlier Rede of its speaker. That includes units that would be a Beitrag (a Befragung question, a Kurzintervention). Such a unit before a person's first Rede suppresses that person's debut. ADR 0005 counts withheld Reden so that a debut is dropped, never posted falsely. So the fix excludes only units known not to be Reden and keeps counting the `unreviewed` ones. The excluded values are `beitrag` and `procedural`: a procedural `<rede>` is stored nowhere. They also include `zu_protokoll`: the speaker set's other branches read `speeches` and unprinted Reden of kind "rede", never a stored or unprinted Rede zu Protokoll. The fix needs the would-be status in the store. Cut rule 4 keeps `would_be` in the report JSON only, so this takes a `withheld_units` column, a schema and export bump, a codebook entry and an `erste-reden` version bump.
+**What:** `erste-reden` (`facts.py`, the `withheld_units` branch of its speaker set) counts every withheld unit bound by Redner-ID as an earlier Rede of its speaker. That includes units that would be a Beitrag (a Befragung question, a Kurzintervention). Such a unit before a person's first Rede suppresses that person's debut. ADR 0005 counts withheld Reden so that a debut is dropped, never posted falsely. So the fix excludes only units known not to be Reden and keeps counting the `unreviewed` ones. The excluded values are `beitrag`, `procedural` and `own_words`: a procedural `<rede>` is stored nowhere, and a unit a reviewed entry reads as `own_words` (18/158 `ID1815821800` Gall, `ID1815822200` Warken) is the rest of a Rede stored on its own. Since 2026-11-30 a withhold entry may state the unit's reading (`reads_as`), so 19/25 `ID192507100` (Keul) and 18/158's seven Zwischenfragen printed as a `<rede>` are `beitrag`, no longer `speech`. They also include `zu_protokoll`: the speaker set's other branches read `speeches` and unprinted Reden of kind "rede", never a stored or unprinted Rede zu Protokoll. The fix needs the would-be status in the store. Cut rule 4 keeps `would_be` in the report JSON only, so this takes a `withheld_units` column, a schema and export bump, a codebook entry and an `erste-reden` version bump.
 
 Measured on the replay of 2026-11-27 (806 sittings): 99 withheld units, 87 that would be a Rede and 12 a Beitrag, none `zu_protokoll`, `procedural` or `unreviewed`. All 99 bind a speaker's source record (`mps`) by Redner-ID; one is no MdB: 18/158 `ID1815821800`, Reinhold Gall, a minister of Baden-Württemberg. 7 are their person's earliest unit in `erste-reden`'s order. 5 of those are would-be Reden and 2 are would-be Beiträge, each of which suppresses its person's debut: 19/12 `ID191202900` (Friedrich Straetmanns, first stored Rede 2018-02-22) and 19/14 `ID191411900` (Volker Münz, first stored Rede 2018-04-19).
 
 **Why:** a debut can be missing from a week that is otherwise complete for speeches.
+
+Once `withheld_units` holds `would_be`, other readers can tell withheld Reden from other withheld units too: the codebook's "Reden zurückgehalten" column (`build_site._codebook_withheld`, from `withheld_rede_count`), the per-TOP message in `render_html.render_speech_details` (from the report's `xml_withheld`), the Daten page's count (`build_site.render_daten_datenstand`) and `facts.gap_note`. Which `would_be` values each should count is part of this item; ADR 0005's completeness counts stay as they are.
 
 **Context:** found by Codex in the eng review of the cut-rule fix (2026-11-27). Cut rule 4 fixed the same class in the cut rule (item 15 of "Cut Protokoll files, steps 1 to 6"). Start at `erste-reden`'s SQL in `facts.py` (`FROM withheld_units w JOIN mps m ON m.xml_redner_id = w.xml_redner_id`), `persist_withheld` (`persist_store.py`) and `validate_dip_protocol.would_be`. Moves Fakten: report old and new rows.
 
@@ -174,17 +176,33 @@ Measured on the replay of 2026-11-27 (806 sittings): 99 withheld units, 87 that 
 **Priority:** P2
 **Depends on:** cut rule 4 (`would_be` on withheld records)
 
-### A unit withheld by the reviewed list keeps the parser's reading
+### A withheld unit's nested Reden and Beiträge count nowhere
 
-**What:** a unit withheld by a `withhold` entry of `scripts/reviewed_units.json` gets `would_be` from the parser's label (`validate_dip_protocol.would_be`, the reviewed branch of `parse_protocol_xml`). That label may be the very reading the entry was filed against. The known cases are 18/158's entries: Zwischenfragen printed as their own `<rede>`, and the Redner's continuations printed after them. The label reads each as a Rede ("speech"). In a first edition, the cut rule's "whole" test then counts such a unit by that reading, and so does gate rule 3 through `printed_reden`. Fix: let a withhold entry name the unit's kind and have the parser use it, checked by `reviewed_units._check`. Or first measure whether any reviewed withheld unit's label differs from its true kind.
+**What:** a unit withheld by the reviewed list counts as one unit by its reading (`would_be`, `kind`). What it holds of other speakers counts nowhere. Whole Reden nested in a withheld unit are not in `protocol_cut.printed_reden`: 18/2 Haßelmann and Korte (`ID1800202300`), 18/83 Weinberg (`ID1808301300:3`), 19/18 Dröge (`ID191802600`). The Kurzintervention and Erwiderung in 18/83 `ID1808302100:2:2:2` are not in `validate_dip_protocol.printed_kind_counts`, which is 18/83's Kind warning today (DIP 1/1, XML 0/0). Tempel's Kurzintervention is nested marker 8, but Mayer's Erwiderung sits in the unit's own text, so counting the nested turns alone would miss it.
 
-Measured on the replay of 2026-11-27: 14 withhold entries, 14 withheld units with reason `reviewed`, all with `would_be` "speech", none in one of the 33 cut sittings.
+**Why:** the cut rule and the Kind comparison read the file as printing fewer Reden and Beiträge than it does. No cut-rule figure is wrong today, since none of these sittings is cut; other readers were not checked.
 
-**Why:** a cut file holding such a unit could be judged whole or cut by a misread unit. No current sitting reaches it.
+**Pros:** a first edition holding such a unit is judged by what it prints. **Cons:** each nested unit needs a reading, either per nested turn on the entry or from the Dröge floor form (see "A floor form `split_nested_reden` misses" in "N8 findings that are not N8 entries (2026-11-15)"), which would keep those Reden stored instead.
+
+**Context:** found in the eng review of "A unit withheld by the reviewed list keeps the parser's reading" (2026-11-30). It predates that change. Start at `withheld_record`'s `nested_turns` and `printed_kind_counts`.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** `reads_as` on withhold entries (2026-11-30)
+
+### An erase entry loses the reviewed reading of a withheld unit
+
+**What:** `reviewed_units._check` refuses an erase entry beside a withhold entry for the same unit, and its message ("keep the erase entry alone") tells the operator to delete the withhold entry. That silently drops the entry's `reads_as`. The erase branch of `parse_protocol_xml` then takes `would_be` and `kind` from the parser's label, so an erased 18/158 Zwischenfrage would count as a printed Rede again and could move cut-file figures.
+
+**Why:** an erasure must not change what the file is read to print (ADR 0007 keeps erased units printed).
+
+**Fix:** an optional `reads_as` on erase entries, applied on the erase branch's withheld path under the same guards as on withhold entries (procedural or presidium unit, Befragung), and the `_check` message naming it.
+
+**Context:** eng review D3 of the `reads_as` change (2026-11-30). No erase entry exists today. Must land before the first erasure of a unit whose withhold entry has `reads_as`.
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** cut rule 4 (`would_be` on withheld records)
+**Depends on:** `reads_as` on withhold entries (2026-11-30)
 
 ### Text-free withholding (ADR 0007): what the build of 2026-11-29 leaves open
 
@@ -2989,6 +3007,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- A unit withheld by the reviewed list keeps the parser's reading (cut rule 4 follow-up): built 2026-11-30 on branch `claude/reviewed-would-be-b6acca`. A `withhold` entry may state `reads_as` (`reviewed_units.WITHHOLD_READINGS`), which sets the withheld record's `would_be` and `kind` (`validate_dip_protocol.WITHHOLD_READING`); new `would_be` "own_words"; `would_be()` refuses a label kind with no status. All 14 entries carry it. Replay of 806 sittings: 10 records moved (18/158: 7 Zwischenfragen speech → beitrag/zwischenfrage, 2 continuations speech → own_words; 19/25 `ID192507100` speech → beitrag/zwischenfrage), `printed_reden` 18/158 113 → 104 (DIP 99) and 19/25 13 → 12 (DIP 11), the reviewed digest of 18/2, 18/83, 18/158, 19/18 and 19/25; withheld `would_be` 87/12 → 77 speech, 20 beitrag, 2 own_words; no store row, cut, mark or Kind warning moved.
 - WP 18: ten Reden zu Protokoll printed without a `<rede>` of their own (source-errors E17, P1): built 2026-11-26 on branch `claude/e17-wp18-texts-8bc435`. Twelve entries of kind `annex_rede` in `scripts/reviewed_units.json`, placed by `mark_annex_texts`; an unlisted structural shape refuses its sitting; speech rule 17. `zu_protokoll` 4,164 → 4,174, Lenkert's and Engelmeier's words leave Thews and Steiniger, Freudenstein's and Böhmer's rows get speaker and text; Reden and Fakten unchanged (`docs/plans/e17-wp18-texts.md`, "Outcome"). What it leaves open: "Bullet points of written Reden printed between two `<rede>`s".
 - Roster MdB records that never join their speaker (56 empty duplicate Personenseiten): v0.46.53.0, 2026-11-25. 41 pairs by a name rule with a namesake guard, 15 by reviewed `same_person` entries; empty MdB persons 56 → 0, `docs/plans/roster-duplicates/report.md`. What it leaves open: "Roster duplicates: what the build and its code review leave open".
 - Paragraph breaks and WP 18 block quotes (owner decision 4 of 2026-11-23, "ADR 0003 legal questions" question 7): v0.46.50.0, 2026-11-23. Printed paragraphs separated by one line feed in the wording, `<zitat>` read; speech rule 15, export format 25. What it leaves open: "Paragraph breaks and block quotes: what the code review left open".
