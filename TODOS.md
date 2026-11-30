@@ -323,6 +323,26 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 **Priority:** P3
 **Depends on:** None
 
+### „Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed
+
+**What:** `render_html.returning_vorgaenge` and the occurrence index behind the Wochenradar read `report["agenda_items"]` (`scripts/render_html.py` around lines 1717 and 1763), which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang called after the cut and returning that week is missing from the „Wieder auf der Tagesordnung“ card and the radar, and neither says so. Found by the `/gstack-ship` adversarial review of "The Puls sparkline spans cut weeks without naming them" (2026-11-30); it predates that branch and moves no figure there. Name the cut sittings on both, as `build_site.week_cut_top_note` does for the Debattenprofil, with no count (DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte).
+
+**Why:** KW 46/2026 holds 21/108, where DIP lists 21 positions after the cut; a Vorgang among them that returns that week does not appear on the card.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Two small leftovers in the Puls sparkline code
+
+**What:** (1) `render_html.render_sparkline`'s docstring says a cut week's cap is drawn „on the same scale“, but the cap is clamped to `100 - height` when the bar sits at its 6% floor (pinned by `test_sparkline_points_carry_the_cut_and_scale_with_it`); no bar on the reference store is near the floor. Say "up to the track's top" there. (2) One blank line, not two, separates `sparkline_cut_legend` from `_parse_datum` in `scripts/render_html.py`. Both from the `/gstack-ship` review of 2026-11-30.
+
+**Why:** The docstring should state what the code draws.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
 ### Coverage gate before the first data release
 
 **What:** The reference store holds 806 sittings since 2026-11-21 (718 before T4, 801 after it on 2026-11-17, 803 with 18/62 and 18/90 on 2026-11-20); only 18/20 stays on the record. The 2026-11-21 online update (`--backfill-incomplete --protocol-wahlperiode 21 --sleep 2`, on main 08d1e72) added 21/107 to 21/109 and re-fetched 21/104 and 21/105, whose Reden, Beiträge and TOP counts did not change: Reden 61,308 → 61,559, Beiträge 45,669 → 45,928, votes 727 → 736 (the 9 entries the roll-call list held for 21/108 and 21/109), vote links 701 → 710, withheld Reden 102 → 102. The store before it is `.context/dip-pulse-site.pre-21-update`. Decision N1 (2026-11-07) replaces the whole-sitting rule of 2026-10-22: one refused unit no longer keeps out a sitting. Before the first release:
