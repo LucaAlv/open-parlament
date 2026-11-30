@@ -1489,6 +1489,14 @@ class WeekComparisonCutTests(unittest.TestCase):
         self.assertIn('<span class="spark-gap" style="height:25.0%"></span><span class="spark-bar" style="height:75.0%">',
                       html)
         self.assertIn('title="B: 40 Reden"><span class="spark-bar" style="height:100.0%">', html)
+        # Value: protects=a cap never pushes past the track when the bar sits at its 6% floor, and a week of several
+        #   cut files names them all; fails_when=the min() clamp or the plural branch is dropped; why_new=the cases
+        #   above have no floored bar and one cut file per week; seam=none; no_claim=CSS rendering (HTML only)
+        floored = pulse_html.render_sparkline([{"label": "A", "value": 0, "cut_sittings": ["21/77", "21/78", "21/79"],
+                                                "cut_reden": 50, "cut_open": False}])
+        self.assertIn('title="A: 0 Reden; laut DIP fehlen 50 weitere (Protokolldateien von 21/77, 21/78 und 21/79 '
+                      'enden vorzeitig)"><span class="spark-gap" style="height:94.0%"></span>'
+                      '<span class="spark-bar" style="height:6.0%">', floored)
 
     # Value: protects=the Debattenprofil card, which compares whole weeks, names the cut sittings of both, whose TOPs
     #   after the cut the store lacks; fails_when=its deltas shift with no word on the card; why_new=TODOS "The Puls
