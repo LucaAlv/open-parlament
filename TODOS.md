@@ -212,7 +212,7 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 
 (l) An erased key that moves between `withheld_reden` and `withheld_beitraege` (a Kind override removed while the `erase` entry stays) counts twice in `withheld_cap_problem`: released erased Rede plus added erased Beitrag, or the reverse. The (j) change adds the Rede-to-Beitrag direction; the reverse already counted twice. It over-asks (one confirmation too many, the key named twice) and never releases text. Fix: count unique `(document_number, rede_id)` keys and name each once (Codex, reproduced on the Kurzintervention fixture).
 
-(m) Predates (j): publish checks `--previous-manifest` for shape and the latest release tag only, and the cap trusts its reasons, so a local file carrying that tag but omitting an erased Rede lowers the count. Compare it with the published release asset (sha256) before trusting it (Codex).
+(m) ~~Predates (j): publish checks `--previous-manifest` for shape and the latest release tag only, and the cap trusts its reasons, so a local file carrying that tag but omitting an erased Rede lowers the count. Compare it with the published release asset (sha256) before trusting it (Codex).~~ **Done 2026-11-30**: the `--previous-manifest` bytes are compared with the `datenstand.json` the latest release published (`gh release download`, sha256); `--publish` refuses a mismatch or an asset it cannot fetch, a dry run names it (`publish_release.published_manifest_problem`; `tests/test_publish_release.py`, `test_publish_refuses_a_previous_manifest_that_is_not_the_published_one`).
 
 (n) Wording: ADR 0007 "Releases" and `docs/data-changelog.md` say a released erased unit gets its text back, which is not so in the move of (l); `docs/data-changelog.md` says released Reden are listed in `CHANGES.md` with their reason, but `release_changes.render_markdown` prints only the key (Codex).
 
@@ -414,6 +414,18 @@ Found by the review of `todo/facts-citations`. None moves a figure or a page; fi
 ### Refuse a release while a v1 sitting is neither stored nor excluded
 
 **Done 2026-11-17 (branch `claude/release-script-batch-45ef0a`, owner decision 6 of `docs/plans/t4-acquire.md`):** `publish_release.unreleased_sittings_problem` reads the DIP catalog the build leaves next to the exports directory (`plenarprotokoll-catalog.json`, or `--catalog`). `--publish` refuses, naming them, while a sitting from WP 18 on that the catalog lists with an XML URL is neither in the export's `protocols` table nor on `coverage.excluded`; the dry run says the same and still builds. A sitting DIP lists without XML (`incomplete_sitting_protocols`' `waiting`) is not refused. Every run refuses a catalog it cannot read or that is not `"authoritative": true`, and `--publish` refuses a catalog that lacks a stored v1 sitting (older than the export). On the reference export of 2026-11-16 it names one sitting, 21/107 (dated 2026-11-11: XML listed, not stored, not excluded). Tests: `MissingSittingTests` in `tests/test_publish_release.py`. Not done: having `--include-document-number` drop from the record only the sittings the run stored (the refusal now catches what it leaves). Limit (adversarial review, 2026-11-17): the check trusts the catalog the build left; nothing binds that file to the export, so a catalog older than DIP's current list cannot show sittings DIP listed since, and a leftover file from an earlier build passes as long as it lists every stored sitting. Record the catalog's `fetched_at` (or hash) in the manifest at export and compare it at release; that is an export-format change, so it waits for the next format bump.
+
+### A dry run prints a gh command that skips every --publish gate
+
+**What:** a dry run of `scripts/publish_release.py` prints the raw `gh release create …` command (`run_release`, the "The command --publish would run" lines). Copying it and running it by hand skips the exclusion bar, the catalog check, the vote-link review and the `--previous-manifest` comparison with the published `datenstand.json`, all of which only `--publish` enforces.
+
+**Fix:** print `scripts/publish_release.sh … --publish` as the step to run, and show the gh command only as information.
+
+**Context:** found by Codex in the plan review of Text-free withholding (m) (2026-11-30).
+
+**Effort:** S.
+**Priority:** P3.
+**Depends on:** none.
 
 ### N8 findings that are not N8 entries (2026-11-15)
 
