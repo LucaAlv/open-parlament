@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.2.0] - 2026-11-30
+
+Handling a person's request to remove their words is now harder to get wrong. The data export refuses to write when a Beitrag that was erased is also stored in `contributions`, and the release check, its change list and the build summary say more exactly what happened to each withheld or erased unit. No figure, column, schema or export format moves, and the reviewed list holds no `erase` entry today.
+
+### Changed
+
+- **The release limit counts each unit once.** A Sitzung and key that moves between the withheld Reden and the erased Beiträge now counts once toward the limit of two and is named once for `--confirm-withheld`.
+- **The refusal sorts the units to confirm into two groups.** Keys that are no longer listed as erased stand apart, with the advice to check that the `erase` entry was withdrawn on purpose.
+- **`CHANGES.md` says what happened to a key that left a list.** A released Rede shows the reason it had. A unit now listed as erased in the other list says so. Any other erased key reads `unter diesem Schlüssel nicht mehr als entfernt geführt`, which does not say that its text is back.
+- **The build summary explains each Rede that leaves `withheld_units`.** It gives the speaker, reason and detail the Rede had. When one was erased, it adds that a release may need `--confirm-withheld`.
+
+### Fixed
+
+- **An erased Beitrag that is also stored in `contributions` stops the export.** Before, only the store gate checked this, and the export does not run the gate. The build is not known to write such a store.
+
 ## [0.48.1.0] - 2026-11-30
 
 The site, the data and the citation now carry the project's name, open-parlament. Page titles, headings, the footer, the weekly feed and the facts card say open-parlament; the SQLite download is `open-parlament-<tag>.sqlite.gz`; and the CC BY attribution reads „open-parlament, Adrian Luca Veh“ in `LICENSE-DATA.md`, the codebook's licence layers and on the Quellen page. No figure, table, column or id moves. A replay of the 806 stored sittings keeps every count, all 1,944 Fakten and the schema hash, and the exported CSVs are byte for byte the same. Export format 31 → 32, because the asset name, the licence string and the codebook's citation line change.
