@@ -224,6 +224,14 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 
 (r) Predates (n): `docs/release-policy.md` ("Withheld Reden are listed") and ADR 0005 ("The cap") say the owner reads each newly withheld Rede before confirming it. An erased Rede has no text; `docs/data-changelog.md` says to check its case in the register. Fix: say the same in both. S, P3.
 
+Left by the `/code-review` of `2449d53` (2026-11-30), none a merge blocker:
+
+(s) Predates (n): `CHANGES.md` can read `nicht mehr zurückgehalten` for a non-erased Rede that is still withheld under another key, or whose sitting left the export (`release_changes._released_rede_line`). A position-built key that is renumbered (ADR 0004 records `ID1802902700:2` becoming `:2:2:2`) then shows one `neu zurückgehalten` line and one `nicht mehr zurückgehalten` line, although its text never entered the counted Reden. (n) guards this wording for erased keys only, and added the old reason to the line. Fix: let the line speak of the key only, as the erased one does. Latent. S, P3.
+
+(t) The cap's refusal can drop the instruction to read a newly withheld Rede (`publish_release.withheld_cap_problem`). A key that leaves `withheld_beitraege` and joins `withheld_reden` with a non-erased reason (a `rede` Kind entry and a `withhold` entry replace the `erase` entry) is named only under "No longer listed as erased", which asks whether the entry was withdrawn on purpose, not for the read in `withheld_units` that ADR 0005 requires. `test_the_changelog_says_what_a_released_unit_was` builds this case but checks only the Markdown. Fix: name a key of `withheld_reden_added` with a non-erased reason in the read-the-text group, or let the second heading ask for the read too. Latent: no shipped entry reaches it. S, P3.
+
+(u) The same heading names one check for every key under it, "check that its erase entry was withdrawn on purpose". A key also lands there when a position-built key was renumbered or its sitting left the export; the entry is then still in `scripts/reviewed_units.json`, and the message does not say whether to confirm or to stop. Only the docstring and ADR 0007 name those causes. Fix: name them in the heading and say what to check when the entry is still there. Latent: no shipped entry reaches it. S, P3.
+
 **Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
 
 **Effort:** S each.
