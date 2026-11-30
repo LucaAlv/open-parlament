@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.4.0] - 2026-11-30
+
+A Rede withheld by the reviewed list now counts as what it is, not as the parser misread it. Ten withheld units were counted as printed Reden although they are not. They are seven Zwischenfragen the 18/158 file prints as a `<rede>` of the asker, the rest of two stored Reden printed after one in 18/158, and Katja Keul's Zwischenfrage in 19/25. The Reden each file prints, which the cut rule compares with DIP, go from 113 to 104 in 18/158 (DIP 99) and from 13 to 12 in 19/25 (DIP 11). No stored row, cut mark, Kind warning or Fakt moves, and the schema and export format stay as they are. A store built before this needs `--offline --repersist`, because the reviewed entries of 18/2, 18/83, 18/158, 19/18 and 19/25 changed.
+
+### Fixed
+
+- **A withheld unit counts by its reviewed reading.** A `withhold` entry in `scripts/reviewed_units.json` may state what the unit is (`reads_as`: a Rede, a Zwischenfrage, the rest of a Rede printed apart, or one of the unit kinds), and the cut rule and the Kind counts read that instead of the parser's label. All 14 entries state it. A reading is refused on a procedural or not yet reviewed presidium unit, and in a Befragung for anything but an Erklärung.
+- **The rest of a Rede printed as another unit counts as nothing of its own**, since that Rede is counted where it begins.
+- **A withheld unit whose label has no status stops the build** instead of passing an unknown status on to the cut rule.
+
 ## [0.48.1.0] - 2026-11-30
 
 The site, the data and the citation now carry the project's name, open-parlament. Page titles, headings, the footer, the weekly feed and the facts card say open-parlament; the SQLite download is `open-parlament-<tag>.sqlite.gz`; and the CC BY attribution reads „open-parlament, Adrian Luca Veh“ in `LICENSE-DATA.md`, the codebook's licence layers and on the Quellen page. No figure, table, column or id moves. A replay of the 806 stored sittings keeps every count, all 1,944 Fakten and the schema hash, and the exported CSVs are byte for byte the same. Export format 31 → 32, because the asset name, the licence string and the codebook's citation line change.
