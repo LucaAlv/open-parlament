@@ -157,8 +157,9 @@ class ListedUnitTests(unittest.TestCase):
     def test_the_reply_to_a_listed_kurzintervention_needs_its_own_entry(self):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
                                     r'^scripts/reviewed_units\.json: 19/1 T1 ID3 \(Redner-ID 11000001\): .*'
-                                    r'list it as erwiderung or rede'):
+                                    r'list it as erwiderung or rede') as caught:
             parse(body(), [entry('ID2', '11000002', 'kurzintervention')])
+        self.assertIn('the main Redner answers', str(caught.exception))
         parsed = parse(body(), [entry('ID2', '11000002', 'kurzintervention'), entry('ID3', '11000001', 'rede')])
         self.assertEqual(kinds(parsed), (['ID1', 'ID3', 'ID4'], [('ID2', 'kurzintervention', 'ID1')]))
 
@@ -310,6 +311,45 @@ class ListedUnitTests(unittest.TestCase):
                 with self.subTest(name=name, kind=kind):
                     self.assertIn(kind if kind in ('zu_protokoll', 'erklaerung', 'ansprache') else kind.capitalize(), text)
 
+
+
+class DelegatedReplyRefusalTests(unittest.TestCase):
+    """The refusal of an unlisted reply says who answers: the main Redner, or another Abgeordnete the chair lets answer."""
+
+    def classify(self, delegated=True, delegate_rede=''):
+        """A listed Kurzintervention ID2 on ID1, answered by Maier. With ``delegated``, ID1's Redner asks for that and the
+        chair agrees; ``delegate_rede`` stands before ID1."""
+        consent = '<p>Sind Sie einverstanden, dass der Abgeordnete Maier antwortet? – Gut.</p>' if delegated else ''
+        ki = rede('ID2', DEMASI, REMARK + HIRTE + '<p>Darf auch Herr Maier antworten?</p>' + CHAIR + consent)
+        top = dip.ET.fromstring('<tagesordnungspunkt top-id="T1">' + delegate_rede
+                                + rede('ID1', HIRTE, MAIN + CHAIR + '<p>Herr De Masi, bitte.</p>')
+                                + ki + rede('ID3', MAIER, REMARK) + '</tagesordnungspunkt>')
+        top.find("rede[@id='ID2']").set('listed_unit', 'kurzintervention')
+        return sk.classify_reden(top, frozenset(), sitting='19/1')
+
+    def refusal(self, **kwargs):
+        with self.assertRaises(reviewed_units.ReviewedUnitsError) as caught:
+            self.classify(**kwargs)
+        return str(caught.exception)
+
+    # Value: protects=the refusal of a delegated reply says it is one and what to list; fails_when=it says the main Redner answers,
+    #   which sends the reviewer to the wrong person; why_new=TODOS item 15 (b); seam=reviewed
+    def test_a_delegated_reply_is_named_as_one(self):
+        message = self.refusal()
+        self.assertRegex(message, r'^scripts/reviewed_units\.json: 19/1 T1 ID3 \(Redner-ID 11000003\): a delegated reply.*'
+                                  r'list it as erwiderung or rede')
+        self.assertNotIn('the main Redner answers', message)
+        # Without the chair's consent it is no reply at all, so the refusal above came from the delegated path.
+        self.classify(delegated=False)
+
+    # Value: protects=where the delegate already holds a Rede of the agenda item, the refusal does not advise an entry that would
+    #   silently give the reply and the Kurzintervention that Rede as parent; fails_when=it advises erwiderung or rede there;
+    #   why_new=plan review D4; seam=reviewed
+    def test_a_delegate_with_an_earlier_rede_gets_no_erwiderung_advice(self):
+        message = self.refusal(delegate_rede=rede('ID0', MAIER, MAIN))
+        self.assertRegex(message, r'ID3 \(Redner-ID 11000003\): a delegated reply.*already holds Rede ID0.*'
+                                  r'leave the sitting refused and record the case in TODOS\.md')
+        self.assertNotIn('list it as erwiderung or rede', message)
 
 
 class WithholdOneTests(unittest.TestCase):
