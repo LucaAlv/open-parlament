@@ -700,6 +700,7 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 (c) `LICENSE:3` ("Copyright (c) 2026 Luca Veh") and ADR 0003:82 still say "Luca Veh", while `CITATION.cff`, the data attribution and Zenodo say "Adrian Luca Veh". The plan leaves the MIT file alone on purpose; the owner decides whether the code licence gets the full name.
 (d) `tests/test_repo_hygiene.py`: TODOS.md and ADR 0003 are exempt as whole files, so an old name could return there unseen. Narrowing to the quoted-history paragraphs would need markers like `docs/pi.md`'s. PR A's (c) (the alternation written twice, inline literals, `StopIteration` on a renamed marker) still applies to the rewritten test; building the `git grep -E` argument from `old.pattern` fixes the duplication.
 (e) No test pins `abgeordnetenwatch.USER_AGENT` (`scripts/abgeordnetenwatch.py:38`); only the repo-wide name scan covers it.
+(g) `CHANGELOG.md` on main (before this PR): the `## [0.47.1.0] - 2026-11-29` heading is missing, so the 0.48.0.0 entry also carries 0.47.1.0's paragraph ("A data release that brings an erased Rede's words back …") and its own second `### Changed` list. Restore the heading above that paragraph. Found by the /ship run of PR B.
 (f) The attribution's author part („Adrian Luca Veh“) is a literal in `render_sources_page`, `LICENSE-DATA.md`, `scripts/data_dictionary.json` and the test; `AttributionTests` keeps them equal, so a named constant would only save a place to forget.
 
 ### Reference-store tests bound to one laptop path

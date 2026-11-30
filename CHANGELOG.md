@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.1.0] - 2026-11-30
+
+The site, the data and the citation now carry the project's name, open-parlament. Page titles, headings, the footer, the weekly feed and the facts card say open-parlament; the SQLite download is `open-parlament-<tag>.sqlite.gz`; and the CC BY attribution reads „open-parlament, Adrian Luca Veh“ in `LICENSE-DATA.md`, the codebook's licence layers and on the Quellen page. No figure, table, column or id moves. A replay of the 806 stored sittings keeps every count, all 1,944 Fakten and the schema hash, and the exported CSVs are byte for byte the same. Export format 31 → 32, because the asset name, the licence string and the codebook's citation line change.
+
+### Changed
+
+- **The project is called open-parlament everywhere a reader meets it:** page titles and headings, the header line, the footer, the Abstimmungen and Quellen texts, the weekly feed's title and the Fakt card.
+- **The download is `open-parlament-<tag>.sqlite.gz`,** and the Python recipe on the Daten page saves it as `open-parlament.sqlite`.
+- **Cite the dataset as open-parlament.** The codebook's „Diesen Export zitieren“ line starts with the name, without the old working-title note, and the methods text says what to cite. `CITATION.cff` names the author with ORCID and the repository `LucaAlv/open-parlament`.
+- **The attribution is „open-parlament, Adrian Luca Veh“** in the data licence, the four CC BY layers of the codebook and the Quellen page; a test keeps the three equal.
+- **The theme and summary settings are stored under new names** (`open-parlament-theme`, `open-parlament-ai-summaries-v1`), and the Datenschutz page lists those. A setting saved under the old name is not read.
+- **The abgeordnetenwatch requests identify as `open-parlament/1.0`.**
+
 ## [0.48.0.0] - 2026-11-29
 
 Every script, module, environment variable, output folder and the build store now carry brand-free names, the first step of renaming the project to open-parlament. The build runs as `scripts/build_site.py`, the store is `data/open-parlament.sqlite`, the default output folder is `.context/site`, and the variables are `OPEN_PARLAMENT_*`. No figure, table, column or id moves; export format 30 → 31, because the codebook names the renamed modules. An existing store has to be moved once before the next build, or the build starts an empty one.
