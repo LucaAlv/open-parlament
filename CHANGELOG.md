@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.2.0] - 2026-11-30
+
+When an offline replay stops on a block quote the parser cannot read, the error now says what to do. Before, it said the cached file was not the Plenarprotokoll XML, which pointed at a damaged download although the file is intact and a new download would be refused again. No stored sitting has such a quote, and parsing the 806 held XML files gives identical output before and after, so no figure, table or export format moves.
+
+### Fixed
+
+- **The error gives a fix that can work:** compare the quote with the printed Protokoll, then change how the parser reads that shape, or fetch the sitting again once the Bundestag serves a corrected file.
+- **The error says which quote it means,** by its position among the quotes in the sitting's XML. The words it prints alone can end before the quote, or be empty.
+
 ## [0.48.1.0] - 2026-11-30
 
 The site, the data and the citation now carry the project's name, open-parlament. Page titles, headings, the footer, the weekly feed and the facts card say open-parlament; the SQLite download is `open-parlament-<tag>.sqlite.gz`; and the CC BY attribution reads „open-parlament, Adrian Luca Veh“ in `LICENSE-DATA.md`, the codebook's licence layers and on the Quellen page. No figure, table, column or id moves. A replay of the 806 stored sittings keeps every count, all 1,944 Fakten and the schema hash, and the exported CSVs are byte for byte the same. Export format 31 → 32, because the asset name, the licence string and the codebook's citation line change.
