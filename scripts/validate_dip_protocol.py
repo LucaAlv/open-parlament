@@ -1211,10 +1211,22 @@ def chair_tag(tag: str, chairs: set[str]) -> bool:
 
 
 def chair_person(tag: str) -> str:
-    """Who a chair label names: the name after its presidium role and title
-    ("Wolfgang Kubicki" for "Vizepräsident Wolfgang Kubicki"), else the tag."""
+    """Who a chair label names: the surname, however the label prints it. The role
+    word, titles, a split role word or given name (19/101 "Wo lfgang Schäuble",
+    19/124 "Vizepräsident in Claudia Roth") and words after a colon do not count;
+    a label with no name keeps its printed text."""
     match = _NAME_TAG_CHAIR_NAME.match(tag)
-    return match.group("name") if match else tag
+    printed = (match.group("name") if match else tag).lstrip(" ,").split(":")[0]
+    person = speech_kinds.person_name(printed)
+    return person[0] if person else printed
+
+
+def same_chair(first: str, second: str) -> bool:
+    """Whether two chair labels name one person: one surname, or one that lacks
+    the other's last letter (19/24 "Opperman", 20/11 "Göring-Eckard"). Taking two
+    persons for one only stops a run; taking one for two lets a wrong entry pass."""
+    short, long = sorted((chair_person(first), chair_person(second)), key=len)
+    return long.startswith(short) and len(long) - len(short) <= 1
 
 
 def sitting_chairs(tags: list[ET.Element]) -> set[str]:
@@ -1323,7 +1335,10 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
             # where another person chairs: the last chair label before it names someone
             # else. The guarantee is partial: a mis-keyed entry on the first label after
             # another person's (a handover) still passes; the 806-file parse diff covers it.
-            if last_chair is None or chair_person(last_chair) == chair_person(tag):
+            # A surname split or misspelled any other way, or followed by stray punctuation
+            # without a colon ("Pau –" gives the key "–", "Pau." gives "petra"), still
+            # passes; no held label does either.
+            if last_chair is None or same_chair(last_chair, tag):
                 raise reviewed_units.ReviewedUnitsError(
                     f"scripts/reviewed_units.json: {where}: the label is the chair's own here "
                     f"(the last chair label before it is {last_chair!r}); an entry names a presidium label only where "
