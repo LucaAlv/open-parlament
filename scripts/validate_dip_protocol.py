@@ -32,7 +32,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterator, Literal, NamedTuple
 
 import derive
 import publication_state as publication
@@ -657,10 +657,21 @@ def iso_date(value: str | None) -> str | None:
     return None
 
 
+def _printed_text(elem: ET.Element) -> Iterator[str]:
+    """``itertext()`` without what a page anchor holds: its ``<seite>`` and
+    ``<seitenbereich>`` name the page that begins there and are no words. The
+    anchor's tail stays."""
+    yield elem.text or ""
+    for child in elem:
+        if not (child.tag == "a" and child.get("typ") == "druckseitennummer"):
+            yield from _printed_text(child)
+        yield child.tail or ""
+
+
 def elem_text(elem: ET.Element | None) -> str:
     if elem is None:
         return ""
-    return clean_text("".join(elem.itertext()))
+    return clean_text("".join(_printed_text(elem)))
 
 
 def child_text(elem: ET.Element, path: str) -> str:
@@ -953,7 +964,7 @@ def mark_roleless_chairs(root: ET.Element) -> None:
             full = clean_text(f"{child_text(redner.find('name'), 'vorname') or ''} {child_text(redner.find('name'), 'nachname') or ''}")
             if not any(re.search(rf"(?<![\w-]){re.escape(full)}\s*:?$", chair) for chair in chairs):
                 continue
-            turn = [clean_text((redner.tail or "").partition(":")[2])]
+            turn = [marker_words(child)]
             for following in children[index + 1:]:
                 if following.tag == "name" or following.get("klasse") == "redner":
                     break
@@ -1746,7 +1757,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
             redner = child.find("redner")
             key = redner_key(redner)
             if (key not in (own, None) and presidium_marker(redner)) or (owner_chairs and key == own):
-                chair = clean_text((redner.tail or "").partition(":")[2])
+                chair = marker_words(child)
                 continue
             last_name = (parse_redner(redner) or {}).get("last_name") or ""
             # A Rede printed under <name> (ADR 0004 amendment 2026-11-22) is
@@ -1755,7 +1766,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
             if listed or (key not in (own, None) and chair and last_name and NESTED_REDE_FLOOR.search(chair)
                           and not NESTED_REDE_NOT_FLOOR.search(chair)
                           and re.search(rf"(?<![\w-]){re.escape(last_name)}(?![\w-])", chair)):
-                tail = clean_text((redner.tail or "").partition(":")[2])
+                tail = marker_words(child)
                 following = next((c for c in children[index + 1:] if c.tag == "p"), None)
                 opening = tail or (elem_text(following) if following is not None and following.get("klasse") != "redner" else "")
                 if listed or REDE_SALUTATION.match(opening):
@@ -1769,6 +1780,19 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
                     work.insert(0, split)
                     break
             chair = None
+
+
+def marker_words(marker: ET.Element) -> str:
+    """What a speaker-marker paragraph prints after its label's colon: the tail of
+    its ``<redner>`` and everything after it, inline elements (``<sub>``, a link)
+    included."""
+    redner = marker.find("redner")
+    if redner is None:
+        return ""
+    rest = ET.Element("p")
+    rest.text = redner.tail
+    rest.extend(marker[list(marker).index(redner) + 1:])
+    return clean_text(elem_text(rest).partition(":")[2])
 
 
 def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: bool = False) -> tuple[SpeechText, list[dict[str, Any]]]:
@@ -1910,9 +1934,9 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                 chair_text = ""
                 if not inline and segment is None:
                     continue
-                # Written annexes can start the entire first paragraph in the
-                # printed label's tail. Preserve only what follows its colon.
-                text = clean_text((redner.tail or "").partition(":")[2]) if redner is not None else ""
+                # Written annexes can start the entire first paragraph after
+                # the printed label. Preserve only what follows its colon.
+                text = marker_words(child)
             else:
                 text = elem_text(child)
             if not text:

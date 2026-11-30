@@ -915,6 +915,16 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P2
 **Depends on:** vote PR C ("Check that vote links are right")
 
+### A debate marker paragraph's own words are dropped for the Redner
+
+**What:** Outside the annexes, `speech_segments(inline=False)` reads no text from a speaker marker of the Rede's own writer, so words the XML prints after that label are lost. Two held debate markers carry such words (measured 2026-11-30 on the 806 held files, leaving out 18/158's excluded § 31 annex): 18/222 `ID1822204600`, whose stored Erwiderung lacks "Ich glaube, ich habe auch nicht gesagt – –", and 19/30 `ID193001800`, whose stored Rede lacks the "Ja." of a resumption marker. Both are the source error of docs/source-errors.md C6 (spoken words that the XML also puts in `<fraktion>`). Older than the fix that reads a written Rede's whole marker paragraph (speech rule 21), which does not reach this path. Fix: read `marker_words` for the writer's own markers on both paths, test first, check the print, bump `speech_kinds.VERSION` and report the moved texts.
+
+**Why:** Stored text and word counts of two units are short.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Reden whose Inhaltsverzeichnis entry prints no page
 
 **What:** After the repeated-title fix (2026-11-17, v0.46.8.0), 416 of 61,284 stored Reden in 7 sittings still have no `source_page` [measured: offline replay of the 801-sitting reference store]. 20/97 (152), 20/210 (134), 19/161 (106) and 20/7 (14) list every Rede in the Inhaltsverzeichnis with an empty page (`<xref pnr="" div="">`, `<seite/>`); 20/85 (5), 19/18 (4) and 19/33 (1) print Reden the Inhaltsverzeichnis does not list.
