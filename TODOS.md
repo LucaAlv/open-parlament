@@ -30,7 +30,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 
 **Stage 2: the public site.** Daily view plus one analysis.
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
-   - step 0, the surface cuts;
+   - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
    - step 1, the shared layer (`scripts/render/`, one stylesheet, fonts, page shell);
    - step 2, the pilot restyle of `votes/index.html`;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
@@ -120,6 +120,18 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 **Effort:** M (1), S (2), L (3)
 **Priority:** P1 (1, before the first `--publish`), P2 (2, 3)
 **Depends on:** None (D2 decided 2026-11-24: `times` basis, four end times corrected by a reviewed list, step 3b of the plan)
+
+### Surface cuts (step 0): what the /ship review of 2026-11-30 leaves open
+
+The cut of `api-sitzungen.html`, `settings.html` and the `fakt/` pages (branch `claude/surface-cuts`) left these items:
+
+- **A rebuild keeps the cut pages.** `render_site` (`scripts/build_site.py`) no longer writes or removes `fakt/`, `api-sitzungen.html` or `settings.html`, so an output directory rendered before the cut keeps them, with stale data and the old nav, and `validate_store_gate.audit_links` still walks them. A fresh build and an incremental build then produce different page sets. The bills and abgeordnete writers already delete their own stale pages. Fix: in `render_site`, `shutil.rmtree(output_dir / "fakt", ignore_errors=True)` and unlink the two HTML files if they exist, with a test that seeds those paths before a render. `.context/site` was cleaned by hand on 2026-11-30. The snapshot renders under `.context/` (`*-after`, `*-base`, `main-*`) still hold the pages, which is correct for the revisions they record.
+- **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (`scripts/build_site.py`, around `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
+- **Unused imports.** `import reviewed_end_times` in `scripts/build_site.py` (its callers were the removed Fakt receipt renderers) and `import re` in `tests/test_facts.py` (the removed page tests used it).
+- **Cut-pages test hygiene.** In `test_the_cut_pages_are_gone_and_nothing_links_them`, the `startswith("fakt/")` assertion sits inside the `cut` subTest loop, so one leftover file reports three failures. Move it out of the loop.
+
+**Effort:** S
+**Priority:** P3
 
 ### Cut Protokoll files, steps 1 to 6: what the reviews left open (2026-11-26)
 
@@ -720,7 +732,7 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 **Why:** Decisions Q5, Q6, Q7, Q10.
 
 **Order (2026-11-10, `docs/plans/render-layer-and-order.md`):**
-- The page cuts (`api-sitzungen.html`, `settings.html`, the Fakt pages and their references, the `sources.html` sitting list) are step 0, before any port or restyle. That PR edits the same regions of `build_site.py` as export format 29 (the `facts` tables leaving the release), so rebase it onto that change.
+- ~~The page cuts (`api-sitzungen.html`, `settings.html`, the Fakt pages and their references, the `sources.html` sitting list) are step 0, before any port or restyle.~~ **Done 2026-11-30 (branch `claude/surface-cuts`):** the three pages, their renderers, the `facts` site component and the Fakten nav entry and home row are gone; `overview.html` loses the catalog button, `sources.html` the "Erzeugte Sitzungsdatensätze" table, and the Daten lede its Fakt sentence. Oracle on the 806-sitting store (offline render of main 29a858d against the branch, both `--today 2026-11-30`): apart from the nav on every page, only those removals, two timestamps and the build-revision string differ; the export's source SHA-256 and every data file are unchanged. Kept on purpose: the Daten page's transformation note ("die Tabellen zum Fakt der Woche entfernt") is the manifest's `transformation` field and stays true while the build store holds those tables. The facts engine still computes into the build store, and `--backfill-incomplete` reads its gaps; "Rebuild Fakt der Woche" decides its future. An output directory rendered before this change keeps its old `fakt/`, `api-sitzungen.html` and `settings.html` (no build writes or removes them now): delete them by hand once, before any deploy.
 - The nav change comes with the new page shell (step 1).
 - The "Erfasste Quelldaten" block goes in slice 7.
 - The Daten page comes at step 10.
@@ -728,6 +740,16 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 **Effort:** M
 **Priority:** P2
 **Depends on:** Fits with A4 slices 2 and 7 and "Apply DESIGN.md to the site"
+
+### Overview metric tiles are unreadable in dark mode
+
+**What:** On `overview.html` in dark mode, the four metric tiles of each dossier card (TOPs, Reden, Drucksachen, Personen) keep a light background while their numbers turn near-white, so the figures barely show. Seen at 375px on the 806-sitting render, 2026-11-30, during the Stage 2 step 0 browser check; the step did not touch these tiles.
+
+**Why:** A reader in dark mode cannot read a sitting's counts on the archive page.
+
+**Effort:** S (or fold into the `overview.html` restyle, step 5 of `docs/plans/render-layer-and-order.md`)
+**Priority:** P3
+**Depends on:** None
 
 ### Public repository: follow-ups
 

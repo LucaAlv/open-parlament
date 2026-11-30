@@ -76,8 +76,23 @@ class LegalPagesTests(unittest.TestCase):
                 self.assertIn(span, markup.split("<footer")[-1])
         for name in ("impressum.html", "datenschutz.html"):
             self.assertTrue((self.output / name).is_file())
-        for depth_one in ("protocols/plenarprotokoll-21-84.html", "bills/index.html", "abgeordnete/index.html", "votes/index.html", "fakt/index.html"):
+        for depth_one in ("protocols/plenarprotokoll-21-84.html", "bills/index.html", "abgeordnete/index.html", "votes/index.html"):
             self.assertIn(depth_one, self.pages)
+
+    # Value: protects=Stage 2 step 0 (docs/plans/render-layer-and-order.md): the catalog page, the settings notice and the Fakt der Woche pages are not built, no page links to them, and the sources page and the overview drop the sitting list and the catalog button; fails_when=a cut page or its link comes back
+    def test_the_cut_pages_are_gone_and_nothing_links_them(self) -> None:
+        written = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
+        for cut in ("api-sitzungen.html", "settings.html", "fakt"):
+            with self.subTest(cut=cut):
+                self.assertNotIn(cut, written)
+                self.assertEqual([name for name in written if name.startswith("fakt/")], [])
+        for relative, markup in self.pages.items():
+            with self.subTest(page=relative):
+                self.assertNotRegex(markup, r'href="(\.\./)*(api-sitzungen\.html|settings\.html|fakt/)')
+                self.assertNotIn("Fakt der Woche", markup)
+        self.assertNotIn("Erzeugte Sitzungsdatensätze", self.pages["sources.html"])
+        self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
+        self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
     # Value: protects=the legal links are set off from whatever precedes them in a footer, and the Impressum headings keep "§" on the line of its number; fails_when=a footer reads "Quellen und Methode Impressum · Datenschutz" again, or a heading wraps between "§" and "18"; why_new=TODOS.md Impressum/licence ship findings item 9 and review findings item 13; seam=build_demo; no_claim=layout at a given width
     def test_the_legal_links_have_a_leading_separator_and_paragraph_signs_do_not_wrap(self) -> None:

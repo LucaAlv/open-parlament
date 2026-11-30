@@ -1204,57 +1204,6 @@ class IncompleteReportTests(StoreCase):
 
 
 class WithheldCellNamesTheMissingSittingTests(StoreCase):
-    def test_an_incomplete_week_says_which_sitting_is_missing(self) -> None:
-        seeded = self.seed(week_specs(10))
-        listed = seeded["catalog_sittings"] + [{"document_number": "21/50", "date": "2025-02-12"}]
-        conn = self.writable()
-        facts.compute_and_store(
-            conn, facts.REGISTRY, seeded["completeness"], catalog=_facts_fixture.catalog_for(listed), built={"votes"}, out=io.StringIO()
-        )
-        output_dir = Path(self.tmp.name) / "site"
-        (output_dir / "data").mkdir(parents=True)
-        (output_dir / "data" / facts.CATALOG_FILENAME).write_text(
-            json.dumps({"authoritative": True, "protocols": [
-                {"dokumentnummer": s["document_number"], "datum": s["date"]} for s in listed
-            ]}),
-            encoding="utf-8",
-        )
-        entries = [
-            {"report": {"protocol": {"dokumentnummer": n, "xml_header": {"sitzung_start": "09:00", "sitzung_end": "14:08"}},
-                        "validation_summary": {"xml_speech_count": 3, "withheld_rede_count": 0, "protocol_cut": None,
-                                               "cut_rule_version": protocol_cut.CUT_RULE_VERSION},
-                        "acquisition": {"votes": COMPLETE_VOTES}}}
-            for n in seeded["completeness"]
-        ]
-        build.write_facts_pages(output_dir, self.path, {}, set(seeded["completeness"]), set(), None, entries)
-        week = (output_dir / "fakt" / "2025-W07.html").read_text(encoding="utf-8")
-        self.assertIn("unvollständig erfasst: Sitzung 21/50 (2025-02-12) fehlt", week)
-        archive = (output_dir / "fakt" / "index.html").read_text(encoding="utf-8")
-        # The archive keeps the cell short and puts the sitting in a tooltip.
-        self.assertIn('title="Sitzung 21/50 (2025-02-12) fehlt"', archive)
-        self.assertNotIn("unvollständig erfasst: Sitzung", archive)
-
-    def test_without_a_cached_catalog_the_cell_says_why_nothing_can_be_judged(self) -> None:
-        seeded = self.seed(week_specs(10))
-        conn = self.writable()
-        facts.compute_and_store(
-            conn, facts.REGISTRY, seeded["completeness"], catalog=None, built={"votes"}, out=io.StringIO()
-        )
-        output_dir = Path(self.tmp.name) / "site2"
-        output_dir.mkdir()
-        build.write_facts_pages(output_dir, self.path, {}, set(seeded["completeness"]), set(), None, [])
-        week = (output_dir / "fakt" / "2025-W07.html").read_text(encoding="utf-8")
-        self.assertIn("kein vollständiger DIP-Katalog zwischengespeichert", week)
-
-    def test_the_status_text_stays_short_without_a_note(self) -> None:
-        row = {"metric_id": "laengste-rede", "complete": 0, "withheld": facts.WITHHELD_NO_OBSERVATION, "publishable": 0}
-        self.assertEqual(build._fact_status_text(row), ("unvollständig erfasst", None, False))
-        row["gap_note"] = "Sitzung 21/50 (2025-02-12) fehlt"
-        self.assertEqual(
-            build._fact_status_text(row), ("unvollständig erfasst: Sitzung 21/50 (2025-02-12) fehlt", None, False)
-        )
-        self.assertEqual(build._fact_status_text(row, with_note=False), ("unvollständig erfasst", None, False))
-
     def test_gap_note_names_two_sittings_and_counts_the_rest(self) -> None:
         gaps = [
             {"document_number": "21/1", "date": "2025-01-01", "reason": "not_persisted"},
