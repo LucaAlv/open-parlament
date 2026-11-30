@@ -138,9 +138,7 @@ It creates these directories under the output directory:
 |-- index.html
 |-- puls.html
 |-- overview.html
-|-- api-sitzungen.html
 |-- sources.html
-|-- settings.html
 |-- database.html
 |-- data/
 |   `-- exports/            # distribution SQLite + table/recipe CSVs + DATA.md + datenstand.json
@@ -148,7 +146,6 @@ It creates these directories under the output directory:
 |-- protocols/
 |-- bills/                  # always published; honest empty state without matching data
 |-- votes/                  # votes/index.html: Abstimmungen archive across all built sittings; always published like bills/
-|-- fakt/                   # "Fakt der Woche": index.html, methodik.html, <period_key>.html, <period_key>-<metric_id>.svg
 `-- abgeordnete/            # always published; observed MPs remain available without a full roster
 ```
 
@@ -161,9 +158,7 @@ Important generated files:
 | `feeds/week-radar.json` | The week radar as data, written on every build: the shown week and the 11 weeks with a Sitzung before it, newest first, with the ranked rows, the Redeanteil as `fraktion`/`sprechrolle` counts and links relative to the site root. `schema_version` 1: fields are only added; a rename or removal raises it. Scanned by the publication check. See README §7 |
 | `feeds/week-radar.xml` | RSS 2.0 feed of the same weeks, one item per finished week (GUID like `2026-W43`). Written only when `OPEN_PARLAMENT_SITE_URL` is an absolute `https://` URL ending in `/` with no user or password, whitespace or control character; a build without it, or with an invalid value, deletes an older feed. Scanned by the publication check |
 | `overview.html` | Protocol/catalog overview |
-| `api-sitzungen.html` | API/session catalog page |
 | `sources.html` | Sources/method page |
-| `settings.html` | Temporary `0.5.x` compatibility page explaining the fixed presentation |
 | `database.html` | "Daten" page: download panel, Datenstand, the executed SQL recipes, schema and foreign-key reference, or a clear SQLite-too-old explanation |
 | `data/features.json` | Schema-v2 publication manifest with fixed presentation and acquisition states |
 | `data/plenarprotokoll-catalog.json` | The whole DIP protocol catalog as of the last online build (`{"authoritative": true, "fetched_at": …, "protocols": […]}`); completeness is judged against it, so only an online build writes it. A build fetches it in full (48 DIP requests) when it is missing or its last full fetch (`full_fetched_at`) is more than 7 days old; otherwise the closed Wahlperioden and the Sonderdrucke come from the cache and only the newest Wahlperiode (plus any closed one whose sittings still disagree on having XML) is fetched, and the merge is used only when it adds up to DIP's total count |
@@ -172,10 +167,6 @@ Important generated files:
 | `protocols/plenarprotokoll-<slug>.html` | Dossier page for one protocol. Each vote panel introduces the recorded subject, date, outcome and raw counts, then shows the committee citation when available, an associated Bundestag report link when available, the DIP abstract of each named Vorgang (the first 3 Vorgang blocks open, the rest folded behind "N weitere Vorgänge anzeigen" when at least 2 would be hidden), the tallies, the Abweichler per Zusammenschluss (a vote-wide "Niemand stimmt anders" only when every group's Einzelstimmen are complete, the groups add up to the vote's total and there is no Abweichler; one vote-wide gap note when no group lists its Einzelstimmen, a group lists Einzelstimmen but has no tally row, or the complete groups do not add up to the total; a group with missing Einzelstimmen carries its own note) and the Einzelstimmen; its first panel carries `id="vote-<id>"`, which the archive links to |
 | `abgeordnete/index.html` and `abgeordnete/<person_id>.html` | MP index/detail pages with roster data, speeches, and roll-call vote participation; a retired or guess-merged person key is a redirect page to the surviving person (see [docs/stable-ids.md](stable-ids.md)) |
 | `votes/index.html` | "Abstimmungen" archive, rendered from the store (`votes_archive_rows` over `features.votes.stored_votes`): every roll-call vote in the store, which holds the sittings with a Dossier, including votes without a TOP assignment, reverse-chronological and grouped by month, with a Fraktion filter and a Politikfeld filter (`?politikfeld=Migration` opens it filtered); each row links to the vote's panel, names the type of its first Drucksache the sitting links (the vote's own TOP first) and, where every group's Einzelstimmen are complete and the groups add up to the vote's total, its Abweichler count |
-| `fakt/index.html` | "Fakten" archive: every posted Fakt der Woche card across all sitting weeks and months |
-| `fakt/methodik.html` | Explains the publication rule: percentile floor, baseline, and why some periods post no fact |
-| `fakt/<period_key>.html` | One page per sitting week (`2026-W37`) or month (`2026-06`) that posted at least one fact |
-| `fakt/<period_key>-<metric_id>.svg` | One downloadable SVG card per publishable fact |
 | `data/open-parlament.sqlite` | SQLite graph store; an online update and `--offline --repersist` rebuild it, and every render reads it (an `--offline` render without a store refuses) |
 | `data/exports/datenstand.json` | Manifest the Daten page renders from: file sizes/checksums, Datenstand, coverage, schema data dictionary, executed recipe rows |
 | `data/exports/g-<hash>/` | One export generation's files (distribution `.sqlite.gz`, table `.csv.gz` extracts, six plain recipe `.csv` files and `DATA.md`); the previous generation is deleted only after `datenstand.json` switches to point at the new one |
@@ -199,7 +190,7 @@ python3 scripts/build_site.py --document-number 21/87
 
 `build_demo_site.py` turns the committed Plenarprotokoll 21/84 TOP 32 a/b fixture into a complete static site without credentials or network access. It is the implementation behind `scripts/preview_site.sh demo`, validates ordinary public output, and prints the exact dossier path plus the next online-update command.
 
-The demo renders from a store, as every build does. It persists the fixture through the production rebuild (`rebuild_database_from_entries`, the path `tests/_site_store_fixture.py` uses) into `OUTPUT/data/open-parlament.sqlite`; the writer lock and staged copies go to `.OUTPUT.private` beside the output directory. The Abgeordnete pages and the dossier's speaker links are read back out of that store (`collect_abgeordnete`), and every page is rendered with it. Without a cached roster or MdB-Stammdaten the store holds the 16 people with a Rede or Beitrag in TOP 32 a/b (14 Redner, 2 with a Beitrag only) as protocol-only records, each with a profile page, and no seat counts; without a cached DIP catalog the Fakt pages list the week and month as incompletely covered. A fixture that does not carry the current speech rule (`speech_kinds.VERSION` in `validation_summary`) stops the demo with exit 1 before anything is staged, and an output directory whose store holds other sittings is refused by the rebuild and left as it was.
+The demo renders from a store, as every build does. It persists the fixture through the production rebuild (`rebuild_database_from_entries`, the path `tests/_site_store_fixture.py` uses) into `OUTPUT/data/open-parlament.sqlite`; the writer lock and staged copies go to `.OUTPUT.private` beside the output directory. The Abgeordnete pages and the dossier's speaker links are read back out of that store (`collect_abgeordnete`), and every page is rendered with it. Without a cached roster or MdB-Stammdaten the store holds the 16 people with a Rede or Beitrag in TOP 32 a/b (14 Redner, 2 with a Beitrag only) as protocol-only records, each with a profile page, and no seat counts. A fixture that does not carry the current speech rule (`speech_kinds.VERSION` in `validation_summary`) stops the demo with exit 1 before anything is staged, and an output directory whose store holds other sittings is refused by the rebuild and left as it was.
 
 `extract_demo_fixture.py` reproducibly rebuilds that fixture from a local copy of the official XML transcript. It deliberately performs no download itself: an operator must explicitly supply the local XML path, and the script refuses an XML of another sitting, an unexpected document set or speech count rather than silently changing the acceptance case. The agenda item comes from the current parser through `validate_dip_protocol.xml_top_fields`, and `validation_summary` from `contribution_summary` over that one item, so the fixture carries the current speech rule and the counts made under it, exactly as a real report does. The output depends only on the XML (no date stamp; `protocol.xml_sha256` names the file), so re-running it on the same XML gives the same bytes. Re-run it whenever the speech rule or the parser's fields change; the demo refuses a fixture under an older rule.
 
@@ -216,7 +207,7 @@ Shared schema-v2 trust boundary for acquisition facts, presentation-state deriva
 
 ## Fixed public presentation and enrichments
 
-Every ordinary static publication has eight stable public destinations: Wochenübersicht, Sitzungen, Gesetzesvorhaben, Abgeordnete, Abstimmungen, Fakten, Daten, and Quellen. Below 1024px, the shared header keeps Wochenübersicht and Sitzungen visible and groups the other six links under the native “Weitere Bereiche” disclosure; at wider sizes all eight links are visible. Public components load unconditionally; no gear, `data-feature-*` CSS gate, or general browser preference decides whether they exist. The compatibility `settings.html` page contains no switches.
+Every ordinary static publication has eight stable public destinations: Wochenübersicht, Sitzungen, Gesetzesvorhaben, Abgeordnete, Abstimmungen, Daten, Quellen, and So arbeitet der Bundestag. Below 1024px, the shared header keeps Wochenübersicht and Sitzungen visible and groups the other six links under the native “Weitere Bereiche” disclosure; at wider sizes all eight links are visible. Public components load unconditionally; no gear, `data-feature-*` CSS gate, or general browser preference decides whether they exist.
 
 Votes, profile links, and the full roster have explicit acquisition states: `not_requested`, `complete`, `partial`, or `failed`. Renderers derive contextual public copy from those facts. A successful lookup with zero matching votes is therefore different from a build that never requested vote data. `data/features.json` aggregates those facts and `sources.html#datenstand` explains them.
 
@@ -282,7 +273,7 @@ It is a library: `build_site.py` persists every report through its staged rebuil
 
 ### `scripts/facts.py`
 
-"Fakt der Woche": the metric registry (`laengste-rede`, `knappste-abstimmung`, `laengste-debatte`, `laengste-sitzung`, `meiste-abweichler`, `erste-reden` per sitting week, plus `aktivste-abgeordnete` and `meistdiskutierter-vorgang` per month), the surprise rule as pure functions (percentile against a same-Wahlperiode baseline, falling back to all coverage below `min_history_weeks`), and the persistence engine. `compute_and_store()` runs on every build right before the Daten export, snapshots three tables — `fact_metrics`, `facts`, `fact_sources` — and writes only when they differ from what is already stored. `build_site.py` calls it, then `write_facts_pages()` renders `fakt/index.html`, `fakt/methodik.html`, and one `fakt/<period_key>.html` page plus one `fakt/<period_key>-<metric_id>.svg` card per publishable fact.
+"Fakt der Woche": the metric registry (`laengste-rede`, `knappste-abstimmung`, `laengste-debatte`, `laengste-sitzung`, `meiste-abweichler`, `erste-reden` per sitting week, plus `aktivste-abgeordnete` and `meistdiskutierter-vorgang` per month), the surprise rule as pure functions (percentile against a same-Wahlperiode baseline, falling back to all coverage below `min_history_weeks`), and the persistence engine. `compute_and_store()` runs on every build right before the Daten export, snapshots three tables — `fact_metrics`, `facts`, `fact_sources` — and writes only when they differ from what is already stored. `build_site.py` calls it. The site has no Fakt der Woche pages since Stage 2 step 0 (`docs/plans/render-layer-and-order.md`); the tables stay in the build store and leave the export, until "Rebuild Fakt der Woche" (TODOS.md) decides what returns.
 
 It also has a standalone read-only replay for evaluating the rule against a live store without writing to it, publishing pages, or touching the export:
 
