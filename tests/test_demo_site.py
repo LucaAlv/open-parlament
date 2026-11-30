@@ -94,6 +94,20 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
+    # Value: protects=a render into an output directory a pre-cut build left behind removes the cut pages, so the published tree matches a fresh build; fails_when=fakt/, api-sitzungen.html or settings.html survive a rebuild; why_new=code review of the surface cut; seam=build_demo into a seeded directory; no_claim=other stale files
+    def test_a_rebuild_removes_the_cut_pages_an_older_build_left(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "site"
+            (output / "fakt" / "cards").mkdir(parents=True)
+            (output / "fakt" / "index.html").write_text("old", encoding="utf-8")
+            (output / "fakt" / "cards" / "card.svg").write_text("old", encoding="utf-8")
+            (output / "api-sitzungen.html").write_text("old", encoding="utf-8")
+            (output / "settings.html").write_text("old", encoding="utf-8")
+            demo.build_demo(output)
+            for cut in ("fakt", "api-sitzungen.html", "settings.html"):
+                with self.subTest(cut=cut):
+                    self.assertFalse((output / cut).exists())
+
     # Value: protects=the legal links are set off from whatever precedes them in a footer, and the Impressum headings keep "§" on the line of its number; fails_when=a footer reads "Quellen und Methode Impressum · Datenschutz" again, or a heading wraps between "§" and "18"; why_new=TODOS.md Impressum/licence ship findings item 9 and review findings item 13; seam=build_demo; no_claim=layout at a given width
     def test_the_legal_links_have_a_leading_separator_and_paragraph_signs_do_not_wrap(self) -> None:
         for relative, markup in self.pages.items():

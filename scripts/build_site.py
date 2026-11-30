@@ -12383,6 +12383,11 @@ def render_site(
     # The archive reads the store, not the reports (A4 slice 1).
     votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), features)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
+    # Pages the site no longer builds: an output directory rendered before the
+    # cut still holds them, and a rebuild must leave the same tree a fresh one does.
+    shutil.rmtree(output_dir / "fakt", ignore_errors=True)
+    for cut_page in ("api-sitzungen.html", "settings.html"):
+        (output_dir / cut_page).unlink(missing_ok=True)
     # The core pages. Each render_* call below owns exactly one output file.
     index_path = output_dir / "index.html"
     pulse_path = output_dir / "puls.html"
