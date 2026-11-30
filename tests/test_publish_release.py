@@ -44,11 +44,12 @@ REPOSITORY = "github.com/LucaAlv/open-parlament"
 class Runner:
     """Runs git for real in the temporary repository, answers gh from a script, and records everything."""
 
-    def __init__(self, gh_tags=(), gh_list_fails=False, gh_view_exists=(), gh_list_stdout=None, gh_create_fails=False, git_tag_fails=False, missing=(), remote_tags=(), ls_remote_fails=False, ls_remote_stdout=None, origin_url="https://github.com/LucaAlv/open-parlament.git", gh_assets=None, gh_download_fails=False):
+    def __init__(self, gh_tags=(), gh_list_fails=False, gh_view_exists=(), gh_list_stdout=None, gh_create_fails=False, git_tag_fails=False, missing=(), remote_tags=(), ls_remote_fails=False, ls_remote_stdout=None, origin_url="https://github.com/LucaAlv/open-parlament.git", gh_assets=None, gh_download_fails=False, gh_download_writes_nothing=False):
         self.origin_url = origin_url
         # tag -> the datenstand.json bytes that release published (gh release download).
         self.gh_assets = dict(gh_assets or {})
         self.gh_download_fails = gh_download_fails
+        self.gh_download_writes_nothing = gh_download_writes_nothing
         self.calls: list[list[str]] = []
         self.missing = tuple(missing)
         self.gh_tags = list(gh_tags)
@@ -73,6 +74,8 @@ class Runner:
             if command[1:3] == ["release", "download"]:
                 if self.gh_download_fails:
                     return SimpleNamespace(returncode=1, stdout="", stderr="error connecting to api.github.com")
+                if self.gh_download_writes_nothing:
+                    return SimpleNamespace(returncode=0, stdout="", stderr="")
                 if command[3] not in self.gh_assets:
                     return SimpleNamespace(returncode=1, stdout="", stderr="release not found")
                 (Path(command[command.index("--dir") + 1]) / "datenstand.json").write_bytes(self.gh_assets[command[3]])
@@ -1020,7 +1023,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.addCleanup(git, self.repo, "tag", "-d", "data-2026.10.01")
         self.runner = Runner(remote_tags=["data-2026.10.01"])
 
-    # Value: protects=--previous-manifest must be the latest published release (origin's tags via git ls-remote, and under --publish also gh's releases; owner decision 2026-11-17), in a dry run too, and is refused when origin holds no release tag or cannot be asked; fails_when=an older previous manifest gives false deltas and can hide a schema change from the authored schema_changes guard (release item 4), a clone that has not fetched (or holds an unpushed tag) decides which release is latest, or a follow-up release is assembled against a release nobody published; why_new=release item 4 took the latest from local tags; seam=main with local tags and a recorded origin; no_claim=whether the previous manifest's bytes are the published asset's (test_publish_refuses_a_previous_manifest_that_is_not_the_published_one)
+    # Value: protects=--previous-manifest must be the latest published release (origin's tags via git ls-remote, and under --publish also gh's releases; owner decision 2026-11-17), in a dry run too, and is refused when origin holds no release tag or cannot be asked; fails_when=an older previous manifest gives false deltas and can hide a schema change from the authored schema_changes guard (release item 4), a clone that has not fetched (or holds an unpushed tag) decides which release is latest, or a follow-up release is assembled against a release nobody published; why_new=release item 4 took the latest from local tags; seam=main with local tags and a recorded origin; no_claim=whether the previous manifest's bytes are the published asset's (test_a_previous_manifest_that_is_not_the_published_one_is_refused)
     def test_the_previous_manifest_must_be_the_latest_release_on_origin(self) -> None:
         previous = self.work / "previous.json"
         previous.write_text(json.dumps({**self.manifest, "tag": "2026.10.01"}), encoding="utf-8")
@@ -1214,8 +1217,8 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertEqual(result["previous_version"], "2026.10.01")
         self.assertNotIn("dry run", stdout)
 
-    # Value: protects=a previous manifest that differs from the published asset never heads the changelog or the withheld cap under --publish, and a dry run names it; fails_when=the comparison is dropped, compares parsed JSON instead of bytes, or runs after assemble; why_new=TODOS (m); seam=main with a recorded gh; no_claim=GitHub serving the asset unchanged (gh mocked)
-    def test_publish_refuses_a_previous_manifest_that_is_not_the_published_one(self) -> None:
+    # Value: protects=a previous manifest that differs from the published asset never heads the changelog, the withheld cap or a release directory, under --publish and in a dry run, and the refusal names a download command that works where a datenstand.json already lies; fails_when=the comparison is dropped, compares parsed JSON instead of bytes, runs after assemble, or a dry run writes a release directory from the wrong file (which then blocks the corrected --publish); why_new=TODOS (m); seam=main with a recorded gh; no_claim=GitHub serving the asset unchanged (gh mocked)
+    def test_a_previous_manifest_that_is_not_the_published_one_is_refused(self) -> None:
         self.assertEqual([u["rede_id"] for u in self.manifest["withheld_reden"]], ["R1", "R2", "R3"])
         published = {**self.manifest, "tag": "2026.10.01"}
         # The local file carries the right tag but leaves out a withheld Rede the published release holds.
@@ -1223,44 +1226,52 @@ class FollowUpReleaseTests(ReleaseTestCase):
         runner_args = {"gh_tags": ["data-2026.10.01"], "remote_tags": ["data-2026.10.01"], "gh_assets": {"data-2026.10.01": json.dumps(published).encode("utf-8")}}
         previous = self.work / "previous.json"
         changes = self.write_changes({"summary": "x"})
-        fix = f"gh release download data-2026.10.01 --pattern datenstand.json --repo {REPOSITORY}"
-        for label, text in (("a withheld Rede left out", json.dumps(local)), ("same JSON, other formatting", json.dumps(published, indent=2))):
+        fix = f"gh release download data-2026.10.01 --pattern datenstand.json --output data-2026.10.01-datenstand.json --clobber --repo {REPOSITORY}"
+        for label, text, mode in (
+            ("a withheld Rede left out", json.dumps(local), ("--publish",)),
+            ("same JSON, other formatting", json.dumps(published, indent=2), ("--publish",)),
+            ("dry run", json.dumps(local), ()),
+        ):
             with self.subTest(label):
                 previous.write_text(text, encoding="utf-8")
                 self.runner = Runner(**runner_args)
-                code, _, stderr = self.run_script("--previous-manifest", str(previous), "--changes", changes, "--publish")
-                self.assert_refused(code, stderr, "is not the datenstand.json published with release data-2026.10.01", fix)
+                code, _, stderr = self.run_script("--previous-manifest", str(previous), "--changes", changes, *mode)
+                self.assert_refused(code, stderr, f"the previous manifest {previous} (sha256 ", "is not the datenstand.json published with release data-2026.10.01", fix)
                 self.assertEqual(self.runner.gh("release", "create"), [])
                 self.assert_nothing_dangerous_ran()
-        with self.subTest("dry run"):
-            previous.write_text(json.dumps(local), encoding="utf-8")
-            self.runner = Runner(**runner_args)
-            code, stdout, stderr = self.run_script("--previous-manifest", str(previous), "--changes", changes)
-            self.assertEqual(code, 0, stderr)
-            self.assertIn(f"--publish would refuse: the previous manifest {previous} (sha256 ", stdout)
-            self.assertIn("is not the datenstand.json published with release data-2026.10.01", stdout)
-            self.assert_nothing_dangerous_ran()
 
-    # Value: protects=a fetch failure refuses --publish and only warns in a dry run; fails_when=a failed or impossible download is read as "matches"; why_new=TODOS (m) plus class 9; seam=main with a recorded gh; no_claim=gh's real error texts
+    # Value: protects=a fetch failure (gh failing, missing, or exiting 0 without the file) refuses --publish and only warns in a dry run, and the warning is printed before any later refusal can hide it; fails_when=a failed or impossible download is read as "matches", a missing file is reported as a gh failure, or a withheld-cap refusal in a dry run hides that the previous manifest was never checked; why_new=TODOS (m) plus class 9; seam=main with a recorded gh; no_claim=gh's real error texts
     def test_a_previous_manifest_that_cannot_be_checked_is_refused(self) -> None:
         previous = self.work / "previous.json"
         previous.write_text(json.dumps({**self.manifest, "tag": "2026.10.01"}), encoding="utf-8")
         args = ("--previous-manifest", str(previous), "--changes", self.write_changes({"summary": "x"}))
         cannot = "cannot fetch the datenstand.json published with release data-2026.10.01"
+        tags = {"gh_tags": ["data-2026.10.01"], "remote_tags": ["data-2026.10.01"]}
         for label, runner, stderr_text in (
-            ("offline", Runner(gh_tags=["data-2026.10.01"], remote_tags=["data-2026.10.01"], gh_download_fails=True), "error connecting to api.github.com"),
-            ("no datenstand.json asset", Runner(gh_tags=["data-2026.10.01"], remote_tags=["data-2026.10.01"]), "release not found"),
+            ("offline", Runner(**tags, gh_download_fails=True), "gh release download failed: error connecting to api.github.com"),
+            ("no datenstand.json asset", Runner(**tags), "gh release download failed: release not found"),
+            ("gh exits 0 without the file", Runner(**tags, gh_download_writes_nothing=True), "gh release download exited 0 but wrote no datenstand.json"),
         ):
             with self.subTest(label):
                 self.runner = runner
                 code, _, stderr = self.run_script(*args, "--publish")
                 self.assert_refused(code, stderr, cannot, stderr_text)
+                if label == "gh exits 0 without the file":
+                    self.assertNotIn("failed", stderr)
                 self.assertEqual(runner.gh("release", "create"), [])
         with self.subTest("dry run with gh not installed"):
             self.runner = Runner(missing=("gh",), remote_tags=["data-2026.10.01"])
             code, stdout, stderr = self.run_script(*args)
             self.assertEqual(code, 0, stderr)
             self.assertNotIn("error:", stderr)
+            self.assertIn(f"--publish would refuse: {cannot}", stdout)
+            self.assertIn("gh release download could not run", stdout)
+        with self.subTest("dry run refused by the withheld cap still names the unchecked file"):
+            shutil.rmtree(self.out / f"data-{VERSION}")
+            previous.write_text(json.dumps({**self.manifest, "tag": "2026.10.01", "withheld_reden": []}), encoding="utf-8")
+            self.runner = Runner(remote_tags=["data-2026.10.01"], gh_download_fails=True)
+            code, stdout, stderr = self.run_script(*args)
+            self.assert_refused(code, stderr, "--confirm-withheld")
             self.assertIn(f"--publish would refuse: {cannot}", stdout)
 
     # Value: protects=the release that follows an export-format bump accepts the older previous manifest and reports the format change in its changelog, while a previous manifest with unusable counts is refused naming the field; fails_when=previous_manifest_problem demands the current export format (the first release after any bump is refused), lets a boolean or text total_rows through, or lets a votes block without members through; why_new=the shapeless-file row only pins the first message of a manifest that is wrong everywhere; seam=main with a previous datenstand.json file; no_claim=changelog rules (tested in test_release_changes)

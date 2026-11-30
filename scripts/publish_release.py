@@ -31,7 +31,8 @@ non-empty and equal to the one that commit holds. The staged copy is checked
 against the verified manifest again before it becomes the release directory.
 A follow-up release's ``--previous-manifest`` must be the latest release tag on
 origin, and its bytes must be the ``datenstand.json`` that release published
-(fetched with ``gh release download``, under ``--publish`` and in a dry run).
+(fetched with ``gh release download``; a mismatch is refused in a dry run too,
+an asset that cannot be fetched only under ``--publish``).
 ``--publish`` refuses a tag that already exists on origin.
 """
 
@@ -453,11 +454,13 @@ def origin_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
 
 
 def published_manifest_problem(repo_root: Path, run: Callable[..., Any], repository: str, version: str, raw: bytes, shown: Path) -> str | None:
-    """Why the --previous-manifest bytes ``raw`` are not the datenstand.json
-    release ``version`` published, or None. The changelog and the withheld cap
-    trust that file: a local copy with the right tag that leaves out a withheld
-    or erased unit lowers the cap's count. Compared byte for byte (sha256) with
-    the release asset; a download that fails is never read as a match."""
+    """Why the --previous-manifest bytes ``raw`` cannot be compared with the
+    datenstand.json release ``version`` published, or None once they match.
+    Raises ReleaseError when they differ, in a dry run too: the changelog, the
+    withheld cap and the release directory would be built from the wrong file
+    (a local copy with the right tag that leaves out a withheld or erased unit
+    lowers the cap's count). Compared byte for byte (sha256) with the release
+    asset; a download that fails is never read as a match."""
     tag = release_version.tag_for(version)
     with tempfile.TemporaryDirectory() as tmp:
         # --dir, not --output -: gh filters escape sequences on stdout, and
@@ -467,26 +470,31 @@ def published_manifest_problem(repo_root: Path, run: Callable[..., Any], reposit
                 ["gh", "release", "download", tag, "--pattern", "datenstand.json", "--dir", tmp, "--repo", f"github.com/{repository}"],
                 cwd=repo_root, capture_output=True, text=True,
             )
-            failure = None if result.returncode == 0 else (result.stderr.strip() or "no message")
+            failure = None if result.returncode == 0 else f"gh release download failed: {result.stderr.strip() or 'no message'}"
         except OSError as exc:
-            failure = str(exc) or "no message"
+            failure = f"gh release download could not run: {exc or 'no message'}"
         asset = Path(tmp) / "datenstand.json"
         if failure is None and not asset.is_file():
-            failure = "no datenstand.json was downloaded"
+            failure = "gh release download exited 0 but wrote no datenstand.json"
         if failure is not None:
             return (
                 f"cannot fetch the datenstand.json published with release {tag} from github.com/{repository} "
-                f"(gh release download failed: {failure}); the changelog and the withheld cap count against it, "
+                f"({failure}); the changelog and the withheld cap count against it, "
                 "so the --previous-manifest cannot be checked"
             )
         published = _sha256(asset)
     local = hashlib.sha256(raw).hexdigest()
     if local == published:
         return None
-    return (
+    # --output with a name of its own and --clobber: a datenstand.json often
+    # lies where the operator runs this, and gh refuses to overwrite a file.
+    fetch = shlex.join([
+        "gh", "release", "download", tag, "--pattern", "datenstand.json", "--output", f"{tag}-datenstand.json", "--clobber",
+        "--repo", f"github.com/{repository}",
+    ])
+    raise ReleaseError(
         f"the previous manifest {shown} (sha256 {local[:12]}) is not the datenstand.json published with release {tag} "
-        f"(sha256 {published[:12]}); download it (gh release download {tag} --pattern datenstand.json --repo github.com/{repository}) "
-        "and give that file as --previous-manifest"
+        f"(sha256 {published[:12]}); download it ({fetch}) and give that file as --previous-manifest"
     )
 
 
@@ -758,6 +766,10 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
         published_problem = published_manifest_problem(repo_root, run, repository, latest, previous_raw, args.previous_manifest)
         if published_problem and args.publish:
             raise ReleaseError(published_problem)
+        if published_problem:
+            # Now, not with the other dry-run notes: a later refusal (the
+            # withheld cap reads this unchecked file) must not hide it.
+            out(f"--publish would refuse: {published_problem}.")
     authored = release_changes.load_authored(args.changes) if args.changes else None
     changes = release_changes.assemble(version=version, released=today, manifest=manifest, previous_manifest=previous, authored=authored)
     problem = withheld_cap_problem(changes, args.confirm_withheld)
@@ -788,8 +800,6 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
             "a GitHub release URL as --base-url does not resolve until the site's link scheme or the host changes "
             "(TODOS: Site hosting plan). Use a host that keeps the directory layout of the release directory."
         )
-        if published_problem:
-            out(f"--publish would refuse: {published_problem}.")
         if waiting:
             out(f"--publish would refuse: {awaiting_text(waiting)}.")
         if unreleased:
