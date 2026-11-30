@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.3.0] - 2026-11-30
+
+A follow-up data release can no longer be built against a wrong copy of the previous release's manifest. The release script downloads the `datenstand.json` the latest release published and compares it byte for byte with the file given as `--previous-manifest`. Before, a local copy with the right tag that left out a withheld or erased Rede was accepted, so the release notes and the withheld-unit cap counted against the wrong file. No figure, schema or export format moves, and no release has been published yet.
+
+### Changed
+
+- **`--previous-manifest` must be the exact file the latest release published.** Every run, a dry run included, refuses a file whose SHA-256 differs from that release's `datenstand.json`, a re-formatted copy of the same JSON too. The refusal names the `gh release download` command that fetches the right file. The check runs before the withheld cap, so a wrong file is refused for what it is and the operator is not asked to confirm units the published release already withheld.
+- **`--publish` refuses when the published manifest cannot be fetched** (offline, gh missing or not logged in). A dry run prints the same reason as `--publish would refuse` and goes on.
+
 ## [0.48.1.0] - 2026-11-30
 
 The site, the data and the citation now carry the project's name, open-parlament. Page titles, headings, the footer, the weekly feed and the facts card say open-parlament; the SQLite download is `open-parlament-<tag>.sqlite.gz`; and the CC BY attribution reads „open-parlament, Adrian Luca Veh“ in `LICENSE-DATA.md`, the codebook's licence layers and on the Quellen page. No figure, table, column or id moves. A replay of the 806 stored sittings keeps every count, all 1,944 Fakten and the schema hash, and the exported CSVs are byte for byte the same. Export format 31 → 32, because the asset name, the licence string and the codebook's citation line change.

@@ -218,6 +218,22 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 
 (o) Wording: the cap's refusal (`publish_release.withheld_cap_problem`) says "adds or changes" and sends the owner to check "an erased unit (no text) against its case in the register"; for a released erased Rede the check is that the `erase` entry was withdrawn on purpose. Name released erased units on their own in the message (native adversarial reader, rerun).
 
+Left by the code review of the (m) change (2026-11-30), none a correctness defect:
+
+(p) A dry run that cannot fetch the published `datenstand.json` (offline, gh missing or not logged in) only warns, then `build_release_directory` still writes `data-<version>/` from the unchecked `--previous-manifest`. If that file was wrong, the later `--publish` with the right file is refused by the reuse check ("remove it or use a fresh --output-dir") until the operator deletes the directory. The mismatch test's Value line names exactly this as a failure; only the fetch-failure path still allows it. Fix: skip the release directory in a dry run while `published_problem` is set, or say in the warning that the directory was built from an unchecked file (`publish_release.run_release`, the `--publish would refuse: {published_problem}` line).
+
+(q) ~~Test gap: `test_a_previous_manifest_that_is_not_the_published_one_is_refused` claims it fails when the comparison "runs after assemble", but its local file leaves out one withheld Rede (R3), under `WITHHELD_CAP = 2`, so moving `published_manifest_problem` below `withheld_cap_problem` (and before `build_release_directory`) keeps it green. Then a mismatched file that exceeds the cap would be refused with a `--confirm-withheld` message that hides the real cause. Fix: add a subtest whose local file leaves out three or more withheld Reden and assert the mismatch message is the refusal.~~ **Completed:** v0.48.3.0 (2026-11-30). Subtest "every withheld Rede left out, over the cap" (local file without R1–R3, dry run); red when the comparison is moved below the cap, green at HEAD.
+
+(r) `published_manifest_problem` formats an `OSError` as `{exc or 'no message'}`; an exception is always truthy, so the fallback never applies and an `OSError()` without args prints "could not run: " with nothing after it. Fix: `str(exc) or 'no message'`.
+
+Left by the /ship review of the (m) change (2026-11-30, native adversarial reader), none a correctness defect; each fails closed:
+
+(s) An orphan `data-*` tag on origin (pushed by a failed `gh release create`, no release behind it) becomes `latest`, so the download fails and `--publish` refuses with "cannot fetch the datenstand.json …" without saying the tag has no release or how to delete it. `remote_tag_exists` gives that advice, but only for the tag being created. Before (m) such a tag was accepted silently, so the refusal is safer; only the message is unhelpful. Fix: on gh's "release not found", reuse the delete-the-tag wording, or leave origin tags without a release out of `latest` (`publish_release.published_manifest_problem`, `run_release`).
+
+(t) The `gh release download` call has no timeout, so a stalled network hangs a dry run that before (m) only made `git ls-remote` calls; with `text=True`, stderr that is not UTF-8 raises `UnicodeDecodeError` as a traceback instead of a `ReleaseError`. Every other gh call in `publish_release.py` shares both patterns. Fix: pass `timeout=` and read `subprocess.TimeoutExpired` and `ValueError` as fetch failures, in one helper all gh calls use.
+
+(u) The cap's baseline is now the published release asset, which anyone with write access can delete and re-upload unless GitHub immutable releases are on; an asset with a withheld or erased Rede left out would lower the cap's count the way (m) described for a local copy. Nothing ties the asset to the `SHA256SUMS` that release published (which can be replaced too). Decide with the hosting plan: turn on immutable releases for the repository, or check the asset against a hash recorded outside the release (owner decision).
+
 **Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed; (i) is a second guard for a store the build cannot write today.
 
 **Effort:** S each.
