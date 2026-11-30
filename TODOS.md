@@ -228,7 +228,7 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 
 ### E17 annex texts: what the code review of 2026-11-26 leaves open
 
-**What:** Items 2 to 7 are done (2026-11-27, with the bullet points above): annex entries are keyed by label and applied in document order, a block wrap ends at the next listed text, an unidentified marker beside another writer's marker refuses with the guard's error (a lone one still passes; see below), `written_contributions` uses `ANNEX_HEADINGS`, the docs say "two or more", and the untested paths have tests. Left: item 1, **keys of annex Reden without an id**, answered "refuse": `mark_annex_texts` stops with `ReviewedUnitsError` when a split part or a wrapped text would go in before an id-less annex `<rede>` of its block, whose `annex_rede_key` would shift. None of the 806 held files has an id-less annex `<rede>`. If one ever appears next to a listed text, carry the inventory key per element through the edit instead (and keep it clear of the `annex:<block>:<place>` ids wraps make).
+**What:** Items 2 to 7 are done (2026-11-27, with the bullet points above): annex entries are keyed by label and applied in document order, a block wrap ends at the next listed text, an unidentified marker beside another writer's marker refuses with the guard's error (a lone one refuses too since 2026-11-30; see below), `written_contributions` uses `ANNEX_HEADINGS`, the docs say "two or more", and the untested paths have tests. Left: item 1, **keys of annex Reden without an id**, answered "refuse": `mark_annex_texts` stops with `ReviewedUnitsError` when a split part or a wrapped text would go in before an id-less annex `<rede>` of its block, whose `annex_rede_key` would shift. None of the 806 held files has an id-less annex `<rede>`. If one ever appears next to a listed text, carry the inventory key per element through the edit instead (and keep it clear of the `annex:<block>:<place>` ids wraps make).
 
 **Why:** a future sitting with that shape stops the run with a precise message and has no fix through the list.
 
@@ -238,17 +238,34 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 
 ### Loose annex paragraphs: what the /ship review of 2026-11-27 leaves open
 
-**What:** Found by Codex, the native adversarial reader and the coverage audit on the /ship of `annex_paragraphs` (v0.46.59.0). None is reached by the 806 held files: after a `<rede>` in their zu-Protokoll blocks the only loose children are the 24 listed `J` paragraphs, 16 `Ende`, 11 `Standard` and 1 `p`, and no annex `<rede>` lacks an id or holds a lone unidentified marker.
-1. **A paragraph holding only a page anchor refuses its sitting.** The guard in `mark_annex_texts` now skips an empty paragraph, but `elem_text` reads a druckseitennummer anchor's `<seite>` number as text, so a classless `<p>` holding only an anchor after a `<rede>` still raises `UnlistedAnnexTextError`, and no `annex_paragraphs` entry fits it. Real files print anchors outside paragraphs. Fix: read paragraph text without page anchors in the guard (and check where else the parser reads `<seite>` as words); test first.
-2. **A run has no end marker.** `move_annex_paragraphs` takes every text paragraph after `first` up to a non-text element or another entry's `first`, so an unrelated trailing text paragraph would be credited to the host's writer. If a real case appears, add an optional `last` key, or refuse a run that does not end at a heading, a non-text element or the block end.
-3. **An id-less annex host cannot be listed.** The guard now refuses loose text after an annex `<rede>` without an id (named `annex:<block>:<n>`), but `ANNEX_HOST_ID_RE` accepts only a source id, so `annex_paragraphs` cannot repair it. Fix with item 1 of the entry above.
-4. **A lone unidentified marker passes the guard.** A `<rede>` whose only marker has a missing, empty or blank id has one key, so it is not refused; Codex saw such a unit stored with empty text. Behaviour predates this branch. Fix: refuse any unidentified marker in a zu-Protokoll `<rede>`, test first.
-5. **Untested arms** (coverage audit): `made()`'s id collision (`created` or `taken`); `first` found twice; two entries on one `first` paragraph; the owner-absent message; an `annex_rede` entry sharing a `rede_id` with another kind.
+**What:** Found by Codex, the native adversarial reader and the coverage audit on the /ship of `annex_paragraphs` (v0.46.59.0). None is reached by the 806 held files: after a `<rede>` in their zu-Protokoll blocks the only loose children are the 24 listed `J` paragraphs, 16 `Ende`, 11 `Standard` and 1 `p`, and no annex `<rede>` lacks an id or holds a lone unidentified marker. Items 2 and 3 are open.
+1. ~~**A paragraph holding only a page anchor refuses its sitting.**~~ **Done 2026-11-30** (branch `annex-paragraph-guards`): `elem_text`, which the stored paragraphs are read with, leaves out what a druckseitennummer anchor holds and keeps its tail, so the page number is no word in the guard, in a Rede or in a moved run.
+2. **A run has no end marker.** `move_annex_paragraphs` takes every text paragraph after `first` up to a non-text element or another entry's `first`, so an unrelated trailing text paragraph would be credited to the host's writer. The run already ends only at a non-text element (a heading, a `<rede>`, a page scrap, a marker), the block end or another entry's `first`. So the rule this item first proposed, refusing a run that does not end at a heading, a non-text element or the block end, could only newly refuse two runs on one host (`test_two_runs_of_one_host`), and would still credit a trailing paragraph: no structural rule sees one. Left open on 2026-11-30. Fix: a required `last` key on `annex_paragraphs` (the run is `first` through `last`; text left behind refuses through the loose-text guard), on the six shipped entries too, once the work on `scripts/reviewed_units.py` running in parallel on 2026-11-30 has landed. All six shipped runs end at the next `<rede>`.
+3. **An id-less annex host cannot be listed.** The guard now refuses loose text after an annex `<rede>` without an id (named `annex:<block>:<n>`), but `ANNEX_HOST_ID_RE` accepts only a source id, so `annex_paragraphs` cannot repair it. Fix with item 1 of the entry above. A second refusal has no fix through the list either: a source speaker marker without a Redner-ID in a zu-Protokoll `<rede>` (item 4), since no entry kind can give a source marker one; the refusal's fix text says so. None of the 4,044 held markers lacks one.
+4. ~~**A lone unidentified marker passes the guard.**~~ **Done 2026-11-30** (branch `annex-paragraph-guards`): any marker without a Redner-ID in a zu-Protokoll `<rede>` refuses its sitting, a marker paragraph without a `<redner>` element included. Both refusals of the guard name an id-less `<rede>` by its key.
+5. ~~**Untested arms** (coverage audit): `made()`'s id collision (`created` or `taken`); `first` found twice; two entries on one `first` paragraph; the owner-absent message; an `annex_rede` entry sharing a `rede_id` with another kind.~~ **Done 2026-11-30** (branch `annex-paragraph-guards`): each has a test that fails when its arm is broken. `made()`'s collision is tested through `mark_annex_texts` itself: `raw_rede_inventory` refuses a source id with a colon first, so no source id reaches the `taken` side through `parse_protocol_xml`.
 
-**Why:** 1 and 3 would stop a future sitting with no fix through the list; 2 and 4 would misattribute or drop words silently; 5 is test hygiene.
+Latent, found while planning and building items 1 and 4; no held input reaches them:
+- `speech_kinds._text`, `called_drucksachen`, `protocol_cut` and `vote_link_review` call `itertext()` themselves and would still read the number of a page anchor in the body. None stores Rede text; the text they read feeds rules.
+- `written_contributions` reads an anchor's page from `@id` only. The form that carries text has `@href` (in WP 20 also `@id`), so such an anchor without `@id` in an annex body would set the current page to None.
+- A page anchor standing directly in the block between two loose paragraphs ends the run. The rest refuses its sitting, and no second entry can place it: its `after` would be a paragraph that has not moved yet.
+- `elem_text` walks a paragraph by recursion (`_printed_text`), where `itertext()` did not: elements nested about 1,000 deep raise `RecursionError` instead of parsing. The deepest element of the 806 held files stands 11 levels down.
+- On the 806 held files, page anchors carry text only in the front matter (`<vorspann>`, 127,584 anchors), so no held input reaches the first of these; all 4,609 anchors in the annex blocks have an `@id`, so none reaches the second either.
+
+**Why:** 3 would stop a future sitting with no fix through the list; 2 would misattribute words silently.
 
 **Effort:** S
 **Priority:** P4
+**Depends on:** 2: the parallel `reviewed_units.py` work. 3: item 1 of "E17 annex texts".
+
+### Written annex Reden lose text after an inline element in the marker paragraph
+
+**What:** A correctness defect older than `annex-paragraph-guards`, reached by held files. For a written annex Rede, `speech_segments(inline=True)` reads only `redner.tail` of the marker paragraph, so everything from an inline `<sub>` or `<a>` in that paragraph on is dropped. 9 units lose about 2,140 characters on the 806 held files (measured 2026-11-30): 19/115 ID1911520900; 19/166 ID1916616500, ID1916616600, ID1916616700; 19/176 ID1917616500, ID1917616600; 19/218 ID1921823400; 19/224 ID1922419600; 20/73 ID207319300. Fix: read the whole marker paragraph after the `<redner>` element, as `elem_text` reads a paragraph, then cut the printed label at its colon; test first, and report the moved texts and word counts of the nine units.
+
+**Why:** Stored Rede text and its word counts are short in a citable dataset.
+
+**Effort:** S
+**Priority:** P2
 **Depends on:** None
 
 ### Census script of the Protokoll gap: hygiene

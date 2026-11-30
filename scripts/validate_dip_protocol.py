@@ -32,7 +32,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterator, Literal, NamedTuple
 
 import derive
 import publication_state as publication
@@ -657,10 +657,21 @@ def iso_date(value: str | None) -> str | None:
     return None
 
 
+def _printed_text(elem: ET.Element) -> Iterator[str]:
+    """``itertext()`` without what a page anchor holds: its ``<seite>`` and
+    ``<seitenbereich>`` name the page that begins there and are no words. The
+    anchor's tail stays."""
+    yield elem.text or ""
+    for child in elem:
+        if not (child.tag == "a" and child.get("typ") == "druckseitennummer"):
+            yield from _printed_text(child)
+        yield child.tail or ""
+
+
 def elem_text(elem: ET.Element | None) -> str:
     if elem is None:
         return ""
-    return clean_text("".join(elem.itertext()))
+    return clean_text("".join(_printed_text(elem)))
 
 
 def child_text(elem: ET.Element, path: str) -> str:
@@ -2181,7 +2192,8 @@ ANNEX_HEADINGS = frozenset({"Anlage_2", "Anlage_3", "Anlage_Strich"})
 #: returns the same XML.
 UNLISTED_ANNEX_TEXT_FIX = ("list the written Rede in scripts/reviewed_units.json with kind annex_rede, "
                            "or its loose paragraphs with kind annex_paragraphs "
-                           "(docs/source-errors.md E17, docs/plans/e17-wp18-texts.md), then re-run")
+                           "(docs/source-errors.md E17, docs/plans/e17-wp18-texts.md), then re-run; "
+                           "no list entry can fix a source speaker marker without a Redner-ID")
 #: The paragraph classes Rede text is printed in, and a paragraph with none
 #: (30 inside zu-Protokoll <rede>s): loose after a <rede>, such a paragraph is
 #: text the guard refuses and an ``annex_paragraphs`` run moves. Page scraps
@@ -2191,10 +2203,10 @@ ANNEX_TEXT_CLASSES = frozenset({"J", "J_1", "J-Strich", "J_Abstand", "N_Anlage",
 
 class UnlistedAnnexTextError(ValueError):
     """A zu-Protokoll annex where a ``<rede>`` holds markers of two or more
-    Redner-IDs or none, a speaker marker stands outside any ``<rede>``, or a
-    paragraph of text stands loose after a ``<rede>``, with no reviewed entry:
-    the words would be dropped or credited to nobody, so the sitting is refused
-    (``UNLISTED_ANNEX_TEXT_FIX``)."""
+    Redner-IDs or none, or a marker without a Redner-ID, a speaker marker stands
+    outside any ``<rede>``, or a paragraph of text stands loose after a
+    ``<rede>``, with no reviewed entry: the words would be dropped or credited to
+    nobody, so the sitting is refused (``UNLISTED_ANNEX_TEXT_FIX``)."""
 
 
 def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: set[str],
@@ -2225,7 +2237,8 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
     each part keeps the ordinal of its marker in the source order.
 
     Afterwards a zu-Protokoll block where a ``<rede>`` holds markers of two or
-    more Redner-IDs or none, a marker stands outside any ``<rede>``, or a text
+    more Redner-IDs or none, or any marker without a Redner-ID (no entry can give
+    a source marker one), a marker stands outside any ``<rede>``, or a text
     paragraph (``ANNEX_TEXT_CLASSES``) stands after a ``<rede>`` with no annex
     heading between, refuses the sitting (``UnlistedAnnexTextError``). An entry
     that does not match its place, two entries of one place, or an entry before
@@ -2400,12 +2413,17 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
             # One writer per person: a merged record's ids name their first
             # (redner_key). A marker naming nobody is keyed by its raw id, so a
             # missing and an empty id are two writers, and the message can sort.
-            ids = {redner_key(marker.find("redner")) or f"no id {marker.find('redner').get('id')!r}"
-                   for marker in child.findall("p[@klasse='redner']") if marker.find("redner") is not None}
+            redners = [marker.find("redner") for marker in child.findall("p[@klasse='redner']")]
+            ids = {redner_key(redner) or f"no id {redner.get('id')!r}" for redner in redners if redner is not None}
             if len(ids) != 1:
                 raise UnlistedAnnexTextError(
-                    f"{sitting}: annex <rede> {child.get('id')} holds " + ("no speaker marker" if not ids else
-                                                                           f"markers of {len(ids)} Redner-IDs ({', '.join(sorted(ids))})"))
+                    f"{sitting}: annex <rede> {after_rede} holds " + ("no speaker marker" if not ids else
+                                                                      f"markers of {len(ids)} Redner-IDs ({', '.join(sorted(ids))})"))
+            for redner in redners:
+                if redner_key(redner) is None:
+                    raw = redner.get("id") if redner is not None else None
+                    raise UnlistedAnnexTextError(
+                        f"{sitting}: annex <rede> {after_rede} holds a speaker marker without a Redner-ID (id {raw!r})")
 
 
 def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list[dict[str, str]]) -> None:
