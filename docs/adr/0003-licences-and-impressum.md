@@ -52,7 +52,9 @@ The site's LLM summaries are not in the export. On the site they must be labelle
 **Clause 5** is passed on as a notice ("Die Nutzungsbedingungen des DIP, insbesondere Nr. 5, gelten für Weiterverwendungen fort"). We don't restate it as our own licence term.
 
 **Short string** for `--data-license` and the manifest:
-> Quelldaten: Deutscher Bundestag/Bundesrat – DIP (Nutzungsbedingungen DIP) und Deutscher Bundestag (namentliche Abstimmungen); Profildaten: abgeordnetenwatch.de (CC0 1.0); eigene Auswertungen: CC BY 4.0 (Namensnennung: Bundestag-Puls, Luca Veh). Aufbereitet und verändert; Details in LICENSE-DATA.md.
+> Quelldaten: Deutscher Bundestag/Bundesrat – DIP (Nutzungsbedingungen DIP) und Deutscher Bundestag (namentliche Abstimmungen); Profildaten: abgeordnetenwatch.de (CC0 1.0); eigene Auswertungen: CC BY 4.0 (Namensnennung: open-parlament, Adrian Luca Veh). Aufbereitet und verändert; Details in LICENSE-DATA.md.
+
+**Amended 2026-11-30 (export format 32, the open-parlament rename).** The attribution names the project open-parlament and the person „Adrian Luca Veh“ (owner answer of 2026-11-29, matching `CITATION.cff` and the Zenodo creator record); until then it read „Namensnennung: Bundestag-Puls, Luca Veh“. `LICENSE-DATA.md`, the CC BY layers of `scripts/data_dictionary.json` and the Quellen page carry the same string, and a test keeps them equal.
 
 **Commercial use:** none, so DIP 4d does not apply today. Revisit if donations start (see D4).
 

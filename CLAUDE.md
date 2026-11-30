@@ -31,7 +31,7 @@ Route by request type:
 
 ### Issue tracker
 
-GitHub Issues (LucaAlv/poliwatch) hold specced work; TODOS.md holds gstack's small/deferred items. Before opening an issue, grep TODOS.md and promote the match (`→ #NN`) instead of duplicating. See `docs/agents/issue-tracker.md`.
+GitHub Issues (LucaAlv/open-parlament) hold specced work; TODOS.md holds gstack's small/deferred items. Before opening an issue, grep TODOS.md and promote the match (`→ #NN`) instead of duplicating. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

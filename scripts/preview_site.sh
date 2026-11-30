@@ -122,7 +122,7 @@ else
   echo $! >"$PID_FILE"
   info "Background preview server started with PID $(cat "$PID_FILE")."
   disown 2>/dev/null || true
-  echo "Bundestag-Puls-Vorschau läuft auf ${URL}"
+  echo "open-parlament-Vorschau läuft auf ${URL}"
   echo "Stoppen mit: scripts/preview_site.sh stop"
   if command -v open >/dev/null 2>&1 && [ "${OPEN_BROWSER:-1}" != "0" ]; then
     info "Opening ${URL} in the default browser."

@@ -1,6 +1,6 @@
 # Raspberry Pi Operations Cheat Sheet
 
-This document collects the commands used regularly to develop Bundestag Pulse on the laptop and run it on the Raspberry Pi.
+This document collects the commands used regularly to develop open-parlament on the laptop and run it on the Raspberry Pi.
 
 The examples assume:
 
@@ -313,7 +313,7 @@ The service is stored at `/etc/systemd/system/poliwatch-update.service`:
 
 ```ini
 [Unit]
-Description=Update the Bundestag Pulse static site
+Description=Update the open-parlament static site
 Wants=network-online.target
 After=network-online.target
 
@@ -333,7 +333,7 @@ The timer is stored at `/etc/systemd/system/poliwatch-update.timer`:
 
 ```ini
 [Unit]
-Description=Update Bundestag Pulse every morning
+Description=Update open-parlament every morning
 
 [Timer]
 OnCalendar=*-*-* 06:15:00

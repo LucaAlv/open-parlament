@@ -1,4 +1,4 @@
-"""Lazy discovery for Bundestag-Puls public components.
+"""Lazy discovery for open-parlament public components.
 
 Public components are product structure, not visitor preferences.  Only the
 developer component is conditional, through an explicit build flag.

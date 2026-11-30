@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Stimmt eine Zahl oder ein Name nicht mit der Quelle überein, ist das ein Datenfehler: [Formular „Datenfehler"](https://github.com/LucaAlv/poliwatch/issues/new?template=datenfehler.yml).
-        Bitte nur Daten, Methode und Code, keine Bewertung von Parteien oder Personen: [Regeln für Beiträge](https://github.com/LucaAlv/poliwatch/blob/main/CODE_OF_CONDUCT.md).
+        Stimmt eine Zahl oder ein Name nicht mit der Quelle überein, ist das ein Datenfehler: [Formular „Datenfehler"](https://github.com/LucaAlv/open-parlament/issues/new?template=datenfehler.yml).
+        Bitte nur Daten, Methode und Code, keine Bewertung von Parteien oder Personen: [Regeln für Beiträge](https://github.com/LucaAlv/open-parlament/blob/main/CODE_OF_CONDUCT.md).
         Bestätigte Fehler werden korrigiert und das Issue geschlossen; eine persönliche Antwort ist nicht garantiert.
   - type: input
     id: seite

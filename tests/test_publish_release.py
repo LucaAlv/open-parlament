@@ -27,7 +27,7 @@ import publish_release as publish
 VERSION = "2026.11.01"
 TODAY = date(2026, 11, 1)
 READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
-BASE_URL = "https://data.example.org/poliwatch/"
+BASE_URL = "https://data.example.org/open-parlament/"
 
 
 def git(repo: Path, *args: str) -> str:
@@ -38,13 +38,13 @@ def git(repo: Path, *args: str) -> str:
 
 
 # The repository CITATION.cff names, which the release DATA.md cites: every gh call is pinned to it.
-REPOSITORY = "github.com/LucaAlv/poliwatch"
+REPOSITORY = "github.com/LucaAlv/open-parlament"
 
 
 class Runner:
     """Runs git for real in the temporary repository, answers gh from a script, and records everything."""
 
-    def __init__(self, gh_tags=(), gh_list_fails=False, gh_view_exists=(), gh_list_stdout=None, gh_create_fails=False, git_tag_fails=False, missing=(), remote_tags=(), ls_remote_fails=False, ls_remote_stdout=None, origin_url="https://github.com/LucaAlv/poliwatch.git"):
+    def __init__(self, gh_tags=(), gh_list_fails=False, gh_view_exists=(), gh_list_stdout=None, gh_create_fails=False, git_tag_fails=False, missing=(), remote_tags=(), ls_remote_fails=False, ls_remote_stdout=None, origin_url="https://github.com/LucaAlv/open-parlament.git"):
         self.origin_url = origin_url
         self.calls: list[list[str]] = []
         self.missing = tuple(missing)
@@ -492,7 +492,7 @@ class ReleaseRepositoryTests(unittest.TestCase):
     # Value: protects=the release is published to the GitHub repository CITATION.cff names, the one a release DATA.md cites, whatever GH_REPO or gh's default says; fails_when=a non-GitHub or malformed repository-code yields a --repo value, or a GitHub URL is not reduced to owner/name; why_new=gh release create resolved its repository itself, so a DATA.md could cite a repository the release is not in (Codex, ship of the release-citation change); seam=none; no_claim=gh's own --repo handling (mocked)
     def test_github_repository_reads_owner_and_name(self) -> None:
         for url, expected in (
-            ("https://github.com/LucaAlv/poliwatch", "LucaAlv/poliwatch"),
+            ("https://github.com/LucaAlv/open-parlament", "LucaAlv/open-parlament"),
             ("https://github.com/a-b/c.d.git", "a-b/c.d"),
             ("https://gitlab.com/a/b", None),
             ("https://github.com/a", None),
@@ -507,31 +507,31 @@ class ReleaseRepositoryTests(unittest.TestCase):
     # Value: protects=an origin URL counts as a github.com repository only when its host is github.com, whatever credentials, fragments or queries it carries; fails_when=a crafted origin whose real host is elsewhere is read as the cited repository, so another server answers the tag checks (Codex fix-check); why_new=the origin check is new; seam=none; no_claim=git's own URL parsing beyond these forms
     def test_remote_github_repository_needs_github_as_the_host(self) -> None:
         for url, expected in (
-            ("https://github.com/LucaAlv/poliwatch.git", "LucaAlv/poliwatch"),
-            ("https://x-access-token:T@github.com/LucaAlv/poliwatch.git", "LucaAlv/poliwatch"),
-            ("git@github.com:LucaAlv/poliwatch.git", "LucaAlv/poliwatch"),
-            ("ssh://git@github.com/LucaAlv/poliwatch", "LucaAlv/poliwatch"),
-            ("https://evil.example#@github.com/LucaAlv/poliwatch.git", None),
-            ("https://evil.example?@github.com/LucaAlv/poliwatch.git", None),
-            ("https://github.com/LucaAlv/poliwatch.git?x=1", None),
-            ("https://github.com/LucaAlv/poliwatch.git#frag", None),
-            ("https://github.com:8443/LucaAlv/poliwatch", None),
-            ("https://github.com.evil.example/LucaAlv/poliwatch", None),
-            ("http://github.com/LucaAlv/poliwatch", None),
+            ("https://github.com/LucaAlv/open-parlament.git", "LucaAlv/open-parlament"),
+            ("https://x-access-token:T@github.com/LucaAlv/open-parlament.git", "LucaAlv/open-parlament"),
+            ("git@github.com:LucaAlv/open-parlament.git", "LucaAlv/open-parlament"),
+            ("ssh://git@github.com/LucaAlv/open-parlament", "LucaAlv/open-parlament"),
+            ("https://evil.example#@github.com/LucaAlv/open-parlament.git", None),
+            ("https://evil.example?@github.com/LucaAlv/open-parlament.git", None),
+            ("https://github.com/LucaAlv/open-parlament.git?x=1", None),
+            ("https://github.com/LucaAlv/open-parlament.git#frag", None),
+            ("https://github.com:8443/LucaAlv/open-parlament", None),
+            ("https://github.com.evil.example/LucaAlv/open-parlament", None),
+            ("http://github.com/LucaAlv/open-parlament", None),
             ("https://[bad", None),
-            ("ssh://git:secret%40evil.example%2f@github.com/LucaAlv/poliwatch.git", None),
-            ("ssh://git:pw@github.com/LucaAlv/poliwatch.git", None),
-            ("https://tok%40evil.example%2f@github.com/LucaAlv/poliwatch.git", None),
-            ("https://github.com/LucaAlv%2fx/poliwatch", None),
-            ("git@github.com:LucaAlv/poliwatch.git?x", None),
-            ("https://github.com/LucaAlv/poliwatch.git.git", "LucaAlv/poliwatch.git"),
-            ("git@github.com:LucaAlv/poliwatch.git.git", "LucaAlv/poliwatch.git"),
-            ("https://GITHUB.COM/LucaAlv/poliwatch.git", "LucaAlv/poliwatch"),
-            ("git@GitHub.com:LucaAlv/poliwatch", "LucaAlv/poliwatch"),
-            ("https://github.com/./poliwatch", None),
-            ("git@g\u0131thub.com:LucaAlv/poliwatch.git", None),
-            ("https://g\u0131thub.com/LucaAlv/poliwatch", None),
-            ("https://github.com/Luca\u212aAlv/poliwatch", None),
+            ("ssh://git:secret%40evil.example%2f@github.com/LucaAlv/open-parlament.git", None),
+            ("ssh://git:pw@github.com/LucaAlv/open-parlament.git", None),
+            ("https://tok%40evil.example%2f@github.com/LucaAlv/open-parlament.git", None),
+            ("https://github.com/LucaAlv%2fx/open-parlament", None),
+            ("git@github.com:LucaAlv/open-parlament.git?x", None),
+            ("https://github.com/LucaAlv/open-parlament.git.git", "LucaAlv/open-parlament.git"),
+            ("git@github.com:LucaAlv/open-parlament.git.git", "LucaAlv/open-parlament.git"),
+            ("https://GITHUB.COM/LucaAlv/open-parlament.git", "LucaAlv/open-parlament"),
+            ("git@GitHub.com:LucaAlv/open-parlament", "LucaAlv/open-parlament"),
+            ("https://github.com/./open-parlament", None),
+            ("git@g\u0131thub.com:LucaAlv/open-parlament.git", None),
+            ("https://g\u0131thub.com/LucaAlv/open-parlament", None),
+            ("https://github.com/Luca\u212aAlv/open-parlament", None),
         ):
             with self.subTest(url=url):
                 self.assertEqual(publish.remote_github_repository(url), expected)
@@ -709,9 +709,9 @@ class PublishTests(ReleaseTestCase):
     # Value: protects=the origin the tag checks ask is the repository the release goes to (CITATION.cff's, which DATA.md cites); fails_when=origin is a fork or another repository and its tag answers stand in for the destination's, so gh attaches the release to a tag the checks never saw (Codex, ship of the release-citation change); why_new=the release is pinned to CITATION.cff's repository with --repo, origin is not; seam=main with a recorded git remote and gh; no_claim=the real remote (mocked)
     def test_publish_refuses_an_origin_that_is_not_the_cited_repository(self) -> None:
         for label, origin, fragments in (
-            ("a fork", "https://github.com/someone/poliwatch.git", ("origin", "someone/poliwatch", "LucaAlv/poliwatch")),
+            ("a fork", "https://github.com/someone/open-parlament.git", ("origin", "someone/open-parlament", "LucaAlv/open-parlament")),
             ("no origin", None, ("origin", "No such remote")),
-            ("another host", "https://gitlab.com/LucaAlv/poliwatch.git", ("origin", "gitlab.com")),
+            ("another host", "https://gitlab.com/LucaAlv/open-parlament.git", ("origin", "gitlab.com")),
         ):
             with self.subTest(label):
                 runner = Runner(origin_url=origin)
@@ -732,7 +732,7 @@ class PublishTests(ReleaseTestCase):
         self.assert_refused(code, stderr, "origin")
         self.assertNotIn("SECRET123", stderr)
         shutil.rmtree(self.out, ignore_errors=True)
-        for origin in ("git@github.com:LucaAlv/poliwatch.git", "ssh://git@github.com/lucaalv/poliwatch", "https://github.com/LucaAlv/poliwatch", "https://x-access-token:SECRET123@github.com/LucaAlv/poliwatch.git"):
+        for origin in ("git@github.com:LucaAlv/open-parlament.git", "ssh://git@github.com/lucaalv/open-parlament", "https://github.com/LucaAlv/open-parlament", "https://x-access-token:SECRET123@github.com/LucaAlv/open-parlament.git"):
             with self.subTest(origin=origin):
                 runner = Runner(origin_url=origin)
                 code, _, stderr = self.run_script("--initial", "--publish", runner=runner)

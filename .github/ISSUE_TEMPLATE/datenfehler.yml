@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Danke für die Meldung. Ein Datenfehler lässt sich prüfen, wenn die Stelle auf der Seite und die Stelle in der Quelle nebeneinanderstehen.
-        Bitte nur Daten, Methode und Code, keine Bewertung von Parteien oder Personen: [Regeln für Beiträge](https://github.com/LucaAlv/poliwatch/blob/main/CODE_OF_CONDUCT.md).
+        Bitte nur Daten, Methode und Code, keine Bewertung von Parteien oder Personen: [Regeln für Beiträge](https://github.com/LucaAlv/open-parlament/blob/main/CODE_OF_CONDUCT.md).
         Bestätigte Fehler werden korrigiert und das Issue geschlossen; eine persönliche Antwort ist nicht garantiert.
         Persönliche Anliegen (Datenschutz, Korrekturwünsche betroffener Personen, Presse) gehören nicht in ein öffentliches Issue.
   - type: input

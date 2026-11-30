@@ -6,10 +6,10 @@
     "dip-oder-bundestag-abstimmungen": "Je nach Zeile DIP-Nutzungsbedingungen (DIP-Personenliste, XML-Rednerangabe) oder Quelle Deutscher Bundestag (Mitgliederliste der namentlichen Abstimmungen) gemäß LICENSE-DATA.md; die Zeile sagt nicht, welche Quelle griff.",
     "abgeordnetenwatch": "Abgeordnetenwatch-Profildaten: CC0 1.0; Attribution als Courtesy gemäß LICENSE-DATA.md.",
     "abgeordnetenwatch-mit-bundestag-fallback": "Bestehender Manifest-Layer abgeordnetenwatch: CC0 1.0 für aw-Profildaten. Ein Bundestags-Fallback bleibt Bundestagsquelle; der grobe Tag ist kein Nachweis ausschließlicher aw-Herkunft (LICENSE-DATA.md/ADR 0003).",
-    "eigene-auswertung": "Eigene Auswertung CC BY 4.0 (Bundestag-Puls, Luca Veh); verwendete Quelldaten behalten ihre jeweiligen Bedingungen.",
-    "eigene-auswertung-uebernommene-quelldaten": "Eigene Auswertung CC BY 4.0 (Bundestag-Puls, Luca Veh); zugrunde liegende Quellenbedingungen gelten für übernommene Quelldaten weiter.",
-    "eigene-metadaten": "Eigene Projektmetadaten und Schlüssel: CC BY 4.0 (Bundestag-Puls, Luca Veh); verwendete Eingangsquellen behalten ihre jeweiligen Bedingungen.",
-    "eigene-metadaten-zuordnung": "Eigene Projektmetadaten und Schlüssel: CC BY 4.0 (Bundestag-Puls, Luca Veh); etwaige Quellwerte, auf denen die Zuordnung beruht, behalten ihre Quellenbedingungen.",
+    "eigene-auswertung": "Eigene Auswertung CC BY 4.0 (open-parlament, Adrian Luca Veh); verwendete Quelldaten behalten ihre jeweiligen Bedingungen.",
+    "eigene-auswertung-uebernommene-quelldaten": "Eigene Auswertung CC BY 4.0 (open-parlament, Adrian Luca Veh); zugrunde liegende Quellenbedingungen gelten für übernommene Quelldaten weiter.",
+    "eigene-metadaten": "Eigene Projektmetadaten und Schlüssel: CC BY 4.0 (open-parlament, Adrian Luca Veh); verwendete Eingangsquellen behalten ihre jeweiligen Bedingungen.",
+    "eigene-metadaten-zuordnung": "Eigene Projektmetadaten und Schlüssel: CC BY 4.0 (open-parlament, Adrian Luca Veh); etwaige Quellwerte, auf denen die Zuordnung beruht, behalten ihre Quellenbedingungen.",
     "bundestag-stammdaten": "Quelle Deutscher Bundestag; MdB-Stammdaten (bundestag.de/services/opendata). Eine neue Quelle unter ADR 0003; die Bedingungen der Weiterverbreitung sind noch offen und werden vor einer Veröffentlichung geklärt (Roadmap Track D)."
   },
   "tables": {

@@ -1,4 +1,4 @@
-"""Bundestag-Puls public components and operator enrichments.
+"""open-parlament public components and operator enrichments.
 
 This module deliberately depends on the standard library only.  Renderers may import the
 registry, while :mod:`features.loader` performs the lazy component imports after the build

@@ -179,7 +179,7 @@ class PublicationStateContractTests(unittest.TestCase):
                     (root / "index.html").write_text(text, encoding="utf-8")
                     self.assertEqual(publication.validate_public_output(root), [])
             for text in (
-                "<p>/home/runner/work/poliwatch</p>",
+                "<p>/home/runner/work/open-parlament</p>",
                 '<a href="file:///Users/example/site">x</a>',
                 '<code>"/Users/example"</code>',
                 r"<p>C:\\Users\\example</p>",
@@ -210,7 +210,7 @@ class PublicationStateContractTests(unittest.TestCase):
             (root / "data" / "exports" / "datenstand.json").write_text('{"license": ""}\n', encoding="utf-8")
             (generation / "notes.md").write_text("/Users/example", encoding="utf-8")
             self.assertEqual(publication.validate_public_output(root), [])
-            (generation / "DATA.md").write_text("# DATA\n\nSiehe /Users/example/poliwatch/docs.\n", encoding="utf-8")
+            (generation / "DATA.md").write_text("# DATA\n\nSiehe /Users/example/open-parlament/docs.\n", encoding="utf-8")
             self.assertEqual(
                 publication.validate_public_output(root),
                 ["data/exports/g-0123456789ab/DATA.md:3: local-path"],

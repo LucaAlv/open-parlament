@@ -3,7 +3,7 @@
 A main release becomes stable when the owner has run every step below on it and the record `docs/release-reviews/<version>.md` says "stable". Run it about every three months (plan decision Q3, `docs/plans/release-readiness.md`). The first release is reviewed in full and is the first stable. What main and stable releases are, and what may change between releases, is in `docs/release-policy.md`; the record starts from `docs/release-reviews/TEMPLATE.md`.
 
 **Inputs.**
-- The candidate's release directory `data-<version>/`, checked with `shasum -a 256 -c SHA256SUMS`. Its SQLite is the asset `bundestag-pulse-<version>.sqlite.gz`.
+- The candidate's release directory `data-<version>/`, checked with `shasum -a 256 -c SHA256SUMS`. Its SQLite is the asset `open-parlament-<version>.sqlite.gz`.
 - The last stable's release directory (none for the first).
 - The source XML of the candidate's sittings: `data/xml/` of the site output directory the release was built from.
 - CPP-BT's newest speech metadata from Zenodo (`CPP-BT_<date>_DE_CSV_Reden_Metadaten.zip`, concept DOI 10.5281/zenodo.4542661, CC0). Download it with the owner's approval, and record its version and SHA-256 in the review record. Never commit it.

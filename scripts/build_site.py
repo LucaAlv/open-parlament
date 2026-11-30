@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a static Bundestag Pulse overview site for multiple sittings."""
+"""Build the static open-parlament site for multiple sittings."""
 
 # NOTE: the docstring above is short on purpose - parse_args() passes it to
 # argparse as the --help description. The map of the build lives here instead.
@@ -3856,7 +3856,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 31
+EXPORT_FORMAT = 32
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -3874,7 +3874,7 @@ CODEBOOK_INPUT_FILES = {
 LICENSE_FILE_NAME = Path(CODEBOOK_INPUT_FILES["license"]).name
 DIP_TERMS_URL = "https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf"
 # The attribution name LICENSE-DATA.md uses; PRODUCT.md has not settled the product name.
-ATTRIBUTION_NAME = "Bundestag-Puls"
+ATTRIBUTION_NAME = "open-parlament"
 # Per-Wahlperiode counts in DATA.md, in table order.
 COVERAGE_COUNT_TABLES = ("agenda_items", "speeches", "contributions", "votes", "vote_members")
 # Each counted table's rows joined to their protocol (LEFT: a row without one counts as unbekannt).
@@ -5160,7 +5160,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
             _license_notice(license_doc), "",
             "Die Erzeugung dieser Dateien erteilt keine Veröffentlichungserlaubnis; die Weiterverbreitung der namentlichen Abstimmungsdaten (ADR 0003) und der MdB-Stammdaten bleibt eine offene Frage.", "",
             "## Diesen Export zitieren", "",
-            f"{ATTRIBUTION_NAME} (Arbeitstitel; der Produktname ist nicht festgelegt), {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
+            f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
             *_citation_reference(manifest, citation), ""]
 
 
@@ -5537,7 +5537,7 @@ def _run_export(
 
         unpacked_bytes = vacuum_path.stat().st_size
         unpacked_sha256 = _hash_file(vacuum_path)
-        sqlite_name = f"bundestag-pulse-{tag}.sqlite.gz"
+        sqlite_name = f"open-parlament-{tag}.sqlite.gz"
         sqlite_path = gen_dir / sqlite_name
         with vacuum_path.open("rb") as source_file, sqlite_path.open("wb") as target_file:
             gz = gzip.GzipFile(filename="", mode="wb", fileobj=target_file, compresslevel=6, mtime=0)
@@ -6181,7 +6181,7 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
             """
             for column in table["columns"]
         )
-        description = DATABASE_TABLE_DESCRIPTIONS.get(table["name"], "Persistierte Tabelle aus dem Bundestag-Puls-Graph.")
+        description = DATABASE_TABLE_DESCRIPTIONS.get(table["name"], "Persistierte Tabelle aus dem open-parlament-Graph.")
         table_rows.append(
             f"""
             <div class="table-row" id="table-{pulse_html.esc(table['name'])}">
@@ -6445,7 +6445,7 @@ def render_database_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Daten</title>
+  <title>open-parlament · Daten</title>
   {pulse_html.page_head(features)}
   <style>
     {_daten_page_styles()}
@@ -6484,14 +6484,14 @@ sqlite3 -header -column {pulse_html.esc(manifest['files'][0]['name'].removesuffi
         <p>Python (stdlib):</p>
         <pre><code>import gzip, shutil, sqlite3, urllib.request
 url = "{pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}"
-urllib.request.urlretrieve(url, "bundestag-pulse.sqlite.gz")
-with gzip.open("bundestag-pulse.sqlite.gz", "rb") as src, open("bundestag-pulse.sqlite", "wb") as dst:
+urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
+with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
     shutil.copyfileobj(src, dst)
-conn = sqlite3.connect("bundestag-pulse.sqlite")
+conn = sqlite3.connect("open-parlament.sqlite")
 print(conn.execute("SELECT COUNT(*) FROM protocols").fetchone())</code></pre>
         <p>Pandas:</p>
         <pre><code>import pandas as pd, sqlite3
-conn = sqlite3.connect("bundestag-pulse.sqlite")
+conn = sqlite3.connect("open-parlament.sqlite")
 speeches = pd.read_sql("SELECT * FROM speeches", conn)
 # CSV alternative: pd.read_csv("speeches-local.csv.gz", keep_default_na=False, dtype={{"mp_id": "string"}})</code></pre>
         <p>SQLite ist die maßgebliche Quelle; die CSV-Dateien sind ein verbatim Export ohne Formel-Escaping &mdash; beim Import in Tabellenkalkulationen als Text behandeln.</p>
@@ -6530,7 +6530,7 @@ def render_database_unavailable_page(features: Selection, *, reason: str | None 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Daten</title>
+  <title>open-parlament · Daten</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{ --ink:#171a1f; --muted:#606a78; --line:#d9dee6; --paper:#f7f8fa; --panel:#ffffff; --blue:#174ea6; }}
@@ -6640,7 +6640,7 @@ def render_landing_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Debatten und Entscheidungen im Bundestag</title>
+  <title>open-parlament · Debatten und Entscheidungen im Bundestag</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -6694,7 +6694,7 @@ def render_landing_page(
         <p>Offizielle Quellen, Verarbeitung und Grenzen der Auswertungen.</p></li>{data}</ul>
       </section>
     </main>
-    <footer>Statischer Prototyp · Bundestag-Puls. Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Datenquellen und Methode sind unter <a href="sources.html">Quellen</a> dokumentiert {pulse_html.render_legal_links(depth=0)}</footer>
+    <footer>Statischer Prototyp · open-parlament. Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Datenquellen und Methode sind unter <a href="sources.html">Quellen</a> dokumentiert {pulse_html.render_legal_links(depth=0)}</footer>
   </div>
   {pulse_html.page_scripts(features)}
 </body>
@@ -6944,7 +6944,7 @@ def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection |
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls &middot; Abstimmungen</title>
+  <title>open-parlament &middot; Abstimmungen</title>
   {pulse_html.page_head(features)}
   <style>{votes_archive_styles()}</style>
 </head>
@@ -7482,7 +7482,7 @@ def render_pulse_shell(features: Selection, message: str) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls</title>
+  <title>open-parlament</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -7518,7 +7518,7 @@ def render_pulse_shell(features: Selection, message: str) -> str:
   <div class="shell">
     {pulse_html.render_global_header()}
     <header class="page-header">
-      <h1>Bundestag-Puls</h1>
+      <h1>open-parlament</h1>
       <p>{pulse_html.esc(message)}</p>
     </header>
     <footer>
@@ -8035,7 +8035,7 @@ def render_front_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Wochenübersicht</title>
+  <title>open-parlament · Wochenübersicht</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -9462,7 +9462,7 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
 <html lang="de">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Gesetzesvorhaben</title>
+  <title>open-parlament · Gesetzesvorhaben</title>
   {pulse_html.page_head(features)}
   <style>{bill_page_styles()}</style>
 </head>
@@ -9638,7 +9638,7 @@ def render_bill_detail(
 <html lang="de">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{pulse_html.esc(bill.get('title'))} · Bundestag-Puls</title>
+  <title>{pulse_html.esc(bill.get('title'))} · open-parlament</title>
   {pulse_html.page_head(features)}
   <style>{bill_page_styles()}</style>
 </head>
@@ -10560,7 +10560,7 @@ def render_abgeordnete_index(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Abgeordnete</title>
+  <title>open-parlament · Abgeordnete</title>
   {pulse_html.page_head(features)}
   <style>{abgeordnete_styles()}</style>
 </head>
@@ -10766,7 +10766,7 @@ def render_abgeordnete_detail(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{pulse_html.esc(mp.get('name'))} · Bundestag-Puls</title>
+  <title>{pulse_html.esc(mp.get('name'))} · open-parlament</title>
   {pulse_html.page_head(features)}
   <style>{abgeordnete_styles()}</style>
 </head>
@@ -11475,7 +11475,7 @@ def render_facts_archive(all_facts: list[dict[str, Any]], features: Selection | 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Fakt der Woche</title>
+  <title>open-parlament · Fakt der Woche</title>
   {pulse_html.page_head(features)}
   <style>{_facts_page_style()}</style>
 </head>
@@ -11571,7 +11571,7 @@ def render_facts_week(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Fakt der Woche {pulse_html.esc(period_text)}</title>
+  <title>open-parlament · Fakt der Woche {pulse_html.esc(period_text)}</title>
   {pulse_html.page_head(features)}
   <style>{_facts_page_style()}</style>
 </head>
@@ -11630,7 +11630,7 @@ def render_facts_methodik(features: Selection | None = None, coverage: str | Non
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Fakt der Woche: Methodik</title>
+  <title>open-parlament · Fakt der Woche: Methodik</title>
   {pulse_html.page_head(features)}
   <style>{_facts_page_style()}</style>
 </head>
@@ -11939,7 +11939,7 @@ def render_overview(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Sitzungen</title>
+  <title>open-parlament · Sitzungen</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -12160,7 +12160,7 @@ def render_overview(
     {pulse_html.render_global_header(active="overview")}
     <header class="page-header">
       <div>
-        <h1>Bundestag-Puls</h1>
+        <h1>open-parlament</h1>
         <p class="subtitle">Umfassender Plenarprotokoll-Katalog aus der DIP-API mit erzeugten Dossiers für ausgewählte Sitzungen.</p>
       </div>
       <div>
@@ -12421,7 +12421,7 @@ def render_catalog_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Alle API-Sitzungen</title>
+  <title>open-parlament · Alle API-Sitzungen</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -12815,7 +12815,7 @@ def render_bundestag_page(features: Selection | None = None) -> str:
             "<p>Eine namentliche Abstimmung findet statt, wenn eine Fraktion oder fünf Prozent der anwesenden "
             "Mitglieder sie bis zum Beginn der Sitzung verlangen. Jedes Mitglied gibt dann eine "
             "Abstimmungskarte mit seinem Namen ab. Nur bei ihr ist festgehalten, wie jedes einzelne Mitglied "
-            "gestimmt hat; Bundestag-Puls zeigt Einzelstimmen deshalb nur für "
+            "gestimmt hat; open-parlament zeigt Einzelstimmen deshalb nur für "
             '<a href="votes/index.html">namentliche Abstimmungen</a>.</p>'
             "<p>Beschlossen ist, wofür die Mehrheit der abgegebenen Stimmen stimmt, soweit das Grundgesetz "
             "nichts anderes bestimmt. Stimmengleichheit verneint die Frage, Enthaltungen zählen für die "
@@ -12830,7 +12830,7 @@ def render_bundestag_page(features: Selection | None = None) -> str:
             "Freies Mandat",
             "<p>Die Abgeordneten sind „Vertreter des ganzen Volkes, an Aufträge und Weisungen nicht gebunden "
             "und nur ihrem Gewissen unterworfen“. Eine Stimme gegen das Mehrheitsvotum des eigenen "
-            "Zusammenschlusses verstößt gegen keine Regel. Bundestag-Puls nennt sie Abweichung und zählt sie, "
+            "Zusammenschlusses verstößt gegen keine Regel. open-parlament nennt sie Abweichung und zählt sie, "
             "ohne sie zu bewerten.</p>",
             _gg("38", "Art. 38 Abs. 1 Satz 2 GG"),
         ),
@@ -12861,7 +12861,7 @@ def render_bundestag_page(features: Selection | None = None) -> str:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · So arbeitet der Bundestag</title>
+  <title>open-parlament · So arbeitet der Bundestag</title>
   {pulse_html.page_head(features)}
   <style>{bill_styles()}
     .explainer {{ display:grid; gap:16px; max-width:860px; margin-top:18px; }}
@@ -12902,8 +12902,8 @@ def render_bundestag_page(features: Selection | None = None) -> str:
 # The sessionStorage keys page_scripts() writes, each on a click only, with what
 # it holds (ADR 0003 question 8: one session, DSK Orientierungshilfe Rn. 80). tests/test_demo_site.py checks this against the scripts.
 DATENSCHUTZ_STORAGE_KEYS = (
-    ("bundestag-pulse-theme", "ob Sie das helle oder das dunkle Design gewählt haben, sobald Sie den Schalter „Dunkel“/„Hell“ betätigen"),
-    ("bundestag-pulse-ai-summaries-v1", "ob die KI-Zusammenfassungen ein- oder ausgeklappt sind, sobald Sie den Schalter dafür betätigen"),
+    ("open-parlament-theme", "ob Sie das helle oder das dunkle Design gewählt haben, sobald Sie den Schalter „Dunkel“/„Hell“ betätigen"),
+    ("open-parlament-ai-summaries-v1", "ob die KI-Zusammenfassungen ein- oder ausgeklappt sind, sobald Sie den Schalter dafür betätigen"),
 )
 # Hosts the pages load anything from (scripts, styles, fonts, images): none.
 DATENSCHUTZ_LOADED_HOSTS: tuple[str, ...] = ()
@@ -12947,7 +12947,7 @@ def _legal_page(title: str, lead: str, body: str, features: Selection | None) ->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · {pulse_html.esc(title)}</title>
+  <title>open-parlament · {pulse_html.esc(title)}</title>
   {pulse_html.page_head(features)}
   <style>{bill_styles()}
     .legal {{ display:grid; gap:16px; max-width:860px; margin-top:18px; }}
@@ -13204,7 +13204,7 @@ def render_sources_page(
         ("abgeordnetenwatch.de: Wahlkreis, Bundesland, Geburtsjahr, Beruf, Geschlecht, Profil-ID und Profil-Link",
          '<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.de">CC0 1.0</a>; die Quelle wird ohne Pflicht genannt.'),
         ("Eigene Auswertungen: Zählungen, Zuordnungen, Politikfelder, Fakten und Personenregister",
-         f'<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, Namensnennung „{ATTRIBUTION_NAME}, Luca Veh“. '
+         f'<a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>, Namensnennung „{ATTRIBUTION_NAME}, Adrian Luca Veh“. '
          "Die Bedingungen der verwendeten Quelldaten gelten weiter."),
     )
     licence_rows = "".join(f"<tr><th scope=\"row\">{pulse_html.esc(data)}</th><td>{terms}</td></tr>" for data, terms in licence_layers)
@@ -13240,7 +13240,7 @@ def render_sources_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Quellen</title>
+  <title>open-parlament · Quellen</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -13425,7 +13425,7 @@ def render_sources_page(
     <header class="page-header">
       <div>
         <h1>Quellen</h1>
-        <p class="subtitle">Bundestag-Puls basiert auf offiziellen Parlamentsunterlagen. Diese Seite dokumentiert, welche Quellen genutzt werden, wie sie verarbeitet werden und was bewusst ausgeschlossen bleibt.</p>
+        <p class="subtitle">open-parlament basiert auf offiziellen Parlamentsunterlagen. Diese Seite dokumentiert, welche Quellen genutzt werden, wie sie verarbeitet werden und was bewusst ausgeschlossen bleibt.</p>
       </div>
       <div class="latest">
         <span>Zuletzt erzeugt</span>
@@ -13860,7 +13860,7 @@ def render_settings_page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bundestag-Puls · Feste öffentliche Ansicht</title>
+  <title>open-parlament · Feste öffentliche Ansicht</title>
   {pulse_html.page_head()}
   <style>
     :root {{ --ink:#171a1f; --muted:#606a78; --line:#d9dee6; --paper:#f7f8fa; --panel:#fff; --blue:#174ea6; }}
@@ -13887,7 +13887,7 @@ def render_settings_page(
     <header class="page-header">
       <span class="eyebrow">Kompatibilitätsseite · Version 0.5.x</span>
       <h1>Eine feste öffentliche Ansicht</h1>
-      <p>Bundestag-Puls veröffentlicht jetzt eine gemeinsame, redaktionell gestaltete Ansicht. Frühere Baustein-Einstellungen in diesem Browser werden nicht mehr verwendet.</p>
+      <p>open-parlament veröffentlicht jetzt eine gemeinsame, redaktionell gestaltete Ansicht. Frühere Baustein-Einstellungen in diesem Browser werden nicht mehr verwendet.</p>
     </header>
     <main class="compatibility-card">
       <h2>Was sich geändert hat</h2>

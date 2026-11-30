@@ -18,7 +18,7 @@ def _git(*args: str) -> subprocess.CompletedProcess:
 
 
 class RepoHygieneTests(unittest.TestCase):
-    # Value: protects=the three authored codebook inputs are checked out with LF on every machine, so the exported LICENSE-DATA.md (LF-normalised) is byte-identical to the file the release commit holds; fails_when=a codebook input loses its eol=lf attribute in .gitattributes; why_new=a CRLF checkout made the shipped LICENSE-DATA.md differ from "the one that commit holds" (TODOS "Impressum/licence branch: deferred /gstack-review findings" item 10); seam=git check-attr
+    # Value: protects=the authored codebook inputs are checked out with LF on every machine, so the exported LICENSE-DATA.md (LF-normalised) is byte-identical to the file the release commit holds; fails_when=a codebook input loses its eol=lf attribute in .gitattributes; why_new=a CRLF checkout made the shipped LICENSE-DATA.md differ from "the one that commit holds" (TODOS "Impressum/licence branch: deferred /gstack-review findings" item 10); seam=git check-attr
     def test_codebook_inputs_are_checked_out_with_lf(self) -> None:
         for path in b.CODEBOOK_INPUT_FILES.values():
             with self.subTest(path=path):
