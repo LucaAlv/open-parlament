@@ -2408,7 +2408,7 @@ def reparse_cached_xml(
         except dip.QuoteShapeError as exc:
             # Not a corrupt file: valid XML with a <zitat> the parser cannot unwrap.
             raise CachedReportError(f"{path} of {document_number}: {exc}", [document_number],
-                                    fix=f"Fix: {dip.QUOTE_SHAPE_FIX}.") from exc
+                                    fix=f"Fix: {dip.QUOTE_SHAPE_FIX.format(number=document_number)}.") from exc
         except dip.ReconciliationError as exc:
             # Not a corrupt file: the <rede> elements of a valid XML do not reconcile with the parse.
             raise CachedReportError(
