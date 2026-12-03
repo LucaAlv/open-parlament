@@ -925,6 +925,36 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### Docs still name speech rule 20 after the bump to 21
+
+**What:** `speech_kinds.VERSION` is 21 (a written Rede keeps its whole marker paragraph), but `README.md:311` ("Speech rules are version 20; since 15 …, since 16 …, since 20 …") and `docs/project-documentation.md:730` ("The speech rule is version 20") still name 20, and neither says what 21 changed. `docs/data-methods.md:159` also says "Zählregel 20", but that one labels the rule its CPP-BT figures were measured under and stays true until those are re-measured. Found in the review of the marker-paragraph change (077721e). Fix: set both statements to 21 and add "since 21 a written Rede's marker paragraph is read whole".
+
+**Why:** A reader or operator checking a store against the docs is told the wrong current rule.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### `marker_words` can take its colon from a later inline element
+
+**What:** `marker_words` (`scripts/validate_dip_protocol.py`) partitions the combined text of the `<redner>` tail and every later inline element at the first colon. When the tail holds no colon and a later element does (`<redner/>Dr. Foo <b>Hinweis: Text</b>`), the words after that unrelated colon are returned, where the old tail-only read returned "". All three readers use it: `speech_segments`, `split_nested_reden` and `mark_roleless_chairs`. The 806 held files show only 6 sittings moving, so no stored figure is known to be wrong; the shape is hypothetical. Fix: take the colon only from the label (the text up to the end of the label's own words), or decide the intended behaviour and pin it with a test. If it changes output, bump `speech_kinds.VERSION` and report the moved texts.
+
+**Why:** A latent misread of marker words for an unusual XML shape.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### `elem_text` anchor skipping is tested only through marker paragraphs
+
+**What:** `elem_text` now leaves out what a `druckseitennummer` anchor holds (`_printed_text`) for all 45 callers, but the only new test (`test_a_written_rede_keeps_what_follows_an_inline_element`) exercises it inside a marker paragraph. Add a test with an anchor inside an ordinary Rede paragraph and one inside a TOP heading paragraph, each checking that the page number is no word and that the anchor's tail stays.
+
+**Why:** A later change to `_printed_text` (for example dropping the anchor's tail) would alter paragraph and heading text with no test failing.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Reden whose Inhaltsverzeichnis entry prints no page
 
 **What:** After the repeated-title fix (2026-11-17, v0.46.8.0), 416 of 61,284 stored Reden in 7 sittings still have no `source_page` [measured: offline replay of the 801-sitting reference store]. 20/97 (152), 20/210 (134), 19/161 (106) and 20/7 (14) list every Rede in the Inhaltsverzeichnis with an empty page (`<xref pnr="" div="">`, `<seite/>`); 20/85 (5), 19/18 (4) and 19/33 (1) print Reden the Inhaltsverzeichnis does not list.
