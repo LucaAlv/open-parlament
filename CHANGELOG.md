@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.7.0] - 2026-12-03
+
+When an offline replay stops on a block quote the parser cannot read, the error now says what to do. Before, it said the cached file was not the Plenarprotokoll XML, which pointed at a damaged download although the file is intact and a new download would be refused again. No stored sitting has such a quote, and parsing the 806 held XML files gives identical output before and after, so no figure, table or export format moves.
+
+### Fixed
+
+- **The error gives a fix that can work:** compare the quote with the printed Protokoll, then change how the parser reads that shape, or fetch the sitting again once the Bundestag serves a corrected file.
+- **The error says which quote it means,** by its position among the quotes in the sitting's XML. The words it prints alone can end before the quote, or be empty.
+
 ## [0.48.6.0] - 2026-12-03
 
 Handling a person's request to remove their words is now harder to get wrong. The data export refuses to write when a Beitrag that was erased is also stored in `contributions`, and the release check, its change list and the build summary say more exactly what happened to each withheld or erased unit. No figure, column, schema or export format moves, and the reviewed list holds no `erase` entry today.
