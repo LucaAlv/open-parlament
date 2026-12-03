@@ -361,6 +361,19 @@ class MarkerParagraphTests(unittest.TestCase):
         dip.mark_roleless_chairs(root)
         self.assertEqual([redner.get("sitzungsleitung") for redner in root.iter("redner")], [None, "1"])
 
+    # Value: protects=the words after a marker's label are those after the label's own colon; a colon inside a later
+    #   inline element is no label colon; fails_when=the colon is taken from the first ':' of the tail and every later
+    #   element together; why_new=review of the marker-paragraph change found the later element could supply it; seam=none
+    def test_marker_words_take_their_colon_from_the_label_not_a_later_element(self) -> None:
+        def words(paragraph: str) -> str:
+            return dip.marker_words(ET.fromstring(paragraph))
+
+        redner = '<redner id="1"><name><vorname>V</vorname><nachname>N</nachname></name></redner>'
+        self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N <b>Hinweis: Text</b></p>"), "")
+        self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N: <b>Hinweis: Text</b> mehr</p>"), "Hinweis: Text mehr")
+        # A label an inline element interrupts still ends at its colon.
+        self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N (<i>SPD</i>): Text <b>a: b</b></p>"), "Text a: b")
+
     # Value: protects=a store parsed before the marker paragraph was read whole re-reads its sittings, so no cached report
     #   keeps a cut-off written Rede; fails_when=the speech rule stays at 20; why_new=stored text moves in sittings whose
     #   reviewed entries did not; seam=stale_causes

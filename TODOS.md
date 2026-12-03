@@ -935,11 +935,21 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
-### `marker_words` can take its colon from a later inline element
+### `elem_text` leaving out page anchors has no replay of the moved texts
 
-**What:** `marker_words` (`scripts/validate_dip_protocol.py`) partitions the combined text of the `<redner>` tail and every later inline element at the first colon. When the tail holds no colon and a later element does (`<redner/>Dr. Foo <b>Hinweis: Text</b>`), the words after that unrelated colon are returned, where the old tail-only read returned "". All three readers use it: `speech_segments`, `split_nested_reden` and `mark_roleless_chairs`. The 806 held files show only 6 sittings moving, so no stored figure is known to be wrong; the shape is hypothetical. Fix: take the colon only from the label (the text up to the end of the label's own words), or decide the intended behaviour and pin it with a test. If it changes output, bump `speech_kinds.VERSION` and report the moved texts.
+**What:** `elem_text` (`scripts/validate_dip_protocol.py`) now leaves out what a `druckseitennummer` anchor holds for all 39 callers, not only marker paragraphs, but 077721e measured only the 9 marker-paragraph units. No replay of the 806 held sittings (README "Validate a data correction", `scripts/compare_store_values.py`) reports what else moved: paragraph, heading and name texts and word counts wherever an anchor sits inside an element. Found in the review of the marker-paragraph change; the worktree had no store copy to replay on. Fix: replay on a copy of the reference store, report the moved units with old and new values in the PR, and bump nothing further (speech rule 21 already covers it).
 
-**Why:** A latent misread of marker words for an unusual XML shape.
+**Why:** The pre-release rule asks for old and new values whenever a change moves a figure; none is on record for this one.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### The label readers still read the `<redner>` tail alone
+
+**What:** `marker_words` reads a marker paragraph across inline elements (label colon in the `<redner>` tail or the tail of an interrupting element), but three readers of the label still take the `<redner>` tail only: `speech_kinds.py:497`, `validate_dip_protocol.py` `_REDNER_LABEL_RE` use (about line 762) and the `partition(":")[0]` at about line 2267. For `Name (<i>SPD</i>): Text` they see `Name (`, so they find no colon or no label match, while `marker_words` returns "Text". No held file is known to print a label this way (not measured). Fix: measure on the 806 held files; if any label holds an inline element, give the three readers one shared label-text helper next to `marker_words`, test first, and report the moved units.
+
+**Why:** A latent disagreement over where a label ends; it would misclassify a marker only for an unusual XML shape.
 
 **Effort:** S
 **Priority:** P3

@@ -657,13 +657,17 @@ def iso_date(value: str | None) -> str | None:
     return None
 
 
+def _is_page_anchor(elem: ET.Element) -> bool:
+    return elem.tag == "a" and elem.get("typ") == "druckseitennummer"
+
+
 def _printed_text(elem: ET.Element) -> Iterator[str]:
     """``itertext()`` without what a page anchor holds: its ``<seite>`` and
     ``<seitenbereich>`` name the page that begins there and are no words. The
     anchor's tail stays."""
     yield elem.text or ""
     for child in elem:
-        if not (child.tag == "a" and child.get("typ") == "druckseitennummer"):
+        if not _is_page_anchor(child):
             yield from _printed_text(child)
         yield child.tail or ""
 
@@ -1785,14 +1789,21 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
 def marker_words(marker: ET.Element) -> str:
     """What a speaker-marker paragraph prints after its label's colon: the tail of
     its ``<redner>`` and everything after it, inline elements (``<sub>``, a link)
-    included."""
+    included. The colon is the first one in text outside those elements (the
+    ``<redner>`` tail, or the tail of an element that interrupts the label, as in
+    ``Name (<i>SPD</i>):``); a colon inside an element is no label colon."""
     redner = marker.find("redner")
     if redner is None:
         return ""
-    rest = ET.Element("p")
-    rest.text = redner.tail
-    rest.extend(marker[list(marker).index(redner) + 1:])
-    return clean_text(elem_text(rest).partition(":")[2])
+    # (text, outside): `outside` marks text a label can hold.
+    parts = [(redner.tail or "", True)]
+    for element in list(marker)[list(marker).index(redner) + 1:]:
+        parts.append(("" if _is_page_anchor(element) else "".join(_printed_text(element)), False))
+        parts.append((element.tail or "", True))
+    for index, (text, outside) in enumerate(parts):
+        if outside and ":" in text:
+            return clean_text("".join([text.partition(":")[2], *(part for part, _ in parts[index + 1:])]))
+    return ""
 
 
 def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: bool = False) -> tuple[SpeechText, list[dict[str, Any]]]:
