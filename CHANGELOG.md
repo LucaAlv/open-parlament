@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.2.0] - 2026-11-30
+## [0.48.6.0] - 2026-12-03
 
 Handling a person's request to remove their words is now harder to get wrong. The data export refuses to write when a Beitrag that was erased is also stored in `contributions`, and the release check, its change list and the build summary say more exactly what happened to each withheld or erased unit. No figure, column, schema or export format moves, and the reviewed list holds no `erase` entry today.
 
@@ -16,6 +16,25 @@ Handling a person's request to remove their words is now harder to get wrong. Th
 ### Fixed
 
 - **An erased Beitrag that is also stored in `contributions` stops the export.** Before, only the store gate checked this, and the export does not run the gate. The build is not known to write such a store.
+
+## [0.48.5.0] - 2026-12-03
+
+The Wochenvergleich on the Puls page now says where a week's Protokoll file ends early, beyond the shown and the compared week. The Wochenpuls sparkline marks each plotted week that holds a cut sitting, and the Debattenprofil card names the cut sittings of both weeks it compares. No figure moves: on the reference store all 12 plotted weekly Reden counts are the same as before, 9 of those weeks hold a cut sitting, and DIP lists 394 Reden after those cuts.
+
+### Added
+
+- **A dashed cap on a cut week's sparkline bar,** as tall as the Reden DIP lists after the cut, on the same scale as the bars. Where DIP lists none after the cut but the count is open (DIP has not indexed the sitting, or holds Reden it cannot place), the bar gets a dashed outline instead; where it lists some and the count is a floor, the bar's title says „mindestens“. Hovering a bar says how many Reden are missing and which Protokoll file ends early.
+- **One sentence under the sparkline** names the cut sittings of every plotted week and the Reden missing from the line, with a legend for the marks it draws.
+- **The Debattenprofil card names the cut sittings of both weeks.** Tagesordnungspunkte called after the cut are missing from its counts, and the card now says so.
+
+## [0.48.4.0] - 2026-11-30
+
+A reviewed entry aimed at the presiding officer's own words is now stopped also where the Protokoll prints that officer's name in a second way. No figure, table, column or id moves, and all 806 stored sittings parse the same before and after.
+
+### Fixed
+
+- **The check on the chair's own label compares surnames.** A reviewed entry can name a speaker under a presidium label only where someone else is chairing. The build compared the two printed names, so a split word, an added title, text after a colon or a missing last letter made one chair look like two people, and a wrongly keyed entry passed. At 73 label positions in 25 sittings such an entry now stops the run. No position that stopped the run before lets it through now, and the one shipped entry of this kind (20/196) still applies. A name misspelled in any other way is still not caught.
+- **The refusal of a delegated reply says that it is one.** Where another member answers a Kurzintervention for the main speaker and no reviewed entry says what the answer is, the message no longer says that the main speaker answers. Where that member already holds a Rede under the same agenda item, it no longer advises recording the answer as an Erwiderung, which would have made that earlier Rede the parent of the answer and of the Kurzintervention.
 
 ## [0.48.1.0] - 2026-11-30
 
