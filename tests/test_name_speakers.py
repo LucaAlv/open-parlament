@@ -342,6 +342,59 @@ class PresidiumLabelTests(unittest.TestCase):
         self.assertEqual((top(parsed)['contributions'], top(parsed)['withheld']), ([], []))
 
 
+class ChairLabelKeyTests(unittest.TestCase):
+    """Two printings of one chair's label name one person (TODOS item 15 (a)): the guard on a listed presidium label compares
+    who the labels name, not how they print it."""
+
+    #: Pairs the held sittings print for one chair: the label before, then the label an entry names.
+    ONE_CHAIR = (
+        ('19/124 split role word', 'Vizepräsidentin Claudia Roth', 'Vizepräsident in Claudia Roth'),
+        ('19/124 the other order', 'Vizepräsident in Claudia Roth', 'Vizepräsidentin Claudia Roth'),
+        ('19/101 split given name', 'Präsident Dr. Wolfgang Schäuble', 'Präsident Dr. Wo lfgang Schäuble'),
+        ('19/167 colon and dash', 'Vizepräsidentin Petra Pau', 'Vizepräsidentin Petra Pau: –'),
+        ('18/230 words after the colon', 'Präsident Dr. Norbert Lammert',
+         'Präsident Dr. Norbert Lammert: Es gibt eine weitere Frage des Kollegen Beck.'),
+        ('19/176 a chair only through sitting_chairs', 'Vizepräsident Dr. Hans-Peter Friedrich',
+         'Vizepräsiden t Dr. Hans-Peter Friedrich'),
+        ('21/76 leading comma', 'Vizepräsident Bodo Ramelow', ',Vizepräsident Bodo Ramelow'),
+        ('20/187 no given name', 'Vizepräsidentin Yvonne Magwas', 'Vizepräsidentin Magwas'),
+        ('more titles', 'Vizepräsidentin Edelgard Bulmahn', 'Vizepräsidentin Dr. h. c. Edelgard Bulmahn'),
+        ('19/24 last letter missing', 'Vizepräsident Thomas Oppermann', 'Vizepräsident Thomas Opperman'),
+        ('20/11 last letter missing', 'Vizepräsidentin Katrin Göring-Eckardt', 'Vizepräsidentin Katrin Göring-Eckard'),
+        # The 19/24 pair in reverse, so the shorter surname may come in either label.
+        ('19/24 reversed, the short one first', 'Vizepräsident Thomas Opperman', 'Vizepräsident Thomas Oppermann'),
+    )
+
+    # Value: protects=an entry on the chair's own label stops the run however that label is printed; fails_when=the guard compares
+    #   the printed strings, so a split word, a typo, an added title or text after a colon turns a chair turn into a speaker's
+    #   in silence; why_new=TODOS item 15 (a); seam=reviewed
+    def test_an_entry_on_the_chairs_label_stops_the_run_however_it_is_printed(self):
+        for case, first, second in self.ONE_CHAIR:
+            body = (f'<name>{first}:</name><p>Bitte.</p>' + rede('ID1', HOST, SPEECH) + f'<p klasse="N">{second}: </p>'
+                    + ERKLAERUNG + rede('ID2', OTHER, SPEECH))
+            with self.subTest(case), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "the label is the chair's own"):
+                parse(body, [listed('N2', second, 'name_rede', '11000099')])
+
+    # Value: protects=two chairs stay two, so 20/196's entry still applies; fails_when=the comparison widens past one missing
+    #   last letter, or keys on a role word or given name; why_new=TODOS item 15 (a); seam=none
+    def test_two_chairs_stay_two(self):
+        for first, second in (
+            ('Vizepräsidentin Petra Pau', 'Präsidentin Bärbel Bas'),
+            ('Vizepräsident Wolfgang Kubicki', 'Vizepräsidentin Aydan Özoğuz'),
+            ('Vizepräsident Thomas Oppermann', 'Vizepräsident Thomas Opperma'),
+            ('Vizepräsidentin Claudia Roth', 'Vizepräsidentin Claudia Rota'),
+        ):
+            with self.subTest(second):
+                self.assertFalse(dip.same_chair(first, second))
+                self.assertFalse(dip.same_chair(second, first))
+
+    # Value: protects=a chair label with no name keeps its printed text as its key; fails_when=the key is read from the missing
+    #   name and the parse crashes; why_new=TODOS item 15 (a); seam=none
+    def test_a_label_with_no_name_keys_on_its_text(self):
+        self.assertEqual(dip.chair_person('Dr. h. c.'), 'Dr. h. c.')
+        self.assertFalse(dip.same_chair('Dr. h. c.', 'Vizepräsidentin Aydan Özoğuz'))
+
+
 class MakeEntriesTests(unittest.TestCase):
     """The script that wrote the 145 entries reads the plan TSV's proposed ids
     as the owner decided (docs/plans/name-tag-speakers.md, section 4)."""

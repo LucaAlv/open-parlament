@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.4.0] - 2026-11-30
+
+A reviewed entry aimed at the presiding officer's own words is now stopped also where the Protokoll prints that officer's name in a second way. No figure, table, column or id moves, and all 806 stored sittings parse the same before and after.
+
+### Fixed
+
+- **The check on the chair's own label compares surnames.** A reviewed entry can name a speaker under a presidium label only where someone else is chairing. The build compared the two printed names, so a split word, an added title, text after a colon or a missing last letter made one chair look like two people, and a wrongly keyed entry passed. At 73 label positions in 25 sittings such an entry now stops the run. No position that stopped the run before lets it through now, and the one shipped entry of this kind (20/196) still applies. A name misspelled in any other way is still not caught.
+- **The refusal of a delegated reply says that it is one.** Where another member answers a Kurzintervention for the main speaker and no reviewed entry says what the answer is, the message no longer says that the main speaker answers. Where that member already holds a Rede under the same agenda item, it no longer advises recording the answer as an Erwiderung, which would have made that earlier Rede the parent of the answer and of the Kurzintervention.
+
 ## [0.48.1.0] - 2026-11-30
 
 The site, the data and the citation now carry the project's name, open-parlament. Page titles, headings, the footer, the weekly feed and the facts card say open-parlament; the SQLite download is `open-parlament-<tag>.sqlite.gz`; and the CC BY attribution reads „open-parlament, Adrian Luca Veh“ in `LICENSE-DATA.md`, the codebook's licence layers and on the Quellen page. No figure, table, column or id moves. A replay of the 806 stored sittings keeps every count, all 1,944 Fakten and the schema hash, and the exported CSVs are byte for byte the same. Export format 31 → 32, because the asset name, the licence string and the codebook's citation line change.
