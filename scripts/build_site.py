@@ -2249,8 +2249,11 @@ def _withheld_rows(path: Path) -> dict[tuple[str, str], tuple[str, str, str]]:
 
 def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     """The run summary of D5 (ADR 0005): every withheld Rede the new store holds
-    and the store it replaces did not, with its reason, and the ones no longer
-    withheld. Nothing when the two agree."""
+    and the store it replaces did not, with its reason, and every one only the
+    old store holds, with the reason it had. A released erased one brings the cap
+    hint (ADR 0007): this compares two local builds and the cap two published
+    releases, and a Rede that moved to the erased Beiträge leaves withheld_units
+    but stays erased. Nothing when the two agree."""
     before, after = _withheld_rows(previous_path), _withheld_rows(staged_path)
     added = sorted(after.keys() - before.keys(), key=lambda key: (_document_number_order(key[0]), key[1]))
     released = sorted(before.keys() - after.keys(), key=lambda key: (_document_number_order(key[0]), key[1]))
@@ -2261,7 +2264,13 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
         lines += [f"  {number} {rede_id}, {after[(number, rede_id)][0]}: {after[(number, rede_id)][1]}: {after[(number, rede_id)][2]}"
                   for number, rede_id in added]
     if released:
-        lines.append(f"[summary] {len(released)} Rede(n) no longer withheld: " + ", ".join(f"{n} {r}" for n, r in released))
+        erased = sum(before[key][1] == release_changes.ERASED for key in released)
+        hint = (f" ({erased} {'was' if erased == 1 else 'were'} erased: if the last published release lists such a unit as "
+                f"erased, a release counts it toward the cap of {release_changes.WITHHELD_CAP}, --confirm-withheld, ADR 0007)"
+                if erased else "")
+        lines.append(f"[summary] {len(released)} Rede(n) no longer in withheld_units{hint}:")
+        lines += [f"  {number} {rede_id}, {before[(number, rede_id)][0]}: was {before[(number, rede_id)][1]}: {before[(number, rede_id)][2]}"
+                  for number, rede_id in released]
     return lines
 
 
@@ -5454,6 +5463,12 @@ def _run_export(
         dist_conn.close()
         raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
                            + ". Rebuild with --offline --repersist; never publish this store.")
+    # A stored Beitrag keeps its text, so an erased one also among them would ship.
+    also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
+    if also_counted:
+        dist_conn.close()
+        raise RuntimeError("export: erased Beiträge are also stored in contributions in the build store (ADR 0007): "
+                           + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:
         # The Fakt der Woche tables stay in the build store (Q5,
@@ -7304,6 +7319,13 @@ def render_week_comparison_section(
         ]
     before_cut_note = week_cut_note(
         before_entries, f"in den Vergleichswerten aus {previous['label']}", "der Vergleichswoche")
+    # Every plotted week's cut sittings, taken from the points the sparkline draws
+    # (one span rule), with a legend for the marks it draws on them.
+    spark_cut_note = week_cut_note(
+        [entry for point in points for entry in weeks[point["week"]]], "in diesem Verlauf", "der gezeigten Wochen",
+        tail=pulse_html.sparkline_cut_legend(points))
+    # The Debattenprofil compares whole weeks, so both weeks' cut sittings are named.
+    top_cut_note = week_cut_top_note(weeks[previous["week"]] + weeks[current["week"]], "beider Wochen")
 
     return f"""
     <section class="week-compare" id="wochenvergleich" aria-labelledby="wochenvergleich-h2">
@@ -7322,6 +7344,7 @@ def render_week_comparison_section(
           <div class="week-metrics">{"".join(metric_cells)}</div>
           {pulse_html.render_sparkline(points)}
           <p class="week-note">{pulse_html.esc(spark_note)}, letzte {pulse_html.format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")} bis {pulse_html.esc(current["label"])}.</p>
+          {spark_cut_note}
         </article>
         <article class="week-card">
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
@@ -7332,6 +7355,7 @@ def render_week_comparison_section(
           <h3>Debattenprofil</h3>
           {pulse_html.render_type_mix(current["vorgangstyp_counts"], previous["vorgangstyp_counts"])}
           <p class="week-note">Je Kalenderwoche zählt jeder Tagesordnungspunkt einmal pro vorkommendem Vorgangstyp; Veränderung gegenüber {pulse_html.esc(previous["label"])}. <a href="sources.html#{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}">Was die Typen bedeuten</a></p>
+          {top_cut_note}
         </article>
         <article class="week-card">
           <h3>Wieder auf der Tagesordnung</h3>
@@ -7462,11 +7486,7 @@ def entry_protocol(entry: dict[str, Any]) -> dict[str, Any]:
 
 def sitting_label(entry: dict[str, Any]) -> str:
     """"21/84", or the page stem when the DIP record has no dokumentnummer."""
-    document = str(entry_protocol(entry).get("dokumentnummer") or "").strip()
-    if document:
-        return document
-    page_path = entry.get("page_path")
-    return Path(page_path).stem if page_path else ""
+    return pulse_html.sitting_number(entry)
 
 
 def dossier_href(entry: dict[str, Any]) -> str:
@@ -7902,11 +7922,12 @@ def render_radar_section(
 """
 
 
-def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str) -> str:
+def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str, tail: str = "") -> str:
     """The note of a week's sittings whose Protokoll file stops partway (E16):
     their Reden after the cut are missing ``where``. As in DATA.md and on the
     Daten page, the count is a floor where DIP lists Reden a cut cannot place
-    or has not indexed one of the sittings. Empty without a cut sitting."""
+    or has not indexed one of the sittings. ``tail`` (plain text) follows the
+    sentence in the same paragraph. Empty without a cut sitting."""
     cuts = [(sitting_label(entry), pulse_html.report_cut(entry.get("report") or {})) for entry in entries]
     cuts = [(number, cut) for number, cut in cuts if cut]
     if not cuts:
@@ -7915,6 +7936,21 @@ def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str) -> str:
     sentence = pulse_html.cut_gap_sentence(
         [number for number, _cut in cuts], sum(cut["reden"] for _number, cut in cuts), None, where, scope=scope,
         unindexed=unindexed, floor=bool(unindexed) or any(cut["unplaced_reden"] for _number, cut in cuts))
+    tail = f" {pulse_html.esc(tail)}" if tail else ""
+    return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}{tail}</p>'
+
+
+def week_cut_top_note(entries: list[dict[str, Any]], scope: str) -> str:
+    """The Debattenprofil card's note of the cut sittings among ``entries``: the
+    store holds a cut sitting's Tagesordnungspunkte only as far as its file
+    prints them (ADR 0006), so those called after the cut are missing. No count:
+    DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte. Empty
+    without a cut sitting."""
+    numbers = [sitting_label(entry) for entry in entries if pulse_html.report_cut(entry.get("report") or {})]
+    if not numbers:
+        return ""
+    sentence = (f"{pulse_html.cut_sittings_head(numbers, scope)} endet die Protokolldatei vorzeitig; "
+                "Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil.")
     return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}</p>'
 
 
@@ -8274,13 +8310,31 @@ def render_front_page(
       border-radius:8px;
       background:#edf0f4;
     }}
-    .week-spark span {{
+    .week-spark > .spark-week {{
+      display:flex;
       flex:1;
+      flex-direction:column;
+      justify-content:flex-end;
       min-width:4px;
+      height:100%;
+    }}
+    .spark-week > span {{ flex:none; }}
+    .spark-week > .spark-bar {{
       border-radius:3px 3px 0 0;
       background:var(--teal);
     }}
-    .week-spark span:last-child {{ background:var(--blue); }}
+    .week-spark > .spark-week:last-child > .spark-bar {{ background:var(--blue); }}
+    /* A cut week (ADR 0006): the dashed cap is the Reden DIP lists after the cut,
+       the dashed ring a count that is open. Interim var(--muted), as the dossier's
+       .cut-gap; both move to --edge (DESIGN.md slip-edge) with the DESIGN.md palette. */
+    .spark-week > .spark-gap {{
+      box-sizing:border-box;
+      border:1px dashed var(--muted);
+      border-bottom:0;
+      border-radius:3px 3px 0 0;
+      background:transparent;
+    }}
+    .spark-week > .spark-bar.open {{ outline:1px dashed var(--muted); outline-offset:1px; }}
     .week-spark.empty {{ background:#edf0f4; }}
     .week-list {{ display:grid; gap:8px; margin:0; padding:0; list-style:none; }}
     .week-row {{

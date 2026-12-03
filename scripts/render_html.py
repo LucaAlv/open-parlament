@@ -1806,13 +1806,50 @@ def week_sparkline_points(
     current_week: tuple[int, int],
     span: int = 12,
 ) -> list[dict[str, Any]]:
-    """The last `span` sitting weeks up to and including `current_week`."""
+    """The last `span` sitting weeks up to and including `current_week`, each with
+    its stored Rede count (``value``) and its cut sittings (ADR 0006): their
+    numbers (``cut_sittings``), the Reden DIP lists after the cuts
+    (``cut_reden``; Reden only, as ``value`` counts no zu Protokoll Rede) and
+    ``cut_open``, whether that count is a floor (a cut sitting DIP has not
+    indexed, or Reden a cut cannot place)."""
     keys = [week for week in sorted(weeks) if week <= current_week][-span:]
     points = []
     for week in keys:
         stats = week_stats(week, weeks[week])
-        points.append({"label": week_label(week), "value": stats["speech_count"], "week": week})
+        cuts = [(entry, report_cut(entry.get("report") or {})) for entry in weeks[week]]
+        cuts = [(entry, cut) for entry, cut in cuts if cut]
+        points.append({
+            "label": week_label(week), "value": stats["speech_count"], "week": week,
+            "cut_sittings": [sitting_number(entry) for entry, _cut in cuts],
+            "cut_reden": sum(cut["reden"] for _entry, cut in cuts),
+            "cut_open": any(not cut["indexed"] or cut["unplaced_reden"] for _entry, cut in cuts),
+        })
     return points
+
+
+def sitting_number(entry: dict[str, Any]) -> str:
+    """"21/84", or the page stem when the DIP record has no dokumentnummer."""
+    document = str(_entry_protocol(entry).get("dokumentnummer") or "").strip()
+    if document:
+        return document
+    page_path = entry.get("page_path")
+    return Path(page_path).stem if page_path else ""
+
+
+def sparkline_cut_legend(points: list[dict[str, Any]]) -> str:
+    """The legend of the cut marks render_sparkline() draws on ``points``: one
+    line for dashed caps (the Reden DIP lists after a cut; "soweit DIP sie
+    zählt" when one is a floor), one for dashed outlines (a count that is open).
+    Empty when no mark is drawn."""
+    caps = [point for point in points if point.get("cut_reden")]
+    outlines = [point for point in points if point.get("cut_open") and not point.get("cut_reden")]
+    lines = []
+    if caps:
+        floor = any(point.get("cut_open") for point in caps)
+        lines.append("Gestrichelt: die fehlenden Reden" + (", soweit DIP sie zählt." if floor else "."))
+    if outlines:
+        lines.append("Gestrichelt umrandet: Wochen, in denen offen ist, wie viele fehlen.")
+    return " ".join(lines)
 
 def _parse_datum(datum: Any) -> date | None:
     """ISO date from a DIP/XML value, or None. Time suffixes are sliced off."""
@@ -1855,6 +1892,18 @@ def _sitting_order(number: str) -> tuple[int, ...]:
     return tuple(int(part) if part.isdigit() else 0 for part in str(number).split("/"))
 
 
+def cut_sittings_head(sittings: list[str], scope: str = "") -> str:
+    """The head of a cut sentence: "In Sitzung 21/99", or "In 7 Sitzungen
+    {scope} (21/10, ..., 21/14 und 2 weitere)", listing CUT_SITTINGS_SHOWN."""
+    numbers = sorted(dict.fromkeys(str(n) for n in sittings), key=_sitting_order)
+    if len(numbers) == 1:
+        return f"In Sitzung {numbers[0]}"
+    shown = ", ".join(numbers[:CUT_SITTINGS_SHOWN])
+    if len(numbers) > CUT_SITTINGS_SHOWN:
+        shown += f" und {len(numbers) - CUT_SITTINGS_SHOWN} weitere"
+    return f"In {len(numbers)} Sitzungen{' ' + scope if scope else ''} ({shown})"
+
+
 def cut_gap_sentence(
     sittings: list[str],
     reden: int,
@@ -1874,13 +1923,7 @@ def cut_gap_sentence(
     of ``sittings``, so ``reden`` is a floor, and a floor of 0 an open count.
     With ``unindexed``, ``zu_protokoll`` is a floor too."""
     numbers = sorted(dict.fromkeys(str(n) for n in sittings), key=_sitting_order)
-    if len(numbers) == 1:
-        head = f"In Sitzung {numbers[0]}"
-    else:
-        shown = ", ".join(numbers[:CUT_SITTINGS_SHOWN])
-        if len(numbers) > CUT_SITTINGS_SHOWN:
-            shown += f" und {len(numbers) - CUT_SITTINGS_SHOWN} weitere"
-        head = f"In {len(numbers)} Sitzungen{' ' + scope if scope else ''} ({shown})"
+    head = cut_sittings_head(numbers, scope)
     open_ = sorted(dict.fromkeys(str(n) for n in unindexed), key=_sitting_order)
     if open_ and len(open_) == len(numbers):
         return f"{head} endet die Protokolldatei vorzeitig; was fehlt, hat DIP noch nicht erfasst."
@@ -2512,17 +2555,32 @@ def render_delta(value: float | None, unit: str = "%", digits: int = 1) -> str:
 
 
 def render_sparkline(points: list[dict[str, Any]]) -> str:
-    """A CSS micro bar chart of one value per sitting week."""
+    """A CSS micro bar chart of the stored Reden per sitting week. A week with a
+    cut sitting (week_sparkline_points) gets a dashed cap on its bar, as tall as
+    the Reden DIP lists after the cut on the same scale; where that count is open
+    (a floor of zero) the bar is outlined instead. No bar's figure moves."""
     if not points:
         return '<div class="week-spark empty"></div>'
     values = [max(0, int(point.get("value") or 0)) for point in points]
-    peak = max(values) or 1
-    bars = []
-    for point, value in zip(points, values):
+    gaps = [max(0, int(point.get("cut_reden", 0))) for point in points]  # a point with no key has no cut
+    peak = max(value + gap for value, gap in zip(values, gaps)) or 1
+    weeks = []
+    for point, value, gap in zip(points, values, gaps):
         height = max(6.0, value / peak * 100)
-        title = f'{point.get("label", "")}: {format_int(value)}'
-        bars.append(f'<span style="height:{height:.1f}%" title="{esc(title)}"></span>')
-    return f'<div class="week-spark">{"".join(bars)}</div>'
+        title = f'{point.get("label", "")}: {format_count(value, "Rede", "Reden")}'
+        cut_open = bool(point.get("cut_open"))
+        sittings = point.get("cut_sittings") or []
+        if sittings and (gap or cut_open):
+            files = (f"Protokolldatei von {sittings[0]} endet vorzeitig" if len(sittings) == 1 else
+                     f"Protokolldateien von {', '.join(sittings[:-1])} und {sittings[-1]} enden vorzeitig")
+            missing = (f"{'fehlt' if gap == 1 else 'fehlen'} {'mindestens ' if cut_open else ''}{format_int(gap)} weitere"
+                       if gap else "fehlen weitere, Anzahl offen")
+            title += f"; laut DIP {missing} ({files})"
+        cap = f'<span class="spark-gap" style="height:{min(gap / peak * 100, 100 - height):.1f}%"></span>' if gap else ""
+        bar_class = "spark-bar open" if cut_open and not gap else "spark-bar"
+        weeks.append(f'<span class="spark-week" title="{esc(title)}">{cap}'
+                     f'<span class="{bar_class}" style="height:{height:.1f}%"></span></span>')
+    return f'<div class="week-spark">{"".join(weeks)}</div>'
 
 
 #: The Redeanteil rows outside the Zusammenschlüsse (CONTEXT.md, Redeanteil je

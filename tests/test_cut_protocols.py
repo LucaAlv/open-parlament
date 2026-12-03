@@ -1423,6 +1423,11 @@ class WeekComparisonCutTests(unittest.TestCase):
         return html[start:html.index("</section>", start)]
 
     @staticmethod
+    def head(section):
+        """The section above its cards, where the comparison note stands."""
+        return section[:section.index('<div class="week-grid">')]
+
+    @staticmethod
     def note(number):
         return (f'<p class="week-note week-cut">In Sitzung {number} endet die Protokolldatei vorzeitig; 1 Rede laut DIP '
                 "fehlt in den Vergleichswerten aus KW 23/2026.</p>")
@@ -1437,7 +1442,8 @@ class WeekComparisonCutTests(unittest.TestCase):
         self.assertNotIn("Protokolldatei", whole)
         own = self.comparison([week_entry("2026-06-04", "21/81"),
                                week_entry("2026-06-11", "21/83", protocol_cut=CUT)])
-        self.assertNotIn("Protokolldatei", own)
+        # The cards name their own figures' cut sittings; the comparison note above them names none here.
+        self.assertNotIn("Protokolldatei", self.head(own))
 
     # Value: protects=with unequal sitting counts only the compared weekdays' cuts are named, and with no shared
     #   weekday every cut of the week whose figures stand beside this one's; fails_when=the note names a sitting no
@@ -1446,7 +1452,7 @@ class WeekComparisonCutTests(unittest.TestCase):
         thursday = week_entry("2026-06-11", "21/83")
         outside = self.comparison([week_entry("2026-06-03", "21/80", protocol_cut=CUT),
                                    week_entry("2026-06-04", "21/81"), thursday])
-        self.assertNotIn("Protokolldatei", outside)
+        self.assertNotIn("Protokolldatei", self.head(outside))
         inside = self.comparison([week_entry("2026-06-03", "21/80", protocol_cut=CUT),
                                   week_entry("2026-06-04", "21/81", protocol_cut=CUT), thursday])
         self.assertIn(self.note("21/81"), inside)
@@ -1454,6 +1460,128 @@ class WeekComparisonCutTests(unittest.TestCase):
         no_shared = self.comparison([week_entry("2026-06-02", "21/79", protocol_cut=CUT),
                                      week_entry("2026-06-03", "21/80"), thursday])
         self.assertIn(self.note("21/79"), no_shared)
+
+    @staticmethod
+    def card(section, title):
+        start = section.index(f"<h3>{title}</h3>")
+        return section[start:section.index("</article>", start)]
+
+    # Value: protects=the Wochenpuls sparkline names the cut sittings of every week it plots, an older one included;
+    #   fails_when=a week's bar reads low with no word that the file stops early; why_new=TODOS "The Puls sparkline
+    #   spans cut weeks without naming them"; seam=render_front_page
+    def test_the_sparkline_names_the_cut_sittings_of_every_plotted_week(self):
+        card = self.card(self.comparison([week_entry("2026-05-21", "21/77", protocol_cut=CUT),
+                                          week_entry("2026-06-04", "21/81"), week_entry("2026-06-11", "21/83")]),
+                         "Wochenpuls")
+        self.assertIn('<p class="week-note week-cut">In Sitzung 21/77 endet die Protokolldatei vorzeitig; 1 Rede laut DIP '
+                      "fehlt in diesem Verlauf. Gestrichelt: die fehlenden Reden.</p>", card)
+        several = self.card(self.comparison([week_entry("2026-05-21", "21/77", protocol_cut=CUT),
+                                             week_entry("2026-06-04", "21/81", protocol_cut=CUT),
+                                             week_entry("2026-06-11", "21/83")]), "Wochenpuls")
+        self.assertIn("In 2 Sitzungen der gezeigten Wochen (21/77, 21/81) endet die Protokolldatei vorzeitig; 2 Reden "
+                      "laut DIP fehlen in diesem Verlauf.", several)
+        whole = self.card(self.comparison([week_entry("2026-05-21", "21/77"), week_entry("2026-06-04", "21/81"),
+                                           week_entry("2026-06-11", "21/83")]), "Wochenpuls")
+        self.assertNotIn("Protokolldatei", whole)
+        self.assertNotIn("spark-gap", whole)
+
+    # Value: protects=each sparkline point carries its week's cut sittings and the Reden DIP lists after them, its
+    #   value stays the stored count, and the bars scale by value plus cap; fails_when=a cap overflows the track or
+    #   the point's value counts DIP's Reden; why_new=TODOS "The Puls sparkline spans cut weeks without naming them";
+    #   seam=renderer
+    def test_sparkline_points_carry_the_cut_and_scale_with_it(self):
+        weeks = {(2026, 21): [week_entry("2026-05-21", "21/77", protocol_cut=CUT),
+                              week_entry("2026-05-22", "21/78", protocol_cut={**CUT, "unplaced_reden": 1})],
+                 (2026, 23): [week_entry("2026-06-04", "21/81")]}
+        points = pulse_html.week_sparkline_points(weeks, (2026, 23))
+        self.assertEqual([(p["value"], p["cut_sittings"], p["cut_reden"], p["cut_open"]) for p in points],
+                         [(2, ["21/77", "21/78"], 2, True), (1, [], 0, False)])
+        html = pulse_html.render_sparkline([{"label": "A", "value": 30, "cut_sittings": ["21/77"], "cut_reden": 10,
+                                             "cut_open": False},
+                                            {"label": "B", "value": 40, "cut_sittings": [], "cut_reden": 0,
+                                             "cut_open": False}])
+        self.assertIn('<span class="spark-gap" style="height:25.0%"></span><span class="spark-bar" style="height:75.0%">',
+                      html)
+        self.assertIn('title="B: 40 Reden"><span class="spark-bar" style="height:100.0%">', html)
+        # Value: protects=a cap never pushes past the track when the bar sits at its 6% floor, and a week of several
+        #   cut files names them all; fails_when=the min() clamp or the plural branch is dropped; why_new=the cases
+        #   above have no floored bar and one cut file per week; seam=none; no_claim=CSS rendering (HTML only)
+        floored = pulse_html.render_sparkline([{"label": "A", "value": 0, "cut_sittings": ["21/77", "21/78", "21/79"],
+                                                "cut_reden": 50, "cut_open": False}])
+        self.assertIn('title="A: 0 Reden; laut DIP fehlen 50 weitere (Protokolldateien von 21/77, 21/78 und 21/79 '
+                      'enden vorzeitig)"><span class="spark-gap" style="height:94.0%"></span>'
+                      '<span class="spark-bar" style="height:6.0%">', floored)
+
+    # Value: protects=the Debattenprofil card, which compares whole weeks, names the cut sittings of both, whose TOPs
+    #   after the cut the store lacks; fails_when=its deltas shift with no word on the card; why_new=TODOS "The Puls
+    #   sparkline spans cut weeks without naming them" (the Debattenprofil question); seam=render_front_page
+    def test_the_debattenprofil_names_the_cut_sittings_of_both_weeks(self):
+        tail = " endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil.</p>"
+        one = self.card(self.comparison([week_entry("2026-06-04", "21/81"),
+                                         week_entry("2026-06-11", "21/83", protocol_cut=CUT)]), "Debattenprofil")
+        self.assertIn('<p class="week-note week-cut">In Sitzung 21/83' + tail, one)
+        both = self.card(self.comparison([week_entry("2026-06-03", "21/80", protocol_cut=CUT),
+                                          week_entry("2026-06-04", "21/81"),
+                                          week_entry("2026-06-11", "21/83", protocol_cut=CUT)]), "Debattenprofil")
+        self.assertIn("In 2 Sitzungen beider Wochen (21/80, 21/83)" + tail, both)
+        whole = self.card(self.comparison([week_entry("2026-06-04", "21/81"), week_entry("2026-06-11", "21/83")]),
+                          "Debattenprofil")
+        self.assertNotIn("Protokolldatei", whole)
+
+    def spark_card(self, cut_week_cut, *, indexed=True, more=()):
+        """The Wochenpuls card of KW 21 (21/77 cut by ``cut_week_cut``), KW 23 and KW 24."""
+        return self.card(self.comparison([week_entry("2026-05-21", "21/77", protocol_cut=cut_week_cut, indexed=indexed),
+                                          *more, week_entry("2026-06-04", "21/81"),
+                                          week_entry("2026-06-11", "21/83")]), "Wochenpuls")
+
+    # Value: protects=a cut week's bar gets a dashed cap as tall as the Reden DIP lists after the cut, and keeps its
+    #   stored count; fails_when=a cut week's dip looks like a quiet week, or the mark moves a figure;
+    #   why_new=TODOS "The Puls sparkline spans cut weeks without naming them"; seam=render_front_page
+    def test_a_cut_weeks_bar_carries_a_dashed_cap(self):
+        card = self.spark_card(CUT)
+        self.assertEqual(card.count('class="spark-gap"'), 1)
+        self.assertIn('title="KW 21/2026: 1 Rede; laut DIP fehlt 1 weitere (Protokolldatei von 21/77 endet vorzeitig)">'
+                      '<span class="spark-gap"', card)
+        self.assertIn('title="KW 23/2026: 1 Rede"><span class="spark-bar"', card)
+        self.assertNotIn(" open", card)
+
+    # Value: protects=a cut whose count is open (DIP has not indexed it, or holds Reden it cannot place and lists none
+    #   after the cut) outlines the bar instead of sizing a cap, and a floor keeps its cap with "mindestens";
+    #   fails_when=an open count draws as zero or as exact; why_new=eng review D1; seam=render_front_page
+    def test_an_open_count_outlines_the_bar_and_a_floor_says_mindestens(self):
+        unindexed = self.spark_card({**CUT, "unplaced_reden": None, "entries": []}, indexed=False)
+        self.assertNotIn("spark-gap", unindexed)
+        self.assertIn('title="KW 21/2026: 1 Rede; laut DIP fehlen weitere, Anzahl offen (Protokolldatei von 21/77 endet '
+                      'vorzeitig)"><span class="spark-bar open"', unindexed)
+        self.assertIn("In Sitzung 21/77 endet die Protokolldatei vorzeitig; was fehlt, hat DIP noch nicht erfasst. "
+                      "Gestrichelt umrandet: Wochen, in denen offen ist, wie viele fehlen.</p>", unindexed)
+        unplaced = self.spark_card({**CUT, "unplaced_reden": 1, "entries": []})
+        self.assertIn('<span class="spark-bar open"', unplaced)
+        self.assertIn("In Sitzung 21/77 endet die Protokolldatei vorzeitig; wie viele Reden in diesem Verlauf fehlen, "
+                      "ist offen. Gestrichelt umrandet:", unplaced)
+        floor = self.spark_card({**CUT, "unplaced_reden": 2})
+        self.assertEqual(floor.count('class="spark-gap"'), 1)
+        self.assertNotIn(" open", floor)
+        self.assertIn("laut DIP fehlt mindestens 1 weitere (Protokolldatei", floor)
+        self.assertIn("mindestens 1 Rede laut DIP fehlt in diesem Verlauf. Gestrichelt: die fehlenden Reden, soweit DIP "
+                      "sie zählt.</p>", floor)
+
+    # Value: protects=the legend names only the marks drawn, and a cut with no Rede after it (only zu Protokoll
+    #   Reden) is named with no mark; fails_when=a legend explains a mark the chart lacks, or omits one it has;
+    #   why_new=design review D5; seam=render_front_page
+    def test_the_legend_names_the_marks_drawn(self):
+        only_written = {**CUT, "entries": [entry for entry in CUT["entries"] if entry["kind"] == "zu_protokoll"]}
+        card = self.spark_card(only_written)
+        self.assertIn("In Sitzung 21/77 endet die Protokolldatei vorzeitig; keine Rede laut DIP fehlt in diesem "
+                      "Verlauf.</p>", card)
+        self.assertNotIn("Gestrichelt", card)
+        self.assertNotIn("spark-gap", card)
+        self.assertNotIn(" open", card)
+        both = self.spark_card(CUT, more=[week_entry("2026-05-28", "21/79", protocol_cut={**CUT, "unplaced_reden": None,
+                                                                                          "entries": []},
+                                                     indexed=False)])
+        self.assertIn("Gestrichelt: die fehlenden Reden. Gestrichelt umrandet: Wochen, in denen offen ist, wie viele "
+                      "fehlen.</p>", both)
 
 
 class PersonPageTests(unittest.TestCase):
