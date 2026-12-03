@@ -297,14 +297,50 @@ Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached b
 **Priority:** P4
 **Depends on:** None
 
-### The Puls sparkline spans cut weeks without naming them
+### ~~The Puls sparkline spans cut weeks without naming them~~
 
-**What:** The Wochenvergleich's sparkline plots each week's stored Rede count (`render_html.week_sparkline_points`, up to 12 sitting weeks), so a week holding a cut Protokoll file can read low, and the card does not say so there; the notes of 2026-11-27 name only the shown and the compared week. Unverified: whether the Debattenprofil card of the same section also loses Tagesordnungspunkte of a cut sitting.
+**Done 2026-11-30** (branch `claude/puls-cut-weeks-fabf49`; no figure moves): each sparkline point carries its week's cut sittings and the Reden DIP lists after them (`render_html.week_sparkline_points`); a cut week's bar gets a dashed cap that tall on the same scale, or a dashed outline where the count is open (not indexed, or Reden the cut cannot place and none listed), and its `title` says what is missing. Under the sparkline one sentence names the cut sittings of every plotted week with the Reden missing „in diesem Verlauf“, and a legend for the marks drawn. On the reference store: 9 of the 12 plotted weeks, 394 Reden, all exact.
 
-**Why:** A dip in the line can be the gap in the file, not a quieter week.
+**The Debattenprofil question, answered: it loses Tagesordnungspunkte.** A cut report's `agenda_items` stop at the cut (ADR 0006): 21/108's last stored TOP, Zusatzpunkt 12, ends on page 13767C, the cut page. DIP's `api_records.vorgangspositionen` hold positions starting after the cut page that no stored TOP carries in 32 of the 33 cut sittings (21/108: 21 positions on 11 pages, 14 of them Gesetzgebung; 21/83: 33 on 21 pages; only 20/185 has none). `week_stats` counts `vorgangstyp_counts` from the stored TOPs, so the card undercounts a cut sitting's week and its deltas shift. Noted, not counted: the card now names the cut sittings of both whole weeks („Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil“, `build_site.week_cut_top_note`), with no count, since the store holds no TOP list after a cut and DIP's positions are not TOPs.
+
+### The shown week's Wochenpuls figures lose a cut sitting's part unnamed
+
+**What:** The Wochenpuls „Tagesordnungspunkte“ and „Reden“ figures of the shown week lose a cut sitting's part too (the stored TOPs and Reden stop at the cut, ADR 0006), but the page-head note names only „Redeanteil und Rangfolge dieser Woche“; the compared week is covered by „Vergleichswerten“. The sparkline and Debattenprofil sentences (2026-11-30) name their own figures and still leave the shown week's Tagesordnungspunkte figure unnamed. Name it in the page-head note or on the card (one sentence per figure, design review D4 of "The Puls sparkline spans cut weeks without naming them").
+
+**Why:** KW 46/2026 holds 21/108, whose stored TOPs stop at Zusatzpunkt 12 while DIP lists 21 more positions; the figure reads as the whole week.
 
 **Effort:** S
 **Priority:** P3
+**Depends on:** None
+
+### The Puls sparkline's bars are readable only on hover
+
+**What:** Every sparkline bar's week and count, and since 2026-11-30 a cut week's missing Reden, live only in a `title` attribute (`render_html.render_sparkline`), for all bars since before the cut marks. Keyboard and touch readers cannot map a bar to its week, and the cut sentence under it names only five of the nine cut sittings on the reference store („und 4 weitere“). DESIGN.md asks charts for `role="img"`, a label and a table (Accessibility), and says `title` reaches neither touch nor screen readers reliably (Components, the vote wall); until then the cut marks are visual only. Give the sparkline a label and a table of week, Reden and Reden laut DIP fehlend.
+
+**Why:** A reader without a mouse cannot tell which week a dashed cap belongs to.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### „Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed
+
+**What:** `render_html.returning_vorgaenge` and the occurrence index behind the Wochenradar read `report["agenda_items"]` (`scripts/render_html.py` around lines 1717 and 1763), which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang called after the cut and returning that week is missing from the „Wieder auf der Tagesordnung“ card and the radar, and neither says so. Found by the `/gstack-ship` adversarial review of "The Puls sparkline spans cut weeks without naming them" (2026-11-30); it predates that branch and moves no figure there. Name the cut sittings on both, as `build_site.week_cut_top_note` does for the Debattenprofil, with no count (DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte).
+
+**Why:** KW 46/2026 holds 21/108, where DIP lists 21 positions after the cut; a Vorgang among them that returns that week does not appear on the card.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Two small leftovers in the Puls sparkline code
+
+**What:** (1) `render_html.render_sparkline`'s docstring says a cut week's cap is drawn „on the same scale“, but the cap is clamped to `100 - height` when the bar sits at its 6% floor (pinned by `test_sparkline_points_carry_the_cut_and_scale_with_it`); no bar on the reference store is near the floor. Say "up to the track's top" there. (2) One blank line, not two, separates `sparkline_cut_legend` from `_parse_datum` in `scripts/render_html.py`. Both from the `/gstack-ship` review of 2026-11-30.
+
+**Why:** The docstring should state what the code draws.
+
+**Effort:** XS
+**Priority:** P4
 **Depends on:** None
 
 ### Coverage gate before the first data release
@@ -1765,6 +1801,7 @@ Done when:
 - The Zitieren line (`DESIGN.md`) needs three things from the release work: which Sitzungen the stable release holds, a comparison of each record against that release (without it, "unverändert" may not be printed), and a page rebuild whenever a release is marked stable. A site build today has none of them.
 - The origin line must name what each sheet's rows were actually read from, so check each renderer's source when applying it. A person page mixes DIP (Funktion, Wahlperioden) and abgeordnetenwatch.de (Geburtsjahr, Beruf, Bundesland, Wahlkreis). The preview's person sheet is too narrow to show this: it has one DIP line, and its Fraktion and Wahlkreis rows need checking.
 - The CSV control lists a release's files, because no single archive exists. One archive per release would make it a direct download; decide that in the release work.
+- The Puls sparkline's cut marks (`.spark-gap`, `.spark-bar.open` in `build_site.py`) are dashed in `var(--muted)`, as the dossier's `.cut-gap`; both move to `--edge` (`DESIGN.md` slip-edge) with the palette.
 - The nested cards the puls.html review flagged are absorbed here. `DESIGN.md` makes visited links look like unvisited ones, so every link `:visited` rule goes (`render_html.py`, `build_site.py`).
 - Tests assert CSS and markup strings, so expect churn (`tests/test_render_html.py`, `tests/test_build_site.py`, the browser checks). Put an inverted vote in the tests.
 - The preview and the chart prototype exist only on the owner's machine, under `~/.gstack`. Copy into the repository whatever the pages need.

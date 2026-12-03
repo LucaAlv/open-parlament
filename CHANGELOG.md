@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.5.0] - 2026-12-03
+
+The Wochenvergleich on the Puls page now says where a week's Protokoll file ends early, beyond the shown and the compared week. The Wochenpuls sparkline marks each plotted week that holds a cut sitting, and the Debattenprofil card names the cut sittings of both weeks it compares. No figure moves: on the reference store all 12 plotted weekly Reden counts are the same as before, 9 of those weeks hold a cut sitting, and DIP lists 394 Reden after those cuts.
+
+### Added
+
+- **A dashed cap on a cut week's sparkline bar,** as tall as the Reden DIP lists after the cut, on the same scale as the bars. Where DIP lists none after the cut but the count is open (DIP has not indexed the sitting, or holds Reden it cannot place), the bar gets a dashed outline instead; where it lists some and the count is a floor, the bar's title says „mindestens“. Hovering a bar says how many Reden are missing and which Protokoll file ends early.
+- **One sentence under the sparkline** names the cut sittings of every plotted week and the Reden missing from the line, with a legend for the marks it draws.
+- **The Debattenprofil card names the cut sittings of both weeks.** Tagesordnungspunkte called after the cut are missing from its counts, and the card now says so.
+
 ## [0.48.4.0] - 2026-11-30
 
 A reviewed entry aimed at the presiding officer's own words is now stopped also where the Protokoll prints that officer's name in a second way. No figure, table, column or id moves, and all 806 stored sittings parse the same before and after.
