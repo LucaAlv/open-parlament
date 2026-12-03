@@ -2249,8 +2249,11 @@ def _withheld_rows(path: Path) -> dict[tuple[str, str], tuple[str, str, str]]:
 
 def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     """The run summary of D5 (ADR 0005): every withheld Rede the new store holds
-    and the store it replaces did not, with its reason, and the ones no longer
-    withheld. Nothing when the two agree."""
+    and the store it replaces did not, with its reason, and every one only the
+    old store holds, with the reason it had. A released erased one brings the cap
+    hint (ADR 0007): this compares two local builds and the cap two published
+    releases, and a Rede that moved to the erased Beiträge leaves withheld_units
+    but stays erased. Nothing when the two agree."""
     before, after = _withheld_rows(previous_path), _withheld_rows(staged_path)
     added = sorted(after.keys() - before.keys(), key=lambda key: (_document_number_order(key[0]), key[1]))
     released = sorted(before.keys() - after.keys(), key=lambda key: (_document_number_order(key[0]), key[1]))
@@ -2261,7 +2264,13 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
         lines += [f"  {number} {rede_id}, {after[(number, rede_id)][0]}: {after[(number, rede_id)][1]}: {after[(number, rede_id)][2]}"
                   for number, rede_id in added]
     if released:
-        lines.append(f"[summary] {len(released)} Rede(n) no longer withheld: " + ", ".join(f"{n} {r}" for n, r in released))
+        erased = sum(before[key][1] == release_changes.ERASED for key in released)
+        hint = (f" ({erased} {'was' if erased == 1 else 'were'} erased: if the last published release lists such a unit as "
+                f"erased, a release counts it toward the cap of {release_changes.WITHHELD_CAP}, --confirm-withheld, ADR 0007)"
+                if erased else "")
+        lines.append(f"[summary] {len(released)} Rede(n) no longer in withheld_units{hint}:")
+        lines += [f"  {number} {rede_id}, {before[(number, rede_id)][0]}: was {before[(number, rede_id)][1]}: {before[(number, rede_id)][2]}"
+                  for number, rede_id in released]
     return lines
 
 
@@ -5450,6 +5459,12 @@ def _run_export(
         dist_conn.close()
         raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
                            + ". Rebuild with --offline --repersist; never publish this store.")
+    # A stored Beitrag keeps its text, so an erased one also among them would ship.
+    also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
+    if also_counted:
+        dist_conn.close()
+        raise RuntimeError("export: erased Beiträge are also stored in contributions in the build store (ADR 0007): "
+                           + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:
         # The Fakt der Woche tables stay in the build store (Q5,

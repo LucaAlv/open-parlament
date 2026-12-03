@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.6.0] - 2026-12-03
+
+Handling a person's request to remove their words is now harder to get wrong. The data export refuses to write when a Beitrag that was erased is also stored in `contributions`, and the release check, its change list and the build summary say more exactly what happened to each withheld or erased unit. No figure, column, schema or export format moves, and the reviewed list holds no `erase` entry today.
+
+### Changed
+
+- **The release limit counts each unit once.** A Sitzung and key that moves between the withheld Reden and the erased Beiträge now counts once toward the limit of two and is named once for `--confirm-withheld`.
+- **The refusal sorts the units to confirm into two groups.** Keys that are no longer listed as erased stand apart, with the advice to check that the `erase` entry was withdrawn on purpose.
+- **`CHANGES.md` says what happened to a key that left a list.** A released Rede shows the reason it had. A unit now listed as erased in the other list says so. Any other erased key reads `unter diesem Schlüssel nicht mehr als entfernt geführt`, which does not say that its text is back.
+- **The build summary explains each Rede that leaves `withheld_units`.** It gives the speaker, reason and detail the Rede had. When one was erased, it adds that a release may need `--confirm-withheld`.
+
+### Fixed
+
+- **An erased Beitrag that is also stored in `contributions` stops the export.** Before, only the store gate checked this, and the export does not run the gate. The build is not known to write such a store.
+
 ## [0.48.5.0] - 2026-12-03
 
 The Wochenvergleich on the Puls page now says where a week's Protokoll file ends early, beyond the shown and the compared week. The Wochenpuls sparkline marks each plotted week that holds a cut sitting, and the Debattenprofil card names the cut sittings of both weeks it compares. No figure moves: on the reference store all 12 plotted weekly Reden counts are the same as before, 9 of those weeks hold a cut sitting, and DIP lists 394 Reden after those cuts.
