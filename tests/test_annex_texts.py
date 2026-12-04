@@ -4,6 +4,7 @@ reviewed list's annex_rede entry says, and a structural shape no entry names
 refuses its sitting."""
 
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import _support
@@ -33,14 +34,19 @@ SCHUSTER = marker('7', 'Armin', 'Schuster', 'CDU/CSU', printed='Armin Schuster (
 TOP_HEADING = '<p klasse="Anlage_3">zur Beratung des Antrags (Tagesordnungspunkt 1)</p>'
 
 
+def unidentified(attribute):
+    """A speaker marker whose <redner> carries ``attribute`` in place of a Redner-ID."""
+    return f'<p klasse="redner"><redner{attribute}><name><vorname>X</vorname><nachname>Y</nachname></name></redner>X Y: '
+
+
 def block(body, title='Zu Protokoll gegebene Reden'):
     return f'<anlagen-text anlagen-typ="{title}">{body}</anlagen-text>'
 
 
-def document(*blocks):
+def document(*blocks, spoken=''):
     annexes = ''.join(f'<anlage><anlagen-titel>Anlage {n}</anlagen-titel>{b}</anlage>' for n, b in enumerate(blocks, 1))
     return (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="10"><sitzungsverlauf>'
-            '<tagesordnungspunkt top-id="Tagesordnungspunkt 1"><p klasse="T_NaS">Beratung des Antrags</p></tagesordnungspunkt>'
+            f'<tagesordnungspunkt top-id="Tagesordnungspunkt 1"><p klasse="T_NaS">Beratung des Antrags</p>{spoken}</tagesordnungspunkt>'
             f'</sitzungsverlauf><anlagen>{annexes}</anlagen></dbtplenarprotokoll>')
 
 
@@ -54,10 +60,10 @@ def bullets(rede_id, redner_id, first, after):
             'reason': 'printed in the PDF after the host paragraph', 'first': first, 'after': after}
 
 
-def parse(*blocks, entries=()):
+def parse(*blocks, entries=(), spoken=''):
     reviewed_units.use(list(entries))
     try:
-        return dip.parse_protocol_xml(document(*blocks))
+        return dip.parse_protocol_xml(document(*blocks, spoken=spoken))
     finally:
         reviewed_units.use([])
 
@@ -272,6 +278,8 @@ class CallerTests(unittest.TestCase):
         self.assertIn('scripts/reviewed_units.json with kind annex_rede', str(online.exception))
         printed_replay = f'{replay.exception}. {build.cached_report_fix(replay.exception)}'
         self.assertIn('scripts/reviewed_units.json with kind annex_rede', printed_replay)
+        for printed in (str(online.exception), printed_replay):
+            self.assertIn('no list entry can fix a source speaker marker without a Redner-ID', printed)
         self.assertNotIn('--fetch-xml', printed_replay)
 
     # Value: protects=the D6 check (check_withhold_one) applies a sitting's annex entries in both its parses, so a sitting
@@ -328,8 +336,6 @@ class GuardTests(unittest.TestCase):
     #   message's sorted() raises TypeError, or the two unidentified markers pass as one writer (E17 item 5, Codex on 185a33a);
     #   why_new=code review of 2026-11-26; seam=reviewed
     def test_unidentified_markers_refuse(self):
-        def unidentified(attribute):
-            return f'<p klasse="redner"><redner{attribute}><name><vorname>X</vorname><nachname>Y</nachname></name></redner>X Y: '
         # Built outside the f-strings: Python 3.11 allows no backslash in an f-string expression.
         missing, empty, blank = unidentified(''), unidentified(' id=""'), unidentified(' id=" "')
         shapes = {
@@ -341,6 +347,38 @@ class GuardTests(unittest.TestCase):
         for shape, body in shapes.items():
             with self.subTest(shape), self.assertRaisesRegex(dip.UnlistedAnnexTextError, 'markers of 2 Redner-IDs'):
                 parse(block(body))
+
+    # Value: protects=an annex <rede> whose every marker names the same nobody is refused too, so no Beitrag is stored without a
+    #   writer; fails_when=the markers count as one writer and the unit is stored, possibly with empty text; why_new=TODOS "Loose
+    #   annex paragraphs" item 4; seam=none; no_claim=none of the 4,044 held markers lacks a Redner-ID
+    def test_a_lone_unidentified_marker_refuses(self):
+        for raw, attribute in ((None, ''), ('', ' id=""'), (' ', ' id=" "')):
+            lone = unidentified(attribute)
+            for shape, body in (('once', f'{lone}Erster.</p>'), ('twice', f'{lone}Erster.</p>{lone}Zweiter.</p>')):
+                with self.subTest(shape, raw=raw):
+                    with self.assertRaises(dip.UnlistedAnnexTextError) as caught:
+                        parse(block(f'<rede id="R1">{body}</rede>'))
+                    self.assertEqual(str(caught.exception),
+                                     f'18/10: annex <rede> R1 holds a speaker marker without a Redner-ID (id {raw!r})')
+
+    # Value: protects=a marker paragraph without a <redner> element beside a real writer's marker refuses the sitting;
+    #   fails_when=only <redner> elements are checked, so the words after it are credited to nobody; why_new=TODOS "Loose annex
+    #   paragraphs" item 4; seam=none; no_claim=no held marker paragraph lacks a <redner>
+    def test_a_marker_paragraph_without_a_redner_element_refuses(self):
+        body = f'<rede id="R1">{FABRITIUS}Erster.</p><p klasse="redner">X Y: </p><p klasse="J">Zweiter.</p></rede>'
+        with self.assertRaisesRegex(dip.UnlistedAnnexTextError, r'without a Redner-ID \(id None\)'):
+            parse(block(body))
+
+    # Value: protects=a refused annex <rede> without an id is named by its key, which a reader can find in the XML;
+    #   fails_when=the message names it "None"; why_new=TODOS "Loose annex paragraphs" item 4; seam=none
+    def test_a_refused_rede_without_an_id_is_named_by_its_key(self):
+        shapes = {
+            'holds a speaker marker without a Redner-ID': f'{unidentified("")}Erster.</p>',
+            'holds no speaker marker': '<p klasse="J">Erster.</p>',
+        }
+        for message, body in shapes.items():
+            with self.subTest(message), self.assertRaisesRegex(dip.UnlistedAnnexTextError, f'<rede> annex:1:1 {message}'):
+                parse(block(f'<rede>{body}</rede>'))
 
 
 class LooseParagraphTests(unittest.TestCase):
@@ -385,6 +423,19 @@ class LooseParagraphTests(unittest.TestCase):
         with self.assertRaisesRegex(dip.UnlistedAnnexTextError, 'Punkt drei'):
             parse(block(self.HOST + self.LOOSE + scrap + '<p klasse="J">– Punkt drei.</p>' + self.NEXT), entries=[self.ENTRY])
 
+    # Value: protects=a paragraph holding only a page anchor inside a run moves with it and adds neither words nor a paragraph,
+    #   and an anchor beside the words an entry quotes does not hide them; fails_when=the page number is stored as the writer's
+    #   words, or first or after stops matching its paragraph; why_new=TODOS "Loose annex paragraphs" item 1; seam=reviewed;
+    #   no_claim=no held body anchor carries text
+    def test_a_page_anchor_in_or_beside_a_run_adds_no_words(self):
+        host = self.HOST.replace('wichtig:</p>', f'wichtig:{PAGE_ANCHOR}</p>')
+        loose = (f'<p klasse="J">{PAGE_ANCHOR}– Punkt eins.</p><p klasse="J">{PAGE_ANCHOR}</p>'
+                 '<p klasse="J">– Punkt zwei.</p>')
+        parsed = parse(block(host + loose + self.NEXT), entries=[self.ENTRY])
+        self.assertEqual(unit(parsed, 'ID1')['text'],
+                         'Thews eröffnet.\nZwei Punkte sind wichtig:\n– Punkt eins.\n– Punkt zwei.\nDanach geht es weiter.')
+        self.assertEqual(unit(parsed, 'ID1')['paragraph_count'], 5)
+
     # Value: protects=one host can hold two runs, each ending where the next entry's run begins, each at its own place;
     #   fails_when=the first run swallows the second or the second entry is refused; why_new=new kind; seam=reviewed
     def test_two_runs_of_one_host(self):
@@ -421,6 +472,7 @@ class LooseParagraphTests(unittest.TestCase):
             (bullets('ID1', '3', '– Punkt eins', '.'), 'is found 2 times in ID1'),
             (bullets('ID1', '6', '– Punkt eins', 'wichtig:'), 'owner carries Redner-ID 3, not 6'),
             (bullets('ID2', '6', '– Punkt eins', 'heute.'), 'first paragraph is found nowhere'),
+            (bullets('ID1', '3', '– Punkt', 'wichtig:'), 'first paragraph is found 2 times'),
         ]
         for entry, message in cases:
             with self.subTest(message, entry=entry), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
@@ -430,6 +482,14 @@ class LooseParagraphTests(unittest.TestCase):
             parse(block(scrap), entries=[self.ENTRY])
         with self.subTest('one place twice'), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'names the place'):
             parse(block(body), entries=[self.ENTRY, bullets('ID1', '3', '– Punkt zwei', 'Zwei Punkte sind wichtig:')])
+        # Two wordings that open the same paragraph, each after its own place.
+        with self.subTest('one first paragraph twice'), self.assertRaisesRegex(
+                reviewed_units.ReviewedUnitsError, r"\(– Punkt ein\): names the place of the entry for '– Punkt eins'"):
+            parse(block(body), entries=[self.ENTRY, bullets('ID1', '3', '– Punkt ein', 'Danach geht es weiter.')])
+        ownerless = '<rede id="ID1"><p klasse="J">Zwei Punkte sind wichtig:</p></rede>' + self.LOOSE
+        with self.subTest('a host without a marker'), self.assertRaisesRegex(
+                reviewed_units.ReviewedUnitsError, "ID1's owner carries Redner-ID none, not 3"):
+            parse(block(ownerless), entries=[self.ENTRY])
 
     # Value: protects=the D6 check applies annex_paragraphs entries in both its parses; fails_when=check_sitting drops the kind
     #   and the guard refuses each of the five sittings; why_new=new kind (C3 of the plan review); seam=reviewed
@@ -443,6 +503,10 @@ class LooseParagraphTests(unittest.TestCase):
             self.assertEqual(check_withhold_one.check_sitting(xml)['middle'], {'withheld': 1, 'problems': []})
         finally:
             reviewed_units.use([])
+
+
+#: A page anchor in the form that carries text: its <seite> and <seitenbereich> name the page beginning there.
+PAGE_ANCHOR = '<a href="S1" typ="druckseitennummer"><seite>1</seite> <seitenbereich>A</seitenbereich></a>'
 
 
 class LooseTextGuardTests(unittest.TestCase):
@@ -462,10 +526,30 @@ class LooseTextGuardTests(unittest.TestCase):
     #   native reader on the /ship of this branch; seam=none; no_claim=no held file has an id-less annex <rede>
     # Value: protects=an empty paragraph after a <rede> is no loose text; fails_when=the guard tests the class alone and refuses
     #   a sitting no entry can fix (first must be non-empty); why_new=Codex on the /ship of this branch; seam=none;
-    #   no_claim=no held file has one; a paragraph holding only a page anchor still reads as text (TODOS.md)
+    #   no_claim=no held file has one
     def test_an_empty_paragraph_after_a_rede_passes(self):
         body = f'<rede id="ID1">{THEWS}Thews.</p></rede><p klasse="J"/><p>  </p>'
         self.assertEqual([u[:3] for u in written(parse(block(body)))], [('ID1', '3', 'Thews.')])
+
+    # Value: protects=a paragraph holding only a page anchor after a <rede> is no loose text; fails_when=the anchor's <seite> and
+    #   <seitenbereich> are read as words and refuse a sitting no entry can fix; why_new=TODOS "Loose annex paragraphs" item 1;
+    #   seam=none; no_claim=no held body anchor carries text
+    def test_a_paragraph_holding_only_a_page_anchor_passes(self):
+        for opening in ('<p>', '<p klasse="J">'):
+            with self.subTest(opening):
+                body = f'<rede id="ID1">{THEWS}Thews.</p></rede>{opening}{PAGE_ANCHOR}</p>'
+                self.assertEqual([u[:3] for u in written(parse(block(body)))], [('ID1', '3', 'Thews.')])
+
+    # Value: protects=a page anchor inside a sentence adds no words to a written or a spoken Rede, and the words after it stay;
+    #   fails_when=the page number is stored as Rede text, or the anchor's tail is dropped with it; why_new=the paragraph reader
+    #   every stored text goes through changed; seam=none; no_claim=no held body anchor carries text
+    def test_a_page_anchor_inside_a_paragraph_adds_no_words(self):
+        sentence = f'<p klasse="J">Vor dem {PAGE_ANCHOR}Seitenwechsel.</p>'
+        spoken = f'<rede id="S1">{OEZDEMIR}</p><p klasse="J_1">Gesprochen.</p>{sentence}</rede>'
+        parsed = parse(block(f'<rede id="ID1">{THEWS}Thews.</p>{sentence}</rede>'), spoken=spoken)
+        self.assertEqual(unit(parsed, 'ID1')['text'], 'Thews.\nVor dem Seitenwechsel.')
+        self.assertEqual([s['text'] for s in parsed['agenda_items'][0]['speeches']],
+                         ['Gesprochen.\nVor dem Seitenwechsel.'])
 
     def test_loose_text_after_a_rede_without_id_refuses(self):
         body = f'<rede>{THEWS}Thews.</p></rede><p klasse="J">– Ein Punkt.</p>'
@@ -555,6 +639,24 @@ class EntryErrorTests(unittest.TestCase):
             parse(block(body), entries=[annex('A1', '11004605', 'Christian Petry (SPD)'),
                                         annex('A1', '11004289', 'Metin Hakverdi (SPD)')])
 
+    # Value: protects=no unit is made under an id that exists already, whether an earlier rule made it (created) or the source
+    #   holds it (taken), for a wrap and for a split; fails_when=two units share one id; why_new=TODOS "Loose annex paragraphs"
+    #   item 5; seam=mark_annex_texts's created and taken; no_claim=raw_rede_inventory refuses a source id with a colon first,
+    #   so through parse_protocol_xml no source key reaches taken's side
+    def test_an_id_that_exists_already_stops_the_run(self):
+        split = f'<rede id="ID1">{THEWS}Thews.</p>{HUBER}Huber.</p></rede>'
+        cases = [
+            (f'{SCHUSTER}Ich hoffe auch.</p>', annex('A1', '7', 'Armin Schuster (Weil am Rhein) (CDU/CSU)'), 'annex:1:1'),
+            (split, annex('ID1', '2', 'Charles M. Huber (CDU/CSU)'), 'ID1:2'),
+        ]
+        for body, entry, unit_id in cases:
+            for side in ('created', 'taken'):
+                ids = {'created': set(), 'taken': set()}
+                ids[side].add(unit_id)
+                with self.subTest(side, unit_id=unit_id), self.assertRaisesRegex(
+                        reviewed_units.ReviewedUnitsError, f'the id {unit_id} it would make exists already'):
+                    dip.mark_annex_texts(ET.fromstring(document(block(body))), [entry], ids['created'], ids['taken'])
+
 
 class ListFormatTests(unittest.TestCase):
     # Value: protects=the list accepts an annex_rede entry with its two extra keys and refuses a malformed one; fails_when=a bad
@@ -611,6 +713,19 @@ class ListFormatTests(unittest.TestCase):
                 reviewed_units.use([entry])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'listed twice'):
             reviewed_units.use([good, {**good, 'after': 'Andere Stelle:'}])
+        reviewed_units.use([])
+
+    # Value: protects=one annex <rede> can carry an annex_rede entry, an annex_paragraphs entry and a withhold entry, as a split
+    #   host with loose bullets and a withheld Rede needs; fails_when=two kinds share a list key and the second is refused as
+    #   "listed twice"; why_new=TODOS "Loose annex paragraphs" item 5; seam=none
+    def test_kinds_share_a_rede_id(self):
+        split = annex('ID1', '2', 'Charles M. Huber (CDU/CSU)')
+        run = bullets('ID1', '3', '– Punkt', 'wichtig:')
+        withheld = {'sitting': SITTING, 'rede_id': 'ID1', 'redner_id': '3', 'kind': 'withhold', 'reason': 'reviewed'}
+        for others in ([run], [withheld], [run, withheld]):
+            with self.subTest([e['kind'] for e in others]):
+                reviewed_units.use([split, *others])
+                self.assertEqual(reviewed_units.for_sitting(SITTING), [split, *others])
         reviewed_units.use([])
 
     # Value: protects=the reviewed digest ignores the file order of entries that tie on rede_id, kind and name, and the shipped
@@ -734,6 +849,26 @@ class ReplayTests(unittest.TestCase):
         summary = {"speech_kinds_version": 17, "vote_inputs_version": vote_links.INPUTS_VERSION}
         old = _support.stamp_reviewed({"protocol": protocol, "validation_summary": summary})
         self.assertEqual(build.stale_causes(old), ("rule",))
+
+
+class PageAnchorReplayTests(unittest.TestCase):
+    # Value: protects=elem_text reads every paragraph, name and title of the real fixture files as it did before it left page
+    #   anchors out, so the change moves no stored text, title or name on them; fails_when=a fixture holds an anchor with text
+    #   inside such an element and its stored text now differs (report old and new values, CLAUDE.md); why_new=/ship review of
+    #   annex-paragraph-guards; seam=none; no_claim=the 806 held files, which are not in the repository (TODOS "Loose annex
+    #   paragraphs", anchors in the front matter)
+    def test_the_fixture_files_read_as_before(self):
+        moved = []
+        for path in sorted(_support.FIXTURES.rglob('*.xml')):
+            try:
+                root = ET.parse(path).getroot()
+            except ET.ParseError:
+                continue
+            for elem in root.iter():
+                if elem.tag in ('p', 'name', 'redner', 'ivz-block-titel', 'anlagen-titel'):
+                    if dip.elem_text(elem) != dip.clean_text(''.join(elem.itertext())):
+                        moved.append((path.name, elem.tag, dip.elem_text(elem)[:40]))
+        self.assertEqual(moved, [])
 
 
 if __name__ == '__main__':
