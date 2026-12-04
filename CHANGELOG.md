@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.9.0] - 2026-12-04
+
+A follow-up data release can no longer be built against a wrong copy of the previous release's manifest. The release script downloads the `datenstand.json` the latest release published and compares it byte for byte with the file given as `--previous-manifest`. Before, a local copy with the right tag that left out a withheld or erased Rede was accepted, so the release notes and the withheld-unit cap counted against the wrong file. No figure, schema or export format moves, and no release has been published yet.
+
+### Changed
+
+- **`--previous-manifest` must be the exact file the latest release published.** Every run, a dry run included, refuses a file whose SHA-256 differs from that release's `datenstand.json`, a re-formatted copy of the same JSON too. The refusal names the `gh release download` command that fetches the right file. The check runs before the withheld cap, so a wrong file is refused for what it is and the operator is not asked to confirm units the published release already withheld.
+- **`--publish` refuses when the published manifest cannot be fetched** (offline, gh missing or not logged in). A dry run prints the same reason as `--publish would refuse` and goes on.
+
 ## [0.48.8.0] - 2026-12-04
 
 A Rede withheld by the reviewed list now counts as what it is, not as the parser misread it. Ten withheld units were counted as printed Reden although they are not. They are seven Zwischenfragen the 18/158 file prints as a `<rede>` of the asker, the rest of two stored Reden printed after one in 18/158, and Katja Keul's Zwischenfrage in 19/25. The Reden each file prints, which the cut rule compares with DIP, go from 113 to 104 in 18/158 (DIP 99) and from 13 to 12 in 19/25 (DIP 11). No stored row, cut mark, Kind warning or Fakt moves, and the schema and export format stay as they are. A store built before this needs `--offline --repersist`, because the reviewed entries of 18/2, 18/83, 18/158, 19/18 and 19/25 changed.

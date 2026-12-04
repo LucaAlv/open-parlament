@@ -30,7 +30,10 @@ exported withheld_units rows. The export's LICENSE-DATA.md is one of those files
 non-empty and equal to the one that commit holds. The staged copy is checked
 against the verified manifest again before it becomes the release directory.
 A follow-up release's ``--previous-manifest`` must be the latest release tag on
-origin, and ``--publish`` refuses a tag that already exists on origin.
+origin, and its bytes must be the ``datenstand.json`` that release published
+(fetched with ``gh release download``; a mismatch is refused in a dry run too,
+an asset that cannot be fetched only under ``--publish``).
+``--publish`` refuses a tag that already exists on origin.
 """
 
 from __future__ import annotations
@@ -468,6 +471,51 @@ def origin_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
     return {version for ref in refs if ref.startswith(prefix) and (version := release_version.version_of(ref[len(prefix):]))}
 
 
+def published_manifest_problem(repo_root: Path, run: Callable[..., Any], repository: str, version: str, raw: bytes, shown: Path) -> str | None:
+    """Why the --previous-manifest bytes ``raw`` cannot be compared with the
+    datenstand.json release ``version`` published, or None once they match.
+    Raises ReleaseError when they differ, in a dry run too: the changelog, the
+    withheld cap and the release directory would be built from the wrong file
+    (a local copy with the right tag that leaves out a withheld or erased unit
+    lowers the cap's count). Compared byte for byte (sha256) with the release
+    asset; a download that fails is never read as a match."""
+    tag = release_version.tag_for(version)
+    with tempfile.TemporaryDirectory() as tmp:
+        # --dir, not --output -: gh filters escape sequences on stdout, and
+        # json.dumps(ensure_ascii=False) leaves C1 controls such as U+009B raw.
+        try:
+            result = run(
+                ["gh", "release", "download", tag, "--pattern", "datenstand.json", "--dir", tmp, "--repo", f"github.com/{repository}"],
+                cwd=repo_root, capture_output=True, text=True,
+            )
+            failure = None if result.returncode == 0 else f"gh release download failed: {result.stderr.strip() or 'no message'}"
+        except OSError as exc:
+            failure = f"gh release download could not run: {exc or 'no message'}"
+        asset = Path(tmp) / "datenstand.json"
+        if failure is None and not asset.is_file():
+            failure = "gh release download exited 0 but wrote no datenstand.json"
+        if failure is not None:
+            return (
+                f"cannot fetch the datenstand.json published with release {tag} from github.com/{repository} "
+                f"({failure}); the changelog and the withheld cap count against it, "
+                "so the --previous-manifest cannot be checked"
+            )
+        published = _sha256(asset)
+    local = hashlib.sha256(raw).hexdigest()
+    if local == published:
+        return None
+    # --output with a name of its own and --clobber: a datenstand.json often
+    # lies where the operator runs this, and gh refuses to overwrite a file.
+    fetch = shlex.join([
+        "gh", "release", "download", tag, "--pattern", "datenstand.json", "--output", f"{tag}-datenstand.json", "--clobber",
+        "--repo", f"github.com/{repository}",
+    ])
+    raise ReleaseError(
+        f"the previous manifest {shown} (sha256 {local[:12]}) is not the datenstand.json published with release {tag} "
+        f"(sha256 {published[:12]}); download it ({fetch}) and give that file as --previous-manifest"
+    )
+
+
 def remote_tag_exists(repo_root: Path, run: Callable[..., Any], tag: str) -> bool:
     """Whether origin holds refs/tags/<tag>. gh release create attaches to an
     existing tag and ignores --target, so a tag a failed run left must not be reused."""
@@ -714,9 +762,11 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
             f"If a failed run left it, delete it (git push origin :refs/tags/{tag}) and run again; otherwise build a new version (--next-version)"
         )
     previous = None
+    published_problem = None
     if args.previous_manifest:
         # JSON null too: read as None it would label this release the first one.
-        previous = _read_json(args.previous_manifest, "previous manifest")
+        # Read once: the bytes compared with the release asset are the ones parsed.
+        previous, previous_raw = _read_json_bytes(args.previous_manifest, "previous manifest")
         problem = previous_manifest_problem(previous)
         if problem:
             raise ReleaseError(f"the previous manifest {args.previous_manifest} {problem}")
@@ -731,6 +781,13 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
                 f"the previous manifest {args.previous_manifest} is release {previous.get('tag')}, but the latest release ({searched}) is {latest}; "
                 f"give the datenstand.json of {latest}"
             )
+        published_problem = published_manifest_problem(repo_root, run, repository, latest, previous_raw, args.previous_manifest)
+        if published_problem and args.publish:
+            raise ReleaseError(published_problem)
+        if published_problem:
+            # Now, not with the other dry-run notes: a later refusal (the
+            # withheld cap reads this unchecked file) must not hide it.
+            out(f"--publish would refuse: {published_problem}.")
     authored = release_changes.load_authored(args.changes) if args.changes else None
     changes = release_changes.assemble(version=version, released=today, manifest=manifest, previous_manifest=previous, authored=authored)
     problem = withheld_cap_problem(changes, args.confirm_withheld)
@@ -755,7 +812,7 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
         out("dry run: nothing was published. The command --publish would run:")
         out(shlex.join(command))
         out("immutability checks: local tags only (best effort); --publish also asks gh for existing releases and origin for the tag. "
-            "A --previous-manifest is checked against origin's release tags.")
+            "A --previous-manifest is checked against origin's release tags and against the datenstand.json that release published.")
         out(
             "hosting: GitHub release assets are flat, but the site links <base><generation>/<file>; "
             "a GitHub release URL as --base-url does not resolve until the site's link scheme or the host changes "
