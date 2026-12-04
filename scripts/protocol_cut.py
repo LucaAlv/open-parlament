@@ -224,6 +224,8 @@ def unplaced(reden: list[dict[str, Any]], cut_at: tuple[int, str], surname: str 
 
 #: The ``would_be`` of a withheld unit (``validate_dip_protocol.withheld_record``)
 #: that DIP lists as "Rede", and the one it lists as "Rede (zu Protokoll gegeben)".
+#: The others ("beitrag", "procedural", "unreviewed", and "own_words", the rest of
+#: a Rede counted where it begins) count as neither.
 WOULD_BE_REDE = "speech"
 WOULD_BE_ZU_PROTOKOLL = "zu_protokoll"
 
@@ -236,7 +238,9 @@ def printed_reden(parsed: dict[str, Any]) -> int:
     """The Reden the file prints: the stored ones and the withheld ones (ADR
     0005) that would be a Rede, which DIP lists as "Rede" too. A withheld unit
     that would be a Beitrag, a procedural step or a Rede zu Protokoll is no
-    Rede, and neither is one nobody has reviewed yet ("unreviewed")."""
+    Rede, and neither is one nobody has reviewed yet ("unreviewed") or the
+    rest of a Rede the file prints as another unit ("own_words"), which counts
+    where that Rede begins."""
     return (sum(len(top.get("speeches") or []) for top in parsed.get("agenda_items") or [])
             + len(_withheld(parsed, WOULD_BE_REDE)))
 

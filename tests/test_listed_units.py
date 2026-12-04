@@ -302,6 +302,12 @@ class ListedUnitTests(unittest.TestCase):
             self.assertIn(kind, sk.KIND_LABELS)
         self.assertLessEqual(set(sk.DIP_UNIT_KINDS.values()), reviewed_units.UNIT_KINDS)
 
+    # Value: protects=every reading a withhold entry may state (reads_as) has a would_be and a Kind in the parser, and the
+    #   parser maps no reading the list refuses; fails_when=a new reading loads and the parse raises KeyError, or the
+    #   two vocabularies drift; why_new=reads_as; seam=none
+    def test_every_withhold_reading_has_a_would_be(self):
+        self.assertEqual(set(dip.WITHHOLD_READING), reviewed_units.WITHHOLD_READINGS)
+
     # Value: protects=the architecture docs name every Kind the contributions table holds; fails_when=a new Kind ships and the docs
     #   still list the old set (erklaerung and ansprache were missing, TODOS item 10); why_new=hand-synced list; seam=none
     def test_the_architecture_docs_name_every_kind(self):
