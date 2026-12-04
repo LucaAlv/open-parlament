@@ -321,28 +321,46 @@ def vote_link_review_text(refusals: list[str]) -> str:
 
 
 def withheld_cap_problem(changes: dict[str, Any], confirmed: list[str]) -> str | None:
-    """D9 (ADR 0005), D10 (ADR 0007): why a release that adds more than
-    ``WITHHELD_CAP`` withheld units may not go out, or None. Counted are newly
-    withheld Reden, keys whose reason turned to or from ``erased``, erased Reden
-    the release releases, and erased Beiträge it adds or releases (a released
-    erased unit gets its text back; owner, 2026-11-29). A released Rede withheld
-    for another reason does not count. A pile-up is parser drift until the owner
-    has checked each one and names it (``WP/NR:REDE_ID``); the initial release
-    has no previous one to drift from."""
+    """D9 (ADR 0005), D10 (ADR 0007): why a release over ``WITHHELD_CAP``
+    withheld units may not go out, or None. Counted, once per Sitzung and key,
+    are newly withheld Reden, keys whose reason turned to or from ``erased``,
+    erased Reden the release releases, and erased Beiträge it adds or releases
+    (owner, 2026-11-29). A released Rede withheld for another reason does not
+    count. A pile-up is parser drift until the owner has checked each one and
+    names it (``WP/NR:REDE_ID``); the initial release has no previous one to
+    drift from. The keys no longer listed as erased are named apart: the check
+    there is that the erase entry was withdrawn on purpose, since that ships the
+    unit's text again. A key can also leave a list for another cause (it moved to
+    the other list and stays erased, it was renumbered, its sitting left the
+    export)."""
     released_erased = [unit for unit in changes.get("withheld_reden_released") or []
                        if unit["reason"] == release_changes.ERASED]
-    added = [*changes["withheld_reden_added"], *(changes.get("withheld_reason_changed") or []), *released_erased,
-             *(changes.get("withheld_beitraege_added") or []), *(changes.get("withheld_beitraege_released") or [])]
-    if changes["initial_release"] or len(added) <= release_changes.WITHHELD_CAP:
+    changed = changes.get("withheld_reason_changed") or []
+    beitraege_released = changes.get("withheld_beitraege_released") or []
+    # By key: one that moves between the two lists is in an added and a released one, and is one unit.
+    capped = {release_changes._withheld_key(unit): unit for unit in
+              [*changes["withheld_reden_added"], *changed, *released_erased,
+               *(changes.get("withheld_beitraege_added") or []), *beitraege_released]}
+    if changes["initial_release"] or len(capped) <= release_changes.WITHHELD_CAP:
         return None
+    unlisted = {release_changes._withheld_key(unit) for unit in
+                [*released_erased, *beitraege_released,
+                 *(unit for unit in changed if unit["previous_reason"] == release_changes.ERASED)]}
+    unlisted -= release_changes.listed_as_erased(changes)
     named = {value.replace(":", " ", 1).strip() for value in confirmed}
-    missing = sorted(f"{unit['document_number']}:{unit['rede_id']}" for unit in added
-                     if f"{unit['document_number']} {unit['rede_id']}" not in named)
+    missing = capped.keys() - named
     if not missing:
         return None
-    return (f"this release adds or changes {len(added)} withheld units, more than {release_changes.WITHHELD_CAP} "
-            "(ADR 0005, ADR 0007): check each, a withheld Rede by its text in withheld_units, an erased unit (no text) "
-            "against its case in the register, then confirm with --confirm-withheld for: " + ", ".join(missing))
+    groups = [
+        f"{heading}: " + ", ".join(sorted(f"{capped[key]['document_number']}:{capped[key]['rede_id']}" for key in keys))
+        for heading, keys in (
+            ("Withheld or erased (read a withheld Rede's text in withheld_units; an erased unit has no text, "
+             "so check its case in the register)", missing - unlisted),
+            ("No longer listed as erased (check that its erase entry was withdrawn on purpose; if it was, "
+             "its text ships again)", missing & unlisted))
+        if keys]
+    return (f"this release adds, changes or releases {len(capped)} withheld units, more than {release_changes.WITHHELD_CAP} "
+            "(ADR 0005, ADR 0007): check each, then confirm each with --confirm-withheld. " + ". ".join(groups))
 
 
 def local_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:

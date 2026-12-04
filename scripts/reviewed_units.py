@@ -6,7 +6,12 @@ entry with a ``kind``:
 - ``withhold`` (coverage gate N7, ADR 0005): the parser withholds that unit
   with reason ``reviewed`` instead of emitting it. It names a unit as the
   parser emits it, after ``split_nested_reden``: a ``<rede>`` id, or a split
-  part ``<id>:<marker>``.
+  part ``<id>:<marker>``. It may add ``reads_as``, what the unit is, where the
+  parser's label is the very reading the entry was filed against (one of
+  ``WITHHOLD_READINGS``); without it the label stands. ``own_words`` there is
+  the rest of a Rede the file prints as another unit, which counts as nothing
+  of its own. Unlike an ``own_words`` entry, which joins the ``<rede>`` to the
+  Rede before it, a withheld unit read as ``own_words`` stays withheld.
 - ``ansprache``, ``sitzungsleitung``, ``procedural`` (ADR 0004): what a
   presidium, guest, oath or acceptance ``<rede>`` is. They name a whole source
   ``<rede>`` of the Sitzungsverlauf, read before any split.
@@ -147,6 +152,11 @@ NAME_KINDS_WITHOUT_SPEAKER = frozenset({"name_procedural", "name_ansprache", "na
 #: What a whole unit as emitted is (ADR 0002, amendment 2026-11-23); every one
 #: but ``rede`` is a ``speech_kinds.CONTRIBUTION_KINDS`` value.
 UNIT_KINDS = frozenset({"rede", "kurzintervention", "erwiderung", "erklaerung", "zu_protokoll"})
+#: What a withheld unit is, where its ``withhold`` entry states it (``reads_as``):
+#: the unit kinds, plus a Zwischenfrage and the rest of a Rede the file prints as
+#: another unit (``own_words``). Fragestunde and Befragung kinds wait for an entry
+#: that needs one.
+WITHHOLD_READINGS = UNIT_KINDS | {"zwischenfrage", "own_words"}
 #: A ``<rede>`` that goes on with the Rede before it in its TOP, which the XML ended
 #: at a remark of the chair (ADR 0004, amendment 2026-11-23 on split Reden): the two are one Rede.
 OWN_WORDS = "own_words"
@@ -163,6 +173,7 @@ ANNEX_KINDS = frozenset({ANNEX_REDE, ANNEX_PARAGRAPHS})
 ERASE = "erase"
 KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
 ENTRY_KEYS = frozenset({"sitting", "rede_id", "redner_id", "kind", "reason"})
+WITHHOLD_ENTRY_KEYS = ENTRY_KEYS | {"reads_as"}
 NAME_ENTRY_KEYS = ENTRY_KEYS | {"name"}
 LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
@@ -238,9 +249,11 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             erased.add((entry["sitting"], entry["rede_id"]))
             by_sitting.setdefault(entry["sitting"], []).append(dict(entry))
             continue
+        read_withhold = isinstance(entry, dict) and entry.get("kind") == WITHHOLD and "reads_as" in entry
         keys = (NAME_ENTRY_KEYS if name_kind else LOOSE_ENTRY_KEYS if loose_kind
                 else OWN_WORDS_ENTRY_KEYS if own_words else ANNEX_ENTRY_KEYS if annex_kind
-                else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind else ENTRY_KEYS)
+                else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind
+                else WITHHOLD_ENTRY_KEYS if read_withhold else ENTRY_KEYS)
         if not isinstance(entry, dict) or set(entry) != keys:
             raise ReviewedUnitsError(f"{label} must have exactly the keys {', '.join(sorted(keys))}")
         for key in keys:
@@ -252,6 +265,8 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             raise ReviewedUnitsError(f"{label}: sitting {entry['sitting']!r} is not WP/NR, e.g. 18/2")
         if entry["kind"] == WITHHOLD:
             withheld.add((entry["sitting"], entry["rede_id"]))
+        if read_withhold and entry["reads_as"] not in WITHHOLD_READINGS:
+            raise ReviewedUnitsError(f"{label}: reads_as {entry['reads_as']!r} is not one of {', '.join(sorted(WITHHOLD_READINGS))}")
         if loose_kind:
             if not LOOSE_REDE_ID_RE.fullmatch(entry["rede_id"]):
                 raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a marker as M<ordinal>, not {entry['rede_id']!r}")
