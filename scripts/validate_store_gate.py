@@ -401,15 +401,11 @@ def erased_rows_with_text(database_path: Path) -> list[str]:
 
 
 def erased_beitrag_also_counted(database_path: Path) -> list[str]:
-    """Up to five erased Beiträge (ADR 0007) also stored in ``contributions`` of
-    their sitting: by key, or, for a Fragestunde turn, which a stored Beitrag keeps
-    without one, by its TOP and place."""
+    """Up to five erased Beiträge also stored in ``contributions`` (ADR 0007): the
+    query the export guard runs too (``persist_store.erased_beitraege_also_counted``, D2)."""
     conn = open_readonly(database_path)
     try:
-        return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
-            "SELECT w.protocol_id, w.rede_id FROM withheld_contributions w WHERE EXISTS (SELECT 1 FROM contributions c "
-            "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id OR (c.rede_id IS NULL "
-            "AND c.agenda_item_id IS w.agenda_item_id AND c.sequence = w.sequence))) ORDER BY w.protocol_id, w.rede_id LIMIT 5")]
+        return persist_store.erased_beitraege_also_counted(conn)
     finally:
         conn.close()
 
