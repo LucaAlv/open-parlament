@@ -851,5 +851,25 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(build.stale_causes(old), ("rule",))
 
 
+class PageAnchorReplayTests(unittest.TestCase):
+    # Value: protects=elem_text reads every paragraph, name and title of the real fixture files as it did before it left page
+    #   anchors out, so the change moves no stored text, title or name on them; fails_when=a fixture holds an anchor with text
+    #   inside such an element and its stored text now differs (report old and new values, CLAUDE.md); why_new=/ship review of
+    #   annex-paragraph-guards; seam=none; no_claim=the 806 held files, which are not in the repository (TODOS "Loose annex
+    #   paragraphs", anchors in the front matter)
+    def test_the_fixture_files_read_as_before(self):
+        moved = []
+        for path in sorted(_support.FIXTURES.rglob('*.xml')):
+            try:
+                root = ET.parse(path).getroot()
+            except ET.ParseError:
+                continue
+            for elem in root.iter():
+                if elem.tag in ('p', 'name', 'redner', 'ivz-block-titel', 'anlagen-titel'):
+                    if dip.elem_text(elem) != dip.clean_text(''.join(elem.itertext())):
+                        moved.append((path.name, elem.tag, dip.elem_text(elem)[:40]))
+        self.assertEqual(moved, [])
+
+
 if __name__ == '__main__':
     unittest.main()

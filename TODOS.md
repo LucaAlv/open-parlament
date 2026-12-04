@@ -258,6 +258,21 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** 2: the parallel `reviewed_units.py` work. 3: item 1 of "E17 annex texts".
 
+### Annex guards: what the /ship review of 2026-12-03 leaves open
+
+**What:** Left by the review of branch `annex-paragraph-guards`; none is reached by the 806 held files.
+1. **No replay of the held store for `elem_text`.** Its 38 callers now read a paragraph, name or title without what a druckseitennummer anchor holds. The 88 fixture files show no moved text (`PageAnchorReplayTests`), but the 806 held files are not on every machine. Before the first release, replay them and diff every stored title, name and paragraph; report old and new values for any that move. Anchors that carry text sit in `<ivz-eintrag>` and `<xref>` of the front matter, outside the elements `elem_text` reads there.
+2. **A lone marker paragraph without a `<redner>` element gets the wrong message.** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
+3. **`_printed_text` is recursive.** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
+4. **Other `itertext()` readers keep page numbers.** `speech_kinds._text`, `called_drucksachen`, `protocol_cut._flat_text` and `vote_link_review` read a body anchor's `<seite>` number as words, so they can disagree with the stored text. Predates the branch. Fix: one shared printed-text reader, once a held case appears.
+5. **The measured counts have no script.** "4,044 markers, none without a Redner-ID" and "4,609 annex anchors, all with `@id`" (docs/source-errors.md E17, the entries above) were counted by hand on 2026-11-30, and the new refusal depends on the first. Fix: add both counts to the census script, or a replay check that fails on an id-less marker in the held store.
+
+**Why:** 1 and 5 are checks that the claims in DATA and docs hold on the real store; 2 to 4 are a misleading message and two latent inconsistencies.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ### Written annex Reden lose text after an inline element in the marker paragraph
 
 **What:** A correctness defect older than `annex-paragraph-guards`, reached by held files. For a written annex Rede, `speech_segments(inline=True)` reads only `redner.tail` of the marker paragraph, so everything from an inline `<sub>` or `<a>` in that paragraph on is dropped. 9 units lose about 2,140 characters on the 806 held files (measured 2026-11-30): 19/115 ID1911520900; 19/166 ID1916616500, ID1916616600, ID1916616700; 19/176 ID1917616500, ID1917616600; 19/218 ID1921823400; 19/224 ID1922419600; 20/73 ID207319300. Fix: read the whole marker paragraph after the `<redner>` element, as `elem_text` reads a paragraph, then cut the printed label at its colon; test first, and report the moved texts and word counts of the nine units.
