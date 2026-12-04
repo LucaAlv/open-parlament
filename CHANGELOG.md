@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.4.0] - 2026-11-30
+## [0.48.8.0] - 2026-12-04
 
 A Rede withheld by the reviewed list now counts as what it is, not as the parser misread it. Ten withheld units were counted as printed Reden although they are not. They are seven Zwischenfragen the 18/158 file prints as a `<rede>` of the asker, the rest of two stored Reden printed after one in 18/158, and Katja Keul's Zwischenfrage in 19/25. The Reden each file prints, which the cut rule compares with DIP, go from 113 to 104 in 18/158 (DIP 99) and from 13 to 12 in 19/25 (DIP 11). No stored row, cut mark, Kind warning or Fakt moves, and the schema and export format stay as they are. A store built before this needs `--offline --repersist`, because the reviewed entries of 18/2, 18/83, 18/158, 19/18 and 19/25 changed.
 
@@ -11,6 +11,49 @@ A Rede withheld by the reviewed list now counts as what it is, not as the parser
 - **A withheld unit counts by its reviewed reading.** A `withhold` entry in `scripts/reviewed_units.json` may state what the unit is (`reads_as`: a Rede, a Zwischenfrage, the rest of a Rede printed apart, or one of the unit kinds), and the cut rule and the Kind counts read that instead of the parser's label. All 14 entries state it. A reading is refused on a procedural or not yet reviewed presidium unit, and in a Befragung for anything but an Erklärung.
 - **The rest of a Rede printed as another unit counts as nothing of its own**, since that Rede is counted where it begins.
 - **A withheld unit whose label has no status stops the build** instead of passing an unknown status on to the cut rule.
+
+## [0.48.7.0] - 2026-12-03
+
+When an offline replay stops on a block quote the parser cannot read, the error now says what to do. Before, it said the cached file was not the Plenarprotokoll XML, which pointed at a damaged download although the file is intact and a new download would be refused again. No stored sitting has such a quote, and parsing the 806 held XML files gives identical output before and after, so no figure, table or export format moves.
+
+### Fixed
+
+- **The error gives a fix that can work:** compare the quote with the printed Protokoll, then change how the parser reads that shape, or fetch the sitting again once the Bundestag serves a corrected file.
+- **The error says which quote it means,** by its position among the quotes in the sitting's XML. The words it prints alone can end before the quote, or be empty.
+
+## [0.48.6.0] - 2026-12-03
+
+Handling a person's request to remove their words is now harder to get wrong. The data export refuses to write when a Beitrag that was erased is also stored in `contributions`, and the release check, its change list and the build summary say more exactly what happened to each withheld or erased unit. No figure, column, schema or export format moves, and the reviewed list holds no `erase` entry today.
+
+### Changed
+
+- **The release limit counts each unit once.** A Sitzung and key that moves between the withheld Reden and the erased Beiträge now counts once toward the limit of two and is named once for `--confirm-withheld`.
+- **The refusal sorts the units to confirm into two groups.** Keys that are no longer listed as erased stand apart, with the advice to check that the `erase` entry was withdrawn on purpose.
+- **`CHANGES.md` says what happened to a key that left a list.** A released Rede shows the reason it had. A unit now listed as erased in the other list says so. Any other erased key reads `unter diesem Schlüssel nicht mehr als entfernt geführt`, which does not say that its text is back.
+- **The build summary explains each Rede that leaves `withheld_units`.** It gives the speaker, reason and detail the Rede had. When one was erased, it adds that a release may need `--confirm-withheld`.
+
+### Fixed
+
+- **An erased Beitrag that is also stored in `contributions` stops the export.** Before, only the store gate checked this, and the export does not run the gate. The build is not known to write such a store.
+
+## [0.48.5.0] - 2026-12-03
+
+The Wochenvergleich on the Puls page now says where a week's Protokoll file ends early, beyond the shown and the compared week. The Wochenpuls sparkline marks each plotted week that holds a cut sitting, and the Debattenprofil card names the cut sittings of both weeks it compares. No figure moves: on the reference store all 12 plotted weekly Reden counts are the same as before, 9 of those weeks hold a cut sitting, and DIP lists 394 Reden after those cuts.
+
+### Added
+
+- **A dashed cap on a cut week's sparkline bar,** as tall as the Reden DIP lists after the cut, on the same scale as the bars. Where DIP lists none after the cut but the count is open (DIP has not indexed the sitting, or holds Reden it cannot place), the bar gets a dashed outline instead; where it lists some and the count is a floor, the bar's title says „mindestens“. Hovering a bar says how many Reden are missing and which Protokoll file ends early.
+- **One sentence under the sparkline** names the cut sittings of every plotted week and the Reden missing from the line, with a legend for the marks it draws.
+- **The Debattenprofil card names the cut sittings of both weeks.** Tagesordnungspunkte called after the cut are missing from its counts, and the card now says so.
+
+## [0.48.4.0] - 2026-11-30
+
+A reviewed entry aimed at the presiding officer's own words is now stopped also where the Protokoll prints that officer's name in a second way. No figure, table, column or id moves, and all 806 stored sittings parse the same before and after.
+
+### Fixed
+
+- **The check on the chair's own label compares surnames.** A reviewed entry can name a speaker under a presidium label only where someone else is chairing. The build compared the two printed names, so a split word, an added title, text after a colon or a missing last letter made one chair look like two people, and a wrongly keyed entry passed. At 73 label positions in 25 sittings such an entry now stops the run. No position that stopped the run before lets it through now, and the one shipped entry of this kind (20/196) still applies. A name misspelled in any other way is still not caught.
+- **The refusal of a delegated reply says that it is one.** Where another member answers a Kurzintervention for the main speaker and no reviewed entry says what the answer is, the message no longer says that the main speaker answers. Where that member already holds a Rede under the same agenda item, it no longer advises recording the answer as an Erwiderung, which would have made that earlier Rede the parent of the answer and of the Kurzintervention.
 
 ## [0.48.1.0] - 2026-11-30
 

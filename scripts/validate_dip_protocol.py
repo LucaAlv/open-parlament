@@ -1101,6 +1101,20 @@ def join_own_words(top: ET.Element, entries: dict[str, dict[str, str]], matched:
     return diagnostics, rest_pages
 
 
+#: What to do when a sitting is refused for a ``<zitat>`` shape: a re-fetch
+#: returns the same XML, and no reviewed-list kind covers it.
+QUOTE_SHAPE_FIX = ("find the <zitat> by the number the message gives (the sitting's XML counted from its top, each "
+                   "opening <zitat> in turn) and compare it with the printed Protokoll. A re-fetch of the same file gives the same refusal, and scripts/reviewed_units.json "
+                   "has no kind for a <zitat>: change unwrap_quotes in scripts/validate_dip_protocol.py to read the "
+                   "shape, or, once the Bundestag serves a corrected XML, move the sitting's report out of data/ and "
+                   "re-fetch it with an online update and --document-number {number}")
+
+
+class QuoteShapeError(ValueError):
+    """A ``<zitat>`` in a shape ``unwrap_quotes`` cannot unwrap without losing or
+    moving words, so the sitting is refused (``QUOTE_SHAPE_FIX``)."""
+
+
 def unwrap_quotes(root: ET.Element) -> None:
     """A block quote is ``<p klasse="Z">``; WP 18 wraps about half of its own in a
     ``<zitat>`` (1,939 of 3,893), WP 19 on none. The quote is read out by whoever is speaking,
@@ -1109,11 +1123,17 @@ def unwrap_quotes(root: ET.Element) -> None:
     shapes, neither in the 806 sittings held, refuse the sitting: text in a ``<zitat>``
     outside its ``<p>``, which would be lost here, and a ``<zitat>`` under a ``<p>``,
     whose quoted ``<p>`` would then stand inside another, its words read as part of the
-    outer paragraph's. The XML holds no such case to say what the print means by it."""
+    outer paragraph's. The XML holds no such case to say what the print means by it.
+    A refusal numbers its ``<zitat>`` as the XML opens them: the words it prints can
+    stop before the quote, or be none."""
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
+    # Numbered before any is unwrapped.
+    numbers = {quote: number for number, quote in enumerate(root.iter("zitat"), start=1)}
     for paragraph in root.iter("p"):
-        if paragraph.find(".//zitat") is not None:
-            raise ValueError(f"{sitting}: a <zitat> inside a <p>: {elem_text(paragraph)[:80]!r}")
+        quote = paragraph.find(".//zitat")
+        if quote is not None:
+            raise QuoteShapeError(f"{sitting}: a <zitat> inside a <p> (<zitat> number {numbers[quote]} in the XML): "
+                                  f"{elem_text(paragraph)[:80]!r}")
     # Deepest first. Each parent's children are listed anew and assigned once: finding,
     # removing or inserting each quote by position is quadratic in the quotes of one parent.
     for parent in reversed([element for element in root.iter() if element.find("zitat") is not None]):
@@ -1124,7 +1144,8 @@ def unwrap_quotes(root: ET.Element) -> None:
                 children.append(child)
                 continue
             if any((text or "").strip() for text in (child.text, *(part.tail for part in child))):
-                raise ValueError(f"{sitting}: text in a <zitat> outside a paragraph: {elem_text(child)[:80]!r}")
+                raise QuoteShapeError(f"{sitting}: text in a <zitat> outside a paragraph (<zitat> number "
+                                      f"{numbers[child]} in the XML): {elem_text(child)[:80]!r}")
             if len(child):
                 child[-1].tail = child.tail
                 children.extend(child)
@@ -1211,10 +1232,22 @@ def chair_tag(tag: str, chairs: set[str]) -> bool:
 
 
 def chair_person(tag: str) -> str:
-    """Who a chair label names: the name after its presidium role and title
-    ("Wolfgang Kubicki" for "Vizepräsident Wolfgang Kubicki"), else the tag."""
+    """Who a chair label names: the surname, however the label prints it. The role
+    word, titles, a split role word or given name (19/101 "Wo lfgang Schäuble",
+    19/124 "Vizepräsident in Claudia Roth") and words after a colon do not count;
+    a label with no name keeps its printed text."""
     match = _NAME_TAG_CHAIR_NAME.match(tag)
-    return match.group("name") if match else tag
+    printed = (match.group("name") if match else tag).lstrip(" ,").split(":")[0]
+    person = speech_kinds.person_name(printed)
+    return person[0] if person else printed
+
+
+def same_chair(first: str, second: str) -> bool:
+    """Whether two chair labels name one person: one surname, or one that lacks
+    the other's last letter (19/24 "Opperman", 20/11 "Göring-Eckard"). Taking two
+    persons for one only stops a run; taking one for two lets a wrong entry pass."""
+    short, long = sorted((chair_person(first), chair_person(second)), key=len)
+    return long.startswith(short) and len(long) - len(short) <= 1
 
 
 def sitting_chairs(tags: list[ET.Element]) -> set[str]:
@@ -1323,7 +1356,10 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
             # where another person chairs: the last chair label before it names someone
             # else. The guarantee is partial: a mis-keyed entry on the first label after
             # another person's (a handover) still passes; the 806-file parse diff covers it.
-            if last_chair is None or chair_person(last_chair) == chair_person(tag):
+            # A surname split or misspelled any other way, or followed by stray punctuation
+            # without a colon ("Pau –" gives the key "–", "Pau." gives "petra"), still
+            # passes; no held label does either.
+            if last_chair is None or same_chair(last_chair, tag):
                 raise reviewed_units.ReviewedUnitsError(
                     f"scripts/reviewed_units.json: {where}: the label is the chair's own here "
                     f"(the last chair label before it is {last_chair!r}); an entry names a presidium label only where "

@@ -33,6 +33,7 @@ This is hard to reverse, and a reader will ask why 20 weeks of WP 21 more count 
 
 - The dossier of a cut sitting shows, as a gap, where the file stops, what DIP lists after it, the PDF at that page and DIP's speakers, none of them looking like a Rede.
 - One generated sentence says which Reden DIP lists that a count lacks, on a Puls week whose Redeanteil and Rangfolge hold a cut sitting, in a Wochenvergleich whose compared figures of the earlier week hold one, and on a person page with unprinted rows. That page also names the cut sittings of the person's Wahlperioden that DIP has not indexed or where it lists Reden the cut cannot place, and calls its count a floor.
+- The Puls sparkline of Reden per sitting week draws, on a week with a cut sitting, a dashed cap as tall as the Reden DIP lists after the cut, or a dashed outline where that count is open; no bar's figure moves. The same sentence under it names the cut sittings of the weeks shown, with a legend of the marks. The Debattenprofil card names the cut sittings of both compared weeks and says that Tagesordnungspunkte called after a cut are missing, without a count.
 - DATA.md and the Daten page give the cut files per Wahlperiode and per sitting from the store (`coverage.cut_protocols`); no figure is typed into a document.
 
 ## The minimum for analyses (N9)
