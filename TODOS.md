@@ -1048,6 +1048,56 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P2
 **Depends on:** vote PR C ("Check that vote links are right")
 
+### A debate marker paragraph's own words are dropped for the Redner
+
+**What:** Outside the annexes, `speech_segments(inline=False)` reads no text from a speaker marker of the Rede's own writer, so words the XML prints after that label are lost. Two held debate markers carry such words (measured 2026-11-30 on the 806 held files, leaving out 18/158's excluded § 31 annex): 18/222 `ID1822204600`, whose stored Erwiderung lacks "Ich glaube, ich habe auch nicht gesagt – –", and 19/30 `ID193001800`, whose stored Rede lacks the "Ja." of a resumption marker. Both are the source error of docs/source-errors.md C6 (spoken words that the XML also puts in `<fraktion>`). Older than the fix that reads a written Rede's whole marker paragraph (speech rule 21), which does not reach this path. Fix: read `marker_words` for the writer's own markers on both paths, test first, check the print, bump `speech_kinds.VERSION` and report the moved texts.
+
+**Why:** Stored text and word counts of two units are short.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Docs still name speech rule 20 after the bump to 21
+
+**What:** `speech_kinds.VERSION` is 21 (a written Rede keeps its whole marker paragraph), but `README.md:311` ("Speech rules are version 20; since 15 …, since 16 …, since 20 …") and `docs/project-documentation.md:730` ("The speech rule is version 20") still name 20, and neither says what 21 changed. `docs/data-methods.md:159` also says "Zählregel 20", but that one labels the rule its CPP-BT figures were measured under and stays true until those are re-measured. Found in the review of the marker-paragraph change (077721e). Fix: set both statements to 21 and add "since 21 a written Rede's marker paragraph is read whole".
+
+**Why:** A reader or operator checking a store against the docs is told the wrong current rule.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### `elem_text` leaving out page anchors has no replay of the moved texts
+
+**What:** `elem_text` (`scripts/validate_dip_protocol.py`) now leaves out what a `druckseitennummer` anchor holds for all 39 callers, not only marker paragraphs, but 077721e measured only the 9 marker-paragraph units. No replay of the 806 held sittings (README "Validate a data correction", `scripts/compare_store_values.py`) reports what else moved: paragraph, heading and name texts and word counts wherever an anchor sits inside an element. Found in the review of the marker-paragraph change; the worktree had no store copy to replay on. Fix: replay on a copy of the reference store, report the moved units with old and new values in the PR, and bump nothing further (speech rule 21 already covers it).
+
+**Why:** The pre-release rule asks for old and new values whenever a change moves a figure; none is on record for this one.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### The label readers still read the `<redner>` tail alone
+
+**What:** `marker_words` reads a marker paragraph across inline elements (label colon in the `<redner>` tail or the tail of an interrupting element), but three readers of the label still take the `<redner>` tail only: `speech_kinds.py:497`, `validate_dip_protocol.py` `_REDNER_LABEL_RE` use (about line 762) and the `partition(":")[0]` at about line 2267. For `Name (<i>SPD</i>): Text` they see `Name (`, so they find no colon or no label match, while `marker_words` returns "Text". No held file is known to print a label this way (not measured). Fix: measure on the 806 held files; if any label holds an inline element, give the three readers one shared label-text helper next to `marker_words`, test first, and report the moved units.
+
+**Why:** A latent disagreement over where a label ends; it would misclassify a marker only for an unusual XML shape.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### `elem_text` anchor skipping is tested only through marker paragraphs
+
+**What:** `elem_text` now leaves out what a `druckseitennummer` anchor holds (`_printed_text`) for all 45 callers, but the only new test (`test_a_written_rede_keeps_what_follows_an_inline_element`) exercises it inside a marker paragraph. Add a test with an anchor inside an ordinary Rede paragraph and one inside a TOP heading paragraph, each checking that the page number is no word and that the anchor's tail stays.
+
+**Why:** A later change to `_printed_text` (for example dropping the anchor's tail) would alter paragraph and heading text with no test failing.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Reden whose Inhaltsverzeichnis entry prints no page
 
 **What:** After the repeated-title fix (2026-11-17, v0.46.8.0), 416 of 61,284 stored Reden in 7 sittings still have no `source_page` [measured: offline replay of the 801-sitting reference store]. 20/97 (152), 20/210 (134), 19/161 (106) and 20/7 (14) list every Rede in the Inhaltsverzeichnis with an empty page (`<xref pnr="" div="">`, `<seite/>`); 20/85 (5), 19/18 (4) and 19/33 (1) print Reden the Inhaltsverzeichnis does not list.
