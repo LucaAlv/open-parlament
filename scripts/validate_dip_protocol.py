@@ -657,13 +657,17 @@ def iso_date(value: str | None) -> str | None:
     return None
 
 
+def _is_page_anchor(elem: ET.Element) -> bool:
+    return elem.tag == "a" and elem.get("typ") == "druckseitennummer"
+
+
 def _printed_text(elem: ET.Element) -> Iterator[str]:
     """``itertext()`` without what a page anchor holds: its ``<seite>`` and
     ``<seitenbereich>`` name the page that begins there and are no words. The
     anchor's tail stays."""
     yield elem.text or ""
     for child in elem:
-        if not (child.tag == "a" and child.get("typ") == "druckseitennummer"):
+        if not _is_page_anchor(child):
             yield from _printed_text(child)
         yield child.tail or ""
 
@@ -964,7 +968,7 @@ def mark_roleless_chairs(root: ET.Element) -> None:
             full = clean_text(f"{child_text(redner.find('name'), 'vorname') or ''} {child_text(redner.find('name'), 'nachname') or ''}")
             if not any(re.search(rf"(?<![\w-]){re.escape(full)}\s*:?$", chair) for chair in chairs):
                 continue
-            turn = [clean_text((redner.tail or "").partition(":")[2])]
+            turn = [marker_words(child)]
             for following in children[index + 1:]:
                 if following.tag == "name" or following.get("klasse") == "redner":
                     break
@@ -1112,6 +1116,20 @@ def join_own_words(top: ET.Element, entries: dict[str, dict[str, str]], matched:
     return diagnostics, rest_pages
 
 
+#: What to do when a sitting is refused for a ``<zitat>`` shape: a re-fetch
+#: returns the same XML, and no reviewed-list kind covers it.
+QUOTE_SHAPE_FIX = ("find the <zitat> by the number the message gives (the sitting's XML counted from its top, each "
+                   "opening <zitat> in turn) and compare it with the printed Protokoll. A re-fetch of the same file gives the same refusal, and scripts/reviewed_units.json "
+                   "has no kind for a <zitat>: change unwrap_quotes in scripts/validate_dip_protocol.py to read the "
+                   "shape, or, once the Bundestag serves a corrected XML, move the sitting's report out of data/ and "
+                   "re-fetch it with an online update and --document-number {number}")
+
+
+class QuoteShapeError(ValueError):
+    """A ``<zitat>`` in a shape ``unwrap_quotes`` cannot unwrap without losing or
+    moving words, so the sitting is refused (``QUOTE_SHAPE_FIX``)."""
+
+
 def unwrap_quotes(root: ET.Element) -> None:
     """A block quote is ``<p klasse="Z">``; WP 18 wraps about half of its own in a
     ``<zitat>`` (1,939 of 3,893), WP 19 on none. The quote is read out by whoever is speaking,
@@ -1120,11 +1138,17 @@ def unwrap_quotes(root: ET.Element) -> None:
     shapes, neither in the 806 sittings held, refuse the sitting: text in a ``<zitat>``
     outside its ``<p>``, which would be lost here, and a ``<zitat>`` under a ``<p>``,
     whose quoted ``<p>`` would then stand inside another, its words read as part of the
-    outer paragraph's. The XML holds no such case to say what the print means by it."""
+    outer paragraph's. The XML holds no such case to say what the print means by it.
+    A refusal numbers its ``<zitat>`` as the XML opens them: the words it prints can
+    stop before the quote, or be none."""
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
+    # Numbered before any is unwrapped.
+    numbers = {quote: number for number, quote in enumerate(root.iter("zitat"), start=1)}
     for paragraph in root.iter("p"):
-        if paragraph.find(".//zitat") is not None:
-            raise ValueError(f"{sitting}: a <zitat> inside a <p>: {elem_text(paragraph)[:80]!r}")
+        quote = paragraph.find(".//zitat")
+        if quote is not None:
+            raise QuoteShapeError(f"{sitting}: a <zitat> inside a <p> (<zitat> number {numbers[quote]} in the XML): "
+                                  f"{elem_text(paragraph)[:80]!r}")
     # Deepest first. Each parent's children are listed anew and assigned once: finding,
     # removing or inserting each quote by position is quadratic in the quotes of one parent.
     for parent in reversed([element for element in root.iter() if element.find("zitat") is not None]):
@@ -1135,7 +1159,8 @@ def unwrap_quotes(root: ET.Element) -> None:
                 children.append(child)
                 continue
             if any((text or "").strip() for text in (child.text, *(part.tail for part in child))):
-                raise ValueError(f"{sitting}: text in a <zitat> outside a paragraph: {elem_text(child)[:80]!r}")
+                raise QuoteShapeError(f"{sitting}: text in a <zitat> outside a paragraph (<zitat> number "
+                                      f"{numbers[child]} in the XML): {elem_text(child)[:80]!r}")
             if len(child):
                 child[-1].tail = child.tail
                 children.extend(child)
@@ -1222,10 +1247,22 @@ def chair_tag(tag: str, chairs: set[str]) -> bool:
 
 
 def chair_person(tag: str) -> str:
-    """Who a chair label names: the name after its presidium role and title
-    ("Wolfgang Kubicki" for "Vizepräsident Wolfgang Kubicki"), else the tag."""
+    """Who a chair label names: the surname, however the label prints it. The role
+    word, titles, a split role word or given name (19/101 "Wo lfgang Schäuble",
+    19/124 "Vizepräsident in Claudia Roth") and words after a colon do not count;
+    a label with no name keeps its printed text."""
     match = _NAME_TAG_CHAIR_NAME.match(tag)
-    return match.group("name") if match else tag
+    printed = (match.group("name") if match else tag).lstrip(" ,").split(":")[0]
+    person = speech_kinds.person_name(printed)
+    return person[0] if person else printed
+
+
+def same_chair(first: str, second: str) -> bool:
+    """Whether two chair labels name one person: one surname, or one that lacks
+    the other's last letter (19/24 "Opperman", 20/11 "Göring-Eckard"). Taking two
+    persons for one only stops a run; taking one for two lets a wrong entry pass."""
+    short, long = sorted((chair_person(first), chair_person(second)), key=len)
+    return long.startswith(short) and len(long) - len(short) <= 1
 
 
 def sitting_chairs(tags: list[ET.Element]) -> set[str]:
@@ -1334,7 +1371,10 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
             # where another person chairs: the last chair label before it names someone
             # else. The guarantee is partial: a mis-keyed entry on the first label after
             # another person's (a handover) still passes; the 806-file parse diff covers it.
-            if last_chair is None or chair_person(last_chair) == chair_person(tag):
+            # A surname split or misspelled any other way, or followed by stray punctuation
+            # without a colon ("Pau –" gives the key "–", "Pau." gives "petra"), still
+            # passes; no held label does either.
+            if last_chair is None or same_chair(last_chair, tag):
                 raise reviewed_units.ReviewedUnitsError(
                     f"scripts/reviewed_units.json: {where}: the label is the chair's own here "
                     f"(the last chair label before it is {last_chair!r}); an entry names a presidium label only where "
@@ -1757,7 +1797,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
             redner = child.find("redner")
             key = redner_key(redner)
             if (key not in (own, None) and presidium_marker(redner)) or (owner_chairs and key == own):
-                chair = clean_text((redner.tail or "").partition(":")[2])
+                chair = marker_words(child)
                 continue
             last_name = (parse_redner(redner) or {}).get("last_name") or ""
             # A Rede printed under <name> (ADR 0004 amendment 2026-11-22) is
@@ -1766,7 +1806,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
             if listed or (key not in (own, None) and chair and last_name and NESTED_REDE_FLOOR.search(chair)
                           and not NESTED_REDE_NOT_FLOOR.search(chair)
                           and re.search(rf"(?<![\w-]){re.escape(last_name)}(?![\w-])", chair)):
-                tail = clean_text((redner.tail or "").partition(":")[2])
+                tail = marker_words(child)
                 following = next((c for c in children[index + 1:] if c.tag == "p"), None)
                 opening = tail or (elem_text(following) if following is not None and following.get("klasse") != "redner" else "")
                 if listed or REDE_SALUTATION.match(opening):
@@ -1780,6 +1820,26 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
                     work.insert(0, split)
                     break
             chair = None
+
+
+def marker_words(marker: ET.Element) -> str:
+    """What a speaker-marker paragraph prints after its label's colon: the tail of
+    its ``<redner>`` and everything after it, inline elements (``<sub>``, a link)
+    included. The colon is the first one in text outside those elements (the
+    ``<redner>`` tail, or the tail of an element that interrupts the label, as in
+    ``Name (<i>SPD</i>):``); a colon inside an element is no label colon."""
+    redner = marker.find("redner")
+    if redner is None:
+        return ""
+    # (text, outside): `outside` marks text a label can hold.
+    parts = [(redner.tail or "", True)]
+    for element in list(marker)[list(marker).index(redner) + 1:]:
+        parts.append(("" if _is_page_anchor(element) else "".join(_printed_text(element)), False))
+        parts.append((element.tail or "", True))
+    for index, (text, outside) in enumerate(parts):
+        if outside and ":" in text:
+            return clean_text("".join([text.partition(":")[2], *(part for part, _ in parts[index + 1:])]))
+    return ""
 
 
 def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: bool = False) -> tuple[SpeechText, list[dict[str, Any]]]:
@@ -1921,9 +1981,9 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                 chair_text = ""
                 if not inline and segment is None:
                     continue
-                # Written annexes can start the entire first paragraph in the
-                # printed label's tail. Preserve only what follows its colon.
-                text = clean_text((redner.tail or "").partition(":")[2]) if redner is not None else ""
+                # Written annexes can start the entire first paragraph after
+                # the printed label. Preserve only what follows its colon.
+                text = marker_words(child)
             else:
                 text = elem_text(child)
             if not text:
@@ -2646,6 +2706,8 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     ``would_be`` is the status the ``<rede>`` takes if accepted (``would_be``),
     which the cut rule reads (``protocol_cut.printed_reden``). ``kind`` is the
     Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
+    For a unit its ``withhold`` entry reads (``reads_as``), both come from that
+    reading instead (``WITHHOLD_READING``).
     The report keeps both, the store neither."""
     turns = []
     for segment in nested:
@@ -2808,19 +2870,37 @@ def apply_erasures(sitting: str, agenda_items: list[dict[str, Any]], sitting_con
 #: reviewed first (``UnreviewedUnitError``): undecided, so the cut rule counts it
 #: as nothing printed.
 WOULD_BE_UNREVIEWED = "unreviewed"
+#: The ``would_be`` of a withheld unit its ``withhold`` entry reads as the rest of
+#: a Rede the file prints as another unit (``reads_as`` "own_words"): that Rede is
+#: counted where it begins, so this is no Rede, no Beitrag and no Rede zu Protokoll.
+WOULD_BE_OWN_WORDS = "own_words"
+#: What a withheld unit is where its ``withhold`` entry states it (``reads_as``,
+#: ``reviewed_units.WITHHOLD_READINGS``): its ``would_be`` and the Kind its record
+#: carries in place of the label's.
+WITHHOLD_READING: dict[str, tuple[str, str | None]] = {
+    "rede": ("speech", None),
+    "own_words": (WOULD_BE_OWN_WORDS, None),
+    "zwischenfrage": ("beitrag", speech_kinds.ZWISCHENFRAGE),
+    **{kind: (speech_kinds.REDE_STATUS[kind], kind) for kind in (
+        speech_kinds.KURZINTERVENTION, speech_kinds.ERWIDERUNG, speech_kinds.ERKLAERUNG, speech_kinds.ZU_PROTOKOLL)},
+}
 
 
-def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Exception | None = None) -> str:
+def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Exception | None = None, *, unit: str = "") -> str:
     """The status a withheld ``<rede>`` would take if accepted: "unreviewed"
     when ADR 0004 says its kind must be reviewed first, "procedural" for one
     pass 1 rules procedural, else its label's ``speech_kinds.REDE_STATUS``
-    ("speech", "beitrag", "zu_protokoll"), or the label's own kind where it has
-    no row there."""
+    ("speech", "beitrag", "zu_protokoll"). A label kind with no row there
+    refuses, as the emit path does, so every ``would_be`` is one of those, or
+    ``WOULD_BE_OWN_WORDS`` from a reviewed reading (``WITHHOLD_READING``).
+    ``unit`` names the sitting and unit in that refusal."""
     if isinstance(refusal, UnreviewedUnitError):
         return WOULD_BE_UNREVIEWED
     if procedural:
         return "procedural"
-    return speech_kinds.REDE_STATUS.get(label.kind, label.kind)
+    if label.kind not in speech_kinds.REDE_STATUS:
+        raise ReconciliationError(f"rede reconciliation: withheld unit {unit} became {label.kind}, which has no status")
+    return speech_kinds.REDE_STATUS[label.kind]
 
 
 def raw_rede_id(unit_id: str) -> str:
@@ -3168,7 +3248,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         continue
                 else:
                     withheld.append(withheld_record(rid, sequence, speech_kinds.ERASED, erase_entry["reason"], redner, page_ref,
-                                                    own_text, nested, would_be(label, rid in procedural_reden, refused.get(rid)), label.kind))
+                                                    own_text, nested, would_be(label, rid in procedural_reden, refused.get(rid), unit=f"{sitting} {rid}"), label.kind))
                     record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                     continue
             entry = reviewed_entries.get(rid or "")
@@ -3179,10 +3259,23 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
                         f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
-                # The entry decides that the unit is withheld, not what it would be: a kind
-                # ADR 0004 says must be reviewed first stays undecided (``refused``).
+                # The entry decides that the unit is withheld, and what it would be only where it
+                # states that (``reads_as``); otherwise the label stands, and a kind ADR 0004
+                # says must be reviewed first stays undecided (``refused``).
+                if entry.get("reads_as"):
+                    if rid in procedural_reden or isinstance(refused.get(rid), UnreviewedUnitError):
+                        raise reviewed_units.ReviewedUnitsError(
+                            f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold "
+                            "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
+                    if speech_kinds.BEFRAGUNG in top_format.formats and entry["reads_as"] != speech_kinds.ERKLAERUNG:
+                        raise reviewed_units.ReviewedUnitsError(
+                            f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold entry cannot "
+                            f"read it as {entry['reads_as']}: a Befragung's question format decides its kinds")
+                    unit_would_be, unit_kind = WITHHOLD_READING[entry["reads_as"]]
+                else:
+                    unit_would_be, unit_kind = would_be(label, rid in procedural_reden, refused.get(rid), unit=f"{sitting} {rid}"), label.kind
                 withheld.append(withheld_record(rid, sequence, "reviewed", entry["reason"], redner, page_ref, own_text, nested,
-                                                would_be(label, rid in procedural_reden, refused.get(rid)), label.kind))
+                                                unit_would_be, unit_kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             # Commit on finish (ADR 0005): the Rede's own units and diagnostics
@@ -3247,7 +3340,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         f"({refusal}), so it would be withheld whole with that turn's text; it needs a decision of its own "
                         "(ADR 0007)") from refusal
                 withheld.append(withheld_record(rid, sequence, refusal.reason, str(refusal), redner, page_ref, own_text, nested,
-                                                would_be(label, rid in procedural_reden, refusal), label.kind))
+                                                would_be(label, rid in procedural_reden, refusal, unit=f"{sitting} {rid}"), label.kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             nested_units.extend(rede_nested)

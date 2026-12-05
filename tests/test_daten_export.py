@@ -314,10 +314,10 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.assertEqual(len(handle.read().strip().splitlines()), 2)
         codebook = (gen_dir / "DATA.md").read_text(encoding="utf-8")
         self.assertIn("## Abdeckung nach Jahr und zurückgehaltene Reden", codebook)
-        # erste-reden v3 (ADR 0005 "Facts"): a withheld Rede does reach one person
-        # figure, and it keeps its week incomplete; the codebook must not say "none".
-        self.assertIn("Ausnahme *Erste Reden*", codebook)
-        self.assertIn("Sitzung mit zurückgehaltenen Reden", codebook)
+        # A withheld Rede keeps its sitting incomplete; the codebook names no
+        # weekly Fakt, since the site no longer publishes one (surface cuts).
+        self.assertIn("Sitzung mit zurückgehaltenen Reden ist für Reden nicht vollständig erfasst", codebook)
+        self.assertNotIn("Erste Reden", codebook)
         self.assertNotIn("sind keiner Person zugeordnet", codebook)
         self.assertIn("| 18/7 | 2015-04-23 | 1 | 3 |", codebook)
         self.assertIn("1 Rede zurückgehalten (3 Wörter,", b.render_daten_datenstand(manifest))
@@ -362,6 +362,30 @@ class ExportDistributionDataTests(unittest.TestCase):
         conn.commit()
         conn.close()
         with self.assertRaisesRegex(RuntimeError, "erased.*withheld_contributions 18/30 N2"):
+            self.export()
+
+    # Value: protects=TODOS (i), ADR 0007: the export refuses a store whose erased Beitrag is also stored in
+    #   contributions with its text, which only the gate checked and the export never runs; fails_when=_run_export
+    #   skips the gate's duplicate query; why_new=the text guard reads only the erased tables; seam=export; no_claim=the
+    #   by-place branch (test_erase's gate tests run the same query)
+    def test_the_export_refuses_an_erased_beitrag_also_stored_with_its_text(self) -> None:
+        import reviewed_units
+        import test_erase as te
+        xml = te.mixed_sitting()
+        reviewed_units.use(te.mixed_entries(xml))
+        self.addCleanup(reviewed_units.use, [])
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, te.report(dip.parse_protocol_xml(xml), "18/30"))
+        finally:
+            conn.close()
+        conn = sqlite3.connect(self.db_path)
+        conn.execute("INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, sequence, text, created_at, updated_at) "
+                     "SELECT 'c1', protocol_id, agenda_item_id, kind, rede_id, sequence, 'Ein Lied', 'x', 'x' "
+                     "FROM withheld_contributions WHERE rede_id = 'nested:ID2:2'")
+        conn.commit()
+        conn.close()
+        with self.assertRaisesRegex(RuntimeError, "erased Beitr.*18/30 nested:ID2:2"):
             self.export()
 
     # Value: protects=a real export (DATA.md with the authored inputs, datenstand.json) passes the public-output validator that now scans both; fails_when=authored text or the manifest holds a denylisted pattern, which would turn CI red on every build; why_new=validate_public_output started scanning data/exports documents; seam=none; no_claim=other surfaces

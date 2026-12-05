@@ -23,7 +23,7 @@ import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
 #: A1 (Kurzinterventionen, Fragen and Antworten counted as Reden) and is warned about.
-VERSION = 20
+VERSION = 21
 
 KURZINTERVENTION = "kurzintervention"
 ERWIDERUNG = "erwiderung"
@@ -732,10 +732,14 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     else did (19/3, 19/61). In a Befragung only an Erklärung can be listed.
 
     Where any Kurzintervention of the open run (since the last Rede or
-    Erwiderung) is listed, the main Redner's reply needs an entry of its own
-    (``erwiderung`` or ``rede``): the chair's words that left the
-    Kurzintervention unsettled leave its pair unsettled too (20/210 Steiniger). Without one, ``reviewed_units.ReviewedUnitsError`` names
-    the reply; ``sitting`` (``WP/NR``) goes into that message.
+    Erwiderung) is listed, the main Redner's reply, or a delegated one, needs an
+    entry of its own (``erwiderung`` or ``rede``): the chair's words that left
+    the Kurzintervention unsettled leave its pair unsettled too (20/210
+    Steiniger). Without one, ``reviewed_units.ReviewedUnitsError`` names the
+    reply and who gives it; ``sitting`` (``WP/NR``) goes into that message.
+    Where the delegate already holds a Rede of the agenda item, no entry can
+    record a delegated Erwiderung: an ``erwiderung`` entry makes that Rede its
+    parent.
     """
     labels: list[RedeLabel] = []
     befragung = BEFRAGUNG in formats
@@ -821,10 +825,20 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                 label = RedeLabel(None if listed == "rede" else listed, parent)
             elif previous == KURZINTERVENTION and (same_person or delegated_reply):
                 if listed_kurzintervention:
+                    advice = "list it as erwiderung or rede"
+                    answer = "the main Redner answers a listed Kurzintervention"
+                    if not same_person:
+                        answer = ("a delegated reply (another Abgeordnete the chair lets answer for the main Redner) "
+                                  "answers a listed Kurzintervention")
+                        earlier = own_reden.get(_redner_key(redner) or "")
+                        if earlier:  # an erwiderung entry takes this Rede as parent (the `if listed:` branch above)
+                            advice = (f"its Redner already holds Rede {earlier} in this agenda item, which an erwiderung "
+                                      "entry would make the parent of the answer and of the Kurzintervention: list it as "
+                                      "rede only if it is a Rede; if it is a reply, add no entry, leave the sitting "
+                                      "refused and record the case in TODOS.md")
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
-                        f"(Redner-ID {_redner_key(redner)}): the main Redner answers a listed Kurzintervention, "
-                        "and no entry says what the answer is; list it as erwiderung or rede")
+                        f"(Redner-ID {_redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")
                 label = RedeLabel(ERWIDERUNG, main_id)
             elif (main_id and names_asker(redner, intervention_exchange)
                   and re.search(r"Herr [^.]+, Sie können eine Kurzintervention machen, eine einzige\.", intervention_exchange)

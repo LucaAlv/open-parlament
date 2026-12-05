@@ -30,7 +30,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 
 **Stage 2: the public site.** Daily view plus one analysis.
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
-   - step 0, the surface cuts;
+   - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
    - step 1, the shared layer (`scripts/render/`, one stylesheet, fonts, page shell);
    - step 2, the pilot restyle of `votes/index.html`;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
@@ -84,10 +84,10 @@ Work that also comes before the release: ~~the `facts` tables leave the release~
 9. **20/195 `ID2019500500` (Vogel)** stays a Rede; the two readers differed (A Rede, B Erwiderung), and DIP says Geschäftsordnung.
 10. ~~**Test lanes and tools.**~~ **Done 2026-11-28** (branch `turn-guard-cleanup`): `.gstack/pregate.json` runs `tests/test_listed_units.py` for `speech_kinds.py`, `validate_dip_protocol.py`, `validate_store_gate.py` and `check_withhold_one.py`; `check_withhold_one.check_sitting` parses with every entry of the sitting, so the exchange picks reach listed units, and a `joined-target` pick set withholds each joined Rede whole; `KIND_LABELS` read "mündliche Erklärung" and "zu Protokoll gegebener Beitrag" inside a sentence and `label_start` capitalises them where they open a field or card; the architecture docs list `erklaerung` and `ansprache`.
 11. **What the code review of the split Reden left (2026-11-24; no figure, none reached by a held sitting).** **Done 2026-11-28** (branch `turn-guard-cleanup`): `check_withhold_one` passes unit kinds and `own_words` (item 10); `join_own_words` refuses a first part with a made-up id (`N<n>`, `M<n>`); ADR 0002 says 44 bare motions and lists `merged_zwischenfrage` and `joined_rede`, and ADR 0004's paragraph on the 24 points to the later reading; `docs/data-methods.md` cites functions, not lines; `docs/source-errors.md` E18 holds the 13 split Reden; where the Inhaltsverzeichnis lacks the page of the `<rede>` a first part was split off or of the rest, the `page` check now refuses instead of dropping that bound (all 7 held entries with a page have both); the presidium guard of `join_own_words` and `PAGE_RE` with page 0 or quadrant E have tests. **Left, deliberately:** an `own_words` entry names only the rest, so a changed predecessor of the same owner passes (Codex, ship 2026-11-24). The predecessor changes only if the Bundestag reprints the XML, the join already requires the rest to follow its owner's `<rede>` directly, and naming the predecessor would add a field to 13 entries for a check no input reaches; revisit if a WP 18 XML is ever reprinted.
-12. **What the ship review of the guard cleanup left (2026-11-28; no figure, none reached by a held sitting).** Tests no change needs today: `check_withhold_one` rounds `joined-target-2` and on (`_pick_sets`; every held TOP has at most one join), the "unchecked" line of a tagged export's refusal (`dip_typed_row_label`), a sitting whose only stored units are Reden zu Protokoll (the "written" group counts toward `counted`), and the branch of `speech_kinds._explained` that hands an Aktivität to another unit (a greedy match passes both tests: a unit with no given name fitting two Aktivitäten and "Hans" fitting one of them). `dip_typed_reden` calls `int()` on a stored page and would raise on a page that is not a number; the parser stores only numbers. The `run_gate` line wiring check 7 has no test of its own (its two helpers have).
+12. **What the ship review of the guard cleanup left (2026-11-28; no figure, none reached by a held sitting).** **Done 2026-11-30** (branch `turn-guard-leftovers`): `WithholdOneJoinRoundTests` and `DipTypedGuardGapTests` in `tests/test_listed_units.py` cover the `joined-target-2` and `joined-target-3` rounds (and, through `picks`, which join each round takes), the "unchecked" line of a tagged export's refusal, a sitting whose only stored units are Reden zu Protokoll, the handoff in `speech_kinds._explained`, and `run_gate`'s use of check 7. Each was seen to fail with its branch broken; no script changed for them. The optional guard on `int()` in `dip_typed_reden` was not built: the parser stores a page as an integer or none (`parse_toc` through `page_number`, an `own_words` entry's page through `int()`), so no input reaches it, and a guard would leave a malformed unit unplaced, naming fewer units, where the run now stops. As recorded: Tests no change needs today: `check_withhold_one` rounds `joined-target-2` and on (`_pick_sets`; every held TOP has at most one join), the "unchecked" line of a tagged export's refusal (`dip_typed_row_label`), a sitting whose only stored units are Reden zu Protokoll (the "written" group counts toward `counted`), and the branch of `speech_kinds._explained` that hands an Aktivität to another unit (a greedy match passes both tests: a unit with no given name fitting two Aktivitäten and "Hans" fitting one of them). `dip_typed_reden` calls `int()` on a stored page and would raise on a page that is not a number; the parser stores only numbers. The `run_gate` line wiring check 7 has no test of its own (its two helpers have).
 13. **The interruption sentence in Özoğuz's Erklärung, 20/196** (plan review D4, 2026-11-28). Its last paragraph, „Jetzt unterbrechen wir die Sitzung für zwei Minuten.“, is printed under her label (XML lines 3749-3762) and DIP's text of the PDF (`plenarprotokoll-text` 5680) gives it to her as well; most likely Kubicki, who chairs, said it. It stays in her unit as printed (`N150`, item 8), and her entry's reason says so. Open: whether to record it in `docs/source-errors.md` and report it to the Bundestag; that report needs the owner's go.
 14. **"DIP lists nothing (p. None)" in reasons where DIP does list an Aktivität** (Codex, ship review 2026-11-28; predates the parser-rules build). The census wrote that phrase where the stored unit has no page, so it could not look DIP up by place, not where DIP is silent. 20/210 `ID2021003900` (Gottschalk, listed `kurzintervention`) says so, but DIP lists Aktivität 1708898 "Erklärung zur Aussprache gem. § 30 Geschäftsordnung BT" for him at p. 27259B, and the readers' "no § 30" was their reading of the chair's words, not DIP's silence. The reply `ID2021004000` (Steiniger) had the same phrase and now names DIP's Erwiderung at 27259C. Open: (a) re-read Gottschalk's turn against DIP's § 30 type (the chair's words decide where they name a kind, ADR 0002), (b) check the three other entries that open so (19/161 `ID1916105600`, 20/210 `ID2021004800` and `ID2021004900`) against DIP by person and sitting, and correct each reason. No figure moves unless (a) changes his Kind.
-15. **What the code review of `parser-rules` left (2026-11-28; no figure, no shipped entry reaches either).** (a) The guard against an entry on the chair's own presidium label (`validate_dip_protocol.mark_name_speakers`, `chair_person`) compares the name as printed after the role word. In 22 of the 806 sittings one chair is printed two ways (19/124 „Vizepräsident in Claudia Roth“ gives `in Claudia Roth` against `Claudia Roth`; 19/101 `Wo lfgang Schäuble`; title variants), so a mis-keyed `N<ordinal>` entry on such a label passes where ADR 0004 says the run stops. Compare a normalised key (surname, without titles and split words), or name this gap where ADR 0004 calls the guarantee partial. (b) `speech_kinds.classify_reden`'s refusal of an unlisted reply to a listed Kurzintervention always says „the main Redner answers“, also when the reply is a `delegated_reply` from another Abgeordnete; name that case in the message.
+15. **What the code review of `parser-rules` left (2026-11-28; no figure, no shipped entry reaches either).** **Done 2026-11-30** (branch `turn-guard-leftovers`): (a) the guard compares the two labels by surname (`validate_dip_protocol.same_chair`; a surname that lacks the other's last letter counts as the same; ADR 0004). Measured on the 806 held sittings: every parse is identical before and after. Of 110,847 chair labels, at 73 label positions in 25 sittings a mis-keyed entry now stops the run and passed before, and no position that stopped before passes now; the one shipped entry on a chair label, 20/196 `N150`, passes under both. The 25 (against the 22 written below) are 23 sittings where one surname joins two printings, and 19/24 („Opperman“) and 20/11 („Göring-Eckard“), joined by the last-letter rule. (b) The refusal names a delegated reply as one; where the delegate already holds a Rede of the agenda item, it advises no `erwiderung` entry. **Left open (no held sitting reaches any):** a surname split or misspelled any other way still passes the guard, and so does a label with stray punctuation without a colon (the 806 sittings' chair labels give 27 surname keys, all a chair's surname or one of those two misprints); `speech_kinds.person_name` and `speech_kinds._last_word` both use `\([^)]*\)`, which is quadratic on a long run of unclosed "(" (14 to 21 s for 200,000 of them through `chair_person`; the longest held chair label has 94 characters); no entry records a delegated Erwiderung where the delegate already holds a Rede of the agenda item (the refusal says so), so such a sitting stays refused. Added by the ship review of 2026-11-30, none reached by a held sitting: a label with a colon between the role word and the name („Vizepräsidentin: Petra Pau“) is a chair tag to `chair_tag`, but `_NAME_TAG_CHAIR_NAME` needs a space after the role word, so `chair_person` keys it on the role word and a mis-keyed entry would pass, as it did under the old comparison; ADR 0004's list of what still passes does not name this form, and `sitting_chairs` uses the same pattern, so check both when changing it. The delegate-with-an-earlier-Rede advice says to leave the sitting refused, but not that `reviewed_units.ReviewedUnitsError` stops the whole run. `speech_kinds.VERSION` stays 20: a cached report is current only under the digest of the shipped reviewed list, and every held sitting parses identically with that list under the old and the new guard. As recorded: (a) The guard against an entry on the chair's own presidium label (`validate_dip_protocol.mark_name_speakers`, `chair_person`) compares the name as printed after the role word. In 22 of the 806 sittings one chair is printed two ways (19/124 „Vizepräsident in Claudia Roth“ gives `in Claudia Roth` against `Claudia Roth`; 19/101 `Wo lfgang Schäuble`; title variants), so a mis-keyed `N<ordinal>` entry on such a label passes where ADR 0004 says the run stops. Compare a normalised key (surname, without titles and split words), or name this gap where ADR 0004 calls the guarantee partial. (b) `speech_kinds.classify_reden`'s refusal of an unlisted reply to a listed Kurzintervention always says „the main Redner answers“, also when the reply is a `delegated_reply` from another Abgeordnete; name that case in the message.
 
 **Priority:** P2 (what item 2 leaves, before the first `--publish`, since it moves Rede counts), P3 (the rest)
 **Depends on:** None
@@ -121,10 +121,26 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 **Priority:** P1 (1, before the first `--publish`), P2 (2, 3)
 **Depends on:** None (D2 decided 2026-11-24: `times` basis, four end times corrected by a reviewed list, step 3b of the plan)
 
+### Surface cuts (step 0): what the /ship review of 2026-11-30 leaves open
+
+The cut of `api-sitzungen.html`, `settings.html` and the `fakt/` pages (branch `claude/surface-cuts`) left these items:
+
+- ~~**A rebuild keeps the cut pages.**~~ **Done on the same branch (PR #238 review):** `render_site` removes `fakt/`, `api-sitzungen.html` and `settings.html` before it writes the core pages, pinned by `test_a_rebuild_removes_the_cut_pages_an_older_build_left`. The snapshot renders under `.context/` (`*-after`, `*-base`, `main-*`) still hold the pages, which is correct for the revisions they record.
+- **Overview catalog counts without a reader.** `render_overview` (`scripts/build_site.py`, "Neueste API-Sitzung", the API-Sitzungen tile and the Wahlperiode badges) still counts the whole DIP catalog (4,667 sittings in a full build), but the sentence that explained the number and the catalog page it led to are gone, and the new subtitle speaks of this build's dossiers only. Drop or relabel the tiles and badges, or say in one sentence what they count.
+- **Votes archive footer article.** The `votes/index.html` footer reads "nicht jede Sitzung der DIP"; the site elsewhere treats DIP as neuter: "des DIP".
+- **Dead helper.** `protocol_source_links` (`scripts/build_site.py`, commented "used in the catalog rows") has no caller left.
+- **Stale comments and messages.** The page map at the top of `scripts/build_site.py` ("dossier cards + catalog teaser"), the comment "Older weeks live in the catalog pages instead" above the week radar, the `sitting-catalog` component description in `scripts/features/__init__.py` ("Zeigt den Katalog der Plenarprotokolle und API-Sitzungen."), and the build warnings "a Fakt needs every sitting DIP lists" and "Fakten may mix rule versions" still describe removed surfaces. README's catalog paragraph says the sittings beyond `--detail-limit` "stay catalog rows"; they stay in `data/plenarprotokoll-catalog.json` and on no page.
+- **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (`scripts/build_site.py`, around `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
+- **Unused imports.** `import reviewed_end_times` in `scripts/build_site.py` (its callers were the removed Fakt receipt renderers) and `import re` in `tests/test_facts.py` (the removed page tests used it).
+- **Cut-pages test hygiene.** In `test_the_cut_pages_are_gone_and_nothing_links_them`, the `startswith("fakt/")` assertion sits inside the `cut` subTest loop, so one leftover file reports three failures. Move it out of the loop.
+
+**Effort:** S
+**Priority:** P3
+
 ### Cut Protokoll files, steps 1 to 6: what the reviews left open (2026-11-26)
 
 Found by `code-review high main` and the `/ship` review (Codex, red team, native adversarial, targeted gate reader) on `claude/cut-protocols-6541f3` (steps 1 to 6 of `docs/plans/cut-protocols.md`). Fixed on the branch: a cut sitting without DIP Aktivitäten is fetched again (`facts.CUT_PROTOCOL_UNINDEXED`); the codebook text of `protocols.xml_last_rede_id` names 20/210's order; a repeated DIP Aktivität counts once and one without an id is refused (`protocol_cut._distinct`); the gate fails on an unprinted Rede bound to no MdB; a cut report read from another file than the cached XML is fetched again (`replaced_cut_files`). On the replay none of the items below is reached (all 33 marked sittings hold no withheld Rede and 6 or more unprinted entries, every unprinted row is bound), and no figure depends on them:
-1. **Done (reader edges, 2026-11-27):** a `ProtocolCutError` has its own fix text (`protocol_cut.REFUSAL_FIX`) on the replay and online, and the online `cut_summary` refusal is a source refusal, no traceback. It stays a `ValueError`. The gate names it as a problem since item 4. **Left:** the same generic `ValueError` branch of `reparse_cached_xml` takes both `<zitat>` refusals of `unwrap_quotes` (`validate_dip_protocol.py`: a `<zitat>` under a `<p>`, new on 2026-11-27, and text in a `<zitat>` outside its `<p>`) and says the file "is not the Plenarprotokoll XML"; give them their own fix text (`code-review` of `paragraph-leftovers`, 2026-11-27; no held file reaches either).
+1. **Done (reader edges, 2026-11-27):** a `ProtocolCutError` has its own fix text (`protocol_cut.REFUSAL_FIX`) on the replay and online, and the online `cut_summary` refusal is a source refusal, no traceback. It stays a `ValueError`. The gate names it as a problem since item 4. **Done (zitat fix text, 2026-11-30):** both `<zitat>` refusals of `unwrap_quotes` raise `QuoteShapeError`, still a `ValueError` (the gate names it as a problem), and the replay prints `QUOTE_SHAPE_FIX` instead of saying the file "is not the Plenarprotokoll XML". **Left:** the online `build_report` refuses the two as a source refusal with the cause and no fix text, as before; no held file reaches either. Also left, both older than this change (`code-review high`, 2026-11-30): (a) check 8 of the gate reports either `<zitat>` refusal as "the cut rule refuses its cached XML and DIP's Aktivitäten" with no fix text (`validate_store_gate._recomputed_cut` catches every `ValueError` there; `test_a_marked_sitting_a_quote_refuses_is_named` pins the wording); (b) the `[repersist]` and `[persist]` errors in `build_site.main` add a period after a typed fix of `reparse_cached_xml` that ends with one, so they print `..`. From the `/gstack-ship` review of the same change (2026-11-30): (c) `QUOTE_SHAPE_FIX` says to count "each opening <zitat>", but the number counts every `zitat` element, `<zitat/>` and one with attributes included, a commented-out one not.
 2. **Done (steps 7 to 10, `CUT_RULE_VERSION` 2):** a withheld Rede counts as printed in rule 2's "whole" test (`protocol_cut.printed_reden`) and in rule 3's count in the gate.
 3. **Done (steps 7 to 10):** a place without a quadrant compares by page alone (`protocol_cut.after_cut`), in `protocol_cut` and `unmarked_cut_evidence`.
 4. **Done (cut rule and gate, 2026-11-27):** check 8 fails a marked sitting no cached report was read for, and a run that reads none. For a marked sitting whose XML prints the notice it re-runs `protocol_cut` over the cached XML and DIP Aktivitäten (`validate_store_gate._recomputed_cut`), fails one the rule reads whole, and names a parse or rule refusal as a problem.
@@ -146,11 +162,13 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 ### erste-reden counts withheld units known not to be Reden
 
-**What:** `erste-reden` (`facts.py`, the `withheld_units` branch of its speaker set) counts every withheld unit bound by Redner-ID as an earlier Rede of its speaker. That includes units that would be a Beitrag (a Befragung question, a Kurzintervention). Such a unit before a person's first Rede suppresses that person's debut. ADR 0005 counts withheld Reden so that a debut is dropped, never posted falsely. So the fix excludes only units known not to be Reden and keeps counting the `unreviewed` ones. The excluded values are `beitrag` and `procedural`: a procedural `<rede>` is stored nowhere. They also include `zu_protokoll`: the speaker set's other branches read `speeches` and unprinted Reden of kind "rede", never a stored or unprinted Rede zu Protokoll. The fix needs the would-be status in the store. Cut rule 4 keeps `would_be` in the report JSON only, so this takes a `withheld_units` column, a schema and export bump, a codebook entry and an `erste-reden` version bump.
+**What:** `erste-reden` (`facts.py`, the `withheld_units` branch of its speaker set) counts every withheld unit bound by Redner-ID as an earlier Rede of its speaker. That includes units that would be a Beitrag (a Befragung question, a Kurzintervention). Such a unit before a person's first Rede suppresses that person's debut. ADR 0005 counts withheld Reden so that a debut is dropped, never posted falsely. So the fix excludes only units known not to be Reden and keeps counting the `unreviewed` ones. The excluded values are `beitrag`, `procedural` and `own_words`: a procedural `<rede>` is stored nowhere, and a unit a reviewed entry reads as `own_words` (18/158 `ID1815821800` Gall, `ID1815822200` Warken) is the rest of a Rede stored on its own. Since 2026-11-30 a withhold entry may state the unit's reading (`reads_as`), so 19/25 `ID192507100` (Keul) and 18/158's seven Zwischenfragen printed as a `<rede>` are `beitrag`, no longer `speech`. They also include `zu_protokoll`: the speaker set's other branches read `speeches` and unprinted Reden of kind "rede", never a stored or unprinted Rede zu Protokoll. The fix needs the would-be status in the store. Cut rule 4 keeps `would_be` in the report JSON only, so this takes a `withheld_units` column, a schema and export bump, a codebook entry and an `erste-reden` version bump.
 
 Measured on the replay of 2026-11-27 (806 sittings): 99 withheld units, 87 that would be a Rede and 12 a Beitrag, none `zu_protokoll`, `procedural` or `unreviewed`. All 99 bind a speaker's source record (`mps`) by Redner-ID; one is no MdB: 18/158 `ID1815821800`, Reinhold Gall, a minister of Baden-Württemberg. 7 are their person's earliest unit in `erste-reden`'s order. 5 of those are would-be Reden and 2 are would-be Beiträge, each of which suppresses its person's debut: 19/12 `ID191202900` (Friedrich Straetmanns, first stored Rede 2018-02-22) and 19/14 `ID191411900` (Volker Münz, first stored Rede 2018-04-19).
 
 **Why:** a debut can be missing from a week that is otherwise complete for speeches.
+
+Once `withheld_units` holds `would_be`, other readers can tell withheld Reden from other withheld units too: the codebook's "Reden zurückgehalten" column (`build_site._codebook_withheld`, from `withheld_rede_count`), the per-TOP message in `render_html.render_speech_details` (from the report's `xml_withheld`), the Daten page's count (`build_site.render_daten_datenstand`) and `facts.gap_note`. Which `would_be` values each should count is part of this item; ADR 0005's completeness counts stay as they are.
 
 **Context:** found by Codex in the eng review of the cut-rule fix (2026-11-27). Cut rule 4 fixed the same class in the cut rule (item 15 of "Cut Protokoll files, steps 1 to 6"). Start at `erste-reden`'s SQL in `facts.py` (`FROM withheld_units w JOIN mps m ON m.xml_redner_id = w.xml_redner_id`), `persist_withheld` (`persist_store.py`) and `validate_dip_protocol.would_be`. Moves Fakten: report old and new rows.
 
@@ -158,17 +176,60 @@ Measured on the replay of 2026-11-27 (806 sittings): 99 withheld units, 87 that 
 **Priority:** P2
 **Depends on:** cut rule 4 (`would_be` on withheld records)
 
-### A unit withheld by the reviewed list keeps the parser's reading
+### A withheld unit's nested Reden and Beiträge count nowhere
 
-**What:** a unit withheld by a `withhold` entry of `scripts/reviewed_units.json` gets `would_be` from the parser's label (`validate_dip_protocol.would_be`, the reviewed branch of `parse_protocol_xml`). That label may be the very reading the entry was filed against. The known cases are 18/158's entries: Zwischenfragen printed as their own `<rede>`, and the Redner's continuations printed after them. The label reads each as a Rede ("speech"). In a first edition, the cut rule's "whole" test then counts such a unit by that reading, and so does gate rule 3 through `printed_reden`. Fix: let a withhold entry name the unit's kind and have the parser use it, checked by `reviewed_units._check`. Or first measure whether any reviewed withheld unit's label differs from its true kind.
+**What:** a unit withheld by the reviewed list counts as one unit by its reading (`would_be`, `kind`). What it holds of other speakers counts nowhere. Whole Reden nested in a withheld unit are not in `protocol_cut.printed_reden`: 18/2 Haßelmann and Korte (`ID1800202300`), 18/83 Weinberg (`ID1808301300:3`), 19/18 Dröge (`ID191802600`). The Kurzintervention and Erwiderung in 18/83 `ID1808302100:2:2:2` are not in `validate_dip_protocol.printed_kind_counts`, which is 18/83's Kind warning today (DIP 1/1, XML 0/0). Tempel's Kurzintervention is nested marker 8, but Mayer's Erwiderung sits in the unit's own text, so counting the nested turns alone would miss it.
 
-Measured on the replay of 2026-11-27: 14 withhold entries, 14 withheld units with reason `reviewed`, all with `would_be` "speech", none in one of the 33 cut sittings.
+**Why:** the cut rule and the Kind comparison read the file as printing fewer Reden and Beiträge than it does. No cut-rule figure is wrong today, since none of these sittings is cut; other readers were not checked.
 
-**Why:** a cut file holding such a unit could be judged whole or cut by a misread unit. No current sitting reaches it.
+**Pros:** a first edition holding such a unit is judged by what it prints. **Cons:** each nested unit needs a reading, either per nested turn on the entry or from the Dröge floor form (see "A floor form `split_nested_reden` misses" in "N8 findings that are not N8 entries (2026-11-15)"), which would keep those Reden stored instead.
+
+**Context:** found in the eng review of "A unit withheld by the reviewed list keeps the parser's reading" (2026-11-30). It predates that change. Start at `withheld_record`'s `nested_turns` and `printed_kind_counts`.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** `reads_as` on withhold entries (2026-11-30)
+
+### An erase entry loses the reviewed reading of a withheld unit
+
+**What:** `reviewed_units._check` refuses an erase entry beside a withhold entry for the same unit, and its message ("keep the erase entry alone") tells the operator to delete the withhold entry. That silently drops the entry's `reads_as`. The erase branch of `parse_protocol_xml` then takes `would_be` and `kind` from the parser's label, so an erased 18/158 Zwischenfrage would count as a printed Rede again and could move cut-file figures.
+
+**Why:** an erasure must not change what the file is read to print (ADR 0007 keeps erased units printed).
+
+**Fix:** an optional `reads_as` on erase entries, applied on the erase branch's withheld path under the same guards as on withhold entries (procedural or presidium unit, Befragung), and the `_check` message naming it.
+
+**Context:** eng review D3 of the `reads_as` change (2026-11-30). No erase entry exists today. Must land before the first erasure of a unit whose withhold entry has `reads_as`.
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** cut rule 4 (`would_be` on withheld records)
+**Depends on:** `reads_as` on withhold entries (2026-11-30)
+
+### `reads_as` can override a reviewed presidium kind
+
+**What:** the reviewed branch of `parse_protocol_xml` refuses `reads_as` on a procedural unit (`procedural_reden`) and on a presidium unit not yet reviewed (`UnreviewedUnitError`). It does not refuse a presidium `<rede>` a presidium entry has already reviewed. With an `ansprache` entry and a `withhold` entry with `reads_as: "rede"` for the same unit (`_check` keys duplicates by sitting, unit and kind, so both load), the withheld record turns from `beitrag`/`ansprache` into `speech`/None and counts in `protocol_cut.printed_reden`. A probe on the test fixture's presidium `<rede>` confirmed it. The listed-unit path refuses every presidium `<rede>` (`mark_listed_units`: `rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede)`).
+
+**Why:** the refusal's own message says "a presidium unit's kind comes from a presidium entry", and a cut file holding such a unit would be judged by a reading the presidium entry contradicts. No current entry reaches it: none of the 14 withhold entries names a presidium unit.
+
+**Fix:** refuse `reads_as` where `rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede)` holds, as `mark_listed_units` does, and add the reviewed-Ansprache case to `test_a_stale_or_misapplied_entry_refuses` (`tests/test_withholding.py`).
+
+**Context:** red team in the `/gstack-ship` review of the `reads_as` change (2026-11-30, PR #243). Deferred under CLAUDE.md "Review findings: fix now or defer" as a latent issue.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** `reads_as` on withhold entries (2026-11-30)
+
+### `reads_as`: what the review of 2026-11-30 leaves open
+
+Found by the `/gstack-ship` review of the `reads_as` change (PR #243: Codex, red team and the native adversarial pass). None reaches a current entry or moves a stored figure; each is deferred under CLAUDE.md "Review findings: fix now or defer" as latent or older than the change.
+
+1. **A reading does not reach the neighbouring units' labels.** `WITHHOLD_READING` is applied in the emit loop, after `speech_kinds.classify_reden` has labelled every `<rede>` and updated its exchange and Befragung state from the parser's misreading. `reads_as: "rede"` on the 21/66 fixture's Kurzintervention `ID216604700` still leaves `ID216604800` stored as an Erwiderung to it (`printed_kind_counts` gives `{'erwiderung': 1}`); `reads_as: "kurzintervention"` does not make the next Rede of the main speaker an Erwiderung; Codex reproduced a Befragung where `reads_as: "erklaerung"` lets the classifier take the Erklärung for a question, so the minister's opening report is stored as `befragung_antwort` and `printed_reden` drops to 0. The 14 entries are not affected: the four `rede` readings sit on units labelled as a plain Rede, and the Zwischenfrage and `own_words` readings sit between Reden. Fix: feed the reading into `classify_reden` as listed unit kinds are (`listed_unit`), or until an entry needs them narrow `reviewed_units.WITHHOLD_READINGS` to `rede`, `zwischenfrage` and `own_words` and refuse `reads_as` on a unit whose label is not a plain Rede. Fragestunde TOPs have no guard like the Befragung one.
+2. **The same swap is withheld by refusal in 9 more units, read as `speech`.** The asker's Zwischenfrage printed as its own `<rede>` with the rest of the Redner's Rede nested in it, withheld as `refused_nested_contribution`, so `reads_as` cannot reach it: 18/127 `ID1812705000`, 18/158 `ID1815826800`, `ID1815828300`, `ID1815828500`, `ID1815828700`, 18/159 `ID1815914100`, 18/160 `ID1816000400`, 19/18 `ID191806600`, 21/106 `ID2110609100:4` (a heuristic scan; confirm each against the XML). `printed_reden` would then go 18/158 104 → 100 (DIP 99), 18/127 95 → 94 (DIP 94), 21/106 83 → 82 (DIP 82). 19/18 counts 57 like DIP only because Dröge's Rede nested in `ID191802600` counts nowhere (see "A withheld unit's nested Reden and Beiträge count nowhere"), so fixing one without the other trips gate rule 3 there. None of these sittings carries the first-edition notice. Fix: a `withhold` entry with `reads_as` for each (their reason becomes `reviewed`), or a parser rule for the swap shape.
+3. **A `zwischenfrage` or `own_words` reading is not checked against the file.** A mistaken one removes a Rede from `printed_reden` with nothing raised. Fix: for `own_words`, require the nearest earlier unit in the TOP to be a stored or withheld Rede with the same first Redner-ID; for a `zwischenfrage` reading with nested turns, require the first nested speaker to be the Redner of the Rede before it.
+4. **`parse_protocol_xml(reviewed=...)` does not validate a list it is handed.** A `reads_as` outside `WITHHOLD_READING` fails with a bare `KeyError` instead of `ReviewedUnitsError`. Only tools pass a list (`check_withhold_one.py`, without `reads_as`). Fix: run the list through `reviewed_units._check`, or look the reading up with a refusal.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** `reads_as` on withhold entries (v0.48.8.0)
 
 ### Text-free withholding (ADR 0007): what the build of 2026-11-29 leaves open
 
@@ -186,35 +247,75 @@ Left by the code review of `919959b` (2026-11-29); the owner then asked for all 
 
 Left by the `/ship` review of v0.47.0.0 (2026-11-29), both latent or for the owner:
 
-(i) The export guard does not refuse an erased Beitrag that is also still stored in `contributions` with its text. Only the store gate checks that (`validate_store_gate.erased_beitrag_also_counted`), and the export never runs the gate. No build path writes such a store: `apply_erasures` takes the unit out of its list before persist, and persist deletes a protocol's `contributions` and `withheld_contributions` rows before rewriting them. Codex reproduced it only on a store built by hand. Fix: let `_run_export` refuse on the gate's duplicate query too (key, or TOP and place for a Fragestunde turn), with a test beside `test_erased_units_reach_the_export_without_text_and_text_refuses_it`.
+(i) ~~The export guard does not refuse an erased Beitrag that is also still stored in `contributions` with its text. Only the store gate checks that (`validate_store_gate.erased_beitrag_also_counted`), and the export never runs the gate. No build path writes such a store: `apply_erasures` takes the unit out of its list before persist, and persist deletes a protocol's `contributions` and `withheld_contributions` rows before rewriting them. Codex reproduced it only on a store built by hand. Fix: let `_run_export` refuse on the gate's duplicate query too (key, or TOP and place for a Fragestunde turn), with a test beside `test_erased_units_reach_the_export_without_text_and_text_refuses_it`.~~ **Done 2026-11-30**: `build_site._run_export` refuses on the gate's query, now shared as `persist_store.erased_beitraege_also_counted` (`tests/test_daten_export.py`, `test_the_export_refuses_an_erased_beitrag_also_stored_with_its_text`).
 
 (j) ~~Owner decision: should a release that releases an erased Rede (the entry removed, so its text comes back) count against `WITHHELD_CAP` and need `--confirm-withheld`, as a released erased Beitrag now does (`publish_release.withheld_cap_problem`)? ADR 0007 names only Beiträge, and released withheld Reden of any reason have never counted. Codex and a native reviewer both raised it.~~ **Decided and built 2026-11-29 (owner: yes):** a released erased Rede counts against the cap and is named for `--confirm-withheld`; a released Rede withheld for another reason still does not (`tests/test_erase.py`, `test_a_released_erased_rede_is_capped`).
 
 Left by the `/gstack-ship` review of the (j) change (2026-11-29), none reached by the shipped list (it holds no `erase` entry):
 
-(k) The build's run summary (`build_site.newly_withheld_lines`) gives the cap hint only for newly withheld Reden; a released Rede gets a bare "no longer withheld" line with no reason, so an operator who lifts three erasures learns of `--confirm-withheld` only when publish refuses. Name the reason and add the hint for `erased` (native adversarial reader).
+(k) ~~The build's run summary (`build_site.newly_withheld_lines`) gives the cap hint only for newly withheld Reden; a released Rede gets a bare "no longer withheld" line with no reason, so an operator who lifts three erasures learns of `--confirm-withheld` only when publish refuses. Name the reason and add the hint for `erased` (native adversarial reader).~~ **Done 2026-11-30**: `newly_withheld_lines` gives each released Rede the speaker, reason and detail it had, and a released erased one brings the cap hint (`tests/test_withholding.py`, `test_the_run_summary_names_why_a_released_rede_was_withheld`).
 
-(l) An erased key that moves between `withheld_reden` and `withheld_beitraege` (a Kind override removed while the `erase` entry stays) counts twice in `withheld_cap_problem`: released erased Rede plus added erased Beitrag, or the reverse. The (j) change adds the Rede-to-Beitrag direction; the reverse already counted twice. It over-asks (one confirmation too many, the key named twice) and never releases text. Fix: count unique `(document_number, rede_id)` keys and name each once (Codex, reproduced on the Kurzintervention fixture).
+(l) ~~An erased key that moves between `withheld_reden` and `withheld_beitraege` (a Kind override removed while the `erase` entry stays) counts twice in `withheld_cap_problem`: released erased Rede plus added erased Beitrag, or the reverse. The (j) change adds the Rede-to-Beitrag direction; the reverse already counted twice. It over-asks (one confirmation too many, the key named twice) and never releases text. Fix: count unique `(document_number, rede_id)` keys and name each once (Codex, reproduced on the Kurzintervention fixture).~~ **Done 2026-11-30**: `withheld_cap_problem` counts and names each Sitzung and key once (`tests/test_erase.py`, `test_a_key_that_moves_between_the_two_lists_counts_once`).
 
-(m) Predates (j): publish checks `--previous-manifest` for shape and the latest release tag only, and the cap trusts its reasons, so a local file carrying that tag but omitting an erased Rede lowers the count. Compare it with the published release asset (sha256) before trusting it (Codex).
+(m) ~~Predates (j): publish checks `--previous-manifest` for shape and the latest release tag only, and the cap trusts its reasons, so a local file carrying that tag but omitting an erased Rede lowers the count. Compare it with the published release asset (sha256) before trusting it (Codex).~~ **Done 2026-11-30**: the `--previous-manifest` bytes are compared with the `datenstand.json` the latest release published (`gh release download`, sha256); every run refuses a mismatch, a dry run too; `--publish` also refuses an asset it cannot fetch, which a dry run names first (`publish_release.published_manifest_problem`; `tests/test_publish_release.py`, `test_a_previous_manifest_that_is_not_the_published_one_is_refused`, `test_a_previous_manifest_that_cannot_be_checked_is_refused`).
 
-(n) Wording: ADR 0007 "Releases" and `docs/data-changelog.md` say a released erased unit gets its text back, which is not so in the move of (l); `docs/data-changelog.md` says released Reden are listed in `CHANGES.md` with their reason, but `release_changes.render_markdown` prints only the key (Codex).
+(n) ~~Wording: ADR 0007 "Releases" and `docs/data-changelog.md` say a released erased unit gets its text back, which is not so in the move of (l); `docs/data-changelog.md` says released Reden are listed in `CHANGES.md` with their reason, but `release_changes.render_markdown` prints only the key (Codex).~~ **Done 2026-11-30**: both sides changed. `CHANGES.md` gives a released Rede the reason it had, and a key that moved or left a list no longer reads as released from erasure (`release_changes.render_markdown`); ADR 0007 and `docs/data-changelog.md` no longer say a released erased unit gets its text back (`tests/test_erase.py`, `test_the_changelog_says_what_a_released_unit_was` and the moved-key test of (l)).
 
-(o) Wording: the cap's refusal (`publish_release.withheld_cap_problem`) says "adds or changes" and sends the owner to check "an erased unit (no text) against its case in the register"; for a released erased Rede the check is that the `erase` entry was withdrawn on purpose. Name released erased units on their own in the message (native adversarial reader, rerun).
+(o) ~~Wording: the cap's refusal (`publish_release.withheld_cap_problem`) says "adds or changes" and sends the owner to check "an erased unit (no text) against its case in the register"; for a released erased Rede the check is that the `erase` entry was withdrawn on purpose. Name released erased units on their own in the message (native adversarial reader, rerun).~~ **Done 2026-11-30**: the refusal names the keys no longer listed as erased in a group of their own (`release_changes.listed_as_erased` keeps a moved key out of it; `tests/test_erase.py`, `test_a_released_erased_rede_is_capped`).
 
-**Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed; (i) is a second guard for a store the build cannot write today.
+(p) The build's run summary (`build_site.newly_withheld_lines`) compares only `withheld_units` keys, so an added or released erased Beitrag, and a reason change from or to erased on a kept key, print nothing. `CHANGES.md` lists them and publish counts them toward the cap, but publish refuses only when more than 2 units count and some are unconfirmed, so one or two pass without any prompt. Fix: let the summary name them (`release_changes.withheld_changes` computes the same sets from manifests). Latent: no shipped entry reaches it. S, P3.
+
+(q) The cap hint of a released erased Rede in that summary can promise too much. It reads: if the last published release lists such a unit as erased, a release counts it. A unit that release lists as an erased Beitrag and the new build lists as one again does not count, even when an unpublished build in between held it as an erased Rede: the summary compares two local builds, the cap two published manifests (`publish_release.withheld_cap_problem`). It over-warns on stderr and releases no text. Latent: no shipped entry reaches it. S, P3.
+
+(r) Predates (n): `docs/release-policy.md` ("Withheld Reden are listed") and ADR 0005 ("The cap") say the owner reads each newly withheld Rede before confirming it. An erased Rede has no text; `docs/data-changelog.md` says to check its case in the register. Fix: say the same in both. ADR 0005 also says the run summary names every Rede a rebuild "no longer withholds"; it names every Rede that left `withheld_units`, also one now listed as an erased Beitrag. Fix that sentence with it. S, P3.
+
+Left by the `/code-review` of `2449d53` (2026-11-30), none a merge blocker:
+
+(s) Predates (n): `CHANGES.md` can read `nicht mehr zurückgehalten` for a non-erased Rede that is still withheld under another key, or whose sitting left the export (`release_changes._released_rede_line`). A position-built key that is renumbered (ADR 0004 records `ID1802902700:2` becoming `:2:2:2`) then shows one `neu zurückgehalten` line and one `nicht mehr zurückgehalten` line, although its text never entered the counted Reden. (n) guards this wording for erased keys only, and added the old reason to the line. Fix: let the line speak of the key only, as the erased one does. Latent. S, P3.
+
+(t) The cap's refusal can drop the instruction to read a newly withheld Rede (`publish_release.withheld_cap_problem`). A key that leaves `withheld_beitraege` and joins `withheld_reden` with a non-erased reason (a `rede` Kind entry and a `withhold` entry replace the `erase` entry) is named only under "No longer listed as erased", which asks whether the entry was withdrawn on purpose, not for the read in `withheld_units` that ADR 0005 requires. `test_the_changelog_says_what_a_released_unit_was` builds this case but checks only the Markdown. Fix: name a key of `withheld_reden_added` with a non-erased reason in the read-the-text group, or let the second heading ask for the read too. Latent: no shipped entry reaches it. S, P3.
+
+(u) The same heading names one check for every key under it, "check that its erase entry was withdrawn on purpose". A key also lands there when a position-built key was renumbered or its sitting left the export; the entry is then still in `scripts/reviewed_units.json`, and the message does not say whether to confirm or to stop. Only the docstring and ADR 0007 name those causes. Fix: name them in the heading and say what to check when the entry is still there. Latent: no shipped entry reaches it. S, P3.
+
+Left by the `/ship` review of `302e4c4` (2026-11-30):
+
+(v) Predates (i): the export guards against only part of an erased unit also stored as counted. (i) gave `build_site._run_export` the gate's Beitrag query, but not `validate_store_gate.withheld_also_counted`, and the export never runs the gate. An erased Rede that is also in `contributions` or `speeches` with its text therefore exports; the gate fails on it. An erased Beitrag that is also in `speeches` passes the gate and the export, since `persist_store.erased_beitraege_also_counted` reads `contributions` only. Reproduced on stores built by hand (`test_erase.mixed_sitting`): the `speeches` rows of both kinds and the `contributions` row of an erased Rede all exported. Fix: let the export refuse on the Rede query too, shared as the Beitrag one is, let the Beitrag query read `speeches` as well, and test each case beside `test_the_export_refuses_an_erased_beitrag_also_stored_with_its_text`. Latent: no build path is known to write such a store. S, P3.
+
+(w) A second route into (t): a key that stays in `withheld_reden` while its reason turns from `erased` to another (a `withhold` entry replaces the `erase` entry) is also named only under "No longer listed as erased". Its text ships in `withheld_units`, and the message does not ask for the read. The one-list message before (o) asked for it. Fix with (t): put every key whose new reason is a Rede reason other than `erased` in the read-the-text group, or let the second heading ask for the read. Latent: no shipped entry reaches it. S, P3.
+
+(x) The cap and `CHANGES.md` take one Sitzung and key in both lists for one unit (`publish_release.withheld_cap_problem`, `release_changes.listed_as_erased`). If one unit's key were released and a different unit were newly listed as erased under it in the other list, the cap would count one unit where there are two, so three could count as two and pass unconfirmed, and `CHANGES.md` would say the first is now listed there. That needs a renumbered position-built key and an `erase` entry that now targets the other unit. Read from the code, not reproduced. Fix: state the assumption in ADR 0007, or name keys that moved between the lists apart in the refusal. Latent. S, P3.
+
+(y) Predates (n): step 6 of `docs/legal/clinic-2026-11/04-takedown-verfahren.md` asks for `--confirm-withheld` only above two new or changed withheld units. The cap also counts released erased units (Beiträge since v0.47.0.0, Reden since v0.47.1.0). Fix: say so there, with (r). S, P3.
+
+Left by the code review of the (m) change (2026-11-30), none a correctness defect:
+
+(z) A dry run that cannot fetch the published `datenstand.json` (offline, gh missing or not logged in) only warns, then `build_release_directory` still writes `data-<version>/` from the unchecked `--previous-manifest`. If that file was wrong, the later `--publish` with the right file is refused by the reuse check ("remove it or use a fresh --output-dir") until the operator deletes the directory. The mismatch test's Value line names exactly this as a failure; only the fetch-failure path still allows it. Fix: skip the release directory in a dry run while `published_problem` is set, or say in the warning that the directory was built from an unchecked file (`publish_release.run_release`, the `--publish would refuse: {published_problem}` line).
+
+(aa) ~~Test gap: `test_a_previous_manifest_that_is_not_the_published_one_is_refused` claims it fails when the comparison "runs after assemble", but its local file leaves out one withheld Rede (R3), under `WITHHELD_CAP = 2`, so moving `published_manifest_problem` below `withheld_cap_problem` (and before `build_release_directory`) keeps it green. Then a mismatched file that exceeds the cap would be refused with a `--confirm-withheld` message that hides the real cause. Fix: add a subtest whose local file leaves out three or more withheld Reden and assert the mismatch message is the refusal.~~ **Completed:** v0.48.3.0 (2026-11-30). Subtest "every withheld Rede left out, over the cap" (local file without R1–R3, dry run); red when the comparison is moved below the cap, green at HEAD.
+
+(ab) `published_manifest_problem` formats an `OSError` as `{exc or 'no message'}`; an exception is always truthy, so the fallback never applies and an `OSError()` without args prints "could not run: " with nothing after it. Fix: `str(exc) or 'no message'`.
+
+Left by the /ship review of the (m) change (2026-11-30, native adversarial reader), none a correctness defect; each fails closed:
+
+(ac) An orphan `data-*` tag on origin (pushed by a failed `gh release create`, no release behind it) becomes `latest`, so the download fails and `--publish` refuses with "cannot fetch the datenstand.json …" without saying the tag has no release or how to delete it. `remote_tag_exists` gives that advice, but only for the tag being created. Before (m) such a tag was accepted silently, so the refusal is safer; only the message is unhelpful. Fix: on gh's "release not found", reuse the delete-the-tag wording, or leave origin tags without a release out of `latest` (`publish_release.published_manifest_problem`, `run_release`).
+
+(ad) The `gh release download` call has no timeout, so a stalled network hangs a dry run that before (m) only made `git ls-remote` calls; with `text=True`, stderr that is not UTF-8 raises `UnicodeDecodeError` as a traceback instead of a `ReleaseError`. Every other gh call in `publish_release.py` shares both patterns. Fix: pass `timeout=` and read `subprocess.TimeoutExpired` and `ValueError` as fetch failures, in one helper all gh calls use.
+
+(ae) The cap's baseline is now the published release asset, which anyone with write access can delete and re-upload unless GitHub immutable releases are on; an asset with a withheld or erased Rede left out would lower the cap's count the way (m) described for a local copy. Nothing ties the asset to the `SHA256SUMS` that release published (which can be replaced too). Decide with the hosting plan: turn on immutable releases for the repository, or check the asset against a hash recorded outside the release (owner decision).
+
+**Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
 
 **Effort:** S each.
 **Priority:** P3 (no request has come in).
 
 ### Cut rule 4 and gate check 8: latent edges the ship review left
 
-**What:** five edges the `/ship` review of cut rule 4 (2026-11-28) found that no current sitting reaches. All 806 replayed sittings pass check 8 with no problem.
+**What:** five edges the `/ship` review of cut rule 4 (2026-11-28) found that no current sitting reaches; item 5 is done. All 806 replayed sittings pass check 8 with no problem.
 1. `validate_store_gate._recomputed_cut` catches `ProtocolCutError`, `ValueError` and `ReviewedUnitsError`, but not `derive.SprechrolleError` (a speaker role no rule maps), which is no `ValueError`: check 8 would end in a traceback instead of naming the sitting. The replay refuses such a file first, so the gate does not see one today. Fix: add it to the tuple, with a test like `test_a_marked_sitting_whose_recompute_refuses_is_named`. Found by Codex.
 2. `cut_protocol_check` sorts the marked sittings without a report, and the marked sittings of its receipt, by `tuple(int(part) for part in n.split("/"))`; a `document_number` not of the form `<WP>/<Nr>` raises `ValueError`. Every stored number has that form. Fix: one sort key that refuses with a named problem, shared by both sorts.
 3. `protocol_cut._distinct` refuses an id-less Aktivität only where it can become an entry, and keeps any other without collapsing a repeat across cursor pages. Nothing counts those today; a rule that counts another kind must deduplicate them first.
 4. The gate re-parses each marked sitting with `parse_protocol_xml`'s default reviewed list, as the replay does. If the replay ever passes its own `reviewed` entries, the gate must pass the same ones or it reports rows the rule does not give.
-5. `validate_dip_protocol.would_be` falls back to the label's own kind where `speech_kinds.REDE_STATUS` has no row. No kind reaches it once a must-review unit carries its refusal (the reviewed-withhold fix of 2026-11-28), and no test covers it. Fix: refuse an unknown kind, or test the fallback.
+5. ~~`validate_dip_protocol.would_be` falls back to the label's own kind where `speech_kinds.REDE_STATUS` has no row.~~ Done in v0.48.8.0: it raises `ReconciliationError` for a kind with no status (`test_would_be_refuses_a_kind_with_no_status`).
 
 **Why:** each would turn a named gate problem into a traceback or a miscount the day such input appears.
 
@@ -260,28 +361,18 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 
 ### Annex guards: what the /ship review of 2026-12-03 leaves open
 
-**What:** Left by the review of branch `annex-paragraph-guards`; none is reached by the 806 held files.
-1. **No replay of the held store for `elem_text`.** Its 38 callers now read a paragraph, name or title without what a druckseitennummer anchor holds. The 88 fixture files show no moved text (`PageAnchorReplayTests`), but the 806 held files are not on every machine. Before the first release, replay them and diff every stored title, name and paragraph; report old and new values for any that move. Anchors that carry text sit in `<ivz-eintrag>` and `<xref>` of the front matter, outside the elements `elem_text` reads there.
-2. **A lone marker paragraph without a `<redner>` element gets the wrong message.** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
-3. **`_printed_text` is recursive.** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
-4. **Other `itertext()` readers keep page numbers.** `speech_kinds._text`, `called_drucksachen`, `protocol_cut._flat_text` and `vote_link_review` read a body anchor's `<seite>` number as words, so they can disagree with the stored text. Predates the branch. Fix: one shared printed-text reader, once a held case appears.
-5. **The measured counts have no script.** "4,044 markers, none without a Redner-ID" and "4,609 annex anchors, all with `@id`" (docs/source-errors.md E17, the entries above) were counted by hand on 2026-11-30, and the new refusal depends on the first. Fix: add both counts to the census script, or a replay check that fails on an id-less marker in the held store.
+**What:** Left by the review of branch `annex-paragraph-guards`; none is reached by the 806 held files. The held-store replay of `elem_text` is tracked in "`elem_text` leaving out page anchors has no replay of the moved texts".
+1. **A lone marker paragraph without a `<redner>` element gets the wrong message.** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
+2. **`_printed_text` is recursive.** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
+3. **Other `itertext()` readers keep page numbers.** `speech_kinds._text`, `called_drucksachen`, `protocol_cut._flat_text` and `vote_link_review` read a body anchor's `<seite>` number as words, so they can disagree with the stored text. Predates the branch. Fix: one shared printed-text reader, once a held case appears.
+4. **The measured counts have no script.** "4,044 markers, none without a Redner-ID" and "4,609 annex anchors, all with `@id`" (docs/source-errors.md E17, the entries above) were counted by hand on 2026-11-30, and the new refusal depends on the first. Fix: add both counts to the census script, or a replay check that fails on an id-less marker in the held store.
 
-**Why:** 1 and 5 are checks that the claims in DATA and docs hold on the real store; 2 to 4 are a misleading message and two latent inconsistencies.
+**Why:** 4 checks that the claims in DATA and docs hold on the real store; 1 to 3 are a misleading message and two latent inconsistencies.
 
 **Effort:** S
 **Priority:** P4
 **Depends on:** None
 
-### Written annex Reden lose text after an inline element in the marker paragraph
-
-**What:** A correctness defect older than `annex-paragraph-guards`, reached by held files. For a written annex Rede, `speech_segments(inline=True)` reads only `redner.tail` of the marker paragraph, so everything from an inline `<sub>` or `<a>` in that paragraph on is dropped. 9 units lose about 2,140 characters on the 806 held files (measured 2026-11-30): 19/115 ID1911520900; 19/166 ID1916616500, ID1916616600, ID1916616700; 19/176 ID1917616500, ID1917616600; 19/218 ID1921823400; 19/224 ID1922419600; 20/73 ID207319300. Fix: read the whole marker paragraph after the `<redner>` element, as `elem_text` reads a paragraph, then cut the printed label at its colon; test first, and report the moved texts and word counts of the nine units.
-
-**Why:** Stored Rede text and its word counts are short in a citable dataset.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
 
 ### Census script of the Protokoll gap: hygiene
 
@@ -313,14 +404,50 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### The Puls sparkline spans cut weeks without naming them
+### ~~The Puls sparkline spans cut weeks without naming them~~
 
-**What:** The Wochenvergleich's sparkline plots each week's stored Rede count (`render_html.week_sparkline_points`, up to 12 sitting weeks), so a week holding a cut Protokoll file can read low, and the card does not say so there; the notes of 2026-11-27 name only the shown and the compared week. Unverified: whether the Debattenprofil card of the same section also loses Tagesordnungspunkte of a cut sitting.
+**Done 2026-11-30** (branch `claude/puls-cut-weeks-fabf49`; no figure moves): each sparkline point carries its week's cut sittings and the Reden DIP lists after them (`render_html.week_sparkline_points`); a cut week's bar gets a dashed cap that tall on the same scale, or a dashed outline where the count is open (not indexed, or Reden the cut cannot place and none listed), and its `title` says what is missing. Under the sparkline one sentence names the cut sittings of every plotted week with the Reden missing „in diesem Verlauf“, and a legend for the marks drawn. On the reference store: 9 of the 12 plotted weeks, 394 Reden, all exact.
 
-**Why:** A dip in the line can be the gap in the file, not a quieter week.
+**The Debattenprofil question, answered: it loses Tagesordnungspunkte.** A cut report's `agenda_items` stop at the cut (ADR 0006): 21/108's last stored TOP, Zusatzpunkt 12, ends on page 13767C, the cut page. DIP's `api_records.vorgangspositionen` hold positions starting after the cut page that no stored TOP carries in 32 of the 33 cut sittings (21/108: 21 positions on 11 pages, 14 of them Gesetzgebung; 21/83: 33 on 21 pages; only 20/185 has none). `week_stats` counts `vorgangstyp_counts` from the stored TOPs, so the card undercounts a cut sitting's week and its deltas shift. Noted, not counted: the card now names the cut sittings of both whole weeks („Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil“, `build_site.week_cut_top_note`), with no count, since the store holds no TOP list after a cut and DIP's positions are not TOPs.
+
+### The shown week's Wochenpuls figures lose a cut sitting's part unnamed
+
+**What:** The Wochenpuls „Tagesordnungspunkte“ and „Reden“ figures of the shown week lose a cut sitting's part too (the stored TOPs and Reden stop at the cut, ADR 0006), but the page-head note names only „Redeanteil und Rangfolge dieser Woche“; the compared week is covered by „Vergleichswerten“. The sparkline and Debattenprofil sentences (2026-11-30) name their own figures and still leave the shown week's Tagesordnungspunkte figure unnamed. Name it in the page-head note or on the card (one sentence per figure, design review D4 of "The Puls sparkline spans cut weeks without naming them").
+
+**Why:** KW 46/2026 holds 21/108, whose stored TOPs stop at Zusatzpunkt 12 while DIP lists 21 more positions; the figure reads as the whole week.
 
 **Effort:** S
 **Priority:** P3
+**Depends on:** None
+
+### The Puls sparkline's bars are readable only on hover
+
+**What:** Every sparkline bar's week and count, and since 2026-11-30 a cut week's missing Reden, live only in a `title` attribute (`render_html.render_sparkline`), for all bars since before the cut marks. Keyboard and touch readers cannot map a bar to its week, and the cut sentence under it names only five of the nine cut sittings on the reference store („und 4 weitere“). DESIGN.md asks charts for `role="img"`, a label and a table (Accessibility), and says `title` reaches neither touch nor screen readers reliably (Components, the vote wall); until then the cut marks are visual only. Give the sparkline a label and a table of week, Reden and Reden laut DIP fehlend.
+
+**Why:** A reader without a mouse cannot tell which week a dashed cap belongs to.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### „Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed
+
+**What:** `render_html.returning_vorgaenge` and the occurrence index behind the Wochenradar read `report["agenda_items"]` (`scripts/render_html.py` around lines 1717 and 1763), which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang called after the cut and returning that week is missing from the „Wieder auf der Tagesordnung“ card and the radar, and neither says so. Found by the `/gstack-ship` adversarial review of "The Puls sparkline spans cut weeks without naming them" (2026-11-30); it predates that branch and moves no figure there. Name the cut sittings on both, as `build_site.week_cut_top_note` does for the Debattenprofil, with no count (DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte).
+
+**Why:** KW 46/2026 holds 21/108, where DIP lists 21 positions after the cut; a Vorgang among them that returns that week does not appear on the card.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Two small leftovers in the Puls sparkline code
+
+**What:** (1) `render_html.render_sparkline`'s docstring says a cut week's cap is drawn „on the same scale“, but the cap is clamped to `100 - height` when the bar sits at its 6% floor (pinned by `test_sparkline_points_carry_the_cut_and_scale_with_it`); no bar on the reference store is near the floor. Say "up to the track's top" there. (2) One blank line, not two, separates `sparkline_cut_legend` from `_parse_datum` in `scripts/render_html.py`. Both from the `/gstack-ship` review of 2026-11-30.
+
+**Why:** The docstring should state what the code draws.
+
+**Effort:** XS
+**Priority:** P4
 **Depends on:** None
 
 ### Coverage gate before the first data release
@@ -430,6 +557,18 @@ Found by the review of `todo/facts-citations`. None moves a figure or a page; fi
 ### Refuse a release while a v1 sitting is neither stored nor excluded
 
 **Done 2026-11-17 (branch `claude/release-script-batch-45ef0a`, owner decision 6 of `docs/plans/t4-acquire.md`):** `publish_release.unreleased_sittings_problem` reads the DIP catalog the build leaves next to the exports directory (`plenarprotokoll-catalog.json`, or `--catalog`). `--publish` refuses, naming them, while a sitting from WP 18 on that the catalog lists with an XML URL is neither in the export's `protocols` table nor on `coverage.excluded`; the dry run says the same and still builds. A sitting DIP lists without XML (`incomplete_sitting_protocols`' `waiting`) is not refused. Every run refuses a catalog it cannot read or that is not `"authoritative": true`, and `--publish` refuses a catalog that lacks a stored v1 sitting (older than the export). On the reference export of 2026-11-16 it names one sitting, 21/107 (dated 2026-11-11: XML listed, not stored, not excluded). Tests: `MissingSittingTests` in `tests/test_publish_release.py`. Not done: having `--include-document-number` drop from the record only the sittings the run stored (the refusal now catches what it leaves). Limit (adversarial review, 2026-11-17): the check trusts the catalog the build left; nothing binds that file to the export, so a catalog older than DIP's current list cannot show sittings DIP listed since, and a leftover file from an earlier build passes as long as it lists every stored sitting. Record the catalog's `fetched_at` (or hash) in the manifest at export and compare it at release; that is an export-format change, so it waits for the next format bump.
+
+### A dry run prints a gh command that skips every --publish gate
+
+**What:** a dry run of `scripts/publish_release.py` prints the raw `gh release create …` command (`run_release`, the "The command --publish would run" lines). Copying it and running it by hand skips the exclusion bar, the catalog check, the vote-link review and the `--previous-manifest` comparison with the published `datenstand.json`, all of which only `--publish` enforces.
+
+**Fix:** print `scripts/publish_release.sh … --publish` as the step to run, and show the gh command only as information.
+
+**Context:** found by Codex in the plan review of Text-free withholding (m) (2026-11-30).
+
+**Effort:** S.
+**Priority:** P3.
+**Depends on:** none.
 
 ### N8 findings that are not N8 entries (2026-11-15)
 
@@ -752,7 +891,7 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 **Why:** Decisions Q5, Q6, Q7, Q10.
 
 **Order (2026-11-10, `docs/plans/render-layer-and-order.md`):**
-- The page cuts (`api-sitzungen.html`, `settings.html`, the Fakt pages and their references, the `sources.html` sitting list) are step 0, before any port or restyle. That PR edits the same regions of `build_site.py` as export format 29 (the `facts` tables leaving the release), so rebase it onto that change.
+- ~~The page cuts (`api-sitzungen.html`, `settings.html`, the Fakt pages and their references, the `sources.html` sitting list) are step 0, before any port or restyle.~~ **Done 2026-11-30 (branch `claude/surface-cuts`):** the three pages, their renderers, the `facts` site component and the Fakten nav entry and home row are gone; `overview.html` loses the catalog button, `sources.html` the "Erzeugte Sitzungsdatensätze" table, and the Daten lede its Fakt sentence. Oracle on the 806-sitting store (offline render of main 29a858d against the branch, both `--today 2026-11-30`): apart from the nav on every page, only those removals, two timestamps and the build-revision string differ; the export's source SHA-256 and every data file are unchanged. Kept on purpose: the Daten page's transformation note ("die Tabellen zum Fakt der Woche entfernt") is the manifest's `transformation` field and stays true while the build store holds those tables. The facts engine still computes into the build store, and `--backfill-incomplete` reads its gaps; "Rebuild Fakt der Woche" decides its future. An output directory rendered before this change keeps its old `fakt/`, `api-sitzungen.html` and `settings.html` (no build writes or removes them now): delete them by hand once, before any deploy.
 - The nav change comes with the new page shell (step 1).
 - The "Erfasste Quelldaten" block goes in slice 7.
 - The Daten page comes at step 10.
@@ -760,6 +899,16 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 **Effort:** M
 **Priority:** P2
 **Depends on:** Fits with A4 slices 2 and 7 and "Apply DESIGN.md to the site"
+
+### Overview metric tiles are unreadable in dark mode
+
+**What:** On `overview.html` in dark mode, the four metric tiles of each dossier card (TOPs, Reden, Drucksachen, Personen) keep a light background while their numbers turn near-white, so the figures barely show. Seen at 375px on the 806-sitting render, 2026-11-30, during the Stage 2 step 0 browser check; the step did not touch these tiles.
+
+**Why:** A reader in dark mode cannot read a sitting's counts on the archive page.
+
+**Effort:** S (or fold into the `overview.html` restyle, step 5 of `docs/plans/render-layer-and-order.md`)
+**Priority:** P3
+**Depends on:** None
 
 ### Public repository: follow-ups
 
@@ -920,6 +1069,56 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Effort:** M (human ~1 day / CC ~1 h, plus the re-measure)
 **Priority:** P2
 **Depends on:** vote PR C ("Check that vote links are right")
+
+### A debate marker paragraph's own words are dropped for the Redner
+
+**What:** Outside the annexes, `speech_segments(inline=False)` reads no text from a speaker marker of the Rede's own writer, so words the XML prints after that label are lost. Two held debate markers carry such words (measured 2026-11-30 on the 806 held files, leaving out 18/158's excluded § 31 annex): 18/222 `ID1822204600`, whose stored Erwiderung lacks "Ich glaube, ich habe auch nicht gesagt – –", and 19/30 `ID193001800`, whose stored Rede lacks the "Ja." of a resumption marker. Both are the source error of docs/source-errors.md C6 (spoken words that the XML also puts in `<fraktion>`). Older than the fix that reads a written Rede's whole marker paragraph (speech rule 21), which does not reach this path. Fix: read `marker_words` for the writer's own markers on both paths, test first, check the print, bump `speech_kinds.VERSION` and report the moved texts.
+
+**Why:** Stored text and word counts of two units are short.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Docs still name speech rule 20 after the bump to 21
+
+**What:** `speech_kinds.VERSION` is 21 (a written Rede keeps its whole marker paragraph), but `README.md:311` ("Speech rules are version 20; since 15 …, since 16 …, since 20 …") and `docs/project-documentation.md:730` ("The speech rule is version 20") still name 20, and neither says what 21 changed. `docs/data-methods.md:159` also says "Zählregel 20", but that one labels the rule its CPP-BT figures were measured under and stays true until those are re-measured. Found in the review of the marker-paragraph change (077721e). Fix: set both statements to 21 and add "since 21 a written Rede's marker paragraph is read whole".
+
+**Why:** A reader or operator checking a store against the docs is told the wrong current rule.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### `elem_text` leaving out page anchors has no replay of the moved texts
+
+**What:** `elem_text` (`scripts/validate_dip_protocol.py`) now leaves out what a `druckseitennummer` anchor holds for all 39 callers, not only marker paragraphs, but 077721e measured only the 9 marker-paragraph units. No replay of the 806 held sittings (README "Validate a data correction", `scripts/compare_store_values.py`) reports what else moved: paragraph, heading and name texts and word counts wherever an anchor sits inside an element. Found in the review of the marker-paragraph change; the worktree had no store copy to replay on. Fix: replay on a copy of the reference store, report the moved units with old and new values in the PR, and bump nothing further (speech rule 21 already covers it).
+
+**Why:** The pre-release rule asks for old and new values whenever a change moves a figure; none is on record for this one.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### The label readers still read the `<redner>` tail alone
+
+**What:** `marker_words` reads a marker paragraph across inline elements (label colon in the `<redner>` tail or the tail of an interrupting element), but three readers of the label still take the `<redner>` tail only: `speech_kinds.py:497`, `validate_dip_protocol.py` `_REDNER_LABEL_RE` use (about line 762) and the `partition(":")[0]` at about line 2267. For `Name (<i>SPD</i>): Text` they see `Name (`, so they find no colon or no label match, while `marker_words` returns "Text". No held file is known to print a label this way (not measured). Fix: measure on the 806 held files; if any label holds an inline element, give the three readers one shared label-text helper next to `marker_words`, test first, and report the moved units.
+
+**Why:** A latent disagreement over where a label ends; it would misclassify a marker only for an unusual XML shape.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### `elem_text` anchor skipping is tested only through marker paragraphs
+
+**What:** `elem_text` now leaves out what a `druckseitennummer` anchor holds (`_printed_text`) for all 45 callers, but the only new test (`test_a_written_rede_keeps_what_follows_an_inline_element`) exercises it inside a marker paragraph. Add a test with an anchor inside an ordinary Rede paragraph and one inside a TOP heading paragraph, each checking that the page number is no word and that the anchor's tail stays.
+
+**Why:** A later change to `_printed_text` (for example dropping the anchor's tail) would alter paragraph and heading text with no test failing.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
 
 ### Reden whose Inhaltsverzeichnis entry prints no page
 
@@ -1771,6 +1970,7 @@ Done when:
 - The Zitieren line (`DESIGN.md`) needs three things from the release work: which Sitzungen the stable release holds, a comparison of each record against that release (without it, "unverändert" may not be printed), and a page rebuild whenever a release is marked stable. A site build today has none of them.
 - The origin line must name what each sheet's rows were actually read from, so check each renderer's source when applying it. A person page mixes DIP (Funktion, Wahlperioden) and abgeordnetenwatch.de (Geburtsjahr, Beruf, Bundesland, Wahlkreis). The preview's person sheet is too narrow to show this: it has one DIP line, and its Fraktion and Wahlkreis rows need checking.
 - The CSV control lists a release's files, because no single archive exists. One archive per release would make it a direct download; decide that in the release work.
+- The Puls sparkline's cut marks (`.spark-gap`, `.spark-bar.open` in `build_site.py`) are dashed in `var(--muted)`, as the dossier's `.cut-gap`; both move to `--edge` (`DESIGN.md` slip-edge) with the palette.
 - The nested cards the puls.html review flagged are absorbed here. `DESIGN.md` makes visited links look like unvisited ones, so every link `:visited` rule goes (`render_html.py`, `build_site.py`).
 - Tests assert CSS and markup strings, so expect churn (`tests/test_render_html.py`, `tests/test_build_site.py`, the browser checks). Put an inverted vote in the tests.
 - The preview and the chart prototype exist only on the owner's machine, under `~/.gstack`. Copy into the repository whatever the pages need.
@@ -2995,6 +3195,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- A unit withheld by the reviewed list keeps the parser's reading (cut rule 4 follow-up): v0.48.8.0 (PR #243), 2026-12-04. A `withhold` entry may state `reads_as` (`reviewed_units.WITHHOLD_READINGS`), which sets the withheld record's `would_be` and `kind` (`validate_dip_protocol.WITHHOLD_READING`); new `would_be` "own_words"; `would_be()` refuses a label kind with no status. All 14 entries carry it. Replay of 806 sittings: 10 records moved (18/158: 7 Zwischenfragen speech → beitrag/zwischenfrage, 2 continuations speech → own_words; 19/25 `ID192507100` speech → beitrag/zwischenfrage), `printed_reden` 18/158 113 → 104 (DIP 99) and 19/25 13 → 12 (DIP 11), the reviewed digest of 18/2, 18/83, 18/158, 19/18 and 19/25; withheld `would_be` 87/12 → 77 speech, 20 beitrag, 2 own_words; no store row, cut, mark or Kind warning moved.
 - WP 18: ten Reden zu Protokoll printed without a `<rede>` of their own (source-errors E17, P1): built 2026-11-26 on branch `claude/e17-wp18-texts-8bc435`. Twelve entries of kind `annex_rede` in `scripts/reviewed_units.json`, placed by `mark_annex_texts`; an unlisted structural shape refuses its sitting; speech rule 17. `zu_protokoll` 4,164 → 4,174, Lenkert's and Engelmeier's words leave Thews and Steiniger, Freudenstein's and Böhmer's rows get speaker and text; Reden and Fakten unchanged (`docs/plans/e17-wp18-texts.md`, "Outcome"). What it leaves open: "Bullet points of written Reden printed between two `<rede>`s".
 - Roster MdB records that never join their speaker (56 empty duplicate Personenseiten): v0.46.53.0, 2026-11-25. 41 pairs by a name rule with a namesake guard, 15 by reviewed `same_person` entries; empty MdB persons 56 → 0, `docs/plans/roster-duplicates/report.md`. What it leaves open: "Roster duplicates: what the build and its code review leave open".
 - Paragraph breaks and WP 18 block quotes (owner decision 4 of 2026-11-23, "ADR 0003 legal questions" question 7): v0.46.50.0, 2026-11-23. Printed paragraphs separated by one line feed in the wording, `<zitat>` read; speech rule 15, export format 25. What it leaves open: "Paragraph breaks and block quotes: what the code review left open".

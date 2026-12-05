@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import _support  # noqa: F401  (puts scripts/ on the path)
 
@@ -156,8 +157,9 @@ class ListedUnitTests(unittest.TestCase):
     def test_the_reply_to_a_listed_kurzintervention_needs_its_own_entry(self):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
                                     r'^scripts/reviewed_units\.json: 19/1 T1 ID3 \(Redner-ID 11000001\): .*'
-                                    r'list it as erwiderung or rede'):
+                                    r'list it as erwiderung or rede') as caught:
             parse(body(), [entry('ID2', '11000002', 'kurzintervention')])
+        self.assertIn('the main Redner answers', str(caught.exception))
         parsed = parse(body(), [entry('ID2', '11000002', 'kurzintervention'), entry('ID3', '11000001', 'rede')])
         self.assertEqual(kinds(parsed), (['ID1', 'ID3', 'ID4'], [('ID2', 'kurzintervention', 'ID1')]))
 
@@ -300,6 +302,12 @@ class ListedUnitTests(unittest.TestCase):
             self.assertIn(kind, sk.KIND_LABELS)
         self.assertLessEqual(set(sk.DIP_UNIT_KINDS.values()), reviewed_units.UNIT_KINDS)
 
+    # Value: protects=every reading a withhold entry may state (reads_as) has a would_be and a Kind in the parser, and the
+    #   parser maps no reading the list refuses; fails_when=a new reading loads and the parse raises KeyError, or the
+    #   two vocabularies drift; why_new=reads_as; seam=none
+    def test_every_withhold_reading_has_a_would_be(self):
+        self.assertEqual(set(dip.WITHHOLD_READING), reviewed_units.WITHHOLD_READINGS)
+
     # Value: protects=the architecture docs name every Kind the contributions table holds; fails_when=a new Kind ships and the docs
     #   still list the old set (erklaerung and ansprache were missing, TODOS item 10); why_new=hand-synced list; seam=none
     def test_the_architecture_docs_name_every_kind(self):
@@ -309,6 +317,45 @@ class ListedUnitTests(unittest.TestCase):
                 with self.subTest(name=name, kind=kind):
                     self.assertIn(kind if kind in ('zu_protokoll', 'erklaerung', 'ansprache') else kind.capitalize(), text)
 
+
+
+class DelegatedReplyRefusalTests(unittest.TestCase):
+    """The refusal of an unlisted reply says who answers: the main Redner, or another Abgeordnete the chair lets answer."""
+
+    def classify(self, delegated=True, delegate_rede=''):
+        """A listed Kurzintervention ID2 on ID1, answered by Maier. With ``delegated``, ID1's Redner asks for that and the
+        chair agrees; ``delegate_rede`` stands before ID1."""
+        consent = '<p>Sind Sie einverstanden, dass der Abgeordnete Maier antwortet? – Gut.</p>' if delegated else ''
+        ki = rede('ID2', DEMASI, REMARK + HIRTE + '<p>Darf auch Herr Maier antworten?</p>' + CHAIR + consent)
+        top = dip.ET.fromstring('<tagesordnungspunkt top-id="T1">' + delegate_rede
+                                + rede('ID1', HIRTE, MAIN + CHAIR + '<p>Herr De Masi, bitte.</p>')
+                                + ki + rede('ID3', MAIER, REMARK) + '</tagesordnungspunkt>')
+        top.find("rede[@id='ID2']").set('listed_unit', 'kurzintervention')
+        return sk.classify_reden(top, frozenset(), sitting='19/1')
+
+    def refusal(self, **kwargs):
+        with self.assertRaises(reviewed_units.ReviewedUnitsError) as caught:
+            self.classify(**kwargs)
+        return str(caught.exception)
+
+    # Value: protects=the refusal of a delegated reply says it is one and what to list; fails_when=it says the main Redner answers,
+    #   which sends the reviewer to the wrong person; why_new=TODOS item 15 (b); seam=reviewed
+    def test_a_delegated_reply_is_named_as_one(self):
+        message = self.refusal()
+        self.assertRegex(message, r'^scripts/reviewed_units\.json: 19/1 T1 ID3 \(Redner-ID 11000003\): a delegated reply.*'
+                                  r'list it as erwiderung or rede')
+        self.assertNotIn('the main Redner answers', message)
+        # Without the chair's consent it is no reply at all, so the refusal above came from the delegated path.
+        self.classify(delegated=False)
+
+    # Value: protects=where the delegate already holds a Rede of the agenda item, the refusal does not advise an entry that would
+    #   silently give the reply and the Kurzintervention that Rede as parent; fails_when=it advises erwiderung or rede there;
+    #   why_new=plan review D4; seam=reviewed
+    def test_a_delegate_with_an_earlier_rede_gets_no_erwiderung_advice(self):
+        message = self.refusal(delegate_rede=rede('ID0', MAIER, MAIN))
+        self.assertRegex(message, r'ID3 \(Redner-ID 11000003\): a delegated reply.*already holds Rede ID0.*'
+                                  r'leave the sitting refused and record the case in TODOS\.md')
+        self.assertNotIn('list it as erwiderung or rede', message)
 
 
 class WithholdOneTests(unittest.TestCase):
@@ -335,6 +382,39 @@ class WithholdOneTests(unittest.TestCase):
     def test_a_joined_rede_is_withheld_whole(self):
         result = self.check(OwnWordsTests().two(), [OwnWordsTests.ENTRY])
         self.assertEqual(result['joined-target'], {'withheld': 1, 'problems': []})
+
+
+class WithholdOneJoinRoundTests(unittest.TestCase):
+    """A TOP with more than one joined Rede: the D6 check takes each in a round of its own."""
+
+    # Value: protects=each further join of one TOP is withheld in a round of its own, and no round runs past the last; fails_when=
+    #   _pick_sets stops at PICK_SETS, or picks gives every joined-target round the TOP's first join, which check_sitting's
+    #   results alone cannot show; why_new=TODOS item 12 (ship review of the guard cleanup, 2026-11-28); seam=reviewed
+    def test_each_further_join_gets_its_own_round(self):
+        import check_withhold_one
+
+        def rest(owner):
+            return '<p>Ja, gerne.</p>' + DEMASI + '<p>Ist Ihnen das bekannt?</p>' + owner + '<p>Ja. Und damit zum Schluss.</p>'
+
+        joins = ''.join(rede(f'ID{n}', o, MAIN + OwnWordsTests.ASKED) + rede(f'ID{n + 1}', o, rest(o))
+                        for n, o in ((1, NEXT), (3, HIRTE), (5, MAIER)))
+        # A first TOP without a join: the rounds count the joins of any TOP, not of the first.
+        first_top = '<tagesordnungspunkt top-id="T0"><p klasse="T_NaS">Wahl</p>' + rede('ID9', HIRTE, MAIN) + '</tagesordnungspunkt>'
+        xml = sitting(joins).replace('<tagesordnungspunkt', first_top + '<tagesordnungspunkt', 1)
+        entries = [own_words('ID2', '11000004'), own_words('ID4', '11000001'), own_words('ID6', '11000003')]
+        reviewed_units.use(entries)
+        try:
+            result = check_withhold_one.check_sitting(xml)
+        finally:
+            reviewed_units.use([])
+        for name in ('joined-target', 'joined-target-2', 'joined-target-3'):
+            with self.subTest(name):
+                self.assertEqual(result[name], {'withheld': 1, 'problems': []})
+        self.assertNotIn('joined-target-4', result)
+        base = dip.parse_protocol_xml(xml, reviewed=entries)
+        self.assertEqual([check_withhold_one.picks(base['agenda_items'][1], name)
+                          for name in ('joined-target', 'joined-target-2', 'joined-target-3', 'joined-target-4')],
+                         ['ID1', 'ID3', 'ID5', None])
 
 
 def activity(art, name, page):
@@ -581,6 +661,76 @@ class DipTypedRedenTests(unittest.TestCase):
             clean = report([activity('Rede', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], number='21/900')
             (data / 'plenarprotokoll-21-900.json').write_text(json.dumps(clean), encoding='utf-8')
             self.assertTrue(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp))))
+
+
+class DipTypedGuardGapTests(unittest.TestCase):
+    """Branches of the DIP guard, and the store gate's use of it, that ``DipTypedRedenTests`` leaves open."""
+
+    # Value: protects=a release refusal prints a sitting DIP has not indexed as "unchecked" with its counts; fails_when=the row is
+    #   labelled with the Rede form, which reads its missing rede_id as "None ()"; why_new=TODOS item 12; seam=reviewed
+    def test_a_release_refusal_prints_an_unindexed_sitting_as_unchecked(self):
+        entries = [{'report': report([], [speech('ID1', 'Sitte')])}]
+        with self.assertRaisesRegex(RuntimeError,
+                                    r'21/900 unchecked: 1 Reden and Beiträge and 0 Befragung turns, 0 DIP Aktivitäten'):
+            build.refuse_release_with_unlisted_dip_typed_reden('2026.12.01', entries)
+
+    # Value: protects=a sitting whose only stored units are Reden zu Protokoll counts them, so it is unchecked until DIP lists as
+    #   many Aktivitäten; fails_when=the written group is left out of the count and an unindexed sitting passes; why_new=TODOS
+    #   item 12; seam=none
+    def test_a_written_only_sitting_is_unchecked_until_dip_lists_it(self):
+        stored = [contribution('ID9', sk.ZU_PROTOKOLL, 'Sitte')]
+        [row] = sk.dip_typed_reden(report([], [], contributions=stored))
+        self.assertEqual((row['rede_id'], row['problem']), (None, 'unchecked'))
+        self.assertRegex(row['remedy'], r'^1 Reden and Beiträge and 0 Befragung turns')
+        dip_lists = [activity('Rede (zu Protokoll gegeben)', 'Petra Sitte', '100A')]
+        self.assertEqual(sk.dip_typed_reden(report(dip_lists, [], contributions=stored)), [])
+
+    # Value: protects=a unit that took an Aktivität hands it on to one that fits no other and takes another, so two Reden DIP
+    #   explains stay silent; fails_when=_explained keeps its first assignment and both units are named for the Kurzintervention;
+    #   why_new=TODOS item 12; seam=none
+    def test_a_taken_aktivitaet_is_handed_on_where_the_unit_has_another(self):
+        # The order matters: the unit with no given name comes first and takes Hans's Rede.
+        stored = [speech('ID1', 'Sitte'), speech('ID2', 'Sitte', first='Hans')]
+        hans = activity('Rede', 'Hans Sitte', '100A')
+        others = [activity('Rede', 'Petra Sitte', '100A'), activity('Kurzintervention', 'Hans Sitte', '100A')]
+        self.assertEqual(sk.dip_typed_reden(report([hans, *others], stored)), [])
+        self.assertEqual([rede_id for rede_id, _ in named(sk.dip_typed_reden(report(others, stored)))], ['ID1', 'ID2'])
+
+    def gate_receipt(self, found):
+        """``run_gate`` over one cached report, with every collaborator but check 7 answering "passed"."""
+        ok = lambda *a, **k: []
+        passing = {
+            # A fresh dict per call: run_gate adds keys to it.
+            'replay': lambda *a, **k: {'exit_code': 0, 'store_kept': True},
+            'integrity': lambda *a: {'integrity_ok': True, 'foreign_key_violations': 0},
+            'withheld_also_counted': ok, 'withheld_without_redner_id': ok, 'erased_rows_with_text': ok,
+            'erased_beitrag_also_counted': ok, 'abweichler_count_mismatches': ok,
+            'reviewed_vote_link_check': lambda *a: {'stale_count': 0},
+            'cut_protocol_check': lambda *a: {'problems': []}, 'end_time_check': lambda *a: {'problems': []},
+            'store_counts': lambda *a: dict.fromkeys(gate.REFERENCE_2026_10_05, 0), 'grouping_fingerprint': lambda *a: 'g',
+            'replay_vs_input': lambda *a: {'equal': True},
+            'order_independence': lambda *a: {'equal': True, 'fresh': {'grouping': 'g'}},
+            'replay_vs_fresh': lambda *a: {'equal': True, 'roster': {'equal': True}},
+            '_store_identity': lambda *a: 'same', 'audit_links': lambda *a: {'broken': []},
+            'check_export': lambda *a: {'problems': []}, '_run': lambda *a: {'exit_code': 0},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'out'
+            (out / 'data').mkdir(parents=True)
+            (out / 'data' / 'plenarprotokoll-21-900.json').write_text(json.dumps(found), encoding='utf-8')
+            with mock.patch.multiple(gate, **passing):
+                return gate.run_gate(out, Path(tmp) / 'scratch', '2026-11-30')
+
+    # Value: protects=the store gate runs check 7 and fails on a row it names; fails_when=run_gate drops the check, or sets it
+    #   passed without reading the result; why_new=TODOS item 12 (dip_typed_check was tested, its wiring was not); seam=none
+    def test_the_gate_run_applies_check_7(self):
+        for art, passes in (('Rede', True), ('Erwiderung', False)):
+            with self.subTest(art):
+                receipt = self.gate_receipt(report([activity(art, 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')]))
+                self.assertIs(receipt['checks']['no_unlisted_dip_typed_rede'], passes)
+                self.assertIs(receipt['checks']['all_passed'], passes)
+                self.assertEqual((receipt['dip_typed_reden']['reports'],
+                                  [row['rede_id'] for row in receipt['dip_typed_reden']['rows']]), (1, [] if passes else ['ID1']))
 
 
 def load_census():

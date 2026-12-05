@@ -11,7 +11,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 ## What is withheld
 
 - **A located refusal.** The parser raises it while it emits one Rede: "unresolved nested contribution" or, in a Befragung, "unresolved nested question-format speaker". Both name the Rede and the marker, and both are raised as the typed `LocatedRefusal`. Every other refusal still refuses the Sitzung. That covers classification, Befragung turns, Fragestunde markers, conflicting roles, Rede reconciliation and the reviewed list.
-- **A reviewed entry** in `scripts/reviewed_units.json`, kind `withhold`, with a reason. It names the unit as the parser emits it and the first Redner-ID of its owner. An entry the Sitzung does not match stops the run. Its first entries are the known wrong units of 18/2, 18/29, 18/83 and 19/25 (N7).
+- **A reviewed entry** in `scripts/reviewed_units.json`, kind `withhold`, with a reason. It names the unit as the parser emits it and the first Redner-ID of its owner. An entry the Sitzung does not match stops the run. Its first entries are the known wrong units of 18/2, 18/29, 18/83 and 19/25 (N7). An entry may add `reads_as`, what the unit is, where the parser's label is the misreading the entry was filed against (18/158's Zwischenfragen printed as a `<rede>` of their own are `zwischenfrage`, the rest of a stored Rede printed after one is `own_words`). Without `reads_as`, the label stands. `reads_as` is refused on a procedural or not-yet-reviewed presidium unit, and in a Befragung for anything but an Erklärung.
 
 ## The unit
 

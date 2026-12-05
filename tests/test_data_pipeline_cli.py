@@ -5,7 +5,7 @@ resolve_commit(), load_remote_manifest(), the new parse_args() validation
 branches, run_data_pipeline() (the function both the offline and the online
 path in main() call after their respective --week checks), and the
 renamed "Daten" label wired into the page-specific links of render_overview,
-render_catalog_page, render_sources_page and the render_landing_page area
+render_sources_page and the render_landing_page area
 card (the ship-audit REGRESSION RULE: nav label rename + render_site's
 manifest=None branch).
 """
@@ -750,13 +750,9 @@ class RunDataPipelineTests(unittest.TestCase):
 class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
     """Every page-specific link (not just the shared nav) must say "Daten"."""
 
-    def test_overview_catalog_and_sources_pages_all_use_the_new_label(self) -> None:
+    def test_overview_and_sources_pages_use_the_new_label(self) -> None:
         cases = (
             (b.render_overview, dict(protocols=[], detail_entries=[], database_page_href="database.html")),
-            (
-                b.render_catalog_page,
-                dict(protocols=[], detail_entries=[], catalog_path=Path("catalog.json"), database_page_href="database.html"),
-            ),
             (b.render_sources_page, dict(entries=[], database_page_href="database.html")),
         )
         for renderer, kwargs in cases:

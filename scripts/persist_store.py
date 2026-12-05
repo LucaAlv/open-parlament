@@ -1762,6 +1762,19 @@ def erased_rows_with_text(conn: sqlite3.Connection, limit: int = 5) -> list[str]
     return hits[:limit]
 
 
+def erased_beitraege_also_counted(conn: sqlite3.Connection, limit: int = 5) -> list[str]:
+    """Up to ``limit`` erased Beiträge (ADR 0007) also stored in ``contributions``
+    of their sitting, as "<protocol> <unit>": by key, or, for a Fragestunde turn,
+    which a stored Beitrag keeps without one, by its TOP and place. A hit may
+    still carry the erased words. The store gate fails on any, and the export
+    refuses to write a distribution copy."""
+    return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
+        "SELECT w.protocol_id, w.rede_id FROM withheld_contributions w WHERE EXISTS (SELECT 1 FROM contributions c "
+        "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id OR (c.rede_id IS NULL "
+        "AND c.agenda_item_id IS w.agenda_item_id AND c.sequence = w.sequence))) "
+        f"ORDER BY w.protocol_id, w.rede_id LIMIT {int(limit)}")]
+
+
 def _vote_id(vote: dict[str, Any]) -> str:
     """A vote's id; report loading refuses a vote without one, so a missing id
     here is a scraper bug, never data to skip."""

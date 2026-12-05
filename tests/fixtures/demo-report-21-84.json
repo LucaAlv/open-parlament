@@ -787,7 +787,7 @@
   "warnings": [],
   "validation_summary": {
     "xml_top_count": 1,
-    "speech_kinds_version": 20,
+    "speech_kinds_version": 21,
     "vote_inputs_version": 1,
     "xml_speech_count": 14,
     "xml_contribution_counts": {

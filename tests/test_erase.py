@@ -2,6 +2,7 @@
 an ``erase`` entry withholds a unit as ``withhold`` does, but no copy of its words
 stays in the report, the store, the export or the site."""
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -359,6 +360,25 @@ class BeitragTests(unittest.TestCase):
                 self.assertEqual(dip.kind_mismatch_warnings(
                     dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(parsed), activities)), [])
 
+    # Value: protects=a withheld unit its entry reads as a Beitrag (reads_as) is printed under that Kind, so a Zwischenfrage
+    #   printed as a <rede> raises no DIP Kind warning and a Kurzintervention printed as a Rede clears the one DIP lists;
+    #   fails_when=the reading is counted nowhere, or under the label's Kind; why_new=reads_as; seam=parser
+    def test_a_withheld_unit_counts_under_the_kind_its_entry_reads(self):
+        xml = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei"))
+        one_kurzintervention = [{"aktivitaetsart": "Kurzintervention"}]
+        for reading, counts, activities in (("zwischenfrage", {"zwischenfrage": 1}, []),
+                                            ("kurzintervention", {"kurzintervention": 1}, one_kurzintervention)):
+            with self.subTest(reading):
+                parsed = dip.parse_protocol_xml(xml, reviewed=[{**withhold("R2", "102"), "reads_as": reading}])
+                self.assertEqual(dip.printed_kind_counts(parsed), counts)
+                self.assertEqual(dip.kind_mismatch_warnings(
+                    dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(parsed), activities)), [])
+        # Read by its label, the same unit is a Rede, and DIP's Kurzintervention goes unmatched.
+        plain = dip.parse_protocol_xml(xml, reviewed=[withhold("R2", "102")])
+        self.assertEqual(dip.kind_mismatch_warnings(
+            dip.speech_kinds.dip_mismatches(dip.printed_kind_counts(plain), one_kurzintervention)),
+            ["Die XML zählt 0 Kurzinterventionen, DIP 1."])
+
     # Value: protects=D3: an annex Rede (a written Rede given zu Protokoll) is erased by its key into its TOP's
     #   withheld_contributions; fails_when=annex Reden cannot be erased (P5); why_new=erase kind; seam=parser
     def test_an_erased_annex_rede_is_a_withheld_contribution(self):
@@ -668,6 +688,34 @@ def release(current, previous, beitraege=(), previous_beitraege=()):
         authored={"summary": "Test."})
 
 
+#: The Kurzintervention fixture's own <rede> ID216604700: under KIND_REDE the erase entry withholds a Rede,
+#: without it an erased Beitrag.
+KIND_REDE = {"sitting": "21/66", "rede_id": "ID216604700", "redner_id": "11004672", "kind": "rede", "reason": "Test."}
+ERASE_MOVED = erase("ID216604700", "11004672", "21/66")
+
+
+def kurzintervention_lists(*entries):
+    """The (withheld_reden, withheld_beitraege) manifest lists of the Kurzintervention fixture parsed under ``entries``."""
+    parsed = dip.parse_protocol_xml((_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8"),
+                                    reviewed=list(entries))
+    items = [dip.xml_top_fields(top) for top in parsed["agenda_items"]]
+    reden = [row for item in items for row in item.get("xml_withheld", [])]
+    beitraege = [row for item in items for row in item.get("xml_withheld_contributions", [])]
+    beitraege += parsed.get("sitting_withheld_contributions", [])
+    return tuple([unit(row["rede_id"], row["reason"], "21/66") for row in rows] for rows in (reden, beitraege))
+
+
+#: The words that open the two groups of the cap's refusal.
+GROUP_WITHHELD, GROUP_UNLISTED = "Withheld or erased", "No longer listed as erased"
+
+
+def cap_groups(problem):
+    """The keys the cap's refusal names as (withheld or erased, no longer listed as erased)."""
+    rest, _, unlisted = problem.partition(GROUP_UNLISTED)
+    withheld = rest.partition(GROUP_WITHHELD)[2]
+    return tuple(set(re.findall(r"\d+/\d+:[\w:]+", part)) for part in (withheld, unlisted))
+
+
 class ReleaseTests(unittest.TestCase):
     # Value: protects=D10 (O5): a key whose reason turns to erased, or back, is listed in the changelog (machine and
     #   Markdown, with nothing added or released), counts against the cap and is named for --confirm-withheld, whose
@@ -682,26 +730,108 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("Grund geändert: 18/7 R1 (reviewed → erased)", markdown)
         back = release([reviewed], [erased])
         self.assertEqual(back["withheld_reason_changed"], [{**reviewed, "previous_reason": "erased"}])
-        # Two others newly withheld plus the change: three, over the cap.
-        over = release([erased, unit("R2", "reviewed"), unit("R3", "reviewed")], [reviewed])
+        # Two others newly withheld plus the change: three, over the cap. A key that turned to erased is
+        # still listed as erased, so it is named with the newly withheld ones.
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        over = release([erased, *others], [reviewed])
         problem = publish.withheld_cap_problem(over, [])
-        self.assertIn("18/7:R1, 18/7:R2, 18/7:R3", problem)
+        self.assertEqual(cap_groups(problem), ({"18/7:R1", "18/7:R2", "18/7:R3"}, set()))
+        self.assertNotIn(GROUP_UNLISTED, problem)
         self.assertNotIn("read each in withheld_units", problem)
         self.assertIsNone(publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2", "18/7:R3"]))
+        # One that turned from erased is named apart (TODOS (o)).
+        problem = publish.withheld_cap_problem(release([reviewed, *others], [erased]), [])
+        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}))
         # A change between two reasons that keep the text is no erasure.
         self.assertEqual(release([unit("R1", "refused_nested_contribution")], [reviewed])["withheld_reason_changed"], [])
 
-    # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede gets its text back, so it counts against the
-    #   cap and is named for --confirm-withheld as a released erased Beitrag is; a released Rede withheld for any other
-    #   reason still does not count; fails_when=removing an erase entry returns a person's words with no confirmation;
-    #   why_new=the cap counted erased Beiträge released but not erased Reden; seam=release
+    # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede counts against the cap and is named for
+    #   --confirm-withheld as a released erased Beitrag is, since a withdrawn erase entry ships the words again; a
+    #   released Rede withheld for any other reason still does not count. TODOS (o): the refusal names the units no
+    #   longer listed as erased apart from the rest, omits an empty group and names no confirmed key;
+    #   fails_when=removing an erase entry passes with no confirmation, or the owner is sent to the register to check an
+    #   erasure that was lifted; why_new=the cap counted erased Beiträge released but not erased Reden; seam=release
     def test_a_released_erased_rede_is_capped(self):
         others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
         over = release(others, [unit("R1", "erased")])
         problem = publish.withheld_cap_problem(over, [])
-        self.assertIn("18/7:R1, 18/7:R2, 18/7:R3", problem)
+        self.assertIn("3 withheld units", problem)
+        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}))
         self.assertIsNone(publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2", "18/7:R3"]))
         self.assertIsNone(publish.withheld_cap_problem(release(others, [unit("R1", "reviewed")]), []))
+        # A released erased Rede, a released erased Beitrag and a change from erased, beside a newly withheld
+        # Rede; the released reviewed R5 is in neither group and not counted.
+        beitrag = unit("fragestunde:2:4", "erased", "21/6")
+        mixed = release([unit("R2", "reviewed"), unit("R4", "reviewed")],
+                        [unit("R1", "erased"), unit("R4", "erased"), unit("R5", "reviewed")], [], [beitrag])
+        problem = publish.withheld_cap_problem(mixed, [])
+        self.assertIn("4 withheld units", problem)
+        self.assertEqual(cap_groups(problem), ({"18/7:R2"}, {"18/7:R1", "18/7:R4", "21/6:fragestunde:2:4"}))
+        self.assertNotIn("18/7:R5", problem)
+        # A confirmed key appears nowhere, and an empty group goes with its heading.
+        for confirmed, gone, kept in ((["18/7:R2"], GROUP_WITHHELD, GROUP_UNLISTED),
+                                      (["18/7:R1", "18/7:R4", "21/6:fragestunde:2:4"], GROUP_UNLISTED, GROUP_WITHHELD)):
+            with self.subTest(gone):
+                problem = publish.withheld_cap_problem(mixed, confirmed)
+                self.assertIn("4 withheld units", problem)
+                self.assertIn(kept, problem)
+                self.assertNotIn(gone, problem)
+                for key in confirmed:
+                    self.assertNotIn(key, problem)
+
+    # Value: protects=TODOS (l): a key that moves between the withheld Reden and the erased Beiträge (the rede Kind entry
+    #   removed or added while the erase entry stays, read by the real parser) counts once and is named once, in both
+    #   directions and after a reviewed Rede; and CHANGES.md says where the unit is listed now (TODOS (n)), not that
+    #   it left; fails_when=the cap counts the two lists apart, over-asking and naming the key twice, or the changelog
+    #   calls a still-erased unit released; why_new=the hand-made manifests above never list one key twice;
+    #   seam=parser+release
+    def test_a_key_that_moves_between_the_two_lists_counts_once(self):
+        rede_erased, beitrag_erased = kurzintervention_lists(KIND_REDE, ERASE_MOVED), kurzintervention_lists(ERASE_MOVED)
+        rede_reviewed = ([unit("ID216604700", "reviewed", "21/66")], [])
+        self.assertEqual(rede_erased, ([unit("ID216604700", "erased", "21/66")], []))
+        self.assertEqual(beitrag_erased, ([], [unit("ID216604700", "erased", "21/66")]))
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        confirmed = ["21/66:ID216604700", "18/7:R2", "18/7:R3"]
+        to_beitrag = "jetzt als entfernter Beitrag geführt: 21/66 ID216604700 (zuvor: {})"
+        for name, previous, current, line in (
+                ("Rede to Beitrag", rede_erased, beitrag_erased, to_beitrag.format("erased")),
+                ("Beitrag to Rede", beitrag_erased, rede_erased, "jetzt als entfernte Rede geführt: 21/66 ID216604700"),
+                ("reviewed Rede to Beitrag", rede_reviewed, beitrag_erased, to_beitrag.format("reviewed"))):
+            with self.subTest(name):
+                def moved(count):
+                    return release(current[0] + others[:count], previous[0], current[1], previous[1])
+                self.assertIsNone(publish.withheld_cap_problem(moved(1), []))
+                problem = publish.withheld_cap_problem(moved(2), [])
+                self.assertIn("3 withheld units", problem)
+                self.assertEqual(problem.count("21/66:ID216604700"), 1)
+                # A moved key is still listed as erased (TODOS (o)).
+                self.assertEqual(cap_groups(problem), ({"21/66:ID216604700", "18/7:R2", "18/7:R3"}, set()))
+                markdown = release_changes.render_markdown(moved(1))
+                self.assertIn(f"- {line}\n", markdown)
+                for false in ("nicht mehr zurückgehalten: 21/66 ID216604700", "nicht mehr entfernt: 21/66 ID216604700",
+                              "nicht mehr als entfernt geführt: 21/66 ID216604700"):
+                    self.assertNotIn(false, markdown)
+                self.assertIsNone(publish.withheld_cap_problem(moved(2), confirmed))
+
+    # Value: protects=TODOS (n): CHANGES.md gives a released Rede the reason it had, and calls an erased unit that left
+    #   its list, without moving to the other as erased, no longer listed as erased under this key, since it may be
+    #   renumbered or now be withheld for another reason; fails_when=the reason is dropped, or the line claims the
+    #   erasure ended; why_new=the moved cases are the test above; seam=release
+    def test_the_changelog_says_what_a_released_unit_was(self):
+        unlisted = "- unter diesem Schlüssel nicht mehr als entfernt geführt: "
+        markdown = release_changes.render_markdown(release([], [unit("R1", "erased"), unit("R2", "reviewed")]))
+        self.assertIn(unlisted + "18/7 R1 (zuvor: erased)\n", markdown)
+        self.assertIn("- nicht mehr zurückgehalten: 18/7 R2 (zuvor: reviewed)\n", markdown)
+        old, new = (unit(f"fragestunde:1:{n}", "erased", "21/6") for n in (7, 8))
+        for name, changes, key in (
+                ("a Beitrag now withheld as a reviewed Rede",
+                 release([{**old, "reason": "reviewed"}], [], [], [old]), "21/6 fragestunde:1:7"),
+                ("a renumbered unit", release([], [], [new], [old]), "21/6 fragestunde:1:7")):
+            with self.subTest(name):
+                markdown = release_changes.render_markdown(changes)
+                self.assertIn(unlisted + key + "\n", markdown)
+                self.assertNotIn("nicht mehr entfernt", markdown)
+                self.assertNotIn("jetzt als entfernte", markdown)
 
     # Value: protects=D10 for Beiträge: the manifest's list of erased Beiträge gives the changelog its added and released
     #   keys, which count against the cap; a previous manifest before the list held none; fails_when=an erased Beitrag
@@ -714,8 +844,8 @@ class ReleaseTests(unittest.TestCase):
         over = release([unit("R1", "reviewed"), unit("R2", "reviewed")], [], [beitrag])
         self.assertIn("21/6:fragestunde:2:4", publish.withheld_cap_problem(over, []))
         self.assertEqual(release([], [], [], [beitrag])["withheld_beitraege_released"], [beitrag])
-        # ADR 0007 "Releases": a released erased Beitrag gets its text back, so it
-        # counts against the cap and is named for --confirm-withheld as an added one is.
+        # ADR 0007 "Releases": a released erased Beitrag counts against the cap and is
+        # named for --confirm-withheld as an added one is.
         released_over = release([unit("R1", "reviewed"), unit("R2", "reviewed")], [], [], [beitrag])
         self.assertIn("21/6:fragestunde:2:4", publish.withheld_cap_problem(released_over, []))
         older = release_changes.assemble(

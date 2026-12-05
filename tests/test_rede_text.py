@@ -5,11 +5,14 @@ Reden cut from Plenarprotokoll 21/84."""
 
 from __future__ import annotations
 
+import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-import _support  # noqa: F401
+import _support
+import build_site as site
 import persist_store as store
 import speech_kinds
 import validate_dip_protocol as dip
@@ -311,6 +314,117 @@ class BlockQuoteTests(unittest.TestCase):
         for quote in ("<zitat>Lose Worte</zitat>", '<zitat><p klasse="Z">1</p> lose </zitat>'):
             with self.subTest(quote=quote), self.assertRaisesRegex(ValueError, "outside a paragraph"):
                 dip.unwrap_quotes(ET.fromstring(f"<rede>{quote}</rede>"))
+
+    # Value: protects=a <zitat> refusal says which <zitat> to look at; fails_when=only words are printed, which can stop
+    #   before the quote or be none, or the number is counted after other quotes were unwrapped; why_new=the tests above
+    #   match the refusal alone; seam=none
+    def test_a_quote_refusal_names_the_quote_by_its_number(self) -> None:
+        good = '<zitat><p klasse="Z">gut</p></zitat>'
+        cases = (("an empty paragraph", f"{good}<p><zitat/></p>", 2),
+                 ("past the printed words", f"<p>{'x ' * 60}<zitat><p>1</p></zitat></p>", 1),
+                 # The deeper quote is unwrapped before the loose one is reached.
+                 ("after an unwrapped one", f"<zitat>Lose Worte</zitat><top>{good}</top>", 1),
+                 ("the second loose one", f"{good}<zitat>Lose Worte</zitat>", 2))
+        for name, body, number in cases:
+            with self.subTest(name), self.assertRaisesRegex(dip.QuoteShapeError, rf"<zitat> number {number} in the XML"):
+                dip.unwrap_quotes(ET.fromstring(f'<x wahlperiode="21" sitzung-nr="1"><rede>{body}</rede></x>'))
+
+    # Value: protects=a replay a <zitat> refusal stops names a remedy that can work; fails_when=either refusal falls into
+    #   the generic branch, which says the file is not the Plenarprotokoll XML and to delete it, and a re-fetch returns
+    #   the same file; why_new=the two tests above stop at unwrap_quotes; seam=reparse_cached_xml
+    def test_the_replay_gives_a_quote_refusal_its_own_fix(self) -> None:
+        cases = (("under a paragraph", '<p>Er sagte: <zitat><p klasse="Z">1</p></zitat></p>', "a <zitat> inside a <p>"),
+                 ("loose text", "<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph"))
+        for name, body, said in cases:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = site.xml_cache_path(Path(tmp), "21/1")
+                path.parent.mkdir(parents=True)
+                path.write_text(f'<dbtplenarprotokoll wahlperiode="21" sitzung-nr="1"><rede>{body}</rede></dbtplenarprotokoll>',
+                                encoding="utf-8")
+                with self.assertRaises(site.CachedReportError) as caught:
+                    site.reparse_cached_xml(Path(tmp), [{"report": {"protocol": {"dokumentnummer": "21/1"}}}])
+                self.assertIn(said, str(caught.exception))
+                self.assertIn(str(path), str(caught.exception))
+                self.assertEqual(caught.exception.numbers, ["21/1"])
+                fix = site.cached_report_fix(caught.exception)
+                self.assertIn("the <zitat>", fix)
+                self.assertIn("--document-number 21/1", fix)
+                self.assertNotIn("<its number>", fix)
+                self.assertNotIn("is not the Plenarprotokoll XML", str(caught.exception))
+
+
+class MarkerParagraphTests(unittest.TestCase):
+    """A speaker-marker paragraph can go on after its label: WP 18-20 print the first paragraph of a written Rede there,
+    inline elements included."""
+
+    # Value: protects=a written Rede keeps every word of its marker paragraph; fails_when=only the <redner> tail is read,
+    #   dropping all from a <sub> or a link on (9 units, 2,140 characters on 806 sittings), or a page anchor's number
+    #   becomes a word, or its tail is lost; why_new=every marker paragraph under test was text only; seam=none
+    def test_a_written_rede_keeps_what_follows_an_inline_element(self) -> None:
+        page = ('<a id="S{0}" name="S{0}" href="S{0}" typ="druckseitennummer"><seite>{0}</seite> '
+                '<seitenbereich>A</seitenbereich></a>')
+        first = marker("100").removesuffix("</p>") + (
+            f' Der CO<sub>2</sub>-Ausstoß sinkt,{page.format(5)} wie <a href="https://example.org">www.example{page.format(6)}'
+            '.org</a> berichtet.</p>')
+        parsed = dip.parse_protocol_xml(
+            '<dbtplenarprotokoll wahlperiode="19" sitzung-nr="1"><sitzungsverlauf/><anlagen><anlage>'
+            f'<anlagen-text anlagen-typ="Zu Protokoll gegebene Reden"><rede id="R">{first}<p klasse="J">Danke.</p></rede>'
+            "</anlagen-text></anlage></anlagen></dbtplenarprotokoll>", reviewed=[])
+        [unit] = parsed["sitting_contributions"]
+        self.assertEqual(unit["paragraphs"], ["Der CO2-Ausstoß sinkt, wie www.example.org berichtet.", "Danke."])
+
+    # Value: protects=a Rede given the floor in a chair marker's own paragraph splits off whatever inline element stands
+    #   in it; fails_when=the floor-giving words or the opening salutation are read from the <redner> tail alone;
+    #   why_new=the written Rede reads one caller only; seam=none
+    def test_a_floor_given_and_opened_after_an_inline_element_splits(self) -> None:
+        def speaker(redner_id: str, last: str, rest: str, extra: str = "<fraktion>SPD</fraktion>") -> str:
+            return (f'<p klasse="redner"><redner id="{redner_id}"><name><vorname>V</vorname><nachname>{last}</nachname>{extra}'
+                    f"</name></redner>V {last}:{rest}</p>")
+
+        chair = speaker("9", "Pau", ' Das Wort hat <a href="https://example.org">nun der Kollege Maier</a>.',
+                        "<rolle><rolle_lang>Vizepräsidentin</rolle_lang></rolle>")
+        opened = speaker("2", "Maier", ' <a href="https://example.org">Frau Präsidentin!</a> Wir beraten.')
+        parsed = dip.parse_protocol_xml(
+            '<dbtplenarprotokoll wahlperiode="18" sitzung-nr="1"><sitzungsverlauf><tagesordnungspunkt top-id="T">'
+            f'<rede id="R">{speaker("1", "Huber", "")}<p klasse="J_1">Eigene Worte.</p>{chair}{opened}</rede>'
+            "</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>", reviewed=[])
+        self.assertEqual([speech["rede_id"] for speech in parsed["agenda_items"][0]["speeches"]], ["R", "R:3"])
+
+    # Value: protects=a chair printed as a plain MdB marker is Sitzungsleitung when their chair words follow an inline
+    #   element; fails_when=their turn is read from the <redner> tail alone; why_new=third reader of a marker paragraph;
+    #   seam=none
+    def test_a_roleless_chairs_words_after_an_inline_element_are_read(self) -> None:
+        chair = ('<p klasse="redner"><redner id="9"><name><vorname>Petra</vorname><nachname>Pau</nachname></name></redner>'
+                 'Petra Pau: <a href="https://example.org">Gestatten Sie eine Zwischenfrage?</a></p>')
+        root = ET.fromstring(f'<x><sitzungsverlauf><name>Vizepräsidentin Petra Pau:</name><rede id="R">{marker("100")}{chair}'
+                             "</rede></sitzungsverlauf></x>")
+        dip.mark_roleless_chairs(root)
+        self.assertEqual([redner.get("sitzungsleitung") for redner in root.iter("redner")], [None, "1"])
+
+    # Value: protects=the words after a marker's label are those after the label's own colon; a colon inside a later
+    #   inline element is no label colon; fails_when=the colon is taken from the first ':' of the tail and every later
+    #   element together; why_new=review of the marker-paragraph change found the later element could supply it; seam=none
+    def test_marker_words_take_their_colon_from_the_label_not_a_later_element(self) -> None:
+        def words(paragraph: str) -> str:
+            return dip.marker_words(ET.fromstring(paragraph))
+
+        redner = '<redner id="1"><name><vorname>V</vorname><nachname>N</nachname></name></redner>'
+        self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N <b>Hinweis: Text</b></p>"), "")
+        self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N: <b>Hinweis: Text</b> mehr</p>"), "Hinweis: Text mehr")
+        # A label an inline element interrupts still ends at its colon.
+        self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N (<i>SPD</i>): Text <b>a: b</b></p>"), "Text a: b")
+
+    # Value: protects=a store parsed before the marker paragraph was read whole re-reads its sittings, so no cached report
+    #   keeps a cut-off written Rede; fails_when=the speech rule stays at 20; why_new=stored text moves in sittings whose
+    #   reviewed entries did not; seam=stale_causes
+    def test_a_report_parsed_before_the_whole_marker_paragraph_is_stale(self) -> None:
+        import build_site
+        import vote_links
+
+        protocol = {"dokumentnummer": "19/176", "xml_url": "https://example.test/19-176.xml"}
+        summary = {"speech_kinds_version": 20, "vote_inputs_version": vote_links.INPUTS_VERSION}
+        old = _support.stamp_reviewed({"protocol": protocol, "validation_summary": summary})
+        self.assertEqual(build_site.stale_causes(old), ("rule",))
 
 
 class ParsedProtocolTests(unittest.TestCase):
