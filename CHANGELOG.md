@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.10.0] - 2026-12-06
+
+A Sitzung's Dossier page now says when a Beitrag was removed on request. Before, a Kurzintervention, Frage or Ansprache whose text was removed on request was missing from the page with no trace. The page now names its speaker and kind, without the text, in its TOP or in the section for Beiträge without a TOP. No such removal has been made yet, so no page shows the new line today. No figure, schema or export format moves.
+
+### Added
+
+- **The Dossier names a Beitrag removed on request.** A TOP prints "Auf Verlangen entfernt, nicht mitgezählt (N Beitrag/Beiträge)", then each speaker with Fraktion and kind, in Protokoll order, and points at `withheld_contributions` for the reason. The text is printed nowhere. A TOP whose only Beitrag was removed says "Keine Reden; weitere Beiträge siehe oben" instead of "Keine Reden im XML".
+- **A turn inside a removed Beitrag links to that Beitrag's name.** For example, an answer in a Befragung whose question was removed shows "Enthaltender Beitrag (Text auf Verlangen entfernt)".
+
+### Changed
+
+- **The section for Beiträge without a TOP is now headed "Beiträge ohne gesicherte TOP-Zuordnung"** instead of "Schriftliche Beiträge ohne gesicherte TOP-Zuordnung". It also opens when its only Beitrag was removed on request.
+- **The withheld-Reden line prints a doubled name once,** as the speech cards do: "SvenjaSvenja SchulzeSchulze" now reads "Svenja Schulze".
+
 ## [0.48.9.0] - 2026-12-04
 
 A follow-up data release can no longer be built against a wrong copy of the previous release's manifest. The release script downloads the `datenstand.json` the latest release published and compares it byte for byte with the file given as `--previous-manifest`. Before, a local copy with the right tag that left out a withheld or erased Rede was accepted, so the release notes and the withheld-unit cap counted against the wrong file. No figure, schema or export format moves, and no release has been published yet.
