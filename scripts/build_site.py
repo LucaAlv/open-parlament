@@ -35,7 +35,7 @@
 #
 #   index.html           ``render_landing_page``     explanatory home page
 #   puls.html            ``render_front_page``       "Wochenübersicht": week radar + Wochenvergleich
-#   overview.html        ``render_overview``         dossier cards + catalog teaser
+#   overview.html        ``render_overview``         dossier cards
 #   sources.html         ``render_sources_page``     sources and method transparency
 #   bundestag.html       ``render_bundestag_page``   how the Bundestag works (GG, GOBT)
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
@@ -105,7 +105,6 @@ import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
 import protocol_cut
-import reviewed_end_times
 import reviewed_vote_links
 import dip_cache
 import abgeordnetenwatch as aw
@@ -1067,7 +1066,7 @@ def format_incomplete_report(
     acquirable = [number for number in gaps if number not in no_xml and number not in structural]
     lines = [
         f"warning: [facts] {len(weeks)} weeks and {len(months)} months are incomplete: "
-        "a Fakt needs every sitting DIP lists, fully acquired."
+        "a period counts as complete only with every sitting DIP lists, fully acquired."
     ]
     if missing:
         lines.append(f"  {len(missing)} listed sittings are not in the store: {_first_numbers(missing, 12)}")
@@ -2354,7 +2353,7 @@ def warn_unparsed_reports(entries: list[dict[str, Any]], *, keeping: str = "keep
     if stale:
         print(
             f"warning: {len(stale)} of {len(entries)} cached reports are stale and {keeping} their older classifications "
-            f"({'; '.join(stale_clauses(stale))}), so Reden counts, Redeanteil and Fakten may mix rule versions. "
+            f"({'; '.join(stale_clauses(stale))}), so Reden counts and Redeanteil may mix rule versions. "
             "Fix: run --fetch-xml if XML is missing, then --offline --repersist.",
             file=sys.stderr,
         )
@@ -6721,7 +6720,7 @@ def render_landing_page(
 # The week radar: one ISO sitting week (the newest dated one, or --week), its
 # agenda items ranked by speech count with the DIP Vorgang titles as names and
 # a receipt on every row, then the Wochenvergleich band against the previous
-# sitting week. Older weeks live in the catalog pages instead. Design record:
+# sitting week. Design record:
 # docs/designs/puls-wochenradar.md.
 # ---------------------------------------------------------------------------
 
@@ -6977,7 +6976,7 @@ def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection |
       {''.join(items) if items else '<p>In den erfassten Sitzungen wurden noch keine namentlichen Abstimmungen erkannt.</p>'}
       <p class="archive-empty" data-no-results hidden>Keine Abstimmungen f&uuml;r die gew&auml;hlte Auswahl.</p>
     </section>
-    <footer>Die Liste umfasst die namentlichen Abstimmungen der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier; sie enthält nicht jede Sitzung der DIP. <a href="../overview.html">Sitzungen</a> &middot; <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>Die Liste umfasst die namentlichen Abstimmungen der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier; sie enthält nicht jede Sitzung des DIP. <a href="../overview.html">Sitzungen</a> &middot; <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {render_votes_archive_script()}
   {pulse_html.page_scripts(features)}
@@ -8509,17 +8508,6 @@ def render_front_page(
 </body>
 </html>
     """
-
-
-# Small "XML | PDF" link pair for one protocol, used in the catalog rows.
-def protocol_source_links(protocol: dict[str, Any]) -> str:
-    fundstelle = protocol.get("fundstelle") or {}
-    links = []
-    for label, key in (("XML", "xml_url"), ("PDF", "pdf_url")):
-        url = pulse_html.safe_href(fundstelle.get(key))
-        if url:
-            links.append(f'<a href="{pulse_html.esc(url)}">{label}</a>')
-    return "".join(links) or '<span class="muted">Keine Quelllinks</span>'
 
 
 # ---------------------------------------------------------------------------
@@ -11236,6 +11224,7 @@ def render_overview(
       </div>
     </section>
     <div class="periods">{period_badges}</div>
+    <p class="muted">„Neueste API-Sitzung“, die Kachel „API-Sitzungen“ und die Wahlperioden-Marken zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
     <div class="section-head">
       <h2>Erzeugte Dossiers</h2>
       <p>Diese Seiten enthalten die XML-Protokollauswertung, die Aufmerksamkeit je Tagesordnungspunkt, Rednerinnen und Redner, Reden, zugeordnete DIP-Positionen und -Aktivitäten, verknüpfte Drucksachen, namentliche Abstimmungen, Personendatensätze und die Roh-API-Nutzdaten.</p>
