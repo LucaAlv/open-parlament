@@ -1773,15 +1773,35 @@ def erased_rows_with_text(conn: sqlite3.Connection, limit: int = 5) -> list[str]
 
 
 def erased_beitraege_also_counted(conn: sqlite3.Connection, limit: int = 5) -> list[str]:
-    """Up to ``limit`` erased Beiträge (ADR 0007) also stored in ``contributions``
-    of their sitting, as "<protocol> <unit>": by key, or, for a Fragestunde turn,
-    which a stored Beitrag keeps without one, by its TOP and place. A hit may
-    still carry the erased words. The store gate fails on any, and the export
-    refuses to write a distribution copy."""
+    """Up to ``limit`` erased Beiträge (ADR 0007) also stored as counted in their
+    sitting, as "<protocol> <unit>": in ``speeches`` by key, in ``contributions``
+    by key or, for a Fragestunde turn, which a stored Beitrag keeps without one,
+    by its TOP and place. A hit may still carry the erased words. The store gate
+    fails on any, and the export refuses to write a distribution copy."""
     return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
-        "SELECT w.protocol_id, w.rede_id FROM withheld_contributions w WHERE EXISTS (SELECT 1 FROM contributions c "
+        "SELECT w.protocol_id, w.rede_id FROM withheld_contributions w WHERE EXISTS (SELECT 1 FROM speeches s "
+        "WHERE s.protocol_id = w.protocol_id AND s.rede_id = w.rede_id) OR EXISTS (SELECT 1 FROM contributions c "
         "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id OR (c.rede_id IS NULL "
         "AND c.agenda_item_id IS w.agenda_item_id AND c.sequence = w.sequence))) "
+        f"ORDER BY w.protocol_id, w.rede_id LIMIT {int(limit)}")]
+
+
+def withheld_reden_also_counted(conn: sqlite3.Connection, limit: int = 5) -> list[str]:
+    """Up to ``limit`` withheld Reden, erased or not, whose rede_id is also a
+    stored Rede or Beitrag of the same sitting, or that a stored Beitrag names as
+    its parent (a nested Beitrag inside it), as "<protocol> <rede_id>". A
+    withheld Rede is outside every count (ADR 0005), and an erased one's words
+    must not ship (ADR 0007). Only a nested Beitrag (``nested:…``) is inside its
+    parent: a Kurzintervention or Erwiderung is its own ``<rede>`` whose
+    parent_rede_id names the Rede it answers, and it stays counted when that Rede
+    is withheld. The parent is compared exactly: when only a split part ``R:n``
+    is withheld, the outer ``R`` stays stored (D4) and may have Beiträge. The
+    store gate fails on any, and the export refuses to write a distribution copy."""
+    return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
+        "SELECT w.protocol_id, w.rede_id FROM withheld_units w WHERE EXISTS (SELECT 1 FROM speeches s "
+        "WHERE s.protocol_id = w.protocol_id AND s.rede_id = w.rede_id) OR EXISTS (SELECT 1 FROM contributions c "
+        "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id "
+        "OR (c.parent_rede_id = w.rede_id AND substr(c.rede_id, 1, 7) = 'nested:'))) "
         f"ORDER BY w.protocol_id, w.rede_id LIMIT {int(limit)}")]
 
 

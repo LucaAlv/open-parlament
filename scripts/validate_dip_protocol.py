@@ -2706,8 +2706,8 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     ``would_be`` is the status the ``<rede>`` takes if accepted (``would_be``),
     which the cut rule reads (``protocol_cut.printed_reden``). ``kind`` is the
     Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
-    For a unit its ``withhold`` entry reads (``reads_as``), both come from that
-    reading instead (``WITHHOLD_READING``).
+    For a unit its ``withhold`` or ``erase`` entry reads (``reads_as``), both come
+    from that reading instead (``WITHHOLD_READING``).
     The report keeps both, the store neither."""
     turns = []
     for segment in nested:
@@ -2838,6 +2838,11 @@ def apply_erasures(sitting: str, agenda_items: list[dict[str, Any]], sitting_con
                 "(a Rede of a TOP, a split part, a nested Beitrag, an annex Rede, a Fragestunde turn or an Ansprache); "
                 "the entry is stale or misapplied")
         holder, unit, top = found
+        if "reads_as" in entry:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} erase {key} carries reads_as, but {key} names a {unit['kind']} "
+                "(a nested, annex or Fragestunde turn or an Ansprache), not a Rede of a TOP, so no reading reaches it; "
+                "drop reads_as from the entry")
         check_erase_entry(entry, sitting, key, unit["speaker"], unit["text"])
         holder.remove(unit)
         record = erased_contribution(unit["kind"], key, unit.get("parent_rede_id"), unit["sequence"], entry["reason"],
@@ -2874,7 +2879,7 @@ WOULD_BE_UNREVIEWED = "unreviewed"
 #: a Rede the file prints as another unit (``reads_as`` "own_words"): that Rede is
 #: counted where it begins, so this is no Rede, no Beitrag and no Rede zu Protokoll.
 WOULD_BE_OWN_WORDS = "own_words"
-#: What a withheld unit is where its ``withhold`` entry states it (``reads_as``,
+#: What a withheld unit is where its ``withhold`` or ``erase`` entry states it (``reads_as``,
 #: ``reviewed_units.WITHHOLD_READINGS``): its ``would_be`` and the Kind its record
 #: carries in place of the label's.
 WITHHOLD_READING: dict[str, tuple[str, str | None]] = {
@@ -2906,6 +2911,76 @@ def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Excepti
     if label.kind not in speech_kinds.REDE_STATUS:
         raise ReconciliationError(f"rede reconciliation: withheld unit {unit} became {label.kind}, which has no status")
     return speech_kinds.REDE_STATUS[label.kind]
+
+
+def withheld_reading(entry: dict[str, str], rede: ET.Element, label: "speech_kinds.RedeLabel", *, procedural: bool,
+                     refusal: Exception | None, formats: frozenset[str], sitting: str, rid: str) -> tuple[str, str | None]:
+    """What a unit its ``withhold`` or ``erase`` entry withholds is: its ``would_be``
+    and Kind. The entry decides that the unit is withheld, and what it would be only
+    where it states that (``reads_as``, ``WITHHOLD_READING``); otherwise the label
+    stands, and a kind ADR 0004 says must be reviewed first stays undecided
+    (``refusal``). A reading outside ``WITHHOLD_READING`` (a list handed to
+    ``parse_protocol_xml`` skips ``reviewed_units._check``), one on a procedural or
+    presidium unit, whose kind a presidium entry decides (as ``mark_listed_units``
+    refuses), or one in a Befragung other than an Erklärung stops the run."""
+    if "reads_as" not in entry:
+        return would_be(label, procedural, refusal, unit=f"{sitting} {rid}"), label.kind
+    reading = entry["reads_as"]
+    if not isinstance(reading, str) or reading not in WITHHOLD_READING:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} {rid}: reads_as {reading!r} is not one of "
+            f"{', '.join(sorted(WITHHOLD_READING))}")
+    if (procedural or isinstance(refusal, UnreviewedUnitError) or rede.get("reviewed_kind")
+            or speech_kinds.presidium_owner(rede)):
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
+            "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
+    if speech_kinds.BEFRAGUNG in formats and reading != speech_kinds.ERKLAERUNG:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold or erase entry cannot "
+            f"read it as {reading}: a Befragung's question format decides its kinds")
+    return WITHHOLD_READING[reading]
+
+
+def check_withheld_readings(sitting: str, speeches: list[dict[str, Any]], withheld: list[dict[str, Any]],
+                            readings: dict[str, str]) -> None:
+    """Check each ``zwischenfrage`` and ``own_words`` reading of one TOP's withheld
+    units (``readings``, by id) against the file. The Rede before a unit is the
+    stored or withheld unit nearest before it that would be a Rede (``would_be``
+    "speech"); Beiträge, other readings and procedural steps between are passed
+    over. Identity is ``unit_identity``, and two speakers match only where both
+    have one. ``own_words`` needs the Rede before it by its own speaker; a
+    ``zwischenfrage`` needs its first nested turn by the Redner of the Rede before
+    it, or, without a nested turn, a Rede before it by another speaker (an asker
+    is not the Redner; owner decision D2, 2026-12-06). Anything else stops the
+    run: the entry is stale or misapplied."""
+    if not readings:
+        return
+    reden = sorted([*speeches, *(w for w in withheld if w["would_be"] == "speech")], key=lambda unit: unit["sequence"])
+    for record in withheld:
+        reading = readings.get(record["rede_id"])
+        if reading not in ("own_words", "zwischenfrage"):
+            continue
+        where = f"scripts/reviewed_units.json: {sitting} {record['rede_id']} is read as {reading}, but"
+        before = [unit for unit in reden if unit["sequence"] < record["sequence"]]
+        if not before:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where} no Rede comes before it in this TOP; the entry is stale or misapplied")
+        previous = before[-1]
+        redner = unit_identity(previous["speaker"])
+        if reading == "zwischenfrage" and record["nested_turns"]:
+            asked = unit_identity(record["nested_turns"][0]["speaker"])
+            if not (asked and asked == redner):
+                raise reviewed_units.ReviewedUnitsError(
+                    f"{where} its first nested turn is by {asked or '(none)'}, not by the Redner of the Rede before it "
+                    f"({previous['rede_id']} by {redner or '(none)'}); the entry is stale or misapplied")
+            continue
+        own = unit_identity(record["speaker"])
+        same = bool(own) and own == redner
+        if same != (reading == "own_words"):
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where} the Rede before it in this TOP is {previous['rede_id']} by {redner or '(none)'}, its own "
+                f"speaker is {own or '(none)'}; the entry is stale or misapplied")
 
 
 def raw_rede_id(unit_id: str) -> str:
@@ -3066,6 +3141,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             raise ReconciliationError(f"{sitting} {top.get('top-id')}: rede reconciliation: {len(labels)} labels for {len(redes)} Reden")
         speeches: list[dict[str, Any]] = []
         contributions: list[dict[str, Any]] = []
+        # The units of this TOP a withhold or erase entry reads (``reads_as``), by id.
+        readings: dict[str, str] = {}
         pages: list[dict[str, Any]] = list(rest_pages)
         nested_units: list[dict[str, Any]] = []
         withheld: list[dict[str, Any]] = []
@@ -3240,10 +3317,14 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 # located refusal would withhold is erased in its place.
                 matched_erase.add(rid)
                 check_erase_entry(erase_entry, sitting, rid, redner, own_text.text)
-                if label.kind in speech_kinds.CONTRIBUTION_KINDS and rid not in procedural_reden:
+                if ("reads_as" not in erase_entry and label.kind in speech_kinds.CONTRIBUTION_KINDS
+                        and rid not in procedural_reden):
                     # A Kurzintervention, Erwiderung or other Beitrag <rede> (D3). It is
                     # emitted as usual, so another speaker's turn in it stays the Beitrag
-                    # it is; only its own record is erased (below).
+                    # it is; only its own record is erased (below). An entry that states
+                    # what the unit is (``reads_as``) stands in for the withhold entry it
+                    # replaces: the unit is the withheld Rede that entry made, minus its
+                    # text (owner decision D1, 2026-12-06).
                     erased_beitrag = erased_contribution(
                         label.kind, rid, label.parent_rede_id, sequence, erase_entry["reason"], redner, page_ref,
                         own_text.paragraphs)
@@ -3252,8 +3333,13 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                         continue
                 else:
+                    unit_would_be, unit_kind = withheld_reading(
+                        erase_entry, rede, label, procedural=rid in procedural_reden, refusal=refused.get(rid),
+                        formats=top_format.formats, sitting=sitting, rid=rid)
+                    if "reads_as" in erase_entry:
+                        readings[rid] = erase_entry["reads_as"]
                     withheld.append(withheld_record(rid, sequence, speech_kinds.ERASED, erase_entry["reason"], redner, page_ref,
-                                                    own_text, nested, would_be(label, rid in procedural_reden, refused.get(rid), unit=f"{sitting} {rid}"), label.kind))
+                                                    own_text, nested, unit_would_be, unit_kind))
                     record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                     continue
             entry = reviewed_entries.get(rid or "")
@@ -3264,21 +3350,11 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
                         f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
-                # The entry decides that the unit is withheld, and what it would be only where it
-                # states that (``reads_as``); otherwise the label stands, and a kind ADR 0004
-                # says must be reviewed first stays undecided (``refused``).
-                if entry.get("reads_as"):
-                    if rid in procedural_reden or isinstance(refused.get(rid), UnreviewedUnitError):
-                        raise reviewed_units.ReviewedUnitsError(
-                            f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold "
-                            "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
-                    if speech_kinds.BEFRAGUNG in top_format.formats and entry["reads_as"] != speech_kinds.ERKLAERUNG:
-                        raise reviewed_units.ReviewedUnitsError(
-                            f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold entry cannot "
-                            f"read it as {entry['reads_as']}: a Befragung's question format decides its kinds")
-                    unit_would_be, unit_kind = WITHHOLD_READING[entry["reads_as"]]
-                else:
-                    unit_would_be, unit_kind = would_be(label, rid in procedural_reden, refused.get(rid), unit=f"{sitting} {rid}"), label.kind
+                unit_would_be, unit_kind = withheld_reading(
+                    entry, rede, label, procedural=rid in procedural_reden, refusal=refused.get(rid),
+                    formats=top_format.formats, sitting=sitting, rid=rid)
+                if "reads_as" in entry:
+                    readings[rid] = entry["reads_as"]
                 withheld.append(withheld_record(rid, sequence, "reviewed", entry["reason"], redner, page_ref, own_text, nested,
                                                 unit_would_be, unit_kind))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
@@ -3402,6 +3478,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     }
                 )
 
+        check_withheld_readings(sitting, speeches, withheld, readings)
         for nested_unit in nested_units:
             nested_unit["sequence"] = max([len(redes), *(c["sequence"] for c in contributions)]) + 1
             contributions.append(nested_unit)

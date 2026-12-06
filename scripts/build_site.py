@@ -2227,49 +2227,93 @@ def _rebuild_database_from_entries(
     return Rebuilt(replaced=True, facts_report=report)
 
 
-def _withheld_rows(path: Path) -> dict[tuple[str, str], tuple[str, str, str]]:
-    """(document_number, rede_id) -> (speaker, reason, detail) of each withheld
-    Rede a store holds; empty for a missing store or one before schema 12."""
+def _withheld_rows(path: Path) -> dict[str, list[dict[str, str]]]:
+    """The withheld Reden (``withheld_reden``, from withheld_units) and erased
+    Beiträge (``withheld_beitraege``, from withheld_contributions) a store holds,
+    shaped as a manifest lists them (document_number, rede_id, reason) plus the
+    speaker and the reason's detail; empty lists for a missing store or table."""
+    rows: dict[str, list[dict[str, str]]] = {"withheld_reden": [], "withheld_beitraege": []}
     if not path.exists():
-        return {}
+        return rows
     conn = facts.open_readonly(path)
     try:
-        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_units'").fetchone():
-            return {}
-        return {
-            (str(number), str(rede_id)): (str(speaker or "?") + (f" ({fraktion})" if fraktion else ""), str(reason), str(detail))
-            for number, rede_id, speaker, fraktion, reason, detail in conn.execute(
-                "SELECT p.document_number, w.rede_id, w.speaker_name, w.fraktion, w.reason, w.reason_detail "
-                "FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id")
-        }
+        tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for field, table in (("withheld_reden", "withheld_units"), ("withheld_beitraege", "withheld_contributions")):
+            if table not in tables:
+                continue
+            rows[field] = [
+                {"document_number": str(number), "rede_id": str(rede_id), "reason": str(reason), "detail": str(detail),
+                 "speaker": str(speaker or "?") + (f" ({fraktion})" if fraktion else "")}
+                for number, rede_id, speaker, fraktion, reason, detail in conn.execute(
+                    "SELECT p.document_number, w.rede_id, w.speaker_name, w.fraktion, w.reason, w.reason_detail "
+                    f"FROM {table} w JOIN protocols p ON p.id = w.protocol_id")
+            ]
+        return rows
     finally:
         conn.close()
 
 
+def _unit_order(unit: dict[str, str]) -> tuple[Any, str]:
+    return (_document_number_order(unit["document_number"]), unit["rede_id"])
+
+
+def _erased_beitraege(count: int, newly: str = "") -> str:
+    return f"{count} {newly}erased Beitr{'ag' if count == 1 else 'äge'}"
+
+
 def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
-    """The run summary of D5 (ADR 0005): every withheld Rede the new store holds
-    and the store it replaces did not, with its reason, and every one only the
-    old store holds, with the reason it had. A released erased one brings the cap
-    hint (ADR 0007): this compares two local builds and the cap two published
-    releases, and a Rede that moved to the erased Beiträge leaves withheld_units
-    but stays erased. Nothing when the two agree."""
+    """The run summary of D5 (ADR 0005) and D10 (ADR 0007): the withheld Reden
+    the new store adds (with their reason) and releases (with the reason they
+    had), the keys whose reason turned to or from ``erased``, and the erased
+    Beiträge it adds and releases: the sets CHANGES.md lists, read with
+    ``release_changes.withheld_fields`` from the two stores. A key that moved
+    between the two lists says where it is now. One closing line counts the
+    units the withheld cap would count against the store this build replaces;
+    a release counts against the last published release instead. Nothing when
+    the two stores agree."""
     before, after = _withheld_rows(previous_path), _withheld_rows(staged_path)
-    added = sorted(after.keys() - before.keys(), key=lambda key: (_document_number_order(key[0]), key[1]))
-    released = sorted(before.keys() - after.keys(), key=lambda key: (_document_number_order(key[0]), key[1]))
+    fields = release_changes.withheld_fields(after, before)
+    added, released, changed, beitraege_added, beitraege_released = (
+        sorted(fields[name], key=_unit_order) for name in (
+            "withheld_reden_added", "withheld_reden_released", "withheld_reason_changed",
+            "withheld_beitraege_added", "withheld_beitraege_released"))
+    key = release_changes._withheld_key
+    now_beitrag = {key(unit) for unit in beitraege_added}
+    now_rede = {key(unit): unit["reason"] for unit in added}
+
+    def where_now_rede(unit: dict[str, str]) -> str:
+        reason = now_rede.get(key(unit))
+        if reason is None:
+            return ""
+        return ", now an erased Rede" if reason == release_changes.ERASED else f", now a withheld Rede ({reason})"
+
+    def line(unit: dict[str, str], reason: str) -> str:
+        return f"  {unit['document_number']} {unit['rede_id']}, {unit['speaker']}: {reason}: {unit['detail']}"
+
     lines = []
     if added:
-        lines.append(f"[summary] {len(added)} newly withheld Rede(n), outside every count (ADR 0005; "
-                     f"a release adding more than {release_changes.WITHHELD_CAP} needs --confirm-withheld):")
-        lines += [f"  {number} {rede_id}, {after[(number, rede_id)][0]}: {after[(number, rede_id)][1]}: {after[(number, rede_id)][2]}"
-                  for number, rede_id in added]
+        lines.append(f"[summary] {len(added)} newly withheld Rede(n), outside every count (ADR 0005):")
+        lines += [line(unit, unit["reason"]) for unit in added]
     if released:
-        erased = sum(before[key][1] == release_changes.ERASED for key in released)
-        hint = (f" ({erased} {'was' if erased == 1 else 'were'} erased: if the last published release lists such a unit as "
-                f"erased, a release counts it toward the cap of {release_changes.WITHHELD_CAP}, --confirm-withheld, ADR 0007)"
-                if erased else "")
-        lines.append(f"[summary] {len(released)} Rede(n) no longer in withheld_units{hint}:")
-        lines += [f"  {number} {rede_id}, {before[(number, rede_id)][0]}: was {before[(number, rede_id)][1]}: {before[(number, rede_id)][2]}"
-                  for number, rede_id in released]
+        lines.append(f"[summary] {len(released)} Rede(n) no longer in withheld_units:")
+        lines += [line(unit, f"was {unit['reason']}") + (", now an erased Beitrag" if key(unit) in now_beitrag else "")
+                  for unit in released]
+    if changed:
+        lines.append(f"[summary] {len(changed)} withheld Rede(n) whose reason turned to or from erased:")
+        lines += [line(unit, f"was {unit['previous_reason']}, now {unit['reason']}") for unit in changed]
+    if beitraege_added:
+        lines.append(f"[summary] {_erased_beitraege(len(beitraege_added), 'newly ')}, outside every count (ADR 0007):")
+        lines += [line(unit, unit["reason"]) for unit in beitraege_added]
+    if beitraege_released:
+        lines.append(f"[summary] {_erased_beitraege(len(beitraege_released))} no longer in withheld_contributions:")
+        lines += [line(unit, f"was {unit['reason']}") + where_now_rede(unit) for unit in beitraege_released]
+    capped = len(release_changes.capped_units(fields))
+    if capped:
+        lines.append(
+            f"[summary] {capped} of these {'counts' if capped == 1 else 'count'} toward the withheld cap against the store "
+            "this build replaced; a release counts against the last published release instead and, above "
+            f"{release_changes.WITHHELD_CAP}, needs each confirmed with --confirm-withheld (ADR 0005, ADR 0007); "
+            "publish_release.py without --publish names them")
     return lines
 
 
@@ -5465,11 +5509,19 @@ def _run_export(
         dist_conn.close()
         raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
                            + ". Rebuild with --offline --repersist; never publish this store.")
-    # A stored Beitrag keeps its text, so an erased one also among them would ship.
+    # A stored Rede or Beitrag keeps its text, so an erased unit also among them
+    # would ship, and any withheld Rede among them would count (ADR 0005). The
+    # gate's two queries, on the copy this publishes (TODOS (v)).
     also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
     if also_counted:
         dist_conn.close()
-        raise RuntimeError("export: erased Beiträge are also stored in contributions in the build store (ADR 0007): "
+        raise RuntimeError("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
+                           "store (ADR 0007): " + "; ".join(also_counted)
+                           + ". Rebuild with --offline --repersist; never publish this store.")
+    also_counted = pulse_store.withheld_reden_also_counted(dist_conn)
+    if also_counted:
+        dist_conn.close()
+        raise RuntimeError("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
                            + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:

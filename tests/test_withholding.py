@@ -73,6 +73,11 @@ def resumed_with_an_unresolved_turn():
     return xml[:end] + remark + xml[end:]
 
 
+def by(rid, redner, last, nested=""):
+    """A <rede> owned by Redner-ID ``redner`` (empty: a speaker with none)."""
+    return rede(rid, last, nested).replace(f'id="{rid}-r"', f'id="{redner}"' if redner else "")
+
+
 def entry(rid, redner="", sitting_number="18/7"):
     return {"sitting": sitting_number, "rede_id": rid, "redner_id": redner or f"{rid}-r", "kind": "withhold", "reason": "Test."}
 
@@ -208,7 +213,8 @@ class ParserTests(unittest.TestCase):
             # against: 18/158's Zwischenfragen and continuations printed as a <rede> of their own.
             "reviewed zwischenfrage": (sitting(rede("R1"), rede("R2", "Zwei")), [{**entry("R2"), "reads_as": "zwischenfrage"}],
                                        "reviewed", "beitrag", "zwischenfrage"),
-            "reviewed own words": (sitting(rede("R1"), rede("R2", "Zwei")), [{**entry("R2"), "reads_as": "own_words"}],
+            # The rest of R1's Rede, printed as a <rede> of its own: same Redner-ID (check_withheld_readings).
+            "reviewed own words": (sitting(rede("R1"), by("R2", "R1-r", "Haupt")), [{**entry("R2", "R1-r"), "reads_as": "own_words"}],
                                    "reviewed", "own_words", None),
             # The other way: a <rede> the rules read as a Kurzintervention is a Rede after all.
             "reviewed rede": (kurz, [{**entry("ID216604700", "11004672", "21/66"), "reads_as": "rede"}], "reviewed", "speech", None),
@@ -218,6 +224,60 @@ class ParserTests(unittest.TestCase):
                 parsed = dip.parse_protocol_xml(xml, reviewed=reviewed)
                 [held] = [w for top in parsed["agenda_items"] for w in top["withheld"]]
                 self.assertEqual((held["reason"], held["would_be"], held["kind"]), (reason, would_be, kind))
+
+    # Value: protects=a zwischenfrage or own_words reading is checked against the file, for a withhold and an erase entry
+    #   alike: own_words needs the Rede before it in the TOP by the same speaker; zwischenfrage needs its first nested
+    #   turn by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker; a speaker
+    #   without identity matches no one; fails_when=a mistaken reading removes a Rede from printed_reden with nothing
+    #   raised; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open" item 3, owner decision D2; seam=parser
+    def test_a_reading_is_checked_against_the_file(self):
+        answer = '<p klasse="redner"><redner id="A"><name><nachname>Eins</nachname><fraktion>SPD</fraktion></name></redner></p><p>Ja.</p>'
+        other = '<p klasse="redner"><redner id="C"><name><nachname>Drei</nachname><fraktion>SPD</fraktion></name></redner></p><p>Ja.</p>'
+        passes = {
+            "own words after its speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "A", "Eins")), {"R2": ("A", "own_words")}),
+            "own words after a withheld Zwischenfrage": (
+                sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei"), by("R3", "A", "Eins")),
+                {"R2": ("B", "zwischenfrage"), "R3": ("A", "own_words")}),
+            "zwischenfrage answered by the Redner": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei", answer)),
+                                                     {"R2": ("B", "zwischenfrage")}),
+            "zwischenfrage after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
+                                                           {"R2": ("B", "zwischenfrage")}),
+        }
+        refuses = {
+            "own words after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
+                                                       {"R2": ("B", "own_words")}, "the Rede before it in this TOP is R1 by A"),
+            # Value: protects=the Rede before a reading is the nearest one, not the first in the TOP; fails_when=before[-1]
+            #   becomes before[0] (TODOS.md item 7); why_new=no case had two Reden before the read unit; seam=none;
+            #   no_claim=withheld Reden in `reden`, the `asked and` and reviewed_kind guards
+            "own words after its speaker's Rede and another's": (
+                sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei"), by("R3", "A", "Eins")),
+                {"R3": ("A", "own_words")}, "the Rede before it in this TOP is R2 by B"),
+            "own words first in its TOP": (sitting(by("R1", "A", "Eins")), {"R1": ("A", "own_words")}, "no Rede comes before it"),
+            "zwischenfrage answered by another speaker": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei", other)),
+                                                          {"R2": ("B", "zwischenfrage")}, "its first nested turn is by C"),
+            "zwischenfrage after its own speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "A", "Eins")),
+                                                           {"R2": ("A", "zwischenfrage")}, "the Rede before it in this TOP is R1 by A"),
+            "zwischenfrage first in its TOP": (sitting(by("R1", "A", "Eins")), {"R1": ("A", "zwischenfrage")},
+                                               "no Rede comes before it"),
+            "own words between speakers without identity": (sitting(by("R1", "", "Eins"), by("R2", "", "Eins")),
+                                                            {"R2": ("", "own_words")}, "the Rede before it in this TOP is R1 by \\(none\\)"),
+        }
+        reason = "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"
+        for kind in ("withhold", "erase"):
+            def entries(readings):
+                return [{**entry(rid, redner or "0"), "kind": kind, "reads_as": reading,
+                         **({"reason": reason, "redner_id": redner} if kind == "erase" else {})}
+                        for rid, (redner, reading) in readings.items()]
+            for label, (xml, readings) in passes.items():
+                with self.subTest(kind=kind, case=label):
+                    parsed = dip.parse_protocol_xml(xml, reviewed=entries(readings))
+                    held = {w["rede_id"]: w["would_be"] for w in parsed["agenda_items"][0]["withheld"]}
+                    self.assertEqual(held, {rid: dip.WITHHOLD_READING[reading][0] for rid, (_, reading) in readings.items()})
+            for label, (xml, readings, message) in refuses.items():
+                if kind == "withhold" and not all(redner for redner, _ in readings.values()):
+                    continue  # a withhold entry names a Redner-ID; only an erase entry names a speaker without one
+                with self.subTest(kind=kind, case=label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                    dip.parse_protocol_xml(xml, reviewed=entries(readings))
 
     # Value: protects=would_be names only a status from the closed set the readers know (speech, beitrag, zu_protokoll,
     #   procedural, unreviewed); a label kind with no status row refuses, as the emit path does;
@@ -319,6 +379,11 @@ class ReviewedListTests(unittest.TestCase):
                  # (ADR 0004), and no kind a Befragung's question format decides.
                  "reading on a presidium unit": (sitting(rede("R1"), presidium), [{**entry("R2", "P"), "reads_as": "rede"}],
                                                  presidium_kind),
+                 # A presidium <rede> a presidium entry has reviewed keeps that entry's kind (TODOS.md
+                 # "reads_as can override a reviewed presidium kind"); only a handed list holds both entries.
+                 "reading on a reviewed Ansprache": (
+                     sitting(rede("R1"), presidium),
+                     [{**entry("R2", "P"), "kind": "ansprache"}, {**entry("R2", "P"), "reads_as": "rede"}], presidium_kind),
                  "reading on an oath": (sitting(rede("R1"), oath), [{**entry("R2"), "reads_as": "rede"}], presidium_kind),
                  "reading on a procedural unit": (
                      resumed, [{**entry("ID214301700", ParserTests._owner(resumed, "ID214301700"), "21/43"), "reads_as": "rede"}],
@@ -332,6 +397,20 @@ class ReviewedListTests(unittest.TestCase):
         parsed = dip.parse_protocol_xml(question, reviewed=[{**entry("R2"), "reads_as": "erklaerung"}])
         [held] = parsed["agenda_items"][0]["withheld"]
         self.assertEqual((held["would_be"], held["kind"]), ("beitrag", "erklaerung"))
+
+    # Value: protects=a list handed to parse_protocol_xml skips reviewed_units._check, so a bad reading on a withhold or
+    #   erase entry there stops the run as the file's would, naming the entry; fails_when=it dies with a bare KeyError or
+    #   TypeError, or an empty reading falls back to the label silently; why_new=TODOS.md "reads_as: what the review of
+    #   2026-11-30 leaves open" item 4; seam=parser
+    def test_a_handed_list_with_a_bad_reading_refuses(self):
+        xml = sitting(rede("R1"), rede("R2", "Zwei"))
+        erase = {"sitting": "18/7", "rede_id": "R2", "redner_id": "R2-r", "kind": "erase",
+                 "reason": "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"}
+        for base in (entry("R2"), erase):
+            for reading in ("gastrede", ["rede"], ""):
+                with self.subTest(kind=base["kind"], reading=reading), self.assertRaisesRegex(
+                        reviewed_units.ReviewedUnitsError, "18/7 R2: reads_as .* is not one of erklaerung"):
+                    dip.parse_protocol_xml(xml, reviewed=[{**base, "reads_as": reading}])
 
     # Value: protects=a malformed list stops the run before any sitting; fails_when=a shape slips through; why_new=new file; seam=path
     def test_a_malformed_list_refuses_whole(self):
@@ -578,11 +657,118 @@ class StoreTests(unittest.TestCase):
                 conn = store.connect(path)
                 store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=entries)))
                 conn.close()
-            header, erased, refused = build.newly_withheld_lines(old, new)
-            self.assertIn("2 Rede(n) no longer in withheld_units (1 was erased", header)
-            self.assertIn("--confirm-withheld", header)
+            header, erased, refused, cap = build.newly_withheld_lines(old, new)
+            self.assertEqual(header, "[summary] 2 Rede(n) no longer in withheld_units:")
             self.assertEqual(erased, f"  18/7 R1, Haupt (SPD): was erased: {te.REASON}")
             self.assertIn("18/7 R2, Zwei (SPD): was refused_nested_contribution: ", refused)
+            # Only the erased R1 counts toward the cap (TODOS (q): one closing line, not a promise per section).
+            self.assertTrue(cap.startswith("[summary] 1 of these counts toward the withheld cap"), cap)
+            self.assertIn("--confirm-withheld", cap)
+
+
+def persisted_store(path, xml, entries, number):
+    """A build store at ``path`` holding the one sitting ``xml`` parsed under ``entries``."""
+    import test_erase as te
+    conn = store.connect(path)
+    store.persist_report(conn, te.report(dip.parse_protocol_xml(xml, reviewed=entries), number))
+    conn.commit()
+    conn.close()
+    return path
+
+
+class RunSummaryErasureTests(unittest.TestCase):
+    """The run summary reads both withheld stores and the reason changes (ADR 0007, TODOS (p), (q))."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def stores(self, xml, number, **entries):
+        return {name: persisted_store(self.dir / f"{name}.sqlite", xml, listed, number) for name, listed in entries.items()}
+
+    # Value: protects=TODOS (p): the run summary names an added and a released erased Beitrag and a key whose reason
+    #   turned to or from erased, the units CHANGES.md lists and publish counts toward the cap; fails_when=one or two such
+    #   units reach a release with no line on stderr, since publish asks only above the cap; why_new=the summary read
+    #   withheld_units keys only; seam=build summary
+    def test_the_run_summary_names_erased_beitraege_and_reason_changes(self):
+        import test_erase as te
+        xml = te.mixed_sitting()
+        paths = self.stores(xml, "18/30", plain=[te.GUEST], withheld=[te.GUEST, te.withhold("ID1", "11000001", "18/30")],
+                            mixed=te.mixed_entries(xml))
+        added = build.newly_withheld_lines(paths["plain"], paths["mixed"])
+        self.assertIn("[summary] 2 newly erased Beiträge, outside every count (ADR 0007):", added)
+        self.assertIn(f"  18/30 N2, Wolf Biermann: erased: {te.REASON}", added)
+        self.assertIn(f"  18/30 nested:ID2:2, Gast (Grüne): erased: {te.REASON}", added)
+        self.assertTrue(added[-1].startswith("[summary] 3 of these count toward the withheld cap"), added[-1])
+        released = build.newly_withheld_lines(paths["mixed"], paths["plain"])
+        self.assertIn("[summary] 2 erased Beiträge no longer in withheld_contributions:", released)
+        self.assertIn(f"  18/30 N2, Wolf Biermann: was erased: {te.REASON}", released)
+        changed = build.newly_withheld_lines(paths["withheld"], paths["mixed"])
+        self.assertIn("[summary] 1 withheld Rede(n) whose reason turned to or from erased:", changed)
+        self.assertIn(f"  18/30 ID1, Meier (SPD): was reviewed, now erased: {te.REASON}", changed)
+        self.assertTrue(changed[-1].startswith("[summary] 3 of these count toward the withheld cap"), changed[-1])
+        back = build.newly_withheld_lines(paths["mixed"], paths["withheld"])
+        self.assertIn("  18/30 ID1, Meier (SPD): was erased, now reviewed: Test.", back)
+        # Value: protects=the build store this run replaces may predate schema 18 (no withheld_contributions): the
+        #   summary reads its withheld Reden and no erased Beiträge, as before the table existed; fails_when=_withheld_rows
+        #   queries a table the old store lacks, and the rebuild dies with OperationalError after the new store is built,
+        #   before it replaces the old one; why_new=the tests above use stores of the current schema; seam=none;
+        #   no_claim=what else of the build reads a schema 17 store
+        older = self.dir / "schema17.sqlite"
+        older.write_bytes(paths["withheld"].read_bytes())
+        conn = sqlite3.connect(older)
+        conn.execute("DROP TABLE withheld_contributions")
+        conn.commit()
+        conn.close()
+        self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]), changed)
+
+    # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
+    #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
+    #   fails_when=the move reads as an erasure lifted, or the key counts twice; why_new=the summary read one list;
+    #   seam=build summary
+    def test_the_run_summary_names_a_moved_key_once_per_side(self):
+        import test_erase as te
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        paths = self.stores(xml, "21/66", rede=[te.KIND_REDE, te.ERASE_MOVED], beitrag=[te.ERASE_MOVED])
+        speaker = "Lorenz Gösta Beutin (Die Linke)"
+        to_beitrag = build.newly_withheld_lines(paths["rede"], paths["beitrag"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased Beitrag", to_beitrag)
+        self.assertIn(f"  21/66 ID216604700, {speaker}: erased: {te.REASON}", to_beitrag)
+        self.assertEqual("\n".join(to_beitrag).count("ID216604700"), 2)
+        self.assertTrue(to_beitrag[-1].startswith("[summary] 1 of these counts toward the withheld cap"), to_beitrag[-1])
+        to_rede = build.newly_withheld_lines(paths["beitrag"], paths["rede"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased Rede", to_rede)
+        self.assertEqual("\n".join(to_rede).count("ID216604700"), 2)
+        # Value: protects=TODOS (p), (t): an erased Beitrag whose erase entry was withdrawn while the rede Kind entry
+        #   withholds the key as a Rede for another reason says that reason, and a reviewed Rede that becomes an erased
+        #   Beitrag says it is one now; fails_when=where_now_rede calls every Rede it finds erased (a lifted erasure, whose
+        #   text now ships in withheld_units, reads as still erased), or the released line drops where the key went;
+        #   why_new=the moves above are erased on both sides; seam=none; no_claim=what the cap asks for such a key
+        #   (test_erase.test_a_key_now_withheld_for_another_reason_is_named_for_the_read)
+        paths.update(self.stores(xml, "21/66", reviewed=[te.KIND_REDE, te.withhold("ID216604700", "11004672", "21/66")]))
+        lifted = build.newly_withheld_lines(paths["beitrag"], paths["reviewed"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now a withheld Rede (reviewed)", lifted)
+        self.assertNotIn("now an erased Rede", "\n".join(lifted))
+        erased_now = build.newly_withheld_lines(paths["reviewed"], paths["beitrag"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was reviewed: Test., now an erased Beitrag", erased_now)
+
+    # Value: protects=TODOS (q): the summary's cap line says which baseline it counted against (the store this build
+    #   replaced) and that a release counts against the last published release, instead of promising what a release
+    #   counts; fails_when=an operator reads the summary's count as the release's; why_new=the hint per section
+    #   promised a count the cap computes from other manifests; seam=build summary
+    def test_the_run_summary_cap_line_names_both_baselines(self):
+        import test_erase as te
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        paths = self.stores(xml, "21/66", rede=[te.KIND_REDE, te.ERASE_MOVED], beitrag=[te.ERASE_MOVED])
+        lines = build.newly_withheld_lines(paths["rede"], paths["beitrag"])
+        self.assertEqual(
+            lines[-1],
+            "[summary] 1 of these counts toward the withheld cap against the store this build replaced; a release counts "
+            "against the last published release instead and, above 2, needs each confirmed with --confirm-withheld "
+            "(ADR 0005, ADR 0007); publish_release.py without --publish names them")
+        self.assertNotIn("if the last published release lists", "\n".join(lines))
+        self.assertEqual(sum("--confirm-withheld" in line for line in lines), 1)
 
 
 class OutputTests(unittest.TestCase):
@@ -672,7 +858,7 @@ class OutputTests(unittest.TestCase):
             self.assertNotIn(confirmed, problem)
         released = assemble([units[0]])
         self.assertEqual([u["rede_id"] for u in released["withheld_reden_released"]], ["R3"])
-        self.assertIn("nicht mehr zurückgehalten: 18/7 R3", release_changes.render_markdown(released))
+        self.assertIn("- unter diesem Schlüssel nicht mehr zurückgehalten: 18/7 R3", release_changes.render_markdown(released))
 
 class WithholdOneTests(unittest.TestCase):
     # Value: protects=the D6 check catches a change to any other unit and passes an untouched sitting;
