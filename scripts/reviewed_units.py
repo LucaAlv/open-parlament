@@ -91,7 +91,10 @@ entry with a ``kind``:
   position stops the run. ``redner_id`` is the unit's own identity, a Redner-ID
   or ``dip:<n>``, and empty exactly when the unit has none. ``reason`` is the
   fixed formula ``ERASE_REASON_RE`` with a register number and nothing else: the
-  file is public, and no name may slip into it.
+  file is public, and no name may slip into it. An entry whose key can name a Rede
+  of a TOP (a ``<rede>`` id, a split part, an ``N<n>`` or ``M<n>`` Rede) may add
+  the ``reads_as`` of the ``withhold`` entry it replaces, so the erased unit keeps
+  that reading; on a Beitrag's key it refuses (``apply_erasures``).
 
 ``redner_id`` is the first Redner-ID of that unit's owner marker; an entry whose
 unit the sitting does not hold, or whose owner differs, stops the run
@@ -152,7 +155,7 @@ NAME_KINDS_WITHOUT_SPEAKER = frozenset({"name_procedural", "name_ansprache", "na
 #: What a whole unit as emitted is (ADR 0002, amendment 2026-11-23); every one
 #: but ``rede`` is a ``speech_kinds.CONTRIBUTION_KINDS`` value.
 UNIT_KINDS = frozenset({"rede", "kurzintervention", "erwiderung", "erklaerung", "zu_protokoll"})
-#: What a withheld unit is, where its ``withhold`` entry states it (``reads_as``):
+#: What a withheld unit is, where its ``withhold`` or ``erase`` entry states it (``reads_as``):
 #: the unit kinds, plus a Zwischenfrage and the rest of a Rede the file prints as
 #: another unit (``own_words``). Fragestunde and Befragung kinds wait for an entry
 #: that needs one.
@@ -193,6 +196,10 @@ PAGE_RE = re.compile(r"^([1-9]\d{0,5})([A-D])$")
 #: The parser keys an erase entry can name (see the module docstring).
 ERASE_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+(?::\d+)*|nested:[A-Za-z0-9]+(?::\d+)*:\d+"
                               r"|annex:[1-9]\d*:[1-9]\d*|fragestunde:[1-9]\d*:[1-9]\d*)$")
+#: The erase keys that can name a Rede of a TOP, as a withhold entry's ``rede_id``
+#: does (a ``<rede>`` id, a split part, or the ``N<n>``/``M<n>`` a ``name_rede`` or
+#: ``loose_rede`` entry makes a Rede of): only these may carry ``reads_as``.
+ERASE_READ_REDE_ID_RE = re.compile(r"^(?!(?:nested|annex|fragestunde):)[A-Za-z0-9]+(?::\d+)*$")
 #: A key taken from the XML as printed, a ``<rede>`` id: the speaker check alone
 #: guards it. Every other key is built from positions and needs ``text_sha256``.
 XML_REDE_ID_RE = re.compile(r"^(?![NMA][1-9]\d*$)[A-Za-z0-9]+$")
@@ -320,7 +327,8 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
     both = sorted(erased & withheld)
     if both:
         raise ReviewedUnitsError(f"{where}: {' '.join(both[0])} has both erase and withhold entries; "
-                                 "an erasure withholds the unit already, keep the erase entry alone")
+                                 "an erasure withholds the unit already; keep the erase entry alone and move the "
+                                 "withhold entry's reads_as onto it")
     return by_sitting
 
 
@@ -331,6 +339,9 @@ def _check_erase(entry: dict[str, Any], label: str) -> None:
     rede_id = entry.get("rede_id")
     positional = isinstance(rede_id, str) and is_positional_key(rede_id)
     keys = ERASE_POSITIONAL_ENTRY_KEYS if positional else ENTRY_KEYS
+    read = "reads_as" in entry
+    if read:
+        keys = keys | {"reads_as"}
     if set(entry) != keys:
         extra = (" (a position-built key carries text_sha256, a <rede> id does not)"
                  if set(entry) ^ keys == {"text_sha256"} else "")
@@ -346,6 +357,11 @@ def _check_erase(entry: dict[str, Any], label: str) -> None:
     if not ERASE_REDNER_ID_RE.fullmatch(entry["redner_id"]):
         raise ReviewedUnitsError(f"{label}: redner_id {entry['redner_id']!r} is not a Redner-ID, dip:<n>, "
                                  "or empty for a unit without identity")
+    if read and entry["reads_as"] not in WITHHOLD_READINGS:
+        raise ReviewedUnitsError(f"{label}: reads_as {entry['reads_as']!r} is not one of {', '.join(sorted(WITHHOLD_READINGS))}")
+    if read and not ERASE_READ_REDE_ID_RE.fullmatch(rede_id):
+        raise ReviewedUnitsError(f"{label}: reads_as says what a withheld Rede of a TOP is, as a withhold entry's does; "
+                                 f"{rede_id!r} names a nested, annex or Fragestunde turn, which no reading reaches")
     if positional and not TEXT_SHA256_RE.fullmatch(entry["text_sha256"]):
         raise ReviewedUnitsError(f"{label}: text_sha256 {entry['text_sha256']!r} is not 16 lower-case hex digits")
     if not ERASE_REASON_RE.fullmatch(entry["reason"]):

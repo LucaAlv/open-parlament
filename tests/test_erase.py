@@ -111,6 +111,33 @@ class EntryTests(unittest.TestCase):
             with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                 reviewed_units.use(entries)
 
+    # Value: protects=an erase entry may carry the withhold entry's reads_as on every key that can name a Rede of a TOP
+    #   (a <rede> id, a split part, the N<n> a name_rede entry makes) and on no other; erase beside withhold names the
+    #   reading to move; fails_when=a reading is refused where it stands in for a withhold entry, or accepted on a
+    #   Beitrag, annex or Fragestunde key that no reading reaches; why_new=TODOS.md "An erase entry loses the reviewed
+    #   reading of a withheld unit"; seam=reviewed
+    def test_an_erase_entry_may_carry_a_reading_where_a_withhold_entry_could(self):
+        reviewed_units.use([
+            erase("R1", reads_as="zwischenfrage"),
+            erase("R2:3", text_sha256="0123456789abcdef", reads_as="own_words"),
+            erase("N2", redner="", text_sha256="fedcba9876543210", reads_as="rede"),
+        ])
+        self.assertEqual([e.get("reads_as") for e in reviewed_units.for_sitting("18/7")], ["zwischenfrage", "own_words", "rede"])
+        withhold = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "Test."}
+        hashed = {"text_sha256": "0123456789abcdef"}
+        cases = {
+            "unknown reading": ([erase("R1", reads_as="gastrede")], "reads_as 'gastrede' is not one of"),
+            "reading not a string": ([erase("R1", reads_as=["rede"])], "reads_as must be a string"),
+            "empty reading": ([erase("R1", reads_as="")], "reads_as '' is not one of"),
+            "reading on a nested turn": ([erase("nested:R3:2", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
+            "reading on an annex place": ([erase("annex:2:1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
+            "reading on a Fragestunde turn": ([erase("fragestunde:4:12", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
+            "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as onto it"),
+        }
+        for label, (entries, message) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                reviewed_units.use(entries)
+
     # Value: protects=the digest covers the fingerprint, so a changed hash forces the Sitzung's re-parse;
     #   fails_when=digest skips the new key; why_new=erase kind; seam=reviewed
     def test_the_digest_covers_the_fingerprint(self):
@@ -170,6 +197,58 @@ class ParserTests(unittest.TestCase):
         self.assertEqual((held["rede_id"], held["reason"], held["text"]), ("ID1801002600:2", "erased", None))
         self.assertEqual((held["word_count"], held["nested_word_count"]), (608, 123))
         self.assertNotIn(refused["text"][100:160], json.dumps(fields(parsed), ensure_ascii=False))
+
+    # Value: protects=owner decision D1 (2026-12-06): an erase entry with reads_as stands in for the withhold entry it
+    #   replaces, so the erased record is the withheld one minus its text, with would_be and Kind from the reading;
+    #   fails_when=the erasure drops the reading and the unit counts as the printed Rede its label says; why_new=TODOS.md
+    #   "An erase entry loses the reviewed reading of a withheld unit"; seam=parser
+    def test_an_erased_unit_keeps_the_reading_its_entry_states(self):
+        xml = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei"))
+        [held] = dip.parse_protocol_xml(xml, reviewed=[{**withhold("R2", "102"), "reads_as": "zwischenfrage"}]
+                                        )["agenda_items"][0]["withheld"]
+        [erased] = dip.parse_protocol_xml(xml, reviewed=[erase("R2", "102", reads_as="zwischenfrage")])["agenda_items"][0]["withheld"]
+        self.assertEqual((erased["reason"], erased["would_be"], erased["kind"], erased["text"]),
+                         ("erased", "beitrag", "zwischenfrage", None))
+        apart = {"reason", "reason_detail", "text", "paragraphs"}
+        self.assertEqual({k: v for k, v in erased.items() if k not in apart}, {k: v for k, v in held.items() if k not in apart})
+
+    # Value: protects=D1 on a unit the rules label a Beitrag: the 21/66 Kurzintervention read as a Rede and erased is a
+    #   withheld Rede, as withheld with that reading, not an erased Beitrag; fails_when=the label's Beitrag path wins and the
+    #   erasure moves printed_reden and the Kind counts; why_new=TODOS.md "An erase entry loses the reviewed reading";
+    #   seam=parser
+    def test_an_erased_kurzintervention_read_as_a_rede_stays_a_withheld_rede(self):
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        read = dip.parse_protocol_xml(xml, reviewed=[{**withhold("ID216604700", "11004672", "21/66"), "reads_as": "rede"}])
+        parsed = dip.parse_protocol_xml(xml, reviewed=[erase("ID216604700", "11004672", "21/66", reads_as="rede")])
+        top = parsed["agenda_items"][0]
+        [held] = top["withheld"]
+        self.assertEqual((held["rede_id"], held["reason"], held["would_be"], held["kind"], held["text"]),
+                         ("ID216604700", "erased", "speech", None, None))
+        self.assertEqual(top["withheld_contributions"], [])
+        self.assertEqual(dip.printed_kind_counts(parsed), dip.printed_kind_counts(read))
+        self.assertEqual(dip.protocol_cut.cut_summary(parsed, [])["printed_reden"],
+                         dip.protocol_cut.cut_summary(read, [])["printed_reden"])
+
+    # Value: protects=an erase entry's reading meets the guards a withhold entry's does: no reading on a presidium <rede>
+    #   a presidium entry reviewed (erase and ansprache load together), on a procedural unit, or in a Befragung other than
+    #   an Erklärung; fails_when=an erasure re-reads an Ansprache or a procedural step as a printed Rede;
+    #   why_new=TODOS.md "reads_as can override a reviewed presidium kind", reached through erase entries; seam=parser
+    def test_an_erase_entry_reading_meets_the_withhold_guards(self):
+        import test_withholding as tw
+        self.addCleanup(reviewed_units.use, [])
+        chair = ('<rede id="R2"><p klasse="redner"><redner id="77"><name><nachname>Bulmahn</nachname><rolle>'
+                 '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
+        ansprache = {"sitting": "18/7", "rede_id": "R2", "redner_id": "77", "kind": "ansprache", "reason": "Test."}
+        reviewed_units.use([ansprache, erase("R2", "77", reads_as="rede")])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
+            dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), chair))
+        resumed = tw.resumed_with_an_unresolved_turn()
+        owner = tw.ParserTests._owner(resumed, "ID214301700")
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
+            dip.parse_protocol_xml(resumed, reviewed=[erase("ID214301700", owner, "21/43", reads_as="rede")])
+        question = tw.BEFRAGUNG(f'<rede id="R1">{tw.MINISTER}<p>Einleitung.</p></rede>', tw.rede("R2", "Frager"))
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a Befragung's question format decides its kinds"):
+            dip.parse_protocol_xml(question, reviewed=[erase("R2", "R2-r", reads_as="rede")])
 
     # Value: protects=D9: a position-built key whose fingerprint does not match stops the run and prints the new value;
     #   fails_when=a shifted key erases another unit silently; why_new=erase kind; seam=parser
@@ -423,6 +502,37 @@ class BeitragTests(unittest.TestCase):
         self.assertEqual((held["reason"], held["speaker"]["dip_person_id"], held["text"]), ("erased", "1828", None))
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "names identity dip:1829"):
             dip.parse_protocol_xml(xml, reviewed=[senator, erase("N2", "dip:1829", "18/30", text_sha256=fingerprint)])
+
+    # Value: protects=a reading on an erase entry whose key names a Beitrag (an annex Rede's plain id, a guest's
+    #   Ansprache N<n>), which _check cannot tell apart from a Rede of a TOP, stops the run; a name_rede N<n> Rede of a TOP
+    #   takes it; fails_when=apply_erasures erases the Beitrag and drops the reading silently, or refuses a Rede the
+    #   reading reaches; why_new=TODOS.md "An erase entry loses the reviewed reading"; seam=parser
+    def test_a_reading_on_an_erased_beitrag_stops_the_run(self):
+        annex = (_support.FIXTURES / "a1-written-18-100.xml").read_text(encoding="utf-8")
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "erase ID1810010500 carries reads_as"):
+            dip.parse_protocol_xml(annex, reviewed=[erase("ID1810010500", "11003507", "18/100", reads_as="rede")])
+        body = (KUBICKI + '<p>Unser Gast.</p><name>Wolf Biermann:</name><p>Ein Lied für den Bundestag.</p>'
+                + '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Danke.</p>' + rede("ID1", "11000001", "Meier"))
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        guest = {"sitting": "18/30", "rede_id": "N2", "redner_id": "", "kind": "name_ansprache", "reason": "Test.",
+                 "name": "Wolf Biermann"}
+        fingerprint = reviewed_units.text_sha256("Ein Lied für den Bundestag.")
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "erase N2 carries reads_as"):
+            dip.parse_protocol_xml(xml, reviewed=[guest, erase("N2", "", "18/30", text_sha256=fingerprint, reads_as="rede")])
+        body = ('<name>Vizepräsidentin Edelgard Bulmahn: </name><p>Das Wort hat Senatorin Blankau-Rosenfeldt.</p>'
+                '<name>Jutta Blankau-Rosenfeldt, Senatorin (Hamburg) : </name>\n'
+                '<p>Frau Präsidentin! Liebe Kolleginnen und Kollegen! Eine Rede zur Sache mit Inhalt.</p>')
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        senator = {"sitting": "18/30", "rede_id": "N2", "redner_id": "dip:1828", "kind": "name_rede", "reason": "Test.",
+                   "name": "Jutta Blankau-Rosenfeldt, Senatorin (Hamburg)"}
+        fingerprint = reviewed_units.text_sha256(
+            dip.parse_protocol_xml(xml, reviewed=[senator])["agenda_items"][0]["speeches"][0]["text"])
+        parsed = dip.parse_protocol_xml(xml, reviewed=[senator, erase("N2", "dip:1828", "18/30", text_sha256=fingerprint,
+                                                                      reads_as="kurzintervention")])
+        [held] = parsed["agenda_items"][0]["withheld"]
+        self.assertEqual((held["reason"], held["would_be"], held["kind"]), ("erased", "beitrag", "kurzintervention"))
 
     # Value: protects=D3/D7: an erase entry for a Beitrag <rede> that holds a turn no rule reads stops the run, since the
     #   located refusal would withhold the unit whole, with that turn's text; fails_when=the entry is applied and the

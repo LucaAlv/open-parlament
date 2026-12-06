@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.12.0] - 2026-12-06
+
+Removing a unit's text on request no longer changes how it counts, and a reviewed reading that does not fit the Protokoll now stops the build. Before, the `erase` entry that replaces a `withhold` entry dropped that entry's reading (`reads_as`), so an erased Zwischenfrage in 18/158 would have counted as a printed Rede again. A reading was also taken on trust, so one put on the wrong unit removed a Rede from the counts with nothing raised. All 14 reviewed readings pass the new check, and parsing the 806 held XML files gives identical output, so no figure, schema or export format moves. No erasure has been made yet.
+
+### Added
+
+- **An `erase` entry can keep the reading of the `withhold` entry it replaces.** On a key that names a Rede of a TOP (a `<rede>` id, a split part, an `N<n>` or `M<n>` Rede) it may carry `reads_as`. The erased unit is then held in `withheld_units` with that reading, whatever its label says, under the same guards as a `withhold` entry. A reading on a nested, annex or Fragestunde turn, or on an Ansprache, is refused. The refusal for an `erase` entry beside a `withhold` entry now says to move the `reads_as` onto the `erase` entry.
+
+### Changed
+
+- **A `zwischenfrage` or `own_words` reading is checked against the file.** An `own_words` reading needs the Rede before it in the TOP to be by the same speaker. A `zwischenfrage` reading needs its first nested turn to be by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker. Any other reading stops the build and names the Rede before it.
+- **A reading on a presidium `<rede>` that a presidium entry has reviewed is refused,** since its kind comes from the presidium entry.
+- **A reading the parser does not know, or an empty one, stops with a clear error** in a list handed to the parser too, not with a bare `KeyError`.
+
 ## [0.48.11.0] - 2026-12-06
 
 A build and a data release now say the same thing about units withheld or removed on request, and the release script no longer hangs or crashes on a GitHub call. The build's closing summary names the removed Beiträge and the reason changes that CHANGES.md lists, and counts what the withheld cap would count. The export refuses a store where a withheld Rede is still stored as counted, or a removed Beitrag is still stored as a Rede. No figure moves: the reference store holds no such row.
