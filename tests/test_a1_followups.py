@@ -585,7 +585,7 @@ class ContributionTests(unittest.TestCase):
             people, lookup = build.collect_abgeordnete(conn)
             self.assertTrue(any(p['has_page'] for p in people))
             rendered = html.render_html(r, mp_lookup=lookup)
-            self.assertIn('Schriftliche Beiträge ohne gesicherte TOP-Zuordnung', rendered)
+            self.assertIn('Beiträge ohne gesicherte TOP-Zuordnung', rendered)
             self.assertIn('Nahezu täglich', rendered)
             self.assertIn('../abgeordnete/', rendered)
             conn.close()
