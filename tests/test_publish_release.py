@@ -1385,6 +1385,20 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("site build:", stdout)
         self.assertNotIn("gh release create", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
+        # Value: protects=TODOS (z): the dry run that builds nothing still names every other refusal --publish would
+        #   meet (here an exclusion awaiting a rule), as the dry run that builds does; fails_when=the early return drops
+        #   _would_refuse, so the operator fixes the fetch and meets the next refusal only at --publish;
+        #   why_new=the assertions above hold with no other refusal pending; seam=none; no_claim=the vote-link and
+        #   missing-sitting notes, which share _would_refuse
+        coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
+        self.edit_manifest(coverage={**coverage, "excluded": [
+            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+        code, stdout, stderr = self.run_script(*args)
+        self.assertEqual(code, 0, stderr)
+        self.assertFalse((self.out / f"data-{VERSION}").exists())
+        self.assertIn("release directory: not built", stdout)
+        self.assertIn("--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005", stdout)
+        self.edit_manifest(coverage=coverage)
         previous.write_bytes(published)
         self.runner = Runner(gh_tags=["data-2026.10.01"], remote_tags=["data-2026.10.01"], gh_assets={"data-2026.10.01": published})
         code, stdout, stderr = self.run_script(*args, "--publish")

@@ -606,6 +606,18 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertTrue(changed[-1].startswith("[summary] 3 of these count toward the withheld cap"), changed[-1])
         back = build.newly_withheld_lines(paths["mixed"], paths["withheld"])
         self.assertIn("  18/30 ID1, Meier (SPD): was erased, now reviewed: Test.", back)
+        # Value: protects=the build store this run replaces may predate schema 18 (no withheld_contributions): the
+        #   summary reads its withheld Reden and no erased Beiträge, as before the table existed; fails_when=_withheld_rows
+        #   queries a table the old store lacks, and the rebuild dies with OperationalError after the new store is built,
+        #   before it replaces the old one; why_new=the tests above use stores of the current schema; seam=none;
+        #   no_claim=what else of the build reads a schema 17 store
+        older = self.dir / "schema17.sqlite"
+        older.write_bytes(paths["withheld"].read_bytes())
+        conn = sqlite3.connect(older)
+        conn.execute("DROP TABLE withheld_contributions")
+        conn.commit()
+        conn.close()
+        self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]), changed)
 
     # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
     #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
@@ -624,6 +636,18 @@ class RunSummaryErasureTests(unittest.TestCase):
         to_rede = build.newly_withheld_lines(paths["beitrag"], paths["rede"])
         self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased Rede", to_rede)
         self.assertEqual("\n".join(to_rede).count("ID216604700"), 2)
+        # Value: protects=TODOS (p), (t): an erased Beitrag whose erase entry was withdrawn while the rede Kind entry
+        #   withholds the key as a Rede for another reason says that reason, and a reviewed Rede that becomes an erased
+        #   Beitrag says it is one now; fails_when=where_now_rede calls every Rede it finds erased (a lifted erasure, whose
+        #   text now ships in withheld_units, reads as still erased), or the released line drops where the key went;
+        #   why_new=the moves above are erased on both sides; seam=none; no_claim=what the cap asks for such a key
+        #   (test_erase.test_a_key_now_withheld_for_another_reason_is_named_for_the_read)
+        paths.update(self.stores(xml, "21/66", reviewed=[te.KIND_REDE, te.withhold("ID216604700", "11004672", "21/66")]))
+        lifted = build.newly_withheld_lines(paths["beitrag"], paths["reviewed"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now a withheld Rede (reviewed)", lifted)
+        self.assertNotIn("now an erased Rede", "\n".join(lifted))
+        erased_now = build.newly_withheld_lines(paths["reviewed"], paths["beitrag"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was reviewed: Test., now an erased Beitrag", erased_now)
 
     # Value: protects=TODOS (q): the summary's cap line says which baseline it counted against (the store this build
     #   replaced) and that a release counts against the last published release, instead of promising what a release
