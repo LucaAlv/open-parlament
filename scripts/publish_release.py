@@ -68,6 +68,14 @@ import reviewed_vote_links
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ADR = "docs/adr/0003-licences-and-impressum.md"
 
+#: Seconds a gh call that asks GitHub (release list, release download) may take;
+#: a stalled network then refuses instead of hanging the run (TODOS (ad)).
+GH_TIMEOUT = 120
+#: Seconds gh release create may take: it uploads every file of the release. It
+#: creates a draft, uploads, then publishes, so a timeout leaves at most a draft
+#: and a tag, which its refusal names how to delete.
+GH_CREATE_TIMEOUT = 3600
+
 
 class ReleaseError(RuntimeError):
     """A release is refused; the message says why."""
@@ -449,10 +457,37 @@ def release_repository(repo_root: Path, full_commit: str) -> str:
     return repository
 
 
-def remote_versions(repo_root: Path, run: Callable[..., Any], repository: str) -> set[str]:
-    result = run(["gh", "release", "list", "--json", "tagName", "--limit", "1000", "--repo", f"github.com/{repository}"], cwd=repo_root, capture_output=True, text=True)
+def _gh(run: Callable[..., Any], repo_root: Path, args: list[str], *, timeout: int) -> tuple[Any, str | None]:
+    """Run ``gh *args`` and return (its result, or None if it did not finish;
+    why it failed, or None). Every failure reads ``gh <sub> <command> failed:
+    <stderr>``, ``could not run: <message>`` or ``did not answer within N s``;
+    each caller wraps it in its own refusal. Output that is not UTF-8 is read
+    with replacement characters, so gh's message survives instead of a
+    traceback (TODOS (ad))."""
+    call = shlex.join(["gh", *args[:2]])
+    try:
+        result = run(["gh", *args], cwd=repo_root, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, f"{call} did not answer within {timeout} s"
+    except OSError as exc:
+        return None, f"{call} could not run: {str(exc) or 'no message'}"
     if result.returncode != 0:
-        raise ReleaseError(f"cannot ask gh for existing releases (gh release list failed: {result.stderr.strip() or 'no message'}); not publishing blind")
+        return result, f"{call} failed: {(result.stderr or '').strip() or 'no message'}"
+    return result, None
+
+
+def _orphan_tag_advice(tag: str) -> str:
+    """How to remove a data-* tag that origin holds without a release (a failed
+    gh release create can leave one)."""
+    return (f"if a failed run left it, delete it (git push origin :refs/tags/{tag}, and git tag -d {tag} "
+            "if a fetch brought it here) and run again")
+
+
+def remote_versions(repo_root: Path, run: Callable[..., Any], repository: str) -> set[str]:
+    result, failure = _gh(run, repo_root, ["release", "list", "--json", "tagName", "--limit", "1000", "--repo", f"github.com/{repository}"],
+                          timeout=GH_TIMEOUT)
+    if failure:
+        raise ReleaseError(f"cannot ask gh for existing releases ({failure}); not publishing blind")
     try:
         names = [entry["tagName"] for entry in json.loads(result.stdout)]
     except (ValueError, KeyError, TypeError) as exc:
@@ -489,22 +524,23 @@ def published_manifest_problem(repo_root: Path, run: Callable[..., Any], reposit
     with tempfile.TemporaryDirectory() as tmp:
         # --dir, not --output -: gh filters escape sequences on stdout, and
         # json.dumps(ensure_ascii=False) leaves C1 controls such as U+009B raw.
-        try:
-            result = run(
-                ["gh", "release", "download", tag, "--pattern", "datenstand.json", "--dir", tmp, "--repo", f"github.com/{repository}"],
-                cwd=repo_root, capture_output=True, text=True,
-            )
-            failure = None if result.returncode == 0 else f"gh release download failed: {result.stderr.strip() or 'no message'}"
-        except OSError as exc:
-            failure = f"gh release download could not run: {exc or 'no message'}"
+        result, failure = _gh(
+            run, repo_root, ["release", "download", tag, "--pattern", "datenstand.json", "--dir", tmp, "--repo", f"github.com/{repository}"],
+            timeout=GH_TIMEOUT,
+        )
         asset = Path(tmp) / "datenstand.json"
         if failure is None and not asset.is_file():
             failure = "gh release download exited 0 but wrote no datenstand.json"
         if failure is not None:
+            # gh's wording, not an API: the match only chooses the advice, and
+            # every failure refuses alike (TODOS (ac)). The tag is origin's
+            # latest; a failed gh release create can push one without a release.
+            orphan = (f"; tag {tag} is on origin but has no release on github.com/{repository}; {_orphan_tag_advice(tag)}"
+                      if result is not None and "release not found" in (result.stderr or "") else "")
             return (
                 f"cannot fetch the datenstand.json published with release {tag} from github.com/{repository} "
                 f"({failure}); the changelog and the withheld cap count against it, "
-                "so the --previous-manifest cannot be checked"
+                f"so the --previous-manifest cannot be checked{orphan}"
             )
         published = _sha256(asset)
     local = hashlib.sha256(raw).hexdigest()
@@ -700,6 +736,18 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: list[str]) -> None:
+    """The dry run's notes of what --publish would refuse on."""
+    if waiting:
+        out(f"--publish would refuse: {awaiting_text(waiting)}.")
+    if unreleased:
+        out(f"--publish would refuse: {unreleased}.")
+    if unreviewed:
+        out(f"--publish would refuse: {vote_link_review_text(unreviewed)}:")
+        for refusal in unreviewed:
+            out(f"  {refusal}")
+
+
 def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[..., Any], out: Callable[[str], None], today: date) -> None:
     if not (args.exports_dir and args.output_dir):
         raise ReleaseError("--exports-dir and --output-dir are required")
@@ -765,7 +813,7 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     if args.publish and remote_tag_exists(repo_root, run, tag):
         raise ReleaseError(
             f"tag {tag} already exists on origin but has no release: gh release create attaches to it and ignores --target {full_commit}. "
-            f"If a failed run left it, delete it (git push origin :refs/tags/{tag}) and run again; otherwise build a new version (--next-version)"
+            f"{_orphan_tag_advice(tag).capitalize()}; otherwise build a new version (--next-version)"
         )
     previous = None
     published_problem = None
@@ -799,6 +847,23 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     problem = withheld_cap_problem(changes, args.confirm_withheld)
     if problem:
         raise ReleaseError(problem)
+    header = [
+        f"version: {version}",
+        f"tag: {tag}",
+        f"export format: {manifest['export_format']}" + (" (schema change, see CHANGES.md)" if changes["schema_changed"] else ""),
+        f"commit: {full_commit}",
+    ]
+    if published_problem:
+        # Only a dry run gets here (--publish refused above). A directory built
+        # from the unchecked file would block the corrected --publish in the
+        # same --output-dir (its reuse check), so none is built (TODOS (z)).
+        for line in header:
+            out(line)
+        out("release directory: not built: the --previous-manifest is unchecked (see above); "
+            "a dry run that can fetch the published datenstand.json builds it")
+        out("dry run: nothing was published.")
+        _would_refuse(out, waiting, unreleased, unreviewed)
+        return
     release_dir, reused = build_release_directory(
         exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, output_dir=args.output_dir,
     )
@@ -808,10 +873,8 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
         "--title", f"Daten {version}", "--notes-file", str(release_dir / "CHANGES.md"), "--target", full_commit,
         "--repo", f"github.com/{repository}",
     ]
-    out(f"version: {version}")
-    out(f"tag: {tag}")
-    out(f"export format: {manifest['export_format']}" + (" (schema change, see CHANGES.md)" if changes["schema_changed"] else ""))
-    out(f"commit: {full_commit}")
+    for line in header:
+        out(line)
     out(f"release directory: {release_dir}" + (" (reusing the existing one: its files match this release)" if reused else ""))
     out("site build: --offline --data-manifest " + f"{release_dir / 'datenstand.json'} --data-base-url {data_base_url or '<where the release directory is served>'}")
     if not args.publish:
@@ -824,19 +887,12 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
             "a GitHub release URL as --base-url does not resolve until the site's link scheme or the host changes "
             "(TODOS: Site hosting plan). Use a host that keeps the directory layout of the release directory."
         )
-        if waiting:
-            out(f"--publish would refuse: {awaiting_text(waiting)}.")
-        if unreleased:
-            out(f"--publish would refuse: {unreleased}.")
-        if unreviewed:
-            out(f"--publish would refuse: {vote_link_review_text(unreviewed)}:")
-            for refusal in unreviewed:
-                out(f"  {refusal}")
+        _would_refuse(out, waiting, unreleased, unreviewed)
         return
-    result = run(command, cwd=repo_root, capture_output=True, text=True)
-    if result.returncode != 0:
+    result, failure = _gh(run, repo_root, command[1:], timeout=GH_CREATE_TIMEOUT)
+    if failure:
         raise ReleaseError(
-            f"gh release create failed: {result.stderr.strip() or 'no message'}. The release directory {release_dir} is kept; "
+            f"{failure}. The release directory {release_dir} is kept; "
             f"the same command publishes it once the cause is fixed. gh may have left a tag or a release behind: check with "
             f"git ls-remote --tags origin refs/tags/{tag} and gh release view {tag} --repo github.com/{repository}, and delete what this run left "
             f"(gh release delete {tag} --cleanup-tag --repo github.com/{repository}, or git push origin :refs/tags/{tag}; and git tag -d {tag} if a fetch "
