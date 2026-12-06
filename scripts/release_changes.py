@@ -230,6 +230,36 @@ def listed_as_erased(changes: dict[str, Any]) -> set[str]:
     return {_withheld_key(unit) for unit in units}
 
 
+def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
+    """The five ``withheld_*`` entries of a release's changes, as ``assemble``
+    stores them (``withheld_changes`` under the names CHANGES.json carries).
+    The build's run summary reads the same sets from its two stores."""
+    withheld = withheld_changes(manifest, previous_manifest)
+    return {
+        # ADR 0005, D5: every withheld Rede this release adds or releases, with its reason.
+        "withheld_reden_added": withheld["added"],
+        "withheld_reden_released": withheld["released"],
+        # ADR 0007, D10: a key whose reason turned to or from erased, and the erased Beiträge.
+        "withheld_reason_changed": withheld["reason_changed"],
+        "withheld_beitraege_added": withheld["beitraege_added"],
+        "withheld_beitraege_released": withheld["beitraege_released"],
+    }
+
+
+def capped_units(changes: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The units a release's ``withheld_*`` entries count toward WITHHELD_CAP,
+    by key (D9, ADR 0005; D10, ADR 0007): newly withheld Reden, keys whose
+    reason turned to or from ``erased``, released erased Reden, and erased
+    Beiträge added or released. A released Rede withheld for another reason does
+    not count. By key: a key that moves between the two lists is in an added and
+    a released entry, and is one unit (ADR 0007, "Releases")."""
+    released_erased = [unit for unit in changes.get("withheld_reden_released") or [] if unit["reason"] == ERASED]
+    return {_withheld_key(unit): unit for unit in
+            [*(changes.get("withheld_reden_added") or []), *(changes.get("withheld_reason_changed") or []),
+             *released_erased, *(changes.get("withheld_beitraege_added") or []),
+             *(changes.get("withheld_beitraege_released") or [])]}
+
+
 def assemble(
     *,
     version: str,
@@ -259,7 +289,7 @@ def assemble(
             raise ChangesError("an initial release has nothing to correct or migrate: drop corrections and schema_changes from the changes file")
     # Before anything compares the two manifests: a list the cap cannot trust
     # is the first thing to refuse.
-    withheld = withheld_changes(manifest, previous_manifest)
+    withheld = withheld_fields(manifest, previous_manifest)
     detected = {}
     if not initial:
         for field in SCHEMA_FIELDS:
@@ -295,13 +325,7 @@ def assemble(
         "schema_changes": checked["schema_changes"],
         "coverage": coverage,
         "coverage_added": checked["coverage_added"],
-        # ADR 0005, D5: every withheld Rede this release adds or releases, with its reason.
-        "withheld_reden_added": withheld["added"],
-        "withheld_reden_released": withheld["released"],
-        # ADR 0007, D10: a key whose reason turned to or from erased, and the erased Beiträge.
-        "withheld_reason_changed": withheld["reason_changed"],
-        "withheld_beitraege_added": withheld["beitraege_added"],
-        "withheld_beitraege_released": withheld["beitraege_released"],
+        **withheld,
         "corrections": checked["corrections"],
         "notes": checked["notes"],
     }
@@ -319,14 +343,16 @@ def _change(delta: dict[str, Any]) -> str:
 
 def _released_rede_line(unit: dict[str, Any], erased: set[str]) -> str:
     """What became of a key that left withheld_reden. It says only what the two
-    manifests show: a key in ``erased`` moved to the Beiträge, and another erased
-    one may have been renumbered, so neither line claims its text is back."""
+    manifests show: a key in ``erased`` moved to the Beiträge; any other may
+    have been renumbered (a position-built key, ADR 0004) or its sitting left
+    the export, so its line speaks of the key, and no line claims the text is
+    back."""
     if _withheld_key(unit) in erased:
         label = "jetzt als entfernter Beitrag geführt"
     elif unit["reason"] == ERASED:
         label = "unter diesem Schlüssel nicht mehr als entfernt geführt"
     else:
-        label = "nicht mehr zurückgehalten"
+        label = "unter diesem Schlüssel nicht mehr zurückgehalten"
     return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} (zuvor: {_cell(unit['reason'])})"
 
 
