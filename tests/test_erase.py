@@ -768,6 +768,18 @@ class StoreTests(unittest.TestCase):
             xml, reviewed=[senator, erase("N2", "dip:1828", "18/30", text_sha256=fingerprint)]), "18/30"))
         self.assertEqual(tuple(conn.execute("SELECT xml_redner_id, dip_person_id, text FROM withheld_units").fetchone()),
                          (None, "1828", None))
+        # An erased Rede stores what its record says it would be (schema 19).
+        self.assertEqual(conn.execute("SELECT would_be FROM withheld_units").fetchone()[0], "speech")
+
+    # Value: protects=a schema 18 store (withheld_units without would_be) is refused with the repersist instruction, so
+    #   erste-reden never reads a store that cannot tell a withheld Beitrag from a withheld Rede; fails_when=initialize
+    #   stamps 19 on a store whose withheld units carry no would_be; why_new=schema 19; seam=store
+    def test_a_schema_18_store_is_refused(self):
+        conn, _path = self.persisted(lambda xml: [GUEST])
+        store.require_current_schema(conn)
+        conn.execute("ALTER TABLE withheld_units DROP COLUMN would_be")
+        with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+            store.require_current_schema(conn)
 
     # Value: protects=a schema 17 store (withheld_units without dip_person_id) is refused with the repersist instruction;
     #   fails_when=initialize stamps 18 on a store with no withheld_contributions; why_new=schema 18; seam=store

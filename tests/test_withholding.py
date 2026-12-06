@@ -292,6 +292,20 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(dip.ReconciliationError, "18/7 R1 became zwischenfrage, which has no status"):
             dip.would_be(sk.RedeLabel(sk.ZWISCHENFRAGE), False, unit="18/7 R1")
 
+    # Value: protects=WOULD_BE_VALUES is exactly the closed set a withheld unit's would_be can take, the vocabulary the
+    #   store column, the data dictionary and erste-reden's filter read; fails_when=a REDE_STATUS row, a procedural or
+    #   unreviewed unit or a withhold reading yields a value the tuple lacks, or the tuple names one no path yields;
+    #   why_new=withheld_units.would_be (schema 19); seam=none
+    def test_would_be_values_are_every_would_be_and_nothing_else(self):
+        produced = {dip.would_be(sk.RedeLabel(kind), False) for kind in sk.REDE_STATUS}
+        produced |= {dip.would_be(sk.RedeLabel(None), True),
+                     dip.would_be(sk.RedeLabel(sk.UNREVIEWED_PRESIDIUM), False, dip.UnreviewedUnitError("x", rede_id="R1"))}
+        produced |= {value for value, _kind in dip.WITHHOLD_READING.values()}
+        self.assertEqual(set(dip.WOULD_BE_VALUES), produced)
+        self.assertEqual(len(dip.WOULD_BE_VALUES), len(produced))
+        self.assertEqual(set(dip.WOULD_BE_VALUES),
+                         {"speech", "beitrag", "zu_protokoll", "procedural", "unreviewed", "own_words"})
+
     # Value: protects=Codex's scenario for item 15: in a Befragung, a member's question withheld for an unresolved
     #   speaker is a Beitrag, so the file prints one Rede, not two; withheld_rede_count still counts it (completeness);
     #   fails_when=the withheld question counts as a printed Rede and a cut file reads whole; why_new=item 15; seam=parser
@@ -567,6 +581,17 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM person_bindings").fetchone()[0], 2)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM person_bindings WHERE id LIKE 'withheld%'").fetchone()[0], 0)
 
+    # Value: protects=each withheld unit stores what it would be if accepted, as its report record says, so erste-reden can
+    #   tell a withheld Rede from a withheld Beitrag; fails_when=persist drops would_be or stores the parser's label where a
+    #   reviewed entry's reads_as says otherwise; why_new=schema 19; seam=store
+    def test_a_withheld_unit_stores_what_it_would_be(self):
+        xml = sitting(rede("R1"), rede("R2", "Zwei", REFUSED), rede("R3", "Drei"))
+        parsed = dip.parse_protocol_xml(xml, reviewed=[{**entry("R3"), "reads_as": "zwischenfrage"}])
+        records = {w["rede_id"]: w["would_be"] for top in parsed["agenda_items"] for w in top["withheld"]}
+        self.assertEqual(records, {"R2": "speech", "R3": "beitrag"})
+        conn = self.persisted(xml, reviewed=[{**entry("R3"), "reads_as": "zwischenfrage"}])
+        self.assertEqual(dict(conn.execute("SELECT rede_id, would_be FROM withheld_units")), records)
+
     # Value: protects=R3: a store persisted under other reviewed entries than the file holds is refused downstream;
     #   fails_when=a list edit leaves a published Rede counted; why_new=R3; seam=none
     def test_a_changed_reviewed_list_makes_the_store_stale(self):
@@ -753,6 +778,17 @@ class OutputTests(unittest.TestCase):
         unit = dictionary["tables"]["withheld_units"]["columns"]["reason"]["unit"]
         self.assertEqual(unit, "Einer der Codes " + ", ".join(sk.WITHHELD_REASONS) + ".")
         self.assertEqual(set(dip.WITHHELD_REASONS), set(sk.WITHHELD_REASONS))
+
+    # Value: protects=the data dictionary lists exactly the would_be codes a withheld unit can carry and explains each;
+    #   fails_when=a code is added to WOULD_BE_VALUES and the dictionary is not rewritten; why_new=withheld_units.would_be
+    #   (schema 19); seam=none
+    def test_would_be_codes_match_the_data_dictionary(self):
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
+        column = dictionary["tables"]["withheld_units"]["columns"]["would_be"]
+        self.assertEqual(column["unit"], "Einer der Codes " + ", ".join(dip.WOULD_BE_VALUES) + ".")
+        for code in dip.WOULD_BE_VALUES:
+            with self.subTest(code):
+                self.assertIn(f"{code}: ", column["meaning"])
 
     # Value: protects=the reason column's meaning explains every code it may hold, in speech_kinds' own words
     #   (Code quality 2 of the text-free withholding review: unreviewed_name_speaker had gone missing from it);

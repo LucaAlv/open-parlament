@@ -411,7 +411,7 @@ def _report_with_every_counted_unit() -> dict:
     item["xml_contributions"] = [beitrag]
     report["xml_contributions"] = [{**beitrag, "kind": "zu_protokoll", "rede_id": "Z1", "parent_rede_id": None}]
     item["xml_withheld"] = [{
-        "rede_id": "W1", "sequence": 9, "reason": "refused_nested_contribution", "reason_detail": "test",
+        "rede_id": "W1", "sequence": 9, "reason": "refused_nested_contribution", "reason_detail": "test", "would_be": "speech",
         "speaker": speaker, "source_page": None, "char_count": 5, "word_count": 1, "nested_word_count": 2,
         "text": "Text.", "nested_turns": [{"marker": 2, "speaker": speaker, "char_count": 9, "word_count": 2, "text": "Zwei Wort"}],
     }]

@@ -588,7 +588,7 @@ class BackfillSelectionTests(unittest.TestCase):
     #   last fetch already gave, and counts only what it acquires; fails_when=main drops the deferral or the scope;
     #   why_new=TODOS cut review items 5 and 7; the selection tests call the functions alone; seam=main (argv)
     def test_a_backfill_fetches_a_cut_file_again_only_when_it_could_have_changed(self) -> None:
-        listed = "a" * 32
+        listed = "a" * 32  # pregate-literal: EXPORT_FORMAT=32 the length of an MD5 hex digest, not the export format
         catalog = [{**catalog_protocol("21/1", "pp-1", "2026-06-11"), "xml_hash": listed},
                    catalog_protocol("20/9", "pp-20-9", "2021-12-15"),
                    catalog_protocol("18/1", "pp-18-1", "2013-10-22")]  # the v1 floor, so 20/9 is judged
@@ -612,7 +612,7 @@ class BackfillSelectionTests(unittest.TestCase):
     #   it; fails_when=it is hashed with replacement characters and the sitting fetched on every run, or the run
     #   ends in a traceback; why_new=TODOS cut review item 10; seam=main (argv)
     def test_a_cut_file_that_is_not_utf_8_stops_the_backfill_and_is_named(self) -> None:
-        catalog = [{**catalog_protocol("21/1", "pp-1", "2026-06-11"), "xml_hash": "a" * 32}]
+        catalog = [{**catalog_protocol("21/1", "pp-1", "2026-06-11"), "xml_hash": "a" * 32}]  # pregate-literal: EXPORT_FORMAT=32 the length of an MD5 hex digest, not the export format
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = cut_output(Path(tmp), xml=b"<dbtplenarprotokoll>\xff</dbtplenarprotokoll>")
             code, acquired, stderr = self.run_backfill_main(output_dir, catalog, "--backfill-incomplete")
@@ -625,7 +625,7 @@ class BackfillSelectionTests(unittest.TestCase):
     #   check reads an excluded sitting's cache and stops every backfill; why_new=Codex review of the reader edges;
     #   seam=main (argv)
     def test_an_excluded_cut_sitting_with_a_damaged_file_does_not_stop_the_backfill(self) -> None:
-        catalog = [{**catalog_protocol("21/1", "pp-1", "2026-06-11"), "xml_hash": "a" * 32},
+        catalog = [{**catalog_protocol("21/1", "pp-1", "2026-06-11"), "xml_hash": "a" * 32},  # pregate-literal: EXPORT_FORMAT=32 the length of an MD5 hex digest, not the export format
                    catalog_protocol("18/1", "pp-18-1", "2013-10-22")]
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = cut_output(Path(tmp), xml=b"<dbtplenarprotokoll>\xff</dbtplenarprotokoll>")
@@ -637,7 +637,7 @@ class BackfillSelectionTests(unittest.TestCase):
     #   reported as left alone; fails_when=the run says "not fetching" of a sitting it fetches;
     #   why_new=Codex review of the reader edges; seam=main (argv)
     def test_a_deferred_sitting_named_as_a_dossier_is_not_called_deferred(self) -> None:
-        listed = "a" * 32
+        listed = "a" * 32  # pregate-literal: EXPORT_FORMAT=32 the length of an MD5 hex digest, not the export format
         catalog = [{**catalog_protocol("21/1", "pp-1", "2026-06-11"), "xml_hash": listed}]
         with tempfile.TemporaryDirectory() as tmp:
             fetched = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

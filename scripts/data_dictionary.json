@@ -1716,7 +1716,7 @@
       }
     },
     "withheld_units": {
-      "meaning": "Zurückgehaltene Reden (ADR 0005): eine Rede, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Rede auf der geprüften Liste. Sie steht in keiner Zählung, weder als Rede noch als Beitrag. Text und Grund bleiben hier erhalten, außer bei Grund erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text entfernt (ADR 0007), Redner, Seite und Zahlen bleiben. Die Redner-ID oder, ist die Rede gelöscht, die DIP-Personenkennung bindet sie an Personen; ihre Sitzung ist für Reden nicht vollständig erfasst (ADR 0005).",
+      "meaning": "Zurückgehaltene Einheiten (ADR 0005), meist Reden: eine Einheit, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Einheit auf der geprüften Liste; would_be sagt, was jede wäre. Sie steht in keiner Zählung, weder als Rede noch als Beitrag. Text und Grund bleiben hier erhalten, außer bei Grund erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text entfernt (ADR 0007), Redner, Seite und Zahlen bleiben. Die Redner-ID oder, ist die Rede gelöscht, die DIP-Personenkennung bindet sie an Personen; ihre Sitzung ist für Reden nicht vollständig erfasst (ADR 0005).",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung aus Protokollkennung und Rede-ID.",
@@ -1759,6 +1759,12 @@
           "unit": "Meldungs- oder Begründungstext.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
           "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "would_be": {
+          "meaning": "Was die zurückgehaltene Einheit wäre, würde sie angenommen. speech: eine Rede. beitrag: ein Beitrag (Kurzintervention, Erwiderung, Erklärung, Frage oder Antwort einer Befragung, Ansprache oder Zwischenfrage). zu_protokoll: eine Rede zu Protokoll. procedural: Sitzungsleitung oder Verfahren. unreviewed: ihre Art ist erst zu prüfen (ADR 0004). own_words: der Rest einer Rede, die als andere Einheit beginnt und dort zählt.",
+          "unit": "Einer der Codes speech, beitrag, zu_protokoll, procedural, unreviewed, own_words.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py (would_be); bei einem Eintrag der geprüften Liste mit reads_as dessen Lesart (scripts/reviewed_units.json).",
+          "license": "eigene-auswertung"
         },
         "xml_redner_id": {
           "meaning": "Redner-ID der Quelle für den Redner der Rede, wie gedruckt; keine Personenzuordnung.",

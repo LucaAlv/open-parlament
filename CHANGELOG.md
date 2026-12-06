@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.13.0] - 2026-12-06
+
+Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.
+
+### Added
+
+- **`withheld_units.would_be` says what each withheld unit would be:** `speech` (a Rede), `beitrag`, `zu_protokoll` (a Rede zu Protokoll), `procedural`, `own_words` (the rest of a Rede counted where it begins) or `unreviewed`. It is the parser's reading, or the reviewed list's `reads_as` for a unit on that list, so the download labels it as the project's own reading. Today the 99 withheld units are 77 Reden, 20 Beiträge and 2 rests of other Reden. Export format 33.
+
+### Changed
+
+- **The *Erste Reden* metric counts a withheld unit as an earlier Rede only when it would be a Rede or is not yet reviewed.** A withheld Beitrag, Rede zu Protokoll, procedural unit or rest of another Rede no longer hides a speaker's first Rede.
+- **The build store is schema 19.** A schema 18 store is refused with the instruction to rebuild it with `--offline --repersist`.
+
 ## [0.48.12.0] - 2026-12-06
 
 Removing a unit's text on request no longer changes how it counts, and a reviewed reading that does not fit the Protokoll now stops the build. Before, the `erase` entry that replaces a `withhold` entry dropped that entry's reading (`reads_as`), so an erased Zwischenfrage in 18/158 would have counted as a printed Rede again. A reading was also taken on trust, so one put on the wrong unit removed a Rede from the counts with nothing raised. All 14 reviewed readings pass the new check, and parsing the 806 held XML files gives identical output, so no figure, schema or export format moves. No erasure has been made yet.

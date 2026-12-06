@@ -3266,6 +3266,15 @@ class VotesArchiveTests(unittest.TestCase):
                 self.assertEqual(build_site.column_source(table, column), "derived", (table, column))
         self.assertEqual(build_site.column_source("proceedings", "sachgebiet"), "dip")
 
+    # Value: protects=withheld_units.would_be, the project's own reading of what a withheld unit would be (the parser's
+    #   label or a withhold entry's reads_as), is labelled derived and licensed as eigene Auswertung, as contributions.kind
+    #   is; fails_when=the column falls back to the table's dip tag and the mixed layer, so the export captions a
+    #   classification DIP never supplies as source data; why_new=schema 19 adds the column; seam=none
+    def test_withheld_would_be_is_labelled_derived(self) -> None:
+        self.assertEqual(build_site.column_source("withheld_units", "would_be"), "derived")
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
+        self.assertEqual(dictionary["tables"]["withheld_units"]["columns"]["would_be"]["license"], "eigene-auswertung")
+
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):

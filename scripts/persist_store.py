@@ -37,7 +37,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -112,6 +112,10 @@ def require_current_schema(conn):
     if withheld and "dip_person_id" not in withheld:
         # Schema 17: no erased units (ADR 0007): no withheld_contributions and no
         # DIP identity on a withheld Rede; the cached reports are read again.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    if withheld and "would_be" not in withheld:
+        # Schema 18: no would_be on a withheld unit, so erste-reden counted a
+        # withheld Beitrag as a first Rede; the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     documents = {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
     if documents and "herausgeber" not in documents:
@@ -441,10 +445,11 @@ def initialize(conn: sqlite3.Connection) -> None:
           cut_rule_version INTEGER
         );
 
-        -- Reden the parser withheld (ADR 0005): a refused Rede, or one on the
-        -- reviewed list. Outside every count; no person bound. speeches and
-        -- contributions never hold them. An erased Rede (reason erased, ADR
-        -- 0007) keeps no text here or in its turns.
+        -- Units the parser withheld (ADR 0005): a refused Rede, a unit on the
+        -- reviewed list, or an erased Rede (reason erased, ADR 0007, which keeps
+        -- no text here or in its turns). Most are Reden; would_be says what each
+        -- would be. Outside every count; no person bound. speeches and
+        -- contributions never hold them.
         CREATE TABLE IF NOT EXISTS withheld_units (
           id TEXT PRIMARY KEY NOT NULL,
           protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
@@ -453,6 +458,10 @@ def initialize(conn: sqlite3.Connection) -> None:
           sequence INTEGER NOT NULL,
           reason TEXT NOT NULL,
           reason_detail TEXT NOT NULL,
+          -- what the unit would be if accepted: validate_dip_protocol.would_be, or
+          -- the withhold entry's reads_as; one of validate_dip_protocol.WOULD_BE_VALUES.
+          -- erste-reden counts a unit as an earlier Rede only as speech or unreviewed.
+          would_be TEXT NOT NULL,
           xml_redner_id TEXT,
           -- DIP Personenkennung of a speaker with no Redner-ID (D8): erste-reden binds it
           dip_person_id TEXT,
@@ -490,7 +499,8 @@ def initialize(conn: sqlite3.Connection) -> None:
         -- Beiträge erased on request (ADR 0007): a Zwischenfrage, Kurzintervention,
         -- Erwiderung, Fragestunde turn, written Rede or Ansprache. Outside every
         -- count; no person bound; never in contributions. text is always NULL.
-        -- withheld_units holds Reden only, so erste-reden and coverage read it alone.
+        -- withheld_units holds every other withheld unit, mostly Reden; would_be
+        -- says what each would be, and erste-reden reads it by would_be.
         CREATE TABLE IF NOT EXISTS withheld_contributions (
           id TEXT PRIMARY KEY NOT NULL,
           protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
@@ -1661,8 +1671,8 @@ def persist_contributions(
 def persist_withheld(
     conn: sqlite3.Connection, protocol_id: str, item: dict[str, Any], agenda_item_id: str, now: str
 ) -> None:
-    """The Reden the parser withheld in this item (ADR 0005), with the other
-    speakers' turns inside them. The speaker is kept as printed and bound to no
+    """The units the parser withheld in this item (ADR 0005), each with what it
+    would be (``would_be``) and the other speakers' turns inside it. The speaker is kept as printed and bound to no
     person: a withheld Rede adds nothing to a person, a Fraktion or a count."""
     for unit in item.get("xml_withheld") or []:
         rede_id = clean(unit.get("rede_id"))
@@ -1672,15 +1682,15 @@ def persist_withheld(
         conn.execute(
             """
             INSERT INTO withheld_units(
-              id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail,
+              id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail, would_be,
               xml_redner_id, dip_person_id, speaker_name, fraktion, page, page_quadrant, char_count, word_count,
               nested_word_count, text, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 unit_id, protocol_id, agenda_item_id, rede_id, int(unit["sequence"]),
-                unit["reason"], unit["reason_detail"],
+                unit["reason"], unit["reason_detail"], unit["would_be"],
                 derive.first_redner_id(speaker.get("xml_redner_id")),
                 canonical_dip_person_id(speaker.get("dip_person_id")),
                 clean(derive.undouble(speaker.get("display_name"))), clean(speaker.get("fraktion")),

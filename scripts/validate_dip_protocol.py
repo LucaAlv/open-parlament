@@ -2889,6 +2889,11 @@ WITHHOLD_READING: dict[str, tuple[str, str | None]] = {
     **{kind: (speech_kinds.REDE_STATUS[kind], kind) for kind in (
         speech_kinds.KURZINTERVENTION, speech_kinds.ERWIDERUNG, speech_kinds.ERKLAERUNG, speech_kinds.ZU_PROTOKOLL)},
 }
+#: Every ``would_be`` a withheld unit can carry (``would_be``, ``WITHHOLD_READING``),
+#: in the order the data dictionary lists them: the vocabulary of
+#: ``withheld_units.would_be``, which ``erste-reden`` filters on.
+WOULD_BE_VALUES: tuple[str, ...] = (
+    *dict.fromkeys(speech_kinds.REDE_STATUS.values()), "procedural", WOULD_BE_UNREVIEWED, WOULD_BE_OWN_WORDS)
 
 
 def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Exception | None = None, *, unit: str = "") -> str:
