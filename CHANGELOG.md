@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.11.0] - 2026-12-06
+
+A build and a data release now say the same thing about units withheld or removed on request, and the release script no longer hangs or crashes on a GitHub call. The build's closing summary names the removed Beiträge and the reason changes that CHANGES.md lists, and counts what the withheld cap would count. The export refuses a store where a withheld Rede is still stored as counted, or a removed Beitrag is still stored as a Rede. No figure moves: the reference store holds no such row.
+
+### Added
+
+- **The export refuses a store that counts a withheld Rede.** A Rede withheld for any reason that is also stored as a Rede or Beitrag of its sitting, or that holds a nested Beitrag, stops the distribution copy, as the store gate already did. A Beitrag removed on request that is also stored as a Rede stops it too, beside the existing check against the Beiträge.
+- **The build's summary names removed Beiträge and reason changes.** After a rebuild it lists the Beiträge newly removed on request and those no longer listed, the withheld Reden whose reason turned to or from "removed", and where a key went when it moved between the Reden and the Beiträge. One closing line says how many of these the withheld cap would count against the store the build replaced.
+
+### Changed
+
+- **The cap refusal says what to check for each key.** A release over the withheld cap now names three groups: units withheld or removed, keys no longer listed as removed but now withheld for another reason (their text ships in `withheld_units`, so read it), and keys no longer listed as removed under that key (renumbered, sitting left the export, or the request withdrawn).
+- **CHANGES.md speaks of the key when a withheld Rede leaves the list:** "unter diesem Schlüssel nicht mehr zurückgehalten", since the Rede may still be withheld under a renumbered key or its sitting may have left the export.
+- **A dry run that cannot check `--previous-manifest` builds no release directory.** It prints the version, tag and every refusal `--publish` would meet, but no directory built from an unchecked file blocks the later `--publish` in the same output directory.
+
+### Fixed
+
+- **Every `gh` call the release script makes has a time limit and reads any output encoding.** A stalled network refuses after 120 seconds (an hour for the upload) instead of hanging, and output that is not UTF-8 no longer ends the run with a traceback.
+- **A release tag left on GitHub without its release now names its fix.** When the latest tag has no release, the refusal says how to delete the tag and run again.
+
 ## [0.48.10.0] - 2026-12-06
 
 A Sitzung's Dossier page now says when a Beitrag was removed on request. Before, a Kurzintervention, Frage or Ansprache whose text was removed on request was missing from the page with no trace. The page now names its speaker and kind, without the text, in its TOP or in the section for Beiträge without a TOP. No such removal has been made yet, so no page shows the new line today. No figure, schema or export format moves.
