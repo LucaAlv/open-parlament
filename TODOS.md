@@ -126,13 +126,13 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 The cut of `api-sitzungen.html`, `settings.html` and the `fakt/` pages (branch `claude/surface-cuts`) left these items:
 
 - ~~**A rebuild keeps the cut pages.**~~ **Done on the same branch (PR #238 review):** `render_site` removes `fakt/`, `api-sitzungen.html` and `settings.html` before it writes the core pages, pinned by `test_a_rebuild_removes_the_cut_pages_an_older_build_left`. The snapshot renders under `.context/` (`*-after`, `*-base`, `main-*`) still hold the pages, which is correct for the revisions they record.
-- **Overview catalog counts without a reader.** `render_overview` (`scripts/build_site.py`, "Neueste API-Sitzung", the API-Sitzungen tile and the Wahlperiode badges) still counts the whole DIP catalog (4,667 sittings in a full build), but the sentence that explained the number and the catalog page it led to are gone, and the new subtitle speaks of this build's dossiers only. Drop or relabel the tiles and badges, or say in one sentence what they count.
-- **Votes archive footer article.** The `votes/index.html` footer reads "nicht jede Sitzung der DIP"; the site elsewhere treats DIP as neuter: "des DIP".
-- **Dead helper.** `protocol_source_links` (`scripts/build_site.py`, commented "used in the catalog rows") has no caller left.
-- **Stale comments and messages.** The page map at the top of `scripts/build_site.py` ("dossier cards + catalog teaser"), the comment "Older weeks live in the catalog pages instead" above the week radar, the `sitting-catalog` component description in `scripts/features/__init__.py` ("Zeigt den Katalog der Plenarprotokolle und API-Sitzungen."), and the build warnings "a Fakt needs every sitting DIP lists" and "Fakten may mix rule versions" still describe removed surfaces. README's catalog paragraph says the sittings beyond `--detail-limit` "stay catalog rows"; they stay in `data/plenarprotokoll-catalog.json` and on no page.
+- ~~**Overview catalog counts without a reader.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
+- ~~**Votes archive footer article.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
+- ~~**Dead helper.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
+- ~~**Stale comments and messages.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (`scripts/build_site.py`, around `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
-- **Unused imports.** `import reviewed_end_times` in `scripts/build_site.py` (its callers were the removed Fakt receipt renderers) and `import re` in `tests/test_facts.py` (the removed page tests used it).
-- **Cut-pages test hygiene.** In `test_the_cut_pages_are_gone_and_nothing_links_them`, the `startswith("fakt/")` assertion sits inside the `cut` subTest loop, so one leftover file reports three failures. Move it out of the loop.
+- ~~**Unused imports.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
+- ~~**Cut-pages test hygiene.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 
 **Effort:** S
 **Priority:** P3
@@ -209,7 +209,7 @@ Found by the `/gstack-ship` review of the `reads_as` change (PR #243: Codex, red
 
 ### Text-free withholding (ADR 0007): what the build of 2026-11-29 leaves open
 
-**What:** (a) A turn inside a Rede that is already withheld (a located refusal or a `withhold` entry) cannot be erased alone: its `nested:` key names no emitted unit and the entry stops as stale. The takedown draft says to erase the whole Rede then; a turn-level erase would need a reason on `withheld_turns`, which has none. (b) An erased Beitrag `<rede>` whose inner turn no rule reads (a located refusal would withhold it whole, with that turn's text) refuses; `check_withhold_one.py --kind erase` counts it under `beitrag_with_unread_turn`. One whose inner turns the rules read keeps them stored as Beiträge (8 Befragung turns in the 806-sitting check). (c) The Dossier names an erased Rede but not an erased Beitrag: it disappears from the Beiträge list with no line. (d) The schema-number pins updated on this branch (`tests/test_a1_followups.py`, `tests/test_repersist.py`, `tests/test_vote_links.py`) still carry `# pregate-literal: VERSION=16` comments from an older bump; the pre-gate's `literals` check reads every 17 and 18 in files that import the store module.
+**What:** (a) A turn inside a Rede that is already withheld (a located refusal or a `withhold` entry) cannot be erased alone: its `nested:` key names no emitted unit and the entry stops as stale. The takedown draft says to erase the whole Rede then; a turn-level erase would need a reason on `withheld_turns`, which has none. (b) An erased Beitrag `<rede>` whose inner turn no rule reads (a located refusal would withhold it whole, with that turn's text) refuses; `check_withhold_one.py --kind erase` counts it under `beitrag_with_unread_turn`. One whose inner turns the rules read keeps them stored as Beiträge (8 Befragung turns in the 806-sitting check). (c) ~~The Dossier names an erased Rede but not an erased Beitrag: it disappears from the Beiträge list with no line.~~ **Done 2026-12-06**: `render_html.render_withheld_contributions` names each erased Beitrag with its kind, in its TOP and in the sitting section „Beiträge ohne gesicherte TOP-Zuordnung“ (which now opens for a lone erased Beitrag); a TOP holding only one says „Keine Reden; weitere Beiträge siehe oben“, and a stored turn whose containing Beitrag was erased links to its name (`tests/test_erase.py` `SiteTests`: `test_the_dossier_names_an_erased_beitrag_in_its_top`, `test_the_dossier_opens_the_sitting_section_for_a_lone_erased_beitrag`, `test_a_top_with_only_an_erased_beitrag_points_above`, `test_a_turn_whose_beitrag_was_erased_links_to_its_line`). (d) The schema-number pins updated on this branch (`tests/test_a1_followups.py`, `tests/test_repersist.py`, `tests/test_vote_links.py`) still carry `# pregate-literal: VERSION=16` comments from an older bump; the pre-gate's `literals` check reads every 17 and 18 in files that import the store module.
 
 Left by the code review of `919959b` (2026-11-29); the owner then asked for all of them fixed:
 
@@ -283,6 +283,37 @@ Left by the /ship review of the (m) change (2026-11-30, native adversarial reade
 
 **Effort:** S each.
 **Priority:** P3 (no request has come in).
+
+### The cached-kind check skips erased Beiträge
+
+**What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. A row missing `sequence`, `kind` or `rede_id` fails the same way with a bare `KeyError`. Because the check runs before any page is written and rendering does not, such a failure can leave a half-rebuilt site: the Codex review of the erased-Beitrag Dossier change (2026-12-06) reproduced two reports where the first report's JSON and HTML were written before the second aborted. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks, require those three keys on each row, and test that the refusal comes before any write. Refuse there too a row whose `reason` is not `erased`: `render_withheld_contributions` prints every row under „Auf Verlangen entfernt“ and the nested-turn link takes the erased label from the constant, never from the row, so such a row would claim a removal on request that did not happen (native adversarial review of v0.48.10.0, 2026-12-06).
+
+**Why:** the refusal should name the report to rebuild, and come before anything on disk changes. Latent: only the parser writes the list, with kinds it validated, and `scripts/reviewed_units.json` holds no erase entry yet, so no cached report carries a row. Left by the plan for TODOS „Text-free withholding (ADR 0007)“ (c) (owner decision D4, 2026-12-06), since `build_site.py` was being edited by other sessions.
+
+**Effort:** S
+**Priority:** P3
+
+### ~~No test pins the undoubled name on the withheld lines~~
+
+**Done 2026-12-06** (v0.48.10.0): `tests/test_erase.py` `SiteTests` now render a doubled `display_name` on the withheld-Reden line („SvenjaSvenja SchulzeSchulze“) and on the erased-Beiträge line („GastGast ZweiZwei“) and assert the halved name with no doubled one left; a revert to the raw name fails both. A whitespace-only `display_name` („Unbekannter Redner“) is still unpinned.
+
+### A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word
+
+**What:** `render_html.render_contribution_details` links a stored Beitrag to its parent only when the parent is in `xml_speakers`, `xml_contributions` or (since `9af0464`) `xml_withheld_contributions`. A Kurzintervention or Erwiderung is its own `<rede>` whose `parent_rede_id` names the Rede it answers, and it stays stored when that Rede is withheld (ADR 0005) or erased (ADR 0007), as `validate_store_gate.withheld_also_counted` says. Its card then shows no „Bezugsrede“ link and no note that the Rede is withheld or its text removed, while a nested turn of an erased Beitrag now gets „(Text auf Verlangen entfernt)“. The comment `9af0464` added at `render_html.py:2071` („A withheld Rede's turns are never stored as Beiträge, so no parent is a withheld Rede“) is true for nested turns only and reads as if it covered every parent. Fix: look the parent up in `xml_withheld` too, link to the withheld-Rede line (which needs an id per name, as the erased-Beitrag line has) with the reason's label, and reword the comment.
+
+**Why:** the reader cannot tell that the Rede a Kurzintervention answers exists but is withheld. Predates `9af0464`. Found by the edge-case audit of the /review of `9af0464` (2026-12-06).
+
+**Effort:** S
+**Priority:** P3
+
+### The erased-Beitrag anchor uses raw keys, the stored row cleaned ones
+
+**What:** `render_withheld_contributions` and the nested-turn link build the anchor as `withheld_contribution_id(protocol.get("id"), row["rede_id"])`; `persist_store.persist_withheld_contributions` builds the row id from `clean(...)` of both, which collapses whitespace and NBSP. The docstring says each name „carries the id its stored row has“, which fails for a key with whitespace. Fix: build both from one function (review checklist class 4), or drop the claim. The HTML id also repeats its prefix (`withheld-withheld-contribution-v…`).
+
+**Why:** latent: parser keys, erase keys and protocol ids hold no whitespace today. Found by the edge-case audit of the /review of `9af0464` (2026-12-06).
+
+**Effort:** S
+**Priority:** P3
 
 ### Cut rule 4 and gate check 8: latent edges the ship review left
 

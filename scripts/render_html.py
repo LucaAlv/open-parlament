@@ -23,7 +23,7 @@ import derive
 import politikfelder
 import protocol_cut
 import antrag_text
-from stable_ids import contribution_occurrence_id, source_index, speech_occurrence_id, speech_rede_id
+from stable_ids import contribution_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id
 from stable_ids import document_issuer, document_number as stable_document_number
 import person_registry as registry
 import publication_state as publication
@@ -2066,6 +2066,16 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], parent)
                         containing = f'<a href="#contribution-{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
+            if not containing:
+                # The containing Beitrag was erased (ADR 0007): link to its name in the
+                # line render_withheld_contributions prints above. A withheld Rede's
+                # turns are never stored as Beiträge, so no parent is a withheld Rede.
+                for other in item.get("xml_withheld_contributions") or []:
+                    if other.get("rede_id") == parent:
+                        anchor = withheld_contribution_id(protocol.get("id"), parent)
+                        removed = speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
+                        containing = f'<a href="#withheld-{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
+                        break
         body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
         cards.append(f'<details class="speech-card" id="contribution-{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
     return '<div class="speech-cards contribution-cards">' + "".join(cards) + '</div>' if cards else ""
@@ -2090,6 +2100,14 @@ def render_top_contributions(item: dict[str, Any]) -> str:
     )
 
 
+def withheld_speaker_name(speaker: dict[str, Any] | None) -> str:
+    """The speaker of a withheld unit as the line names them: the name as the cards
+    print it (``derive.undouble``), with the Fraktion when the record has one."""
+    speaker = speaker or {}
+    name = derive.undouble(speaker.get("display_name")) or "Unbekannter Redner"
+    return f"{name} ({speaker['fraktion']})" if speaker.get("fraktion") else name
+
+
 def render_top_withheld(item: dict[str, Any]) -> str:
     """The Reden of one agenda item the parser withheld (ADR 0005) or erased on
     request (ADR 0007): who, and why, without the text. They count nowhere, so the page says so instead of
@@ -2099,12 +2117,8 @@ def render_top_withheld(item: dict[str, Any]) -> str:
         return ""
     parts = []
     for row in rows:
-        speaker = row.get("speaker") or {}
-        name = speaker.get("display_name") or "Unbekannter Redner"
-        if speaker.get("fraktion"):
-            name = f"{name} ({speaker['fraktion']})"
         label = speech_kinds.WITHHELD_REASONS.get(row.get("reason"), (row.get("reason") or "", ""))[0]
-        parts.append(f"{name}: {label}")
+        parts.append(f"{withheld_speaker_name(row.get('speaker'))}: {label}")
     noun = "Rede" if len(rows) == 1 else "Reden"
     # An erased Rede keeps no text anywhere (ADR 0007): the pointer says so.
     erased = sum(row.get("reason") == speech_kinds.ERASED for row in rows)
@@ -2114,6 +2128,30 @@ def render_top_withheld(item: dict[str, Any]) -> str:
     return (
         f'<p class="top-contributions top-withheld">Zurückgehalten, nicht mitgezählt ({format_int(len(rows))} {noun}): '
         f"{esc('; '.join(parts))}. {where}</p>"
+    )
+
+
+def render_withheld_contributions(item: dict[str, Any], protocol: dict[str, Any]) -> str:
+    """The Beiträge of one agenda item, or of the sitting, erased on request
+    (ADR 0007): who, and of what kind, without the text. An erased Beitrag counts
+    nowhere and is gone from the cards, so the page names it here. Each name carries
+    the id its stored row has, so a turn whose containing Beitrag was erased links
+    to it. Empty when there are none."""
+    rows = sorted(item.get("xml_withheld_contributions") or [], key=lambda row: row["sequence"])
+    if not rows:
+        return ""
+    parts = []
+    for row in rows:
+        speech_kinds.validate_kind(row["kind"])
+        anchor = withheld_contribution_id(protocol.get("id"), row["rede_id"])
+        entry = f"{withheld_speaker_name(row.get('speaker'))}, {speech_kinds.KIND_LABELS[row['kind']][0]}"
+        parts.append(f'<span id="withheld-{esc(anchor)}">{esc(entry)}</span>')
+    noun = "Beitrag" if len(rows) == 1 else "Beiträge"
+    # An erased Beitrag's reason is always "erased" (validate_dip_protocol.erased_contribution),
+    # so the line gives none per row; withheld_contributions keeps no text.
+    return (
+        f'<p class="top-contributions top-withheld">Auf Verlangen entfernt, nicht mitgezählt ({format_int(len(rows))} {noun}): '
+        f"{'; '.join(parts)}. Grund in withheld_contributions.</p>"
     )
 
 
@@ -3281,7 +3319,7 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
     if not cards:
         if item.get("xml_withheld"):
             return '<span class="muted">Keine gezählten Reden; zurückgehaltene Reden siehe oben</span>'
-        if item.get("xml_contributions"):
+        if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
         if reviewed_procedural(item):
             return f'<span class="muted">{esc(NO_REDEN_PROCEDURAL)}</span>'
@@ -3492,6 +3530,7 @@ def render_html(
               {top_documents_html}
               {render_top_contributions(item)}
               {render_top_withheld(item)}
+              {render_withheld_contributions(item, protocol)}
               {render_contribution_details(item, protocol, mp_lookup)}
               {top_bars}
               <div class="party-block">
@@ -3551,9 +3590,10 @@ def render_html(
     footer_nav = " · ".join(link for link in footer_links if link)
     footer_nav_html = f" {footer_nav}" if footer_nav else ""
     sitting_contributions_html = (
-        '<section class="top-card"><h2>Schriftliche Beiträge ohne gesicherte TOP-Zuordnung</h2>'
-        + render_top_contributions(report) + render_contribution_details(report, protocol, mp_lookup) + '</section>'
-        if report.get("xml_contributions") else ""
+        '<section class="top-card"><h2>Beiträge ohne gesicherte TOP-Zuordnung</h2>'
+        + render_top_contributions(report) + render_withheld_contributions(report, protocol)
+        + render_contribution_details(report, protocol, mp_lookup) + '</section>'
+        if report.get("xml_contributions") or report.get("xml_withheld_contributions") else ""
     )
     protocol_dev_sections = (
         "".join(components["dev-view"].dossier_sections(report, {"scope": "protocol"}))

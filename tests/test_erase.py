@@ -767,6 +767,11 @@ class StoreTests(unittest.TestCase):
             store.require_current_schema(conn)
 
 
+def page_text(page):
+    """A rendered page with its tags removed: the line as a reader sees it."""
+    return re.sub(r"<[^>]+>", "", page)
+
+
 class SiteTests(unittest.TestCase):
     # Value: protects=the Dossier names an erased Rede's speaker and says its text is removed, and stops pointing at
     #   withheld_units for a text that is not there; fails_when=the line claims the text is kept; why_new=erase kind; seam=render
@@ -781,6 +786,97 @@ class SiteTests(unittest.TestCase):
         line = html.render_top_withheld(both)
         self.assertIn("Eins (SPD): auf der geprüften Liste; Zwei (SPD): Text auf Verlangen entfernt", line)
         self.assertIn("Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist", line)
+        # Value: protects=the Reden line names a merged record's speaker as the cards do (derive.undouble);
+        #   fails_when=withheld_speaker_name reverts to the raw display_name and prints "SvenjaSvenja SchulzeSchulze";
+        #   why_new=TODOS "No test pins the undoubled name on the withheld lines"; seam=none; no_claim=whitespace-only names
+        doubled = {"xml_withheld": [{"reason": "erased", "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze",
+                                                                      "fraktion": "SPD"}}]}
+        line = html.render_top_withheld(doubled)
+        self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
+        self.assertNotIn("SvenjaSvenja", line)
+
+    # Value: protects=D1 (owner, 2026-12-06): an erased Beitrag is named in its TOP with its kind, without its text, and
+    #   points at withheld_contributions; two read in Protokoll order; fails_when=the erased Kurzintervention leaves no
+    #   trace on the page, or its words reach it; why_new=TODOS (c); seam=render
+    # Value (extension): protects=the Beiträge line undoubles a merged record's name, and a page with no Beitrag outside
+    #   a TOP opens no sitting section; fails_when=the line prints "GastGast ZweiZwei", or the section's condition renders
+    #   an empty "Beiträge ohne gesicherte TOP-Zuordnung" on every page; why_new=TODOS undoubled-name gap, and no test
+    #   asserted the section absent; seam=none; no_claim=placement order of the line within the TOP card
+    def test_the_dossier_names_an_erased_beitrag_in_its_top(self):
+        import render_html as html
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        [unit] = [c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] == "ID216604700"]
+        page = html.render_html(report(dip.parse_protocol_xml(xml, reviewed=[ERASE_MOVED]), "21/66"))
+        self.assertIn("Auf Verlangen entfernt, nicht mitgezählt (1 Beitrag): Lorenz Gösta Beutin (Die Linke), "
+                      "Kurzintervention. Grund in withheld_contributions.", page_text(page))
+        self.assertNotIn(html.esc(unit["text"][:60]), page)
+        self.assertNotIn("ohne gesicherte TOP-Zuordnung", page)
+        rows = [{"kind": "ansprache", "rede_id": "N9", "sequence": 9, "reason": "erased",
+                 "speaker": {"display_name": "GastGast ZweiZwei"}},
+                {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
+                 "speaker": {"display_name": "Eins Eins", "fraktion": "SPD"}}]
+        line = html.render_withheld_contributions({"index": 1, "xml_withheld_contributions": rows}, {"id": "18/7"})
+        self.assertIn("(2 Beiträge): Eins Eins (SPD), Kurzintervention; Gast Zwei, Ansprache. "
+                      "Grund in withheld_contributions.", page_text(line))
+        self.assertNotIn("GastGast", line)
+        self.assertEqual(line.count("<span id=\"withheld-"), 2)
+
+    # Value: protects=D1/D2 (owner, 2026-12-06): a sitting whose only Beitrag without a TOP was erased still opens the
+    #   section "Beiträge ohne gesicherte TOP-Zuordnung" and names it there; fails_when=the section needs a stored
+    #   Beitrag to render and the erased guest Ansprache vanishes, or its words reach the page; why_new=TODOS (c); seam=render
+    def test_the_dossier_opens_the_sitting_section_for_a_lone_erased_beitrag(self):
+        import render_html as html
+        body = (KUBICKI + '<p>Unser Gast.</p><name>Wolf Biermann:</name><p>Ein Lied für den Bundestag.</p>'
+                + '<p klasse="N">Vizepräsident Wolfgang Kubicki: </p><p>Danke.</p>' + rede("ID1", "11000001", "Meier"))
+        xml = (f'<dbtplenarprotokoll wahlperiode="18" sitzung-nr="30"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+               f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+        fingerprint = reviewed_units.text_sha256("Ein Lied für den Bundestag.")
+        parsed = dip.parse_protocol_xml(xml, reviewed=[GUEST, erase("N2", "", "18/30", text_sha256=fingerprint)])
+        page = html.render_html(report(parsed, "18/30"))
+        self.assertIn("Beiträge ohne gesicherte TOP-Zuordnung", page)
+        self.assertIn("Wolf Biermann, Ansprache", page_text(page))
+        self.assertNotIn("Schriftliche Beiträge", page)
+        self.assertNotIn("Ein Lied", page)
+
+    # Value: protects=a TOP whose only unit is an erased Beitrag points at the line above it instead of saying the XML
+    #   has no Reden and nothing else; fails_when=the card says "Keine Reden im XML" beside the erased line; why_new=TODOS (c); seam=render
+    # Value (extension): protects=a TOP with no erased Beitrag prints no erased-Beitrag line; fails_when=the empty guard
+    #   in render_withheld_contributions goes and every TOP card reads "Auf Verlangen entfernt, nicht mitgezählt
+    #   (0 Beiträge)"; why_new=no test reached the empty branch (mutant survived test_erase and test_a1_followups);
+    #   seam=none; no_claim=the sitting section's own guard (pinned in test_the_dossier_names_an_erased_beitrag_in_its_top)
+    def test_a_top_with_only_an_erased_beitrag_points_above(self):
+        import render_html as html
+        row = {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
+               "speaker": {"display_name": "Eins Eins", "fraktion": "SPD"}}
+        item = {"index": 1, "xml_withheld_contributions": [row]}
+        self.assertIn("Keine Reden; weitere Beiträge siehe oben", html.render_speech_details(item, html.item_stats(item)))
+        for empty in ({"index": 1}, {"index": 1, "xml_withheld_contributions": []}):
+            self.assertIn("Keine Reden im XML", html.render_speech_details(empty, html.item_stats(empty)))
+            self.assertEqual(html.render_withheld_contributions(empty, {"id": "18/7"}), "")
+
+    # Value: protects=D3 (owner, 2026-12-06): a stored Befragung answer whose containing Beitrag was erased links to the
+    #   erased Beitrag's name in the line and says its text is removed; fails_when=the card silently loses
+    #   "Enthaltender Beitrag", or the link and the line disagree on the id; why_new=TODOS (c); seam=render
+    def test_a_turn_whose_beitrag_was_erased_links_to_its_line(self):
+        import render_html as html
+        from stable_ids import contribution_occurrence_id, source_index, withheld_contribution_id
+        xml = (_support.FIXTURES / "a1-historical-18-84.xml").read_text(encoding="utf-8")
+        base = dip.parse_protocol_xml(xml, reviewed=[])
+        top = next(t for t in base["agenda_items"] if any(c["rede_id"] == "ID1808400600" for c in t["contributions"]))
+        host = next(c for c in top["contributions"] if c["rede_id"] == "ID1808400600")
+        parsed = dip.parse_protocol_xml(xml, reviewed=[erase("ID1808400600", dip.unit_identity(host["speaker"]), "18/84")])
+        item = dict(index=top["index"], **dip.xml_top_fields(parsed["agenda_items"][top["index"] - 1]))
+        answer = next(c for c in item["xml_contributions"] if c["rede_id"] == "nested:ID1808400600:2")
+        key = contribution_occurrence_id("18/84", source_index(item["index"]), answer["sequence"], answer["rede_id"])
+        cards = html.render_contribution_details(item, {"id": "18/84"})
+        start = cards.index(f'id="contribution-{key}"')
+        card = cards[start:cards.index("</details>", start)]
+        anchor = f"withheld-{withheld_contribution_id('18/84', 'ID1808400600')}"
+        self.assertIn(f'<a href="#{anchor}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', card)
+        line = html.render_withheld_contributions(item, {"id": "18/84"})
+        self.assertIn(f'<span id="{anchor}">', line)
+        self.assertIn("Dr. Petra Sitte (DIE LINKE), Frage in der Befragung der Bundesregierung", page_text(line))
 
 
 def unit(rede_id, reason, number="18/7"):
