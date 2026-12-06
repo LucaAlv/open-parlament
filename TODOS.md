@@ -190,42 +190,15 @@ Once `withheld_units` holds `would_be`, other readers can tell withheld Reden fr
 **Priority:** P3
 **Depends on:** `reads_as` on withhold entries (2026-11-30)
 
-### An erase entry loses the reviewed reading of a withheld unit
-
-**What:** `reviewed_units._check` refuses an erase entry beside a withhold entry for the same unit, and its message ("keep the erase entry alone") tells the operator to delete the withhold entry. That silently drops the entry's `reads_as`. The erase branch of `parse_protocol_xml` then takes `would_be` and `kind` from the parser's label, so an erased 18/158 Zwischenfrage would count as a printed Rede again and could move cut-file figures.
-
-**Why:** an erasure must not change what the file is read to print (ADR 0007 keeps erased units printed).
-
-**Fix:** an optional `reads_as` on erase entries, applied on the erase branch's withheld path under the same guards as on withhold entries (procedural or presidium unit, Befragung), and the `_check` message naming it.
-
-**Context:** eng review D3 of the `reads_as` change (2026-11-30). No erase entry exists today. Must land before the first erasure of a unit whose withhold entry has `reads_as`.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** `reads_as` on withhold entries (2026-11-30)
-
-### `reads_as` can override a reviewed presidium kind
-
-**What:** the reviewed branch of `parse_protocol_xml` refuses `reads_as` on a procedural unit (`procedural_reden`) and on a presidium unit not yet reviewed (`UnreviewedUnitError`). It does not refuse a presidium `<rede>` a presidium entry has already reviewed. With an `ansprache` entry and a `withhold` entry with `reads_as: "rede"` for the same unit (`_check` keys duplicates by sitting, unit and kind, so both load), the withheld record turns from `beitrag`/`ansprache` into `speech`/None and counts in `protocol_cut.printed_reden`. A probe on the test fixture's presidium `<rede>` confirmed it. The listed-unit path refuses every presidium `<rede>` (`mark_listed_units`: `rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede)`).
-
-**Why:** the refusal's own message says "a presidium unit's kind comes from a presidium entry", and a cut file holding such a unit would be judged by a reading the presidium entry contradicts. No current entry reaches it: none of the 14 withhold entries names a presidium unit.
-
-**Fix:** refuse `reads_as` where `rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede)` holds, as `mark_listed_units` does, and add the reviewed-Ansprache case to `test_a_stale_or_misapplied_entry_refuses` (`tests/test_withholding.py`).
-
-**Context:** red team in the `/gstack-ship` review of the `reads_as` change (2026-11-30, PR #243). Deferred under CLAUDE.md "Review findings: fix now or defer" as a latent issue.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** `reads_as` on withhold entries (2026-11-30)
-
 ### `reads_as`: what the review of 2026-11-30 leaves open
 
 Found by the `/gstack-ship` review of the `reads_as` change (PR #243: Codex, red team and the native adversarial pass). None reaches a current entry or moves a stored figure; each is deferred under CLAUDE.md "Review findings: fix now or defer" as latent or older than the change.
 
 1. **A reading does not reach the neighbouring units' labels.** `WITHHOLD_READING` is applied in the emit loop, after `speech_kinds.classify_reden` has labelled every `<rede>` and updated its exchange and Befragung state from the parser's misreading. `reads_as: "rede"` on the 21/66 fixture's Kurzintervention `ID216604700` still leaves `ID216604800` stored as an Erwiderung to it (`printed_kind_counts` gives `{'erwiderung': 1}`); `reads_as: "kurzintervention"` does not make the next Rede of the main speaker an Erwiderung; Codex reproduced a Befragung where `reads_as: "erklaerung"` lets the classifier take the Erklärung for a question, so the minister's opening report is stored as `befragung_antwort` and `printed_reden` drops to 0. The 14 entries are not affected: the four `rede` readings sit on units labelled as a plain Rede, and the Zwischenfrage and `own_words` readings sit between Reden. Fix: feed the reading into `classify_reden` as listed unit kinds are (`listed_unit`), or until an entry needs them narrow `reviewed_units.WITHHOLD_READINGS` to `rede`, `zwischenfrage` and `own_words` and refuse `reads_as` on a unit whose label is not a plain Rede. Fragestunde TOPs have no guard like the Befragung one.
 2. **The same swap is withheld by refusal in 9 more units, read as `speech`.** The asker's Zwischenfrage printed as its own `<rede>` with the rest of the Redner's Rede nested in it, withheld as `refused_nested_contribution`, so `reads_as` cannot reach it: 18/127 `ID1812705000`, 18/158 `ID1815826800`, `ID1815828300`, `ID1815828500`, `ID1815828700`, 18/159 `ID1815914100`, 18/160 `ID1816000400`, 19/18 `ID191806600`, 21/106 `ID2110609100:4` (a heuristic scan; confirm each against the XML). `printed_reden` would then go 18/158 104 → 100 (DIP 99), 18/127 95 → 94 (DIP 94), 21/106 83 → 82 (DIP 82). 19/18 counts 57 like DIP only because Dröge's Rede nested in `ID191802600` counts nowhere (see "A withheld unit's nested Reden and Beiträge count nowhere"), so fixing one without the other trips gate rule 3 there. None of these sittings carries the first-edition notice. Fix: a `withhold` entry with `reads_as` for each (their reason becomes `reviewed`), or a parser rule for the swap shape.
-3. **A `zwischenfrage` or `own_words` reading is not checked against the file.** A mistaken one removes a Rede from `printed_reden` with nothing raised. Fix: for `own_words`, require the nearest earlier unit in the TOP to be a stored or withheld Rede with the same first Redner-ID; for a `zwischenfrage` reading with nested turns, require the first nested speaker to be the Redner of the Rede before it.
-4. **`parse_protocol_xml(reviewed=...)` does not validate a list it is handed.** A `reads_as` outside `WITHHOLD_READING` fails with a bare `KeyError` instead of `ReviewedUnitsError`. Only tools pass a list (`check_withhold_one.py`, without `reads_as`). Fix: run the list through `reviewed_units._check`, or look the reading up with a refusal.
+3. ~~A `zwischenfrage` or `own_words` reading is not checked against the file.~~ **Done 2026-12-06** (branch `claude/reading-guards-bf9c69`): `check_withheld_readings`; a `zwischenfrage` without nested turns needs a Rede before it by another speaker (owner decision D2). All 14 entries pass.
+4. ~~`parse_protocol_xml(reviewed=...)` does not validate a list it is handed.~~ **Done 2026-12-06** (branch `claude/reading-guards-bf9c69`): `withheld_reading` refuses a reading outside `WITHHOLD_READING` with `ReviewedUnitsError`.
+5. **A `zwischenfrage` reading without nested turns is not checked where the unit's speaker has no identity.** `check_withheld_readings` passes it when the Rede before it is by anyone, since two speakers without identity never match. Only an erase entry (empty `redner_id`) can reach it; none exists. Fix if one is filed: refuse such a reading, or compare names. Found by the review of branch `claude/reading-guards-bf9c69` (2026-12-06).
 
 **Effort:** M
 **Priority:** P3
@@ -3195,6 +3168,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- An erase entry loses the reviewed reading of a withheld unit: done 2026-12-06 on branch `claude/reading-guards-bf9c69`. An `erase` entry may carry `reads_as` on a key that can name a Rede of a TOP; the erased unit takes the withheld-Rede path with that reading whatever its label (owner decision D1), under the guards a withhold entry meets (`validate_dip_protocol.withheld_reading`); `apply_erasures` refuses a reading on a Beitrag's key. No figure moved (0 erase entries).
+- `reads_as` can override a reviewed presidium kind: done 2026-12-06 on branch `claude/reading-guards-bf9c69`. `withheld_reading` refuses `reads_as` on a presidium `<rede>` a presidium entry reviewed, as `mark_listed_units` does. The TODO's premise that both entries load from the file was wrong (`_check` keys withhold and presidium entries alike by sitting and unit); it was reachable only through a handed list, and, once erase entries carry `reads_as`, through erase + `ansprache` on one id.
 - A unit withheld by the reviewed list keeps the parser's reading (cut rule 4 follow-up): v0.48.8.0 (PR #243), 2026-12-04. A `withhold` entry may state `reads_as` (`reviewed_units.WITHHOLD_READINGS`), which sets the withheld record's `would_be` and `kind` (`validate_dip_protocol.WITHHOLD_READING`); new `would_be` "own_words"; `would_be()` refuses a label kind with no status. All 14 entries carry it. Replay of 806 sittings: 10 records moved (18/158: 7 Zwischenfragen speech → beitrag/zwischenfrage, 2 continuations speech → own_words; 19/25 `ID192507100` speech → beitrag/zwischenfrage), `printed_reden` 18/158 113 → 104 (DIP 99) and 19/25 13 → 12 (DIP 11), the reviewed digest of 18/2, 18/83, 18/158, 19/18 and 19/25; withheld `would_be` 87/12 → 77 speech, 20 beitrag, 2 own_words; no store row, cut, mark or Kind warning moved.
 - WP 18: ten Reden zu Protokoll printed without a `<rede>` of their own (source-errors E17, P1): built 2026-11-26 on branch `claude/e17-wp18-texts-8bc435`. Twelve entries of kind `annex_rede` in `scripts/reviewed_units.json`, placed by `mark_annex_texts`; an unlisted structural shape refuses its sitting; speech rule 17. `zu_protokoll` 4,164 → 4,174, Lenkert's and Engelmeier's words leave Thews and Steiniger, Freudenstein's and Böhmer's rows get speaker and text; Reden and Fakten unchanged (`docs/plans/e17-wp18-texts.md`, "Outcome"). What it leaves open: "Bullet points of written Reden printed between two `<rede>`s".
 - Roster MdB records that never join their speaker (56 empty duplicate Personenseiten): v0.46.53.0, 2026-11-25. 41 pairs by a name rule with a namesake guard, 15 by reviewed `same_person` entries; empty MdB persons 56 → 0, `docs/plans/roster-duplicates/report.md`. What it leaves open: "Roster duplicates: what the build and its code review leave open".

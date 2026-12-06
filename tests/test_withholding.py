@@ -73,6 +73,11 @@ def resumed_with_an_unresolved_turn():
     return xml[:end] + remark + xml[end:]
 
 
+def by(rid, redner, last, nested=""):
+    """A <rede> owned by Redner-ID ``redner`` (empty: a speaker with none)."""
+    return rede(rid, last, nested).replace(f'id="{rid}-r"', f'id="{redner}"' if redner else "")
+
+
 def entry(rid, redner="", sitting_number="18/7"):
     return {"sitting": sitting_number, "rede_id": rid, "redner_id": redner or f"{rid}-r", "kind": "withhold", "reason": "Test."}
 
@@ -208,7 +213,8 @@ class ParserTests(unittest.TestCase):
             # against: 18/158's Zwischenfragen and continuations printed as a <rede> of their own.
             "reviewed zwischenfrage": (sitting(rede("R1"), rede("R2", "Zwei")), [{**entry("R2"), "reads_as": "zwischenfrage"}],
                                        "reviewed", "beitrag", "zwischenfrage"),
-            "reviewed own words": (sitting(rede("R1"), rede("R2", "Zwei")), [{**entry("R2"), "reads_as": "own_words"}],
+            # The rest of R1's Rede, printed as a <rede> of its own: same Redner-ID (check_withheld_readings).
+            "reviewed own words": (sitting(rede("R1"), by("R2", "R1-r", "Haupt")), [{**entry("R2", "R1-r"), "reads_as": "own_words"}],
                                    "reviewed", "own_words", None),
             # The other way: a <rede> the rules read as a Kurzintervention is a Rede after all.
             "reviewed rede": (kurz, [{**entry("ID216604700", "11004672", "21/66"), "reads_as": "rede"}], "reviewed", "speech", None),
@@ -218,6 +224,54 @@ class ParserTests(unittest.TestCase):
                 parsed = dip.parse_protocol_xml(xml, reviewed=reviewed)
                 [held] = [w for top in parsed["agenda_items"] for w in top["withheld"]]
                 self.assertEqual((held["reason"], held["would_be"], held["kind"]), (reason, would_be, kind))
+
+    # Value: protects=a zwischenfrage or own_words reading is checked against the file, for a withhold and an erase entry
+    #   alike: own_words needs the Rede before it in the TOP by the same speaker; zwischenfrage needs its first nested
+    #   turn by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker; a speaker
+    #   without identity matches no one; fails_when=a mistaken reading removes a Rede from printed_reden with nothing
+    #   raised; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open" item 3, owner decision D2; seam=parser
+    def test_a_reading_is_checked_against_the_file(self):
+        answer = '<p klasse="redner"><redner id="A"><name><nachname>Eins</nachname><fraktion>SPD</fraktion></name></redner></p><p>Ja.</p>'
+        other = '<p klasse="redner"><redner id="C"><name><nachname>Drei</nachname><fraktion>SPD</fraktion></name></redner></p><p>Ja.</p>'
+        passes = {
+            "own words after its speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "A", "Eins")), {"R2": ("A", "own_words")}),
+            "own words after a withheld Zwischenfrage": (
+                sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei"), by("R3", "A", "Eins")),
+                {"R2": ("B", "zwischenfrage"), "R3": ("A", "own_words")}),
+            "zwischenfrage answered by the Redner": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei", answer)),
+                                                     {"R2": ("B", "zwischenfrage")}),
+            "zwischenfrage after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
+                                                           {"R2": ("B", "zwischenfrage")}),
+        }
+        refuses = {
+            "own words after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
+                                                       {"R2": ("B", "own_words")}, "the Rede before it in this TOP is R1 by A"),
+            "own words first in its TOP": (sitting(by("R1", "A", "Eins")), {"R1": ("A", "own_words")}, "no Rede comes before it"),
+            "zwischenfrage answered by another speaker": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei", other)),
+                                                          {"R2": ("B", "zwischenfrage")}, "its first nested turn is by C"),
+            "zwischenfrage after its own speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "A", "Eins")),
+                                                           {"R2": ("A", "zwischenfrage")}, "the Rede before it in this TOP is R1 by A"),
+            "zwischenfrage first in its TOP": (sitting(by("R1", "A", "Eins")), {"R1": ("A", "zwischenfrage")},
+                                               "no Rede comes before it"),
+            "own words between speakers without identity": (sitting(by("R1", "", "Eins"), by("R2", "", "Eins")),
+                                                            {"R2": ("", "own_words")}, "the Rede before it in this TOP is R1 by \\(none\\)"),
+        }
+        reason = "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"
+        for kind in ("withhold", "erase"):
+            def entries(readings):
+                return [{**entry(rid, redner or "0"), "kind": kind, "reads_as": reading,
+                         **({"reason": reason, "redner_id": redner} if kind == "erase" else {})}
+                        for rid, (redner, reading) in readings.items()]
+            for label, (xml, readings) in passes.items():
+                with self.subTest(kind=kind, case=label):
+                    parsed = dip.parse_protocol_xml(xml, reviewed=entries(readings))
+                    held = {w["rede_id"]: w["would_be"] for w in parsed["agenda_items"][0]["withheld"]}
+                    self.assertEqual(held, {rid: dip.WITHHOLD_READING[reading][0] for rid, (_, reading) in readings.items()})
+            for label, (xml, readings, message) in refuses.items():
+                if kind == "withhold" and not all(redner for redner, _ in readings.values()):
+                    continue  # a withhold entry names a Redner-ID; only an erase entry names a speaker without one
+                with self.subTest(kind=kind, case=label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                    dip.parse_protocol_xml(xml, reviewed=entries(readings))
 
     # Value: protects=would_be names only a status from the closed set the readers know (speech, beitrag, zu_protokoll,
     #   procedural, unreviewed); a label kind with no status row refuses, as the emit path does;
@@ -305,6 +359,11 @@ class ReviewedListTests(unittest.TestCase):
                  # (ADR 0004), and no kind a Befragung's question format decides.
                  "reading on a presidium unit": (sitting(rede("R1"), presidium), [{**entry("R2", "P"), "reads_as": "rede"}],
                                                  presidium_kind),
+                 # A presidium <rede> a presidium entry has reviewed keeps that entry's kind (TODOS.md
+                 # "reads_as can override a reviewed presidium kind"); only a handed list holds both entries.
+                 "reading on a reviewed Ansprache": (
+                     sitting(rede("R1"), presidium),
+                     [{**entry("R2", "P"), "kind": "ansprache"}, {**entry("R2", "P"), "reads_as": "rede"}], presidium_kind),
                  "reading on an oath": (sitting(rede("R1"), oath), [{**entry("R2"), "reads_as": "rede"}], presidium_kind),
                  "reading on a procedural unit": (
                      resumed, [{**entry("ID214301700", ParserTests._owner(resumed, "ID214301700"), "21/43"), "reads_as": "rede"}],
@@ -318,6 +377,20 @@ class ReviewedListTests(unittest.TestCase):
         parsed = dip.parse_protocol_xml(question, reviewed=[{**entry("R2"), "reads_as": "erklaerung"}])
         [held] = parsed["agenda_items"][0]["withheld"]
         self.assertEqual((held["would_be"], held["kind"]), ("beitrag", "erklaerung"))
+
+    # Value: protects=a list handed to parse_protocol_xml skips reviewed_units._check, so a bad reading on a withhold or
+    #   erase entry there stops the run as the file's would, naming the entry; fails_when=it dies with a bare KeyError or
+    #   TypeError, or an empty reading falls back to the label silently; why_new=TODOS.md "reads_as: what the review of
+    #   2026-11-30 leaves open" item 4; seam=parser
+    def test_a_handed_list_with_a_bad_reading_refuses(self):
+        xml = sitting(rede("R1"), rede("R2", "Zwei"))
+        erase = {"sitting": "18/7", "rede_id": "R2", "redner_id": "R2-r", "kind": "erase",
+                 "reason": "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"}
+        for base in (entry("R2"), erase):
+            for reading in ("gastrede", ["rede"], ""):
+                with self.subTest(kind=base["kind"], reading=reading), self.assertRaisesRegex(
+                        reviewed_units.ReviewedUnitsError, "18/7 R2: reads_as .* is not one of erklaerung"):
+                    dip.parse_protocol_xml(xml, reviewed=[{**base, "reads_as": reading}])
 
     # Value: protects=a malformed list stops the run before any sitting; fails_when=a shape slips through; why_new=new file; seam=path
     def test_a_malformed_list_refuses_whole(self):

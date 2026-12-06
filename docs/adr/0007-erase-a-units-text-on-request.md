@@ -16,9 +16,9 @@ Decided by the owner on 2026-11-23 (release decision 7), amended 2026-11-28: bui
 
 ## Where it happens (D6)
 
-- A TOP `<rede>` or split part is erased where a `withhold` entry withholds, before same-asker Zwischenfragen merge, so its other speakers' turns keep one text-free record per marker. A unit a located refusal would withhold is erased in its place.
-- A Beitrag `<rede>` (Kurzintervention, Erwiderung, Befragung turn, Ansprache) erased there is a Beitrag. Another speaker's turn inside it stays the Beitrag it is, stored unchanged; only the host's own record is erased. One whose inner turn no rule reads (it would withhold the whole `<rede>` with that turn's text) refuses and needs a decision of its own.
-- `apply_erasures`, the parse's last step, erases the Beiträge outside TOP `<rede>` elements (nested, annex, Fragestunde, Ansprache), drops the text and paragraphs of every erased record and turn, and drops text and evidence of every diagnostic whose source or target is erased.
+- A TOP `<rede>` or split part is erased where a `withhold` entry withholds, before same-asker Zwischenfragen merge, so its other speakers' turns keep one text-free record per marker. A unit a located refusal would withhold is erased in its place. An erase entry may carry the `reads_as` of the `withhold` entry it replaces (ADR 0005), under the same guards; the erased record then takes `would_be` and Kind from that reading, whatever the label, so an erasure moves no figure (owner decision of 2026-12-06).
+- A Beitrag `<rede>` (Kurzintervention, Erwiderung, Befragung turn, Ansprache) erased there without `reads_as` is a Beitrag. Another speaker's turn inside it stays the Beitrag it is, stored unchanged; only the host's own record is erased. One whose inner turn no rule reads (it would withhold the whole `<rede>` with that turn's text) refuses and needs a decision of its own.
+- `apply_erasures`, the parse's last step, erases the Beiträge outside TOP `<rede>` elements (nested, annex, Fragestunde, Ansprache), drops the text and paragraphs of every erased record and turn, and drops text and evidence of every diagnostic whose source or target is erased. An entry it reaches that carries `reads_as` refuses: no reading reaches a Beitrag.
 
 ## Text moved out of the erased unit (D7)
 
