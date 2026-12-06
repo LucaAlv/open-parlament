@@ -676,10 +676,22 @@ class SiteTests(unittest.TestCase):
         line = html.render_top_withheld(both)
         self.assertIn("Eins (SPD): auf der geprüften Liste; Zwei (SPD): Text auf Verlangen entfernt", line)
         self.assertIn("Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist", line)
+        # Value: protects=the Reden line names a merged record's speaker as the cards do (derive.undouble);
+        #   fails_when=withheld_speaker_name reverts to the raw display_name and prints "SvenjaSvenja SchulzeSchulze";
+        #   why_new=TODOS "No test pins the undoubled name on the withheld lines"; seam=none; no_claim=whitespace-only names
+        doubled = {"xml_withheld": [{"reason": "erased", "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze",
+                                                                      "fraktion": "SPD"}}]}
+        line = html.render_top_withheld(doubled)
+        self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
+        self.assertNotIn("SvenjaSvenja", line)
 
     # Value: protects=D1 (owner, 2026-12-06): an erased Beitrag is named in its TOP with its kind, without its text, and
     #   points at withheld_contributions; two read in Protokoll order; fails_when=the erased Kurzintervention leaves no
     #   trace on the page, or its words reach it; why_new=TODOS (c); seam=render
+    # Value (extension): protects=the Beiträge line undoubles a merged record's name, and a page with no Beitrag outside
+    #   a TOP opens no sitting section; fails_when=the line prints "GastGast ZweiZwei", or the section's condition renders
+    #   an empty "Beiträge ohne gesicherte TOP-Zuordnung" on every page; why_new=TODOS undoubled-name gap, and no test
+    #   asserted the section absent; seam=none; no_claim=placement order of the line within the TOP card
     def test_the_dossier_names_an_erased_beitrag_in_its_top(self):
         import render_html as html
         xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
@@ -689,13 +701,15 @@ class SiteTests(unittest.TestCase):
         self.assertIn("Auf Verlangen entfernt, nicht mitgezählt (1 Beitrag): Lorenz Gösta Beutin (Die Linke), "
                       "Kurzintervention. Grund in withheld_contributions.", page_text(page))
         self.assertNotIn(html.esc(unit["text"][:60]), page)
+        self.assertNotIn("ohne gesicherte TOP-Zuordnung", page)
         rows = [{"kind": "ansprache", "rede_id": "N9", "sequence": 9, "reason": "erased",
-                 "speaker": {"display_name": "Gast Zwei"}},
+                 "speaker": {"display_name": "GastGast ZweiZwei"}},
                 {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
                  "speaker": {"display_name": "Eins Eins", "fraktion": "SPD"}}]
         line = html.render_withheld_contributions({"index": 1, "xml_withheld_contributions": rows}, {"id": "18/7"})
         self.assertIn("(2 Beiträge): Eins Eins (SPD), Kurzintervention; Gast Zwei, Ansprache. "
                       "Grund in withheld_contributions.", page_text(line))
+        self.assertNotIn("GastGast", line)
         self.assertEqual(line.count("<span id=\"withheld-"), 2)
 
     # Value: protects=D1/D2 (owner, 2026-12-06): a sitting whose only Beitrag without a TOP was erased still opens the
@@ -717,6 +731,10 @@ class SiteTests(unittest.TestCase):
 
     # Value: protects=a TOP whose only unit is an erased Beitrag points at the line above it instead of saying the XML
     #   has no Reden and nothing else; fails_when=the card says "Keine Reden im XML" beside the erased line; why_new=TODOS (c); seam=render
+    # Value (extension): protects=a TOP with no erased Beitrag prints no erased-Beitrag line; fails_when=the empty guard
+    #   in render_withheld_contributions goes and every TOP card reads "Auf Verlangen entfernt, nicht mitgezählt
+    #   (0 Beiträge)"; why_new=no test reached the empty branch (mutant survived test_erase and test_a1_followups);
+    #   seam=none; no_claim=the sitting section's own guard (pinned in test_the_dossier_names_an_erased_beitrag_in_its_top)
     def test_a_top_with_only_an_erased_beitrag_points_above(self):
         import render_html as html
         row = {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
@@ -725,6 +743,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn("Keine Reden; weitere Beiträge siehe oben", html.render_speech_details(item, html.item_stats(item)))
         for empty in ({"index": 1}, {"index": 1, "xml_withheld_contributions": []}):
             self.assertIn("Keine Reden im XML", html.render_speech_details(empty, html.item_stats(empty)))
+            self.assertEqual(html.render_withheld_contributions(empty, {"id": "18/7"}), "")
 
     # Value: protects=D3 (owner, 2026-12-06): a stored Befragung answer whose containing Beitrag was erased links to the
     #   erased Beitrag's name in the line and says its text is removed; fails_when=the card silently loses
