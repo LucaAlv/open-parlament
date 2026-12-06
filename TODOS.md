@@ -168,6 +168,8 @@ Replay of 2026-12-06 (806 sittings): 99 withheld units, 77 `speech` (73 refused,
 
 **Why:** "N Reden zurückgehalten" is wrong by 22 units on the current store wherever these readers print it.
 
+Three more readers, found in the branch review of 2026-12-06: (a) the N9 withheld share "% der Redewörter" (`build_site.py` around 4790) sums `withheld_units.word_count` for every unit, the 20 `beitrag` and 2 `own_words` units included, against a denominator of `speeches` only, so the share is inflated by their words; (b) DATA.md's N9 definition (`build_site._codebook_withheld`, "**Zurückgehaltene Rede:** eine Rede, ...") calls every `withheld_units` row a Rede, while the table description and data dictionary now say "Zurückgehaltene Einheiten, meist Reden" and export `would_be`, so DATA.md contradicts itself; decide its wording with the counts; (c) `validate_store_gate.withheld_without_redner_id` fails on any withheld unit with no Redner-ID and justifies itself by erste-reden's binding, but since v5 a unit read as `beitrag`, `zu_protokoll`, `procedural` or `own_words` binds no one there; all 99 units have a Redner-ID today, so no release is blocked yet. Scope it to `facts.ERSTE_REDEN_WITHHELD` or say in its docstring why every `would_be` stays strict.
+
 **Context:** split from "erste-reden counts withheld units known not to be Reden" (done 2026-12-06), whose scope was the metric and the stored column.
 
 **Effort:** S once decided
@@ -178,11 +180,32 @@ Replay of 2026-12-06 (806 sittings): 99 withheld units, 77 `speech` (73 refused,
 
 **What:** `validate_store_gate.py` checks each unprinted row against the recomputed cut (item 16d of "Cut Protokoll files"), but not the new `withheld_units.would_be` against the report's withheld record. A persist or carry-forward that wrote a stale or wrong `would_be` would move `erste-reden` with nothing raised. Fix: compare the stored value per (sitting, `rede_id`) with the report's `xml_withheld` record, as for unprinted rows.
 
+The release and correction-proof tooling misses a `would_be` change too (branch review, 2026-12-06): the manifest's `withheld_reden` entries carry only (document_number, rede_id, reason), so `release_changes.withheld_reason_changed` and CHANGES.md compare only `reason`, and `compare_store_values._withheld_rows` compares only (reason, word_count). Editing `reads_as` on an existing reviewed entry flips `would_be` (say `speech` to `beitrag`) with `reason` still `reviewed` and moves erste-reden debut rows; in an incomplete week no Fakt value moves either, so neither the changelog nor the README recipe "Validate a data correction" shows it. Carry `would_be` in both.
+
 **Context:** schema 19 (2026-12-06). Not done in that change because other sessions were editing the gate at the time.
 
 **Effort:** S
 **Priority:** P3
 **Depends on:** schema 19
+
+### erste-reden's withheld filter is an allow-list, and `would_be` has no CHECK
+
+**What:** `facts.ERSTE_REDEN_WITHHELD = ("speech", "unreviewed")` names the values that suppress a debut, so any other value leaves the debut standing. `WOULD_BE_VALUES` derives from `speech_kinds.REDE_STATUS.values()`, so a future Rede-like status joins it unseen, and `withheld_units.would_be` is `TEXT NOT NULL` with no CHECK, so a misspelled or new value is stored and silently excluded. Either posts a debut a withheld Rede precedes, against ADR 0005 ("drop a debut rather than post a false one"). No current input reaches it: the parser yields only the six values (`test_would_be_values_are_every_would_be_and_nothing_else`). Fix: invert to a deny-list (`beitrag`, `zu_protokoll`, `procedural`, `own_words`) so an unknown value suppresses, or add a test that places every `WOULD_BE_VALUES` member on one side; and add a CHECK interpolated from `WOULD_BE_VALUES` (as `forderung_state` interpolates its states), which answers plan decision D2's objection to a hand-kept literal list.
+
+**Context:** branch review of erste-reden v5, 2026-12-06 (Codex edge-case pass and the native edge-case audit).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** schema 19
+
+### Stale comments and docs after schema 19
+
+**What:** (1) `scripts/facts.py`: the `ERSTE_REDEN_WITHHELD` block was inserted between the `#: 0 for a sitting number of the form WP/number, else 1` doc-comment and `_MALFORMED_NUMBER`, so that comment now heads the wrong constant; move the block above it. (2) `validate_dip_protocol.withheld_record`'s docstring ends "The report keeps both, the store neither"; the store now keeps `would_be`. (3) ADR 0007 still says "`withheld_units` stays Reden only, so *Erste Reden*, coverage and completeness read it unchanged" ("Store, gate, export"), and its rejected `unit_kind` column ("Considered Options") is close to the `would_be` column schema 19 added; amend with a dated note. (4) Predating schema 19: `withheld_units.reason` is the project's code yet `build_site.column_source` tags it `dip` (not in `_COLUMN_SOURCE_DERIVED`); `would_be` got its own override in the review fix.
+
+**Context:** branch review of erste-reden v5, 2026-12-06.
+
+**Effort:** S
+**Priority:** P4
 
 ### A withheld unit's nested Reden and Beiträge count nowhere
 

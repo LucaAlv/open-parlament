@@ -3834,6 +3834,9 @@ _COLUMN_SOURCE_DERIVED = {
     ("protocols", "xml_cut"),
     ("protocols", "xml_cut_unplaced_reden"),
     ("unprinted_contributions", "kind"),
+    # What a withheld unit would be: the parser's label or its withhold entry's
+    # reads_as (validate_dip_protocol.would_be), not a DIP field.
+    ("withheld_units", "would_be"),
 }
 
 

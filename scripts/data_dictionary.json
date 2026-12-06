@@ -1764,7 +1764,7 @@
           "meaning": "Was die zurückgehaltene Einheit wäre, würde sie angenommen. speech: eine Rede. beitrag: ein Beitrag (Kurzintervention, Erwiderung, Erklärung, Frage oder Antwort einer Befragung, Ansprache oder Zwischenfrage). zu_protokoll: eine Rede zu Protokoll. procedural: Sitzungsleitung oder Verfahren. unreviewed: ihre Art ist erst zu prüfen (ADR 0004). own_words: der Rest einer Rede, die als andere Einheit beginnt und dort zählt.",
           "unit": "Einer der Codes speech, beitrag, zu_protokoll, procedural, unreviewed, own_words.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py (would_be); bei einem Eintrag der geprüften Liste mit reads_as dessen Lesart (scripts/reviewed_units.json).",
-          "license": "eigene-auswertung-uebernommene-quelldaten"
+          "license": "eigene-auswertung"
         },
         "xml_redner_id": {
           "meaning": "Redner-ID der Quelle für den Redner der Rede, wie gedruckt; keine Personenzuordnung.",
