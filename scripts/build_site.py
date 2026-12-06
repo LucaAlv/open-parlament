@@ -5507,11 +5507,19 @@ def _run_export(
         dist_conn.close()
         raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
                            + ". Rebuild with --offline --repersist; never publish this store.")
-    # A stored Beitrag keeps its text, so an erased one also among them would ship.
+    # A stored Rede or Beitrag keeps its text, so an erased unit also among them
+    # would ship, and any withheld Rede among them would count (ADR 0005). The
+    # gate's two queries, on the copy this publishes (TODOS (v)).
     also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
     if also_counted:
         dist_conn.close()
-        raise RuntimeError("export: erased Beiträge are also stored in contributions in the build store (ADR 0007): "
+        raise RuntimeError("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
+                           "store (ADR 0007): " + "; ".join(also_counted)
+                           + ". Rebuild with --offline --repersist; never publish this store.")
+    also_counted = pulse_store.withheld_reden_also_counted(dist_conn)
+    if also_counted:
+        dist_conn.close()
+        raise RuntimeError("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
                            + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:

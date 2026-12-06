@@ -567,6 +567,18 @@ class StoreTests(unittest.TestCase):
         conn.commit()
         self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 nested:ID2:2"])
 
+    # Value: protects=TODOS (v), D3: the gate flags an erased Beitrag that is also a stored Rede in speeches, whose text
+    #   counts there; fails_when=the shared query reads contributions only, so the gate and the export pass it;
+    #   why_new=the test above stores the duplicate as a Beitrag; seam=store
+    def test_the_gate_flags_an_erased_beitrag_also_stored_as_a_rede(self):
+        conn, path = self.persisted(mixed_entries)
+        conn.executescript("CREATE TEMP TABLE dup AS SELECT * FROM speeches WHERE rede_id = 'ID2'; "
+                           "UPDATE dup SET id = 'dup', rede_id = 'N2', sequence = 999; "
+                           "INSERT INTO speeches SELECT * FROM dup; DROP TABLE dup;")
+        conn.commit()
+        self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 N2"])
+        self.assertEqual(store.erased_beitraege_also_counted(conn), ["18/30 N2"])
+
     # Value: protects=D3 for the Fragestunde branch of the gate query: a stored Beitrag with no key is the erased turn
     #   when TOP and sequence agree, and another turn of the TOP is not; fails_when=the place match is dropped (a
     #   counted Fragestunde turn passes unnoticed) or loosened to the TOP alone (every Fragestunde erasure flags);
