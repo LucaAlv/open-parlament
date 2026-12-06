@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.12.0] - 2026-12-06
+
+Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.
+
+### Added
+
+- **`withheld_units.would_be` says what each withheld unit would be:** `speech` (a Rede), `beitrag`, `zu_protokoll` (a Rede zu Protokoll), `procedural`, `own_words` (the rest of a Rede counted where it begins) or `unreviewed`. It is the parser's reading, or the reviewed list's `reads_as` for a unit on that list, so the download labels it as the project's own reading. Today the 99 withheld units are 77 Reden, 20 Beiträge and 2 rests of other Reden. Export format 33.
+
+### Changed
+
+- **The *Erste Reden* metric counts a withheld unit as an earlier Rede only when it would be a Rede or is not yet reviewed.** A withheld Beitrag, Rede zu Protokoll, procedural unit or rest of another Rede no longer hides a speaker's first Rede.
+- **The build store is schema 19.** A schema 18 store is refused with the instruction to rebuild it with `--offline --repersist`.
+
 ## [0.48.10.0] - 2026-12-06
 
 A Sitzung's Dossier page now says when a Beitrag was removed on request. Before, a Kurzintervention, Frage or Ansprache whose text was removed on request was missing from the page with no trace. The page now names its speaker and kind, without the text, in its TOP or in the section for Beiträge without a TOP. No such removal has been made yet, so no page shows the new line today. No figure, schema or export format moves.
