@@ -83,9 +83,7 @@ class LegalPagesTests(unittest.TestCase):
     def test_the_cut_pages_are_gone_and_nothing_links_them(self) -> None:
         written = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
         leftovers = sorted(name for name in written if name in ("api-sitzungen.html", "settings.html", "fakt") or name.startswith("fakt/"))
-        for name in leftovers:
-            with self.subTest(leftover=name):
-                self.fail(f"cut page left in the build: {name}")
+        self.assertEqual(leftovers, [])
         for relative, markup in self.pages.items():
             with self.subTest(page=relative):
                 self.assertNotRegex(markup, r'href="(\.\./)*(api-sitzungen\.html|settings\.html|fakt/)')
@@ -94,9 +92,9 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
-    # Value: protects=the overview says what its sitting count and Wahlperiode badges cover (the whole DIP catalog back to 1949) and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
+    # Value: protects=the overview says what its sitting count and Wahlperiode badges cover (the DIP catalog of the build) and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
     def test_the_overview_names_what_its_counts_cover_and_the_footer_says_des_dip(self) -> None:
-        self.assertIn("ganzen DIP-Katalog seit 1949", self.pages["overview.html"])
+        self.assertIn("alle Sitzungen, die der DIP-Katalog dieses Builds führt", self.pages["overview.html"])
         self.assertIn("nicht jede Sitzung des DIP", self.pages["votes/index.html"])
         self.assertNotIn("Sitzung der DIP", self.pages["votes/index.html"])
 

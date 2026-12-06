@@ -11224,7 +11224,7 @@ def render_overview(
       </div>
     </section>
     <div class="periods">{period_badges}</div>
-    <p class="muted">Die Kachel „API-Sitzungen“ und die Wahlperioden-Marken zählen den ganzen DIP-Katalog seit 1949, nicht nur die Dossiers dieses Builds.</p>
+    <p class="muted">„Neueste API-Sitzung“, die Kachel „API-Sitzungen“ und die Wahlperioden-Marken zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
     <div class="section-head">
       <h2>Erzeugte Dossiers</h2>
       <p>Diese Seiten enthalten die XML-Protokollauswertung, die Aufmerksamkeit je Tagesordnungspunkt, Rednerinnen und Redner, Reden, zugeordnete DIP-Positionen und -Aktivitäten, verknüpfte Drucksachen, namentliche Abstimmungen, Personendatensätze und die Roh-API-Nutzdaten.</p>
