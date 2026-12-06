@@ -553,11 +553,94 @@ class StoreTests(unittest.TestCase):
                 conn = store.connect(path)
                 store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=entries)))
                 conn.close()
-            header, erased, refused = build.newly_withheld_lines(old, new)
-            self.assertIn("2 Rede(n) no longer in withheld_units (1 was erased", header)
-            self.assertIn("--confirm-withheld", header)
+            header, erased, refused, cap = build.newly_withheld_lines(old, new)
+            self.assertEqual(header, "[summary] 2 Rede(n) no longer in withheld_units:")
             self.assertEqual(erased, f"  18/7 R1, Haupt (SPD): was erased: {te.REASON}")
             self.assertIn("18/7 R2, Zwei (SPD): was refused_nested_contribution: ", refused)
+            # Only the erased R1 counts toward the cap (TODOS (q): one closing line, not a promise per section).
+            self.assertTrue(cap.startswith("[summary] 1 of these counts toward the withheld cap"), cap)
+            self.assertIn("--confirm-withheld", cap)
+
+
+def persisted_store(path, xml, entries, number):
+    """A build store at ``path`` holding the one sitting ``xml`` parsed under ``entries``."""
+    import test_erase as te
+    conn = store.connect(path)
+    store.persist_report(conn, te.report(dip.parse_protocol_xml(xml, reviewed=entries), number))
+    conn.commit()
+    conn.close()
+    return path
+
+
+class RunSummaryErasureTests(unittest.TestCase):
+    """The run summary reads both withheld stores and the reason changes (ADR 0007, TODOS (p), (q))."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def stores(self, xml, number, **entries):
+        return {name: persisted_store(self.dir / f"{name}.sqlite", xml, listed, number) for name, listed in entries.items()}
+
+    # Value: protects=TODOS (p): the run summary names an added and a released erased Beitrag and a key whose reason
+    #   turned to or from erased, the units CHANGES.md lists and publish counts toward the cap; fails_when=one or two such
+    #   units reach a release with no line on stderr, since publish asks only above the cap; why_new=the summary read
+    #   withheld_units keys only; seam=build summary
+    def test_the_run_summary_names_erased_beitraege_and_reason_changes(self):
+        import test_erase as te
+        xml = te.mixed_sitting()
+        paths = self.stores(xml, "18/30", plain=[te.GUEST], withheld=[te.GUEST, te.withhold("ID1", "11000001", "18/30")],
+                            mixed=te.mixed_entries(xml))
+        added = build.newly_withheld_lines(paths["plain"], paths["mixed"])
+        self.assertIn("[summary] 2 newly erased Beiträge, outside every count (ADR 0007):", added)
+        self.assertIn(f"  18/30 N2, Wolf Biermann: erased: {te.REASON}", added)
+        self.assertIn(f"  18/30 nested:ID2:2, Gast (Grüne): erased: {te.REASON}", added)
+        self.assertTrue(added[-1].startswith("[summary] 3 of these count toward the withheld cap"), added[-1])
+        released = build.newly_withheld_lines(paths["mixed"], paths["plain"])
+        self.assertIn("[summary] 2 erased Beiträge no longer in withheld_contributions:", released)
+        self.assertIn(f"  18/30 N2, Wolf Biermann: was erased: {te.REASON}", released)
+        changed = build.newly_withheld_lines(paths["withheld"], paths["mixed"])
+        self.assertIn("[summary] 1 withheld Rede(n) whose reason turned to or from erased:", changed)
+        self.assertIn(f"  18/30 ID1, Meier (SPD): was reviewed, now erased: {te.REASON}", changed)
+        self.assertTrue(changed[-1].startswith("[summary] 3 of these count toward the withheld cap"), changed[-1])
+        back = build.newly_withheld_lines(paths["mixed"], paths["withheld"])
+        self.assertIn("  18/30 ID1, Meier (SPD): was erased, now reviewed: Test.", back)
+
+    # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
+    #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
+    #   fails_when=the move reads as an erasure lifted, or the key counts twice; why_new=the summary read one list;
+    #   seam=build summary
+    def test_the_run_summary_names_a_moved_key_once_per_side(self):
+        import test_erase as te
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        paths = self.stores(xml, "21/66", rede=[te.KIND_REDE, te.ERASE_MOVED], beitrag=[te.ERASE_MOVED])
+        speaker = "Lorenz Gösta Beutin (Die Linke)"
+        to_beitrag = build.newly_withheld_lines(paths["rede"], paths["beitrag"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased Beitrag", to_beitrag)
+        self.assertIn(f"  21/66 ID216604700, {speaker}: erased: {te.REASON}", to_beitrag)
+        self.assertEqual("\n".join(to_beitrag).count("ID216604700"), 2)
+        self.assertTrue(to_beitrag[-1].startswith("[summary] 1 of these counts toward the withheld cap"), to_beitrag[-1])
+        to_rede = build.newly_withheld_lines(paths["beitrag"], paths["rede"])
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased Rede", to_rede)
+        self.assertEqual("\n".join(to_rede).count("ID216604700"), 2)
+
+    # Value: protects=TODOS (q): the summary's cap line says which baseline it counted against (the store this build
+    #   replaced) and that a release counts against the last published release, instead of promising what a release
+    #   counts; fails_when=an operator reads the summary's count as the release's; why_new=the hint per section
+    #   promised a count the cap computes from other manifests; seam=build summary
+    def test_the_run_summary_cap_line_names_both_baselines(self):
+        import test_erase as te
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        paths = self.stores(xml, "21/66", rede=[te.KIND_REDE, te.ERASE_MOVED], beitrag=[te.ERASE_MOVED])
+        lines = build.newly_withheld_lines(paths["rede"], paths["beitrag"])
+        self.assertEqual(
+            lines[-1],
+            "[summary] 1 of these counts toward the withheld cap against the store this build replaced; a release counts "
+            "against the last published release instead and, above 2, needs each confirmed with --confirm-withheld "
+            "(ADR 0005, ADR 0007); publish_release.py without --publish names them")
+        self.assertNotIn("if the last published release lists", "\n".join(lines))
+        self.assertEqual(sum("--confirm-withheld" in line for line in lines), 1)
 
 
 class OutputTests(unittest.TestCase):
