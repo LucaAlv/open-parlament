@@ -348,12 +348,14 @@ def seed_weeks(
                     conn.execute(
                         """
                         INSERT INTO withheld_units(id, protocol_id, agenda_item_id, rede_id, sequence, reason,
-                                                   reason_detail, xml_redner_id, speaker_name, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, 'reviewed', 'fixture', ?, ?, ?, ?)
+                                                   reason_detail, would_be, xml_redner_id, speaker_name, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, 'reviewed', 'fixture', ?, ?, ?, ?, ?)
                         """,
                         (
                             stable_key("withheld", protocol_id, rede_id), protocol_id,
                             agenda_item_ids[int(entry.get("item", 0))], rede_id, int(entry["sequence"]),
+                            # What the unit would be if accepted; a Rede unless the entry says otherwise.
+                            entry.get("would_be", "speech"),
                             # As persist_withheld stores it, and as upsert_mp keeps the
                             # speaker's id ("x-Ada Lovelace" -> "x-Ada").
                             derive.first_redner_id(entry.get("redner_id")), entry.get("speaker_name"), now, now,

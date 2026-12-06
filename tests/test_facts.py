@@ -818,6 +818,22 @@ class ErsteRedenTests(StoreCase):
         self.assertEqual((first["value"], second["value"]), (1, 1))
         self.assertEqual(second["citation"]["speakers"], ["Grace Hopper"])
 
+    # Value: protects=v5: a withheld unit known not to be a Rede (a Beitrag, a Rede zu Protokoll, a procedural unit, the
+    #   rest of another Rede) leaves its speaker's debut, while an undecided one (unreviewed) still drops it as a withheld
+    #   Rede does (ADR 0005: drop a debut rather than post a false one); fails_when=the withheld branch counts every
+    #   withheld unit (Straetmanns 19/12, Münz 19/14 lose their debut to a withheld Beitrag) or drops the unreviewed
+    #   ones; why_new=withheld_units.would_be (schema 19); seam=the metric SQL
+    def test_a_withheld_unit_counts_as_a_first_rede_only_as_a_rede_or_undecided(self) -> None:
+        for would_be, expected in (("beitrag", [1, 2]), ("zu_protokoll", [1, 2]), ("procedural", [1, 2]),
+                                   ("own_words", [1, 2]), ("unreviewed", [1, 1]), ("speech", [1, 1])):
+            with self.subTest(would_be):
+                self.fresh_store()
+                weeks = self.withheld_people()
+                weeks[0]["withheld"] = [{"redner_id": "x-Ada Lovelace", "rede_id": "IDA1", "sequence": 5,
+                                         "would_be": would_be}]
+                self.seed(weeks)
+                self.assertEqual(self.debut_values(), expected)
+
     # Value: protects="on or before" is the metric's own order, so a withheld Rede later the same day leaves the debut; fails_when=the withheld union ranks by day only or puts withheld rows first; why_new=the edge the plan names; seam=the metric SQL
     def test_a_withheld_rede_after_the_stored_first_one_leaves_the_debut(self) -> None:
         for label, withheld, expected in (
@@ -868,8 +884,8 @@ class ErsteRedenTests(StoreCase):
         self.unprinted("21/1", "Nobody Known")
         self.assertEqual(self.debut_values(), [1, 2])
 
-    def test_erste_reden_is_at_version_4(self) -> None:
-        self.assertEqual(facts.REGISTRY_BY_ID[ERSTE]["version"], 4)
+    def test_erste_reden_is_at_version_5(self) -> None:
+        self.assertEqual(facts.REGISTRY_BY_ID[ERSTE]["version"], 5)
 
     # Value: protects=a withheld Rede binds only the person with its Redner-ID; fails_when=the union joins withheld rows to the wrong person or to none; why_new=cross-binding guard; seam=the metric SQL
     def test_another_persons_withheld_rede_leaves_a_debut_standing(self) -> None:
@@ -931,6 +947,24 @@ class ErsteRedenTests(StoreCase):
         conn.commit()
         _first, second = self.debut_rows()
         self.assertIn("Ada Lovelace", second["citation"]["speakers"])
+
+    # Value: protects=v5 on the DIP arm of the binding: an erased unit bound by DIP person counts as an earlier Rede only
+    #   as a Rede; one ruled procedural (the one non-counted would_be an erased unit can carry) leaves the debut;
+    #   fails_when=the would_be filter guards the Redner-ID arm of the join's OR only; why_new=withheld_units.would_be
+    #   (schema 19); seam=the metric SQL
+    def test_an_erased_unit_bound_by_dip_identity_counts_only_as_a_rede(self) -> None:
+        for would_be, expected in (("procedural", [1, 2]), ("speech", [1, 1])):
+            with self.subTest(would_be):
+                self.fresh_store()
+                weeks = self.withheld_people()
+                weeks[0]["withheld"] = [{"redner_id": "x-Ada Lovelace", "rede_id": "IDA1", "sequence": 5,
+                                         "would_be": would_be}]
+                self.seed(weeks)
+                conn = self.writable()
+                conn.execute("UPDATE withheld_units SET xml_redner_id = NULL, dip_person_id = '4242', reason = 'erased'")
+                conn.execute("UPDATE mps SET dip_person_id = '4242' WHERE display_name = 'Ada Lovelace'")
+                conn.commit()
+                self.assertEqual(self.debut_values(), expected)
 
     def fresh_store(self) -> None:
         """A new store file, so one test can seed a variant of its weeks."""

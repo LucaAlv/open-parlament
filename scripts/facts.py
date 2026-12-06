@@ -62,6 +62,7 @@ from xml.sax.saxutils import escape
 import derive
 import protocol_cut
 import sqlite_open
+import validate_dip_protocol
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
 from render_html import agenda_topic, format_int, iso_week_key, speaker_party
@@ -191,6 +192,13 @@ SITZUNG_END_SQL = _clock("COALESCE(p.sitting_end_corrected, json_extract(p.xml_h
 _SITZUNG_START = SITZUNG_START_SQL
 _SITZUNG_END = SITZUNG_END_SQL
 #: 0 for a sitting number of the form WP/number, else 1 (sorted after them).
+#: The ``withheld_units.would_be`` values ``erste-reden`` counts as an earlier
+#: Rede of the unit's speaker (v5): a would-be Rede, and a unit not yet reviewed
+#: (ADR 0004), which may be one. A Beitrag, a Rede zu Protokoll, a procedural
+#: unit and the rest of another Rede (``own_words``) are no first Rede.
+ERSTE_REDEN_WITHHELD: tuple[str, ...] = ("speech", validate_dip_protocol.WOULD_BE_UNREVIEWED)
+_ERSTE_REDEN_WITHHELD_SQL = ", ".join(f"'{value}'" for value in ERSTE_REDEN_WITHHELD)
+
 _MALFORMED_NUMBER = (
     "CASE WHEN p.document_number GLOB '[0-9]*/[0-9]*' AND p.document_number NOT GLOB '*[^0-9/]*' "
     "AND p.document_number NOT GLOB '*/*/*' THEN 0 ELSE 1 END"
@@ -392,7 +400,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "erste-reden",
-        "version": 4,
+        "version": 5,
         "title": "Die meisten ersten Reden der Woche",
         "unit": "Abgeordnete mit ihrer ersten Rede",
         "direction": "max",
@@ -425,6 +433,19 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         # 18); any other withheld Rede binds by Redner-ID alone, and the store
         # gate lists one without for the owner. No row before schema 18 carried
         # one, so no v4 figure moves and the version stays.
+        #
+        # v5 (schema 19): a withheld unit counts as an earlier Rede only where
+        # it would be a Rede (would_be "speech") or is undecided ("unreviewed",
+        # ADR 0004; ADR 0005 drops a debut rather than post a false one). A unit
+        # read as a Beitrag, a Rede zu Protokoll, a procedural unit or the rest
+        # of another Rede ("own_words") no longer suppresses a debut, on either
+        # arm of the binding. On the replay of 2026-12-06 (806 sittings) two debut
+        # rows return, each once suppressed by a withheld Beitrag: Friedrich
+        # Straetmanns (19/12 ID191202900) in 19/14 ID191410700, 2018-W08, and
+        # Volker Münz (19/14 ID191411900) in 19/26 ID192616100, 2018-W16. Both
+        # weeks stay incomplete for speeches, since a withheld unit of any
+        # would_be makes its sitting incomplete (ADR 0005), so no Fakt value
+        # moved; see TODOS.md.
         "sql": (
             "WITH speaker AS (\n"
             "  SELECT s.id AS speech_id, NULL AS withheld_id, 0 AS withheld,\n"
@@ -450,6 +471,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             "  JOIN mp_canonical mc ON mc.mp_id = m.id\n"
             "  JOIN protocols p ON p.id = w.protocol_id\n"
             "  JOIN agenda_items ai ON ai.id = w.agenda_item_id\n"
+            f"  WHERE w.would_be IN ({_ERSTE_REDEN_WITHHELD_SQL})\n"
             "  UNION ALL\n"
             "  SELECT NULL, u.id, 1,\n"
             "         p.date, p.document_number,\n"

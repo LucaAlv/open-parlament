@@ -518,8 +518,8 @@ class CompareStoreValuesTests(unittest.TestCase):
                 item = conn.execute("SELECT id FROM agenda_items").fetchone()[0]
                 for sequence, (rede_id, reason, words) in enumerate(rows, start=5):
                     conn.execute(
-                        "INSERT INTO withheld_units(id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail, word_count, "
-                        "created_at, updated_at) VALUES (?, 'p-21/1', ?, ?, ?, ?, 'x', ?, ?, ?)",
+                        "INSERT INTO withheld_units(id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail, would_be, word_count, "
+                        "created_at, updated_at) VALUES (?, 'p-21/1', ?, ?, ?, ?, 'x', 'speech', ?, ?, ?)",
                         (f"w-{rede_id}", item, rede_id, sequence, reason, words, NOW, NOW))
                 conn.commit()
             finally:
