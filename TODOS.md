@@ -310,21 +310,16 @@ Left by the /ship review of the (m) change (2026-11-30, native adversarial reade
 
 ### The cached-kind check skips erased Beiträge
 
-**What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. A row missing `sequence`, `kind` or `rede_id` fails the same way with a bare `KeyError`. Because the check runs before any page is written and rendering does not, such a failure can leave a half-rebuilt site: the Codex review of the erased-Beitrag Dossier change (2026-12-06) reproduced two reports where the first report's JSON and HTML were written before the second aborted. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks, require those three keys on each row, and test that the refusal comes before any write.
+**What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. A row missing `sequence`, `kind` or `rede_id` fails the same way with a bare `KeyError`. Because the check runs before any page is written and rendering does not, such a failure can leave a half-rebuilt site: the Codex review of the erased-Beitrag Dossier change (2026-12-06) reproduced two reports where the first report's JSON and HTML were written before the second aborted. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks, require those three keys on each row, and test that the refusal comes before any write. Refuse there too a row whose `reason` is not `erased`: `render_withheld_contributions` prints every row under „Auf Verlangen entfernt“ and the nested-turn link takes the erased label from the constant, never from the row, so such a row would claim a removal on request that did not happen (native adversarial review of v0.48.10.0, 2026-12-06).
 
 **Why:** the refusal should name the report to rebuild, and come before anything on disk changes. Latent: only the parser writes the list, with kinds it validated, and `scripts/reviewed_units.json` holds no erase entry yet, so no cached report carries a row. Left by the plan for TODOS „Text-free withholding (ADR 0007)“ (c) (owner decision D4, 2026-12-06), since `build_site.py` was being edited by other sessions.
 
 **Effort:** S
 **Priority:** P3
 
-### No test pins the undoubled name on the withheld lines
+### ~~No test pins the undoubled name on the withheld lines~~
 
-**What:** `render_html.withheld_speaker_name` (added for the erased-Beitrag line) also names the speakers in `render_top_withheld`, so a withheld or erased Rede now prints its name through `derive.undouble` („SvenjaSvenja SchulzeSchulze“ → „Svenja Schulze“), and a whitespace-only `display_name` prints „Unbekannter Redner“ instead of a blank. That matches the cards (`derive.speaker_display_name`), but every `SiteTests` row in `tests/test_erase.py` uses a single name, which `undouble` leaves unchanged. Fix: give one row of the erased-Rede test and one row of `test_the_dossier_names_an_erased_beitrag_in_its_top` a doubled `display_name`, and assert the halved name with no doubled one left.
-
-**Why:** a revert to the raw name would pass every test. Found by the testing specialist of the /review of `9af0464` (2026-12-06).
-
-**Effort:** S
-**Priority:** P3
+**Done 2026-12-06** (v0.48.10.0): `tests/test_erase.py` `SiteTests` now render a doubled `display_name` on the withheld-Reden line („SvenjaSvenja SchulzeSchulze“) and on the erased-Beiträge line („GastGast ZweiZwei“) and assert the halved name with no doubled one left; a revert to the raw name fails both. A whitespace-only `display_name` („Unbekannter Redner“) is still unpinned.
 
 ### A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word
 
