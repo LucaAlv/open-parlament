@@ -233,7 +233,7 @@ Found by the `/gstack-ship` review of the `reads_as` change (PR #243: Codex, red
 
 ### Text-free withholding (ADR 0007): what the build of 2026-11-29 leaves open
 
-**What:** (a) A turn inside a Rede that is already withheld (a located refusal or a `withhold` entry) cannot be erased alone: its `nested:` key names no emitted unit and the entry stops as stale. The takedown draft says to erase the whole Rede then; a turn-level erase would need a reason on `withheld_turns`, which has none. (b) An erased Beitrag `<rede>` whose inner turn no rule reads (a located refusal would withhold it whole, with that turn's text) refuses; `check_withhold_one.py --kind erase` counts it under `beitrag_with_unread_turn`. One whose inner turns the rules read keeps them stored as Beiträge (8 Befragung turns in the 806-sitting check). (c) The Dossier names an erased Rede but not an erased Beitrag: it disappears from the Beiträge list with no line. (d) The schema-number pins updated on this branch (`tests/test_a1_followups.py`, `tests/test_repersist.py`, `tests/test_vote_links.py`) still carry `# pregate-literal: VERSION=16` comments from an older bump; the pre-gate's `literals` check reads every 17 and 18 in files that import the store module.
+**What:** (a) A turn inside a Rede that is already withheld (a located refusal or a `withhold` entry) cannot be erased alone: its `nested:` key names no emitted unit and the entry stops as stale. The takedown draft says to erase the whole Rede then; a turn-level erase would need a reason on `withheld_turns`, which has none. (b) An erased Beitrag `<rede>` whose inner turn no rule reads (a located refusal would withhold it whole, with that turn's text) refuses; `check_withhold_one.py --kind erase` counts it under `beitrag_with_unread_turn`. One whose inner turns the rules read keeps them stored as Beiträge (8 Befragung turns in the 806-sitting check). (c) ~~The Dossier names an erased Rede but not an erased Beitrag: it disappears from the Beiträge list with no line.~~ **Done 2026-12-06**: `render_html.render_withheld_contributions` names each erased Beitrag with its kind, in its TOP and in the sitting section „Beiträge ohne gesicherte TOP-Zuordnung“ (which now opens for a lone erased Beitrag); a TOP holding only one says „Keine Reden; weitere Beiträge siehe oben“, and a stored turn whose containing Beitrag was erased links to its name (`tests/test_erase.py` `SiteTests`: `test_the_dossier_names_an_erased_beitrag_in_its_top`, `test_the_dossier_opens_the_sitting_section_for_a_lone_erased_beitrag`, `test_a_top_with_only_an_erased_beitrag_points_above`, `test_a_turn_whose_beitrag_was_erased_links_to_its_line`). (d) The schema-number pins updated on this branch (`tests/test_a1_followups.py`, `tests/test_repersist.py`, `tests/test_vote_links.py`) still carry `# pregate-literal: VERSION=16` comments from an older bump; the pre-gate's `literals` check reads every 17 and 18 in files that import the store module.
 
 Left by the code review of `919959b` (2026-11-29); the owner then asked for all of them fixed:
 
@@ -307,6 +307,15 @@ Left by the /ship review of the (m) change (2026-11-30, native adversarial reade
 
 **Effort:** S each.
 **Priority:** P3 (no request has come in).
+
+### The cached-kind check skips erased Beiträge
+
+**What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks.
+
+**Why:** the refusal should name the report to rebuild. Latent: only the parser writes the list, with kinds it validated. Left by the plan for TODOS „Text-free withholding (ADR 0007)“ (c) (owner decision D4, 2026-12-06), since `build_site.py` was being edited by other sessions.
+
+**Effort:** S
+**Priority:** P3
 
 ### Cut rule 4 and gate check 8: latent edges the ship review left
 
