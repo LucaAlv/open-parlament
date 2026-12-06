@@ -82,10 +82,10 @@ class LegalPagesTests(unittest.TestCase):
     # Value: protects=Stage 2 step 0 (docs/plans/render-layer-and-order.md): the catalog page, the settings notice and the Fakt der Woche pages are not built, no page links to them, and the sources page and the overview drop the sitting list and the catalog button; fails_when=a cut page or its link comes back
     def test_the_cut_pages_are_gone_and_nothing_links_them(self) -> None:
         written = {path.relative_to(self.output).as_posix() for path in self.output.rglob("*")}
-        for cut in ("api-sitzungen.html", "settings.html", "fakt"):
-            with self.subTest(cut=cut):
-                self.assertNotIn(cut, written)
-                self.assertEqual([name for name in written if name.startswith("fakt/")], [])
+        leftovers = sorted(name for name in written if name in ("api-sitzungen.html", "settings.html", "fakt") or name.startswith("fakt/"))
+        for name in leftovers:
+            with self.subTest(leftover=name):
+                self.fail(f"cut page left in the build: {name}")
         for relative, markup in self.pages.items():
             with self.subTest(page=relative):
                 self.assertNotRegex(markup, r'href="(\.\./)*(api-sitzungen\.html|settings\.html|fakt/)')
@@ -93,6 +93,12 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Erzeugte Sitzungsdatensätze", self.pages["sources.html"])
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
+
+    # Value: protects=the overview says what its sitting count and Wahlperiode badges cover (the whole DIP catalog back to 1949) and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
+    def test_the_overview_names_what_its_counts_cover_and_the_footer_says_des_dip(self) -> None:
+        self.assertIn("ganzen DIP-Katalog seit 1949", self.pages["overview.html"])
+        self.assertIn("nicht jede Sitzung des DIP", self.pages["votes/index.html"])
+        self.assertNotIn("Sitzung der DIP", self.pages["votes/index.html"])
 
     # Value: protects=a render into an output directory a pre-cut build left behind removes the cut pages, so the published tree matches a fresh build; fails_when=fakt/, api-sitzungen.html or settings.html survive a rebuild; why_new=code review of the surface cut; seam=build_demo into a seeded directory; no_claim=other stale files
     def test_a_rebuild_removes_the_cut_pages_an_older_build_left(self) -> None:
