@@ -310,9 +310,36 @@ Left by the /ship review of the (m) change (2026-11-30, native adversarial reade
 
 ### The cached-kind check skips erased Beiträge
 
-**What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks.
+**What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. A row missing `sequence`, `kind` or `rede_id` fails the same way with a bare `KeyError`. Because the check runs before any page is written and rendering does not, such a failure can leave a half-rebuilt site: the Codex review of the erased-Beitrag Dossier change (2026-12-06) reproduced two reports where the first report's JSON and HTML were written before the second aborted. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks, require those three keys on each row, and test that the refusal comes before any write.
 
-**Why:** the refusal should name the report to rebuild. Latent: only the parser writes the list, with kinds it validated. Left by the plan for TODOS „Text-free withholding (ADR 0007)“ (c) (owner decision D4, 2026-12-06), since `build_site.py` was being edited by other sessions.
+**Why:** the refusal should name the report to rebuild, and come before anything on disk changes. Latent: only the parser writes the list, with kinds it validated, and `scripts/reviewed_units.json` holds no erase entry yet, so no cached report carries a row. Left by the plan for TODOS „Text-free withholding (ADR 0007)“ (c) (owner decision D4, 2026-12-06), since `build_site.py` was being edited by other sessions.
+
+**Effort:** S
+**Priority:** P3
+
+### No test pins the undoubled name on the withheld lines
+
+**What:** `render_html.withheld_speaker_name` (added for the erased-Beitrag line) also names the speakers in `render_top_withheld`, so a withheld or erased Rede now prints its name through `derive.undouble` („SvenjaSvenja SchulzeSchulze“ → „Svenja Schulze“), and a whitespace-only `display_name` prints „Unbekannter Redner“ instead of a blank. That matches the cards (`derive.speaker_display_name`), but every `SiteTests` row in `tests/test_erase.py` uses a single name, which `undouble` leaves unchanged. Fix: give one row of the erased-Rede test and one row of `test_the_dossier_names_an_erased_beitrag_in_its_top` a doubled `display_name`, and assert the halved name with no doubled one left.
+
+**Why:** a revert to the raw name would pass every test. Found by the testing specialist of the /review of `9af0464` (2026-12-06).
+
+**Effort:** S
+**Priority:** P3
+
+### A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word
+
+**What:** `render_html.render_contribution_details` links a stored Beitrag to its parent only when the parent is in `xml_speakers`, `xml_contributions` or (since `9af0464`) `xml_withheld_contributions`. A Kurzintervention or Erwiderung is its own `<rede>` whose `parent_rede_id` names the Rede it answers, and it stays stored when that Rede is withheld (ADR 0005) or erased (ADR 0007), as `validate_store_gate.withheld_also_counted` says. Its card then shows no „Bezugsrede“ link and no note that the Rede is withheld or its text removed, while a nested turn of an erased Beitrag now gets „(Text auf Verlangen entfernt)“. The comment `9af0464` added at `render_html.py:2071` („A withheld Rede's turns are never stored as Beiträge, so no parent is a withheld Rede“) is true for nested turns only and reads as if it covered every parent. Fix: look the parent up in `xml_withheld` too, link to the withheld-Rede line (which needs an id per name, as the erased-Beitrag line has) with the reason's label, and reword the comment.
+
+**Why:** the reader cannot tell that the Rede a Kurzintervention answers exists but is withheld. Predates `9af0464`. Found by the edge-case audit of the /review of `9af0464` (2026-12-06).
+
+**Effort:** S
+**Priority:** P3
+
+### The erased-Beitrag anchor uses raw keys, the stored row cleaned ones
+
+**What:** `render_withheld_contributions` and the nested-turn link build the anchor as `withheld_contribution_id(protocol.get("id"), row["rede_id"])`; `persist_store.persist_withheld_contributions` builds the row id from `clean(...)` of both, which collapses whitespace and NBSP. The docstring says each name „carries the id its stored row has“, which fails for a key with whitespace. Fix: build both from one function (review checklist class 4), or drop the claim. The HTML id also repeats its prefix (`withheld-withheld-contribution-v…`).
+
+**Why:** latent: parser keys, erase keys and protocol ids hold no whitespace today. Found by the edge-case audit of the /review of `9af0464` (2026-12-06).
 
 **Effort:** S
 **Priority:** P3
