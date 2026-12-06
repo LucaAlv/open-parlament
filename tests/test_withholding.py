@@ -246,6 +246,12 @@ class ParserTests(unittest.TestCase):
         refuses = {
             "own words after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
                                                        {"R2": ("B", "own_words")}, "the Rede before it in this TOP is R1 by A"),
+            # Value: protects=the Rede before a reading is the nearest one, not the first in the TOP; fails_when=before[-1]
+            #   becomes before[0] (TODOS.md item 7); why_new=no case had two Reden before the read unit; seam=none;
+            #   no_claim=withheld Reden in `reden`, the `asked and` and reviewed_kind guards
+            "own words after its speaker's Rede and another's": (
+                sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei"), by("R3", "A", "Eins")),
+                {"R3": ("A", "own_words")}, "the Rede before it in this TOP is R2 by B"),
             "own words first in its TOP": (sitting(by("R1", "A", "Eins")), {"R1": ("A", "own_words")}, "no Rede comes before it"),
             "zwischenfrage answered by another speaker": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei", other)),
                                                           {"R2": ("B", "zwischenfrage")}, "its first nested turn is by C"),
