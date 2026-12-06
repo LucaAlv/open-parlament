@@ -719,7 +719,7 @@ class OutputTests(unittest.TestCase):
             self.assertNotIn(confirmed, problem)
         released = assemble([units[0]])
         self.assertEqual([u["rede_id"] for u in released["withheld_reden_released"]], ["R3"])
-        self.assertIn("nicht mehr zurückgehalten: 18/7 R3", release_changes.render_markdown(released))
+        self.assertIn("- unter diesem Schlüssel nicht mehr zurückgehalten: 18/7 R3", release_changes.render_markdown(released))
 
 class WithholdOneTests(unittest.TestCase):
     # Value: protects=the D6 check catches a change to any other unit and passes an untouched sitting;

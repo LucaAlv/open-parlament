@@ -343,14 +343,16 @@ def _change(delta: dict[str, Any]) -> str:
 
 def _released_rede_line(unit: dict[str, Any], erased: set[str]) -> str:
     """What became of a key that left withheld_reden. It says only what the two
-    manifests show: a key in ``erased`` moved to the Beiträge, and another erased
-    one may have been renumbered, so neither line claims its text is back."""
+    manifests show: a key in ``erased`` moved to the Beiträge; any other may
+    have been renumbered (a position-built key, ADR 0004) or its sitting left
+    the export, so its line speaks of the key, and no line claims the text is
+    back."""
     if _withheld_key(unit) in erased:
         label = "jetzt als entfernter Beitrag geführt"
     elif unit["reason"] == ERASED:
         label = "unter diesem Schlüssel nicht mehr als entfernt geführt"
     else:
-        label = "nicht mehr zurückgehalten"
+        label = "unter diesem Schlüssel nicht mehr zurückgehalten"
     return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} (zuvor: {_cell(unit['reason'])})"
 
 

@@ -861,7 +861,10 @@ class ReleaseTests(unittest.TestCase):
         unlisted = "- unter diesem Schlüssel nicht mehr als entfernt geführt: "
         markdown = release_changes.render_markdown(release([], [unit("R1", "erased"), unit("R2", "reviewed")]))
         self.assertIn(unlisted + "18/7 R1 (zuvor: erased)\n", markdown)
-        self.assertIn("- nicht mehr zurückgehalten: 18/7 R2 (zuvor: reviewed)\n", markdown)
+        # TODOS (s): a non-erased Rede may still be withheld under a new key, or its sitting may have left the export,
+        # so its line, like the erased one, speaks of the key only.
+        self.assertIn("- unter diesem Schlüssel nicht mehr zurückgehalten: 18/7 R2 (zuvor: reviewed)\n", markdown)
+        self.assertNotIn("- nicht mehr zurückgehalten", markdown)
         old, new = (unit(f"fragestunde:1:{n}", "erased", "21/6") for n in (7, 8))
         for name, changes, key in (
                 ("a Beitrag now withheld as a reviewed Rede",
