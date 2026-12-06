@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.11.0] - 2026-12-06
+## [0.48.12.0] - 2026-12-06
 
 Removing a unit's text on request no longer changes how it counts, and a reviewed reading that does not fit the Protokoll now stops the build. Before, the `erase` entry that replaces a `withhold` entry dropped that entry's reading (`reads_as`), so an erased Zwischenfrage in 18/158 would have counted as a printed Rede again. A reading was also taken on trust, so one put on the wrong unit removed a Rede from the counts with nothing raised. All 14 reviewed readings pass the new check, and parsing the 806 held XML files gives identical output, so no figure, schema or export format moves. No erasure has been made yet.
 
@@ -15,6 +15,26 @@ Removing a unit's text on request no longer changes how it counts, and a reviewe
 - **A `zwischenfrage` or `own_words` reading is checked against the file.** An `own_words` reading needs the Rede before it in the TOP to be by the same speaker. A `zwischenfrage` reading needs its first nested turn to be by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker. Any other reading stops the build and names the Rede before it.
 - **A reading on a presidium `<rede>` that a presidium entry has reviewed is refused,** since its kind comes from the presidium entry.
 - **A reading the parser does not know, or an empty one, stops with a clear error** in a list handed to the parser too, not with a bare `KeyError`.
+
+## [0.48.11.0] - 2026-12-06
+
+A build and a data release now say the same thing about units withheld or removed on request, and the release script no longer hangs or crashes on a GitHub call. The build's closing summary names the removed Beiträge and the reason changes that CHANGES.md lists, and counts what the withheld cap would count. The export refuses a store where a withheld Rede is still stored as counted, or a removed Beitrag is still stored as a Rede. No figure moves: the reference store holds no such row.
+
+### Added
+
+- **The export refuses a store that counts a withheld Rede.** A Rede withheld for any reason that is also stored as a Rede or Beitrag of its sitting, or that holds a nested Beitrag, stops the distribution copy, as the store gate already did. A Beitrag removed on request that is also stored as a Rede stops it too, beside the existing check against the Beiträge.
+- **The build's summary names removed Beiträge and reason changes.** After a rebuild it lists the Beiträge newly removed on request and those no longer listed, the withheld Reden whose reason turned to or from "removed", and where a key went when it moved between the Reden and the Beiträge. One closing line says how many of these the withheld cap would count against the store the build replaced.
+
+### Changed
+
+- **The cap refusal says what to check for each key.** A release over the withheld cap now names three groups: units withheld or removed, keys no longer listed as removed but now withheld for another reason (their text ships in `withheld_units`, so read it), and keys no longer listed as removed under that key (renumbered, sitting left the export, or the request withdrawn).
+- **CHANGES.md speaks of the key when a withheld Rede leaves the list:** "unter diesem Schlüssel nicht mehr zurückgehalten", since the Rede may still be withheld under a renumbered key or its sitting may have left the export.
+- **A dry run that cannot check `--previous-manifest` builds no release directory.** It prints the version, tag and every refusal `--publish` would meet, but no directory built from an unchecked file blocks the later `--publish` in the same output directory.
+
+### Fixed
+
+- **Every `gh` call the release script makes has a time limit and reads any output encoding.** A stalled network refuses after 120 seconds (an hour for the upload) instead of hanging, and output that is not UTF-8 no longer ends the run with a traceback.
+- **A release tag left on GitHub without its release now names its fix.** When the latest tag has no release, the refusal says how to delete the tag and run again.
 
 ## [0.48.10.0] - 2026-12-06
 

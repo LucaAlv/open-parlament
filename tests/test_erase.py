@@ -677,6 +677,18 @@ class StoreTests(unittest.TestCase):
         conn.commit()
         self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 nested:ID2:2"])
 
+    # Value: protects=TODOS (v), D3: the gate flags an erased Beitrag that is also a stored Rede in speeches, whose text
+    #   counts there; fails_when=the shared query reads contributions only, so the gate and the export pass it;
+    #   why_new=the test above stores the duplicate as a Beitrag; seam=store
+    def test_the_gate_flags_an_erased_beitrag_also_stored_as_a_rede(self):
+        conn, path = self.persisted(mixed_entries)
+        conn.executescript("CREATE TEMP TABLE dup AS SELECT * FROM speeches WHERE rede_id = 'ID2'; "
+                           "UPDATE dup SET id = 'dup', rede_id = 'N2', sequence = 999; "
+                           "INSERT INTO speeches SELECT * FROM dup; DROP TABLE dup;")
+        conn.commit()
+        self.assertEqual(gate.erased_beitrag_also_counted(path), ["18/30 N2"])
+        self.assertEqual(store.erased_beitraege_also_counted(conn), ["18/30 N2"])
+
     # Value: protects=D3 for the Fragestunde branch of the gate query: a stored Beitrag with no key is the erased turn
     #   when TOP and sequence agree, and another turn of the TOP is not; fails_when=the place match is dropped (a
     #   counted Fragestunde turn passes unnoticed) or loosened to the TOP alone (every Fragestunde erasure flags);
@@ -911,15 +923,19 @@ def kurzintervention_lists(*entries):
     return tuple([unit(row["rede_id"], row["reason"], "21/66") for row in rows] for rows in (reden, beitraege))
 
 
-#: The words that open the two groups of the cap's refusal.
-GROUP_WITHHELD, GROUP_UNLISTED = "Withheld or erased", "No longer listed as erased"
+#: The words that open the three groups of the cap's refusal.
+GROUP_WITHHELD = "Withheld or erased"
+GROUP_NOW_WITHHELD = "No longer listed as erased, now withheld for another reason"
+GROUP_UNLISTED = "No longer listed as erased under this key"
 
 
 def cap_groups(problem):
-    """The keys the cap's refusal names as (withheld or erased, no longer listed as erased)."""
+    """The keys the cap's refusal names as (withheld or erased, no longer listed as erased but now withheld for
+    another reason, no longer listed as erased under this key)."""
     rest, _, unlisted = problem.partition(GROUP_UNLISTED)
+    rest, _, now_withheld = rest.partition(GROUP_NOW_WITHHELD)
     withheld = rest.partition(GROUP_WITHHELD)[2]
-    return tuple(set(re.findall(r"\d+/\d+:[\w:]+", part)) for part in (withheld, unlisted))
+    return tuple(set(re.findall(r"\d+/\d+:[\w:]+", part)) for part in (withheld, now_withheld, unlisted))
 
 
 class ReleaseTests(unittest.TestCase):
@@ -941,13 +957,13 @@ class ReleaseTests(unittest.TestCase):
         others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
         over = release([erased, *others], [reviewed])
         problem = publish.withheld_cap_problem(over, [])
-        self.assertEqual(cap_groups(problem), ({"18/7:R1", "18/7:R2", "18/7:R3"}, set()))
+        self.assertEqual(cap_groups(problem), ({"18/7:R1", "18/7:R2", "18/7:R3"}, set(), set()))
         self.assertNotIn(GROUP_UNLISTED, problem)
         self.assertNotIn("read each in withheld_units", problem)
         self.assertIsNone(publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2", "18/7:R3"]))
-        # One that turned from erased is named apart (TODOS (o)).
+        # One that turned from erased is named apart (TODOS (o)), with the read its text now needs (TODOS (w)).
         problem = publish.withheld_cap_problem(release([reviewed, *others], [erased]), [])
-        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}))
+        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}, set()))
         # A change between two reasons that keep the text is no erasure.
         self.assertEqual(release([unit("R1", "refused_nested_contribution")], [reviewed])["withheld_reason_changed"], [])
 
@@ -962,21 +978,23 @@ class ReleaseTests(unittest.TestCase):
         over = release(others, [unit("R1", "erased")])
         problem = publish.withheld_cap_problem(over, [])
         self.assertIn("3 withheld units", problem)
-        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}))
+        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, set(), {"18/7:R1"}))
         self.assertIsNone(publish.withheld_cap_problem(over, ["18/7:R1", "18/7:R2", "18/7:R3"]))
         self.assertIsNone(publish.withheld_cap_problem(release(others, [unit("R1", "reviewed")]), []))
         # A released erased Rede, a released erased Beitrag and a change from erased, beside a newly withheld
-        # Rede; the released reviewed R5 is in neither group and not counted.
+        # Rede; the released reviewed R5 is in no group and not counted. R4, now withheld as reviewed, ships its
+        # text in withheld_units and is named for the read (TODOS (w)).
         beitrag = unit("fragestunde:2:4", "erased", "21/6")
         mixed = release([unit("R2", "reviewed"), unit("R4", "reviewed")],
                         [unit("R1", "erased"), unit("R4", "erased"), unit("R5", "reviewed")], [], [beitrag])
         problem = publish.withheld_cap_problem(mixed, [])
         self.assertIn("4 withheld units", problem)
-        self.assertEqual(cap_groups(problem), ({"18/7:R2"}, {"18/7:R1", "18/7:R4", "21/6:fragestunde:2:4"}))
+        self.assertEqual(cap_groups(problem), ({"18/7:R2"}, {"18/7:R4"}, {"18/7:R1", "21/6:fragestunde:2:4"}))
         self.assertNotIn("18/7:R5", problem)
         # A confirmed key appears nowhere, and an empty group goes with its heading.
         for confirmed, gone, kept in ((["18/7:R2"], GROUP_WITHHELD, GROUP_UNLISTED),
-                                      (["18/7:R1", "18/7:R4", "21/6:fragestunde:2:4"], GROUP_UNLISTED, GROUP_WITHHELD)):
+                                      (["18/7:R4"], GROUP_NOW_WITHHELD, GROUP_UNLISTED),
+                                      (["18/7:R1", "21/6:fragestunde:2:4"], GROUP_UNLISTED, GROUP_WITHHELD)):
             with self.subTest(gone):
                 problem = publish.withheld_cap_problem(mixed, confirmed)
                 self.assertIn("4 withheld units", problem)
@@ -984,6 +1002,40 @@ class ReleaseTests(unittest.TestCase):
                 self.assertNotIn(gone, problem)
                 for key in confirmed:
                     self.assertNotIn(key, problem)
+
+    # Value: protects=TODOS (t), (w), ADR 0005: a key no longer listed as erased but now withheld as a Rede for another
+    #   reason ships its text in withheld_units, so the refusal asks for that read, not only whether the erase entry was
+    #   withdrawn on purpose; whether it left the erased Beiträge (t) or kept its key in withheld_reden (w);
+    #   fails_when=the owner confirms a Rede whose text ships without being sent to read it; why_new=(o) split the
+    #   groups by erased or not, not by what ships; seam=release
+    def test_a_key_now_withheld_for_another_reason_is_named_for_the_read(self):
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        beitrag = unit("fragestunde:1:7", "erased", "21/6")
+        for name, changes, key in (
+                ("(t) an erased Beitrag now a reviewed Rede",
+                 release([{**beitrag, "reason": "reviewed"}, *others], [], [], [beitrag]), "21/6:fragestunde:1:7"),
+                ("(w) an erased Rede now reviewed", release([unit("R1", "reviewed"), *others], [unit("R1", "erased")]),
+                 "18/7:R1")):
+            with self.subTest(name):
+                problem = publish.withheld_cap_problem(changes, [])
+                self.assertIn("3 withheld units", problem)
+                self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {key}, set()))
+                self.assertIn("then read its text in withheld_units, where it ships", problem)
+                self.assertNotIn(GROUP_UNLISTED, problem)
+
+    # Value: protects=TODOS (u): a key no longer listed as erased under its key may have been renumbered, or its
+    #   sitting left the export, with the erase entry still in scripts/reviewed_units.json; the heading says so and
+    #   what to confirm then, besides the withdrawn entry whose text ships again; fails_when=the owner reads every such
+    #   key as a withdrawn entry and stops, or confirms, without knowing which; why_new=only the docstring named the
+    #   causes; seam=release
+    def test_a_key_no_longer_listed_as_erased_names_each_cause(self):
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        problem = publish.withheld_cap_problem(release(others, [unit("R1", "erased")]), [])
+        self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, set(), {"18/7:R1"}))
+        for words in ("names the unit under a new key, the key was renumbered and the unit stays erased under the new one",
+                      "its sitting left the export and nothing of it ships",
+                      "If the entry is gone, check that it was withdrawn on purpose: its text ships again"):
+            self.assertIn(words, problem)
 
     # Value: protects=TODOS (l): a key that moves between the withheld Reden and the erased Beiträge (the rede Kind entry
     #   removed or added while the erase entry stays, read by the real parser) counts once and is named once, in both
@@ -1011,7 +1063,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn("3 withheld units", problem)
                 self.assertEqual(problem.count("21/66:ID216604700"), 1)
                 # A moved key is still listed as erased (TODOS (o)).
-                self.assertEqual(cap_groups(problem), ({"21/66:ID216604700", "18/7:R2", "18/7:R3"}, set()))
+                self.assertEqual(cap_groups(problem), ({"21/66:ID216604700", "18/7:R2", "18/7:R3"}, set(), set()))
                 markdown = release_changes.render_markdown(moved(1))
                 self.assertIn(f"- {line}\n", markdown)
                 for false in ("nicht mehr zurückgehalten: 21/66 ID216604700", "nicht mehr entfernt: 21/66 ID216604700",
@@ -1027,7 +1079,10 @@ class ReleaseTests(unittest.TestCase):
         unlisted = "- unter diesem Schlüssel nicht mehr als entfernt geführt: "
         markdown = release_changes.render_markdown(release([], [unit("R1", "erased"), unit("R2", "reviewed")]))
         self.assertIn(unlisted + "18/7 R1 (zuvor: erased)\n", markdown)
-        self.assertIn("- nicht mehr zurückgehalten: 18/7 R2 (zuvor: reviewed)\n", markdown)
+        # TODOS (s): a non-erased Rede may still be withheld under a new key, or its sitting may have left the export,
+        # so its line, like the erased one, speaks of the key only.
+        self.assertIn("- unter diesem Schlüssel nicht mehr zurückgehalten: 18/7 R2 (zuvor: reviewed)\n", markdown)
+        self.assertNotIn("- nicht mehr zurückgehalten", markdown)
         old, new = (unit(f"fragestunde:1:{n}", "erased", "21/6") for n in (7, 8))
         for name, changes, key in (
                 ("a Beitrag now withheld as a reviewed Rede",

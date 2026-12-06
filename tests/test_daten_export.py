@@ -388,6 +388,53 @@ class ExportDistributionDataTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "erased Beitr.*18/30 nested:ID2:2"):
             self.export()
 
+    # Value: protects=TODOS (v), ADR 0005, ADR 0007, owner decision 2026-12-06: the export refuses a store in which any
+    #   withheld Rede (erased or not) is also stored as counted, in speeches or contributions, and in which an erased
+    #   Beitrag is also in speeches; fails_when=_run_export reads only the Beitrag-in-contributions query, so the words of
+    #   an erased unit ship in a counted table (the gate, which the export never runs, saw only some of them);
+    #   why_new=(i) shared one of the gate's two queries; seam=export; no_claim=a build path that writes such a store
+    #   (none known)
+    def test_the_export_refuses_any_withheld_unit_also_stored_as_counted(self) -> None:
+        import reviewed_units
+        import test_erase as te
+        xml = te.mixed_sitting()
+        copy_speech = ("CREATE TEMP TABLE dup AS SELECT * FROM speeches WHERE rede_id = 'ID2'; "
+                       "UPDATE dup SET id = 'dup', rede_id = '{key}', sequence = 999, text = 'Wortlaut'; "
+                       "INSERT INTO speeches SELECT * FROM dup; DROP TABLE dup;")
+        copy_contribution = ("INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, sequence, text, created_at, "
+                             "updated_at) SELECT 'dup', protocol_id, agenda_item_id, 'zwischenfrage', rede_id, 999, 'Wortlaut', 'x', 'x' "
+                             "FROM withheld_units WHERE rede_id = '{key}';")
+        withhold = [te.GUEST, te.withhold("ID1", "11000001", "18/30")]
+        for label, entries, sql, refusal in (
+                ("an erased Rede also in speeches", te.mixed_entries(xml), copy_speech.format(key="ID1"),
+                 "withheld Reden are also stored as counted.*18/30 ID1"),
+                ("an erased Rede also in contributions", te.mixed_entries(xml), copy_contribution.format(key="ID1"),
+                 "withheld Reden are also stored as counted.*18/30 ID1"),
+                ("an erased Beitrag also in speeches", te.mixed_entries(xml), copy_speech.format(key="N2"),
+                 "erased Beitr.*also stored as counted.*18/30 N2"),
+                ("a reviewed withheld Rede also in speeches", withhold, copy_speech.format(key="ID1"),
+                 "withheld Reden are also stored as counted.*18/30 ID1")):
+            with self.subTest(label):
+                reviewed_units.use(entries)
+                self.addCleanup(reviewed_units.use, [])
+                conn = pulse_store.connect(self.db_path)
+                try:
+                    pulse_store.persist_report(conn, te.report(dip.parse_protocol_xml(xml), "18/30"))
+                finally:
+                    conn.close()
+                conn = sqlite3.connect(self.db_path)
+                conn.executescript(sql)
+                conn.commit()
+                conn.close()
+                try:
+                    with self.assertRaisesRegex(RuntimeError, refusal):
+                        self.export()
+                finally:
+                    conn = sqlite3.connect(self.db_path)
+                    conn.executescript("DELETE FROM speeches WHERE id = 'dup'; DELETE FROM contributions WHERE id = 'dup';")
+                    conn.commit()
+                    conn.close()
+
     # Value: protects=a real export (DATA.md with the authored inputs, datenstand.json) passes the public-output validator that now scans both; fails_when=authored text or the manifest holds a denylisted pattern, which would turn CI red on every build; why_new=validate_public_output started scanning data/exports documents; seam=none; no_claim=other surfaces
     def test_a_real_export_passes_the_public_output_validator(self) -> None:
         self.exports_dir = self.tmp / "site" / "data" / "exports"
