@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.14.0] - 2026-12-07
+
+A build that stops on an unidentified speaker in a Rede zu Protokoll now says so plainly, and very deeply nested Protokoll markup no longer crashes the reader of a paragraph's text. No stored figure moves, because the 806 held Protokolle produce the same text as before.
+
+### Fixed
+
+- **A speaker marker that names nobody is reported as such.** When every speaker marker in a Rede zu Protokoll lacks the element that carries the Redner-ID, the build now stops with "holds a speaker marker without a Redner-ID", the fault to look for in the XML. Before, it said "holds no speaker marker", which sent a reader looking for a marker that is there. The build stops in both cases, as before.
+- **Deeply nested markup no longer crashes the text reader.** Reading a paragraph's printed text used to fail with a `RecursionError` on elements nested about 1,000 levels deep. It now reads any depth and gives the same text as before. The deepest element in the held Protokolle is 11 levels down, so no current sitting reached the crash.
+
 ## [0.48.13.0] - 2026-12-06
 
 Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.
