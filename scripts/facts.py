@@ -61,6 +61,7 @@ from xml.sax.saxutils import escape
 
 import derive
 import protocol_cut
+import speech_kinds
 import sqlite_open
 import validate_dip_protocol
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, stable_key
@@ -191,14 +192,17 @@ SITZUNG_START_SQL = _clock("json_extract(p.xml_header_json, '$.sitzung_start')")
 SITZUNG_END_SQL = _clock("COALESCE(p.sitting_end_corrected, json_extract(p.xml_header_json, '$.sitzung_end'))")
 _SITZUNG_START = SITZUNG_START_SQL
 _SITZUNG_END = SITZUNG_END_SQL
-#: 0 for a sitting number of the form WP/number, else 1 (sorted after them).
 #: The ``withheld_units.would_be`` values ``erste-reden`` counts as an earlier
 #: Rede of the unit's speaker (v5): a would-be Rede, and a unit not yet reviewed
-#: (ADR 0004), which may be one. A Beitrag, a Rede zu Protokoll, a procedural
-#: unit and the rest of another Rede (``own_words``) are no first Rede.
-ERSTE_REDEN_WITHHELD: tuple[str, ...] = ("speech", validate_dip_protocol.WOULD_BE_UNREVIEWED)
+#: (ADR 0004), which may be one. Every other ``validate_dip_protocol.WOULD_BE_VALUES``
+#: member is no first Rede: a Beitrag, a Rede zu Protokoll, a procedural unit and
+#: the rest of another Rede (``own_words``).
+#: tests/test_facts.py::test_a_withheld_unit_counts_as_a_first_rede_only_as_a_rede_or_undecided
+#: places each value on one side.
+ERSTE_REDEN_WITHHELD: tuple[str, ...] = (speech_kinds.REDE_STATUS[None], validate_dip_protocol.WOULD_BE_UNREVIEWED)
 _ERSTE_REDEN_WITHHELD_SQL = ", ".join(f"'{value}'" for value in ERSTE_REDEN_WITHHELD)
 
+#: 0 for a sitting number of the form WP/number, else 1 (sorted after them).
 _MALFORMED_NUMBER = (
     "CASE WHEN p.document_number GLOB '[0-9]*/[0-9]*' AND p.document_number NOT GLOB '*[^0-9/]*' "
     "AND p.document_number NOT GLOB '*/*/*' THEN 0 ELSE 1 END"
