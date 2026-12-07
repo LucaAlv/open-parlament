@@ -369,6 +369,18 @@ class GuardTests(unittest.TestCase):
         with self.assertRaisesRegex(dip.UnlistedAnnexTextError, r'without a Redner-ID \(id None\)'):
             parse(block(body))
 
+    # Value: protects=a <rede> whose only marker paragraph lacks a <redner> element is refused as a marker without a
+    #   Redner-ID, the fault a reader must look for, not as a <rede> with no marker at all; fails_when=the guard reads it as
+    #   "holds no speaker marker"; why_new=TODOS "Annex guards: what the /ship review of 2026-12-03 leaves open" item 1;
+    #   seam=none; no_claim=no held marker paragraph lacks a <redner>
+    def test_a_lone_marker_paragraph_without_a_redner_element_names_the_missing_id(self):
+        for shape, body in (('once', '<p klasse="redner">X Y: </p><p klasse="J">Erster.</p>'),
+                            ('twice', '<p klasse="redner">X Y: </p>Erster.<p klasse="redner">Z: </p>')):
+            with self.subTest(shape), self.assertRaises(dip.UnlistedAnnexTextError) as caught:
+                parse(block(f'<rede id="R1">{body}</rede>'))
+            self.assertEqual(str(caught.exception),
+                             "18/10: annex <rede> R1 holds a speaker marker without a Redner-ID (id None)")
+
     # Value: protects=a refused annex <rede> without an id is named by its key, which a reader can find in the XML;
     #   fails_when=the message names it "None"; why_new=TODOS "Loose annex paragraphs" item 4; seam=none
     def test_a_refused_rede_without_an_id_is_named_by_its_key(self):
@@ -869,6 +881,44 @@ class PageAnchorReplayTests(unittest.TestCase):
                     if dip.elem_text(elem) != dip.clean_text(''.join(elem.itertext())):
                         moved.append((path.name, elem.tag, dip.elem_text(elem)[:40]))
         self.assertEqual(moved, [])
+
+
+def recursive_printed_text(elem):
+    """The recursive walk ``_printed_text`` replaced, kept as the reference its output must equal."""
+    yield elem.text or ''
+    for child in elem:
+        if not dip._is_page_anchor(child):
+            yield from recursive_printed_text(child)
+        yield child.tail or ''
+
+
+class PrintedTextTests(unittest.TestCase):
+    MIXED = ('<p klasse="J">Vor <b>fett <i>kursiv</i> nach</b> Mitte'
+             f'{PAGE_ANCHOR}Hinter dem Anker <span>{PAGE_ANCHOR}innen<a typ="other">Link</a>Rest</span>'
+             '<a typ="druckseitennummer">ohne Seite<b>tief</b>noch</a>Schwanz<x/><y>leer</y>Ende'
+             f'<z>{PAGE_ANCHOR}</z></p>')
+
+    # Value: protects=the walk with an explicit stack reads text, children, their tails and skips a page anchor's contents in
+    #   the order the recursive walk did, so no stored text moves; fails_when=a tail comes before its element's words, an
+    #   anchor's tail is lost, or an anchor's page number is read; why_new=TODOS "Annex guards: what the /ship review of
+    #   2026-12-03 leaves open" item 2; seam=none
+    def test_the_walk_reads_as_the_recursive_one_did(self):
+        root = ET.fromstring(self.MIXED)
+        for elem in root.iter():
+            with self.subTest(elem.tag, text=elem.text):
+                self.assertEqual(list(''.join(dip._printed_text(elem))), list(''.join(recursive_printed_text(elem))))
+        self.assertEqual(dip.elem_text(root),
+                         'Vor fett kursiv nach MitteHinter dem Anker innenLinkRestSchwanzleerEnde')
+
+    # Value: protects=an element nested 5,000 deep reads without RecursionError, as itertext() did; fails_when=the walk
+    #   recurses per level; why_new=TODOS "Annex guards: what the /ship review of 2026-12-03 leaves open" item 2; seam=none
+    def test_deep_nesting_raises_no_recursion_error(self):
+        root = inner = ET.Element('p')
+        for _ in range(5000):
+            inner = ET.SubElement(inner, 'b')
+            inner.tail = 't'
+        inner.text = 'Kern'
+        self.assertEqual(dip.elem_text(root), 'Kern' + 't' * 5000)
 
 
 if __name__ == '__main__':

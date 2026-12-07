@@ -422,8 +422,8 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 ### Annex guards: what the /ship review of 2026-12-03 leaves open
 
 **What:** Left by the review of branch `annex-paragraph-guards`; none is reached by the 806 held files. The held-store replay of `elem_text` is tracked in "`elem_text` leaving out page anchors has no replay of the moved texts".
-1. **A lone marker paragraph without a `<redner>` element gets the wrong message.** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
-2. **`_printed_text` is recursive.** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
+1. ~~**A lone marker paragraph without a `<redner>` element gets the wrong message.**~~ **Done (2026-12-07, annex-guards-2).** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
+2. ~~**`_printed_text` is recursive.**~~ **Done (2026-12-07, annex-guards-2).** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
 3. **Other `itertext()` readers keep page numbers.** `speech_kinds._text`, `called_drucksachen`, `protocol_cut._flat_text` and `vote_link_review` read a body anchor's `<seite>` number as words, so they can disagree with the stored text. Predates the branch. Fix: one shared printed-text reader, once a held case appears.
 4. **The measured counts have no script.** "4,044 markers, none without a Redner-ID" and "4,609 annex anchors, all with `@id`" (docs/source-errors.md E17, the entries above) were counted by hand on 2026-11-30, and the new refusal depends on the first. Fix: add both counts to the census script, or a replay check that fails on an id-less marker in the held store.
 
