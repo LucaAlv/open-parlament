@@ -178,7 +178,9 @@ Three more readers, found in the branch review of 2026-12-06: (a) the N9 withhel
 
 ### Store gate: compare each stored `withheld_units.would_be` with the report
 
-**What:** `validate_store_gate.py` checks each unprinted row against the recomputed cut (item 16d of "Cut Protokoll files"), but not the new `withheld_units.would_be` against the report's withheld record. A persist or carry-forward that wrote a stale or wrong `would_be` would move `erste-reden` with nothing raised. Fix: compare the stored value per (sitting, `rede_id`) with the report's `xml_withheld` record, as for unprinted rows.
+**What:** ~~`validate_store_gate.py` checks each unprinted row against the recomputed cut (item 16d of "Cut Protokoll files"), but not the new `withheld_units.would_be` against the report's withheld record. A persist or carry-forward that wrote a stale or wrong `would_be` would move `erste-reden` with nothing raised. Fix: compare the stored value per (sitting, `rede_id`) with the report's `xml_withheld` record, as for unprinted rows.~~ **Done (2026-12-07, gate-leftovers):** check 10, `withheld_would_be_check`, compares them per (sitting, cleaned `rede_id`), both ways, and names a sitting with stored withheld units but no cached report (`test_the_stored_would_be_matches_the_report`, `test_the_gate_run_applies_check_10`). The replay writes the report it compares against, so it proves the store holds the replayed report's value, not that the parse is right.
+
+What remains is the paragraph below: the release tooling.
 
 The release and correction-proof tooling misses a `would_be` change too (branch review, 2026-12-06): the manifest's `withheld_reden` entries carry only (document_number, rede_id, reason), so `release_changes.withheld_reason_changed` and CHANGES.md compare only `reason`, and `compare_store_values._withheld_rows` compares only (reason, word_count). Editing `reads_as` on an existing reviewed entry flips `would_be` (say `speech` to `beitrag`) with `reason` still `reviewed` and moves erste-reden debut rows; in an incomplete week no Fakt value moves either, so neither the changelog nor the README recipe "Validate a data correction" shows it. Carry `would_be` in both.
 
@@ -378,7 +380,7 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 5. ~~`validate_dip_protocol.would_be` falls back to the label's own kind where `speech_kinds.REDE_STATUS` has no row.~~ Done in v0.48.8.0: it raises `ReconciliationError` for a kind with no status (`test_would_be_refuses_a_kind_with_no_status`).
 6. `cut_protocol_check` calls `ET.fromstring(text)` before `_recomputed_cut`. `ET.ParseError` is a `SyntaxError`, so a cached XML that does not parse ends check 8 in a traceback. The replay refuses such a file first (`validate_dip_protocol.build_report`). Fix: name it as a problem of the sitting.
 7. Rule 3 (`protocol_cut.unmarked_cut_evidence`) counts id-less DIP Reden, a repeat across cursor pages included, because it calls `_distinct` without `sitting`. Six copies of one give `dip_reden_more=5`, a false "looks cut" gate problem. It moves no figure. Fix: deduplicate or refuse them there. Found by Codex at the plan review.
-8. The reports glob `plenarprotokoll-[0-9]*-[0-9]*.json` also matches a stray copy such as `plenarprotokoll-20-999 copy.json`. Check 8 would judge both files. The build's own loader (`plenarprotokoll-*.json` in `build_site.py`) loads such a copy too.
+8. The reports glob `plenarprotokoll-[0-9]*-[0-9]*.json` also matches a stray copy such as `plenarprotokoll-20-999 copy.json`. Check 8 would judge both files, and check 10 (`withheld_would_be_check`) keeps whichever sorts last. The build's own loader (`plenarprotokoll-*.json` in `build_site.py`) loads such a copy too.
 
 **Why:** each would turn a named gate problem into a traceback or a miscount the day such input appears.
 
