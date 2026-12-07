@@ -415,7 +415,7 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 
 **Done 2026-12-06** (v0.48.10.0): `tests/test_erase.py` `SiteTests` now render a doubled `display_name` on the withheld-Reden line („SvenjaSvenja SchulzeSchulze“) and on the erased-Beiträge line („GastGast ZweiZwei“) and assert the halved name with no doubled one left; a revert to the raw name fails both. A whitespace-only `display_name` („Unbekannter Redner“) is still unpinned.
 
-### A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word
+### ~~A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word~~
 
 **What:** `render_html.render_contribution_details` links a stored Beitrag to its parent only when the parent is in `xml_speakers`, `xml_contributions` or (since `9af0464`) `xml_withheld_contributions`. A Kurzintervention or Erwiderung is its own `<rede>` whose `parent_rede_id` names the Rede it answers, and it stays stored when that Rede is withheld (ADR 0005) or erased (ADR 0007), as `validate_store_gate.withheld_also_counted` says. Its card then shows no „Bezugsrede“ link and no note that the Rede is withheld or its text removed, while a nested turn of an erased Beitrag now gets „(Text auf Verlangen entfernt)“. The comment `9af0464` added at `render_html.py:2071` („A withheld Rede's turns are never stored as Beiträge, so no parent is a withheld Rede“) is true for nested turns only and reads as if it covered every parent. Fix: look the parent up in `xml_withheld` too, link to the withheld-Rede line (which needs an id per name, as the erased-Beitrag line has) with the reason's label, and reword the comment.
 
@@ -424,7 +424,92 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P3
 
-### The erased-Beitrag anchor uses raw keys, the stored row cleaned ones
+**Done (2026-12-07, bezugsrede-withheld):** `render_contribution_details` now also looks the parent up in `xml_withheld` (matched through `withheld_occurrence_id`) and links „Bezugsrede“ to the Rede's name on the withheld-Reden line, which `render_top_withheld` now gives a `<span id>` per name (the stored row id). The label is „(zurückgehalten)“, or „(Text auf Verlangen entfernt)“ for an erased Rede (owner decision D1 = B: the line one click away gives the reason). The comment now says the erased-Beitrag branch covers nested turns only. The 11 cards in the 2026-11-30 store (18/8, 18/82, 18/124, 18/210, 18/219, 19/18) gain the link. Still unlinked, as for `xml_speakers`: a parent in another TOP, and the sitting-level section, which has no `xml_withheld`.
+
+### Contribution cards repeat their id prefix
+
+**What:** a Beitrag card's id is `contribution-{contribution_occurrence_id(...)}`, which reads `contribution-contribution-v1-…` (`render_html.render_contribution_details`, the `cards.append` line, and the „Enthaltender Beitrag“ href beside it). The withheld anchors dropped their doubled prefix in `bezugsrede-withheld`; these did not, because `build_site.py` (around :10731) builds a link to the card with the same prefix and was another session's file in the 2026-12-07 dispatch. Fix: drop `contribution-` in both places and in the tests that assert it, in one change.
+
+**Why:** cosmetic; pre-release, nothing links to these anchors yet. Found while planning `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### The key whitespace rule is hand-copied four times
+
+**What:** NBSP-as-space, collapse whitespace, blank as None is written out separately in `persist_store.clean`, `stable_ids.speech_rede_id`, `stable_ids.canonical_dip_person_id` and `stable_ids._key_text`. Make `_key_text` the one public helper (in `stable_ids`, which `render_html` already imports) and have the other three call it.
+
+**Why:** a fourth copy that drifts makes a page anchor and its stored row id differ again (review checklist class 4). No copy differs today. Found while planning `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### A withheld name lands flush at the top edge
+
+**What:** clicking „Bezugsrede“ or „Enthaltender Beitrag“ on a card scrolls the target `<span id>` on the withheld line to the very top of the viewport (`getBoundingClientRect().top` ≈ 0 at 1280px and at 375px, checked on the 18/8 Dossier), so the first pixels of the line sit on the edge with no breathing room. The page has no sticky header, so nothing hides it. Fix: a `scroll-margin-top` on the withheld spans (or on `[id]` targets generally), per DESIGN.md spacing.
+
+**Why:** cosmetic. Found in the browser check of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### Two parent lookups on a Beitrag card still compare raw keys
+
+**What:** in `render_html.render_contribution_details`, the `xml_speakers` and `xml_contributions` branches compare `parent_rede_id` with the raw `rede_id` text, while the two withheld branches now match through the id functions. A parent key differing only in whitespace would lose its link. Fix: compare through `speech_rede_id` / the normalising helper above.
+
+**Why:** latent: both sides come from the same parser and hold no whitespace today. Found while planning `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### `withheld_turn_id` does not normalise its keys as its two siblings now do
+
+**What:** `stable_ids.withheld_occurrence_id` and `withheld_contribution_id` pass both arguments through `_key_text`, so a raw parser key and the cleaned stored one give one id. `withheld_turn_id` (`stable_ids.py`, beside them) still hashes `str(protocol_id)` and the raw `rede_id`. Its only caller, `persist_store.persist_withheld`, passes cleaned values, so no `withheld_turns.id` is wrong today; a renderer or validator that later builds a turn anchor from the raw key would get a different id (review checklist class 4). Fix: wrap both key arguments in `_key_text` as the siblings do; no stored id moves.
+
+**Why:** latent. Found by the edge-case audit of the /review of `bezugsrede-withheld` (2026-12-07).
+
+**Also:** the protocol id is normalised in only the two withheld ids. `speech_occurrence_id`, `contribution_occurrence_id` and `withheld_turn_id` hash it raw, and in the two withheld ids a blank protocol id (`""`, whitespace or None) now hashes as `"None"`, so `""` and None give one id there and two elsewhere. No protocol id is blank or holds whitespace today. Fix: decide once whether every id function normalises its protocol id, and apply it to all of them (the adversarial pass of the /gstack-ship run of `bezugsrede-withheld`, 2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### A Beitrag card whose parent is stored as a Beitrag always says „Enthaltender Beitrag“
+
+**What:** in `render_html.render_contribution_details`, the `xml_contributions` branch and the erased-Beitrag branch both label the parent link „Enthaltender Beitrag“. If a Kurzintervention's or Erwiderung's parent Rede were stored as a Beitrag (speech rule 13 keeps its `rede_id`), or stored as one and then erased, the card would say „Enthaltender Beitrag“ where „Bezugsrede“ is meant. Check the store for a Kurzintervention or Erwiderung whose `parent_rede_id` names a row of `contributions` or `withheld_contributions`; if one exists, use `parent_label` in those two branches too.
+
+**Why:** unverified: it needs a data check, and `parent_rede_id` normally names a plain Rede. It predates `bezugsrede-withheld`, whose new branch mirrors it. Found by the adversarial pass of its /gstack-ship run (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### Parent-link tests on a Beitrag card miss four cases
+
+**What:** mutants of `render_html.render_contribution_details` and its caller survive the full suite in four places: (1) the withheld-Rede branch loosened to link the first withheld Rede of the TOP, since every fixture has one withheld row and it matches; (2) `parent_label` always „Bezugsrede“, so no test sees „Enthaltende Rede“ for a Zwischenfrage or `nested:` turn; (3) the counted-speech and stored-Beitrag parent branches dropped, since no test asserts either link; (4) the `render_html` call site passing another protocol to `render_top_withheld` than to the cards, since no full-page test ties a card's href to the line's span id. Also, `test_erase.py`'s `line.count('<span id="withheld-')` passes with or without the doubled prefix, because the id namespace itself starts with `withheld-contribution-` (exact-id assertions elsewhere pin the prefix). Fix: extend `test_a_kurzintervention_links_to_its_withheld_bezugsrede` with a second withheld Rede ahead of the parent and a card whose parent is in no unit of the TOP; add a test that a Zwischenfrage, a `nested:` turn and a turn in a stored Beitrag link „Enthaltende Rede“ to `#speech-…` and „Enthaltender Beitrag“ to `#contribution-…`; optionally one full `render_html` page with a withheld Rede and a Kurzintervention.
+
+**Why:** test coverage of correct code (owner decision 2026-12-07, deferred from the /gstack-ship run of `bezugsrede-withheld`, value-weighted coverage 71%). All 11 real cards link to a target on their page (checked on the reference store).
+
+**Effort:** S
+**Priority:** P3
+
+### A whitespace-only parent key could match a withheld row with a blank key
+
+**What:** in `render_html.render_contribution_details`, a card whose `parent_rede_id` is whitespace-only passes `if parent:`, and the withheld branches normalise it to None through the id functions. It would then match any `xml_withheld` or `xml_withheld_contributions` row whose `rede_id` is None or blank and print a false „Bezugsrede (zurückgehalten)“ link; two blank-key withheld rows in one TOP would also give duplicate HTML ids. Persist refuses blank keys (NOT NULL, primary key), but rendering also runs under `--no-persist`. Fix: skip the parent lookup when the normalised parent key is None, or have the withheld id functions refuse a None key.
+
+**Why:** latent: keys come from `<rede id>` and are never blank today. Found by the edge-case audit of the /review of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### No test pins the escaping of a name on the withheld lines
+
+**What:** `render_top_withheld` used to escape the whole joined line; since `bezugsrede-withheld` it escapes each entry inside its `<span id>` and joins raw HTML, as `render_withheld_contributions` does. No test gives either line a speaker name, Fraktion or reason holding `&`, `<` or `"`, so dropping the per-entry `esc()` would pass every test. Fix: add a row with a markup character in `display_name` and `fraktion` to a `tests/test_erase.py` `SiteTests` withheld-line test, and assert the escaped form is inside the span and the raw form is absent.
+
+**Why:** test hygiene; the escaping is correct today. Found by the testing specialist of the /review of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### ~~The erased-Beitrag anchor uses raw keys, the stored row cleaned ones~~
 
 **What:** `render_withheld_contributions` and the nested-turn link build the anchor as `withheld_contribution_id(protocol.get("id"), row["rede_id"])`; `persist_store.persist_withheld_contributions` builds the row id from `clean(...)` of both, which collapses whitespace and NBSP. The docstring says each name „carries the id its stored row has“, which fails for a key with whitespace. Fix: build both from one function (review checklist class 4), or drop the claim. The HTML id also repeats its prefix (`withheld-withheld-contribution-v…`).
 
@@ -432,6 +517,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 
 **Effort:** S
 **Priority:** P3
+
+**Done (2026-12-07, bezugsrede-withheld):** `stable_ids.withheld_occurrence_id` and `withheld_contribution_id` now normalise both arguments as `persist_store.clean` does (NBSP, whitespace runs, blank as None), so the renderer's raw key and persist's cleaned one give one id; no stored id changes. The erased-Beitrag span and the nested-turn link use that id without the doubled prefix (`withheld-contribution-v1-…`), and the link matches its row through the id function. `tests/test_erase.py` `test_a_withheld_name_carries_its_stored_rows_id_for_a_key_with_whitespace` persists keys holding NBSP and compares each row id with the rendered span.
 
 ### Cut rule 4 and gate check 8: latent edges the ship review left
 

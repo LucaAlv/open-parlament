@@ -650,6 +650,44 @@ class StoreTests(unittest.TestCase):
         store.persist_report(conn, report(dip.parse_protocol_xml(mixed_sitting(), reviewed=[GUEST]), "18/30"))
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM withheld_contributions").fetchone()[0], 0)
 
+    # Value: protects=a withheld Rede's and an erased Beitrag's name on the Dossier carries the exact id its stored
+    #   row has (no doubled "withheld-" prefix), also when the protocol id and the keys hold NBSP or a whitespace run
+    #   that persist_store cleans; fails_when=the page builds its anchor from the raw key while the row is built from
+    #   the cleaned one, or the span id repeats its prefix; why_new=TODOS "The erased-Beitrag anchor uses raw keys,
+    #   the stored row cleaned ones"; seam=store+render; no_claim=a parser emits such keys today (it does not)
+    def test_a_withheld_name_carries_its_stored_rows_id_for_a_key_with_whitespace(self):
+        import render_html as html
+        xml = mixed_sitting()
+        cached = report(dip.parse_protocol_xml(xml, reviewed=mixed_entries(xml)), " 18/30\xa0")
+        item = cached["agenda_items"][0]
+        [unit] = item["xml_withheld"]
+        [beitrag] = item["xml_withheld_contributions"]
+        [guest] = cached["xml_withheld_contributions"]
+        unit["rede_id"], beitrag["rede_id"], guest["rede_id"] = "ID\xa0 1", " nested:ID2:2\xa0", "N\xa02"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        conn = store.connect(Path(tmp.name) / "store.sqlite")
+        self.addCleanup(conn.close)
+        store.persist_report(conn, cached)
+        [(unit_id, unit_key)] = conn.execute("SELECT id, rede_id FROM withheld_units").fetchall()
+        rows = dict(conn.execute("SELECT rede_id, id FROM withheld_contributions").fetchall())
+        self.assertEqual((unit_key, sorted(rows)), ("ID 1", ["N 2", "nested:ID2:2"]))
+        self.assertIn(f'<span id="{unit_id}">Meier (SPD): Text auf Verlangen entfernt</span>',
+                      html.render_top_withheld(item, cached["protocol"]))
+        self.assertIn(f'<span id="{rows["nested:ID2:2"]}">Gast (Grüne), Zwischenfrage</span>',
+                      html.render_withheld_contributions(item, cached["protocol"]))
+        self.assertIn(f'<span id="{rows["N 2"]}">Wolf Biermann, Ansprache</span>',
+                      html.render_withheld_contributions(cached, cached["protocol"]))
+        # A card whose parent key differs from the row's raw key only in whitespace still finds it (D2).
+        item["xml_contributions"] = [*item["xml_contributions"], {
+            "kind": "zwischenfrage", "rede_id": "nested:ID9:2", "sequence": 99, "parent_rede_id": "nested:ID2:2",
+            "speaker": {"display_name": "Gast"}}, {
+            "kind": "kurzintervention", "rede_id": "ID8", "sequence": 98, "parent_rede_id": "ID 1",
+            "speaker": {"display_name": "Gast"}}]
+        cards = html.render_contribution_details(item, cached["protocol"])
+        self.assertIn(f'<a href="#{rows["nested:ID2:2"]}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', cards)
+        self.assertIn(f'<a href="#{unit_id}">Bezugsrede</a> (Text auf Verlangen entfernt)', cards)
+
     # Value: protects=D2: one query finds an erased row that holds text in each of the three tables, which the gate
     #   and the export both refuse on; fails_when=a table is left out of the shared query; why_new=schema 18; seam=store
     def test_erased_rows_with_text_finds_each_table(self):
@@ -802,12 +840,12 @@ class SiteTests(unittest.TestCase):
     def test_the_dossier_says_an_erased_redes_text_is_removed(self):
         import render_html as html
         erased = dip.xml_top_fields(dip.parse_protocol_xml(THREE, reviewed=[erase("R2", "102")])["agenda_items"][0])
-        line = html.render_top_withheld(erased)
+        line = page_text(html.render_top_withheld(erased, {"id": "18/7"}))
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("Text und Grund in withheld_units", line)
         both = dip.xml_top_fields(dip.parse_protocol_xml(
             THREE, reviewed=[erase("R2", "102"), withhold("R1", "101")])["agenda_items"][0])
-        line = html.render_top_withheld(both)
+        line = page_text(html.render_top_withheld(both, {"id": "18/7"}))
         self.assertIn("Eins (SPD): auf der geprüften Liste; Zwei (SPD): Text auf Verlangen entfernt", line)
         self.assertIn("Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist", line)
         # Value: protects=the Reden line names a merged record's speaker as the cards do (derive.undouble);
@@ -815,7 +853,7 @@ class SiteTests(unittest.TestCase):
         #   why_new=TODOS "No test pins the undoubled name on the withheld lines"; seam=none; no_claim=whitespace-only names
         doubled = {"xml_withheld": [{"reason": "erased", "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze",
                                                                       "fraktion": "SPD"}}]}
-        line = html.render_top_withheld(doubled)
+        line = page_text(html.render_top_withheld(doubled, {"id": "18/7"}))
         self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("SvenjaSvenja", line)
 
@@ -896,11 +934,38 @@ class SiteTests(unittest.TestCase):
         cards = html.render_contribution_details(item, {"id": "18/84"})
         start = cards.index(f'id="contribution-{key}"')
         card = cards[start:cards.index("</details>", start)]
-        anchor = f"withheld-{withheld_contribution_id('18/84', 'ID1808400600')}"
+        anchor = withheld_contribution_id('18/84', 'ID1808400600')
         self.assertIn(f'<a href="#{anchor}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', card)
         line = html.render_withheld_contributions(item, {"id": "18/84"})
         self.assertIn(f'<span id="{anchor}">', line)
         self.assertIn("Dr. Petra Sitte (DIE LINKE), Frage in der Befragung der Bundesregierung", page_text(line))
+
+
+    # Value: protects=D1 (owner, 2026-12-07: „zurückgehalten“) and D2: a Kurzintervention and its Erwiderung stay
+    #   stored when the Rede they answer is withheld (ADR 0005) or erased (ADR 0007), and each card links to that
+    #   Rede's name on the withheld-Reden line, saying it is withheld or its text removed; fails_when=the card silently
+    #   loses „Bezugsrede“, the link and the line disagree on the id, or the label repeats the reason's long clause;
+    #   why_new=TODOS "A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a
+    #   word" (11 cards in the 2026-11-30 store); seam=render; no_claim=a parent in another TOP or at sitting level
+    def test_a_kurzintervention_links_to_its_withheld_bezugsrede(self):
+        import render_html as html
+        from stable_ids import contribution_occurrence_id, withheld_occurrence_id
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        anchor = withheld_occurrence_id("21/66", "ID216604600")
+        for entry, note in ((withhold("ID216604600", "11004038", "21/66"), "zurückgehalten"),
+                            (erase("ID216604600", "11004038", "21/66"), "Text auf Verlangen entfernt")):
+            with self.subTest(entry["kind"]):
+                parsed = dip.parse_protocol_xml(xml, reviewed=[entry])
+                item = dict(index=1, **dip.xml_top_fields(parsed["agenda_items"][0]))
+                self.assertEqual([row["rede_id"] for row in item["xml_withheld"]], ["ID216604600"])
+                cards = html.render_contribution_details(item, {"id": "21/66"})
+                for rid in ("ID216604700", "ID216604800"):
+                    [c] = [c for c in item["xml_contributions"] if c["rede_id"] == rid]
+                    start = cards.index(f'id="contribution-{contribution_occurrence_id("21/66", 1, c["sequence"], rid)}"')
+                    card = cards[start:cards.index("</details>", start)]
+                    self.assertIn(f'<a href="#{anchor}">Bezugsrede</a> ({note})', card)
+                line = html.render_top_withheld(item, {"id": "21/66"})
+                self.assertIn(f'<span id="{anchor}">Dr. Thomas Gebhart (CDU/CSU): ', line)
 
 
 def unit(rede_id, reason, number="18/7"):

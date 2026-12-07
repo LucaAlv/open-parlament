@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.18.0] - 2026-12-07
+
+A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
+
+### Added
+
+- **A Kurzintervention or Erwiderung links to the Rede it answers when that Rede is withheld.** The card reads „Bezugsrede (zurückgehalten)“, or „Bezugsrede (Text auf Verlangen entfernt)“ when the Rede's text was removed on request. The link goes to the speaker's name on the line that lists the TOP's withheld Reden, which gives the reason.
+- **Each name on the withheld-Reden line of a TOP has its own anchor.** The anchor is the id of the Rede's row in `withheld_units`.
+
+### Changed
+
+- **The anchor of a Beitrag removed on request is its `withheld_contributions` id.** Before, the page added a second `withheld-` in front of it.
+- **Page anchors for withheld units match their stored row ids for every key.** A key holding a non-breaking space or a run of spaces used to give the page a different id than the stored row. Every stored id stays as it was.
+
 ## [0.48.17.0] - 2026-12-07
 
 A build that stops on an unidentified speaker in a Rede zu Protokoll now says so plainly, and very deeply nested Protokoll markup no longer crashes the reader of a paragraph's text. No stored figure moves, because the 806 held Protokolle produce the same text as before.

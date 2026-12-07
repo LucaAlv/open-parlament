@@ -5,6 +5,7 @@ the rest of the sitting is kept unchanged."""
 import contextlib
 import io
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -805,9 +806,9 @@ class OutputTests(unittest.TestCase):
     def test_the_dossier_names_a_withheld_rede(self):
         parsed = dip.parse_protocol_xml(sitting(rede("R2", "Zwei", REFUSED)), reviewed=[])
         item = dip.xml_top_fields(parsed["agenda_items"][0])
-        line = html.render_top_withheld(item)
+        line = re.sub(r"<[^>]+>", "", html.render_top_withheld(item, {"id": "18/7"}))
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): ein Beitrag eines anderen Redners", line)
-        self.assertEqual(html.render_top_withheld({"xml_withheld": []}), "")
+        self.assertEqual(html.render_top_withheld({"xml_withheld": []}, {"id": "18/7"}), "")
         # A TOP whose only Rede is withheld says so instead of "Keine Reden im XML".
         self.assertIn("Keine gezählten Reden; zurückgehaltene Reden siehe oben",
                       html.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
