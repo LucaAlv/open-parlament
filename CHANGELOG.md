@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.16.0] - 2026-12-07
+
+The store gate that runs before a data release now checks that each withheld unit's `would_be` in the store is the reading its replayed report holds. Two edge cases of the check for cut Protokolle no longer stop the gate with a traceback, and it names them instead. On the 806-sitting reference store replayed with this change, the cut-Protokoll check reports no problems over its 33 cut sittings, and the new check none over the 99 withheld units. No figure, schema or export format moves, since the gate only reads.
+
+### Added
+
+- **The store gate checks each withheld unit's `would_be` (check 10).** Every `withheld_units.would_be` must be the one in its sitting's replayed report, per sitting and Rede id, in both directions, and every sitting with withheld units must have a report. A persist step that writes another reading, drops a unit or keeps a stale one fails the gate. A parse that reads a unit wrong is not caught, because the report holds the same reading.
+
+### Fixed
+
+- **The cut-Protokoll check names a Protokoll whose parse refuses an unknown speaker role** instead of stopping the gate with a traceback.
+- **A stored sitting number not of the form `<WP>/<Nr>` is named as a gate problem** instead of crashing the sort of the cut sittings. Well-formed numbers still sort by Wahlperiode and number (20/9 before 20/10).
+- **The cut-Protokoll check matches a report to its sitting by the cleaned Dokumentnummer, as the store holds it,** so a report printing its number with stray spaces is read rather than reported as missing.
+
 ## [0.48.15.0] - 2026-12-07
 
 An offline rebuild now refuses a damaged Beitrag removed on request before it writes anything. Before, such a row in a cached report failed mid-render with a bare error, after earlier reports' pages and JSON were already rewritten. No figure moves: every report the current parser writes holds only good rows.

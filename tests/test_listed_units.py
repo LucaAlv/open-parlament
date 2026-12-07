@@ -696,8 +696,9 @@ class DipTypedGuardGapTests(unittest.TestCase):
         self.assertEqual(sk.dip_typed_reden(report([hans, *others], stored)), [])
         self.assertEqual([rede_id for rede_id, _ in named(sk.dip_typed_reden(report(others, stored)))], ['ID1', 'ID2'])
 
-    def gate_receipt(self, found):
-        """``run_gate`` over one cached report, with every collaborator but check 7 answering "passed"."""
+    def gate_receipt(self, found, **overrides):
+        """``run_gate`` over one cached report, with every collaborator but check 7 (and any in ``overrides``)
+        answering "passed"."""
         ok = lambda *a, **k: []
         passing = {
             # A fresh dict per call: run_gate adds keys to it.
@@ -707,6 +708,7 @@ class DipTypedGuardGapTests(unittest.TestCase):
             'erased_beitrag_also_counted': ok, 'abweichler_count_mismatches': ok,
             'reviewed_vote_link_check': lambda *a: {'stale_count': 0},
             'cut_protocol_check': lambda *a: {'problems': []}, 'end_time_check': lambda *a: {'problems': []},
+            'withheld_would_be_check': lambda *a: {'problems': []},
             'store_counts': lambda *a: dict.fromkeys(gate.REFERENCE_2026_10_05, 0), 'grouping_fingerprint': lambda *a: 'g',
             'replay_vs_input': lambda *a: {'equal': True},
             'order_independence': lambda *a: {'equal': True, 'fresh': {'grouping': 'g'}},
@@ -718,7 +720,7 @@ class DipTypedGuardGapTests(unittest.TestCase):
             out = Path(tmp) / 'out'
             (out / 'data').mkdir(parents=True)
             (out / 'data' / 'plenarprotokoll-21-900.json').write_text(json.dumps(found), encoding='utf-8')
-            with mock.patch.multiple(gate, **passing):
+            with mock.patch.multiple(gate, **{**passing, **overrides}):
                 return gate.run_gate(out, Path(tmp) / 'scratch', '2026-11-30')
 
     # Value: protects=the store gate runs check 7 and fails on a row it names; fails_when=run_gate drops the check, or sets it
@@ -731,6 +733,17 @@ class DipTypedGuardGapTests(unittest.TestCase):
                 self.assertIs(receipt['checks']['all_passed'], passes)
                 self.assertEqual((receipt['dip_typed_reden']['reports'],
                                   [row['rede_id'] for row in receipt['dip_typed_reden']['rows']]), (1, [] if passes else ['ID1']))
+
+    # Value: protects=the store gate runs check 10 and fails on a problem it names; fails_when=run_gate drops the
+    #   would_be check, or sets it passed without reading the result; why_new=TODOS "Store gate: compare each stored
+    #   `withheld_units.would_be` with the report"; seam=none
+    def test_the_gate_run_applies_check_10(self):
+        found = report([activity('Rede', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')])
+        for problems, passes in (([], True), (['1 withheld units ...: 18/7 R2'], False)):
+            with self.subTest(passes=passes):
+                receipt = self.gate_receipt(found, withheld_would_be_check=lambda *a, p=problems: {'problems': p})
+                self.assertIs(receipt['checks']['withheld_would_be_matches_reports'], passes)
+                self.assertIs(receipt['checks']['all_passed'], passes)
 
 
 def load_census():
