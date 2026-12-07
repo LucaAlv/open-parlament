@@ -29,6 +29,7 @@ import publication_state as publication
 import vote_links
 import protocol_cut
 import reviewed_end_times
+import validate_dip_protocol
 from stable_ids import (
     canonical_dip_person_id, contribution_occurrence_id, document_id, document_issuer,
     document_number as document_number_canonical,
@@ -459,9 +460,12 @@ def initialize(conn: sqlite3.Connection) -> None:
           reason TEXT NOT NULL,
           reason_detail TEXT NOT NULL,
           -- what the unit would be if accepted: validate_dip_protocol.would_be, or
-          -- the withhold entry's reads_as; one of validate_dip_protocol.WOULD_BE_VALUES.
+          -- the withhold entry's reads_as; the CHECK holds it to
+          -- validate_dip_protocol.WOULD_BE_VALUES. A store built before 2026-12-07
+          -- lacks the CHECK until a schema bump rebuilds it (a --repersist that
+          -- changes no row keeps the old store).
           -- erste-reden counts a unit as an earlier Rede only as speech or unreviewed.
-          would_be TEXT NOT NULL,
+          would_be TEXT NOT NULL CHECK (would_be IN (%(would_be_values)s)),
           xml_redner_id TEXT,
           -- DIP Personenkennung of a speaker with no Redner-ID (D8): erste-reden binds it
           dip_person_id TEXT,
@@ -733,6 +737,7 @@ def initialize(conn: sqlite3.Connection) -> None:
             "passage_states": _sql_list(antrag_text.PASSAGE_STATES),
             "link_bases": _sql_list(vote_links.BASES),
             "link_steps": _sql_list(vote_links.STEPS),
+            "would_be_values": _sql_list(validate_dip_protocol.WOULD_BE_VALUES),
         }
     )
     _migrate_mps_columns(conn)

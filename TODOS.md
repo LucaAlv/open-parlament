@@ -178,7 +178,9 @@ Three more readers, found in the branch review of 2026-12-06: (a) the N9 withhel
 
 ### Store gate: compare each stored `withheld_units.would_be` with the report
 
-**What:** `validate_store_gate.py` checks each unprinted row against the recomputed cut (item 16d of "Cut Protokoll files"), but not the new `withheld_units.would_be` against the report's withheld record. A persist or carry-forward that wrote a stale or wrong `would_be` would move `erste-reden` with nothing raised. Fix: compare the stored value per (sitting, `rede_id`) with the report's `xml_withheld` record, as for unprinted rows.
+**What:** ~~`validate_store_gate.py` checks each unprinted row against the recomputed cut (item 16d of "Cut Protokoll files"), but not the new `withheld_units.would_be` against the report's withheld record. A persist or carry-forward that wrote a stale or wrong `would_be` would move `erste-reden` with nothing raised. Fix: compare the stored value per (sitting, `rede_id`) with the report's `xml_withheld` record, as for unprinted rows.~~ **Done (2026-12-07, gate-leftovers):** check 10, `withheld_would_be_check`, compares them per (sitting, cleaned `rede_id`), both ways, and names a sitting with stored withheld units but no cached report (`test_the_stored_would_be_matches_the_report`, `test_the_gate_run_applies_check_10`). The replay writes the report it compares against, so it proves the store holds the replayed report's value, not that the parse is right.
+
+What remains is the paragraph below: the release tooling.
 
 The release and correction-proof tooling misses a `would_be` change too (branch review, 2026-12-06): the manifest's `withheld_reden` entries carry only (document_number, rede_id, reason), so `release_changes.withheld_reason_changed` and CHANGES.md compare only `reason`, and `compare_store_values._withheld_rows` compares only (reason, word_count). Editing `reads_as` on an existing reviewed entry flips `would_be` (say `speech` to `beitrag`) with `reason` still `reviewed` and moves erste-reden debut rows; in an incomplete week no Fakt value moves either, so neither the changelog nor the README recipe "Validate a data correction" shows it. Carry `would_be` in both.
 
@@ -188,7 +190,28 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 **Priority:** P3
 **Depends on:** schema 19
 
+### Store gate checks 8 and 10: edges the gate-leftovers review left
+
+**What:** six edges the `/review` of the gate-leftovers branch (2026-12-07) found, none a correctness defect and none reached by a current input; all 806 replayed sittings pass. The duplicate-report edge is item 8 of "Cut rule 4 and gate check 8".
+1. Untested in check 8: `_stored_sitting_reports` (`validate_store_gate.py`) cleans a report's Dokumentnummer with `persist_store.clean`, as persist stores it; check 8 used `str()` before. **Partly done 2026-12-07** (ship of gate-leftovers): the helper is covered through check 10, where `test_the_stored_would_be_matches_the_report` reads a report whose number is padded (`" 18/7\u00a0"`) and fails with `str()` in the helper. Left: an inline `str()` in `cut_protocol_check` itself still passes every test. Fix: a `GateTests` case that rewrites the cached report's `dokumentnummer` to `"20/999 "` and asserts `cut_protocol_check(...)["problems"] == []`.
+2. ~~Untested: check 10 skips a cached report for a sitting the store does not hold (`if number in numbers` in `_stored_sitting_reports`). Dropping the filter passes `test_validate_store_gate.py`, and would flag each `xml_withheld` unit of such a report as "recorded in the report but not stored".~~ **Done 2026-12-07** (ship of gate-leftovers): `test_the_stored_would_be_matches_the_report` points the report at 18/8, a sitting the store does not hold, and asserts that only 18/7's missing report is named; dropping the filter fails it.
+3. Untested: check 10 reads only `agenda_items[].xml_withheld`, not `xml_withheld_contributions` (which feeds `withheld_contributions`). The fixture has none, so reading them too passes the test. Fix: give one `run()` case an `xml_withheld_contributions` entry with its own `rede_id` and assert `problems == []`.
+4. Check 10 has no "judged nothing" guard: zero stored withheld units and no report read give no problem. Check 8's `if not read` guard reads the same glob over all stored sittings and fails the gate first, so it is covered today. Fix: `if not read and numbers`, as in check 8.
+5. `withheld_would_be_check`'s docstring names "a carry-forward inside the replay" among what it catches, but the replay has none for `withheld_units`: `replace_protocol` cascades the old rows away and `persist_withheld` is the only writer, copying `unit["would_be"]` as it is. So check 10 guards against a future transform or second writer. Fix: say so in the docstring.
+6. Check 10 sorts each problem's names as text (`sorted(names)[:10]`), so 21/10 comes before 21/9 and the ten shown are not the ten earliest. Fix: sort by `_sitting_order` of the sitting, then the `rede_id`.
+
+7. A cached report that is not valid JSON, or not a JSON object, ends checks 8 and 10 in a traceback: `_stored_sitting_reports` runs `json.loads` and `report.get` unguarded. Unreachable today, since the replay loads and rewrites every report before the checks; check 8 had the same exposure before. Fix: catch `json.JSONDecodeError` and a non-dict report and name the file as a problem. From the ship review's native adversarial pass, 2026-12-07.
+8. A sitting persisted without a Dokumentnummer is stored under its protocol id (`clean(dokumentnummer) or protocol_id`), which no report's cleaned Dokumentnummer matches, so check 10 names it "stored withheld units but no cached report read". The gate fails, but the message names the wrong cause; no stored sitting lacks one. Decide whether persist should refuse a report without a Dokumentnummer. Same source.
+
+**Why:** 1–3 leave a behaviour the branch added unguarded; 4–6 are a latent gap, a docstring claim and output order; 7–8 are input shapes no current input has.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### erste-reden's withheld filter is an allow-list, and `would_be` has no CHECK
+
+**Done (2026-12-07, erste-reden-check):** the allow-list stays, built from `speech_kinds.REDE_STATUS[None]` and `WOULD_BE_UNREVIEWED`; a test places every `WOULD_BE_VALUES` member on exactly one side, and another asserts every member of the tuple is a `WOULD_BE_VALUES` value. `withheld_units.would_be` has a CHECK interpolated from `WOULD_BE_VALUES`, with no schema bump: no schema-19 store holds a value it refuses, and the next bump rebuilds every store with it (until then an existing store keeps its DDL; see "`--repersist` keeps a store across a DDL-only change"). The SQL text and its hash are unchanged, so no erste-reden row moves. A deny-list was not taken: it would change the SQL and its receipt for no added safety once the CHECK and the partition test stand.
 
 **What:** `facts.ERSTE_REDEN_WITHHELD = ("speech", "unreviewed")` names the values that suppress a debut, so any other value leaves the debut standing. `WOULD_BE_VALUES` derives from `speech_kinds.REDE_STATUS.values()`, so a future Rede-like status joins it unseen, and `withheld_units.would_be` is `TEXT NOT NULL` with no CHECK, so a misspelled or new value is stored and silently excluded. Either posts a debut a withheld Rede precedes, against ADR 0005 ("drop a debut rather than post a false one"). No current input reaches it: the parser yields only the six values (`test_would_be_values_are_every_would_be_and_nothing_else`). Fix: invert to a deny-list (`beitrag`, `zu_protokoll`, `procedural`, `own_words`) so an unknown value suppresses, or add a test that places every `WOULD_BE_VALUES` member on one side; and add a CHECK interpolated from `WOULD_BE_VALUES` (as `forderung_state` interpolates its states), which answers plan decision D2's objection to a hand-kept literal list. Also build the tuple's `"speech"` from its constant (`speech_kinds.REDE_STATUS[None]`) rather than a bare string, and assert in a test that every member of `ERSTE_REDEN_WITHHELD` is in `WOULD_BE_VALUES`: a renamed Rede status would otherwise match nothing and post false debuts silently.
 
@@ -200,9 +223,33 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 
 ### Stale comments and docs after schema 19
 
+**Done (2026-12-07, erste-reden-check):** (1) the block sits above `_MALFORMED_NUMBER`'s comment again; (2) the docstring says the store keeps `would_be`, not `kind`; (3) ADR 0007 has a dated amendment; (4) `withheld_units.reason` and `reason_detail`, and `withheld_contributions.reason` and `reason_detail`, are tagged `derived` in the export manifest (they were `dip`; no figure moves). Their data-dictionary licence is the entry "Withheld reasons are licensed as mixed source data".
+
 **What:** (1) `scripts/facts.py`: the `ERSTE_REDEN_WITHHELD` block was inserted between the `#: 0 for a sitting number of the form WP/number, else 1` doc-comment and `_MALFORMED_NUMBER`, so that comment now heads the wrong constant; move the block above it. (2) `validate_dip_protocol.withheld_record`'s docstring ends "The report keeps both, the store neither"; the store now keeps `would_be`. (3) ADR 0007 still says "`withheld_units` stays Reden only, so *Erste Reden*, coverage and completeness read it unchanged" ("Store, gate, export"), and its rejected `unit_kind` column ("Considered Options") is close to the `would_be` column schema 19 added; amend with a dated note. (4) Predating schema 19: `withheld_units.reason` is the project's code yet `build_site.column_source` tags it `dip` (not in `_COLUMN_SOURCE_DERIVED`); `would_be` got its own override in the review fix.
 
 **Context:** branch review of erste-reden v5, 2026-12-06.
+
+**Effort:** S
+**Priority:** P4
+
+### Withheld reasons are licensed as mixed source data
+
+**What:** in `scripts/data_dictionary.json`, `withheld_units.reason` and `withheld_contributions.reason` carry the licence layer `eigene-auswertung-uebernommene-quelldaten`, though they hold only the project's codes (`speech_kinds.WITHHELD_REASONS`, `ERASED`); `eigene-auswertung` fits. `withheld_contributions.kind` (the parser's Kind) is probably derived, as `unprinted_contributions.kind` is, yet `build_site.column_source` tags it `dip`. The manifest tags of both `reason` columns moved to `derived` on 2026-12-07; `_check_license_layers` accepts either tag under the mixed layer, so nothing fails today.
+
+**Why:** the Daten page and the export caption the project's own codes as partly DIP data.
+
+**Context:** erste-reden-check plan, decision D2 (2026-12-07): left out of that change to keep the data dictionary untouched.
+
+**Effort:** S
+**Priority:** P4
+
+### `--repersist` keeps a store across a DDL-only change
+
+**What:** `build_site._same_content` (build_site.py:1800-1808) digests rows and column names, never `sqlite_master.sql`, so `--repersist` with `keep_if_unchanged=True` (build_site.py:3067, :2221) keeps an old store when only a CHECK or another constraint changed. A CHECK added or widened without a schema bump never reaches an existing store: the `withheld_units.would_be` CHECK of 2026-12-07 reaches it only at the next schema bump. Fix: add the DDL to the digest, and check that migrated stores (ALTER TABLE ADD COLUMN, whose DDL text differs from a fresh CREATE) are not then replaced on every run.
+
+**Why:** a constraint the code relies on can be missing from the store the build reads, with nothing saying so. The export copies the store's DDL (`source_conn.backup`, build_site.py:5499), so an export from such a store carries export format 34 without the `would_be` CHECK that README.md and docs/stable-ids.md describe for format 34. No such store exists today: the reference store predates schema 19 and must be rebuilt.
+
+**Context:** erste-reden-check plan, decision D3 (2026-12-07); ship review of PR #252 (2026-12-07).
 
 **Effort:** S
 **Priority:** P4
@@ -337,7 +384,25 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 **Effort:** S each.
 **Priority:** P3 (no request has come in).
 
-### The cached-kind check skips erased Beiträge
+### ~~The cached-kind check skips erased Beiträge~~
+
+**Done (2026-12-07, cached-kind-erased)**: `validate_cached_kinds` walks the `xml_withheld_contributions` of the report and of each TOP, refuses a row with no `sequence`, `kind` or `rede_id` or whose `reason` is not `erased`, and checks its Kind, each as a `CachedReportError` naming the report (`tests/test_a1_followups.py` `test_validate_cached_kinds_checks_the_erased_contributions`); `tests/test_build_site.py` `test_offline_render_refuses_a_bad_erased_contribution_before_any_write` shows a plain `--offline` render stops before any page or JSON is written. The check runs only in the `--offline` branch (`build_site.py` near line 14143). Where a report's cached XML exists, the store is rebuilt from a fresh parse, and `validate_dip_protocol.erased_contribution` always sets `reason` to `erased`. Every report the current parser wrote therefore holds only good rows, and a bad row needs a hand-damaged cached JSON.
+
+Left by the review of cached-kind-erased (2026-12-07), none a correctness defect (the parser never writes such a row):
+
+(a) The check refuses a missing key (`row.get(key) is None`) but not a wrong type: a `sequence` that is a string in one row and an int in another passes, and the sort in `render_html.render_withheld_contributions` then raises a bare `TypeError` mid-render, after earlier reports were written; an empty `rede_id` passes too. Codex reproduced the mixed-type failure on main as well. Fix: require an int `sequence` and a non-empty str `rede_id`. S, P3.
+
+(b) A row that is not a dict, a list that is not a list, or an unhashable `kind` raises a bare `AttributeError`/`TypeError` instead of a `CachedReportError` naming the report. It stops before any write. The `xml_contributions` check above it has the same gap. Fix: check the shapes and raise `CachedReportError`. S, P4.
+
+(c) Every refusal says "reparse cached XML with --offline --repersist", but on that path the XML was already reparsed before the check, so a refusal there is a parser bug and the advice just repeats it. Fix: name the parser on the repersist path. S, P4.
+
+Left by the review of cached-kind-erased (2026-12-07), sibling paths the check does not cover (class 1). Each needs a damaged cached JSON, and each predates the change. `xml_contributions` has the same gaps:
+
+(d) The online build keeps every current cached report as loaded (`load_existing_detail_entries`, then `merge_detail_entries`) and re-parses only stale ones. It persists them (`persist_withheld_contributions` stores `reason` as given) and re-renders them, all without `validate_cached_kinds`. A row with a valid Kind and a wrong `reason` is printed under „Auf Verlangen entfernt“, and a bad Kind raises a bare `ValueError` mid-persist. Fix: run `validate_cached_kinds(existing_entries)` right after the load, before step 2 writes. S, P3.
+
+(e) On `--offline --repersist`, `reparse_cached_xml` skips a report whose cached XML is missing and keeps its JSON rows. `require_parsed_reports` refuses only stale reports, so `repersist_cached_reports` stores those rows and swaps the store in before the check at line 14143 refuses. The run then leaves a new store beside the old pages. That contradicts the "all or nothing" comment above the repersist branch. Fix: run `validate_cached_kinds` inside `repersist_cached_reports` before `rebuild_database_from_entries`, and refuse a non-`erased` reason in `persist_withheld_contributions`. S, P3.
+
+(f) No doc names the cached-kind check. The README troubleshooting table lists `ERROR [cached input]` only for the MdB-Stammdaten mismatch, and the offline-render paragraph of `docs/project-documentation.md` lists the store, schema and Stammdaten checks but not `validate_cached_kinds` (an unknown Kind, and now a bad erased-Beitrag row). Each error names its fix (`--offline --repersist`), so the gap is low-impact. Fix: one troubleshooting row and one sentence. Found by the docs audit of cached-kind-erased (2026-12-07). S, P4.
 
 **What:** `build_site.validate_cached_kinds` checks the Kind of every `xml_contributions` row of a cached report and its TOPs, but not of `xml_withheld_contributions`. The Dossier now renders those rows (`render_html.render_withheld_contributions`, which calls `speech_kinds.validate_kind`), so a cached report with an unknown Kind there fails during rendering with a bare `ValueError` instead of a `CachedReportError` naming the report. A row missing `sequence`, `kind` or `rede_id` fails the same way with a bare `KeyError`. Because the check runs before any page is written and rendering does not, such a failure can leave a half-rebuilt site: the Codex review of the erased-Beitrag Dossier change (2026-12-06) reproduced two reports where the first report's JSON and HTML were written before the second aborted. Fix: add the `xml_withheld_contributions` of the report and of each TOP to the kinds it checks, require those three keys on each row, and test that the refusal comes before any write. Refuse there too a row whose `reason` is not `erased`: `render_withheld_contributions` prints every row under „Auf Verlangen entfernt“ and the nested-turn link takes the erased label from the constant, never from the row, so such a row would claim a removal on request that did not happen (native adversarial review of v0.48.10.0, 2026-12-06).
 
@@ -370,12 +435,15 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 
 ### Cut rule 4 and gate check 8: latent edges the ship review left
 
-**What:** five edges the `/ship` review of cut rule 4 (2026-11-28) found that no current sitting reaches; item 5 is done. All 806 replayed sittings pass check 8 with no problem.
-1. `validate_store_gate._recomputed_cut` catches `ProtocolCutError`, `ValueError` and `ReviewedUnitsError`, but not `derive.SprechrolleError` (a speaker role no rule maps), which is no `ValueError`: check 8 would end in a traceback instead of naming the sitting. The replay refuses such a file first, so the gate does not see one today. Fix: add it to the tuple, with a test like `test_a_marked_sitting_whose_recompute_refuses_is_named`. Found by Codex.
-2. `cut_protocol_check` sorts the marked sittings without a report, and the marked sittings of its receipt, by `tuple(int(part) for part in n.split("/"))`; a `document_number` not of the form `<WP>/<Nr>` raises `ValueError`. Every stored number has that form. Fix: one sort key that refuses with a named problem, shared by both sorts.
-3. `protocol_cut._distinct` refuses an id-less Aktivität only where it can become an entry, and keeps any other without collapsing a repeat across cursor pages. Nothing counts those today; a rule that counts another kind must deduplicate them first.
-4. The gate re-parses each marked sitting with `parse_protocol_xml`'s default reviewed list, as the replay does. If the replay ever passes its own `reviewed` entries, the gate must pass the same ones or it reports rows the rule does not give.
+**What:** five edges the `/ship` review of cut rule 4 (2026-11-28) found that no current sitting reaches; items 1–5 are done, items 6–8 (found at the plan review of 2026-12-07) are open. All 806 replayed sittings pass check 8 with no problem.
+1. ~~`validate_store_gate._recomputed_cut` catches `ProtocolCutError`, `ValueError` and `ReviewedUnitsError`, but not `derive.SprechrolleError` (a speaker role no rule maps), which is no `ValueError`: check 8 would end in a traceback instead of naming the sitting. The replay refuses such a file first, so the gate does not see one today. Fix: add it to the tuple, with a test like `test_a_marked_sitting_whose_recompute_refuses_is_named`. Found by Codex.~~ **Done (2026-12-07, gate-leftovers):** caught, which covers `PresidiumRoleError` too (`test_a_marked_sitting_whose_recompute_refuses_is_named`, third case).
+2. ~~`cut_protocol_check` sorts the marked sittings without a report, and the marked sittings of its receipt, by `tuple(int(part) for part in n.split("/"))`; a `document_number` not of the form `<WP>/<Nr>` raises `ValueError`. Every stored number has that form. Fix: one sort key that refuses with a named problem, shared by both sorts.~~ **Done (2026-12-07, gate-leftovers):** both sorts use `_sitting_order`, which sorts such a number last, and check 8 names it once (`test_a_malformed_document_number_is_named_not_a_traceback`).
+3. ~~`protocol_cut._distinct` refuses an id-less Aktivität only where it can become an entry, and keeps any other without collapsing a repeat across cursor pages. Nothing counts those today; a rule that counts another kind must deduplicate them first.~~ **Done (2026-12-07, gate-leftovers):** the docstring now states it, and that rule 3 does count id-less DIP Reden (item 7).
+4. ~~The gate re-parses each marked sitting with `parse_protocol_xml`'s default reviewed list, as the replay does. If the replay ever passes its own `reviewed` entries, the gate must pass the same ones or it reports rows the rule does not give.~~ **Done (2026-12-07, gate-leftovers):** a comment at `_recomputed_cut`'s `parse_protocol_xml` call says so, naming the replay's parse site (`build_site.reparse_cached_xml`) and `validate_dip_protocol.build_report`'s.
 5. ~~`validate_dip_protocol.would_be` falls back to the label's own kind where `speech_kinds.REDE_STATUS` has no row.~~ Done in v0.48.8.0: it raises `ReconciliationError` for a kind with no status (`test_would_be_refuses_a_kind_with_no_status`).
+6. `cut_protocol_check` calls `ET.fromstring(text)` before `_recomputed_cut`. `ET.ParseError` is a `SyntaxError`, so a cached XML that does not parse ends check 8 in a traceback. The replay refuses such a file first (`build_site.reparse_cached_xml` raises `CachedReportError` on `ET.ParseError`). Fix: name it as a problem of the sitting.
+7. Rule 3 (`protocol_cut.unmarked_cut_evidence`) counts id-less DIP Reden, a repeat across cursor pages included, because it calls `_distinct` without `sitting`. Six copies of one give `dip_reden_more=5`, a false "looks cut" gate problem. It moves no figure. Fix: deduplicate or refuse them there. Found by Codex at the plan review.
+8. The reports glob `plenarprotokoll-[0-9]*-[0-9]*.json` also matches a stray copy such as `plenarprotokoll-20-999 copy.json`. Check 8 would judge both files. Check 10 (`withheld_would_be_check`) merges the units of both: where both list a unit, the file that sorts last gives its `would_be`, and a unit only the copy lists stays recorded, so a correct store fails with "recorded in the report but not stored" (Codex, branch review 2026-12-07). The build's own loader (`plenarprotokoll-*.json` in `build_site.py:1543`) loads such a copy too, and `merge_detail_entries` keeps the entry that sorts last per sitting, persists it and writes it to the canonical report path; a copy named `… copy.json` sorts before the canonical file, `…_old.json` after it. None of the 806 reports in `.context/site/data` has a copy (2026-12-07). The ship review's Codex outside voice raised it again as blocking (2026-12-07: a stale `…_old.json` copy that agrees with a wrong store hides the mismatch); kept deferred under plan decision D10, since no current input has a copy and the root is the build's loader. Fix: refuse a second report with the same cleaned Dokumentnummer, in the build's loader and in `_stored_sitting_reports`.
 
 **Why:** each would turn a named gate problem into a traceback or a miscount the day such input appears.
 

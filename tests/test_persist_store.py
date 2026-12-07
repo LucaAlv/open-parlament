@@ -474,6 +474,29 @@ class StoredCountTests(unittest.TestCase):
         })
 
 
+class WouldBeCheckTests(unittest.TestCase):
+    # Value: protects=a withheld unit's would_be outside validate_dip_protocol.WOULD_BE_VALUES never reaches a fresh store,
+    #   so erste-reden's filter never meets a value it places on neither side; fails_when=the column loses its CHECK and a
+    #   misspelled or new value is stored and silently read as no earlier Rede (ADR 0005); why_new=would_be had no CHECK
+    #   (TODOS.md, 2026-12-07); seam=none
+    def test_a_would_be_outside_the_values_is_refused_and_every_value_passes(self) -> None:
+        import validate_dip_protocol
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "pulse.sqlite")
+            try:
+                pulse_store.persist_report(conn, _report_with_every_counted_unit())
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM withheld_units").fetchone()[0], 1)
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK"):
+                    conn.execute("UPDATE withheld_units SET would_be = 'rede'")
+                for value in validate_dip_protocol.WOULD_BE_VALUES:
+                    with self.subTest(value):
+                        conn.execute("UPDATE withheld_units SET would_be = ?", (value,))
+                        self.assertEqual(conn.execute("SELECT would_be FROM withheld_units").fetchone()[0], value)
+            finally:
+                conn.close()
+
+
 class StoredWordingTests(unittest.TestCase):
     # Value: protects=the paragraph breaks of a Rede, a Beitrag, a withheld Rede and a turn in it reach the store;
     #   fails_when=a persist call goes back to `clean`, which collapses them; why_new=only the helper was tested; seam=none

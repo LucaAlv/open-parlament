@@ -464,8 +464,10 @@ class IntegrityTest(unittest.TestCase):
 
 
 class WithheldGateTest(unittest.TestCase):
-    def persisted_store(self, tmp: str) -> Path:
-        """A one-sitting store at the current schema, with R1 stored and R2 withheld."""
+    def persisted_store(self, tmp: str, *, output: Path | None = None) -> Path:
+        """A one-sitting store at the current schema, with R1 stored and R2 withheld.
+        With ``output``, laid out as a site output directory: the store at
+        ``data/open-parlament.sqlite`` and the report at ``data/plenarprotokoll-18-7.json``."""
         refused = (
             '<rede id="R2"><p klasse="redner"><redner id="R2-r"><name><nachname>Zwei</nachname><fraktion>SPD</fraktion></name></redner></p>'
             '<p klasse="J">Rede von Zwei.</p><p klasse="redner"><redner id="B"><name><nachname>Gast</nachname><fraktion>Grüne</fraktion></name></redner></p>'
@@ -479,6 +481,10 @@ class WithheldGateTest(unittest.TestCase):
                   "agenda_items": [dict(index=t["index"], **dip.xml_top_fields(t)) for t in parsed["agenda_items"]],
                   "xml_contributions": [], "validation_summary": {**dip.contribution_summary(parsed["agenda_items"]), **dip.protocol_cut.cut_summary(parsed, [])}}
         path = Path(tmp) / "store.sqlite"
+        if output is not None:
+            (output / "data").mkdir(parents=True)
+            path = output / "data" / "open-parlament.sqlite"
+            (output / "data" / "plenarprotokoll-18-7.json").write_text(json.dumps(report), encoding="utf-8")
         conn = pulse_store.connect(path)
         pulse_store.persist_report(conn, report)
         conn.execute("CREATE TABLE IF NOT EXISTS facts (id TEXT)")  # the facts engine's table, which persist alone leaves out
@@ -559,6 +565,58 @@ class WithheldGateTest(unittest.TestCase):
                     conn.commit()
                     self.assertEqual(gate.withheld_without_redner_id(path), ["18/7 R2"])
             conn.close()
+
+    # Value: protects=the stored would_be of each withheld unit is the one in its replayed report, per (sitting, cleaned
+    #   rede_id), both ways; fails_when=persist or a carry-forward inside the replay writes another value, drops a unit or
+    #   a sitting's whole set, or the check keys on raw ids; why_new=TODOS "Store gate: compare each stored
+    #   `withheld_units.would_be` with the report"; seam=gate
+    # Value: protects=_stored_sitting_reports matches a report to its sitting by the Dokumentnummer cleaned as persist
+    #   stores it, and reads no report of a sitting the store does not hold; fails_when=the helper goes back to str() on
+    #   the raw Dokumentnummer (a padded one reads as unread) or drops its filter; why_new=the rows above write
+    #   18/7 clean; seam=gate; no_claim=checks 8 and 10 share the helper, but only check 10 runs here
+    def test_the_stored_would_be_matches_the_report(self) -> None:
+        def run(sql: str = "", *, unlink: bool = False, report_id: str | None = None,
+                document_number: str | None = None) -> dict:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            output = Path(tmp.name) / "out"
+            path = self.persisted_store(tmp.name, output=output)
+            report_path = output / "data" / "plenarprotokoll-18-7.json"
+            if report_id is not None:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                [unit] = [u for item in report["agenda_items"] for u in item["xml_withheld"]]
+                unit["rede_id"] = report_id
+                report_path.write_text(json.dumps(report), encoding="utf-8")
+            if document_number is not None:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                report["protocol"]["dokumentnummer"] = document_number
+                report_path.write_text(json.dumps(report), encoding="utf-8")
+            if unlink:
+                report_path.unlink()
+            with contextlib.closing(sqlite3.connect(path)) as conn:
+                stored = conn.execute("SELECT would_be FROM withheld_units").fetchone()[0]
+                conn.executescript(sql.replace("{other}", "beitrag" if stored != "beitrag" else "speech"))
+            self.stored = stored
+            return gate.withheld_would_be_check(output, path)
+
+        result = run()
+        self.assertEqual((result["problems"], result["units"], result["reports"]), ([], 1, 1))
+        other = "beitrag" if self.stored != "beitrag" else "speech"
+        self.assertEqual(run("UPDATE withheld_units SET would_be = '{other}'")["problems"],
+                         [f"1 withheld units whose stored would_be differs from the report: "
+                          f"18/7 R2 {other}, the report says {self.stored}"])
+        self.assertEqual(run(report_id="R2\u00a0")["problems"], [])
+        padded = run(document_number=" 18/7\u00a0")
+        self.assertEqual((padded["problems"], padded["reports"]), ([], 1))
+        self.assertEqual(run(document_number="18/8")["problems"],
+                         ["1 sittings with stored withheld units but no cached report read: 18/7"])
+        self.assertEqual(run("UPDATE withheld_units SET rede_id = 'R9'")["problems"],
+                         ["1 withheld units stored without a record in their report: 18/7 R9",
+                          "1 withheld units recorded in the report but not stored: 18/7 R2"])
+        self.assertEqual(run(unlink=True)["problems"],
+                         ["1 sittings with stored withheld units but no cached report read: 18/7"])
+        self.assertEqual(run("DELETE FROM withheld_turns; DELETE FROM withheld_units;")["problems"],
+                         ["1 withheld units recorded in the report but not stored: 18/7 R2"])
 
     # Value: protects=run_gate counts the owner's store before the replay that upgrades it, so store_counts reads a store
     #   without the schema 12 withheld tables as None instead of crashing, and counts them once present;  # pregate-literal: SCHEMA_VERSION=12 the schema that added the withheld tables, on purpose
