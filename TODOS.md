@@ -226,9 +226,9 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 
 **What:** `build_site._same_content` (build_site.py:1800-1808) digests rows and column names, never `sqlite_master.sql`, so `--repersist` with `keep_if_unchanged=True` (build_site.py:3067, :2221) keeps an old store when only a CHECK or another constraint changed. A CHECK added or widened without a schema bump never reaches an existing store: the `withheld_units.would_be` CHECK of 2026-12-07 reaches it only at the next schema bump. Fix: add the DDL to the digest, and check that migrated stores (ALTER TABLE ADD COLUMN, whose DDL text differs from a fresh CREATE) are not then replaced on every run.
 
-**Why:** a constraint the code relies on can be missing from the store the build reads, with nothing saying so.
+**Why:** a constraint the code relies on can be missing from the store the build reads, with nothing saying so. The export copies the store's DDL (`source_conn.backup`, build_site.py:5499), so an export from such a store carries export format 34 without the `would_be` CHECK that README.md and docs/stable-ids.md describe for format 34. No such store exists today: the reference store predates schema 19 and must be rebuilt.
 
-**Context:** erste-reden-check plan, decision D3 (2026-12-07).
+**Context:** erste-reden-check plan, decision D3 (2026-12-07); ship review of PR #252 (2026-12-07).
 
 **Effort:** S
 **Priority:** P4

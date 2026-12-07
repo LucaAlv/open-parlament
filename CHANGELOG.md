@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.16.0] - 2026-12-07
+
+The build store now refuses a withheld unit whose `would_be` is not one of its six known values, and the data download labels why a unit is withheld as the project's own text, not as DIP data. No figure moves: the *Erste Reden* metric runs the same SQL as before (same `sql_sha256`), so every first-Rede row and weekly value stays as it was.
+
+### Changed
+
+- **A withheld unit with an unknown `would_be` stops the build.** The store holds `withheld_units.would_be` to `speech`, `beitrag`, `zu_protokoll`, `procedural`, `unreviewed` and `own_words`. The parser and the reviewed list already produce only these values; the store's check is a second guard, because *Erste Reden* would read any other value as no earlier Rede and could post a debut the withheld unit precedes. A store built before this release keeps working without the check until the next schema change rebuilds it.
+- **The download labels `reason` and `reason_detail` of `withheld_units` and `withheld_contributions` as derived.** They hold the project's codes and messages: the parser's refusal, or the reviewer's note on the reviewed list. Before, the manifest tagged them as DIP data. Export format 34; no table, column or id changes.
+
 ## [0.48.13.0] - 2026-12-06
 
 Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.
