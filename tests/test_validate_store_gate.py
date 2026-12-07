@@ -570,8 +570,13 @@ class WithheldGateTest(unittest.TestCase):
     #   rede_id), both ways; fails_when=persist or a carry-forward inside the replay writes another value, drops a unit or
     #   a sitting's whole set, or the check keys on raw ids; why_new=TODOS "Store gate: compare each stored
     #   `withheld_units.would_be` with the report"; seam=gate
+    # Value: protects=_stored_sitting_reports matches a report to its sitting by the Dokumentnummer cleaned as persist
+    #   stores it, and reads no report of a sitting the store does not hold; fails_when=the helper goes back to str() on
+    #   the raw Dokumentnummer (a padded one reads as unread) or drops its filter; why_new=the rows above write
+    #   18/7 clean; seam=gate; no_claim=checks 8 and 10 share the helper, but only check 10 runs here
     def test_the_stored_would_be_matches_the_report(self) -> None:
-        def run(sql: str = "", *, unlink: bool = False, report_id: str | None = None) -> dict:
+        def run(sql: str = "", *, unlink: bool = False, report_id: str | None = None,
+                document_number: str | None = None) -> dict:
             tmp = tempfile.TemporaryDirectory()
             self.addCleanup(tmp.cleanup)
             output = Path(tmp.name) / "out"
@@ -581,6 +586,10 @@ class WithheldGateTest(unittest.TestCase):
                 report = json.loads(report_path.read_text(encoding="utf-8"))
                 [unit] = [u for item in report["agenda_items"] for u in item["xml_withheld"]]
                 unit["rede_id"] = report_id
+                report_path.write_text(json.dumps(report), encoding="utf-8")
+            if document_number is not None:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                report["protocol"]["dokumentnummer"] = document_number
                 report_path.write_text(json.dumps(report), encoding="utf-8")
             if unlink:
                 report_path.unlink()
@@ -597,6 +606,10 @@ class WithheldGateTest(unittest.TestCase):
                          [f"1 withheld units whose stored would_be differs from the report: "
                           f"18/7 R2 {other}, the report says {self.stored}"])
         self.assertEqual(run(report_id="R2\u00a0")["problems"], [])
+        padded = run(document_number=" 18/7\u00a0")
+        self.assertEqual((padded["problems"], padded["reports"]), ([], 1))
+        self.assertEqual(run(document_number="18/8")["problems"],
+                         ["1 sittings with stored withheld units but no cached report read: 18/7"])
         self.assertEqual(run("UPDATE withheld_units SET rede_id = 'R9'")["problems"],
                          ["1 withheld units stored without a record in their report: 18/7 R9",
                           "1 withheld units recorded in the report but not stored: 18/7 R2"])
