@@ -3880,6 +3880,12 @@ _COLUMN_SOURCE_DERIVED = {
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.
     ("withheld_units", "would_be"),
+    # Why a unit is withheld, and the detail, are the project's codes and
+    # messages (speech_kinds.WITHHELD_REASONS), not DIP fields.
+    ("withheld_units", "reason"),
+    ("withheld_units", "reason_detail"),
+    ("withheld_contributions", "reason"),
+    ("withheld_contributions", "reason_detail"),
 }
 
 
