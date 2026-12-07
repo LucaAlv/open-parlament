@@ -1319,8 +1319,12 @@ class FollowUpReleaseTests(ReleaseTestCase):
         for call, context in calls.items():
             for label, body, says in (("not UTF-8", "printf '\\377' >&2; exit 1", "failed: \ufffd"),
                                       ("no answer", "exec sleep 5", "did not answer within 1 s")):
-                with self.subTest(f"{call}: {label}"), mock.patch.object(publish, "GH_TIMEOUT", 1), \
-                        mock.patch.object(publish, "GH_CREATE_TIMEOUT", 1):
+                with self.subTest(f"{call}: {label}"), contextlib.ExitStack() as timeouts:
+                    if label == "no answer":
+                        # Only the stalled gh needs short timeouts. With them, a gh that answers
+                        # but starts slowly on a loaded machine reads as no answer.
+                        timeouts.enter_context(mock.patch.object(publish, "GH_TIMEOUT", 1))
+                        timeouts.enter_context(mock.patch.object(publish, "GH_CREATE_TIMEOUT", 1))
                     shutil.rmtree(self.out, ignore_errors=True)
                     code, stdout, stderr = self.follow_up("--publish", real_gh=(call, self.gh_script(body)))
                     self.assertEqual(code, 1, stderr)
