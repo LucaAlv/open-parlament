@@ -164,11 +164,18 @@ def _dip_rede(activity: dict[str, Any]) -> bool:
 
 
 def _distinct(aktivitaeten: list[dict[str, Any]] | None, sitting: str | None = None) -> list[dict[str, Any]]:
-    """DIP's Aktivitäten, each once: the client joins cursor pages, which may
-    repeat one. With ``sitting``, an Aktivität without an id that can become an
-    entry (a "Rede" the rule counts, or a "Rede (zu Protokoll gegeben)") is
-    refused, for an entry is stored under its id; any other, and every one
-    without ``sitting``, is kept as it is."""
+    """DIP's Aktivitäten, each once by id: the client joins cursor pages, which
+    may repeat one. An Aktivität without an id has nothing to collapse a repeat
+    by. With ``sitting`` (``protocol_cut``), one that can become an entry (a
+    "Rede" the rule counts, or a "Rede (zu Protokoll gegeben)") is refused, for
+    an entry is stored under its id; any other is kept as often as DIP lists
+    it, a repeat across cursor pages included. A rule that comes to count such
+    a kind must deduplicate it first, or refuse it.
+
+    Without ``sitting``, every id-less one is kept as often as DIP lists it:
+    rule 3 (``unmarked_cut_evidence``) counts id-less DIP Reden, repeats
+    included. A repeat can only raise a false rule-3 gate problem, which a
+    person reads; it moves no figure, for rule 3 marks nothing."""
     seen: set[str] = set()
     distinct = []
     for activity in aktivitaeten or []:

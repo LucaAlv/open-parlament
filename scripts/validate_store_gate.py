@@ -470,14 +470,32 @@ def _recomputed_cut(number: str, text: str, aktivitaeten: Any) -> tuple[dict[str
     import validate_dip_protocol as dip
 
     try:
+        # The default reviewed list (reviewed_units.for_sitting), as the replay
+        # parses: validate_dip_protocol.build_report's parse_protocol_xml(xml_text)
+        # and build_site's re-parse of cached reports. If either ever passes its
+        # own ``reviewed`` entries, pass the same ones here, or check 8 reports
+        # rows the rule does not give.
         return protocol_cut.protocol_cut(dip.parse_protocol_xml(text), aktivitaeten), None
-    except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError) as exc:
+    except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError,
+            dip.derive.SprechrolleError) as exc:
         return None, f"{number}: the cut rule refuses its cached XML and DIP's Aktivitäten: {exc}"
 
 
 def _unprinted_row(dip_activity_id: str, kind: str, dip_person_id: str | None, page: int | None,
                    quadrant: str | None) -> str:
     return f"{dip_activity_id} {kind} person {dip_person_id or '(none)'} {page if page is not None else '(no page)'}{quadrant or ''}"
+
+
+_SITTING_NUMBER = re.compile(r"([0-9]+)/([0-9]+)")
+
+
+def _sitting_order(number: str) -> tuple[int, int, int, str]:
+    """Sorts sittings by Wahlperiode and number; one not of the form <WP>/<Nr>
+    sorts last instead of raising, for check 8 to name it."""
+    match = _SITTING_NUMBER.fullmatch(number)
+    if match:
+        return (0, int(match.group(1)), int(match.group(2)), "")
+    return (1, 0, 0, number)
 
 
 def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
@@ -575,8 +593,10 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
                 looks_cut.append({"document_number": number, **evidence})
     if not read:
         problems.append("no cached report was read for a sitting of the store: check 8 judged nothing")
-    unread = sorted((number for number, flag in marked.items() if flag and number not in read),
-                    key=lambda n: tuple(int(part) for part in n.split("/")))
+    problems += [f"{number!r}: protocols.document_number is not of the form <WP>/<Nr>"
+                 for number in sorted(number for number, flag in marked.items()
+                                      if flag and _sitting_order(number)[0])]
+    unread = sorted((number for number, flag in marked.items() if flag and number not in read), key=_sitting_order)
     problems += [f"{number}: marked cut, but no cached report was read for it" for number in unread]
     if looks_cut:
         problems.append(f"{len(looks_cut)} sittings without the notice look cut by rule 3: read them "
@@ -585,8 +605,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
         problems.append(f"{len(unbound)} unprinted Reden are bound to no MdB: {', '.join(unbound[:10])}")
     if shared:
         problems.append(f"{len(shared)} unprinted entries share person, place and sitting with a stored Rede: {', '.join(shared[:10])}")
-    cut = sorted((number for number, flag in marked.items() if flag),
-                 key=lambda n: tuple(int(part) for part in n.split("/")))
+    cut = sorted((number for number, flag in marked.items() if flag), key=_sitting_order)
     return {
         "sittings": len(cut),
         "rede": sum(count for (_n, kind), count in counts.items() if kind == "rede"),
