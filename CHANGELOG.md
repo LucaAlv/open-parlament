@@ -16,6 +16,23 @@ The store gate that runs before a data release now checks that each withheld uni
 - **A stored sitting number not of the form `<WP>/<Nr>` is named as a gate problem** instead of crashing the sort of the cut sittings. Well-formed numbers still sort by Wahlperiode and number (20/9 before 20/10).
 - **The cut-Protokoll check matches a report to its sitting by the cleaned Dokumentnummer, as the store holds it,** so a report printing its number with stray spaces is read rather than reported as missing.
 
+## [0.48.15.0] - 2026-12-07
+
+An offline rebuild now refuses a damaged Beitrag removed on request before it writes anything. Before, such a row in a cached report failed mid-render with a bare error, after earlier reports' pages and JSON were already rewritten. No figure moves: every report the current parser writes holds only good rows.
+
+### Fixed
+
+- **An offline rebuild checks the Beiträge removed on request before writing.** A row with no sequence, Kind or id, a Kind the project does not know, or a reason other than "removed on request" stops the build with an error naming the report. The Dossier prints every such row under „Auf Verlangen entfernt“, so a row with another reason would have claimed a removal that did not happen.
+
+## [0.48.14.0] - 2026-12-07
+
+The build store now refuses a withheld unit whose `would_be` is not one of its six known values, and the data download labels why a unit is withheld as the project's own text, not as DIP data. No figure moves: the *Erste Reden* metric runs the same SQL as before (same `sql_sha256`), so every first-Rede row and weekly value stays as it was.
+
+### Changed
+
+- **A withheld unit with an unknown `would_be` stops the build.** The store holds `withheld_units.would_be` to `speech`, `beitrag`, `zu_protokoll`, `procedural`, `unreviewed` and `own_words`. The parser and the reviewed list already produce only these values; the store's check is a second guard, because *Erste Reden* would read any other value as no earlier Rede and could post a debut the withheld unit precedes. A store built before this release keeps working without the check until the next schema change rebuilds it.
+- **The download labels `reason` and `reason_detail` of `withheld_units` and `withheld_contributions` as derived.** They hold the project's codes and messages: the parser's refusal, or the reviewer's note on the reviewed list. Before, the manifest tagged them as DIP data. Export format 34; no table, column or id changes.
+
 ## [0.48.13.0] - 2026-12-06
 
 Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.

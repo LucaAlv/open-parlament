@@ -675,6 +675,30 @@ class ReplayAndGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(build.CachedReportError, 'Unknown contribution kind'):
             build.validate_cached_kinds([stale])
 
+    # Value: protects=a bad xml_withheld_contributions row (unknown Kind, missing sequence/kind/rede_id, a reason other than erased), at sitting or TOP level, is refused with a CachedReportError naming the report; fails_when=validate_cached_kinds skips the erased Beiträge and rendering fails with a bare ValueError/KeyError, or prints a row under „Auf Verlangen entfernt“ that was not erased; why_new=TODOS.md "The cached-kind check skips erased Beiträge"; seam=none
+    def test_validate_cached_kinds_checks_the_erased_contributions(self):
+        good = {'kind': sk.ZU_PROTOKOLL, 'sequence': 3, 'rede_id': 'ID2099900300', 'reason': sk.ERASED}
+        def entry(row, top):
+            report = {'protocol': {'dokumentnummer': '20/999'}}
+            if top:
+                report['agenda_items'] = [{'xml_withheld_contributions': [row]}]
+            else:
+                report['xml_withheld_contributions'] = [row]
+            return {'report': report, 'report_path': 'data/plenarprotokoll-20-999.json'}
+        for top in (False, True):
+            build.validate_cached_kinds([entry(good, top)])
+            bad = {'unknown kind': ({**good, 'kind': 'removed_kind'}, 'Unknown contribution kind'),
+                   'reason not erased': ({**good, 'reason': 'reviewed'}, "reason 'reviewed'"),
+                   'no reason': ({k: v for k, v in good.items() if k != 'reason'}, 'reason None')}
+            for key in ('sequence', 'kind', 'rede_id'):
+                bad[f'no {key}'] = ({k: v for k, v in good.items() if k != key}, f'no {key}')
+            for label, (row, message) in bad.items():
+                with self.subTest(top=top, case=label):
+                    with self.assertRaises(build.CachedReportError) as caught:
+                        build.validate_cached_kinds([entry(row, top)])
+                    self.assertIn('20/999 (data/plenarprotokoll-20-999.json)', str(caught.exception))
+                    self.assertIn(message, str(caught.exception))
+
     def test_vote_receipt_uses_one_authoritative_row(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'store.sqlite'
