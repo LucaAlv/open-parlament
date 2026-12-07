@@ -476,10 +476,10 @@ def _recomputed_cut(number: str, text: str, aktivitaeten: Any) -> tuple[dict[str
 
     try:
         # The default reviewed list (reviewed_units.for_sitting), as the replay
-        # parses: validate_dip_protocol.build_report's parse_protocol_xml(xml_text)
-        # and build_site's re-parse of cached reports. If either ever passes its
-        # own ``reviewed`` entries, pass the same ones here, or check 8 reports
-        # rows the rule does not give.
+        # parses (build_site.reparse_cached_xml) and as
+        # validate_dip_protocol.build_report parses a sitting it acquires. If
+        # either ever passes its own ``reviewed`` entries, pass the same ones
+        # here, or check 8 reports rows the rule does not give.
         return protocol_cut.protocol_cut(dip.parse_protocol_xml(text), aktivitaeten), None
     except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError,
             dip.derive.SprechrolleError) as exc:
