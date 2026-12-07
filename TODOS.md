@@ -350,7 +350,7 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 
 **Done 2026-12-06** (v0.48.10.0): `tests/test_erase.py` `SiteTests` now render a doubled `display_name` on the withheld-Reden line („SvenjaSvenja SchulzeSchulze“) and on the erased-Beiträge line („GastGast ZweiZwei“) and assert the halved name with no doubled one left; a revert to the raw name fails both. A whitespace-only `display_name` („Unbekannter Redner“) is still unpinned.
 
-### A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word
+### ~~A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a word~~
 
 **What:** `render_html.render_contribution_details` links a stored Beitrag to its parent only when the parent is in `xml_speakers`, `xml_contributions` or (since `9af0464`) `xml_withheld_contributions`. A Kurzintervention or Erwiderung is its own `<rede>` whose `parent_rede_id` names the Rede it answers, and it stays stored when that Rede is withheld (ADR 0005) or erased (ADR 0007), as `validate_store_gate.withheld_also_counted` says. Its card then shows no „Bezugsrede“ link and no note that the Rede is withheld or its text removed, while a nested turn of an erased Beitrag now gets „(Text auf Verlangen entfernt)“. The comment `9af0464` added at `render_html.py:2071` („A withheld Rede's turns are never stored as Beiträge, so no parent is a withheld Rede“) is true for nested turns only and reads as if it covered every parent. Fix: look the parent up in `xml_withheld` too, link to the withheld-Rede line (which needs an id per name, as the erased-Beitrag line has) with the reason's label, and reword the comment.
 
@@ -358,6 +358,35 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 
 **Effort:** S
 **Priority:** P3
+
+**Done (2026-12-07, bezugsrede-withheld):** `render_contribution_details` now also looks the parent up in `xml_withheld` (matched through `withheld_occurrence_id`) and links „Bezugsrede“ to the Rede's name on the withheld-Reden line, which `render_top_withheld` now gives a `<span id>` per name (the stored row id). The label is „(zurückgehalten)“, or „(Text auf Verlangen entfernt)“ for an erased Rede (owner decision D1 = B: the line one click away gives the reason). The comment now says the erased-Beitrag branch covers nested turns only. The 11 cards in the 2026-11-30 store (18/8, 18/82, 18/124, 18/210, 18/219, 19/18) gain the link. Still unlinked, as for `xml_speakers`: a parent in another TOP, and the sitting-level section, which has no `xml_withheld`.
+
+### Contribution cards repeat their id prefix
+
+**What:** a Beitrag card's id is `contribution-{contribution_occurrence_id(...)}`, which reads `contribution-contribution-v1-…` (`render_html.render_contribution_details`, the `cards.append` line, and the „Enthaltender Beitrag“ href beside it). The withheld anchors dropped their doubled prefix in `bezugsrede-withheld`; these did not, because `build_site.py` (around :10731) builds a link to the card with the same prefix and was another session's file in the 2026-12-07 dispatch. Fix: drop `contribution-` in both places and in the tests that assert it, in one change.
+
+**Why:** cosmetic; pre-release, nothing links to these anchors yet. Found while planning `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### The key whitespace rule is hand-copied four times
+
+**What:** NBSP-as-space, collapse whitespace, blank as None is written out separately in `persist_store.clean`, `stable_ids.speech_rede_id`, `stable_ids.canonical_dip_person_id` and `stable_ids._key_text`. Make `_key_text` the one public helper (in `stable_ids`, which `render_html` already imports) and have the other three call it.
+
+**Why:** a fourth copy that drifts makes a page anchor and its stored row id differ again (review checklist class 4). No copy differs today. Found while planning `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### Two parent lookups on a Beitrag card still compare raw keys
+
+**What:** in `render_html.render_contribution_details`, the `xml_speakers` and `xml_contributions` branches compare `parent_rede_id` with the raw `rede_id` text, while the two withheld branches now match through the id functions. A parent key differing only in whitespace would lose its link. Fix: compare through `speech_rede_id` / the normalising helper above.
+
+**Why:** latent: both sides come from the same parser and hold no whitespace today. Found while planning `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
 
 ### ~~The erased-Beitrag anchor uses raw keys, the stored row cleaned ones~~
 
