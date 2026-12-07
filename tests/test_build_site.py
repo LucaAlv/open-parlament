@@ -3275,6 +3275,16 @@ class VotesArchiveTests(unittest.TestCase):
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
         self.assertEqual(dictionary["tables"]["withheld_units"]["columns"]["would_be"]["license"], "eigene-auswertung")
 
+    # Value: protects=why a unit or Beitrag is withheld (speech_kinds.WITHHELD_REASONS, ERASED) and the detail (the
+    #   parser's message, the erase entry's file reference) are the project's text and are labelled derived; fails_when=the
+    #   columns fall back to the tables' dip tag, so the export captions the project's codes as DIP data;
+    #   why_new=withheld_units.reason was tagged dip (TODOS.md "Stale comments and docs after schema 19"); seam=none
+    def test_withheld_reasons_and_details_are_labelled_derived(self) -> None:
+        for table in ("withheld_units", "withheld_contributions"):
+            for column in ("reason", "reason_detail"):
+                with self.subTest(table=table, column=column):
+                    self.assertEqual(build_site.column_source(table, column), "derived")
+
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):

@@ -2708,7 +2708,7 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
     For a unit its ``withhold`` or ``erase`` entry reads (``reads_as``), both come
     from that reading instead (``WITHHOLD_READING``).
-    The report keeps both, the store neither."""
+    The report keeps both; the store keeps ``would_be`` (``withheld_units.would_be``), not ``kind``."""
     turns = []
     for segment in nested:
         text = speech_kinds.join_paragraphs(segment["paragraphs"])

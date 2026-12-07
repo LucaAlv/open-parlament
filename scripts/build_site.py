@@ -3894,6 +3894,12 @@ _COLUMN_SOURCE_DERIVED = {
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.
     ("withheld_units", "would_be"),
+    # Why a unit is withheld, and the detail, are the project's codes and
+    # messages (speech_kinds.WITHHELD_REASONS), not DIP fields.
+    ("withheld_units", "reason"),
+    ("withheld_units", "reason_detail"),
+    ("withheld_contributions", "reason"),
+    ("withheld_contributions", "reason_detail"),
 }
 
 
@@ -3927,7 +3933,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 33
+EXPORT_FORMAT = 34
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
