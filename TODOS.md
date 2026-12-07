@@ -403,8 +403,28 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 
 **Why:** latent. Found by the edge-case audit of the /review of `bezugsrede-withheld` (2026-12-07).
 
+**Also:** the protocol id is normalised in only the two withheld ids. `speech_occurrence_id`, `contribution_occurrence_id` and `withheld_turn_id` hash it raw, and in the two withheld ids a blank protocol id (`""`, whitespace or None) now hashes as `"None"`, so `""` and None give one id there and two elsewhere. No protocol id is blank or holds whitespace today. Fix: decide once whether every id function normalises its protocol id, and apply it to all of them (the adversarial pass of the /gstack-ship run of `bezugsrede-withheld`, 2026-12-07).
+
 **Effort:** S
 **Priority:** P4
+
+### A Beitrag card whose parent is stored as a Beitrag always says „Enthaltender Beitrag“
+
+**What:** in `render_html.render_contribution_details`, the `xml_contributions` branch and the erased-Beitrag branch both label the parent link „Enthaltender Beitrag“. If a Kurzintervention's or Erwiderung's parent Rede were stored as a Beitrag (speech rule 13 keeps its `rede_id`), or stored as one and then erased, the card would say „Enthaltender Beitrag“ where „Bezugsrede“ is meant. Check the store for a Kurzintervention or Erwiderung whose `parent_rede_id` names a row of `contributions` or `withheld_contributions`; if one exists, use `parent_label` in those two branches too.
+
+**Why:** unverified: it needs a data check, and `parent_rede_id` normally names a plain Rede. It predates `bezugsrede-withheld`, whose new branch mirrors it. Found by the adversarial pass of its /gstack-ship run (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### Parent-link tests on a Beitrag card miss four cases
+
+**What:** mutants of `render_html.render_contribution_details` and its caller survive the full suite in four places: (1) the withheld-Rede branch loosened to link the first withheld Rede of the TOP, since every fixture has one withheld row and it matches; (2) `parent_label` always „Bezugsrede“, so no test sees „Enthaltende Rede“ for a Zwischenfrage or `nested:` turn; (3) the counted-speech and stored-Beitrag parent branches dropped, since no test asserts either link; (4) the `render_html` call site passing another protocol to `render_top_withheld` than to the cards, since no full-page test ties a card's href to the line's span id. Also, `test_erase.py`'s `line.count('<span id="withheld-')` passes with or without the doubled prefix, because the id namespace itself starts with `withheld-contribution-` (exact-id assertions elsewhere pin the prefix). Fix: extend `test_a_kurzintervention_links_to_its_withheld_bezugsrede` with a second withheld Rede ahead of the parent and a card whose parent is in no unit of the TOP; add a test that a Zwischenfrage, a `nested:` turn and a turn in a stored Beitrag link „Enthaltende Rede“ to `#speech-…` and „Enthaltender Beitrag“ to `#contribution-…`; optionally one full `render_html` page with a withheld Rede and a Kurzintervention.
+
+**Why:** test coverage of correct code (owner decision 2026-12-07, deferred from the /gstack-ship run of `bezugsrede-withheld`, value-weighted coverage 71%). All 11 real cards link to a target on their page (checked on the reference store).
+
+**Effort:** S
+**Priority:** P3
 
 ### A whitespace-only parent key could match a withheld row with a blank key
 

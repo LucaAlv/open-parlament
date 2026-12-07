@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.15.0] - 2026-12-07
+
+A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
+
+### Added
+
+- **A Kurzintervention or Erwiderung links to the Rede it answers when that Rede is withheld.** The card reads „Bezugsrede (zurückgehalten)“, or „Bezugsrede (Text auf Verlangen entfernt)“ when the Rede's text was removed on request. The link goes to the speaker's name on the line that lists the TOP's withheld Reden, which gives the reason.
+- **Each name on the withheld-Reden line of a TOP has its own anchor.** The anchor is the id of the Rede's row in `withheld_units`.
+
+### Changed
+
+- **The anchor of a Beitrag removed on request is its `withheld_contributions` id.** Before, the page added a second `withheld-` in front of it.
+- **Page anchors for withheld units match their stored row ids for every key.** A key holding a non-breaking space or a run of spaces used to give the page a different id than the stored row. Every stored id stays as it was.
+
 ## [0.48.13.0] - 2026-12-06
 
 Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.
