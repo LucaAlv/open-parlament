@@ -36,7 +36,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 ## Facts
 
 - **A Sitzung with a withheld Rede is not complete for speeches.** Every Fakt whose basis is speeches, in every week and month that holds it, reads *unvollständig erfasst* and names the Sitzung and the number of withheld Reden ("Sitzung 18/3: 2 Reden zurückgehalten"). A report that records no withheld count is unknown, and unknown is not complete.
-- ***Erste Reden*** counts a person's first Rede in our coverage, stored or withheld, in the metric's own order: Sitzung, Tagesordnungspunkt, position in it (D3). When that first Rede is withheld, the person is not counted in any week. A withheld unit counts as a first Rede where its `would_be` is `speech` or `unreviewed` (undecided, so a debut is dropped rather than posted falsely), not where it is `beitrag`, `zu_protokoll`, `procedural` or `own_words`. A withheld Rede binds every person who shares its Redner-ID. The store gate fails on a withheld Rede with no Redner-ID, which would bind no one.
+- ***Erste Reden*** counts a person's first Rede in our coverage, stored or withheld, in the metric's own order: Sitzung, Tagesordnungspunkt, position in it (D3). When that first Rede is withheld, the person is not counted in any week. A withheld unit counts as a first Rede where its `would_be` is `speech` or `unreviewed` (undecided, so a debut is dropped rather than posted falsely), not where it is `beitrag`, `zu_protokoll`, `procedural` or `own_words`. The store refuses any other value (a CHECK from `validate_dip_protocol.WOULD_BE_VALUES`), and a test places every value on one side. A withheld Rede binds every person who shares its Redner-ID. The store gate fails on a withheld Rede with no Redner-ID, which would bind no one.
 - **A backfill does not re-acquire a Sitzung for its withheld Reden.** Re-fetching never releases one; a parser rule or a change of the reviewed list does, through `--offline --repersist`. A Sitzung with withheld Reden and another gap is still acquired for that gap.
 
 ## Releases (D5, D9)
@@ -68,7 +68,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 
 - **Speech rule 8, store schema 12, export format 17.**
 - **`erste-reden` version 3** (the "Facts" section): its SQL ranks withheld Reden beside stored ones.
-- **`erste-reden` version 5** (the "Facts" section, store schema 19): `withheld_units.would_be` says what each withheld unit would be, and only a would-be Rede or an unreviewed unit counts as a first Rede.
+- **`erste-reden` version 5** (the "Facts" section, store schema 19): `withheld_units.would_be` says what each withheld unit would be, and only a would-be Rede or an unreviewed unit counts as a first Rede; the store refuses any other value (CHECK, 2026-12-07).
 - **`audit_offline_turns.py` is retired (D10).** The parser now withholds by itself. The W1 preflight tool that used it is kept in git history at 36bfd08.
 - **The 85 Sitzungen stay on the exclusion record until T4** acquires their votes, Tagesordnungspunkte and links. At the W1 XML, 71 parse once their refused Reden are withheld (90 Reden), and 4 parse with their reviewed entries applied. Twelve wait on ADR 0004's kinds for presidium and guest Reden, and 18/20 is a source defect.
 - **ADR 0004's presidium kinds land after this decision** and extend it. Their refusal for an unreviewed presidium `<rede>` becomes a third located class. Their kinds join `reviewed_units.json`. Their statuses join the reconciliation.

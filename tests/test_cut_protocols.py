@@ -1036,6 +1036,21 @@ class GateTests(unittest.TestCase):
         problems = " ".join(gate.cut_protocol_check(output, database)["problems"])
         self.assertIn("20/999: marked cut, but no cached report was read for it", problems)
 
+    # Value: protects=a marked sitting whose document_number is not <WP>/<Nr> is a named problem in both sorts of
+    #   check 8 (the unread sittings and the receipt's marked list), and well-formed numbers keep their numeric order;
+    #   fails_when=int() on a malformed number ends check 8 in a traceback, or the shared key falls back to text order
+    #   (20/10 before 20/9); why_new=TODOS "Cut rule 4 and gate check 8" item 2; seam=gate
+    def test_a_malformed_document_number_is_named_not_a_traceback(self):
+        output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+        with sqlite3.connect(database) as conn:
+            conn.execute("UPDATE protocols SET document_number = '20-999'")
+        result = gate.cut_protocol_check(output, database)
+        self.assertEqual(result["problems"].count("'20-999': protocols.document_number is not of the form <WP>/<Nr>"), 1)
+        self.assertIn("20-999: marked cut, but no cached report was read for it", result["problems"])
+        self.assertEqual(result["marked"], ["20-999"])
+        self.assertEqual(sorted(["20/10", "x", "20/9", "19/107"], key=gate._sitting_order),
+                         ["19/107", "20/9", "20/10", "x"])
+
     def test_an_empty_data_directory_fails(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -1084,8 +1099,9 @@ class GateTests(unittest.TestCase):
         self.assertIn("20/999: the cut rule gives rows unprinted_contributions does not hold: x1 rede person 8173 104A", problems)
 
     # Value: protects=a marked sitting whose recompute the rule or the parser refuses is a named problem, not a
-    #   traceback that stops the gate; fails_when=an id-less DIP Rede or a stale reviewed entry crashes check 8;
-    #   why_new=TODOS cut-protocols item 4 (O5: ReviewedUnitsError is no ValueError); seam=gate
+    #   traceback that stops the gate; fails_when=an id-less DIP Rede, a stale reviewed entry or a role no rule maps
+    #   crashes check 8; why_new=TODOS cut-protocols item 4 (O5: ReviewedUnitsError is no ValueError), and TODOS
+    #   "Cut rule 4 and gate check 8" item 1 (SprechrolleError is no ValueError either); seam=gate
     def test_a_marked_sitting_whose_recompute_refuses_is_named(self):
         id_less = [*CUT_AKTIVITAETEN, activity("", "Rede", "Fritz Fink, MdB, SPD", "104B")]
         output, database = self.output(cut_fixture_xml(), self.gate_report(CUT, id_less))
@@ -1094,6 +1110,11 @@ class GateTests(unittest.TestCase):
         output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
         with mock.patch.object(dip, "parse_protocol_xml", side_effect=dip.reviewed_units.ReviewedUnitsError("stale entry")):
             self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: stale entry",
+                          " ".join(gate.cut_protocol_check(output, database)["problems"]))
+        unmapped = dip.derive.SprechrolleError('no Sprechrolle rule maps the role "X"')
+        with mock.patch.object(dip, "parse_protocol_xml", side_effect=unmapped):
+            self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: "
+                          'no Sprechrolle rule maps the role "X"',
                           " ".join(gate.cut_protocol_check(output, database)["problems"]))
 
     # Value: protects=check 8 keeps naming a <zitat> refusal of the parser; fails_when=the gate's except no longer covers

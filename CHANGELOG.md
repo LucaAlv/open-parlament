@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.15.0] - 2026-12-07
+## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
 
@@ -15,6 +15,46 @@ A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede o
 
 - **The anchor of a Beitrag removed on request is its `withheld_contributions` id.** Before, the page added a second `withheld-` in front of it.
 - **Page anchors for withheld units match their stored row ids for every key.** A key holding a non-breaking space or a run of spaces used to give the page a different id than the stored row. Every stored id stays as it was.
+
+## [0.48.17.0] - 2026-12-07
+
+A build that stops on an unidentified speaker in a Rede zu Protokoll now says so plainly, and very deeply nested Protokoll markup no longer crashes the reader of a paragraph's text. No stored figure moves, because the 806 held Protokolle produce the same text as before.
+
+### Fixed
+
+- **A speaker marker that names nobody is reported as such.** When every speaker marker in a Rede zu Protokoll lacks the element that carries the Redner-ID, the build now stops with "holds a speaker marker without a Redner-ID", the fault to look for in the XML. Before, it said "holds no speaker marker", which sent a reader looking for a marker that is there. The build stops in both cases, as before.
+- **Deeply nested markup no longer crashes the text reader.** Reading a paragraph's printed text used to fail with a `RecursionError` on elements nested about 1,000 levels deep. It now reads any depth and gives the same text as before. The deepest element in the held Protokolle is 11 levels down, so no current sitting reached the crash.
+
+## [0.48.16.0] - 2026-12-07
+
+The store gate that runs before a data release now checks that each withheld unit's `would_be` in the store is the reading its replayed report holds. Two edge cases of the check for cut Protokolle no longer stop the gate with a traceback, and it names them instead. On the 806-sitting reference store replayed with this change, the cut-Protokoll check reports no problems over its 33 cut sittings, and the new check none over the 99 withheld units. No figure, schema or export format moves, since the gate only reads.
+
+### Added
+
+- **The store gate checks each withheld unit's `would_be` (check 10).** Every `withheld_units.would_be` must be the one in its sitting's replayed report, per sitting and Rede id, in both directions, and every sitting with withheld units must have a report. A persist step that writes another reading, drops a unit or keeps a stale one fails the gate. A parse that reads a unit wrong is not caught, because the report holds the same reading.
+
+### Fixed
+
+- **The cut-Protokoll check names a Protokoll whose parse refuses an unknown speaker role** instead of stopping the gate with a traceback.
+- **A stored sitting number not of the form `<WP>/<Nr>` is named as a gate problem** instead of crashing the sort of the cut sittings. Well-formed numbers still sort by Wahlperiode and number (20/9 before 20/10).
+- **The cut-Protokoll check matches a report to its sitting by the cleaned Dokumentnummer, as the store holds it,** so a report printing its number with stray spaces is read rather than reported as missing.
+
+## [0.48.15.0] - 2026-12-07
+
+An offline rebuild now refuses a damaged Beitrag removed on request before it writes anything. Before, such a row in a cached report failed mid-render with a bare error, after earlier reports' pages and JSON were already rewritten. No figure moves: every report the current parser writes holds only good rows.
+
+### Fixed
+
+- **An offline rebuild checks the Beiträge removed on request before writing.** A row with no sequence, Kind or id, a Kind the project does not know, or a reason other than "removed on request" stops the build with an error naming the report. The Dossier prints every such row under „Auf Verlangen entfernt“, so a row with another reason would have claimed a removal that did not happen.
+
+## [0.48.14.0] - 2026-12-07
+
+The build store now refuses a withheld unit whose `would_be` is not one of its six known values, and the data download labels why a unit is withheld as the project's own text, not as DIP data. No figure moves: the *Erste Reden* metric runs the same SQL as before (same `sql_sha256`), so every first-Rede row and weekly value stays as it was.
+
+### Changed
+
+- **A withheld unit with an unknown `would_be` stops the build.** The store holds `withheld_units.would_be` to `speech`, `beitrag`, `zu_protokoll`, `procedural`, `unreviewed` and `own_words`. The parser and the reviewed list already produce only these values; the store's check is a second guard, because *Erste Reden* would read any other value as no earlier Rede and could post a debut the withheld unit precedes. A store built before this release keeps working without the check until the next schema change rebuilds it.
+- **The download labels `reason` and `reason_detail` of `withheld_units` and `withheld_contributions` as derived.** They hold the project's codes and messages: the parser's refusal, or the reviewer's note on the reviewed list. Before, the manifest tagged them as DIP data. Export format 34; no table, column or id changes.
 
 ## [0.48.13.0] - 2026-12-06
 

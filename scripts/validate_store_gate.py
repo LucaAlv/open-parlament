@@ -62,6 +62,11 @@ checks, in order:
    whose sitting the store holds is in ``protocols.sitting_end_corrected``, the
    column holds no other, and each entry's ``pdf_md5`` is the ``pdf_hash`` of
    the cached DIP catalog, so a PDF replaced since is read again.
+10. The withheld units' ``would_be``: every stored ``withheld_units.would_be``
+   is the one in its replayed report's ``xml_withheld`` record, per (sitting,
+   cleaned ``rede_id``), both ways, and every sitting with stored withheld
+   units has a cached report. The replay wrote that report, so this proves
+   the store holds what the replay read, not that the parse is right.
 
 The receipt (JSON) records each check, the store counts, the timings and the
 fingerprints. Exit codes: 0 every check passed, 1 a check failed, 2 bad input.
@@ -88,7 +93,7 @@ import sys
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from urllib.parse import unquote, urlsplit
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -470,14 +475,42 @@ def _recomputed_cut(number: str, text: str, aktivitaeten: Any) -> tuple[dict[str
     import validate_dip_protocol as dip
 
     try:
+        # The default reviewed list (reviewed_units.for_sitting), as the replay
+        # parses (build_site.reparse_cached_xml) and as
+        # validate_dip_protocol.build_report parses a sitting it acquires. If
+        # either ever passes its own ``reviewed`` entries, pass the same ones
+        # here, or check 8 reports rows the rule does not give.
         return protocol_cut.protocol_cut(dip.parse_protocol_xml(text), aktivitaeten), None
-    except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError) as exc:
+    except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError,
+            dip.derive.SprechrolleError) as exc:
         return None, f"{number}: the cut rule refuses its cached XML and DIP's Aktivitäten: {exc}"
 
 
 def _unprinted_row(dip_activity_id: str, kind: str, dip_person_id: str | None, page: int | None,
                    quadrant: str | None) -> str:
     return f"{dip_activity_id} {kind} person {dip_person_id or '(none)'} {page if page is not None else '(no page)'}{quadrant or ''}"
+
+
+def _stored_sitting_reports(output_dir: Path, numbers: Any) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The cached reports of the sittings in ``numbers``, one at a time, each
+    with its Dokumentnummer cleaned as persist stores it."""
+    for path in sorted((output_dir / "data").glob("plenarprotokoll-[0-9]*-[0-9]*.json")):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        number = persist_store.clean((report.get("protocol") or {}).get("dokumentnummer"))
+        if number in numbers:
+            yield number, report
+
+
+_SITTING_NUMBER = re.compile(r"([0-9]+)/([0-9]+)")
+
+
+def _sitting_order(number: str) -> tuple[int, int, int, str]:
+    """Sorts sittings by Wahlperiode and number; one not of the form <WP>/<Nr>
+    sorts last instead of raising, for check 8 to name it."""
+    match = _SITTING_NUMBER.fullmatch(number)
+    if match:
+        return (0, int(match.group(1)), int(match.group(2)), "")
+    return (1, 0, 0, number)
 
 
 def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
@@ -515,11 +548,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     whole: list[str] = []
     looks_cut: list[dict[str, Any]] = []
     read: set[str] = set()
-    for path in sorted((output_dir / "data").glob("plenarprotokoll-[0-9]*-[0-9]*.json")):
-        report = json.loads(path.read_text(encoding="utf-8"))
-        number = str((report.get("protocol") or {}).get("dokumentnummer") or "")
-        if number not in marked:
-            continue
+    for number, report in _stored_sitting_reports(output_dir, marked):
         read.add(number)
         xml_path = output_dir / "data" / "xml" / f"plenarprotokoll-{number.replace('/', '-')}.xml"
         if not xml_path.is_file():
@@ -575,8 +604,10 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
                 looks_cut.append({"document_number": number, **evidence})
     if not read:
         problems.append("no cached report was read for a sitting of the store: check 8 judged nothing")
-    unread = sorted((number for number, flag in marked.items() if flag and number not in read),
-                    key=lambda n: tuple(int(part) for part in n.split("/")))
+    problems += [f"{number!r}: protocols.document_number is not of the form <WP>/<Nr>"
+                 for number in sorted(number for number, flag in marked.items()
+                                      if flag and _sitting_order(number)[0])]
+    unread = sorted((number for number, flag in marked.items() if flag and number not in read), key=_sitting_order)
     problems += [f"{number}: marked cut, but no cached report was read for it" for number in unread]
     if looks_cut:
         problems.append(f"{len(looks_cut)} sittings without the notice look cut by rule 3: read them "
@@ -585,8 +616,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
         problems.append(f"{len(unbound)} unprinted Reden are bound to no MdB: {', '.join(unbound[:10])}")
     if shared:
         problems.append(f"{len(shared)} unprinted entries share person, place and sitting with a stored Rede: {', '.join(shared[:10])}")
-    cut = sorted((number for number, flag in marked.items() if flag),
-                 key=lambda n: tuple(int(part) for part in n.split("/")))
+    cut = sorted((number for number, flag in marked.items() if flag), key=_sitting_order)
     return {
         "sittings": len(cut),
         "rede": sum(count for (_n, kind), count in counts.items() if kind == "rede"),
@@ -625,6 +655,54 @@ def end_time_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     problems += [f"{number}: sitting_end_corrected {value!r} without an entry" for number, value in sorted(stored.items())
                  if value is not None and number not in listed]
     return {"entries": len(entries), "applied": sorted(listed & set(stored)), "problems": problems}
+
+
+def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
+    """Check 10: every stored ``withheld_units.would_be`` is the one in its
+    replayed report's ``xml_withheld`` record, per (sitting, cleaned
+    ``rede_id``), both ways, and every sitting with stored withheld units has a
+    cached report.
+
+    The gate's replay re-parses each cached XML, persists it and writes the
+    same report back to ``data/``, so this proves that the store holds the
+    ``would_be`` of the report the replay wrote: a persist, or a carry-forward
+    inside the replay, that writes another value, drops a unit or keeps a stale
+    one fails. A parser that reads a unit wrong is not caught here, for the
+    report holds the same value. It is a second pass over the reports (check 7
+    has its own): about 5 s for 806 reports, against replays of minutes."""
+    conn = open_readonly(database_path)
+    try:
+        numbers = {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+        stored = {(number, rede_id): would_be for number, rede_id, would_be in conn.execute(
+            "SELECT p.document_number, w.rede_id, w.would_be FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id")}
+    finally:
+        conn.close()
+    recorded: dict[tuple[str, str | None], Any] = {}
+    read: set[str] = set()
+    for number, report in _stored_sitting_reports(output_dir, numbers):
+        read.add(number)
+        # Only agenda_items[].xml_withheld feeds withheld_units (persist_withheld);
+        # xml_withheld_contributions feeds withheld_contributions.
+        for item in report.get("agenda_items") or []:
+            for unit in item.get("xml_withheld") or []:
+                recorded[(number, persist_store.clean(unit.get("rede_id")))] = unit.get("would_be")
+
+    def name(key: tuple[str, str | None]) -> str:
+        return f"{key[0]} {key[1]}"
+
+    found = {
+        "withheld units whose stored would_be differs from the report": [
+            f"{name(key)} {stored[key]}, the report says {recorded[key]}"
+            for key in stored.keys() & recorded.keys() if stored[key] != recorded[key]],
+        "withheld units stored without a record in their report": [
+            name(key) for key in stored.keys() - recorded.keys() if key[0] in read],
+        "withheld units recorded in the report but not stored": [name(key) for key in recorded.keys() - stored.keys()],
+        "sittings with stored withheld units but no cached report read": sorted(
+            {number for number, _rede_id in stored if number not in read}),
+    }
+    problems = [f"{len(names)} {category}: {', '.join(sorted(names)[:10])}"
+                for category, names in found.items() if names]
+    return {"units": len(stored), "reports": len(read), "problems": problems}
 
 
 def _store_identity(database_path: Path) -> dict[str, Any]:
@@ -933,6 +1011,8 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         checks["cut_protocols_hold"] = not receipt["cut_protocols"]["problems"]
         receipt["end_times"] = end_time_check(output_dir, database_path)
         checks["corrected_end_times_hold"] = not receipt["end_times"]["problems"]
+        receipt["withheld_would_be"] = withheld_would_be_check(output_dir, database_path)
+        checks["withheld_would_be_matches_reports"] = not receipt["withheld_would_be"]["problems"]
         receipt["counts"] = store_counts(database_path)
         receipt["counts_vs_2026_10_05"] = {
             key: {"old": old, "new": receipt["counts"][key], "delta": receipt["counts"][key] - old}

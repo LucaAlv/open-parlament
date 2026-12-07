@@ -2529,6 +2529,20 @@ def validate_cached_kinds(entries: list[dict[str, Any]]) -> None:
         kinds = [c.get("kind") for item in [report, *(report.get("agenda_items") or [])]
                  for c in item.get("xml_contributions") or []]
         kinds += [m.get("kind") for m in (report.get("validation_summary") or {}).get("contribution_dip_mismatches") or []]
+        # The Dossier prints every erased Beitrag under „Auf Verlangen entfernt“
+        # (render_html.render_withheld_contributions), sorted by sequence and
+        # anchored by rede_id: refuse a row it would fail on, or that was not erased.
+        for item in [report, *(report.get("agenda_items") or [])]:
+            for row in item.get("xml_withheld_contributions") or []:
+                for key in ("sequence", "kind", "rede_id"):
+                    if row.get(key) is None:
+                        raise CachedReportError(f"{_entry_label(entry)}: an erased Beitrag has no {key}; "
+                                                "reparse cached XML with --offline --repersist")
+                if row.get("reason") != speech_kinds.ERASED:
+                    raise CachedReportError(f"{_entry_label(entry)}: erased Beitrag {row['rede_id']} has reason "
+                                            f"{row.get('reason')!r}, not {speech_kinds.ERASED!r}; "
+                                            "reparse cached XML with --offline --repersist")
+                kinds.append(row["kind"])
         try:
             for kind in kinds:
                 speech_kinds.validate_kind(kind)
@@ -3880,6 +3894,12 @@ _COLUMN_SOURCE_DERIVED = {
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.
     ("withheld_units", "would_be"),
+    # Why a unit is withheld, and the detail, are the project's codes and
+    # messages (speech_kinds.WITHHELD_REASONS), not DIP fields.
+    ("withheld_units", "reason"),
+    ("withheld_units", "reason_detail"),
+    ("withheld_contributions", "reason"),
+    ("withheld_contributions", "reason_detail"),
 }
 
 
@@ -3913,7 +3933,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 33
+EXPORT_FORMAT = 34
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.

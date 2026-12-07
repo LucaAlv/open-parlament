@@ -22,6 +22,8 @@ import _facts_fixture
 import derive
 import facts
 import persist_store as pulse_store
+import speech_kinds
+import validate_dip_protocol
 
 
 REAL_STORE = _support.ROOT / ".context" / "site" / "data" / "open-parlament.sqlite"
@@ -821,10 +823,18 @@ class ErsteRedenTests(StoreCase):
     #   rest of another Rede) leaves its speaker's debut, while an undecided one (unreviewed) still drops it as a withheld
     #   Rede does (ADR 0005: drop a debut rather than post a false one); fails_when=the withheld branch counts every
     #   withheld unit (Straetmanns 19/12, Münz 19/14 lose their debut to a withheld Beitrag) or drops the unreviewed
-    #   ones; why_new=withheld_units.would_be (schema 19); seam=the metric SQL
+    #   ones, or a value of validate_dip_protocol.WOULD_BE_VALUES is placed on neither side (a new Rede-like status
+    #   joins the list unseen and posts a debut the unit precedes); why_new=erste-reden's withheld filter is an allow-list
+    #   (TODOS.md, 2026-12-07); seam=the metric SQL
     def test_a_withheld_unit_counts_as_a_first_rede_only_as_a_rede_or_undecided(self) -> None:
-        for would_be, expected in (("beitrag", [1, 2]), ("zu_protokoll", [1, 2]), ("procedural", [1, 2]),
-                                   ("own_words", [1, 2]), ("unreviewed", [1, 1]), ("speech", [1, 1])):
+        cases = (("beitrag", [1, 2]), ("zu_protokoll", [1, 2]), ("procedural", [1, 2]),
+                 ("own_words", [1, 2]), ("unreviewed", [1, 1]), ("speech", [1, 1]))
+        values = [would_be for would_be, _expected in cases]
+        self.assertEqual(len(values), len(set(values)))
+        self.assertEqual(set(values), set(validate_dip_protocol.WOULD_BE_VALUES))
+        self.assertEqual({would_be for would_be, expected in cases if expected == [1, 1]},
+                         set(facts.ERSTE_REDEN_WITHHELD))
+        for would_be, expected in cases:
             with self.subTest(would_be):
                 self.fresh_store()
                 weeks = self.withheld_people()
@@ -832,6 +842,14 @@ class ErsteRedenTests(StoreCase):
                                          "would_be": would_be}]
                 self.seed(weeks)
                 self.assertEqual(self.debut_values(), expected)
+
+    # Value: protects=the values erste-reden counts as an earlier Rede name live would_be values, and a would-be Rede is
+    #   one of them; fails_when=a Rede status is renamed in speech_kinds.REDE_STATUS while the tuple keeps the old string,
+    #   so the filter matches nothing and a withheld Rede's speaker posts a false debut; why_new=erste-reden's withheld
+    #   filter is an allow-list (TODOS.md, 2026-12-07); seam=none
+    def test_every_value_counted_as_an_earlier_rede_is_a_would_be_value(self) -> None:
+        self.assertLessEqual(set(facts.ERSTE_REDEN_WITHHELD), set(validate_dip_protocol.WOULD_BE_VALUES))
+        self.assertIn(speech_kinds.REDE_STATUS[None], facts.ERSTE_REDEN_WITHHELD)
 
     # Value: protects="on or before" is the metric's own order, so a withheld Rede later the same day leaves the debut; fails_when=the withheld union ranks by day only or puts withheld rows first; why_new=the edge the plan names; seam=the metric SQL
     def test_a_withheld_rede_after_the_stored_first_one_leaves_the_debut(self) -> None:

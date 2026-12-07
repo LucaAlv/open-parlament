@@ -664,12 +664,20 @@ def _is_page_anchor(elem: ET.Element) -> bool:
 def _printed_text(elem: ET.Element) -> Iterator[str]:
     """``itertext()`` without what a page anchor holds: its ``<seite>`` and
     ``<seitenbereich>`` name the page that begins there and are no words. The
-    anchor's tail stays."""
-    yield elem.text or ""
-    for child in elem:
-        if not _is_page_anchor(child):
-            yield from _printed_text(child)
-        yield child.tail or ""
+    anchor's tail stays. Walks with an explicit stack, so deep nesting raises no
+    ``RecursionError`` (``itertext()`` raised none either)."""
+    # Pending work, last first: an element to read, or a tail string to yield.
+    stack: list[ET.Element | str] = [elem]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            yield item
+            continue
+        yield item.text or ""
+        for child in reversed(item):
+            stack.append(child.tail or "")
+            if not _is_page_anchor(child):
+                stack.append(child)
 
 
 def elem_text(elem: ET.Element | None) -> str:
@@ -2475,6 +2483,11 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
             # missing and an empty id are two writers, and the message can sort.
             redners = [marker.find("redner") for marker in child.findall("p[@klasse='redner']")]
             ids = {redner_key(redner) or f"no id {redner.get('id')!r}" for redner in redners if redner is not None}
+            if not ids and redners:
+                # Every marker paragraph lacks a <redner> element: a marker
+                # without a Redner-ID, not a <rede> without a marker.
+                raise UnlistedAnnexTextError(
+                    f"{sitting}: annex <rede> {after_rede} holds a speaker marker without a Redner-ID (id None)")
             if len(ids) != 1:
                 raise UnlistedAnnexTextError(
                     f"{sitting}: annex <rede> {after_rede} holds " + ("no speaker marker" if not ids else
@@ -2708,7 +2721,7 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
     For a unit its ``withhold`` or ``erase`` entry reads (``reads_as``), both come
     from that reading instead (``WITHHOLD_READING``).
-    The report keeps both, the store neither."""
+    The report keeps both; the store keeps ``would_be`` (``withheld_units.would_be``), not ``kind``."""
     turns = []
     for segment in nested:
         text = speech_kinds.join_paragraphs(segment["paragraphs"])
