@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.16.0] - 2026-12-07
+
+An offline rebuild now refuses a damaged Beitrag removed on request before it writes anything. Before, such a row in a cached report failed mid-render with a bare error, after earlier reports' pages and JSON were already rewritten. No figure moves: every report the current parser writes holds only good rows.
+
+### Fixed
+
+- **An offline rebuild checks the Beiträge removed on request before writing.** A row with no sequence, Kind or id, a Kind the project does not know, or a reason other than "removed on request" stops the build with an error naming the report. The Dossier prints every such row under „Auf Verlangen entfernt“, so a row with another reason would have claimed a removal that did not happen.
+
 ## [0.48.13.0] - 2026-12-06
 
 Each withheld unit in the data download now says what it would be if accepted, and the stored *Erste Reden* metric no longer takes a withheld Beitrag for a speaker's first Rede. Two first Reden that such a Beitrag hid count again: Friedrich Straetmanns (19/14, week 2018-W08) and Volker Münz (19/26, week 2018-W16). Over all 806 sittings the metric now has 1,568 first-Rede rows, up from 1,566. No stored weekly value changes (0 of 1,944): both weeks stay incomplete, because a withheld unit of any kind leaves its sitting incomplete.
