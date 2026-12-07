@@ -61,9 +61,19 @@ def speech_occurrence_id(protocol_id: Any, rede_id: str) -> str:
     return stable_key("speech", str(protocol_id), rede_id)
 
 
-def withheld_occurrence_id(protocol_id: Any, rede_id: str) -> str:
-    """A withheld Rede (ADR 0005) by its rede id, the unit the parser emits."""
-    return stable_key("withheld", str(protocol_id), rede_id)
+def _key_text(value: Any) -> str | None:
+    """A source key as the store keeps it (``persist_store.clean``): NBSP read as a
+    space, whitespace runs collapsed, blank as None."""
+    if value is None:
+        return None
+    return " ".join(str(value).replace("\xa0", " ").split()) or None
+
+
+def withheld_occurrence_id(protocol_id: Any, rede_id: Any) -> str:
+    """A withheld Rede (ADR 0005) by its rede id, the unit the parser emits. Both
+    values are normalised as the stored row's columns are, so the parser's raw key
+    (the page anchor) and the cleaned one (the ``withheld_units`` row) give one id."""
+    return stable_key("withheld", str(_key_text(protocol_id)), _key_text(rede_id))
 
 
 def withheld_turn_id(protocol_id: Any, rede_id: str, marker: Any) -> str:
@@ -71,10 +81,13 @@ def withheld_turn_id(protocol_id: Any, rede_id: str, marker: Any) -> str:
     return stable_key("withheld-turn", str(protocol_id), rede_id, int(marker))
 
 
-def withheld_contribution_id(protocol_id: Any, key: str) -> str:
+def withheld_contribution_id(protocol_id: Any, key: Any) -> str:
     """An erased Beitrag (ADR 0007) by the parser key its ``erase`` entry names:
-    a Rede id, ``nested:…``, an annex key or ``fragestunde:<TOP index>:<sequence>``."""
-    return stable_key("withheld-contribution", str(protocol_id), key)
+    a Rede id, ``nested:…``, an annex key or ``fragestunde:<TOP index>:<sequence>``.
+    Both values are normalised as the stored row's columns are, so the parser's raw
+    key (the page anchor) and the cleaned one (the ``withheld_contributions`` row)
+    give one id."""
+    return stable_key("withheld-contribution", str(_key_text(protocol_id)), _key_text(key))
 
 
 def unprinted_contribution_id(protocol_id: Any, dip_activity_id: Any) -> str:

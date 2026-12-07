@@ -75,6 +75,19 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(speech_rede_id('p1',3,2,'  '),synthetic_rede_id('p1',3,2))
         self.assertEqual(speech_occurrence_id(7,'r1'),stable_key('speech','7','r1'))
 
+    # Value: protects=a withheld Rede's and an erased Beitrag's id is one value whether the caller passes the parser's raw key (the renderer) or the cleaned one (persist_store), so a page anchor equals its stored row id; a blank key is the id persist made before; fails_when=the id functions stop normalising NBSP and whitespace runs, or a blank key gets a new id; why_new=TODOS "The erased-Beitrag anchor uses raw keys, the stored row cleaned ones"; seam=none; no_claim=the renderers call these functions (test_erase.StoreTests)
+    def test_withheld_ids_normalise_their_keys_as_the_stored_row_does(self):
+        from stable_ids import withheld_contribution_id,withheld_occurrence_id
+        for function,ns in ((withheld_occurrence_id,'withheld'),(withheld_contribution_id,'withheld-contribution')):
+            with self.subTest(ns):
+                cleaned=stable_key(ns,'18/7','R 1')
+                for protocol in ('18/7',' 18/7\xa0'):
+                    for key in ('R\xa01',' R  1 ','R 1','R\xa0 1\t'):
+                        self.assertEqual(function(protocol,key),cleaned)
+                for blank in (None,'',' \xa0 '):
+                    self.assertEqual(function('18/7',blank),stable_key(ns,'18/7',None))
+                self.assertEqual(function(None,'R 1'),stable_key(ns,'None','R 1'))
+
     def test_reordering_and_new_sitting_preserve_shared_rows_and_references(self):
         r=report();self.rebuild([r]);before={t:self.rows(t) for t in ('agenda_items','speeches','mps','person_bindings')}
         self.rebuild([report('s2'),r])

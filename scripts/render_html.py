@@ -23,7 +23,7 @@ import derive
 import politikfelder
 import protocol_cut
 import antrag_text
-from stable_ids import contribution_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id
+from stable_ids import contribution_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
 from stable_ids import document_issuer, document_number as stable_document_number
 import person_registry as registry
 import publication_state as publication
@@ -2067,14 +2067,16 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         containing = f'<a href="#contribution-{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
             if not containing:
-                # The containing Beitrag was erased (ADR 0007): link to its name in the
-                # line render_withheld_contributions prints above. A withheld Rede's
-                # turns are never stored as Beiträge, so no parent is a withheld Rede.
+                # The containing Beitrag of a nested turn was erased (ADR 0007): link to its
+                # name on the line render_withheld_contributions prints. Matched through the
+                # id function, so a key the store cleans still finds its row. A withheld
+                # Rede's own nested turns are never stored as Beiträge, so this branch never
+                # meets a withheld Rede.
+                anchor = withheld_contribution_id(protocol.get("id"), parent)
                 for other in item.get("xml_withheld_contributions") or []:
-                    if other.get("rede_id") == parent:
-                        anchor = withheld_contribution_id(protocol.get("id"), parent)
+                    if withheld_contribution_id(protocol.get("id"), other.get("rede_id")) == anchor:
                         removed = speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
-                        containing = f'<a href="#withheld-{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
+                        containing = f'<a href="#{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
                         break
         body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
         cards.append(f'<details class="speech-card" id="contribution-{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
@@ -2108,17 +2110,20 @@ def withheld_speaker_name(speaker: dict[str, Any] | None) -> str:
     return f"{name} ({speaker['fraktion']})" if speaker.get("fraktion") else name
 
 
-def render_top_withheld(item: dict[str, Any]) -> str:
+def render_top_withheld(item: dict[str, Any], protocol: dict[str, Any]) -> str:
     """The Reden of one agenda item the parser withheld (ADR 0005) or erased on
     request (ADR 0007): who, and why, without the text. They count nowhere, so the page says so instead of
-    leaving a speaker out silently. Empty when there are none."""
+    leaving a speaker out silently. Each name carries the id its stored row has, so a
+    Kurzintervention or Erwiderung answering the Rede links to it. Empty when there are none."""
     rows = item.get("xml_withheld") or []
     if not rows:
         return ""
     parts = []
     for row in rows:
         label = speech_kinds.WITHHELD_REASONS.get(row.get("reason"), (row.get("reason") or "", ""))[0]
-        parts.append(f"{withheld_speaker_name(row.get('speaker'))}: {label}")
+        anchor = withheld_occurrence_id(protocol.get("id"), row.get("rede_id"))
+        entry = f"{withheld_speaker_name(row.get('speaker'))}: {label}"
+        parts.append(f'<span id="{esc(anchor)}">{esc(entry)}</span>')
     noun = "Rede" if len(rows) == 1 else "Reden"
     # An erased Rede keeps no text anywhere (ADR 0007): the pointer says so.
     erased = sum(row.get("reason") == speech_kinds.ERASED for row in rows)
@@ -2127,7 +2132,7 @@ def render_top_withheld(item: dict[str, Any]) -> str:
              else "Text und Grund in withheld_units.")
     return (
         f'<p class="top-contributions top-withheld">Zurückgehalten, nicht mitgezählt ({format_int(len(rows))} {noun}): '
-        f"{esc('; '.join(parts))}. {where}</p>"
+        f"{'; '.join(parts)}. {where}</p>"
     )
 
 
@@ -2145,7 +2150,7 @@ def render_withheld_contributions(item: dict[str, Any], protocol: dict[str, Any]
         speech_kinds.validate_kind(row["kind"])
         anchor = withheld_contribution_id(protocol.get("id"), row["rede_id"])
         entry = f"{withheld_speaker_name(row.get('speaker'))}, {speech_kinds.KIND_LABELS[row['kind']][0]}"
-        parts.append(f'<span id="withheld-{esc(anchor)}">{esc(entry)}</span>')
+        parts.append(f'<span id="{esc(anchor)}">{esc(entry)}</span>')
     noun = "Beitrag" if len(rows) == 1 else "Beiträge"
     # An erased Beitrag's reason is always "erased" (validate_dip_protocol.erased_contribution),
     # so the line gives none per row; withheld_contributions keeps no text.
@@ -3529,7 +3534,7 @@ def render_html(
               </div>
               {top_documents_html}
               {render_top_contributions(item)}
-              {render_top_withheld(item)}
+              {render_top_withheld(item, protocol)}
               {render_withheld_contributions(item, protocol)}
               {render_contribution_details(item, protocol, mp_lookup)}
               {top_bars}

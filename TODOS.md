@@ -359,7 +359,7 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 **Effort:** S
 **Priority:** P3
 
-### The erased-Beitrag anchor uses raw keys, the stored row cleaned ones
+### ~~The erased-Beitrag anchor uses raw keys, the stored row cleaned ones~~
 
 **What:** `render_withheld_contributions` and the nested-turn link build the anchor as `withheld_contribution_id(protocol.get("id"), row["rede_id"])`; `persist_store.persist_withheld_contributions` builds the row id from `clean(...)` of both, which collapses whitespace and NBSP. The docstring says each name „carries the id its stored row has“, which fails for a key with whitespace. Fix: build both from one function (review checklist class 4), or drop the claim. The HTML id also repeats its prefix (`withheld-withheld-contribution-v…`).
 
@@ -367,6 +367,8 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 
 **Effort:** S
 **Priority:** P3
+
+**Done (2026-12-07, bezugsrede-withheld):** `stable_ids.withheld_occurrence_id` and `withheld_contribution_id` now normalise both arguments as `persist_store.clean` does (NBSP, whitespace runs, blank as None), so the renderer's raw key and persist's cleaned one give one id; no stored id changes. The erased-Beitrag span and the nested-turn link use that id without the doubled prefix (`withheld-contribution-v1-…`), and the link matches its row through the id function. `tests/test_erase.py` `test_a_withheld_name_carries_its_stored_rows_id_for_a_key_with_whitespace` persists keys holding NBSP and compares each row id with the rendered span.
 
 ### Cut rule 4 and gate check 8: latent edges the ship review left
 
