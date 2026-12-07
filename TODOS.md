@@ -379,6 +379,15 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 **Effort:** S
 **Priority:** P4
 
+### A withheld name lands flush at the top edge
+
+**What:** clicking „Bezugsrede“ or „Enthaltender Beitrag“ on a card scrolls the target `<span id>` on the withheld line to the very top of the viewport (`getBoundingClientRect().top` ≈ 0 at 1280px and at 375px, checked on the 18/8 Dossier), so the first pixels of the line sit on the edge with no breathing room. The page has no sticky header, so nothing hides it. Fix: a `scroll-margin-top` on the withheld spans (or on `[id]` targets generally), per DESIGN.md spacing.
+
+**Why:** cosmetic. Found in the browser check of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
 ### Two parent lookups on a Beitrag card still compare raw keys
 
 **What:** in `render_html.render_contribution_details`, the `xml_speakers` and `xml_contributions` branches compare `parent_rede_id` with the raw `rede_id` text, while the two withheld branches now match through the id functions. A parent key differing only in whitespace would lose its link. Fix: compare through `speech_rede_id` / the normalising helper above.
