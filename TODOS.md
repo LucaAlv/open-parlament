@@ -478,7 +478,7 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 - `speech_kinds._text`, `called_drucksachen`, `protocol_cut` and `vote_link_review` call `itertext()` themselves and would still read the number of a page anchor in the body. None stores Rede text; the text they read feeds rules.
 - `written_contributions` reads an anchor's page from `@id` only. The form that carries text has `@href` (in WP 20 also `@id`), so such an anchor without `@id` in an annex body would set the current page to None.
 - A page anchor standing directly in the block between two loose paragraphs ends the run. The rest refuses its sitting, and no second entry can place it: its `after` would be a paragraph that has not moved yet.
-- `elem_text` walks a paragraph by recursion (`_printed_text`), where `itertext()` did not: elements nested about 1,000 deep raise `RecursionError` instead of parsing. The deepest element of the 806 held files stands 11 levels down.
+- ~~`elem_text` walks a paragraph by recursion (`_printed_text`), where `itertext()` did not: elements nested about 1,000 deep raise `RecursionError` instead of parsing.~~ **Done (2026-12-07, annex-guards-2):** `_printed_text` walks with an explicit stack. The deepest element of the 806 held files stands 11 levels down.
 - On the 806 held files, page anchors carry text only in the front matter (`<vorspann>`, 127,584 anchors), so no held input reaches the first of these; all 4,609 anchors in the annex blocks have an `@id`, so none reaches the second either.
 
 **Why:** 3 would stop a future sitting with no fix through the list; 2 would misattribute words silently.
@@ -490,12 +490,14 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 ### Annex guards: what the /ship review of 2026-12-03 leaves open
 
 **What:** Left by the review of branch `annex-paragraph-guards`; none is reached by the 806 held files. The held-store replay of `elem_text` is tracked in "`elem_text` leaving out page anchors has no replay of the moved texts".
-1. **A lone marker paragraph without a `<redner>` element gets the wrong message.** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
-2. **`_printed_text` is recursive.** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
+1. ~~**A lone marker paragraph without a `<redner>` element gets the wrong message.**~~ **Done (2026-12-07, annex-guards-2).** The guard reads such a `<rede>` as "holds no speaker marker", not "a speaker marker without a Redner-ID", though it refuses either way and no list entry fixes it. Fix: when `ids` is empty and the `<rede>` holds a `p[@klasse='redner']`, raise the second message.
+2. ~~**`_printed_text` is recursive.**~~ **Done (2026-12-07, annex-guards-2).** Elements nested about 1,000 deep raise `RecursionError`, where `itertext()` did not. Fix: walk with an explicit stack.
 3. **Other `itertext()` readers keep page numbers.** `speech_kinds._text`, `called_drucksachen`, `protocol_cut._flat_text` and `vote_link_review` read a body anchor's `<seite>` number as words, so they can disagree with the stored text. Predates the branch. Fix: one shared printed-text reader, once a held case appears.
 4. **The measured counts have no script.** "4,044 markers, none without a Redner-ID" and "4,609 annex anchors, all with `@id`" (docs/source-errors.md E17, the entries above) were counted by hand on 2026-11-30, and the new refusal depends on the first. Fix: add both counts to the census script, or a replay check that fails on an id-less marker in the held store.
+5. **Other tree walks still recurse.** Left by the /ship review of `annex-guards-2` (2026-12-07). `chair_paragraph_texts.chair_text` copies a paragraph with `ET.fromstring(ET.tostring(...))`, and the stdlib serializer recurses, as does a `copy.deepcopy` of an element; so a paragraph nested about 1,000 deep still raises `RecursionError` there, though `elem_text` no longer does. The deepest held element stands 11 levels down. Fix: once a held case appears, copy without serializing, or refuse the sitting with a clear message on a depth past a bound.
+6. **The "(id None)" refusal is worded in two places.** `mark_annex_texts` raises "holds a speaker marker without a Redner-ID (id None)" from the new all-markers-lack-`<redner>` branch and, with the raw id, from the per-marker loop below it. Rewording one leaves the other behind. Wording only. Fix: one small message builder both raises call.
 
-**Why:** 4 checks that the claims in DATA and docs hold on the real store; 1 to 3 are a misleading message and two latent inconsistencies.
+**Why:** 4 checks that the claims in DATA and docs hold on the real store; 1 to 3 are a misleading message and two latent inconsistencies; 5 is a latent crash and 6 wording drift.
 
 **Effort:** S
 **Priority:** P4

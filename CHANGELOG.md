@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.17.0] - 2026-12-07
+
+A build that stops on an unidentified speaker in a Rede zu Protokoll now says so plainly, and very deeply nested Protokoll markup no longer crashes the reader of a paragraph's text. No stored figure moves, because the 806 held Protokolle produce the same text as before.
+
+### Fixed
+
+- **A speaker marker that names nobody is reported as such.** When every speaker marker in a Rede zu Protokoll lacks the element that carries the Redner-ID, the build now stops with "holds a speaker marker without a Redner-ID", the fault to look for in the XML. Before, it said "holds no speaker marker", which sent a reader looking for a marker that is there. The build stops in both cases, as before.
+- **Deeply nested markup no longer crashes the text reader.** Reading a paragraph's printed text used to fail with a `RecursionError` on elements nested about 1,000 levels deep. It now reads any depth and gives the same text as before. The deepest element in the held Protokolle is 11 levels down, so no current sitting reached the crash.
+
 ## [0.48.16.0] - 2026-12-07
 
 The store gate that runs before a data release now checks that each withheld unit's `would_be` in the store is the reading its replayed report holds. Two edge cases of the check for cut Protokolle no longer stop the gate with a traceback, and it names them instead. On the 806-sitting reference store replayed with this change, the cut-Protokoll check reports no problems over its 33 cut sittings, and the new check none over the 99 withheld units. No figure, schema or export format moves, since the gate only reads.
