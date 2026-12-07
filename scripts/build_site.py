@@ -2529,6 +2529,20 @@ def validate_cached_kinds(entries: list[dict[str, Any]]) -> None:
         kinds = [c.get("kind") for item in [report, *(report.get("agenda_items") or [])]
                  for c in item.get("xml_contributions") or []]
         kinds += [m.get("kind") for m in (report.get("validation_summary") or {}).get("contribution_dip_mismatches") or []]
+        # The Dossier prints every erased Beitrag under „Auf Verlangen entfernt“
+        # (render_html.render_withheld_contributions), sorted by sequence and
+        # anchored by rede_id: refuse a row it would fail on, or that was not erased.
+        for item in [report, *(report.get("agenda_items") or [])]:
+            for row in item.get("xml_withheld_contributions") or []:
+                for key in ("sequence", "kind", "rede_id"):
+                    if row.get(key) is None:
+                        raise CachedReportError(f"{_entry_label(entry)}: an erased Beitrag has no {key}; "
+                                                "reparse cached XML with --offline --repersist")
+                if row.get("reason") != speech_kinds.ERASED:
+                    raise CachedReportError(f"{_entry_label(entry)}: erased Beitrag {row['rede_id']} has reason "
+                                            f"{row.get('reason')!r}, not {speech_kinds.ERASED!r}; "
+                                            "reparse cached XML with --offline --repersist")
+                kinds.append(row["kind"])
         try:
             for kind in kinds:
                 speech_kinds.validate_kind(kind)

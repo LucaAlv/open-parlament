@@ -4097,6 +4097,29 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
             self.assertFalse(_site_store_fixture.store_path(output_dir).exists())
 
+    # Value: protects=a cached report whose TOP holds an erased Beitrag of unknown Kind stops the offline render with a CachedReportError naming that report, before any page or JSON of any report is written; fails_when=validate_cached_kinds skips xml_withheld_contributions and render_withheld_contributions raises a bare ValueError after the first report's JSON and HTML are written (Codex review, 2026-12-06); why_new=TODOS.md "The cached-kind check skips erased Beiträge"; seam=none
+    def test_offline_render_refuses_a_bad_erased_contribution_before_any_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            first_path = output_dir / "data" / "plenarprotokoll-20-999.json"
+            first = json.loads(first_path.read_text(encoding="utf-8"))
+            second = self._cache_second_sitting(output_dir)
+            _site_store_fixture.build_site_store(output_dir, [{"report": first}, {"report": second}])
+            second["agenda_items"][0]["xml_withheld_contributions"] = [
+                {"kind": "removed_kind", "sequence": 1, "rede_id": "ID2099800100", "reason": speech_kinds.ERASED}
+            ]
+            second_path = output_dir / "data" / "plenarprotokoll-20-998.json"
+            second_path.write_text(json.dumps(second), encoding="utf-8")
+            before = {path: path.read_bytes() for path in (first_path, second_path)}
+            code, stderr = self._build(output_dir)
+            self.assertEqual(code, 1, stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertIn("ERROR [cached input]: 20/998 (", stderr)
+            self.assertIn("Unknown contribution kind", stderr)
+            self.assertFalse((output_dir / "puls.html").exists())
+            self.assertEqual(list((output_dir / "protocols").iterdir()), [])
+            self.assertEqual({path: path.read_bytes() for path in before}, before)
+
     # Value: protects=the offline render only reads the store: with the facts unchanged it leaves the file byte for byte as it was; fails_when=a render path opens the store for writing or rewrites it; why_new=T0.1 (A4) makes every render read the store; seam=none
     def test_offline_render_leaves_the_store_byte_identical(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

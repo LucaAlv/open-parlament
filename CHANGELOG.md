@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.15.0] - 2026-12-07
+
+An offline rebuild now refuses a damaged Beitrag removed on request before it writes anything. Before, such a row in a cached report failed mid-render with a bare error, after earlier reports' pages and JSON were already rewritten. No figure moves: every report the current parser writes holds only good rows.
+
+### Fixed
+
+- **An offline rebuild checks the Beiträge removed on request before writing.** A row with no sequence, Kind or id, a Kind the project does not know, or a reason other than "removed on request" stops the build with an error naming the report. The Dossier prints every such row under „Auf Verlangen entfernt“, so a row with another reason would have claimed a removal that did not happen.
+
 ## [0.48.14.0] - 2026-12-07
 
 The build store now refuses a withheld unit whose `would_be` is not one of its six known values, and the data download labels why a unit is withheld as the project's own text, not as DIP data. No figure moves: the *Erste Reden* metric runs the same SQL as before (same `sql_sha256`), so every first-Rede row and weekly value stays as it was.
