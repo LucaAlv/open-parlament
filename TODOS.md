@@ -397,6 +397,33 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 **Effort:** S
 **Priority:** P4
 
+### `withheld_turn_id` does not normalise its keys as its two siblings now do
+
+**What:** `stable_ids.withheld_occurrence_id` and `withheld_contribution_id` pass both arguments through `_key_text`, so a raw parser key and the cleaned stored one give one id. `withheld_turn_id` (`stable_ids.py`, beside them) still hashes `str(protocol_id)` and the raw `rede_id`. Its only caller, `persist_store.persist_withheld`, passes cleaned values, so no `withheld_turns.id` is wrong today; a renderer or validator that later builds a turn anchor from the raw key would get a different id (review checklist class 4). Fix: wrap both key arguments in `_key_text` as the siblings do; no stored id moves.
+
+**Why:** latent. Found by the edge-case audit of the /review of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### A whitespace-only parent key could match a withheld row with a blank key
+
+**What:** in `render_html.render_contribution_details`, a card whose `parent_rede_id` is whitespace-only passes `if parent:`, and the withheld branches normalise it to None through the id functions. It would then match any `xml_withheld` or `xml_withheld_contributions` row whose `rede_id` is None or blank and print a false „Bezugsrede (zurückgehalten)“ link; two blank-key withheld rows in one TOP would also give duplicate HTML ids. Persist refuses blank keys (NOT NULL, primary key), but rendering also runs under `--no-persist`. Fix: skip the parent lookup when the normalised parent key is None, or have the withheld id functions refuse a None key.
+
+**Why:** latent: keys come from `<rede id>` and are never blank today. Found by the edge-case audit of the /review of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
+### No test pins the escaping of a name on the withheld lines
+
+**What:** `render_top_withheld` used to escape the whole joined line; since `bezugsrede-withheld` it escapes each entry inside its `<span id>` and joins raw HTML, as `render_withheld_contributions` does. No test gives either line a speaker name, Fraktion or reason holding `&`, `<` or `"`, so dropping the per-entry `esc()` would pass every test. Fix: add a row with a markup character in `display_name` and `fraktion` to a `tests/test_erase.py` `SiteTests` withheld-line test, and assert the escaped form is inside the span and the raw form is absent.
+
+**Why:** test hygiene; the escaping is correct today. Found by the testing specialist of the /review of `bezugsrede-withheld` (2026-12-07).
+
+**Effort:** S
+**Priority:** P4
+
 ### ~~The erased-Beitrag anchor uses raw keys, the stored row cleaned ones~~
 
 **What:** `render_withheld_contributions` and the nested-turn link build the anchor as `withheld_contribution_id(protocol.get("id"), row["rede_id"])`; `persist_store.persist_withheld_contributions` builds the row id from `clean(...)` of both, which collapses whitespace and NBSP. The docstring says each name „carries the id its stored row has“, which fails for a key with whitespace. Fix: build both from one function (review checklist class 4), or drop the claim. The HTML id also repeats its prefix (`withheld-withheld-contribution-v…`).
