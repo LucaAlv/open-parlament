@@ -368,6 +368,9 @@ class ChairLabelKeyTests(unittest.TestCase):
         # No held label prints a colon after the role word; chair_tag still takes it for the chair's.
         ('role word then colon', 'Vizepräsidentin Petra Pau', 'Vizepräsidentin: Petra Pau'),
         ('role word then colon, reversed', 'Vizepräsidentin: Petra Pau', 'Vizepräsidentin Petra Pau'),
+        # No held label prints a bracket inside a bracket; the outer one goes with the inner.
+        ('nested brackets', 'Vizepräsidentin Petra Pau', 'Vizepräsidentin Petra Pau (Berlin (Nord), Wahlkreis)'),
+        ('nested brackets, reversed', 'Vizepräsidentin Petra Pau (Berlin (Nord) Mitte)', 'Vizepräsidentin Petra Pau'),
     )
 
     # Value: protects=an entry on the chair's own label stops the run however that label is printed; fails_when=the guard compares
