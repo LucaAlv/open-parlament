@@ -776,6 +776,13 @@ class RunSummaryErasureTests(unittest.TestCase):
             "(ADR 0005, ADR 0007); publish_release.py without --publish names them")
         self.assertNotIn("if the last published release lists", "\n".join(lines))
         self.assertEqual(sum("--confirm-withheld" in line for line in lines), 1)
+        # Value: protects=TODOS (ak): a first build (no store to replace) lists what it withholds but says nothing of a
+        #   cap, since there was no store to count against and an initial release has no cap; fails_when=the closing
+        #   line counts every withheld unit "against the store this build replaced" when there was none;
+        #   why_new=a missing store read as an empty one; seam=none
+        first = build.newly_withheld_lines(self.dir / "missing.sqlite", paths["rede"])
+        self.assertIn(f"  21/66 ID216604700, Lorenz Gösta Beutin (Die Linke): erased: {te.REASON}", first)
+        self.assertFalse([line for line in first if "withheld cap" in line or "--confirm-withheld" in line], first)
 
 
 class OutputTests(unittest.TestCase):
