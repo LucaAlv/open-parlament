@@ -73,7 +73,8 @@ ADR = "docs/adr/0003-licences-and-impressum.md"
 GH_TIMEOUT = 120
 #: Seconds gh release create may take: it uploads every file of the release. It
 #: creates a draft, uploads, then publishes, so a timeout leaves at most a draft
-#: and a tag, which its refusal names how to delete.
+#: release and maybe its tag; the next --publish refuses them, naming how to
+#: delete them (TODOS (ah)).
 GH_CREATE_TIMEOUT = 3600
 #: Seconds a git ls-remote to origin may take; a stalled origin then refuses
 #: instead of hanging a dry run or --publish (TODOS (ai)).
@@ -492,23 +493,39 @@ def _git_ls_remote(run: Callable[..., Any], repo_root: Path, args: list[str]) ->
                      env=build_revision.clean_env())
 
 
-def _orphan_tag_advice(tag: str) -> str:
-    """How to remove a data-* tag that origin holds without a release (a failed
-    gh release create can leave one)."""
-    return (f"if a failed run left it, delete it (git push origin :refs/tags/{tag}, and git tag -d {tag} "
-            "if a fetch brought it here) and run again")
+def _orphan_tag_advice(tag: str, repository: str) -> str:
+    """How to remove a data-* tag that origin holds without a published release,
+    or a draft release (a failed gh release create can leave either). gh says
+    "release not found" for a release deleted on purpose without --cleanup-tag
+    too, so the owner checks first what the tag belongs to (TODOS (ah), (am))."""
+    repo = f"--repo github.com/{repository}"
+    return (f"check first with gh release view {tag} {repo} what the tag belongs to: a release deleted on purpose "
+            "without --cleanup-tag leaves its tag too, and that tag still marks it. If a failed run left it, delete it "
+            f"(gh release delete {tag} --cleanup-tag {repo} removes a draft release with its tag; with no release, "
+            f"git push origin :refs/tags/{tag}; and git tag -d {tag} if a fetch brought it here) and run again")
 
 
 def remote_versions(repo_root: Path, run: Callable[..., Any], repository: str) -> set[str]:
-    result, failure = _gh(run, repo_root, ["release", "list", "--json", "tagName", "--limit", "1000", "--repo", f"github.com/{repository}"],
+    """The versions of the data-* releases gh lists as published. A draft data-*
+    release refuses: a gh release create that timed out leaves one, and read
+    as published it would be the latest release (TODOS (ah))."""
+    result, failure = _gh(run, repo_root, ["release", "list", "--json", "tagName,isDraft", "--limit", "1000", "--repo", f"github.com/{repository}"],
                           timeout=GH_TIMEOUT)
     if failure:
         raise ReleaseError(f"cannot ask gh for existing releases ({failure}); not publishing blind")
     try:
-        names = [entry["tagName"] for entry in json.loads(result.stdout)]
+        entries = [(entry["tagName"], entry["isDraft"]) for entry in json.loads(result.stdout)]
+        if any(not isinstance(draft, bool) for _, draft in entries):
+            raise TypeError("isDraft is not true or false")
     except (ValueError, KeyError, TypeError) as exc:
         raise ReleaseError(f"gh release list returned something unreadable: {exc}") from exc
-    return {version for tag in names if (version := release_version.version_of(tag))}
+    for tag, draft in entries:
+        if draft and release_version.version_of(tag):
+            raise ReleaseError(
+                f"release {tag} on github.com/{repository} is a draft, not a published release (a gh release create that "
+                f"timed out leaves one); {_orphan_tag_advice(tag, repository)}"
+            )
+    return {version for tag, _ in entries if (version := release_version.version_of(tag))}
 
 
 def origin_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
@@ -545,7 +562,7 @@ def published_manifest_problem(repo_root: Path, run: Callable[..., Any], reposit
             # gh's wording, not an API: the match only chooses the advice, and
             # every failure refuses alike (TODOS (ac)). The tag is origin's
             # latest; a failed gh release create can push one without a release.
-            orphan = (f"; tag {tag} is on origin but has no release on github.com/{repository}; {_orphan_tag_advice(tag)}"
+            orphan = (f"; tag {tag} is on origin but has no release on github.com/{repository}; {_orphan_tag_advice(tag, repository)}"
                       if result is not None and "release not found" in (result.stderr or "") else "")
             return (
                 f"cannot fetch the datenstand.json published with release {tag} from github.com/{repository} "
@@ -821,9 +838,10 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     if args.initial and known:
         raise ReleaseError(f"--initial, but data releases already exist ({', '.join(sorted(known, key=release_version.version_key))}); give --previous-manifest instead")
     if args.publish and remote_tag_exists(repo_root, run, tag):
+        advice = _orphan_tag_advice(tag, repository)
         raise ReleaseError(
-            f"tag {tag} already exists on origin but has no release: gh release create attaches to it and ignores --target {full_commit}. "
-            f"{_orphan_tag_advice(tag).capitalize()}; otherwise build a new version (--next-version)"
+            f"tag {tag} already exists on origin but has no published release: gh release create attaches to it and ignores "
+            f"--target {full_commit}. {advice[:1].upper() + advice[1:]}; otherwise build a new version (--next-version)"
         )
     previous = None
     published_problem = None
