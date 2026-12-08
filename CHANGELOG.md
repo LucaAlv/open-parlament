@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.19.0] - 2026-12-08
+
+The Dossier no longer calls a withheld Zwischenfrage, or a Redner's withheld own words, a Rede. In 19 TOPs of 12 sittings the line listing the withheld units held 20 units that would be Beiträge and 2 that are a Redner's own words, and it counted all of them as „Reden“. That line and the note under an empty speech list now say „Einheit“ / „Einheiten“ wherever one of the units would not be a Rede. The build also refuses three more kinds of mistaken entry in the reviewed corrections list. No stored figure moves, because the 806 held Protokolle parse to the same output as before.
+
+### Changed
+
+- **Withheld units that are not Reden are no longer counted as Reden.** A TOP's „Zurückgehalten“ line says „Rede“ or „Reden“ only when every unit on it would be a Rede, and „Einheit“ or „Einheiten“ otherwise. The note „Keine gezählten Reden; zurückgehaltene … siehe oben“ follows the same rule.
+- **The release changelog calls an erased unit that moved lists „entfernte Einheit“.** A key that left the erased Beiträge and is now listed with the withheld Reden reads „jetzt als entfernte Einheit geführt“, because that list also holds units read as a Beitrag kind.
+
+### Fixed
+
+- **A correction that reads a withheld unit as a Zwischenfrage needs both speakers to be known.** Without nested turns, the reading passes only when the unit's own speaker and the speaker of the Rede before it both have an identity and differ. Before, a missing identity on either side counted as "another speaker", so the reading passed whoever spoke before.
+- **A correction cannot change the kind of a unit another entry already sets.** A withhold or erase entry may no longer give `reads_as` for a unit that a unit-kind entry lists; the unit-kind entry decides what the unit is.
+- **An erase entry for an annex block cannot carry a reading.** An `A<n>` key names an annex block, never a Rede, so `reads_as` on it is refused when the list is checked, instead of later in the parse.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
