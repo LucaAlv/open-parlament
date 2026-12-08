@@ -525,6 +525,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, dossier-cards):** `test_the_dossier_says_an_erased_redes_text_is_removed` (Reden line) and `test_the_dossier_names_an_erased_beitrag_in_its_top` (Beiträge line) give a row the name `A & <B> "C"` and Fraktion `X&Y`, assert the escaped entry is the whole content of its exact `<span id>` and that `<B>` is absent. Dropping the per-entry `esc()` in `render_top_withheld` or in `render_withheld_contributions` now fails the matching test (applied by hand and reverted).
+
 ### ~~The erased-Beitrag anchor uses raw keys, the stored row cleaned ones~~
 
 **What:** `render_withheld_contributions` and the nested-turn link build the anchor as `withheld_contribution_id(protocol.get("id"), row["rede_id"])`; `persist_store.persist_withheld_contributions` builds the row id from `clean(...)` of both, which collapses whitespace and NBSP. The docstring says each name „carries the id its stored row has“, which fails for a key with whitespace. Fix: build both from one function (review checklist class 4), or drop the claim. The HTML id also repeats its prefix (`withheld-withheld-contribution-v…`).

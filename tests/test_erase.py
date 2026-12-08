@@ -856,6 +856,16 @@ class SiteTests(unittest.TestCase):
         line = page_text(html.render_top_withheld(doubled, {"id": "18/7"}))
         self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("SvenjaSvenja", line)
+        # Value: protects=a name or Fraktion holding markup is escaped inside its span on the Reden line;
+        #   fails_when=the per-entry esc() goes and the name's text becomes page markup; why_new=TODOS "No test pins
+        #   the escaping of a name on the withheld lines"; seam=render
+        from stable_ids import withheld_occurrence_id
+        marked = {"xml_withheld": [{"reason": "erased", "rede_id": "R9",
+                                    "speaker": {"display_name": 'A & <B> "C"', "fraktion": "X&Y"}}]}
+        line = html.render_top_withheld(marked, {"id": "18/7"})
+        self.assertIn(f'<span id="{withheld_occurrence_id("18/7", "R9")}">'
+                      'A &amp; &lt;B&gt; &quot;C&quot; (X&amp;Y): Text auf Verlangen entfernt</span>', line)
+        self.assertNotIn("<B>", line)
 
     # Value: protects=D1 (owner, 2026-12-06): an erased Beitrag is named in its TOP with its kind, without its text, and
     #   points at withheld_contributions; two read in Protokoll order; fails_when=the erased Kurzintervention leaves no
@@ -884,6 +894,15 @@ class SiteTests(unittest.TestCase):
         self.assertIn("(2 Beiträge): Eins Eins (SPD), Kurzintervention; Gast Zwei, Ansprache. "
                       "Grund in withheld_contributions.", page_text(line))
         self.assertNotIn("GastGast", line)
+        # Value: protects=a name or Fraktion holding markup is escaped inside its span on the Beiträge line;
+        #   fails_when=the per-entry esc() goes; why_new=TODOS "No test pins the escaping of a name on the withheld
+        #   lines"; seam=render
+        marked = [{"kind": "kurzintervention", "rede_id": "R9", "sequence": 1, "reason": "erased",
+                   "speaker": {"display_name": 'A & <B> "C"', "fraktion": "X&Y"}}]
+        marked_line = html.render_withheld_contributions({"index": 1, "xml_withheld_contributions": marked}, {"id": "18/7"})
+        self.assertIn(f'<span id="{withheld_contribution_id("18/7", "R9")}">'
+                      'A &amp; &lt;B&gt; &quot;C&quot; (X&amp;Y), Kurzintervention</span>', marked_line)
+        self.assertNotIn("<B>", marked_line)
         self.assertEqual(line.count('<span id="withheld-contribution-v'), 2)
 
     # Value: protects=D1/D2 (owner, 2026-12-06): a sitting whose only Beitrag without a TOP was erased still opens the
