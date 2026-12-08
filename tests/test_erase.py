@@ -932,7 +932,8 @@ class SiteTests(unittest.TestCase):
         answer = next(c for c in item["xml_contributions"] if c["rede_id"] == "nested:ID1808400600:2")
         key = contribution_occurrence_id("18/84", source_index(item["index"]), answer["sequence"], answer["rede_id"])
         cards = html.render_contribution_details(item, {"id": "18/84"})
-        start = cards.index(f'id="contribution-{key}"')
+        self.assertNotIn('id="contribution-contribution-', cards)
+        start = cards.index(f'id="{key}"')
         card = cards[start:cards.index("</details>", start)]
         anchor = withheld_contribution_id('18/84', 'ID1808400600')
         self.assertIn(f'<a href="#{anchor}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', card)
@@ -961,7 +962,7 @@ class SiteTests(unittest.TestCase):
                 cards = html.render_contribution_details(item, {"id": "21/66"})
                 for rid in ("ID216604700", "ID216604800"):
                     [c] = [c for c in item["xml_contributions"] if c["rede_id"] == rid]
-                    start = cards.index(f'id="contribution-{contribution_occurrence_id("21/66", 1, c["sequence"], rid)}"')
+                    start = cards.index(f'id="{contribution_occurrence_id("21/66", 1, c["sequence"], rid)}"')
                     card = cards[start:cards.index("</details>", start)]
                     self.assertIn(f'<a href="#{anchor}">Bezugsrede</a> ({note})', card)
                 line = html.render_top_withheld(item, {"id": "21/66"})

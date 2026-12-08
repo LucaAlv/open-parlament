@@ -2064,7 +2064,7 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                 for other in item.get("xml_contributions") or []:
                     if other.get("rede_id") == parent:
                         parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], parent)
-                        containing = f'<a href="#contribution-{esc(parent_key)}">Enthaltender Beitrag</a>'
+                        containing = f'<a href="#{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
             if not containing:
                 # The containing Beitrag of a nested turn was erased (ADR 0007): link to its
@@ -2092,7 +2092,7 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         containing = f'<a href="#{esc(anchor)}">{parent_label}</a> ({esc(note)})'
                         break
         body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
-        cards.append(f'<details class="speech-card" id="contribution-{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
+        cards.append(f'<details class="speech-card" id="{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
     return '<div class="speech-cards contribution-cards">' + "".join(cards) + '</div>' if cards else ""
 
 

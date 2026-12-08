@@ -435,6 +435,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, dossier-cards):** a Beitrag card's id is the bare `contribution_occurrence_id` (`contribution-v1-…`), and the „Enthaltender Beitrag“ href and `build_site.render_contributions_panel`'s link use it unprefixed. The card, Abgeordnete-panel and erased-Beitrag tests assert the new form, and two assert `contribution-contribution-` is absent. Checked on the 18/8 page: every stored `contributions.id` of that sitting is a card id on the page (8 of 8; on main, 0 of 8).
+
 ### The key whitespace rule is hand-copied four times
 
 **What:** NBSP-as-space, collapse whitespace, blank as None is written out separately in `persist_store.clean`, `stable_ids.speech_rede_id`, `stable_ids.canonical_dip_person_id` and `stable_ids._key_text`. Make `_key_text` the one public helper (in `stable_ids`, which `render_html` already imports) and have the other three call it.

@@ -799,4 +799,4 @@ class AcceptanceFailuresTests(unittest.TestCase):
             conn.close()
             self.assertTrue(people[0]['contribution_links'])
             panel = build.render_contributions_panel(people[0])
-            self.assertIn('plenarprotokoll-18-100.html#contribution-',panel)
+            self.assertIn('plenarprotokoll-18-100.html#contribution-v1-',panel)
