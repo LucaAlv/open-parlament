@@ -1202,7 +1202,7 @@ def mark_stage_direction_names(root: ET.Element) -> None:
 # parentheses (a stage direction; mark_stage_direction_names has renamed those
 # by now). Any other <name> prints a speaker who is not the chair.
 NAME_TAG_CHAIR_ROLE = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\b")
-_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\s+(?:Dr\.\s+)?(?P<name>.+)$")
+_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:\s*|\s+)(?:Dr\.\s+)?(?P<name>.+)$")
 # The Beitrag kinds a listed speaker marker must be given by the rules.
 NAME_KIND_CONTRIBUTION = {
     "name_zwischenfrage": speech_kinds.ZWISCHENFRAGE,
@@ -1256,9 +1256,10 @@ def chair_tag(tag: str, chairs: set[str]) -> bool:
 
 def chair_person(tag: str) -> str:
     """Who a chair label names: the surname, however the label prints it. The role
-    word, titles, a split role word or given name (19/101 "Wo lfgang Schäuble",
-    19/124 "Vizepräsident in Claudia Roth") and words after a colon do not count;
-    a label with no name keeps its printed text."""
+    word (with or without a colon after it: "Vizepräsidentin: Petra Pau"), titles,
+    a split role word or given name (19/101 "Wo lfgang Schäuble", 19/124
+    "Vizepräsident in Claudia Roth") and words after a colon do not count; a
+    label with no name keeps its printed text."""
     match = _NAME_TAG_CHAIR_NAME.match(tag)
     printed = (match.group("name") if match else tag).lstrip(" ,").split(":")[0]
     person = speech_kinds.person_name(printed)

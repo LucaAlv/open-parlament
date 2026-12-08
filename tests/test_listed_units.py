@@ -349,13 +349,15 @@ class DelegatedReplyRefusalTests(unittest.TestCase):
         self.classify(delegated=False)
 
     # Value: protects=where the delegate already holds a Rede of the agenda item, the refusal does not advise an entry that would
-    #   silently give the reply and the Kurzintervention that Rede as parent; fails_when=it advises erwiderung or rede there;
-    #   why_new=plan review D4; seam=reviewed
+    #   silently give the reply and the Kurzintervention that Rede as parent, and says the error stops the whole run, not one
+    #   sitting; fails_when=it advises erwiderung or rede there, or tells the reviewer to leave the sitting refused; why_new=plan
+    #   review D4, TODOS "Turns DIP types otherwise" item 15 (advice); seam=reviewed
     def test_a_delegate_with_an_earlier_rede_gets_no_erwiderung_advice(self):
         message = self.refusal(delegate_rede=rede('ID0', MAIER, MAIN))
         self.assertRegex(message, r'ID3 \(Redner-ID 11000003\): a delegated reply.*already holds Rede ID0.*'
-                                  r'leave the sitting refused and record the case in TODOS\.md')
+                                  r'no entry can record it yet.*record the case in TODOS\.md.*stops the whole run')
         self.assertNotIn('list it as erwiderung or rede', message)
+        self.assertNotIn('leave the sitting refused', message)
 
 
 class WithholdOneTests(unittest.TestCase):
