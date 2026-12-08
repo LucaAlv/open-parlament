@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.20.0] - 2026-12-08
+
+The data export now licenses why a unit or Beitrag is withheld, and the Kind of a Beitrag removed on request, as the project's own work. These columns hold only the project's codes, a fixed formula or the parser's Kind, so before they were wrongly listed as partly taken from the source. The Daten page also no longer calls every withheld or erased unit a Rede, since some are Beiträge. The export format moves to 35. No table, column, id or figure moves.
+
+### Changed
+
+- **Withheld reasons are licensed as the project's own work.** `withheld_units.reason` and the `reason` and `reason_detail` of `withheld_contributions` move to the `eigene-auswertung` licence layer. `withheld_units.reason_detail` stays on the mixed layer, because a parser refusal can quote source text.
+- **The Kind of a Beitrag removed on request is labelled derived.** `withheld_contributions.kind` is tagged `derived` (it was `dip`) and licensed as `eigene-auswertung`, as `contributions.kind` and `unprinted_contributions.kind` already are.
+- **The Daten caption of `withheld_units` says a withheld or erased unit may be a Beitrag.** Before, it called every erased unit a Rede.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
