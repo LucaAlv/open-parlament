@@ -243,6 +243,22 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, withheld-codebook):** `withheld_units.reason` and `withheld_contributions` `reason`, `reason_detail` and `kind` carry `eigene-auswertung`; `withheld_units.reason_detail` stays on the mixed layer, as the parser's refusal can quote source text. `withheld_contributions.kind` is tagged `derived` (it was `dip`). The `withheld_units` caption on the Daten page no longer calls an erased unit a Rede (item 8 of the `reads_as` entry). Export format 34 → 35; no table, column, id or figure moves.
+
+### The data dictionary still calls every withheld unit a Rede
+
+**What:** the withheld-codebook change (2026-12-08) reworded the Daten caption of `withheld_units` (`build_site.DATABASE_TABLE_DESCRIPTIONS`) but, kept to licence values in `scripts/data_dictionary.json`, left these dictionary texts, which DATA.md prints:
+1. `withheld_units` table meaning (data_dictionary.json:1719): "ist die Rede gelöscht", though an erased unit in `withheld_units` can be one a `withhold` or `erase` entry's `reads_as` reads as a Beitrag; say "ist der Text entfernt", as the caption now does.
+2. `withheld_turns` meaning (:1642) and `withheld_turns.withheld_unit_id` (:1651): "zurückgehaltenen Rede"; check whether a unit with `would_be` `beitrag` can hold turns, and say "Einheit" if it can.
+3. `contributions` column at :226 ("Kann eine zurückgehaltene Rede nennen"): check whether the referenced unit can be one read as a Beitrag.
+
+**Why:** DATA.md calls a withheld Beitrag a Rede, a false statement in user-facing output before the first data release.
+
+**Context:** a parser-refused `<rede>` whose label is a Beitrag kind also gets `would_be` `beitrag` with no list entry (`validate_dip_protocol.would_be`, validate_dip_protocol.py:2926), so "meist Reden, auch Beiträge" is the accurate wording. Changing the dictionary text moves DATA.md and the codebook input hash, so it bumps the export format, as format 31 did for codebook text (docs/project-documentation.md).
+
+**Effort:** S
+**Priority:** P3
+
 ### `--repersist` keeps a store across a DDL-only change
 
 **What:** `build_site._same_content` (build_site.py:1800-1808) digests rows and column names, never `sqlite_master.sql`, so `--repersist` with `keep_if_unchanged=True` (build_site.py:3067, :2221) keeps an old store when only a CHECK or another constraint changed. A CHECK added or widened without a schema bump never reaches an existing store: the `withheld_units.would_be` CHECK of 2026-12-07 reaches it only at the next schema bump. Fix: add the DDL to the digest, and check that migrated stores (ALTER TABLE ADD COLUMN, whose DDL text differs from a fresh CREATE) are not then replaced on every run.

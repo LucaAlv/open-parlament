@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.25.0] - 2026-12-08
+
+The data export now licenses why a unit or Beitrag is withheld, and the Kind of a Beitrag removed on request, as the project's own work. These columns hold only the project's codes, a fixed formula or the parser's Kind, so before they were wrongly listed as partly taken from the source. The Daten page also no longer calls every withheld or erased unit a Rede, since some are Beiträge. The export format moves to 35. No table, column, id or figure moves.
+
+### Changed
+
+- **Withheld reasons are licensed as the project's own work.** `withheld_units.reason` and the `reason` and `reason_detail` of `withheld_contributions` move to the `eigene-auswertung` licence layer. `withheld_units.reason_detail` stays on the mixed layer, because a parser refusal can quote source text.
+- **The Kind of a Beitrag removed on request is labelled derived.** `withheld_contributions.kind` is tagged `derived` (it was `dip`) and licensed as `eigene-auswertung`, as `contributions.kind` and `unprinted_contributions.kind` already are.
+- **The Daten caption of `withheld_units` says a withheld or erased unit may be a Beitrag.** Before, it called every erased unit a Rede.
+
 ## [0.48.24.0] - 2026-12-08
 
 The store gate that runs before a data release now names a damaged or duplicated cached report and the sitting it belongs to. Before, it stopped with a traceback or judged both copies. A build now refuses a second report of one sitting instead of keeping whichever file sorts last. On the 806-sitting reference store replayed with this change, every gate check passes, with no problem in checks 7, 8 and 10 over 806 reports and 99 withheld units. No figure, schema or export format moves.

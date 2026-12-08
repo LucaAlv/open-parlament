@@ -1752,7 +1752,7 @@
           "meaning": "Grund des Zurückhaltens als Code. refused_nested_contribution: Ein Beitrag eines anderen Redners in dieser Rede passt zu keiner geprüften Regel (Zwischenfrage, Kurzintervention, Sitzungsleitung); die Rede wird zurückgehalten. refused_nested_question_speaker: In einer Befragung der Bundesregierung ist ein Redner in dieser Rede weder als Fragesteller noch als Antwortender erkennbar; die Rede wird zurückgehalten. reviewed: Auf der geprüften Liste (scripts/reviewed_units.json) mit Begründung zurückgehalten, etwa weil eine ganze Rede als Zwischenfrage gelesen würde. unreviewed_presidium: Eine Rede des Präsidiums oder eines Gastes, oder eine kurze Rede, die wie ein Eid oder die Annahme einer Wahl liest, steht noch nicht auf der geprüften Liste (scripts/reviewed_units.json, ADR 0004); sie wird zurückgehalten, bis sie als Ansprache, Sitzungsleitung oder Verfahrensschritt eingeordnet ist. unreviewed_name_speaker: In der Rede steht ein Beitrag, den die Quelle wie einen Satz der Sitzungsleitung druckt, obwohl ihn jemand anderes spricht; er steht noch nicht auf der geprüften Liste (scripts/reviewed_units.json, ADR 0004), daher wird die Rede zurückgehalten, bis er einer Person und Art zugeordnet ist. erased: Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO (Art. 17, Art. 21) ist der Text entfernt (scripts/reviewed_units.json, Art erase, ADR 0007); Redner, Seite und Zahlen bleiben, die Einheit zählt nirgends mit.",
           "unit": "Einer der Codes refused_nested_contribution, refused_nested_question_speaker, reviewed, unreviewed_presidium, unreviewed_name_speaker, erased.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
-          "license": "eigene-auswertung-uebernommene-quelldaten"
+          "license": "eigene-auswertung"
         },
         "reason_detail": {
           "meaning": "Wortlaut der Parserverweigerung (mit Marker) oder die Begründung des Eintrags der geprüften Liste; bei erased die feste Formel „Lösch- oder Widerspruchsverlangen nach DSGVO, Az. <Nummer>“, die niemanden nennt.",
@@ -1865,7 +1865,7 @@
           "meaning": "Art des Beitrags, wie contributions.kind.",
           "unit": "Einer der Beitragsart-Codes von contributions.kind.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
-          "license": "eigene-auswertung-uebernommene-quelldaten"
+          "license": "eigene-auswertung"
         },
         "rede_id": {
           "meaning": "Parserschlüssel des Beitrags, den der Eintrag der geprüften Liste nennt: Rede-ID der Quelle, nested:<Rede>:<Marker> für einen eingebetteten Beitrag, annex:<Block>:<Stelle> für eine Rede zu Protokoll ohne ID, fragestunde:<Tagesordnungspunkt>:<Stelle> für einen Fragestundenbeitrag oder N<Nummer> für eine Ansprache.",
@@ -1883,13 +1883,13 @@
           "meaning": "Grund des Zurückhaltens als Code; hier immer erased (siehe withheld_units.reason).",
           "unit": "Der Code erased.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
-          "license": "eigene-auswertung-uebernommene-quelldaten"
+          "license": "eigene-auswertung"
         },
         "reason_detail": {
           "meaning": "Die feste Formel „Lösch- oder Widerspruchsverlangen nach DSGVO, Az. <Nummer>“ des Eintrags der geprüften Liste; sie nennt niemanden.",
           "unit": "Begründungstext.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; auf Verlangen entfernt nach ADR 0007 (docs/adr/0007-erase-a-units-text-on-request.md).",
-          "license": "eigene-auswertung-uebernommene-quelldaten"
+          "license": "eigene-auswertung"
         },
         "xml_redner_id": {
           "meaning": "Redner-ID der Quelle für den Redner des Beitrags, wie gedruckt; keine Personenzuordnung.",
