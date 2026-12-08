@@ -499,6 +499,22 @@ class RefusalTests(unittest.TestCase):
             self.assertIn(said, str(raised.exception))
             self.assertIn(cut.REFUSAL_FIX, str(raised.exception))
 
+    # Value: protects=an online build refuses a <zitat> the parser cannot unwrap as a source refusal with its fix, as
+    #   the replay does; fails_when=the generic branch prints the cause alone and the reader re-fetches the same file;
+    #   why_new=TODOS "Cut Protokoll files, steps 1 to 6" item 1 (left); seam=fetch_text stubbed
+    def test_the_online_build_gives_a_quote_refusal_its_fix(self):
+        args = SimpleNamespace(api_key="test", sleep=0, person_limit=0, vote_scan_pages=0, limit_tops=None)
+        for quote, said in (('<p>Er sagte: <zitat><p klasse="Z">1</p></zitat></p>', "a <zitat> inside a <p>"),
+                            ("<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph")):
+            xml = cut_fixture_xml().replace("</rede>", quote + "</rede>", 1)
+            with self.subTest(said), mock.patch.object(dip, "fetch_text", return_value=xml), \
+                    mock.patch.object(dip, "enrich_with_api", side_effect=AssertionError("no DIP request")), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(dip.DipError) as raised:
+                dip.build_report(args, protocol=self.PROTOCOL)
+            self.assertTrue(raised.exception.source_rejected)
+            self.assertIn(said, str(raised.exception))
+            self.assertIn(dip.QUOTE_SHAPE_FIX.format(number="20/999"), str(raised.exception))
+
 
 CUT = {"announced": "2026-10-13", "last_rede_id": "R3", "page": 103, "quadrant": "B", "place_from": "inhaltsverzeichnis",
        "unplaced_reden": 0, "entries": [
@@ -1130,9 +1146,11 @@ class GateTests(unittest.TestCase):
                           'no Sprechrolle rule maps the role "X"',
                           " ".join(gate.cut_protocol_check(output, database)["problems"]))
 
-    # Value: protects=check 8 keeps naming a <zitat> refusal of the parser; fails_when=the gate's except no longer covers
-    #   the refusals' own exception class and the gate stops with a traceback; why_new=the case above refuses through
-    #   protocol_cut and a stubbed parser, neither through unwrap_quotes; seam=gate
+    # Value: protects=check 8 names a <zitat> refusal of the parser as one, with the fix the replay gives it;
+    #   fails_when=the gate's except no longer covers the refusals' own exception class and the gate stops with a
+    #   traceback, or the refusal reads as one of the cut rule with no fix; why_new=the case above refuses through
+    #   protocol_cut and a stubbed parser, neither through unwrap_quotes; TODOS "Cut Protokoll files, steps 1 to 6"
+    #   item 1 (a); seam=gate
     def test_a_marked_sitting_a_quote_refuses_is_named(self):
         for quote, said in (('<p>A<zitat><p>1</p></zitat></p>', "a <zitat> inside a <p>"),
                             ("<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph")):
@@ -1141,8 +1159,11 @@ class GateTests(unittest.TestCase):
                 path = output / "data" / "xml" / "plenarprotokoll-20-999.xml"
                 path.write_text(cut_fixture_xml().replace("</rede>", quote + "</rede>", 1), encoding="utf-8")
                 [problem] = gate.cut_protocol_check(output, database)["problems"]
-                self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: ", problem)
+                self.assertTrue(problem.startswith("20/999: the parser refuses a <zitat> of its cached XML: "), problem)
                 self.assertIn(said, problem)
+                self.assertIn(". Fix: find the <zitat>", problem)
+                self.assertIn("--document-number 20/999", problem)
+                self.assertNotIn("the cut rule refuses", problem)
 
     # Value: protects=check 8 names a cached report it cannot read as a JSON object, and a second report of one sitting
     #   (a stray copy), instead of ending in a traceback or judging both; fails_when=json.loads or report.get is

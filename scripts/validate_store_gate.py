@@ -482,6 +482,10 @@ def _recomputed_cut(number: str, text: str, aktivitaeten: Any) -> tuple[dict[str
         # either ever passes its own ``reviewed`` entries, pass the same ones
         # here, or check 8 reports rows the rule does not give.
         return protocol_cut.protocol_cut(dip.parse_protocol_xml(text), aktivitaeten), None
+    except dip.QuoteShapeError as exc:
+        # A ValueError too, but the parser's, with its own fix (as the replay gives it).
+        return None, (f"{number}: the parser refuses a <zitat> of its cached XML: {exc}. "
+                      f"Fix: {dip.QUOTE_SHAPE_FIX.format(number=number)}")
     except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError,
             dip.derive.SprechrolleError) as exc:
         return None, f"{number}: the cut rule refuses its cached XML and DIP's Aktivitäten: {exc}"

@@ -338,6 +338,18 @@ class RetainedScopeTests(unittest.TestCase):
         self.assertEqual(self.database.read_bytes(), before)
         render_site.assert_not_called()
 
+    # Value: protects=the persist error ends a typed fix that already ends in a period with that one period, not two;
+    #   fails_when=main appends "." after every fix again and prints "..";
+    #   why_new=TODOS "Cut Protokoll files, steps 1 to 6" item 1 (b); seam=reparse_cached_xml stubbed
+    def test_a_typed_fix_ending_in_a_period_is_printed_with_one(self) -> None:
+        refusal = build.CachedReportError("data/xml/plenarprotokoll-21-1.xml of 21/1: a <zitat> inside a <p>", ["21/1"],
+                                          fix="Fix: read the shape.")
+        with mock.patch.object(build, "reparse_cached_xml", side_effect=refusal):
+            code, _fetch, _build_dossiers, _render_site, stderr = self.run_main("--document-number", "21/2", generated=[])
+        self.assertEqual(code, 1)
+        self.assertIn("Fix: read the shape.\n", stderr)
+        self.assertNotIn("..", stderr)
+
     # Value: protects=an online build that keeps a cached report from before A1 re-reads it from its cached XML and persists the new counts;
     #   fails_when=the online path skips the re-parse, or refuses a kept report it could re-read;
     #   why_new=the refusal test covers a kept report without XML only; seam=none

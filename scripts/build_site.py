@@ -1506,6 +1506,12 @@ def cached_report_fix(exc: CachedReportError) -> str:
     return f"Fix: move those reports out of data/, then re-fetch their sittings with an online update and {flags}"
 
 
+def fix_sentence(fix: str) -> str:
+    """A fix as one sentence: a typed fix of ``reparse_cached_xml`` already ends
+    in a period, the default ones do not."""
+    return fix if fix.endswith(".") else f"{fix}."
+
+
 # A --backfill-incomplete run stopped by a cached report: parse_args refuses
 # --document-number beside --backfill-incomplete, so a fix that names it says it
 # is a run of its own. A re-run of the backfill acquires a sitting whose report
@@ -14066,7 +14072,7 @@ def main() -> int:
             except CachedReportError as exc:
                 print(
                     f"ERROR [repersist]: {exc}. The previous store is untouched. "
-                    + (f"{exc.fix}. " if exc.fix else f"{cached_report_fix(exc)}, or repair the report in place; then re-run. ")
+                    + (f"{fix_sentence(exc.fix)} " if exc.fix else f"{cached_report_fix(exc)}, or repair the report in place; then re-run. ")
                     + "Docs: README.md#re-persist-the-cached-reports",
                     file=sys.stderr,
                 )
@@ -14427,8 +14433,8 @@ def main() -> int:
                 print(
                     f"ERROR [persist]: {exc}. The previous store is untouched "
                     "(Dossiers wurden bereits geschrieben, puls.html nicht). "
-                    + (backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False) else cached_report_fix(exc))
-                    + ".",
+                    + fix_sentence(backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False)
+                                   else cached_report_fix(exc)),
                     file=sys.stderr,
                 )
                 return 1

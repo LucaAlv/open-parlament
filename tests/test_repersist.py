@@ -1357,6 +1357,19 @@ class RepersistTests(unittest.TestCase):
         self.assertIn("Docs: README.md#re-persist-the-cached-reports", err)
         self.assertEqual(before, sha(self.database))
 
+    # Value: protects=the repersist error ends a typed fix that already ends in a period with that one period, not two;
+    #   fails_when=main prints f"{exc.fix}. " again and the line reads ".."; why_new=TODOS "Cut Protokoll files, steps 1
+    #   to 6" item 1 (b); seam=reparse_cached_xml stubbed
+    def test_the_command_prints_a_typed_fix_with_one_period(self) -> None:
+        self.repersist()
+        refusal = build.CachedReportError("data/xml/plenarprotokoll-21-99.xml of 21/99: a <zitat> inside a <p>", ["21/99"],
+                                          fix="Fix: read the shape.")
+        with mock.patch.object(build, "reparse_cached_xml", side_effect=refusal):
+            code, err = self.run_main("--repersist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("The previous store is untouched. Fix: read the shape. Docs: README.md#re-persist-the-cached-reports", err)
+        self.assertNotIn("..", err)
+
     # Value: protects=a staged rebuild the replay refuses (a stored protocol without its cached report) ends as one ERROR [repersist] line with the fix and docs hint, exit 1, the store byte for byte; fails_when=main lets DatabaseRebuildError escape or drops the hint; why_new=registry follow-ups (3): only the CachedReportError branch was tested; seam=none
     def test_the_command_reports_a_refused_rebuild_with_its_fix_and_exits_1(self) -> None:
         self.repersist()
