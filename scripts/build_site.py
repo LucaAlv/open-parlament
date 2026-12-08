@@ -1538,8 +1538,22 @@ def backfill_report_fix(exc: CachedReportError) -> str:
 # ``strict`` is for a re-persist, which must not swap in a database built from
 # fewer reports than the cache holds: an unreadable file raises instead.
 def load_existing_detail_entries(
-    output_dir: Path, protocols: list[dict[str, Any]], *, strict: bool = False
+    output_dir: Path, protocols: list[dict[str, Any]], *, strict: bool = False,
+    excluded: Collection[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """The cached dossier reports of the catalog's sittings. ``excluded`` is the
+    exclusion list the caller drops (D2); an online run passes its own (the record
+    plus --exclude-document-number, minus --include-document-number). Left out,
+    it is the record on disk, read only when a duplicate or a shape error needs it."""
+    excluded_numbers: set[str] | None = (
+        None if excluded is None else {normalized_document_number(n) for n in excluded})
+
+    def is_excluded(number: str) -> bool:
+        nonlocal excluded_numbers
+        if excluded_numbers is None:
+            excluded_numbers = recorded_exclusions(output_dir)
+        return number in excluded_numbers
+
     protocol_numbers = {normalized_document_number(protocol.get("dokumentnummer")) for protocol in protocols}
     entries: list[dict[str, Any]] = []
     seen: dict[str, Path] = {}
@@ -1583,8 +1597,8 @@ def load_existing_detail_entries(
         # A second report of one sitting (a stray copy beside the canonical file):
         # nothing in either says which a person meant, and merge_detail_entries
         # would keep whichever sorts last. Raised on a lenient load too; a sitting
-        # on the exclusion record is dropped by every caller, so its copy is not.
-        if document_number in seen and document_number not in recorded_exclusions(output_dir):
+        # on the exclusion list is dropped by every caller, so its copy is not.
+        if document_number in seen and not is_excluded(document_number):
             raise CachedReportError(
                 f"{report_path} and {seen[document_number]} both hold the report of {document_number}",
                 [document_number],
@@ -1596,10 +1610,10 @@ def load_existing_detail_entries(
         try:
             derive.require_vote_shape(report)
         except ValueError as exc:
-            # A sitting on the exclusion record keeps its cached report and no caller
-            # reads its shape; the record is read only here, so a malformed record
-            # changes nothing for a load that has no shape error.
-            if document_number not in recorded_exclusions(output_dir):
+            # A sitting on the exclusion list keeps its cached report and no caller
+            # reads its shape; the record is read only when needed, so a malformed
+            # record changes nothing for a load that has no duplicate or shape error.
+            if not is_excluded(document_number):
                 raise CachedReportError(f"{report_path}: {exc}", [document_number]) from exc
         else:
             # The rule's placement, never the one the file kept from an older rule:
@@ -14284,7 +14298,7 @@ def main() -> int:
         if getattr(args, "backfill_incomplete", False):
             kept = [p for p in protocols if normalized_document_number(p.get("dokumentnummer")) not in listed]
             try:
-                stored_entries = load_existing_detail_entries(output_dir, protocols)
+                stored_entries = load_existing_detail_entries(output_dir, protocols, excluded=listed)
                 # Without the excluded sittings: a damaged file of one does not stop the run.
                 replaced, deferred = replaced_cut_files(output_dir, stored_entries, kept)
             except CachedReportError as exc:
@@ -14363,7 +14377,7 @@ def main() -> int:
         # was narrowed to, and only the acquired sittings are refreshed.
         try:
             existing_entries = [
-                entry for entry in load_existing_detail_entries(output_dir, protocols)
+                entry for entry in load_existing_detail_entries(output_dir, protocols, excluded=listed)
                 if normalized_document_number((entry["report"].get("protocol") or {}).get("dokumentnummer")) not in listed
             ]
         except CachedReportError as exc:
