@@ -112,7 +112,7 @@ class EntryTests(unittest.TestCase):
                 reviewed_units.use(entries)
 
     # Value: protects=an erase entry may carry the withhold entry's reads_as on every key that can name a Rede of a TOP
-    #   (a <rede> id, a split part, the N<n> a name_rede entry makes) and on no other; erase beside withhold names the
+    #   (a <rede> id, a split part, the N<n> a name_rede entry makes) and on no other (not an annex block's A<n>); erase beside withhold names the
     #   reading to move; fails_when=a reading is refused where it stands in for a withhold entry, or accepted on a
     #   Beitrag, annex or Fragestunde key that no reading reaches; why_new=TODOS.md "An erase entry loses the reviewed
     #   reading of a withheld unit"; seam=reviewed
@@ -121,8 +121,15 @@ class EntryTests(unittest.TestCase):
             erase("R1", reads_as="zwischenfrage"),
             erase("R2:3", text_sha256="0123456789abcdef", reads_as="own_words"),
             erase("N2", redner="", text_sha256="fedcba9876543210", reads_as="rede"),
+            # Value: protects=only an annex block's exact A<n> key is refused a reading, not every <rede> id that starts
+            #   with A; fails_when=the A[1-9]\d*$ lookahead loses its anchor or widens to any A-prefixed key (TODOS.md
+            #   reads_as item 8); why_new=only A1 was refused, nothing pinned the keys beside it; seam=none;
+            #   no_claim=whether real <rede> ids ever start with A
+            erase("ABC1", reads_as="rede"),
+            erase("A12x", reads_as="rede"),
         ])
-        self.assertEqual([e.get("reads_as") for e in reviewed_units.for_sitting("18/7")], ["zwischenfrage", "own_words", "rede"])
+        self.assertEqual([e.get("reads_as") for e in reviewed_units.for_sitting("18/7")],
+                         ["zwischenfrage", "own_words", "rede", "rede", "rede"])
         withhold = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "Test."}
         hashed = {"text_sha256": "0123456789abcdef"}
         cases = {
@@ -132,6 +139,7 @@ class EntryTests(unittest.TestCase):
             "reading on a nested turn": ([erase("nested:R3:2", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on an annex place": ([erase("annex:2:1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on a Fragestunde turn": ([erase("fragestunde:4:12", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
+            "reading on an annex block": ([erase("A1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as onto it"),
         }
         for label, (entries, message) in cases.items():
@@ -242,6 +250,13 @@ class ParserTests(unittest.TestCase):
         reviewed_units.use([ansprache, erase("R2", "77", reads_as="rede")])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
             dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), chair))
+        # Value: protects=the reviewed_kind guard on its own: a guest's <rede>, which presidium_owner does not refuse,
+        #   reviewed as an Ansprache; fails_when=rede.get("reviewed_kind") is dropped from withheld_reading (TODOS.md
+        #   item 7: the chair case above is also refused by presidium_owner); why_new=mutation gap; seam=parser
+        guest = {**ansprache, "redner_id": "205"}
+        reviewed_units.use([guest, erase("R2", "205", reads_as="rede")])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
+            dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), rede("R2", "205", "Gast")))
         resumed = tw.resumed_with_an_unresolved_turn()
         owner = tw.ParserTests._owner(resumed, "ID214301700")
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
@@ -249,6 +264,24 @@ class ParserTests(unittest.TestCase):
         question = tw.BEFRAGUNG(f'<rede id="R1">{tw.MINISTER}<p>Einleitung.</p></rede>', tw.rede("R2", "Frager"))
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a Befragung's question format decides its kinds"):
             dip.parse_protocol_xml(question, reviewed=[erase("R2", "R2-r", reads_as="rede")])
+
+    # Value: protects=a unit a unit-kind entry lists (here a Kurzintervention) keeps that kind: an erase entry's reads_as
+    #   beside it stops the run, and so does a withhold entry's in a list handed to parse_protocol_xml, which skips
+    #   reviewed_units._check; fails_when=the reading overrides the reviewed kind and the withheld unit comes out would_be
+    #   speech, kind None (TODOS.md item 6); why_new=_check keys erase entries apart, so the pair loads; seam=parser
+    def test_a_reading_cannot_override_a_listed_unit_kind(self):
+        self.addCleanup(reviewed_units.use, [])
+        xml = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei"), rede("R3", "103", "Drei"))
+        kurz = {"sitting": "18/7", "rede_id": "R2", "redner_id": "102", "kind": "kurzintervention", "reason": "Test."}
+        top = dip.parse_protocol_xml(xml, reviewed=[kurz])["agenda_items"][0]
+        self.assertEqual([(c["rede_id"], c["kind"]) for c in top["contributions"]], [("R2", "kurzintervention")])
+        reviewed_units.use([kurz, erase("R2", "102", reads_as="rede")])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 is listed as a kurzintervention"):
+            dip.parse_protocol_xml(xml)
+        reviewed_units.use([])
+        handed = {**withhold("R2", "102"), "reads_as": "rede"}
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 is listed as a kurzintervention"):
+            dip.parse_protocol_xml(xml, reviewed=[kurz, handed])
 
     # Value: protects=D9: a position-built key whose fingerprint does not match stops the run and prints the new value;
     #   fails_when=a shifted key erases another unit silently; why_new=erase kind; seam=parser
@@ -851,11 +884,21 @@ class SiteTests(unittest.TestCase):
         # Value: protects=the Reden line names a merged record's speaker as the cards do (derive.undouble);
         #   fails_when=withheld_speaker_name reverts to the raw display_name and prints "SvenjaSvenja SchulzeSchulze";
         #   why_new=TODOS "No test pins the undoubled name on the withheld lines"; seam=none; no_claim=whitespace-only names
-        doubled = {"xml_withheld": [{"reason": "erased", "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze",
-                                                                      "fraktion": "SPD"}}]}
+        doubled = {"xml_withheld": [{"reason": "erased", "would_be": "speech",
+                                     "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze", "fraktion": "SPD"}}]}
         line = page_text(html.render_top_withheld(doubled, {"id": "18/7"}))
         self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("SvenjaSvenja", line)
+        # Value: protects=a name or Fraktion holding markup is escaped inside its span on the Reden line;
+        #   fails_when=the per-entry esc() goes and the name's text becomes page markup; why_new=TODOS "No test pins
+        #   the escaping of a name on the withheld lines"; seam=render
+        from stable_ids import withheld_occurrence_id
+        marked = {"xml_withheld": [{"reason": "erased", "rede_id": "R9",
+                                    "speaker": {"display_name": 'A & <B> "C"', "fraktion": "X&Y"}}]}
+        line = html.render_top_withheld(marked, {"id": "18/7"})
+        self.assertIn(f'<span id="{withheld_occurrence_id("18/7", "R9")}">'
+                      'A &amp; &lt;B&gt; &quot;C&quot; (X&amp;Y): Text auf Verlangen entfernt</span>', line)
+        self.assertNotIn("<B>", line)
 
     # Value: protects=D1 (owner, 2026-12-06): an erased Beitrag is named in its TOP with its kind, without its text, and
     #   points at withheld_contributions; two read in Protokoll order; fails_when=the erased Kurzintervention leaves no
@@ -866,6 +909,7 @@ class SiteTests(unittest.TestCase):
     #   asserted the section absent; seam=none; no_claim=placement order of the line within the TOP card
     def test_the_dossier_names_an_erased_beitrag_in_its_top(self):
         import render_html as html
+        from stable_ids import withheld_contribution_id
         xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
         base = dip.parse_protocol_xml(xml, reviewed=[])
         [unit] = [c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] == "ID216604700"]
@@ -873,6 +917,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn("Auf Verlangen entfernt, nicht mitgezählt (1 Beitrag): Lorenz Gösta Beutin (Die Linke), "
                       "Kurzintervention. Grund in withheld_contributions.", page_text(page))
         self.assertNotIn(html.esc(unit["text"][:60]), page)
+        self.assertIn(f'<span id="{withheld_contribution_id("21/66", ERASE_MOVED["rede_id"])}">', page)
         self.assertNotIn("ohne gesicherte TOP-Zuordnung", page)
         rows = [{"kind": "ansprache", "rede_id": "N9", "sequence": 9, "reason": "erased",
                  "speaker": {"display_name": "GastGast ZweiZwei"}},
@@ -882,7 +927,16 @@ class SiteTests(unittest.TestCase):
         self.assertIn("(2 Beiträge): Eins Eins (SPD), Kurzintervention; Gast Zwei, Ansprache. "
                       "Grund in withheld_contributions.", page_text(line))
         self.assertNotIn("GastGast", line)
-        self.assertEqual(line.count("<span id=\"withheld-"), 2)
+        # Value: protects=a name or Fraktion holding markup is escaped inside its span on the Beiträge line;
+        #   fails_when=the per-entry esc() goes; why_new=TODOS "No test pins the escaping of a name on the withheld
+        #   lines"; seam=render
+        marked = [{"kind": "kurzintervention", "rede_id": "R9", "sequence": 1, "reason": "erased",
+                   "speaker": {"display_name": 'A & <B> "C"', "fraktion": "X&Y"}}]
+        marked_line = html.render_withheld_contributions({"index": 1, "xml_withheld_contributions": marked}, {"id": "18/7"})
+        self.assertIn(f'<span id="{withheld_contribution_id("18/7", "R9")}">'
+                      'A &amp; &lt;B&gt; &quot;C&quot; (X&amp;Y), Kurzintervention</span>', marked_line)
+        self.assertNotIn("<B>", marked_line)
+        self.assertEqual(line.count('<span id="withheld-contribution-v'), 2)
 
     # Value: protects=D1/D2 (owner, 2026-12-06): a sitting whose only Beitrag without a TOP was erased still opens the
     #   section "Beiträge ohne gesicherte TOP-Zuordnung" and names it there; fails_when=the section needs a stored
@@ -896,6 +950,8 @@ class SiteTests(unittest.TestCase):
         fingerprint = reviewed_units.text_sha256("Ein Lied für den Bundestag.")
         parsed = dip.parse_protocol_xml(xml, reviewed=[GUEST, erase("N2", "", "18/30", text_sha256=fingerprint)])
         page = html.render_html(report(parsed, "18/30"))
+        from stable_ids import withheld_contribution_id
+        self.assertIn(f'<span id="{withheld_contribution_id("18/30", "N2")}">', page)
         self.assertIn("Beiträge ohne gesicherte TOP-Zuordnung", page)
         self.assertIn("Wolf Biermann, Ansprache", page_text(page))
         self.assertNotIn("Schriftliche Beiträge", page)
@@ -932,7 +988,8 @@ class SiteTests(unittest.TestCase):
         answer = next(c for c in item["xml_contributions"] if c["rede_id"] == "nested:ID1808400600:2")
         key = contribution_occurrence_id("18/84", source_index(item["index"]), answer["sequence"], answer["rede_id"])
         cards = html.render_contribution_details(item, {"id": "18/84"})
-        start = cards.index(f'id="contribution-{key}"')
+        self.assertNotIn('id="contribution-contribution-', cards)
+        start = cards.index(f'id="{key}"')
         card = cards[start:cards.index("</details>", start)]
         anchor = withheld_contribution_id('18/84', 'ID1808400600')
         self.assertIn(f'<a href="#{anchor}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', card)
@@ -947,6 +1004,9 @@ class SiteTests(unittest.TestCase):
     #   loses „Bezugsrede“, the link and the line disagree on the id, or the label repeats the reason's long clause;
     #   why_new=TODOS "A Kurzintervention or Erwiderung whose Rede was withheld loses its Bezugsrede link without a
     #   word" (11 cards in the 2026-11-30 store); seam=render; no_claim=a parent in another TOP or at sitting level
+    # Value (extension): protects=the card links the withheld Rede it answers, not any withheld Rede of the TOP, and a
+    #   card whose parent is in no unit of the TOP links nothing; fails_when=the withheld branch links the first or last
+    #   withheld row whatever its key; why_new=TODOS "Parent-link tests on a Beitrag card miss four cases" (1); seam=render
     def test_a_kurzintervention_links_to_its_withheld_bezugsrede(self):
         import render_html as html
         from stable_ids import contribution_occurrence_id, withheld_occurrence_id
@@ -955,17 +1015,95 @@ class SiteTests(unittest.TestCase):
         for entry, note in ((withhold("ID216604600", "11004038", "21/66"), "zurückgehalten"),
                             (erase("ID216604600", "11004038", "21/66"), "Text auf Verlangen entfernt")):
             with self.subTest(entry["kind"]):
-                parsed = dip.parse_protocol_xml(xml, reviewed=[entry])
+                decoys = [withhold("ID216604500", "11004752", "21/66"), withhold("ID216604900", "11004659", "21/66")]
+                parsed = dip.parse_protocol_xml(xml, reviewed=[entry, *decoys])
                 item = dict(index=1, **dip.xml_top_fields(parsed["agenda_items"][0]))
-                self.assertEqual([row["rede_id"] for row in item["xml_withheld"]], ["ID216604600"])
+                self.assertEqual([row["rede_id"] for row in item["xml_withheld"]],
+                                 ["ID216604500", "ID216604600", "ID216604900"])
+                orphan = {"kind": "kurzintervention", "sequence": 99, "rede_id": "ID999", "parent_rede_id": "ID998",
+                          "speaker": {}, "paragraphs": ["Text."]}
+                item["xml_contributions"] = [*item["xml_contributions"], orphan]
                 cards = html.render_contribution_details(item, {"id": "21/66"})
+                start = cards.index(f'id="{contribution_occurrence_id("21/66", 1, 99, "ID999")}"')
+                card = cards[start:cards.index("</details>", start)]
+                self.assertNotIn('href="#', card)
+                self.assertNotIn("Bezugsrede", card)
                 for rid in ("ID216604700", "ID216604800"):
                     [c] = [c for c in item["xml_contributions"] if c["rede_id"] == rid]
-                    start = cards.index(f'id="contribution-{contribution_occurrence_id("21/66", 1, c["sequence"], rid)}"')
+                    start = cards.index(f'id="{contribution_occurrence_id("21/66", 1, c["sequence"], rid)}"')
                     card = cards[start:cards.index("</details>", start)]
                     self.assertIn(f'<a href="#{anchor}">Bezugsrede</a> ({note})', card)
                 line = html.render_top_withheld(item, {"id": "21/66"})
                 self.assertIn(f'<span id="{anchor}">Dr. Thomas Gebhart (CDU/CSU): ', line)
+
+    # Value: protects=a Beitrag card names and links its parent by what the parent is: „Enthaltende Rede“ for a
+    #   Zwischenfrage or nested turn in a counted Rede, „Bezugsrede“ for a Kurzintervention, „Enthaltender Beitrag“ for a
+    #   turn in a stored Beitrag, each to that card's id, and a key differing only in whitespace on either side still
+    #   finds its parent; fails_when=parent_label is fixed to one wording or reads the raw rede_id, a parent branch is
+    #   dropped, or either side of a lookup compares raw keys; why_new=TODOS "Parent-link tests on a Beitrag card miss
+    #   four cases" (2, 3) and "Two parent lookups on a Beitrag card still compare raw keys"; seam=render
+    def test_a_beitrag_card_labels_and_links_its_parent_by_kind(self):
+        import render_html as html
+        from stable_ids import contribution_occurrence_id
+        def turn(kind, sequence, rede_id, parent=None):
+            return {"kind": kind, "sequence": sequence, "rede_id": rede_id, "parent_rede_id": parent,
+                    "speaker": {}, "paragraphs": ["Text."]}
+        r1, r2 = {"rede_id": "R1"}, {"rede_id": " R2\xa0"}
+        item = {"index": 1, "xml_speakers": [r1, r2], "xml_contributions": [
+            turn("zwischenfrage", 1, "nested:R1:1", "R1"),
+            turn("befragung_antwort", 2, "\xa0nested:R1:2", "R1"),
+            turn("kurzintervention", 3, "K1", " R1\xa0"),
+            turn("befragung_frage", 4, "B1"),
+            turn("befragung_antwort", 5, "nested:B1:2", "B1\xa0"),
+            turn("zwischenfrage", 6, "nested:R2:1", "R2"),
+            turn("befragung_frage", 7, "B2\xa0"),
+            turn("befragung_antwort", 8, "nested:B2:2", "B2")]}
+        cards = html.render_contribution_details(item, {"id": "21/1"})
+        def card(sequence, rede_id):
+            start = cards.index(f'id="{contribution_occurrence_id("21/1", 1, sequence, rede_id)}"')
+            return cards[start:cards.index("</details>", start)]
+        speech1, speech2 = html.speech_anchor(item, r1, 0), html.speech_anchor(item, r2, 1)
+        beitrag1, beitrag2 = (contribution_occurrence_id("21/1", 1, 4, "B1"), contribution_occurrence_id("21/1", 1, 7, "B2"))
+        for sequence, rede_id, link in ((1, "nested:R1:1", f'<a href="#{speech1}">Enthaltende Rede</a>'),
+                                        (2, "nested:R1:2", f'<a href="#{speech1}">Enthaltende Rede</a>'),
+                                        (3, "K1", f'<a href="#{speech1}">Bezugsrede</a>'),
+                                        (5, "nested:B1:2", f'<a href="#{beitrag1}">Enthaltender Beitrag</a>'),
+                                        (6, "nested:R2:1", f'<a href="#{speech2}">Enthaltende Rede</a>'),
+                                        (8, "nested:B2:2", f'<a href="#{beitrag2}">Enthaltender Beitrag</a>')):
+            with self.subTest(rede_id):
+                self.assertIn(link, card(sequence, rede_id))
+        self.assertIn(f'id="{beitrag1}"', cards)
+        self.assertIn(f'id="{beitrag2}"', cards)
+        self.assertEqual(speech2, "speech-1-R2")
+
+    # Value: protects=a card whose parent key is blank links nothing, rather than the withheld row whose key is also
+    #   blank; fails_when=the parent lookup runs on a whitespace-only key and the withheld id functions read both as None;
+    #   why_new=TODOS "A whitespace-only parent key could match a withheld row with a blank key"; seam=render
+    def test_a_blank_parent_key_links_nothing(self):
+        import render_html as html
+        item = {"index": 1,
+                "xml_contributions": [{"kind": "kurzintervention", "sequence": 1, "rede_id": "K1",
+                                       "parent_rede_id": " \xa0 ", "speaker": {}, "paragraphs": ["Text."]}],
+                "xml_withheld": [{"reason": "withheld", "rede_id": None, "speaker": {}}],
+                "xml_withheld_contributions": [{"kind": "kurzintervention", "rede_id": "", "sequence": 2,
+                                                "reason": "erased", "speaker": {}}]}
+        cards = html.render_contribution_details(item, {"id": "21/1"})
+        self.assertIn('id="contribution-v1-', cards)
+        for absent in ('href="#', "Bezugsrede", "Enthaltender Beitrag"):
+            self.assertNotIn(absent, cards)
+
+    # Value: protects=on a whole Dossier page the card's „Bezugsrede“ link and the withheld line's span carry one id, so
+    #   the link lands; fails_when=render_html passes the cards and render_top_withheld different protocols; why_new=TODOS
+    #   "Parent-link tests on a Beitrag card miss four cases" (4); seam=render
+    def test_a_dossier_page_links_a_kurzintervention_to_its_withheld_rede(self):
+        import render_html as html
+        from stable_ids import withheld_occurrence_id
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        page = html.render_html(report(dip.parse_protocol_xml(
+            xml, reviewed=[withhold("ID216604600", "11004038", "21/66")]), "21/66"))
+        anchor = withheld_occurrence_id("21/66", "ID216604600")
+        self.assertIn(f'<a href="#{anchor}">Bezugsrede</a>', page)
+        self.assertIn(f'<span id="{anchor}">', page)
 
 
 def unit(rede_id, reason, number="18/7"):
@@ -1130,7 +1268,7 @@ class ReleaseTests(unittest.TestCase):
         to_beitrag = "jetzt als entfernter Beitrag geführt: 21/66 ID216604700 (zuvor: {})"
         for name, previous, current, line in (
                 ("Rede to Beitrag", rede_erased, beitrag_erased, to_beitrag.format("erased")),
-                ("Beitrag to Rede", beitrag_erased, rede_erased, "jetzt als entfernte Rede geführt: 21/66 ID216604700"),
+                ("Beitrag to Rede", beitrag_erased, rede_erased, "jetzt als entfernte Einheit geführt: 21/66 ID216604700"),
                 ("reviewed Rede to Beitrag", rede_reviewed, beitrag_erased, to_beitrag.format("reviewed"))):
             with self.subTest(name):
                 def moved(count):

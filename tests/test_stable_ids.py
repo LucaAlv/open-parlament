@@ -88,6 +88,40 @@ class StableIDsTests(unittest.TestCase):
                     self.assertEqual(function('18/7',blank),stable_key(ns,'18/7',None))
                 self.assertEqual(function(None,'R 1'),stable_key(ns,'None','R 1'))
 
+    # Value: protects=the store's clean(), the rede-id helper and the DIP person id read a source key by one whitespace rule, so a page anchor and its stored row id cannot drift apart through a copy of the rule; fails_when=one of the copies stops reading NBSP as a space, collapsing runs or reading blank as None; why_new=TODOS "The key whitespace rule is hand-copied four times"; seam=none
+    def test_one_key_rule_backs_clean_the_rede_id_and_the_dip_person_id(self):
+        from stable_ids import canonical_dip_person_id,key_text,speech_rede_id
+        for value,expected in ((None,None),('',None),(' \xa0 ',None),('R\xa01','R 1'),(' R  1 ','R 1'),(7,'7')):
+            with self.subTest(value=value):
+                self.assertEqual(key_text(value),expected)
+                self.assertEqual(store.clean(value),expected)
+                self.assertEqual(speech_rede_id('p',3,2,value),expected or 'p:3:2')
+        self.assertEqual(canonical_dip_person_id(' 07 '),'7')
+        self.assertIsNone(canonical_dip_person_id('\xa0'))
+        self.assertEqual(canonical_dip_person_id('a\xa0 b'),'a b')
+
+    # Value: protects=every occurrence id reads its protocol id and source key by the store's rule, so the renderer's raw report value and persist's cleaned one give one id, and a blank protocol id hashes as 'None' in every function; fails_when=an id function hashes a raw key or protocol id again, or a blank protocol id gets a second id; why_new=TODOS "`withheld_turn_id` does not normalise its keys as its two siblings now do"; seam=none
+    def test_every_occurrence_id_normalises_its_protocol_id_and_key(self):
+        import stable_ids as ids
+        self.assertEqual(ids.withheld_turn_id(' 18/7\xa0','R\xa01',2),ids.withheld_turn_id('18/7','R 1',2))
+        self.assertEqual(ids.withheld_turn_id('18/7','R 1',2),stable_key('withheld-turn','18/7','R 1',2))
+        functions=(lambda p:ids.speech_occurrence_id(p,'r1'),lambda p:ids.contribution_occurrence_id(p,1,2,'R1'),
+                   lambda p:ids.contribution_occurrence_id(p,1,2,None),lambda p:ids.withheld_occurrence_id(p,'R1'),
+                   lambda p:ids.withheld_turn_id(p,'R1',1),lambda p:ids.withheld_contribution_id(p,'R1'),
+                   lambda p:ids.unprinted_contribution_id(p,42))
+        for n,function in enumerate(functions):
+            with self.subTest(n):
+                self.assertEqual(function(' 18/7\xa0'),function('18/7'))
+                self.assertEqual(function(''),function(None))
+                self.assertEqual(function(' \xa0'),function(None))
+        self.assertEqual(ids.speech_occurrence_id(None,'r1'),stable_key('speech','None','r1'))
+        self.assertEqual(ids.speech_occurrence_id('p',' r\xa01 '),ids.speech_occurrence_id('p','r 1'))
+        self.assertEqual(ids.synthetic_rede_id(' 18/7\xa0',3,2),'18/7:3:2')
+        self.assertEqual(ids.speech_rede_id(' 18/7\xa0',3,2,None),'18/7:3:2')
+        self.assertEqual(ids.synthetic_rede_id(None,3,2),'None:3:2')
+        self.assertEqual(ids.contribution_occurrence_id('18/7',1,2,' R\xa01 '),ids.contribution_occurrence_id('18/7',1,2,'R 1'))
+        self.assertEqual(ids.contribution_occurrence_id('18/7',1,2,' \xa0'),stable_key('contribution','18/7',1,2))
+
     def test_reordering_and_new_sitting_preserve_shared_rows_and_references(self):
         r=report();self.rebuild([r]);before={t:self.rows(t) for t in ('agenda_items','speeches','mps','person_bindings')}
         self.rebuild([report('s2'),r])

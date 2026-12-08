@@ -23,7 +23,7 @@ import derive
 import politikfelder
 import protocol_cut
 import antrag_text
-from stable_ids import contribution_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
+from stable_ids import contribution_occurrence_id, key_text, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
 from stable_ids import document_issuer, document_number as stable_document_number
 import person_registry as registry
 import publication_state as publication
@@ -2052,19 +2052,21 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         href = pdf_page_href(protocol, page)
         source_label = f"Originalprotokoll · S. {page}" if page else "Originalprotokoll"
         source = f'<a href="{esc(href)}">{esc(source_label)}</a>' if href else ""
-        parent = c.get("parent_rede_id")
+        # Keys are matched by the store's rule (key_text), so a key differing only in
+        # whitespace still finds its parent, and a blank one looks nothing up.
+        parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            parent_label = "Enthaltende Rede" if c["kind"] == speech_kinds.ZWISCHENFRAGE or str(c.get("rede_id") or "").startswith("nested:") else "Bezugsrede"
+            parent_label = "Enthaltende Rede" if c["kind"] == speech_kinds.ZWISCHENFRAGE or (key_text(c.get("rede_id")) or "").startswith("nested:") else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
-                if speech.get("rede_id") == parent:
+                if key_text(speech.get("rede_id")) == parent:
                     containing = f'<a href="#{esc(speech_anchor(item, speech, i))}">{parent_label}</a>'
                     break
             if not containing:
                 for other in item.get("xml_contributions") or []:
-                    if other.get("rede_id") == parent:
-                        parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], parent)
-                        containing = f'<a href="#contribution-{esc(parent_key)}">Enthaltender Beitrag</a>'
+                    if key_text(other.get("rede_id")) == parent:
+                        parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], other.get("rede_id"))
+                        containing = f'<a href="#{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
             if not containing:
                 # The containing Beitrag of a nested turn was erased (ADR 0007): link to its
@@ -2092,7 +2094,7 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         containing = f'<a href="#{esc(anchor)}">{parent_label}</a> ({esc(note)})'
                         break
         body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
-        cards.append(f'<details class="speech-card" id="contribution-{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
+        cards.append(f'<details class="speech-card" id="{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
     return '<div class="speech-cards contribution-cards">' + "".join(cards) + '</div>' if cards else ""
 
 
@@ -2123,9 +2125,21 @@ def withheld_speaker_name(speaker: dict[str, Any] | None) -> str:
     return f"{name} ({speaker['fraktion']})" if speaker.get("fraktion") else name
 
 
+def withheld_noun(rows: list[dict[str, Any]], count: int) -> str:
+    """What the Dossier calls ``count`` of one agenda item's withheld units: Rede(n)
+    where each would be a Rede (``would_be`` "speech"), else Einheit(en), which is
+    true of a unit read as a Zwischenfrage, the Redner's own words or another
+    Beitrag kind as well."""
+    reden = all(row.get("would_be") == "speech" for row in rows)
+    if count == 1:
+        return "Rede" if reden else "Einheit"
+    return "Reden" if reden else "Einheiten"
+
+
 def render_top_withheld(item: dict[str, Any], protocol: dict[str, Any]) -> str:
-    """The Reden of one agenda item the parser withheld (ADR 0005) or erased on
-    request (ADR 0007): who, and why, without the text. They count nowhere, so the page says so instead of
+    """The units of one agenda item the parser withheld (ADR 0005) or erased on
+    request (ADR 0007), Reden or units a reviewed entry reads as a Beitrag kind
+    (``withheld_noun``): who, and why, without the text. They count nowhere, so the page says so instead of
     leaving a speaker out silently. Each name carries the id its stored row has, so a
     Kurzintervention or Erwiderung answering the Rede links to it. Empty when there are none."""
     rows = item.get("xml_withheld") or []
@@ -2137,7 +2151,7 @@ def render_top_withheld(item: dict[str, Any], protocol: dict[str, Any]) -> str:
         anchor = withheld_occurrence_id(protocol.get("id"), row.get("rede_id"))
         entry = f"{withheld_speaker_name(row.get('speaker'))}: {label}"
         parts.append(f'<span id="{esc(anchor)}">{esc(entry)}</span>')
-    noun = "Rede" if len(rows) == 1 else "Reden"
+    noun = withheld_noun(rows, len(rows))
     # An erased Rede keeps no text anywhere (ADR 0007): the pointer says so.
     erased = sum(row.get("reason") == speech_kinds.ERASED for row in rows)
     where = ("Grund in withheld_units." if erased == len(rows)
@@ -3336,7 +3350,8 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
         )
     if not cards:
         if item.get("xml_withheld"):
-            return '<span class="muted">Keine gezählten Reden; zurückgehaltene Reden siehe oben</span>'
+            noun = withheld_noun(item["xml_withheld"], 2)
+            return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
         if reviewed_procedural(item):
@@ -4305,6 +4320,9 @@ def render_html(
       margin:12px 0 0;
       color:var(--muted);
       font-size:.9rem;
+    }}
+    .top-withheld span[id] {{
+      scroll-margin-top:16px; /* a card's parent link lands below the edge, as .speech-card does */
     }}
     .top-documents {{
       display:flex;
