@@ -1080,6 +1080,18 @@ class GateTests(unittest.TestCase):
         self.assertEqual(sorted(["20/10", "x", "20/9", "19/107"], key=gate._sitting_order),
                          ["19/107", "20/9", "20/10", "x"])
 
+    # Value: protects=check 8 matches a report to its sitting by the Dokumentnummer cleaned as persist stores it;
+    #   fails_when=check 8 keys a report by str() of the raw number, so a padded one reads as unread and the marked
+    #   sitting as "no cached report was read"; why_new=TODOS "Store gate checks 8 and 10" item 1 (check 10 covered the
+    #   helper, check 8 did not); seam=gate
+    def test_a_padded_dokumentnummer_reads_as_its_sitting(self):
+        output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+        path = output / "data" / "plenarprotokoll-20-999.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["protocol"]["dokumentnummer"] = "20/999 "
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertEqual(gate.cut_protocol_check(output, database)["problems"], [])
+
     def test_an_empty_data_directory_fails(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

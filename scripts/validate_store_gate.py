@@ -709,10 +709,13 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
 
     The gate's replay re-parses each cached XML, persists it and writes the
     same report back to ``data/``, so this proves that the store holds the
-    ``would_be`` of the report the replay wrote: a persist, or a carry-forward
-    inside the replay, that writes another value, drops a unit or keeps a stale
-    one fails. A parser that reads a unit wrong is not caught here, for the
-    report holds the same value. It is a second pass over the reports (check 7
+    ``would_be`` of the report the replay wrote. The replay has no
+    carry-forward for ``withheld_units``: ``replace_protocol`` cascades the old
+    rows away and ``persist_withheld``, the only writer, copies
+    ``unit["would_be"]`` as it is. So this guards against a future transform or
+    second writer that writes another value, drops a unit or keeps a stale one.
+    A parser that reads a unit wrong is not caught here, for the report holds
+    the same value. It is a second pass over the reports (check 7
     has its own): about 5 s for 806 reports, against replays of minutes."""
     conn = open_readonly(database_path)
     try:
@@ -735,18 +738,29 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
     def name(key: tuple[str, str | None]) -> str:
         return f"{key[0]} {key[1]}"
 
-    found = {
+    unread = {number for number, _rede_id in stored if number not in read}
+    # Each category as (key, text): its first ten are the earliest by sitting
+    # (_sitting_order, so 21/9 before 21/10), then rede_id.
+    found: dict[str, list[tuple[tuple[str, str | None], str]]] = {
         "withheld units whose stored would_be differs from the report": [
-            f"{name(key)} {stored[key]}, the report says {recorded[key]}"
+            (key, f"{name(key)} {stored[key]}, the report says {recorded[key]}")
             for key in stored.keys() & recorded.keys() if stored[key] != recorded[key]],
         "withheld units stored without a record in their report": [
-            name(key) for key in stored.keys() - recorded.keys() if key[0] in read],
-        "withheld units recorded in the report but not stored": [name(key) for key in recorded.keys() - stored.keys()],
-        "sittings with stored withheld units but no cached report read": sorted(
-            {number for number, _rede_id in stored if number not in read}),
+            (key, name(key)) for key in stored.keys() - recorded.keys() if key[0] in read],
+        "withheld units recorded in the report but not stored": [
+            (key, name(key)) for key in recorded.keys() - stored.keys()],
+        "sittings with stored withheld units but no cached report read": [
+            ((number, None), number) for number in unread if not _sitting_order(number)[0]],
+        # persist stores a sitting without a Dokumentnummer under its protocol id,
+        # which no report's cleaned Dokumentnummer matches: the cause is the number.
+        "sittings with stored withheld units stored under no Dokumentnummer (persist read none; "
+        "the number is its protocol id)": [((number, None), number) for number in unread if _sitting_order(number)[0]],
     }
-    problems += [f"{len(names)} {category}: {', '.join(sorted(names)[:10])}"
+    problems += [f"{len(names)} {category}: "
+                 f"{', '.join(text for _key, text in sorted(names, key=lambda n: (_sitting_order(n[0][0]), n[0][1] or ''))[:10])}"
                  for category, names in found.items() if names]
+    if not read and numbers:
+        problems.append("no cached report was read for a sitting of the store: check 10 judged nothing")
     return {"units": len(stored), "reports": len(read), "problems": problems}
 
 
