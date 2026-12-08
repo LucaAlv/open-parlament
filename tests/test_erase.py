@@ -121,8 +121,15 @@ class EntryTests(unittest.TestCase):
             erase("R1", reads_as="zwischenfrage"),
             erase("R2:3", text_sha256="0123456789abcdef", reads_as="own_words"),
             erase("N2", redner="", text_sha256="fedcba9876543210", reads_as="rede"),
+            # Value: protects=only an annex block's exact A<n> key is refused a reading, not every <rede> id that starts
+            #   with A; fails_when=the A[1-9]\d*$ lookahead loses its anchor or widens to any A-prefixed key (TODOS.md
+            #   reads_as item 8); why_new=only A1 was refused, nothing pinned the keys beside it; seam=none;
+            #   no_claim=whether real <rede> ids ever start with A
+            erase("ABC1", reads_as="rede"),
+            erase("A12x", reads_as="rede"),
         ])
-        self.assertEqual([e.get("reads_as") for e in reviewed_units.for_sitting("18/7")], ["zwischenfrage", "own_words", "rede"])
+        self.assertEqual([e.get("reads_as") for e in reviewed_units.for_sitting("18/7")],
+                         ["zwischenfrage", "own_words", "rede", "rede", "rede"])
         withhold = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "Test."}
         hashed = {"text_sha256": "0123456789abcdef"}
         cases = {
