@@ -250,6 +250,24 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a Befragung's question format decides its kinds"):
             dip.parse_protocol_xml(question, reviewed=[erase("R2", "R2-r", reads_as="rede")])
 
+    # Value: protects=a unit a unit-kind entry lists (here a Kurzintervention) keeps that kind: an erase entry's reads_as
+    #   beside it stops the run, and so does a withhold entry's in a list handed to parse_protocol_xml, which skips
+    #   reviewed_units._check; fails_when=the reading overrides the reviewed kind and the withheld unit comes out would_be
+    #   speech, kind None (TODOS.md item 6); why_new=_check keys erase entries apart, so the pair loads; seam=parser
+    def test_a_reading_cannot_override_a_listed_unit_kind(self):
+        self.addCleanup(reviewed_units.use, [])
+        xml = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei"), rede("R3", "103", "Drei"))
+        kurz = {"sitting": "18/7", "rede_id": "R2", "redner_id": "102", "kind": "kurzintervention", "reason": "Test."}
+        top = dip.parse_protocol_xml(xml, reviewed=[kurz])["agenda_items"][0]
+        self.assertEqual([(c["rede_id"], c["kind"]) for c in top["contributions"]], [("R2", "kurzintervention")])
+        reviewed_units.use([kurz, erase("R2", "102", reads_as="rede")])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 is listed as a kurzintervention"):
+            dip.parse_protocol_xml(xml)
+        reviewed_units.use([])
+        handed = {**withhold("R2", "102"), "reads_as": "rede"}
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 is listed as a kurzintervention"):
+            dip.parse_protocol_xml(xml, reviewed=[kurz, handed])
+
     # Value: protects=D9: a position-built key whose fingerprint does not match stops the run and prints the new value;
     #   fails_when=a shifted key erases another unit silently; why_new=erase kind; seam=parser
     def test_a_wrong_fingerprint_stops_the_run_with_the_new_value(self):
