@@ -229,7 +229,7 @@ class ParserTests(unittest.TestCase):
     # Value: protects=a zwischenfrage or own_words reading is checked against the file, for a withhold and an erase entry
     #   alike: own_words needs the Rede before it in the TOP by the same speaker; zwischenfrage needs its first nested
     #   turn by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker; a speaker
-    #   without identity matches no one; fails_when=a mistaken reading removes a Rede from printed_reden with nothing
+    #   without identity matches no one and is told apart from no one; fails_when=a mistaken reading removes a Rede from printed_reden with nothing
     #   raised; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open" item 3, owner decision D2; seam=parser
     def test_a_reading_is_checked_against_the_file(self):
         answer = '<p klasse="redner"><redner id="A"><name><nachname>Eins</nachname><fraktion>SPD</fraktion></name></redner></p><p>Ja.</p>'
@@ -262,6 +262,16 @@ class ParserTests(unittest.TestCase):
                                                "no Rede comes before it"),
             "own words between speakers without identity": (sitting(by("R1", "", "Eins"), by("R2", "", "Eins")),
                                                             {"R2": ("", "own_words")}, "the Rede before it in this TOP is R1 by \\(none\\)"),
+            # Value: protects=a zwischenfrage without nested turns needs both identities present and different (D-5,
+            #   identity only); fails_when=a missing identity counts as "another speaker" and the reading passes whoever
+            #   spoke (TODOS.md item 5: a withhold probe moved printed_reden 2 -> 1); why_new=no case had a speaker
+            #   without identity on either side of a zwischenfrage; seam=parser
+            "zwischenfrage after a Rede without identity": (sitting(by("R1", "", "Eins"), by("R2", "B", "Zwei")),
+                                                            {"R2": ("B", "zwischenfrage")},
+                                                            "the Rede before it in this TOP is R1 by \\(none\\)"),
+            "zwischenfrage without identity after another's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "", "Zwei")),
+                                                                    {"R2": ("", "zwischenfrage")},
+                                                                    "its own speaker is \\(none\\)"),
         }
         reason = "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"
         for kind in ("withhold", "erase"):
