@@ -90,7 +90,7 @@ class FirstEditionNoticeTests(unittest.TestCase):
         self.assertEqual(cut.first_edition_notice(tied(NOTICE))["last_rede"],
                          {"rede_id": "ID10", "page": 12, "quadrant": "B", "surname": "Zehn"})
         later = [activity(f"l{n}", "Rede", f"Later Page{n}, MdB", "13A") for n in range(6)]
-        self.assertEqual(cut.unmarked_cut_evidence(tied(""), later, 0)["last_rede_id"], "ID10")
+        self.assertEqual(cut.unmarked_cut_evidence(tied(""), later, 0, "21/99")["last_rede_id"], "ID10")
 
     # Value: protects=20/210's shape, an Inhaltsverzeichnis without pages: the last Rede by order, no place;
     #   fails_when=the cut falls on page 0 and every DIP Rede counts as after it; why_new=new rule; seam=parser
@@ -155,7 +155,7 @@ class ProtocolCutTests(unittest.TestCase):
         self.assertIsNone(cut.protocol_cut(parsed(NOTICE_READ, reden=5, zu_protokoll=("Dreher", "Esch")), repeated))
         root = protocol_root(notice="")
         late = [activity(f"x{n}", "Rede", f"Late Speaker{n}, MdB", f"{20 + n}A") for n in range(4)]
-        self.assertIsNone(cut.unmarked_cut_evidence(root, [*late, *copy.deepcopy(late)], 0))
+        self.assertIsNone(cut.unmarked_cut_evidence(root, [*late, *copy.deepcopy(late)], 0, "21/99"))
 
     def test_a_dip_aktivitaet_without_an_id_is_refused(self):
         blank = [*ACTIVITIES, {**activity("", "Rede", "Fritz Fink, MdB, SPD", "13B", "16")}]
@@ -175,6 +175,19 @@ class ProtocolCutTests(unittest.TestCase):
             with self.subTest(kind=kind, title=title):
                 extra = [*ACTIVITIES, activity("", kind, title, "13D", "16")]
                 self.assertEqual(cut.protocol_cut(parsed(NOTICE_READ), extra), expected)
+
+    # Value: protects=rule 3 refuses an id-less DIP Rede it counts, as protocol_cut does, instead of counting it as often
+    #   as DIP lists it (six copies of one gave dip_reden_more=5, a false "looks cut"); an id-less chair farewell or
+    #   Kurzintervention, which rule 3 does not count, is still kept; fails_when=a repeat across cursor pages makes a
+    #   whole sitting look cut; why_new=TODOS "Cut rule 4 and gate check 8" item 7 (Codex); seam=parser
+    def test_rule_3_refuses_an_id_less_dip_rede(self):
+        root = protocol_root(notice="")
+        late = activity("", "Rede", "Late Speaker, MdB", "20A")
+        with self.assertRaisesRegex(cut.ProtocolCutError, "21/99: DIP lists an Aktivität without an id"):
+            cut.unmarked_cut_evidence(root, [copy.deepcopy(late) for _ in range(6)], 0, "21/99")
+        kept = [activity("", "Rede", "Petra Pau, Bundestagsvizepräs.", "20A"),
+                activity("", "Kurzintervention", "Fritz Fink, MdB, SPD", "20B")]
+        self.assertIsNone(cut.unmarked_cut_evidence(root, kept * 6, 0, "21/99"))
 
     def test_a_file_without_the_notice_is_whole_whatever_dip_lists(self):
         # 18/3's shape: a Fragestunde after the last <rede>, no notice.
@@ -307,17 +320,17 @@ class ProtocolCutTests(unittest.TestCase):
         root = protocol_root(notice="")
         before = [activity(f"b{n}", "Rede", f"Before Page{n}, MdB", "11A") for n in range(6)]
         after = [activity(f"l{n}", "Rede", f"Later Page{n}, MdB", "13A") for n in range(6)]
-        self.assertIsNone(cut.unmarked_cut_evidence(root, [*before, *after[:4]], 0))
-        self.assertIsNone(cut.unmarked_cut_evidence(root, after, 2))
-        self.assertEqual(cut.unmarked_cut_evidence(root, after[:5], 0),
+        self.assertIsNone(cut.unmarked_cut_evidence(root, [*before, *after[:4]], 0, "21/99"))
+        self.assertIsNone(cut.unmarked_cut_evidence(root, after, 2, "21/99"))
+        self.assertEqual(cut.unmarked_cut_evidence(root, after[:5], 0, "21/99"),
                          {"last_rede_id": "ID2", "dip_reden_after": 5, "dip_reden_more": 5})
 
     def test_rule_3_counts_only_later_pages_without_a_quadrant(self):
         root = protocol_root(notice="", toc=xref("ID1", 10, "A") + xref("ID2", 12, ""))
         same_page = [activity(f"s{n}", "Rede", f"Same Page{n}, MdB", "12C") for n in range(6)]
-        self.assertIsNone(cut.unmarked_cut_evidence(root, same_page, 0))
+        self.assertIsNone(cut.unmarked_cut_evidence(root, same_page, 0, "21/99"))
         later = [activity(f"l{n}", "Rede", f"Later Page{n}, MdB", "13A") for n in range(6)]
-        self.assertEqual(cut.unmarked_cut_evidence(root, later, 0)["dip_reden_after"], 6)
+        self.assertEqual(cut.unmarked_cut_evidence(root, later, 0, "21/99")["dip_reden_after"], 6)
 
     # Value: protects=the count of DIP Reden after the cut is exact only where no DIP Rede lies at the cut's place
     #   besides the last printed one; the rest are counted as unplaced, so a page can say "mindestens" there and
@@ -485,6 +498,22 @@ class RefusalTests(unittest.TestCase):
             self.assertTrue(raised.exception.source_rejected)
             self.assertIn(said, str(raised.exception))
             self.assertIn(cut.REFUSAL_FIX, str(raised.exception))
+
+    # Value: protects=an online build refuses a <zitat> the parser cannot unwrap as a source refusal with its fix, as
+    #   the replay does; fails_when=the generic branch prints the cause alone and the reader re-fetches the same file;
+    #   why_new=TODOS "Cut Protokoll files, steps 1 to 6" item 1 (left); seam=fetch_text stubbed
+    def test_the_online_build_gives_a_quote_refusal_its_fix(self):
+        args = SimpleNamespace(api_key="test", sleep=0, person_limit=0, vote_scan_pages=0, limit_tops=None)
+        for quote, said in (('<p>Er sagte: <zitat><p klasse="Z">1</p></zitat></p>', "a <zitat> inside a <p>"),
+                            ("<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph")):
+            xml = cut_fixture_xml().replace("</rede>", quote + "</rede>", 1)
+            with self.subTest(said), mock.patch.object(dip, "fetch_text", return_value=xml), \
+                    mock.patch.object(dip, "enrich_with_api", side_effect=AssertionError("no DIP request")), \
+                    mock.patch("sys.stderr", new_callable=io.StringIO), self.assertRaises(dip.DipError) as raised:
+                dip.build_report(args, protocol=self.PROTOCOL)
+            self.assertTrue(raised.exception.source_rejected)
+            self.assertIn(said, str(raised.exception))
+            self.assertIn(dip.QUOTE_SHAPE_FIX.format(number="20/999"), str(raised.exception))
 
 
 CUT = {"announced": "2026-10-13", "last_rede_id": "R3", "page": 103, "quadrant": "B", "place_from": "inhaltsverzeichnis",
@@ -1051,6 +1080,18 @@ class GateTests(unittest.TestCase):
         self.assertEqual(sorted(["20/10", "x", "20/9", "19/107"], key=gate._sitting_order),
                          ["19/107", "20/9", "20/10", "x"])
 
+    # Value: protects=check 8 matches a report to its sitting by the Dokumentnummer cleaned as persist stores it;
+    #   fails_when=check 8 keys a report by str() of the raw number, so a padded one reads as unread and the marked
+    #   sitting as "no cached report was read"; why_new=TODOS "Store gate checks 8 and 10" item 1 (check 10 covered the
+    #   helper, check 8 did not); seam=gate
+    def test_a_padded_dokumentnummer_reads_as_its_sitting(self):
+        output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+        path = output / "data" / "plenarprotokoll-20-999.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["protocol"]["dokumentnummer"] = "20/999 "
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertEqual(gate.cut_protocol_check(output, database)["problems"], [])
+
     def test_an_empty_data_directory_fails(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -1117,9 +1158,11 @@ class GateTests(unittest.TestCase):
                           'no Sprechrolle rule maps the role "X"',
                           " ".join(gate.cut_protocol_check(output, database)["problems"]))
 
-    # Value: protects=check 8 keeps naming a <zitat> refusal of the parser; fails_when=the gate's except no longer covers
-    #   the refusals' own exception class and the gate stops with a traceback; why_new=the case above refuses through
-    #   protocol_cut and a stubbed parser, neither through unwrap_quotes; seam=gate
+    # Value: protects=check 8 names a <zitat> refusal of the parser as one, with the fix the replay gives it;
+    #   fails_when=the gate's except no longer covers the refusals' own exception class and the gate stops with a
+    #   traceback, or the refusal reads as one of the cut rule with no fix; why_new=the case above refuses through
+    #   protocol_cut and a stubbed parser, neither through unwrap_quotes; TODOS "Cut Protokoll files, steps 1 to 6"
+    #   item 1 (a); seam=gate
     def test_a_marked_sitting_a_quote_refuses_is_named(self):
         for quote, said in (('<p>A<zitat><p>1</p></zitat></p>', "a <zitat> inside a <p>"),
                             ("<zitat>Lose Worte</zitat>", "text in a <zitat> outside a paragraph")):
@@ -1128,8 +1171,45 @@ class GateTests(unittest.TestCase):
                 path = output / "data" / "xml" / "plenarprotokoll-20-999.xml"
                 path.write_text(cut_fixture_xml().replace("</rede>", quote + "</rede>", 1), encoding="utf-8")
                 [problem] = gate.cut_protocol_check(output, database)["problems"]
-                self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: ", problem)
+                self.assertTrue(problem.startswith("20/999: the parser refuses a <zitat> of its cached XML: "), problem)
                 self.assertIn(said, problem)
+                self.assertIn(". Fix: find the <zitat>", problem)
+                self.assertIn("--document-number 20/999", problem)
+                self.assertNotIn("the cut rule refuses", problem)
+
+    # Value: protects=check 8 names a cached report it cannot read as a JSON object, and a second report of one sitting
+    #   (a stray copy), instead of ending in a traceback or judging both; fails_when=json.loads or report.get is
+    #   unguarded again, or a copy is judged beside the canonical file; why_new=TODOS "Store gate checks 8 and 10"
+    #   item 7 and "Cut rule 4 and gate check 8" item 8; seam=gate; no_claim=the replay refuses such files first
+    def test_an_unreadable_or_second_cached_report_is_named(self):
+        for name, content, said in (("not JSON", "{", "cannot be read"), ("not UTF-8", b"\xff\xfe{", "cannot be read"),
+                                    ("a list", "[]", "is not a JSON object")):
+            with self.subTest(name):
+                output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+                path = output / "data" / "plenarprotokoll-20-999.json"
+                path.write_bytes(content) if isinstance(content, bytes) else path.write_text(content, encoding="utf-8")
+                problems = gate.cut_protocol_check(output, database)["problems"]
+                self.assertTrue(any(p.startswith("plenarprotokoll-20-999.json: ") and said in p for p in problems), problems)
+        output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+        report = output / "data" / "plenarprotokoll-20-999.json"
+        (output / "data" / "plenarprotokoll-20-999 copy.json").write_text(report.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertEqual(gate.cut_protocol_check(output, database)["problems"],
+                         ["20/999: two cached reports, plenarprotokoll-20-999 copy.json and plenarprotokoll-20-999.json: "
+                          "keep one and move the other out of data/"])
+
+    # Value: protects=a cached XML that does not parse, or is not UTF-8, is a named problem of its sitting;
+    #   fails_when=ET.ParseError (a SyntaxError, outside every except) or UnicodeDecodeError ends check 8 in a
+    #   traceback; why_new=TODOS "Cut rule 4 and gate check 8" item 6; seam=gate; no_claim=the replay refuses such a
+    #   file first (reparse_cached_xml)
+    def test_a_cached_xml_that_cannot_be_read_is_named(self):
+        for name, content in (("does not parse", "<dokument"), ("not UTF-8", b"\xff\xfe<dokument/>")):
+            with self.subTest(name):
+                output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+                path = output / "data" / "xml" / "plenarprotokoll-20-999.xml"
+                path.write_bytes(content) if isinstance(content, bytes) else path.write_text(content, encoding="utf-8")
+                [problem] = gate.cut_protocol_check(output, database)["problems"]
+                self.assertTrue(problem.startswith("20/999: its cached XML plenarprotokoll-20-999.xml cannot be read as XML: "),
+                                problem)
 
     def test_a_marked_sitting_without_the_notice_fails(self):
         xml = (_support.FIXTURES / "protocol.xml").read_text(encoding="utf-8")
@@ -1164,6 +1244,18 @@ class GateTests(unittest.TestCase):
         report["validation_summary"]["printed_reden"] = 3
         output, database = self.output(xml, report)
         self.assertEqual([entry["dip_reden_more"] for entry in gate.cut_protocol_check(output, database)["rule3"]], [5])
+
+    # Value: protects=an id-less DIP Rede in an unmarked sitting is one named problem, not a "looks cut" entry built
+    #   from its repeats, and no traceback; fails_when=the ProtocolCutError rule 3 now raises escapes check 8, or the
+    #   copies count again; why_new=TODOS "Cut rule 4 and gate check 8" item 7; seam=gate
+    def test_an_id_less_dip_rede_in_an_unmarked_sitting_is_named(self):
+        xml = (_support.FIXTURES / "protocol.xml").read_text(encoding="utf-8").replace("<xref ", '<xref ref-type="rede" ')
+        copies = [activity("", "Rede", "Late Speaker, MdB", "110A") for _ in range(8)]
+        output, database = self.output(xml, self.gate_report(None, copies))
+        result = gate.cut_protocol_check(output, database)
+        self.assertEqual(result["rule3"], [])
+        [problem] = result["problems"]
+        self.assertRegex(problem, r"^\d+/\d+: DIP lists an Aktivität without an id \(Late Speaker, MdB\)$")
 
     # Value: protects=the gate names a report without the rule's count of printed Reden instead of judging rule 3 by a
     #   guess; fails_when=the type check is dropped and None - int raises, or the gate sums the counts on its own;

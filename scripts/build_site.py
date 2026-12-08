@@ -1506,6 +1506,12 @@ def cached_report_fix(exc: CachedReportError) -> str:
     return f"Fix: move those reports out of data/, then re-fetch their sittings with an online update and {flags}"
 
 
+def fix_sentence(fix: str) -> str:
+    """A fix as one sentence: a typed fix of ``reparse_cached_xml`` already ends
+    in a period, the default ones do not."""
+    return fix if fix.endswith(".") else f"{fix}."
+
+
 # A --backfill-incomplete run stopped by a cached report: parse_args refuses
 # --document-number beside --backfill-incomplete, so a fix that names it says it
 # is a run of its own. A re-run of the backfill acquires a sitting whose report
@@ -1532,10 +1538,25 @@ def backfill_report_fix(exc: CachedReportError) -> str:
 # ``strict`` is for a re-persist, which must not swap in a database built from
 # fewer reports than the cache holds: an unreadable file raises instead.
 def load_existing_detail_entries(
-    output_dir: Path, protocols: list[dict[str, Any]], *, strict: bool = False
+    output_dir: Path, protocols: list[dict[str, Any]], *, strict: bool = False,
+    excluded: Collection[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """The cached dossier reports of the catalog's sittings. ``excluded`` is the
+    exclusion list the caller drops (D2); an online run passes its own (the record
+    plus --exclude-document-number, minus --include-document-number). Left out,
+    it is the record on disk, read only when a duplicate or a shape error needs it."""
+    excluded_numbers: set[str] | None = (
+        None if excluded is None else {normalized_document_number(n) for n in excluded})
+
+    def is_excluded(number: str) -> bool:
+        nonlocal excluded_numbers
+        if excluded_numbers is None:
+            excluded_numbers = recorded_exclusions(output_dir)
+        return number in excluded_numbers
+
     protocol_numbers = {normalized_document_number(protocol.get("dokumentnummer")) for protocol in protocols}
     entries: list[dict[str, Any]] = []
+    seen: dict[str, Path] = {}
     data_dir = output_dir / "data"
     if not data_dir.exists():
         return entries
@@ -1573,15 +1594,26 @@ def load_existing_detail_entries(
             raise CachedReportError(f"{report_path} has no document number; restore source identity before replay")
         if not document_number or document_number not in protocol_numbers:
             continue
+        # A second report of one sitting (a stray copy beside the canonical file):
+        # nothing in either says which a person meant, and merge_detail_entries
+        # would keep whichever sorts last. Raised on a lenient load too; a sitting
+        # on the exclusion list is dropped by every caller, so its copy is not.
+        if document_number in seen and not is_excluded(document_number):
+            raise CachedReportError(
+                f"{report_path} and {seen[document_number]} both hold the report of {document_number}",
+                [document_number],
+                fix="Fix: keep the one report of that sitting in data/, under plenarprotokoll-<WP>-<Nr>.json, "
+                    "and move the other out; then re-run")
+        seen.setdefault(document_number, report_path)
         # Raised even on a lenient load, which would otherwise drop the whole
         # sitting with a warning; a report outside the catalog is never read.
         try:
             derive.require_vote_shape(report)
         except ValueError as exc:
-            # A sitting on the exclusion record keeps its cached report and no caller
-            # reads its shape; the record is read only here, so a malformed record
-            # changes nothing for a load that has no shape error.
-            if document_number not in recorded_exclusions(output_dir):
+            # A sitting on the exclusion list keeps its cached report and no caller
+            # reads its shape; the record is read only when needed, so a malformed
+            # record changes nothing for a load that has no duplicate or shape error.
+            if not is_excluded(document_number):
                 raise CachedReportError(f"{report_path}: {exc}", [document_number]) from exc
         else:
             # The rule's placement, never the one the file kept from an older rule:
@@ -14074,7 +14106,7 @@ def main() -> int:
             except CachedReportError as exc:
                 print(
                     f"ERROR [repersist]: {exc}. The previous store is untouched. "
-                    + (f"{exc.fix}. " if exc.fix else f"{cached_report_fix(exc)}, or repair the report in place; then re-run. ")
+                    + (f"{fix_sentence(exc.fix)} " if exc.fix else f"{cached_report_fix(exc)}, or repair the report in place; then re-run. ")
                     + "Docs: README.md#re-persist-the-cached-reports",
                     file=sys.stderr,
                 )
@@ -14286,7 +14318,7 @@ def main() -> int:
         if getattr(args, "backfill_incomplete", False):
             kept = [p for p in protocols if normalized_document_number(p.get("dokumentnummer")) not in listed]
             try:
-                stored_entries = load_existing_detail_entries(output_dir, protocols)
+                stored_entries = load_existing_detail_entries(output_dir, protocols, excluded=listed)
                 # Without the excluded sittings: a damaged file of one does not stop the run.
                 replaced, deferred = replaced_cut_files(output_dir, stored_entries, kept)
             except CachedReportError as exc:
@@ -14365,7 +14397,7 @@ def main() -> int:
         # was narrowed to, and only the acquired sittings are refreshed.
         try:
             existing_entries = [
-                entry for entry in load_existing_detail_entries(output_dir, protocols)
+                entry for entry in load_existing_detail_entries(output_dir, protocols, excluded=listed)
                 if normalized_document_number((entry["report"].get("protocol") or {}).get("dokumentnummer")) not in listed
             ]
         except CachedReportError as exc:
@@ -14435,8 +14467,8 @@ def main() -> int:
                 print(
                     f"ERROR [persist]: {exc}. The previous store is untouched "
                     "(Dossiers wurden bereits geschrieben, puls.html nicht). "
-                    + (backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False) else cached_report_fix(exc))
-                    + ".",
+                    + fix_sentence(backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False)
+                                   else cached_report_fix(exc)),
                     file=sys.stderr,
                 )
                 return 1

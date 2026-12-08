@@ -643,7 +643,7 @@ class DipTypedRedenTests(unittest.TestCase):
             (data / 'plenarprotokoll-catalog.json').write_text('{}', encoding='utf-8')
             audit = build.write_classification_diagnostics(Path(tmp), [{'report': found}])
             self.assertEqual([row['rede_id'] for row in audit['reden_dip_types_otherwise']], ['ID1'])
-            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 1, 'rows': audit['reden_dip_types_otherwise']})
+            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 1, 'rows': audit['reden_dip_types_otherwise'], 'problems': []})
 
     # Value: protects=the gate reads only the reports the store holds, and a run that reads none fails; fails_when=an excluded
     #   sitting's report fails the gate, or an empty directory passes check 7; why_new=TODOS item 7; seam=none
@@ -651,7 +651,7 @@ class DipTypedRedenTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / 'data'
             data.mkdir()
-            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 0, 'rows': []})
+            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 0, 'rows': [], 'problems': []})
             self.assertFalse(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp))))
             found = report([activity('Erwiderung', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], number='18/20')
             (data / 'plenarprotokoll-18-20.json').write_text(json.dumps(found), encoding='utf-8')
@@ -659,7 +659,7 @@ class DipTypedRedenTests(unittest.TestCase):
             self.assertEqual(len(gate.dip_typed_check(Path(tmp))['rows']), 1)
             (data / 'coverage-exclusions.json').write_text(json.dumps({'exclusions': [
                 {'document_number': '18/20', 'reason': 'source_defect', 'reason_detail': 'test'}]}), encoding='utf-8')
-            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 0, 'rows': []})
+            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 0, 'rows': [], 'problems': []})
             clean = report([activity('Rede', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], number='21/900')
             (data / 'plenarprotokoll-21-900.json').write_text(json.dumps(clean), encoding='utf-8')
             self.assertTrue(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp))))

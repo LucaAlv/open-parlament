@@ -335,8 +335,25 @@ class RetainedScopeTests(unittest.TestCase):
                       "1 predate the current speech-counting rule", stderr)
         self.assertIn("(21/1)", stderr)
         self.assertIn("Fix: run --fetch-xml, then --offline --repersist", stderr)
+        # Value (ship coverage audit): protects=a fix that does not end in a period gets exactly one at the end of
+        #   the ERROR [persist] line; fails_when=fix_sentence returns every fix unchanged and the line ends unterminated;
+        #   why_new=the typed-fix test below covers only a fix that already ends in one; seam=none;
+        #   no_claim=reparse refusal is the real require_parsed_reports one; the repersist line is not run here
+        self.assertRegex(stderr, r"ERROR \[persist\]: [^\n]*[^.]\.\n")
         self.assertEqual(self.database.read_bytes(), before)
         render_site.assert_not_called()
+
+    # Value: protects=the persist error ends a typed fix that already ends in a period with that one period, not two;
+    #   fails_when=main appends "." after every fix again and prints "..";
+    #   why_new=TODOS "Cut Protokoll files, steps 1 to 6" item 1 (b); seam=reparse_cached_xml stubbed
+    def test_a_typed_fix_ending_in_a_period_is_printed_with_one(self) -> None:
+        refusal = build.CachedReportError("data/xml/plenarprotokoll-21-1.xml of 21/1: a <zitat> inside a <p>", ["21/1"],
+                                          fix="Fix: read the shape.")
+        with mock.patch.object(build, "reparse_cached_xml", side_effect=refusal):
+            code, _fetch, _build_dossiers, _render_site, stderr = self.run_main("--document-number", "21/2", generated=[])
+        self.assertEqual(code, 1)
+        self.assertIn("Fix: read the shape.\n", stderr)
+        self.assertNotIn("..", stderr)
 
     # Value: protects=an online build that keeps a cached report from before A1 re-reads it from its cached XML and persists the new counts;
     #   fails_when=the online path skips the re-parse, or refuses a kept report it could re-read;
@@ -891,6 +908,37 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual(code, 0, stderr)
             self.assertEqual(seen, [before])  # still listed while the rebuild ran
             self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"exclusions": []})
+
+    # Value (gate-edges ship review, CRITICAL): protects=an online run judges a second cached
+    # report of a sitting by its own exclusion list, not the record on disk: a sitting the run
+    # takes back with --include-document-number stops the run on a stray copy (else the copy
+    # that sorts last is stored and written over the canonical report), and a copy of one the
+    # run excludes with --exclude-document-number does not stop it; fails_when=the loader reads
+    # only the on-disk record, which still lists the taken-back sitting and not yet the newly
+    # excluded one; seam=main (argv), rebuild mocked.
+    def test_a_stray_copy_is_judged_by_the_runs_exclusion_list(self) -> None:
+        stale = report_for(1, acquisition=COMPLETE_VOTES, day="2026-06-11")
+        stale["protocol"]["titel"] = "stale copy"
+        record_of = {"exclusions": [{"document_number": "21/1", "date": "2026-06-11", "reason": "source_defect",
+                                     "reason_detail": "test fixture", "recorded_at": STAMP}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir, catalog = self.exclusion_site(tmp)
+            data = output_dir / "data"
+            canonical = (data / "plenarprotokoll-21-1.json").read_text(encoding="utf-8")
+            (data / "plenarprotokoll-21-1_old.json").write_text(json.dumps(stale), encoding="utf-8")
+            (data / "coverage-exclusions.json").write_text(json.dumps(record_of), encoding="utf-8")
+            code, stderr, _, called = self.run_exclusion_main(output_dir, catalog, "--include-document-number", "21/1")
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("both hold the report of 21/1", stderr)
+            self.assertFalse(called)
+            self.assertEqual((data / "plenarprotokoll-21-1.json").read_text(encoding="utf-8"), canonical)
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir, catalog = self.exclusion_site(tmp)
+            data = output_dir / "data"
+            (data / "plenarprotokoll-21-1_old.json").write_text(json.dumps(stale), encoding="utf-8")
+            code, stderr, _, called = self.run_exclusion_main(output_dir, catalog, "--exclude-document-number", "21/1")
+            self.assertEqual(code, 0, stderr)
+            self.assertTrue(called)
 
     # Value (TODOS "A3 pre-landing review", exclusion record (a)): protects=a mistyped
     # --exclude-document-number ends the run before any dossier or store write instead of

@@ -1125,12 +1125,16 @@ def join_own_words(top: ET.Element, entries: dict[str, dict[str, str]], matched:
 
 
 #: What to do when a sitting is refused for a ``<zitat>`` shape: a re-fetch
-#: returns the same XML, and no reviewed-list kind covers it.
-QUOTE_SHAPE_FIX = ("find the <zitat> by the number the message gives (the sitting's XML counted from its top, each "
-                   "opening <zitat> in turn) and compare it with the printed Protokoll. A re-fetch of the same file gives the same refusal, and scripts/reviewed_units.json "
-                   "has no kind for a <zitat>: change unwrap_quotes in scripts/validate_dip_protocol.py to read the "
-                   "shape, or, once the Bundestag serves a corrected XML, move the sitting's report out of data/ and "
-                   "re-fetch it with an online update and --document-number {number}")
+#: returns the same XML, and no reviewed-list kind covers it. The replay and an
+#: online build print it alike, so its ending holds where no report is cached
+#: yet. The number counts as ``unwrap_quotes`` does (``root.iter("zitat")``).
+QUOTE_SHAPE_FIX = ("find the <zitat> by the number the message gives (every <zitat> element of the sitting's XML in "
+                   "document order from its top, an empty <zitat/> and one with attributes included, a commented-out "
+                   "one not) and compare it with the printed Protokoll. A re-fetch of the same file gives the same "
+                   "refusal, and scripts/reviewed_units.json has no kind for a <zitat>: change unwrap_quotes in "
+                   "scripts/validate_dip_protocol.py to read the shape, or, once the Bundestag serves a corrected XML, "
+                   "fetch the sitting again with an online update and --document-number {number}, moving its cached "
+                   "report out of data/ first where one is held")
 
 
 class QuoteShapeError(ValueError):
@@ -6011,6 +6015,9 @@ def build_report(
                        source_rejected=True) from exc
     except protocol_cut.ProtocolCutError as exc:
         raise cut_refusal(document_number, exc) from exc
+    except QuoteShapeError as exc:
+        raise DipError(f"{document_number}: protocol source rejected: {exc}; {QUOTE_SHAPE_FIX.format(number=document_number)}",
+                       source_rejected=True) from exc
     except (ET.ParseError, ValueError) as exc:
         raise DipError(f"{document_number}: protocol source rejected: {exc}", source_rejected=True) from exc
     parsed_speech_count = sum(len(top["speeches"]) for top in parsed_xml["agenda_items"])
