@@ -1202,7 +1202,7 @@ def mark_stage_direction_names(root: ET.Element) -> None:
 # parentheses (a stage direction; mark_stage_direction_names has renamed those
 # by now). Any other <name> prints a speaker who is not the chair.
 NAME_TAG_CHAIR_ROLE = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\b")
-_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\s+(?:Dr\.\s+)?(?P<name>.+)$")
+_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:\s*|\s+)(?:Dr\.\s+)?(?P<name>.+)$")
 # The Beitrag kinds a listed speaker marker must be given by the rules.
 NAME_KIND_CONTRIBUTION = {
     "name_zwischenfrage": speech_kinds.ZWISCHENFRAGE,
@@ -1256,9 +1256,10 @@ def chair_tag(tag: str, chairs: set[str]) -> bool:
 
 def chair_person(tag: str) -> str:
     """Who a chair label names: the surname, however the label prints it. The role
-    word, titles, a split role word or given name (19/101 "Wo lfgang Schäuble",
-    19/124 "Vizepräsident in Claudia Roth") and words after a colon do not count;
-    a label with no name keeps its printed text."""
+    word (with or without a colon after it: "Vizepräsidentin: Petra Pau"), titles,
+    a split role word or given name (19/101 "Wo lfgang Schäuble", 19/124
+    "Vizepräsident in Claudia Roth") and words after a colon do not count; a
+    label with no name keeps its printed text."""
     match = _NAME_TAG_CHAIR_NAME.match(tag)
     printed = (match.group("name") if match else tag).lstrip(" ,").split(":")[0]
     person = speech_kinds.person_name(printed)
@@ -2935,7 +2936,9 @@ def withheld_reading(entry: dict[str, str], rede: ET.Element, label: "speech_kin
     (``refusal``). A reading outside ``WITHHOLD_READING`` (a list handed to
     ``parse_protocol_xml`` skips ``reviewed_units._check``), one on a procedural or
     presidium unit, whose kind a presidium entry decides (as ``mark_listed_units``
-    refuses), or one in a Befragung other than an Erklärung stops the run."""
+    refuses), one on a unit a ``UNIT_KINDS`` entry lists (``listed_unit``), whose
+    kind that entry decides, or one in a Befragung other than an Erklärung stops
+    the run."""
     if "reads_as" not in entry:
         return would_be(label, procedural, refusal, unit=f"{sitting} {rid}"), label.kind
     reading = entry["reads_as"]
@@ -2948,6 +2951,10 @@ def withheld_reading(entry: dict[str, str], rede: ET.Element, label: "speech_kin
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
             "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
+    if rede.get("listed_unit"):
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} {rid} is listed as a {rede.get('listed_unit')}, so its withhold or "
+            "erase entry cannot carry reads_as: the unit-kind entry decides what it is")
     if speech_kinds.BEFRAGUNG in formats and reading != speech_kinds.ERKLAERUNG:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold or erase entry cannot "
@@ -2961,12 +2968,13 @@ def check_withheld_readings(sitting: str, speeches: list[dict[str, Any]], withhe
     units (``readings``, by id) against the file. The Rede before a unit is the
     stored or withheld unit nearest before it that would be a Rede (``would_be``
     "speech"); Beiträge, other readings and procedural steps between are passed
-    over. Identity is ``unit_identity``, and two speakers match only where both
-    have one. ``own_words`` needs the Rede before it by its own speaker; a
-    ``zwischenfrage`` needs its first nested turn by the Redner of the Rede before
-    it, or, without a nested turn, a Rede before it by another speaker (an asker
-    is not the Redner; owner decision D2, 2026-12-06). Anything else stops the
-    run: the entry is stale or misapplied."""
+    over. Identity is ``unit_identity``, and two speakers can be told apart only
+    where both have one. ``own_words`` needs the Rede before it by its own speaker;
+    a ``zwischenfrage`` needs its first nested turn by the Redner of the Rede before
+    it, or, without a nested turn, a Rede before it by another speaker, both
+    identities present and different (an asker is not the Redner; owner decision
+    D2, 2026-12-06). Anything else stops the run: the entry is stale or
+    misapplied."""
     if not readings:
         return
     reden = sorted([*speeches, *(w for w in withheld if w["would_be"] == "speech")], key=lambda unit: unit["sequence"])
@@ -2989,8 +2997,8 @@ def check_withheld_readings(sitting: str, speeches: list[dict[str, Any]], withhe
                     f"({previous['rede_id']} by {redner or '(none)'}); the entry is stale or misapplied")
             continue
         own = unit_identity(record["speaker"])
-        same = bool(own) and own == redner
-        if same != (reading == "own_words"):
+        fits = own == redner if reading == "own_words" else own != redner
+        if not (own and redner and fits):
             raise reviewed_units.ReviewedUnitsError(
                 f"{where} the Rede before it in this TOP is {previous['rede_id']} by {redner or '(none)'}, its own "
                 f"speaker is {own or '(none)'}; the entry is stale or misapplied")

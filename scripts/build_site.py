@@ -10757,7 +10757,7 @@ def render_contributions_panel(mp: dict[str, Any]) -> str:
         if counts.get(kind)
     )
     links = "".join(
-        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#contribution-{pulse_html.esc(c["id"])}">'
+        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#{pulse_html.esc(c["id"])}">'
         f'BT-PlPr. {pulse_html.esc(c["document_number"])} · {pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0]))}</a></li>'
         for c in mp.get("contribution_links") or []
     )
