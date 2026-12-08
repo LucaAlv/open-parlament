@@ -2221,8 +2221,15 @@ def _rebuild_database_from_entries(
     if keep_if_unchanged and database_path.exists() and _same_content(database_path, temp_path):
         temp_path.unlink()
         return Rebuilt(replaced=False, facts_report=report)
-    for line in newly_withheld_lines(database_path, temp_path):
-        print(line, file=sys.stderr)
+    # The summary fails only on rows the build wrote wrong, or on a closed
+    # stderr: the new store is not installed and its staged copy, which holds
+    # the full speech text, goes (TODOS (aj)).
+    try:
+        for line in newly_withheld_lines(database_path, temp_path):
+            print(line, file=sys.stderr)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
     _replace_store(database_path, temp_path)
     return Rebuilt(replaced=True, facts_report=report)
 

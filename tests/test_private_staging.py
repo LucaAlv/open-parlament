@@ -134,6 +134,40 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(before, self.db.read_bytes())
         self.assertEqual(self.staged_leftovers(), [])
 
+    # Value: protects=TODOS (aj): the run summary that runs after the rebuild and before the swap removes the staged
+    #   copy when it fails, whether computing it (a ChangesError on a blank or duplicate key) or printing it (a closed
+    #   stderr), and keeps the old store; fails_when=the exception leaves the staged copy, which holds the full speech
+    #   text, in the private directory until the next sweep; why_new=the summary ran outside the try that removes it;
+    #   seam=newly_withheld_lines raises, or sys.stderr.write raises; no_claim=a failing _same_content (TODOS, owned
+    #   elsewhere)
+    def test_a_failing_run_summary_removes_the_staged_copy(self):
+        import release_changes
+
+        class ClosedStderr(io.StringIO):
+            """A stderr that closes before the summary: the build's earlier lines go through."""
+
+            def write(self, text):
+                if text.startswith("[summary]"):
+                    raise BrokenPipeError(32, "Broken pipe")
+                return super().write(text)
+
+        self.rebuild([report()])
+        before = self.db.read_bytes()
+        entries = [{"report": r, "report_path": self.root / f'{r["protocol"]["id"]}.json'} for r in (report(), report(pid="s2"))]
+        with self.subTest("computing the summary fails"):
+            with mock.patch.object(build, "newly_withheld_lines", side_effect=release_changes.ChangesError("blank key")), \
+                    self.assertRaisesRegex(release_changes.ChangesError, "blank key"):
+                self.rebuild([report(), report(pid="s2")])
+            self.assertEqual(before, self.db.read_bytes())
+            self.assertEqual(self.staged_leftovers(), [])
+        with self.subTest("printing the summary fails"):
+            with mock.patch.object(build, "newly_withheld_lines", return_value=["[summary] x"]), \
+                    contextlib.redirect_stderr(ClosedStderr()), \
+                    self.assertRaisesRegex(build.DatabaseRebuildError, "Broken pipe"):
+                build.rebuild_database_from_entries(self.db, entries)
+            self.assertEqual(before, self.db.read_bytes())
+            self.assertEqual(self.staged_leftovers(), [])
+
     # Value: protects=the crash sweep takes only this store's staged copies: a prefix-named sibling store's copy and the writer lock of a store literally named like a staged copy stay, with the lock's inode; fails_when=the sweep pattern is name.*.tmp*, which deletes a held lock file and lets a second writer flock a fresh inode; why_new=all stores of one OUTPUT/data/ share one private directory; seam=none
     def test_the_sweep_takes_only_this_stores_staged_copies(self):
         self.rebuild([report()])
