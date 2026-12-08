@@ -56,13 +56,16 @@ class NameFoldingTests(unittest.TestCase):
         self.assertEqual(sk.person_name("Dr. Heribert Hirte, MdB, CDU/CSU"), ("hirte", frozenset({"heribert"})))
         self.assertIsNone(sk.person_name("Dr. h. c."))
 
-    # Value: protects=a bracket inside a bracket goes with its outer one, as the old ``[^)]`` scan dropped it up to the comma;
-    #   fails_when=the scan drops only the innermost pair, so "(Köln (Nord), Wahlkreis)" leaves "(Köln" as the surname;
-    #   why_new=/review of turn-guard-leftovers (2026-12-08, Codex); seam=none
+    # Value: protects=a bracket inside a bracket goes with its outer one, as the old ``[^)]`` scan dropped it up to the comma,
+    #   and so do two pairs side by side inside one; fails_when=the scan drops only the innermost pair, so "(Köln (Nord),
+    #   Wahlkreis)" leaves "(Köln" as the surname, or a closing pair drops only the last span it holds (``if`` for ``while``),
+    #   so "(A (B) (C))" leaves "(A" as a given name; why_new=/review of turn-guard-leftovers (2026-12-08, Codex); the
+    #   side-by-side row from the ship coverage audit (2026-12-08); seam=none
     def test_a_nested_bracket_goes_with_its_outer_one(self) -> None:
         self.assertEqual(sk._last_word("Volker Beck (Köln (Nord), Wahlkreis), MdB"), "beck")
         self.assertEqual(sk.person_name("Petra Pau (Berlin (Nord) Mitte)"), ("pau", frozenset({"petra"})))
         self.assertEqual(sk.person_name("Petra (A (B) C) Pau (D)"), ("pau", frozenset({"petra"})))
+        self.assertEqual(sk.person_name("Petra (A (B) (C)) Pau"), ("pau", frozenset({"petra"})))
         # An unmatched ")" stays as text, as before.
         self.assertEqual(sk._last_word("Beck)"), "beck)")
 
