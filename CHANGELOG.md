@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.22.0] - 2026-12-08
+
+The store gate that runs before a data release now names a damaged or duplicated cached report and the sitting it belongs to. Before, it stopped with a traceback or judged both copies. A build now refuses a second report of one sitting instead of keeping whichever file sorts last. On the 806-sitting reference store replayed with this change, every gate check passes, with no problem in checks 7, 8 and 10 over 806 reports and 99 withheld units. No figure, schema or export format moves.
+
+### Changed
+
+- **A build stops on a second cached report of one sitting.** A stray copy such as `plenarprotokoll-20-1 copy.json` beside the report used to be loaded too, and the file that sorted last was persisted and written over the report. The build now stops, names both files and says to keep one. Strict and lenient loads both refuse the copy, whichever file sorts first. A copy of a sitting on the exclusion list is left alone. An online run judges this by its own list, which is the record plus `--exclude-document-number` and minus `--include-document-number`.
+- **Cut rule 3 refuses a DIP Rede without an id.** Rule 3 compares DIP's Reden with the printed ones to spot a Protokoll that looks cut. It used to count a Rede without an id once for each time DIP listed it, so repeats across result pages could raise a false "looks cut" problem. Only its id identifies a DIP Rede, so the gate now names the sitting instead. No held report has such a Rede, so rule 3's results are unchanged.
+
+### Fixed
+
+- **The gate names a cached report it cannot read.** A report that is not valid JSON, not UTF-8 or not a JSON object, or whose `protocol` is not an object, is named as a problem of checks 7, 8 and 10, and check 7 fails on it. Before, the gate stopped with a traceback.
+- **The gate names a cached Protokoll XML it cannot parse.** Check 8 names the sitting and the file, where it used to stop with a traceback.
+- **A `<zitat>` the parser cannot read gets its fix everywhere.** An online build that refuses a sitting for a `<zitat>` shape now prints the same fix as the offline replay, and check 8 of the gate names the refusal with that fix. The fix counts every `<zitat>` element in document order, including an empty one and one with attributes, but not a commented-out one.
+- **Check 10 says when it judged nothing.** If it reads no cached report for a sitting of the store, it fails and says so. It lists sittings in their order (18/9 before 18/10). A sitting stored without a Dokumentnummer is reported for that cause, not as a sitting whose report is missing.
+- **Two error lines no longer end in "..".** The `[repersist]` and `[persist]` errors of a build ended a fix that already had a period with a second one. They now end every fix with exactly one.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
