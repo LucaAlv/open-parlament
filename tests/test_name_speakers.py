@@ -6,6 +6,7 @@ import json
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import _support
@@ -364,6 +365,9 @@ class ChairLabelKeyTests(unittest.TestCase):
         ('20/11 last letter missing', 'Vizepräsidentin Katrin Göring-Eckardt', 'Vizepräsidentin Katrin Göring-Eckard'),
         # The 19/24 pair in reverse, so the shorter surname may come in either label.
         ('19/24 reversed, the short one first', 'Vizepräsident Thomas Opperman', 'Vizepräsident Thomas Oppermann'),
+        # No held label prints a colon after the role word; chair_tag still takes it for the chair's.
+        ('role word then colon', 'Vizepräsidentin Petra Pau', 'Vizepräsidentin: Petra Pau'),
+        ('role word then colon, reversed', 'Vizepräsidentin: Petra Pau', 'Vizepräsidentin Petra Pau'),
     )
 
     # Value: protects=an entry on the chair's own label stops the run however that label is printed; fails_when=the guard compares
@@ -384,6 +388,7 @@ class ChairLabelKeyTests(unittest.TestCase):
             ('Vizepräsident Wolfgang Kubicki', 'Vizepräsidentin Aydan Özoğuz'),
             ('Vizepräsident Thomas Oppermann', 'Vizepräsident Thomas Opperma'),
             ('Vizepräsidentin Claudia Roth', 'Vizepräsidentin Claudia Rota'),
+            ('Vizepräsidentin: Petra Pau', 'Vizepräsident Wolfgang Kubicki'),
         ):
             with self.subTest(second):
                 self.assertFalse(dip.same_chair(first, second))
@@ -394,6 +399,14 @@ class ChairLabelKeyTests(unittest.TestCase):
     def test_a_label_with_no_name_keys_on_its_text(self):
         self.assertEqual(dip.chair_person('Dr. h. c.'), 'Dr. h. c.')
         self.assertFalse(dip.same_chair('Dr. h. c.', 'Vizepräsidentin Aydan Özoğuz'))
+
+    # Value: protects=a colon after the role word keys the label on the name, in chair_person and in sitting_chairs alike;
+    #   fails_when=the pattern needs a space after the role word, so the label keys on the role word and a mis-keyed entry on
+    #   the chair's own label passes; why_new=TODOS "Turns DIP types otherwise" item 15 (colon form); seam=none
+    def test_a_colon_after_the_role_word_keys_on_the_name(self):
+        self.assertEqual(dip.chair_person('Vizepräsidentin: Petra Pau'), 'pau')
+        tags = [ET.fromstring(f'<name>{label}</name>') for label in ('Vizepräsidentin: Petra Pau', 'Präsident Dr. Norbert Lammert')]
+        self.assertEqual(dip.sitting_chairs(tags), {'Petra Pau', 'Norbert Lammert'})
 
     # Value: protects=a chair label with a long run of unclosed "(" is keyed fast (checklist class 8); fails_when=the bracket
     #   scan in speech_kinds.person_name backtracks over the run (14 to 21 s for 200,000); why_new=TODOS "Turns DIP types
