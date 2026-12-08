@@ -4,6 +4,7 @@ list says, and an unlisted one is withheld or refuses its sitting."""
 
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -393,6 +394,14 @@ class ChairLabelKeyTests(unittest.TestCase):
     def test_a_label_with_no_name_keys_on_its_text(self):
         self.assertEqual(dip.chair_person('Dr. h. c.'), 'Dr. h. c.')
         self.assertFalse(dip.same_chair('Dr. h. c.', 'Vizepräsidentin Aydan Özoğuz'))
+
+    # Value: protects=a chair label with a long run of unclosed "(" is keyed fast (checklist class 8); fails_when=the bracket
+    #   scan in speech_kinds.person_name backtracks over the run (14 to 21 s for 200,000); why_new=TODOS "Turns DIP types
+    #   otherwise" item 15 (parentheses); seam=none
+    def test_a_long_unclosed_run_in_a_label_is_keyed_fast(self):
+        started = time.monotonic()
+        dip.chair_person('Vizepräsidentin ' + '(' * 200_000)
+        self.assertLess(time.monotonic() - started, 1.0)
 
 
 class MakeEntriesTests(unittest.TestCase):

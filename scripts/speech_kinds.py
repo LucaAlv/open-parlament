@@ -209,11 +209,17 @@ DIP_BEFRAGUNG_TYPES = DIP_REDE_TYPES | {"Frage", "Antwort", "Zusatzfrage"}
 _TYPED_BEITRAG_KINDS = frozenset({KURZINTERVENTION, ERWIDERUNG, ERKLAERUNG})
 
 
+#: A bracketed part of a printed name that holds no bracket. ``[^()]`` stops at the next
+#: "(" as well, so a long run of unclosed "(" scans in linear time (derive.py
+#: ``_NAME_PARENTHESES``); ``[^)]`` backtracked over the run.
+_NAME_PARENTHESES = re.compile(r"\([^()]*\)")
+
+
 def _last_word(name: str | None) -> str:
     """The last word of a printed name without its comma and bracketed parts
     ("Volker Beck (Köln), MdB, …" is "beck"), as DIP and the Plenarprotokoll
     both end it."""
-    words = re.sub(r"\([^)]*\)", " ", name or "").split(",")[0].split()
+    words = _NAME_PARENTHESES.sub(" ", name or "").split(",")[0].split()
     # DIP prints some names without their marks (Dagdelen for Dağdelen).
     plain = unicodedata.normalize("NFKD", words[-1].casefold()) if words else ""
     return "".join(char for char in plain if not unicodedata.combining(char))
@@ -224,7 +230,7 @@ def person_name(name: str | None) -> tuple[str, frozenset[str]] | None:
     ("Dr. Heribert Hirte, MdB, CDU/CSU" is ("hirte", {"heribert"})); titles and
     initials end in a point and count as neither. None where no name is left
     ("Dr. h. c.", the shown name of 19/69 ``ID196901400``)."""
-    words = [word for word in re.sub(r"\([^)]*\)", " ", name or "").split(",")[0].split() if not word.endswith(".")]
+    words = [word for word in _NAME_PARENTHESES.sub(" ", name or "").split(",")[0].split() if not word.endswith(".")]
     if not words:
         return None
     given = {_last_word(part) for word in words[:-1] for part in word.split("-")}
