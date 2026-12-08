@@ -841,6 +841,23 @@ class OutputTests(unittest.TestCase):
         self.assertIn("Keine gezählten Reden; zurückgehaltene Reden siehe oben",
                       html.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
 
+    # Value: protects=the Dossier calls withheld units Reden only where each would be one (would_be "speech"); a unit
+    #   read as a Zwischenfrage or another Beitrag kind makes the line and the empty-cards fallback say Einheit(en);
+    #   fails_when=the 8 zwischenfrage and 2 own_words readings show as Reden (TODOS.md "reads_as" item 8);
+    #   why_new=the noun counted rows only; seam=none
+    def test_the_dossier_calls_a_unit_read_as_a_beitrag_an_einheit(self):
+        def line_and_fallback(xml, readings):
+            reviewed = [{**entry(rid, redner), "reads_as": reading} for rid, (redner, reading) in readings.items()]
+            item = dip.xml_top_fields(dip.parse_protocol_xml(xml, reviewed=reviewed)["agenda_items"][0])
+            return (re.sub(r"<[^>]+>", "", html.render_top_withheld(item, {"id": "18/7"})),
+                    html.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
+        line, _ = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")), {"R2": ("B", "zwischenfrage")})
+        self.assertIn("Zurückgehalten, nicht mitgezählt (1 Einheit): Zwei (SPD)", line)
+        line, fallback = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
+                                           {"R1": ("A", "rede"), "R2": ("B", "zwischenfrage")})
+        self.assertIn("Zurückgehalten, nicht mitgezählt (2 Einheiten): Eins (SPD)", line)
+        self.assertIn("Keine gezählten Reden; zurückgehaltene Einheiten siehe oben", fallback)
+
     # Value: protects=D5/D9 end to end: a release names each newly withheld Rede and refuses more than the cap unless
     #   each is confirmed; an older manifest without the list counts as none; fails_when=the layers do not hand data on; why_new=R4; seam=none
     def test_the_release_lists_and_caps_newly_withheld_reden(self):

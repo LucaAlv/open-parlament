@@ -112,7 +112,7 @@ class EntryTests(unittest.TestCase):
                 reviewed_units.use(entries)
 
     # Value: protects=an erase entry may carry the withhold entry's reads_as on every key that can name a Rede of a TOP
-    #   (a <rede> id, a split part, the N<n> a name_rede entry makes) and on no other; erase beside withhold names the
+    #   (a <rede> id, a split part, the N<n> a name_rede entry makes) and on no other (not an annex block's A<n>); erase beside withhold names the
     #   reading to move; fails_when=a reading is refused where it stands in for a withhold entry, or accepted on a
     #   Beitrag, annex or Fragestunde key that no reading reaches; why_new=TODOS.md "An erase entry loses the reviewed
     #   reading of a withheld unit"; seam=reviewed
@@ -132,6 +132,7 @@ class EntryTests(unittest.TestCase):
             "reading on a nested turn": ([erase("nested:R3:2", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on an annex place": ([erase("annex:2:1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on a Fragestunde turn": ([erase("fragestunde:4:12", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
+            "reading on an annex block": ([erase("A1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as onto it"),
         }
         for label, (entries, message) in cases.items():
@@ -876,8 +877,8 @@ class SiteTests(unittest.TestCase):
         # Value: protects=the Reden line names a merged record's speaker as the cards do (derive.undouble);
         #   fails_when=withheld_speaker_name reverts to the raw display_name and prints "SvenjaSvenja SchulzeSchulze";
         #   why_new=TODOS "No test pins the undoubled name on the withheld lines"; seam=none; no_claim=whitespace-only names
-        doubled = {"xml_withheld": [{"reason": "erased", "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze",
-                                                                      "fraktion": "SPD"}}]}
+        doubled = {"xml_withheld": [{"reason": "erased", "would_be": "speech",
+                                     "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze", "fraktion": "SPD"}}]}
         line = page_text(html.render_top_withheld(doubled, {"id": "18/7"}))
         self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("SvenjaSvenja", line)
@@ -1155,7 +1156,7 @@ class ReleaseTests(unittest.TestCase):
         to_beitrag = "jetzt als entfernter Beitrag geführt: 21/66 ID216604700 (zuvor: {})"
         for name, previous, current, line in (
                 ("Rede to Beitrag", rede_erased, beitrag_erased, to_beitrag.format("erased")),
-                ("Beitrag to Rede", beitrag_erased, rede_erased, "jetzt als entfernte Rede geführt: 21/66 ID216604700"),
+                ("Beitrag to Rede", beitrag_erased, rede_erased, "jetzt als entfernte Einheit geführt: 21/66 ID216604700"),
                 ("reviewed Rede to Beitrag", rede_reviewed, beitrag_erased, to_beitrag.format("reviewed"))):
             with self.subTest(name):
                 def moved(count):

@@ -2123,9 +2123,21 @@ def withheld_speaker_name(speaker: dict[str, Any] | None) -> str:
     return f"{name} ({speaker['fraktion']})" if speaker.get("fraktion") else name
 
 
+def withheld_noun(rows: list[dict[str, Any]], count: int) -> str:
+    """What the Dossier calls ``count`` of one agenda item's withheld units: Rede(n)
+    where each would be a Rede (``would_be`` "speech"), else Einheit(en), which is
+    true of a unit read as a Zwischenfrage, the Redner's own words or another
+    Beitrag kind as well."""
+    reden = all(row.get("would_be") == "speech" for row in rows)
+    if count == 1:
+        return "Rede" if reden else "Einheit"
+    return "Reden" if reden else "Einheiten"
+
+
 def render_top_withheld(item: dict[str, Any], protocol: dict[str, Any]) -> str:
-    """The Reden of one agenda item the parser withheld (ADR 0005) or erased on
-    request (ADR 0007): who, and why, without the text. They count nowhere, so the page says so instead of
+    """The units of one agenda item the parser withheld (ADR 0005) or erased on
+    request (ADR 0007), Reden or units a reviewed entry reads as a Beitrag kind
+    (``withheld_noun``): who, and why, without the text. They count nowhere, so the page says so instead of
     leaving a speaker out silently. Each name carries the id its stored row has, so a
     Kurzintervention or Erwiderung answering the Rede links to it. Empty when there are none."""
     rows = item.get("xml_withheld") or []
@@ -2137,7 +2149,7 @@ def render_top_withheld(item: dict[str, Any], protocol: dict[str, Any]) -> str:
         anchor = withheld_occurrence_id(protocol.get("id"), row.get("rede_id"))
         entry = f"{withheld_speaker_name(row.get('speaker'))}: {label}"
         parts.append(f'<span id="{esc(anchor)}">{esc(entry)}</span>')
-    noun = "Rede" if len(rows) == 1 else "Reden"
+    noun = withheld_noun(rows, len(rows))
     # An erased Rede keeps no text anywhere (ADR 0007): the pointer says so.
     erased = sum(row.get("reason") == speech_kinds.ERASED for row in rows)
     where = ("Grund in withheld_units." if erased == len(rows)
@@ -3336,7 +3348,8 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
         )
     if not cards:
         if item.get("xml_withheld"):
-            return '<span class="muted">Keine gezählten Reden; zurückgehaltene Reden siehe oben</span>'
+            noun = withheld_noun(item["xml_withheld"], 2)
+            return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
         if reviewed_procedural(item):
