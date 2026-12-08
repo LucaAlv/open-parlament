@@ -2232,8 +2232,15 @@ def _rebuild_database_from_entries(
     if keep_if_unchanged and database_path.exists() and _same_content(database_path, temp_path):
         temp_path.unlink()
         return Rebuilt(replaced=False, facts_report=report)
-    for line in newly_withheld_lines(database_path, temp_path):
-        print(line, file=sys.stderr)
+    # The summary fails only on rows the build wrote wrong, or on a closed
+    # stderr: the new store is not installed and its staged copy, which holds
+    # the full speech text, goes (TODOS (aj)).
+    try:
+        for line in newly_withheld_lines(database_path, temp_path):
+            print(line, file=sys.stderr)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
     _replace_store(database_path, temp_path)
     return Rebuilt(replaced=True, facts_report=report)
 
@@ -2279,9 +2286,11 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     Beiträge it adds and releases: the sets CHANGES.md lists, read with
     ``release_changes.withheld_fields`` from the two stores. A key that moved
     between the two lists says where it is now. One closing line counts the
-    units the withheld cap would count against the store this build replaces;
-    a release counts against the last published release instead. Nothing when
-    the two stores agree."""
+    units the withheld cap would count against the store this build replaces,
+    when there was one (a first build has nothing to count against, and an
+    initial release no cap); a release counts against the last published
+    release instead. Nothing when the two stores agree."""
+    had_previous = previous_path.exists()
     before, after = _withheld_rows(previous_path), _withheld_rows(staged_path)
     fields = release_changes.withheld_fields(after, before)
     added, released, changed, beitraege_added, beitraege_released = (
@@ -2319,7 +2328,7 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
         lines.append(f"[summary] {_erased_beitraege(len(beitraege_released))} no longer in withheld_contributions:")
         lines += [line(unit, f"was {unit['reason']}") + where_now_rede(unit) for unit in beitraege_released]
     capped = len(release_changes.capped_units(fields))
-    if capped:
+    if capped and had_previous:
         lines.append(
             f"[summary] {capped} of these {'counts' if capped == 1 else 'count'} toward the withheld cap against the store "
             "this build replaced; a release counts against the last published release instead and, above "
@@ -10759,7 +10768,7 @@ def render_contributions_panel(mp: dict[str, Any]) -> str:
         if counts.get(kind)
     )
     links = "".join(
-        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#contribution-{pulse_html.esc(c["id"])}">'
+        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#{pulse_html.esc(c["id"])}">'
         f'BT-PlPr. {pulse_html.esc(c["document_number"])} · {pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0]))}</a></li>'
         for c in mp.get("contribution_links") or []
     )

@@ -31,7 +31,7 @@ import protocol_cut
 import reviewed_end_times
 import validate_dip_protocol
 from stable_ids import (
-    canonical_dip_person_id, contribution_occurrence_id, document_id, document_issuer,
+    canonical_dip_person_id, contribution_occurrence_id, key_text, document_id, document_issuer,
     document_number as document_number_canonical,
     roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, stable_key,
     unprinted_contribution_id, withheld_contribution_id, withheld_occurrence_id, withheld_turn_id,
@@ -186,10 +186,8 @@ def dumps(value: Any) -> str:
 
 
 def clean(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = " ".join(str(value).replace("\xa0", " ").split())
-    return text or None
+    """A stored text value by the one key rule (``stable_ids.key_text``)."""
+    return key_text(value)
 
 
 def clean_wording(value: Any) -> str | None:

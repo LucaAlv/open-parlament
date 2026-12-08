@@ -229,7 +229,7 @@ class ParserTests(unittest.TestCase):
     # Value: protects=a zwischenfrage or own_words reading is checked against the file, for a withhold and an erase entry
     #   alike: own_words needs the Rede before it in the TOP by the same speaker; zwischenfrage needs its first nested
     #   turn by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker; a speaker
-    #   without identity matches no one; fails_when=a mistaken reading removes a Rede from printed_reden with nothing
+    #   without identity matches no one and is told apart from no one; fails_when=a mistaken reading removes a Rede from printed_reden with nothing
     #   raised; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open" item 3, owner decision D2; seam=parser
     def test_a_reading_is_checked_against_the_file(self):
         answer = '<p klasse="redner"><redner id="A"><name><nachname>Eins</nachname><fraktion>SPD</fraktion></name></redner></p><p>Ja.</p>'
@@ -243,13 +243,19 @@ class ParserTests(unittest.TestCase):
                                                      {"R2": ("B", "zwischenfrage")}),
             "zwischenfrage after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
                                                            {"R2": ("B", "zwischenfrage")}),
+            # Value: protects=a withheld unit that would be a Rede counts as the Rede before a reading; fails_when=reden
+            #   is built from the stored speeches only (TODOS.md item 7); why_new=no case had a withheld Rede before the
+            #   read unit; seam=none
+            "own words after its speaker's withheld Rede": (sitting(by("R1", "A", "Eins"), by("R2", "A", "Eins")),
+                                                            {"R1": ("A", "rede"), "R2": ("A", "own_words")}),
         }
         refuses = {
             "own words after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
                                                        {"R2": ("B", "own_words")}, "the Rede before it in this TOP is R1 by A"),
             # Value: protects=the Rede before a reading is the nearest one, not the first in the TOP; fails_when=before[-1]
             #   becomes before[0] (TODOS.md item 7); why_new=no case had two Reden before the read unit; seam=none;
-            #   no_claim=withheld Reden in `reden`, the `asked and` and reviewed_kind guards
+            #   no_claim=withheld Reden in `reden` ("own words after its speaker's withheld Rede"), the `asked and` guard
+            #   (test_a_nested_turn_without_identity_answers_no_one) and the reviewed_kind guard (test_erase)
             "own words after its speaker's Rede and another's": (
                 sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei"), by("R3", "A", "Eins")),
                 {"R3": ("A", "own_words")}, "the Rede before it in this TOP is R2 by B"),
@@ -262,6 +268,16 @@ class ParserTests(unittest.TestCase):
                                                "no Rede comes before it"),
             "own words between speakers without identity": (sitting(by("R1", "", "Eins"), by("R2", "", "Eins")),
                                                             {"R2": ("", "own_words")}, "the Rede before it in this TOP is R1 by \\(none\\)"),
+            # Value: protects=a zwischenfrage without nested turns needs both identities present and different (D-5,
+            #   identity only); fails_when=a missing identity counts as "another speaker" and the reading passes whoever
+            #   spoke (TODOS.md item 5: a withhold probe moved printed_reden 2 -> 1); why_new=no case had a speaker
+            #   without identity on either side of a zwischenfrage; seam=parser
+            "zwischenfrage after a Rede without identity": (sitting(by("R1", "", "Eins"), by("R2", "B", "Zwei")),
+                                                            {"R2": ("B", "zwischenfrage")},
+                                                            "the Rede before it in this TOP is R1 by \\(none\\)"),
+            "zwischenfrage without identity after another's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "", "Zwei")),
+                                                                    {"R2": ("", "zwischenfrage")},
+                                                                    "its own speaker is \\(none\\)"),
         }
         reason = "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"
         for kind in ("withhold", "erase"):
@@ -279,6 +295,18 @@ class ParserTests(unittest.TestCase):
                     continue  # a withhold entry names a Redner-ID; only an erase entry names a speaker without one
                 with self.subTest(kind=kind, case=label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                     dip.parse_protocol_xml(xml, reviewed=entries(readings))
+
+    # Value: protects=a zwischenfrage's first nested turn by a speaker without identity answers no one, even after a
+    #   Rede by a speaker without identity; fails_when=`asked and` is dropped and "" == "" passes (TODOS.md item 7);
+    #   why_new=no XML reaches it: speech_segments makes no nested segment for a <redner> without an id, so the records
+    #   are built by hand (decision D4, 2026-12-08); the guard still holds if the parser ever emits such a turn; seam=none
+    def test_a_nested_turn_without_identity_answers_no_one(self):
+        nobody = {"xml_redner_id": None, "dip_person_id": None}
+        speeches = [{"sequence": 1, "rede_id": "R1", "speaker": nobody}]
+        withheld = [{"sequence": 2, "rede_id": "R2", "speaker": {"xml_redner_id": "B"}, "would_be": "beitrag",
+                     "nested_turns": [{"speaker": nobody}]}]
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "its first nested turn is by \\(none\\)"):
+            dip.check_withheld_readings("18/7", speeches, withheld, {"R2": "zwischenfrage"})
 
     # Value: protects=would_be names only a status from the closed set the readers know (speech, beitrag, zu_protokoll,
     #   procedural, unreviewed); a label kind with no status row refuses, as the emit path does;
@@ -702,6 +730,12 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertIn(f"  18/30 N2, Wolf Biermann: erased: {te.REASON}", added)
         self.assertIn(f"  18/30 nested:ID2:2, Gast (Grüne): erased: {te.REASON}", added)
         self.assertTrue(added[-1].startswith("[summary] 3 of these count toward the withheld cap"), added[-1])
+        # Value: protects=TODOS (ag): the newly erased Rede ID1 is named under the Reden heading with its reason and
+        #   detail, besides the two erased Beiträge; fails_when=the summary counts the erased Rede toward the cap but
+        #   lists no line for it, so the owner sees three units and two names; why_new=the asserts above counted it
+        #   only; seam=none
+        self.assertIn("[summary] 1 newly withheld Rede(n), outside every count (ADR 0005):", added)
+        self.assertIn(f"  18/30 ID1, Meier (SPD): erased: {te.REASON}", added)
         released = build.newly_withheld_lines(paths["mixed"], paths["plain"])
         self.assertIn("[summary] 2 erased Beiträge no longer in withheld_contributions:", released)
         self.assertIn(f"  18/30 N2, Wolf Biermann: was erased: {te.REASON}", released)
@@ -770,6 +804,13 @@ class RunSummaryErasureTests(unittest.TestCase):
             "(ADR 0005, ADR 0007); publish_release.py without --publish names them")
         self.assertNotIn("if the last published release lists", "\n".join(lines))
         self.assertEqual(sum("--confirm-withheld" in line for line in lines), 1)
+        # Value: protects=TODOS (ak): a first build (no store to replace) lists what it withholds but says nothing of a
+        #   cap, since there was no store to count against and an initial release has no cap; fails_when=the closing
+        #   line counts every withheld unit "against the store this build replaced" when there was none;
+        #   why_new=a missing store read as an empty one; seam=none
+        first = build.newly_withheld_lines(self.dir / "missing.sqlite", paths["rede"])
+        self.assertIn(f"  21/66 ID216604700, Lorenz Gösta Beutin (Die Linke): erased: {te.REASON}", first)
+        self.assertFalse([line for line in first if "withheld cap" in line or "--confirm-withheld" in line], first)
 
 
 class OutputTests(unittest.TestCase):
@@ -812,6 +853,23 @@ class OutputTests(unittest.TestCase):
         # A TOP whose only Rede is withheld says so instead of "Keine Reden im XML".
         self.assertIn("Keine gezählten Reden; zurückgehaltene Reden siehe oben",
                       html.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
+
+    # Value: protects=the Dossier calls withheld units Reden only where each would be one (would_be "speech"); a unit
+    #   read as a Zwischenfrage or another Beitrag kind makes the line and the empty-cards fallback say Einheit(en);
+    #   fails_when=the 8 zwischenfrage and 2 own_words readings show as Reden (TODOS.md "reads_as" item 8);
+    #   why_new=the noun counted rows only; seam=none
+    def test_the_dossier_calls_a_unit_read_as_a_beitrag_an_einheit(self):
+        def line_and_fallback(xml, readings):
+            reviewed = [{**entry(rid, redner), "reads_as": reading} for rid, (redner, reading) in readings.items()]
+            item = dip.xml_top_fields(dip.parse_protocol_xml(xml, reviewed=reviewed)["agenda_items"][0])
+            return (re.sub(r"<[^>]+>", "", html.render_top_withheld(item, {"id": "18/7"})),
+                    html.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
+        line, _ = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")), {"R2": ("B", "zwischenfrage")})
+        self.assertIn("Zurückgehalten, nicht mitgezählt (1 Einheit): Zwei (SPD)", line)
+        line, fallback = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
+                                           {"R1": ("A", "rede"), "R2": ("B", "zwischenfrage")})
+        self.assertIn("Zurückgehalten, nicht mitgezählt (2 Einheiten): Eins (SPD)", line)
+        self.assertIn("Keine gezählten Reden; zurückgehaltene Einheiten siehe oben", fallback)
 
     # Value: protects=D5/D9 end to end: a release names each newly withheld Rede and refuses more than the cap unless
     #   each is confirmed; an older manifest without the list counts as none; fails_when=the layers do not hand data on; why_new=R4; seam=none

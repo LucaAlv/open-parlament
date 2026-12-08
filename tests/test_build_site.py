@@ -788,9 +788,10 @@ class CitationLabelTests(unittest.TestCase):
         self.assertIn('href="protocols/plenarprotokoll-21-84.html"', overview)
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
         mp["contribution_counts"] = {"zwischenfrage": 1}
-        mp["contribution_links"] = [{"document_number": "21/84", "id": "c1", "kind": "zwischenfrage"}]
+        mp["contribution_links"] = [{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage"}]
         markup = build_site.render_abgeordnete_detail(mp)
-        self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-c1">BT-PlPr. 21/84', markup)
+        self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-v1-c1">BT-PlPr. 21/84', markup)
+        self.assertNotIn("#contribution-contribution-", markup)
         self.assertIn('href="../protocols/plenarprotokoll-21-84.html">BT-PlPr. 21/84</a>', markup)
         self.assertIn("S. 7B", markup)
         self.assertIn("&lt;TOP&gt;", markup)

@@ -198,8 +198,9 @@ ERASE_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+(?::\d+)*|nested:[A-Za-z0-9]+(?:
                               r"|annex:[1-9]\d*:[1-9]\d*|fragestunde:[1-9]\d*:[1-9]\d*)$")
 #: The erase keys that can name a Rede of a TOP, as a withhold entry's ``rede_id``
 #: does (a ``<rede>`` id, a split part, or the ``N<n>``/``M<n>`` a ``name_rede`` or
-#: ``loose_rede`` entry makes a Rede of): only these may carry ``reads_as``.
-ERASE_READ_REDE_ID_RE = re.compile(r"^(?!(?:nested|annex|fragestunde):)[A-Za-z0-9]+(?::\d+)*$")
+#: ``loose_rede`` entry makes a Rede of): only these may carry ``reads_as``. An
+#: ``A<n>`` key names an annex block, never a Rede of a TOP.
+ERASE_READ_REDE_ID_RE = re.compile(r"^(?!(?:nested|annex|fragestunde):|A[1-9]\d*$)[A-Za-z0-9]+(?::\d+)*$")
 #: A key taken from the XML as printed, a ``<rede>`` id: the speaker check alone
 #: guards it. Every other key is built from positions and needs ``text_sha256``.
 XML_REDE_ID_RE = re.compile(r"^(?![NMA][1-9]\d*$)[A-Za-z0-9]+$")

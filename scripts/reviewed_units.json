@@ -4656,7 +4656,7 @@
       "rede_id": "ID1916105600",
       "redner_id": "11004452",
       "kind": "erwiderung",
-      "reason": "DIP lists nothing (p. None); read twice, readers agree, 2026-11-23: Chair 'Sie haben das Recht, darauf zu antworten', to an AfD Kurzintervention after her Rede"
+      "reason": "DIP lists Erwiderung (Aktivität 1415903, p. 20061B; the XML prints no page here); read twice, readers agree, 2026-11-23: Chair 'Sie haben das Recht, darauf zu antworten', to an AfD Kurzintervention after her Rede"
     },
     {
       "sitting": "19/161",
@@ -6068,14 +6068,14 @@
       "rede_id": "ID2021004800",
       "redner_id": "11004749",
       "kind": "erklaerung",
-      "reason": "DIP lists nothing (p. None); read twice, readers agree, 2026-11-23: Chair: 'Herr Hess, eine kurze persönliche Erklärung.'"
+      "reason": "DIP lists Erklärung zur Aussprache (§ 30) (Aktivität 1708954, p. 27269A; the XML prints no page here); read twice, readers agree, 2026-11-23: Chair: 'Herr Hess, eine kurze persönliche Erklärung.'"
     },
     {
       "sitting": "20/210",
       "rede_id": "ID2021004900",
       "redner_id": "11005056",
       "kind": "erwiderung",
-      "reason": "DIP lists nothing (p. None); read twice, readers agree, 2026-11-23: Chair: 'Ich erlaube noch eine Antwort auf diese persönliche Erklärung.'"
+      "reason": "DIP lists Erwiderung (Aktivität 1708955, p. 27269B; the XML prints no page here); read twice, readers agree, 2026-11-23: Chair: 'Ich erlaube noch eine Antwort auf diese persönliche Erklärung.'"
     },
     {
       "sitting": "20/211",
