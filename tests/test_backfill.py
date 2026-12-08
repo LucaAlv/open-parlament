@@ -335,6 +335,11 @@ class RetainedScopeTests(unittest.TestCase):
                       "1 predate the current speech-counting rule", stderr)
         self.assertIn("(21/1)", stderr)
         self.assertIn("Fix: run --fetch-xml, then --offline --repersist", stderr)
+        # Value (ship coverage audit): protects=a fix that does not end in a period gets exactly one at the end of
+        #   the ERROR [persist] line; fails_when=fix_sentence returns every fix unchanged and the line ends unterminated;
+        #   why_new=the typed-fix test below covers only a fix that already ends in one; seam=none;
+        #   no_claim=reparse refusal is the real require_parsed_reports one; the repersist line is not run here
+        self.assertRegex(stderr, r"ERROR \[persist\]: [^\n]*[^.]\.\n")
         self.assertEqual(self.database.read_bytes(), before)
         render_site.assert_not_called()
 

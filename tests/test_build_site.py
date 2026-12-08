@@ -2572,9 +2572,18 @@ class LegacyVoteShapeTests(unittest.TestCase):
                 catalog = [{"dokumentnummer": "21/82"}]
                 with self.assertRaises(build_site.CachedReportError):
                     build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                # Value (ship coverage audit): protects=a caller's own exclusion list (an online run's: the record plus
+                #   --exclude-document-number, minus --include-document-number) decides the shape refusal, not the record;
+                #   fails_when=the shape branch reads recorded_exclusions again, so a newly excluded stale sitting stops
+                #   the run and one taken back persists without its votes; why_new=only the record was tested; seam=none;
+                #   no_claim=main's own computation of the list (test_backfill covers it for duplicates)
+                self.assertEqual(len(build_site.load_existing_detail_entries(
+                    Path(tmp), catalog, strict=strict, excluded=[" 21/82"])), 1)
                 (data / "coverage-exclusions.json").write_text(json.dumps(record), encoding="utf-8")
                 entries = build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
                 self.assertEqual([entry["report"]["protocol"]["dokumentnummer"] for entry in entries], ["21/82"])
+                with self.assertRaises(build_site.CachedReportError):
+                    build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict, excluded=[])
 
     # Value: protects=a second cached report of a catalog sitting (a stray "… copy.json" that sorts before the canonical file, or an "…_old.json" after it) stops every load, strict or lenient, naming both files and its own fix, while a copy of an excluded sitting or of one outside the catalog loads as before; fails_when=merge_detail_entries silently keeps whichever file sorts last and persists it; why_new=TODOS "Cut rule 4 and gate check 8" item 8; seam=load_existing_detail_entries
     def test_a_second_report_of_a_sitting_is_refused(self) -> None:
