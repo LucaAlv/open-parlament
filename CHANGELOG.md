@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.21.0] - 2026-12-08
+
+The release script now refuses a draft data release and a stalled origin instead of misreading the first or hanging on the second. A dry run that cannot check the previous release still rehearses the release directory. A build's run summary no longer leaves a staged store behind when it fails, and a first build no longer prints a withheld-cap line. No figure, stored value or export changes. Only the release script and the build's summary on stderr changed.
+
+### Fixed
+
+- **`--publish` refuses a draft data release.** A `gh release create` that times out can leave a draft `data-*` release. Before, the next `--publish` either said the release already exists or took the draft for the latest published release and refused the right `--previous-manifest`. It now names the draft and says how to delete it with its tag.
+- **A stalled origin no longer hangs a release.** Each `git ls-remote` to origin now has a 120-second limit, as gh's calls already had. A dry run with `--previous-manifest`, or a `--publish`, now refuses with "git ls-remote did not answer within 120 s" instead of waiting forever. Output that is not UTF-8 is read with replacement characters.
+- **A failing run summary removes the staged store.** If computing or printing the build's withheld-units summary fails, the build stops, keeps the old store and deletes the staged copy, which holds the full speech text. Before, that copy stayed on disk.
+- **A first build prints no withheld-cap line.** With no previous store, the summary still lists what the build withholds, but it no longer claims those units count toward a cap against a store that never existed.
+
+### Changed
+
+- **The advice for a leftover tag says to check before deleting.** When a `data-*` tag on origin has no published release, the refusal first names `gh release view <tag>`, because a release deleted on purpose leaves its tag too. It then names `gh release delete <tag> --cleanup-tag`, `git push origin :refs/tags/<tag>` and `git tag -d <tag>`.
+- **A dry run that cannot check the previous release rehearses the release directory.** It builds the directory in a throwaway folder under `--output-dir` and removes it, so a staging problem, the CHANGES.md render and the checksums are checked as `--publish` checks them. It also notes an existing `data-<version>/` that differs from the rehearsal, and leaves that directory untouched.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.

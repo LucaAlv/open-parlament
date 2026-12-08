@@ -397,6 +397,14 @@ Left by the `/review` of the release-leftovers branch (`3b276d9`, 2026-12-08), n
 
 (au) Wording: `remote_versions` refuses every draft `data-*` release, including one made on purpose, which fails closed; but the advice it reuses from `_orphan_tag_advice` opens with a release deleted on purpose (which a draft is not) and offers only deletion, never publishing a draft that was meant. Fix: give drafts their own advice (`gh release view <tag>`, then publish or delete the draft). S, P4.
 
+Left by the `/gstack-ship` review of the release-leftovers branch (`70da26b`, 2026-12-08, native adversarial reader; Codex and the batched specialist found nothing), neither a correctness defect:
+
+(av) The draft advice says `gh release delete <tag> --cleanup-tag` "removes a draft release with its tag" (`publish_release._orphan_tag_advice`), but a draft left by a timed-out create usually has no tag on origin yet. Depending on the gh version, `--cleanup-tag` then either skips the tag or deletes the draft and exits non-zero ("Reference does not exist"). The draft is gone either way and the next `--publish` checks again, so it fails closed. Not checked against gh. Fix with (au): word it "removes the draft, and its tag if one was pushed". S, P4.
+
+(aw) A dry run whose `--previous-manifest` cannot be checked now refuses when its rehearsal refuses (a staging problem, a full disk): the `ReleaseError` from `build_release_directory` propagates before the header and `_would_refuse` notes print (`publish_release.run_release`, the `if published_problem:` branch). The owner then sees only the unchecked-manifest line, not the other pending refusals, in that run; `--publish` refuses the same way, so nothing wrong ships. Fix: catch the rehearsal's `ReleaseError`, print it as a `--publish would refuse:` note, then print the header and the other notes. S, P4.
+
+Ship QA note (2026-12-08): the smoke probe of `publish_release.py` could not reach the changed code on the owner's machine, because `.context/site/data/exports` is `export_format` 32 and the script requires 34; the changed paths rest on the unit tests (real stand-in processes for a stalled `git ls-remote` and gh). A dry run against a rebuilt export would close that.
+
 **Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
 
 **Effort:** S each.
