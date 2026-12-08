@@ -622,7 +622,6 @@ class ReplayAndGuardTests(unittest.TestCase):
             conn = store.connect(path)
             store.persist_report(conn, r)
             self.assertEqual(sk.VERSION, 21)
-            # pregate-literal: VERSION=16 store schema 16, not the speech rule
             self.assertEqual(store.SCHEMA_VERSION, 19)
             store.require_current_speech_rules(conn)
             for version in [None, 4]:
@@ -799,4 +798,30 @@ class AcceptanceFailuresTests(unittest.TestCase):
             conn.close()
             self.assertTrue(people[0]['contribution_links'])
             panel = build.render_contributions_panel(people[0])
-            self.assertIn('plenarprotokoll-18-100.html#contribution-',panel)
+            self.assertIn('plenarprotokoll-18-100.html#contribution-v1-',panel)
+
+    # Value: protects=a Beitrag link on an Abgeordnete page lands on its card on the Dossier page: every stored
+    #   contributions.id, with a rede id or by TOP index and sequence (Fragestunde), is a card id on the rendered page,
+    #   and every panel link names one; fails_when=persist and the renderer key a Beitrag from different inputs, or one
+    #   side adds a prefix the other lacks (on main the cards were "contribution-contribution-v1-…", 0 of 23 stored ids
+    #   on the page); why_new=the card-id, panel-link and store-id tests each recompute contribution_occurrence_id
+    #   themselves, so none ties the persisted id to the page; seam=none; no_claim=the person link on the card
+    def test_every_stored_beitrag_id_is_a_card_on_its_dossier_page(self):
+        import re
+        parsed = dip.parse_protocol_xml(source('speech-kinds-befragung-fragestunde.xml'))
+        r = report(parsed,'21/6')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'s.sqlite'
+            build.rebuild_database_from_entries(path,[{'report':r}])
+            conn = store.connect(path)
+            rows = conn.execute('SELECT id, rede_id FROM contributions').fetchall()
+            people, _lookup = build.collect_abgeordnete(conn)
+            conn.close()
+        self.assertTrue([i for i,rede in rows if rede] and [i for i,rede in rows if not rede])
+        page = html.render_html(r)
+        cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
+        self.assertEqual({i for i,_rede in rows}-cards,set())
+        links = [link for mp in people
+                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',build.render_contributions_panel(mp))]
+        self.assertTrue(links)
+        self.assertEqual(set(links)-cards,set())

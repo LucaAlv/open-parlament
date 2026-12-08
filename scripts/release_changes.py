@@ -357,8 +357,10 @@ def _released_rede_line(unit: dict[str, Any], erased: set[str]) -> str:
 
 
 def _released_beitrag_line(unit: dict[str, Any], erased: set[str]) -> str:
-    """What became of a key that left withheld_beitraege, as ``_released_rede_line``."""
-    label = ("jetzt als entfernte Rede geführt" if _withheld_key(unit) in erased
+    """What became of a key that left withheld_beitraege, as ``_released_rede_line``.
+    withheld_reden holds erased Reden and units read as a Beitrag kind alike, and
+    the manifest carries no ``would_be`` to tell them apart, so the line says Einheit."""
+    label = ("jetzt als entfernte Einheit geführt" if _withheld_key(unit) in erased
              else "unter diesem Schlüssel nicht mehr als entfernt geführt")
     return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}"
 

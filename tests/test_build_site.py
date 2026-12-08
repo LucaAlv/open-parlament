@@ -788,9 +788,10 @@ class CitationLabelTests(unittest.TestCase):
         self.assertIn('href="protocols/plenarprotokoll-21-84.html"', overview)
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
         mp["contribution_counts"] = {"zwischenfrage": 1}
-        mp["contribution_links"] = [{"document_number": "21/84", "id": "c1", "kind": "zwischenfrage"}]
+        mp["contribution_links"] = [{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage"}]
         markup = build_site.render_abgeordnete_detail(mp)
-        self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-c1">BT-PlPr. 21/84', markup)
+        self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-v1-c1">BT-PlPr. 21/84', markup)
+        self.assertNotIn("#contribution-contribution-", markup)
         self.assertIn('href="../protocols/plenarprotokoll-21-84.html">BT-PlPr. 21/84</a>', markup)
         self.assertIn("S. 7B", markup)
         self.assertIn("&lt;TOP&gt;", markup)
@@ -2572,9 +2573,44 @@ class LegacyVoteShapeTests(unittest.TestCase):
                 catalog = [{"dokumentnummer": "21/82"}]
                 with self.assertRaises(build_site.CachedReportError):
                     build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                # Value (ship coverage audit): protects=a caller's own exclusion list (an online run's: the record plus
+                #   --exclude-document-number, minus --include-document-number) decides the shape refusal, not the record;
+                #   fails_when=the shape branch reads recorded_exclusions again, so a newly excluded stale sitting stops
+                #   the run and one taken back persists without its votes; why_new=only the record was tested; seam=none;
+                #   no_claim=main's own computation of the list (test_backfill covers it for duplicates)
+                self.assertEqual(len(build_site.load_existing_detail_entries(
+                    Path(tmp), catalog, strict=strict, excluded=[" 21/82"])), 1)
                 (data / "coverage-exclusions.json").write_text(json.dumps(record), encoding="utf-8")
                 entries = build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
                 self.assertEqual([entry["report"]["protocol"]["dokumentnummer"] for entry in entries], ["21/82"])
+                with self.assertRaises(build_site.CachedReportError):
+                    build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict, excluded=[])
+
+    # Value: protects=a second cached report of a catalog sitting (a stray "… copy.json" that sorts before the canonical file, or an "…_old.json" after it) stops every load, strict or lenient, naming both files and its own fix, while a copy of an excluded sitting or of one outside the catalog loads as before; fails_when=merge_detail_entries silently keeps whichever file sorts last and persists it; why_new=TODOS "Cut rule 4 and gate check 8" item 8; seam=load_existing_detail_entries
+    def test_a_second_report_of_a_sitting_is_refused(self) -> None:
+        report = {"protocol": {"dokumentnummer": "21/82"}, "agenda_items": []}
+        record = {"exclusions": [{"document_number": "21/82", "reason": "source_defect", "reason_detail": "test fixture"}]}
+        for copy_name in ("plenarprotokoll-21-82 copy.json", "plenarprotokoll-21-82_old.json"):
+            for strict in (False, True):
+                with self.subTest(copy=copy_name, strict=strict), tempfile.TemporaryDirectory() as tmp:
+                    data = Path(tmp) / "data"
+                    data.mkdir()
+                    for name in ("plenarprotokoll-21-82.json", copy_name):
+                        (data / name).write_text(json.dumps(report), encoding="utf-8")
+                    with self.assertRaises(build_site.CachedReportError) as caught:
+                        build_site.load_existing_detail_entries(Path(tmp), [{"dokumentnummer": "21/82"}], strict=strict)
+                    self.assertIn("plenarprotokoll-21-82.json", str(caught.exception))
+                    self.assertIn(copy_name, str(caught.exception))
+                    self.assertIn("both hold the report of 21/82", str(caught.exception))
+                    self.assertEqual(caught.exception.numbers, ["21/82"])
+                    self.assertEqual(build_site.cached_report_fix(caught.exception),
+                                     "Fix: keep the one report of that sitting in data/, under plenarprotokoll-<WP>-<Nr>.json, "
+                                     "and move the other out; then re-run")
+                    self.assertEqual(build_site.load_existing_detail_entries(
+                        Path(tmp), [{"dokumentnummer": "21/81"}], strict=strict), [])
+                    (data / "coverage-exclusions.json").write_text(json.dumps(record), encoding="utf-8")
+                    self.assertEqual(len(build_site.load_existing_detail_entries(
+                        Path(tmp), [{"dokumentnummer": "21/82"}], strict=strict)), 2)
 
     # Value: protects=a stale report outside the build's catalog, or one whose "vote"/"votes" value is null or empty, loads without stopping the build; fails_when=the check runs before the catalog filter or tests key presence, so one unused file stops every build; why_new=B4 ship review (2026-10-22); seam=none
     def test_an_out_of_catalog_stale_report_and_an_empty_vote_value_do_not_stop_a_load(self) -> None:

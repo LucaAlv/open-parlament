@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.20.0] - 2026-12-08
+## [0.48.25.0] - 2026-12-08
 
 The data export now licenses why a unit or Beitrag is withheld, and the Kind of a Beitrag removed on request, as the project's own work. These columns hold only the project's codes, a fixed formula or the parser's Kind, so before they were wrongly listed as partly taken from the source. The Daten page also no longer calls every withheld or erased unit a Rede, since some are Beiträge. The export format moves to 35. No table, column, id or figure moves.
 
@@ -11,6 +11,89 @@ The data export now licenses why a unit or Beitrag is withheld, and the Kind of 
 - **Withheld reasons are licensed as the project's own work.** `withheld_units.reason` and the `reason` and `reason_detail` of `withheld_contributions` move to the `eigene-auswertung` licence layer. `withheld_units.reason_detail` stays on the mixed layer, because a parser refusal can quote source text.
 - **The Kind of a Beitrag removed on request is labelled derived.** `withheld_contributions.kind` is tagged `derived` (it was `dip`) and licensed as `eigene-auswertung`, as `contributions.kind` and `unprinted_contributions.kind` already are.
 - **The Daten caption of `withheld_units` says a withheld or erased unit may be a Beitrag.** Before, it called every erased unit a Rede.
+
+## [0.48.24.0] - 2026-12-08
+
+The store gate that runs before a data release now names a damaged or duplicated cached report and the sitting it belongs to. Before, it stopped with a traceback or judged both copies. A build now refuses a second report of one sitting instead of keeping whichever file sorts last. On the 806-sitting reference store replayed with this change, every gate check passes, with no problem in checks 7, 8 and 10 over 806 reports and 99 withheld units. No figure, schema or export format moves.
+
+### Changed
+
+- **A build stops on a second cached report of one sitting.** A stray copy such as `plenarprotokoll-20-1 copy.json` beside the report used to be loaded too, and the file that sorted last was persisted and written over the report. The build now stops, names both files and says to keep one. Strict and lenient loads both refuse the copy, whichever file sorts first. A copy of a sitting on the exclusion list is left alone. An online run judges this by its own list, which is the record plus `--exclude-document-number` and minus `--include-document-number`.
+- **Cut rule 3 refuses a DIP Rede without an id.** Rule 3 compares DIP's Reden with the printed ones to spot a Protokoll that looks cut. It used to count a Rede without an id once for each time DIP listed it, so repeats across result pages could raise a false "looks cut" problem. Only its id identifies a DIP Rede, so the gate now names the sitting instead. No held report has such a Rede, so rule 3's results are unchanged.
+
+### Fixed
+
+- **The gate names a cached report it cannot read.** A report that is not valid JSON, not UTF-8 or not a JSON object, or whose `protocol` is not an object, is named as a problem of checks 7, 8 and 10, and check 7 fails on it. Before, the gate stopped with a traceback.
+- **The gate names a cached Protokoll XML it cannot parse.** Check 8 names the sitting and the file, where it used to stop with a traceback.
+- **A `<zitat>` the parser cannot read gets its fix everywhere.** An online build that refuses a sitting for a `<zitat>` shape now prints the same fix as the offline replay, and check 8 of the gate names the refusal with that fix. The fix counts every `<zitat>` element in document order, including an empty one and one with attributes, but not a commented-out one.
+- **Check 10 says when it judged nothing.** If it reads no cached report for a sitting of the store, it fails and says so. It lists sittings in their order (18/9 before 18/10). A sitting stored without a Dokumentnummer is reported for that cause, not as a sitting whose report is missing.
+- **Two error lines no longer end in "..".** The `[repersist]` and `[persist]` errors of a build ended a fix that already had a period with a second one. They now end every fix with exactly one.
+
+## [0.48.23.0] - 2026-12-08
+
+A `--repersist` now replaces a store whose table or index definitions differ from the rebuild's, even when every row is the same. Before, such a store was kept, so a store built before 2026-12-07 kept running without the CHECK that holds `withheld_units.would_be` to its allowed values. No figure, stored id or export changes. The rule decides only whether the store file is swapped.
+
+### Fixed
+
+- **A store missing a CHECK or an index is replaced on the next `--repersist`.** The comparison that decides whether to keep the old store now also compares the definition of every table, index and trigger, not only the rows.
+- **A store an older build changed with `ALTER TABLE` is replaced once, then kept.** Every rebuild writes the same definitions, so a store is not replaced again on each later run.
+
+## [0.48.22.0] - 2026-12-08
+
+The release script now refuses a draft data release and a stalled origin instead of misreading the first or hanging on the second. A dry run that cannot check the previous release still rehearses the release directory. A build's run summary no longer leaves a staged store behind when it fails, and a first build no longer prints a withheld-cap line. No figure, stored value or export changes. Only the release script and the build's summary on stderr changed.
+
+### Fixed
+
+- **`--publish` refuses a draft data release.** A `gh release create` that times out can leave a draft `data-*` release. Before, the next `--publish` either said the release already exists or took the draft for the latest published release and refused the right `--previous-manifest`. It now names the draft and says how to delete it with its tag.
+- **A stalled origin no longer hangs a release.** Each `git ls-remote` to origin now has a 120-second limit, as gh's calls already had. A dry run with `--previous-manifest`, or a `--publish`, now refuses with "git ls-remote did not answer within 120 s" instead of waiting forever. Output that is not UTF-8 is read with replacement characters.
+- **A failing run summary removes the staged store.** If computing or printing the build's withheld-units summary fails, the build stops, keeps the old store and deletes the staged copy, which holds the full speech text. Before, that copy stayed on disk.
+- **A first build prints no withheld-cap line.** With no previous store, the summary still lists what the build withholds, but it no longer claims those units count toward a cap against a store that never existed.
+
+### Changed
+
+- **The advice for a leftover tag says to check before deleting.** When a `data-*` tag on origin has no published release, the refusal first names `gh release view <tag>`, because a release deleted on purpose leaves its tag too. It then names `gh release delete <tag> --cleanup-tag`, `git push origin :refs/tags/<tag>` and `git tag -d <tag>`.
+- **A dry run that cannot check the previous release rehearses the release directory.** It builds the directory in a throwaway folder under `--output-dir` and removes it, so a staging problem, the CHANGES.md render and the checksums are checked as `--publish` checks them. It also notes an existing `data-<version>/` that differs from the rehearsal, and leaves that directory untouched.
+
+## [0.48.21.0] - 2026-12-08
+
+Reading a speaker's name now handles brackets inside brackets, and a chair label with a colon after the role word („Vizepräsidentin: Petra Pau“) counts as the chair's own label. A name with a very long run of unclosed brackets no longer slows a build down. No figure, stored row or export changes. All 806 held Protokolle parse the same as before, apart from the reviewed-list digest of 19/161 and 20/210.
+
+### Fixed
+
+- **A bracket inside a bracket goes with its outer one.** „Volker Beck (Köln (Nord), Wahlkreis)“ now reads as Beck. Before, the inner bracket was dropped on its own and „(Köln“ was taken for the surname, so a wrongly keyed reviewed entry on such a label could pass the check that should stop it. No held name nests brackets.
+- **A chair label with a colon after the role word is recognised as the chair's.** „Vizepräsidentin: Petra Pau“ is now read as Petra Pau, both when the build compares a reviewed entry with the chair's own label and when it lists who chaired the sitting. A reviewed entry wrongly keyed on such a label now stops the build. No held label prints this form.
+- **A very long run of unclosed brackets in a name takes milliseconds.** 200,000 unclosed „(“ in a name or chair label took 8 to 17 seconds to read; they now take a few hundredths of a second.
+
+### Changed
+
+- **The refusal for a reply by a delegate who already gave a Rede says that it stops the whole build.** It used to advise leaving the sitting refused, but this refusal stops the run, not one sitting. It now says that no reviewed entry can record such a reply yet.
+- **Three reviewed entries give DIP's own listing as their reason.** The Erwiderung of Emmi Zeulner in 19/161, the Erklärung nach § 30 of Martin Hess and the Erwiderung of Sebastian Fiedler in 20/210 now cite the DIP Aktivität and page that list them. They used to say DIP lists nothing. Their kinds and counts stay as they were.
+
+## [0.48.20.0] - 2026-12-08
+
+The Dossier no longer calls a withheld Zwischenfrage, or a Redner's withheld own words, a Rede. In 19 TOPs of 12 sittings the line listing the withheld units held 20 units that would be Beiträge and 2 that are a Redner's own words, and it counted all of them as „Reden“. That line and the note under an empty speech list now say „Einheit“ / „Einheiten“ wherever one of the units would not be a Rede. The build also refuses three more kinds of mistaken entry in the reviewed corrections list. No stored figure moves, because the 806 held Protokolle parse to the same output as before.
+
+### Changed
+
+- **Withheld units that are not Reden are no longer counted as Reden.** A TOP's „Zurückgehalten“ line says „Rede“ or „Reden“ only when every unit on it would be a Rede, and „Einheit“ or „Einheiten“ otherwise. The note „Keine gezählten Reden; zurückgehaltene … siehe oben“ follows the same rule.
+- **The release changelog calls an erased unit that moved lists „entfernte Einheit“.** A key that left the erased Beiträge and is now listed with the withheld Reden reads „jetzt als entfernte Einheit geführt“, because that list also holds units read as a Beitrag kind.
+
+### Fixed
+
+- **A correction that reads a withheld unit as a Zwischenfrage needs both speakers to be known.** Without nested turns, the reading passes only when the unit's own speaker and the speaker of the Rede before it both have an identity and differ. Before, a missing identity on either side counted as "another speaker", so the reading passed whoever spoke before.
+- **A correction cannot change the kind of a unit another entry already sets.** A withhold or erase entry may no longer give `reads_as` for a unit that a unit-kind entry lists; the unit-kind entry decides what the unit is.
+- **An erase entry for an annex block cannot carry a reading.** An `A<n>` key names an annex block, never a Rede, so `reads_as` on it is refused when the list is checked, instead of later in the parse.
+
+## [0.48.19.0] - 2026-12-08
+
+A Beitrag card on the Dossier page now carries the id its row has in the store, so a link to it reads `#contribution-v1-…` where it used to read `#contribution-contribution-v1-…`. A „Bezugsrede“ link to a withheld Rede now stops 16px below the top of the window instead of on the edge. No figure, stored id or export changes, since every id in the reference store recomputes to the stored one.
+
+### Changed
+
+- **A Beitrag card's anchor is its stored `contributions.id`.** Before, the page added a second `contribution-` in front of it, so no stored id was a card on the page (0 of 8 on the 18/8 Dossier; now 8 of 8). The links from an Abgeordnete page and from a card's „Enthaltender Beitrag“ link use the new anchor.
+- **A „Bezugsrede“ or „Enthaltender Beitrag“ link to a withheld name leaves a margin above it.** Clicking one used to put the name flush against the top of the window. It now lands 16px below, at 1280px and at 375px wide.
+- **A card finds its parent Rede or Beitrag by the store's key rule.** Keys that differ only in spaces or non-breaking spaces still match, and a card whose parent key is blank links to nothing instead of to a withheld row with a blank key. No held Protokoll has such a key, so no current link moves.
+- **Page and store ids follow the store's whitespace rule.** The Rede, Beitrag, withheld-unit, withheld-turn, unprinted-Beitrag and synthetic Rede ids now read their protocol id through it, and all but the unprinted-Beitrag id read their Rede or parser key through it too. A Beitrag whose rede id is only whitespace is keyed by its position, as the store already keyed it.
 
 ## [0.48.18.0] - 2026-12-07
 

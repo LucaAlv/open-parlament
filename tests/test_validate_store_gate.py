@@ -567,16 +567,16 @@ class WithheldGateTest(unittest.TestCase):
             conn.close()
 
     # Value: protects=the stored would_be of each withheld unit is the one in its replayed report, per (sitting, cleaned
-    #   rede_id), both ways; fails_when=persist or a carry-forward inside the replay writes another value, drops a unit or
-    #   a sitting's whole set, or the check keys on raw ids; why_new=TODOS "Store gate: compare each stored
-    #   `withheld_units.would_be` with the report"; seam=gate
+    #   rede_id), both ways; fails_when=persist (the only writer: the replay has no carry-forward for withheld_units) or a
+    #   future transform or second writer stores another value, drops a unit or a sitting's whole set, or the check keys
+    #   on raw ids; why_new=TODOS "Store gate: compare each stored `withheld_units.would_be` with the report"; seam=gate
     # Value: protects=_stored_sitting_reports matches a report to its sitting by the Dokumentnummer cleaned as persist
     #   stores it, and reads no report of a sitting the store does not hold; fails_when=the helper goes back to str() on
     #   the raw Dokumentnummer (a padded one reads as unread) or drops its filter; why_new=the rows above write
     #   18/7 clean; seam=gate; no_claim=checks 8 and 10 share the helper, but only check 10 runs here
     def test_the_stored_would_be_matches_the_report(self) -> None:
         def run(sql: str = "", *, unlink: bool = False, report_id: str | None = None,
-                document_number: str | None = None) -> dict:
+                document_number: str | None = None, xml_withheld_contributions: list | None = None) -> dict:
             tmp = tempfile.TemporaryDirectory()
             self.addCleanup(tmp.cleanup)
             output = Path(tmp.name) / "out"
@@ -590,6 +590,10 @@ class WithheldGateTest(unittest.TestCase):
             if document_number is not None:
                 report = json.loads(report_path.read_text(encoding="utf-8"))
                 report["protocol"]["dokumentnummer"] = document_number
+                report_path.write_text(json.dumps(report), encoding="utf-8")
+            if xml_withheld_contributions is not None:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                report["agenda_items"][0]["xml_withheld_contributions"] = xml_withheld_contributions
                 report_path.write_text(json.dumps(report), encoding="utf-8")
             if unlink:
                 report_path.unlink()
@@ -609,14 +613,75 @@ class WithheldGateTest(unittest.TestCase):
         padded = run(document_number=" 18/7\u00a0")
         self.assertEqual((padded["problems"], padded["reports"]), ([], 1))
         self.assertEqual(run(document_number="18/8")["problems"],
-                         ["1 sittings with stored withheld units but no cached report read: 18/7"])
+                         ["1 sittings with stored withheld units but no cached report read: 18/7",
+                          "no cached report was read for a sitting of the store: check 10 judged nothing"])
+        # xml_withheld_contributions feeds withheld_contributions, not withheld_units (TODOS "Store gate checks 8 and
+        # 10" item 3).
+        self.assertEqual(run(xml_withheld_contributions=[{"rede_id": "R7", "would_be": "beitrag"}])["problems"], [])
         self.assertEqual(run("UPDATE withheld_units SET rede_id = 'R9'")["problems"],
                          ["1 withheld units stored without a record in their report: 18/7 R9",
                           "1 withheld units recorded in the report but not stored: 18/7 R2"])
         self.assertEqual(run(unlink=True)["problems"],
-                         ["1 sittings with stored withheld units but no cached report read: 18/7"])
+                         ["1 sittings with stored withheld units but no cached report read: 18/7",
+                          "no cached report was read for a sitting of the store: check 10 judged nothing"])
         self.assertEqual(run("DELETE FROM withheld_turns; DELETE FROM withheld_units;")["problems"],
                          ["1 withheld units recorded in the report but not stored: 18/7 R2"])
+        # No stored withheld unit and no report read: check 10 judged nothing (item 4).
+        self.assertEqual(run("DELETE FROM withheld_turns; DELETE FROM withheld_units;", unlink=True)["problems"],
+                         ["no cached report was read for a sitting of the store: check 10 judged nothing"])
+        # Each category names its sittings in their order, 18/9 before 18/10, not as text (item 6).
+        two_more = ("INSERT INTO protocols(id, document_number, xml_header_json, xml_cut, created_at, updated_at) "
+                    "VALUES ('p10', '18/10', '{}', 0, 'x', 'x'), ('p9', '18/9', '{}', 0, 'x', 'x'); "
+                    "INSERT INTO withheld_units(id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail, "
+                    "would_be, char_count, word_count, nested_word_count, created_at, updated_at) "
+                    "SELECT w.id || p.id, p.id, w.agenda_item_id || p.id, w.rede_id, w.sequence, w.reason, w.reason_detail, "
+                    "w.would_be, w.char_count, w.word_count, w.nested_word_count, w.created_at, w.updated_at "
+                    "FROM withheld_units w, protocols p WHERE p.id IN ('p10', 'p9');")
+        self.assertEqual(run(two_more)["problems"],
+                         ["2 sittings with stored withheld units but no cached report read: 18/9, 18/10"])
+        # A sitting persisted without a Dokumentnummer is stored under its protocol id: named as that, not as a
+        # sitting whose report went unread (item 8).
+        self.assertEqual(run("UPDATE protocols SET document_number = '5805'")["problems"],
+                         ["1 sittings with stored withheld units stored under no Dokumentnummer (persist read none; "
+                          "the number is its protocol id): 5805",
+                          "no cached report was read for a sitting of the store: check 10 judged nothing"])
+
+    # Value: protects=checks 7 and 10 name a cached report they cannot read as a JSON object (not JSON, not UTF-8, a
+    #   list on top) as a problem of the file, and check 10 names a second report of one sitting (a stray copy) instead
+    #   of merging both; fails_when=json.loads or report.get ends the gate in a traceback, or a stale copy that agrees
+    #   with a wrong store hides the mismatch; why_new=TODOS "Store gate checks 8 and 10" item 7 and "Cut rule 4 and
+    #   gate check 8" item 8; seam=gate; no_claim=the replay refuses such files first, so these reach the checks only
+    #   on a direct call
+    def test_an_unreadable_or_second_cached_report_is_named(self) -> None:
+        broken = (("not JSON", "{", "cannot be read"), ("not UTF-8", b"\xff\xfe{", "cannot be read"),
+                  ("a list", "[]", "is not a JSON object"), ("a list protocol", '{"protocol": ["18/8"]}', "protocol is not a JSON object"))
+        for name, content, said in broken:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / "out"
+                path = self.persisted_store(tmp, output=output)
+                bad = output / "data" / "plenarprotokoll-18-8.json"
+                bad.write_bytes(content) if isinstance(content, bytes) else bad.write_text(content, encoding="utf-8")
+                typed = gate.dip_typed_check(output)
+                self.assertEqual([p for p in typed["problems"] if p.startswith("plenarprotokoll-18-8.json: ")], typed["problems"])
+                self.assertEqual(len(typed["problems"]), 1)
+                self.assertIn(said, typed["problems"][0])
+                self.assertEqual(typed["reports"], 1)
+                self.assertFalse(gate.dip_typed_check_passes(typed))
+                [problem] = gate.withheld_would_be_check(output, path)["problems"]
+                self.assertTrue(problem.startswith("plenarprotokoll-18-8.json: "), problem)
+                self.assertIn(said, problem)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out"
+            path = self.persisted_store(tmp, output=output)
+            canonical = output / "data" / "plenarprotokoll-18-7.json"
+            report = json.loads(canonical.read_text(encoding="utf-8"))
+            # The copy lists a unit the store does not hold: merged, it would read as "recorded but not stored".
+            [unit] = [u for item in report["agenda_items"] for u in item["xml_withheld"]]
+            report["agenda_items"][0]["xml_withheld"].append({**unit, "rede_id": "R8"})
+            (output / "data" / "plenarprotokoll-18-7_old.json").write_text(json.dumps(report), encoding="utf-8")
+            self.assertEqual(gate.withheld_would_be_check(output, path)["problems"],
+                             ["18/7: two cached reports, plenarprotokoll-18-7.json and plenarprotokoll-18-7_old.json: "
+                              "keep one and move the other out of data/"])
 
     # Value: protects=run_gate counts the owner's store before the replay that upgrades it, so store_counts reads a store
     #   without the schema 12 withheld tables as None instead of crashing, and counts them once present;  # pregate-literal: SCHEMA_VERSION=12 the schema that added the withheld tables, on purpose

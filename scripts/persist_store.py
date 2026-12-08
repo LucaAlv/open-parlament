@@ -31,7 +31,7 @@ import protocol_cut
 import reviewed_end_times
 import validate_dip_protocol
 from stable_ids import (
-    canonical_dip_person_id, contribution_occurrence_id, document_id, document_issuer,
+    canonical_dip_person_id, contribution_occurrence_id, key_text, document_id, document_issuer,
     document_number as document_number_canonical,
     roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, stable_key,
     unprinted_contribution_id, withheld_contribution_id, withheld_occurrence_id, withheld_turn_id,
@@ -186,10 +186,8 @@ def dumps(value: Any) -> str:
 
 
 def clean(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = " ".join(str(value).replace("\xa0", " ").split())
-    return text or None
+    """A stored text value by the one key rule (``stable_ids.key_text``)."""
+    return key_text(value)
 
 
 def clean_wording(value: Any) -> str | None:
@@ -462,8 +460,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           -- what the unit would be if accepted: validate_dip_protocol.would_be, or
           -- the withhold entry's reads_as; the CHECK holds it to
           -- validate_dip_protocol.WOULD_BE_VALUES. A store built before 2026-12-07
-          -- lacks the CHECK until a schema bump rebuilds it (a --repersist that
-          -- changes no row keeps the old store).
+          -- lacks the CHECK until a rebuild rewrites it (a --repersist keeps the
+          -- old store only when its rows and its DDL both equal the rebuild's).
           -- erste-reden counts a unit as an earlier Rede only as speech or unreviewed.
           would_be TEXT NOT NULL CHECK (would_be IN (%(would_be_values)s)),
           xml_redner_id TEXT,

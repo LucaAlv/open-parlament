@@ -1506,6 +1506,12 @@ def cached_report_fix(exc: CachedReportError) -> str:
     return f"Fix: move those reports out of data/, then re-fetch their sittings with an online update and {flags}"
 
 
+def fix_sentence(fix: str) -> str:
+    """A fix as one sentence: a typed fix of ``reparse_cached_xml`` already ends
+    in a period, the default ones do not."""
+    return fix if fix.endswith(".") else f"{fix}."
+
+
 # A --backfill-incomplete run stopped by a cached report: parse_args refuses
 # --document-number beside --backfill-incomplete, so a fix that names it says it
 # is a run of its own. A re-run of the backfill acquires a sitting whose report
@@ -1532,10 +1538,25 @@ def backfill_report_fix(exc: CachedReportError) -> str:
 # ``strict`` is for a re-persist, which must not swap in a database built from
 # fewer reports than the cache holds: an unreadable file raises instead.
 def load_existing_detail_entries(
-    output_dir: Path, protocols: list[dict[str, Any]], *, strict: bool = False
+    output_dir: Path, protocols: list[dict[str, Any]], *, strict: bool = False,
+    excluded: Collection[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """The cached dossier reports of the catalog's sittings. ``excluded`` is the
+    exclusion list the caller drops (D2); an online run passes its own (the record
+    plus --exclude-document-number, minus --include-document-number). Left out,
+    it is the record on disk, read only when a duplicate or a shape error needs it."""
+    excluded_numbers: set[str] | None = (
+        None if excluded is None else {normalized_document_number(n) for n in excluded})
+
+    def is_excluded(number: str) -> bool:
+        nonlocal excluded_numbers
+        if excluded_numbers is None:
+            excluded_numbers = recorded_exclusions(output_dir)
+        return number in excluded_numbers
+
     protocol_numbers = {normalized_document_number(protocol.get("dokumentnummer")) for protocol in protocols}
     entries: list[dict[str, Any]] = []
+    seen: dict[str, Path] = {}
     data_dir = output_dir / "data"
     if not data_dir.exists():
         return entries
@@ -1573,15 +1594,26 @@ def load_existing_detail_entries(
             raise CachedReportError(f"{report_path} has no document number; restore source identity before replay")
         if not document_number or document_number not in protocol_numbers:
             continue
+        # A second report of one sitting (a stray copy beside the canonical file):
+        # nothing in either says which a person meant, and merge_detail_entries
+        # would keep whichever sorts last. Raised on a lenient load too; a sitting
+        # on the exclusion list is dropped by every caller, so its copy is not.
+        if document_number in seen and not is_excluded(document_number):
+            raise CachedReportError(
+                f"{report_path} and {seen[document_number]} both hold the report of {document_number}",
+                [document_number],
+                fix="Fix: keep the one report of that sitting in data/, under plenarprotokoll-<WP>-<Nr>.json, "
+                    "and move the other out; then re-run")
+        seen.setdefault(document_number, report_path)
         # Raised even on a lenient load, which would otherwise drop the whole
         # sitting with a warning; a report outside the catalog is never read.
         try:
             derive.require_vote_shape(report)
         except ValueError as exc:
-            # A sitting on the exclusion record keeps its cached report and no caller
-            # reads its shape; the record is read only here, so a malformed record
-            # changes nothing for a load that has no shape error.
-            if document_number not in recorded_exclusions(output_dir):
+            # A sitting on the exclusion list keeps its cached report and no caller
+            # reads its shape; the record is read only when needed, so a malformed
+            # record changes nothing for a load that has no duplicate or shape error.
+            if not is_excluded(document_number):
                 raise CachedReportError(f"{report_path}: {exc}", [document_number]) from exc
         else:
             # The rule's placement, never the one the file kept from an older rule:
@@ -1779,7 +1811,10 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
 
 def _content_digests(database_path: Path) -> dict[str, str] | None:
     """table -> digest of its column names, row count and rows, timestamps left
-    out; None when the file cannot be read that way (then it counts as changed).
+    out, plus one "sqlite_schema" entry digesting the CREATE text of every table,
+    index and trigger, so a changed CHECK or a new index alone counts as a change
+    (a user table cannot take that name); None when the file cannot be read that
+    way (then it counts as changed).
 
     Each row's sha256 is summed modulo 2**256 in whatever order SQLite returns
     the rows, so no table is sorted by its text primary key (that sort was most
@@ -1790,6 +1825,14 @@ def _content_digests(database_path: Path) -> dict[str, str] | None:
         return None
     try:
         digests: dict[str, str] = {}
+        schema = sorted(
+            str(sql)
+            for (sql,) in conn.execute(
+                "SELECT sql FROM sqlite_schema WHERE type IN ('table', 'index', 'trigger')"
+                " AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL"
+            )
+        )
+        digests["sqlite_schema"] = hashlib.sha256("\n".join(schema).encode("utf-8")).hexdigest()
         tables = [
             name
             for (name,) in conn.execute(
@@ -2221,8 +2264,15 @@ def _rebuild_database_from_entries(
     if keep_if_unchanged and database_path.exists() and _same_content(database_path, temp_path):
         temp_path.unlink()
         return Rebuilt(replaced=False, facts_report=report)
-    for line in newly_withheld_lines(database_path, temp_path):
-        print(line, file=sys.stderr)
+    # The summary fails only on rows the build wrote wrong, or on a closed
+    # stderr: the new store is not installed and its staged copy, which holds
+    # the full speech text, goes (TODOS (aj)).
+    try:
+        for line in newly_withheld_lines(database_path, temp_path):
+            print(line, file=sys.stderr)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
     _replace_store(database_path, temp_path)
     return Rebuilt(replaced=True, facts_report=report)
 
@@ -2268,9 +2318,11 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     Beiträge it adds and releases: the sets CHANGES.md lists, read with
     ``release_changes.withheld_fields`` from the two stores. A key that moved
     between the two lists says where it is now. One closing line counts the
-    units the withheld cap would count against the store this build replaces;
-    a release counts against the last published release instead. Nothing when
-    the two stores agree."""
+    units the withheld cap would count against the store this build replaces,
+    when there was one (a first build has nothing to count against, and an
+    initial release no cap); a release counts against the last published
+    release instead. Nothing when the two stores agree."""
+    had_previous = previous_path.exists()
     before, after = _withheld_rows(previous_path), _withheld_rows(staged_path)
     fields = release_changes.withheld_fields(after, before)
     added, released, changed, beitraege_added, beitraege_released = (
@@ -2308,7 +2360,7 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
         lines.append(f"[summary] {_erased_beitraege(len(beitraege_released))} no longer in withheld_contributions:")
         lines += [line(unit, f"was {unit['reason']}") + where_now_rede(unit) for unit in beitraege_released]
     capped = len(release_changes.capped_units(fields))
-    if capped:
+    if capped and had_previous:
         lines.append(
             f"[summary] {capped} of these {'counts' if capped == 1 else 'count'} toward the withheld cap against the store "
             "this build replaced; a release counts against the last published release instead and, above "
@@ -10750,7 +10802,7 @@ def render_contributions_panel(mp: dict[str, Any]) -> str:
         if counts.get(kind)
     )
     links = "".join(
-        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#contribution-{pulse_html.esc(c["id"])}">'
+        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#{pulse_html.esc(c["id"])}">'
         f'BT-PlPr. {pulse_html.esc(c["document_number"])} · {pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0]))}</a></li>'
         for c in mp.get("contribution_links") or []
     )
@@ -14056,7 +14108,7 @@ def main() -> int:
             except CachedReportError as exc:
                 print(
                     f"ERROR [repersist]: {exc}. The previous store is untouched. "
-                    + (f"{exc.fix}. " if exc.fix else f"{cached_report_fix(exc)}, or repair the report in place; then re-run. ")
+                    + (f"{fix_sentence(exc.fix)} " if exc.fix else f"{cached_report_fix(exc)}, or repair the report in place; then re-run. ")
                     + "Docs: README.md#re-persist-the-cached-reports",
                     file=sys.stderr,
                 )
@@ -14268,7 +14320,7 @@ def main() -> int:
         if getattr(args, "backfill_incomplete", False):
             kept = [p for p in protocols if normalized_document_number(p.get("dokumentnummer")) not in listed]
             try:
-                stored_entries = load_existing_detail_entries(output_dir, protocols)
+                stored_entries = load_existing_detail_entries(output_dir, protocols, excluded=listed)
                 # Without the excluded sittings: a damaged file of one does not stop the run.
                 replaced, deferred = replaced_cut_files(output_dir, stored_entries, kept)
             except CachedReportError as exc:
@@ -14347,7 +14399,7 @@ def main() -> int:
         # was narrowed to, and only the acquired sittings are refreshed.
         try:
             existing_entries = [
-                entry for entry in load_existing_detail_entries(output_dir, protocols)
+                entry for entry in load_existing_detail_entries(output_dir, protocols, excluded=listed)
                 if normalized_document_number((entry["report"].get("protocol") or {}).get("dokumentnummer")) not in listed
             ]
         except CachedReportError as exc:
@@ -14417,8 +14469,8 @@ def main() -> int:
                 print(
                     f"ERROR [persist]: {exc}. The previous store is untouched "
                     "(Dossiers wurden bereits geschrieben, puls.html nicht). "
-                    + (backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False) else cached_report_fix(exc))
-                    + ".",
+                    + fix_sentence(backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False)
+                                   else cached_report_fix(exc)),
                     file=sys.stderr,
                 )
                 return 1
