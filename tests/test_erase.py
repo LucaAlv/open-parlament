@@ -1218,6 +1218,33 @@ class ReleaseTests(unittest.TestCase):
                 for key in confirmed:
                     self.assertNotIn(key, problem)
 
+    # Value: protects=TODOS (ag): the cap's cells the tests beside this one leave open: a newly erased Rede and a newly
+    #   erased Beitrag each count and are named until confirmed, an erased Beitrag now a reviewed Rede passes once
+    #   confirmed, and a released reviewed Rede named in --confirm-withheld stands in for no capped key;
+    #   fails_when=a newly erased unit passes unconfirmed, a confirmed set still refuses, or confirming an uncounted key
+    #   lets an unconfirmed erasure through; why_new=only the released and changed erasures had cells; seam=release
+    def test_a_newly_erased_unit_is_capped_until_each_is_confirmed(self):
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        beitrag = unit("fragestunde:1:7", "erased", "21/6")
+        for name, changes, keys in (
+                ("a newly erased Rede", release([unit("R1", "erased"), *others], []), "18/7:R1"),
+                ("a newly erased Beitrag", release(others, [], [beitrag], []), "21/6:fragestunde:1:7")):
+            with self.subTest(name):
+                problem = publish.withheld_cap_problem(changes, [])
+                self.assertIn("3 withheld units", problem)
+                self.assertEqual(cap_groups(problem), ({keys, "18/7:R2", "18/7:R3"}, set(), set()))
+                self.assertNotIn(GROUP_UNLISTED, problem)
+                self.assertIsNone(publish.withheld_cap_problem(changes, [keys, "18/7:R2", "18/7:R3"]))
+        with self.subTest("(t) an erased Beitrag now a reviewed Rede, confirmed"):
+            changes = release([{**beitrag, "reason": "reviewed"}, *others], [], [], [beitrag])
+            self.assertIsNone(publish.withheld_cap_problem(changes, ["21/6:fragestunde:1:7", "18/7:R2", "18/7:R3"]))
+        with self.subTest("a released reviewed Rede confirmed stands in for no capped key"):
+            changes = release([unit("R1", "erased"), *others], [unit("R5", "reviewed")])
+            problem = publish.withheld_cap_problem(changes, ["18/7:R5", "18/7:R2", "18/7:R3"])
+            self.assertIn("3 withheld units", problem)
+            self.assertEqual(cap_groups(problem), ({"18/7:R1"}, set(), set()))
+            self.assertIsNone(publish.withheld_cap_problem(changes, ["18/7:R5", "18/7:R1", "18/7:R2", "18/7:R3"]))
+
     # Value: protects=TODOS (t), (w), ADR 0005: a key no longer listed as erased but now withheld as a Rede for another
     #   reason ships its text in withheld_units, so the refusal asks for that read, not only whether the erase entry was
     #   withdrawn on purpose; whether it left the erased Beiträge (t) or kept its key in withheld_reden (w);

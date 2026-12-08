@@ -730,6 +730,12 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertIn(f"  18/30 N2, Wolf Biermann: erased: {te.REASON}", added)
         self.assertIn(f"  18/30 nested:ID2:2, Gast (Grüne): erased: {te.REASON}", added)
         self.assertTrue(added[-1].startswith("[summary] 3 of these count toward the withheld cap"), added[-1])
+        # Value: protects=TODOS (ag): the newly erased Rede ID1 is named under the Reden heading with its reason and
+        #   detail, besides the two erased Beiträge; fails_when=the summary counts the erased Rede toward the cap but
+        #   lists no line for it, so the owner sees three units and two names; why_new=the asserts above counted it
+        #   only; seam=none
+        self.assertIn("[summary] 1 newly withheld Rede(n), outside every count (ADR 0005):", added)
+        self.assertIn(f"  18/30 ID1, Meier (SPD): erased: {te.REASON}", added)
         released = build.newly_withheld_lines(paths["mixed"], paths["plain"])
         self.assertIn("[summary] 2 erased Beiträge no longer in withheld_contributions:", released)
         self.assertIn(f"  18/30 N2, Wolf Biermann: was erased: {te.REASON}", released)
@@ -798,6 +804,13 @@ class RunSummaryErasureTests(unittest.TestCase):
             "(ADR 0005, ADR 0007); publish_release.py without --publish names them")
         self.assertNotIn("if the last published release lists", "\n".join(lines))
         self.assertEqual(sum("--confirm-withheld" in line for line in lines), 1)
+        # Value: protects=TODOS (ak): a first build (no store to replace) lists what it withholds but says nothing of a
+        #   cap, since there was no store to count against and an initial release has no cap; fails_when=the closing
+        #   line counts every withheld unit "against the store this build replaced" when there was none;
+        #   why_new=a missing store read as an empty one; seam=none
+        first = build.newly_withheld_lines(self.dir / "missing.sqlite", paths["rede"])
+        self.assertIn(f"  21/66 ID216604700, Lorenz Gösta Beutin (Die Linke): erased: {te.REASON}", first)
+        self.assertFalse([line for line in first if "withheld cap" in line or "--confirm-withheld" in line], first)
 
 
 class OutputTests(unittest.TestCase):
