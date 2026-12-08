@@ -444,6 +444,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, dossier-cards):** `stable_ids.key_text` (was `_key_text`) is the one public helper; `persist_store.clean`, `speech_rede_id` and `canonical_dip_person_id` call it (`test_one_key_rule_backs_clean_the_rede_id_and_the_dip_person_id`). Left for the wave-3 text-normaliser refactor, as they are not key ids of this kind: `build_site.profile_rede_id` (~:1259) and the copy at ~:1202, `derive.py` ~:89 and `stable_ids.document_number`.
+
 ### A withheld name lands flush at the top edge
 
 **What:** clicking „Bezugsrede“ or „Enthaltender Beitrag“ on a card scrolls the target `<span id>` on the withheld line to the very top of the viewport (`getBoundingClientRect().top` ≈ 0 at 1280px and at 375px, checked on the 18/8 Dossier), so the first pixels of the line sit on the edge with no breathing room. The page has no sticky header, so nothing hides it. Fix: a `scroll-margin-top` on the withheld spans (or on `[id]` targets generally), per DESIGN.md spacing.
@@ -472,6 +474,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 
 **Effort:** S
 **Priority:** P4
+
+**Done (2026-12-08, dossier-cards):** one rule for every id function: `_protocol_key` (`key_text`, a blank protocol id hashing as "None" as `str(None)` always has) in `speech_occurrence_id`, `contribution_occurrence_id`, `withheld_occurrence_id`, `withheld_turn_id`, `withheld_contribution_id`, `unprinted_contribution_id` and `synthetic_rede_id`; the source key goes through `key_text` in all but `unprinted_contribution_id` (whose DIP activity id is a number), so `contribution_occurrence_id` now hashes the same cleaned `rede_id` as persist (a whitespace-only one takes the index/sequence form, as persist's `clean` already made it). Refusing a blank protocol id was not taken: `--no-persist` renders and hand-built test reports reach these functions with `protocol.get("id")`. No stored id moved: every id of the reference store (speeches 61,104, contributions 46,510, withheld_units 99, withheld_turns 166, unprinted_contributions 1,618) recomputed through the new functions gives the stored id, and none of the 806 cached reports' protocol ids, 118,211 `rede_id` or 7,031 `parent_rede_id` values differs from its `key_text` form, so no page-side id moves either (`test_every_occurrence_id_normalises_its_protocol_id_and_key`).
 
 ### A Beitrag card whose parent is stored as a Beitrag always says „Enthaltender Beitrag“
 
