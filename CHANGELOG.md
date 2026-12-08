@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.21.0] - 2026-12-08
+
+Reading a speaker's name now handles brackets inside brackets, and a chair label with a colon after the role word („Vizepräsidentin: Petra Pau“) counts as the chair's own label. A name with a very long run of unclosed brackets no longer slows a build down. No figure, stored row or export changes. All 806 held Protokolle parse the same as before, apart from the reviewed-list digest of 19/161 and 20/210.
+
+### Fixed
+
+- **A bracket inside a bracket goes with its outer one.** „Volker Beck (Köln (Nord), Wahlkreis)“ now reads as Beck. Before, the inner bracket was dropped on its own and „(Köln“ was taken for the surname, so a wrongly keyed reviewed entry on such a label could pass the check that should stop it. No held name nests brackets.
+- **A chair label with a colon after the role word is recognised as the chair's.** „Vizepräsidentin: Petra Pau“ is now read as Petra Pau, both when the build compares a reviewed entry with the chair's own label and when it lists who chaired the sitting. A reviewed entry wrongly keyed on such a label now stops the build. No held label prints this form.
+- **A very long run of unclosed brackets in a name takes milliseconds.** 200,000 unclosed „(“ in a name or chair label took 8 to 17 seconds to read; they now take a few hundredths of a second.
+
+### Changed
+
+- **The refusal for a reply by a delegate who already gave a Rede says that it stops the whole build.** It used to advise leaving the sitting refused, but this refusal stops the run, not one sitting. It now says that no reviewed entry can record such a reply yet.
+- **Three reviewed entries give DIP's own listing as their reason.** The Erwiderung of Emmi Zeulner in 19/161, the Erklärung nach § 30 of Martin Hess and the Erwiderung of Sebastian Fiedler in 20/210 now cite the DIP Aktivität and page that list them. They used to say DIP lists nothing. Their kinds and counts stay as they were.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
