@@ -256,6 +256,20 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 **Effort:** S
 **Priority:** P4
 
+### The store digest's DDL entry: what the review of 2026-12-08 leaves open
+
+**What:** three latent edges in `build_site._content_digests` (build_site.py:1796-1808), from the review of the repersist-ddl change (Codex edge-case pass):
+1. `name NOT LIKE 'sqlite_%'`, in the new schema query and in the existing tables query, reads `_` as a wildcard, so an object named like `sqliteXguard` drops out of both the DDL and the row digest. Fix: a literal prefix test, `substr(name, 1, 7) != 'sqlite_'`, in both queries.
+2. The schema query takes `type IN ('table', 'index', 'trigger')`, so a changed, missing or extra view leaves the digest unchanged and a `keep_if_unchanged` rebuild keeps it. That makes the new wording in `docs/project-documentation.md` (schema 19 line) and the `withheld_units` SQL comment, "its DDL both equal the rebuild's", too broad. Fix: add `'view'`.
+3. The query reads `sqlite_schema`, an alias SQLite added in 3.33.0. On an older SQLite it raises, `_content_digests` returns None, and every `--repersist` replaces the store (the safe direction). The tables query a few lines below already uses `sqlite_master`. Fix: use `sqlite_master` there too.
+
+**Why:** no input reaches any of them today: `persist_store.initialize` creates no view and no object whose name starts with `sqlite`, and local SQLite is 3.51.0. Each would only make a keep or replace decision wrong for a store that the build did not make.
+
+**Context:** /review of commit 84018d1 (repersist-ddl, 2026-12-08); latent per CLAUDE.md "Review findings: fix now or defer".
+
+**Effort:** S
+**Priority:** P4
+
 ### A withheld unit's nested Reden and Beiträge count nowhere
 
 **What:** a unit withheld by the reviewed list counts as one unit by its reading (`would_be`, `kind`). What it holds of other speakers counts nowhere. Whole Reden nested in a withheld unit are not in `protocol_cut.printed_reden`: 18/2 Haßelmann and Korte (`ID1800202300`), 18/83 Weinberg (`ID1808301300:3`), 19/18 Dröge (`ID191802600`). The Kurzintervention and Erwiderung in 18/83 `ID1808302100:2:2:2` are not in `validate_dip_protocol.printed_kind_counts`, which is 18/83's Kind warning today (DIP 1/1, XML 0/0). Tempel's Kurzintervention is nested marker 8, but Mayer's Erwiderung sits in the unit's own text, so counting the nested turns alone would miss it.
