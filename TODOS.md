@@ -243,6 +243,8 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, withheld-codebook):** `withheld_units.reason` and `withheld_contributions` `reason`, `reason_detail` and `kind` carry `eigene-auswertung`; `withheld_units.reason_detail` stays on the mixed layer, as the parser's refusal can quote source text. `withheld_contributions.kind` is tagged `derived` (it was `dip`). The `withheld_units` caption on the Daten page no longer calls an erased unit a Rede (item 8 of the `reads_as` entry). Export format 34 → 35; no table, column, id or figure moves.
+
 ### `--repersist` keeps a store across a DDL-only change
 
 **What:** `build_site._same_content` (build_site.py:1800-1808) digests rows and column names, never `sqlite_master.sql`, so `--repersist` with `keep_if_unchanged=True` (build_site.py:3067, :2221) keeps an old store when only a CHECK or another constraint changed. A CHECK added or widened without a schema bump never reaches an existing store: the `withheld_units.would_be` CHECK of 2026-12-07 reaches it only at the next schema bump. Fix: add the DDL to the digest, and check that migrated stores (ALTER TABLE ADD COLUMN, whose DDL text differs from a fresh CREATE) are not then replaced on every run.

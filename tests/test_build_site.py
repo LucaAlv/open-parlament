@@ -3278,12 +3278,41 @@ class VotesArchiveTests(unittest.TestCase):
     # Value: protects=why a unit or Beitrag is withheld (speech_kinds.WITHHELD_REASONS, ERASED) and the detail (the
     #   parser's message, the erase entry's file reference) are the project's text and are labelled derived; fails_when=the
     #   columns fall back to the tables' dip tag, so the export captions the project's codes as DIP data;
-    #   why_new=withheld_units.reason was tagged dip (TODOS.md "Stale comments and docs after schema 19"); seam=none
+    #   why_new=withheld_units.reason was tagged dip (TODOS.md "Stale comments and docs after schema 19"); the codes and
+    #   withheld_contributions' fixed formula kept the mixed licence layer until TODOS.md "Withheld reasons are licensed
+    #   as mixed source data"; withheld_units.reason_detail stays mixed, as the parser's refusal can quote source text;
+    #   seam=none
     def test_withheld_reasons_and_details_are_labelled_derived(self) -> None:
-        for table in ("withheld_units", "withheld_contributions"):
-            for column in ("reason", "reason_detail"):
-                with self.subTest(table=table, column=column):
-                    self.assertEqual(build_site.column_source(table, column), "derived")
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
+        layers = {
+            ("withheld_units", "reason"): "eigene-auswertung",
+            ("withheld_units", "reason_detail"): "eigene-auswertung-uebernommene-quelldaten",
+            ("withheld_contributions", "reason"): "eigene-auswertung",
+            ("withheld_contributions", "reason_detail"): "eigene-auswertung",
+        }
+        for (table, column), layer in layers.items():
+            with self.subTest(table=table, column=column):
+                self.assertEqual(build_site.column_source(table, column), "derived")
+                self.assertEqual(dictionary[table]["columns"][column]["license"], layer)
+
+    # Value: protects=withheld_contributions.kind, the parser's Kind of an erased Beitrag, is labelled derived and
+    #   licensed as eigene Auswertung, as contributions.kind and unprinted_contributions.kind are; fails_when=the column
+    #   falls back to the table's dip tag and the mixed layer, so the export captions the project's classification as
+    #   DIP data; why_new=TODOS.md "Withheld reasons are licensed as mixed source data"; seam=none
+    def test_withheld_contribution_kind_is_labelled_derived(self) -> None:
+        self.assertEqual(build_site.column_source("withheld_contributions", "kind"), "derived")
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
+        self.assertEqual(dictionary["withheld_contributions"]["columns"]["kind"]["license"], "eigene-auswertung")
+
+    # Value: protects=the Daten caption of withheld_units says an erased or withheld unit may be a Beitrag, since a
+    #   withhold or erase entry's reads_as can file a zwischenfrage, own_words or another Beitrag kind there;
+    #   fails_when=the caption calls every erased unit a Rede ("eine auf Verlangen entfernte Rede", "ist die Rede
+    #   gelöscht"); why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open", item 8; seam=none
+    def test_withheld_units_caption_does_not_call_every_erased_unit_a_rede(self) -> None:
+        caption = build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
+        self.assertNotIn("entfernte Rede", caption)
+        self.assertNotIn("ist die Rede gelöscht", caption)
+        self.assertIn("Beitrag", caption)
 
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
