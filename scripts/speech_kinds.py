@@ -209,11 +209,39 @@ DIP_BEFRAGUNG_TYPES = DIP_REDE_TYPES | {"Frage", "Antwort", "Zusatzfrage"}
 _TYPED_BEITRAG_KINDS = frozenset({KURZINTERVENTION, ERWIDERUNG, ERKLAERUNG})
 
 
+def _without_brackets(name: str) -> str:
+    """``name`` with each outermost matched pair of brackets and what it holds put to a
+    space, so a bracket inside a bracket goes with its outer one ("Beck (Köln (Nord))"
+    is "Beck "). An unmatched "(" or ")" stays as text ("(ohne Klammerende"). One pass
+    with a stack of open brackets, so a long unclosed run or deep nesting stays linear
+    (a regex scan to the next ")" backtracked over an unclosed run). Without a pair
+    inside a pair it drops what derive.py's ``_NAME_PARENTHESES`` drops."""
+    opened: list[int] = []
+    spans: list[tuple[int, int]] = []
+    for index, char in enumerate(name):
+        if char == "(":
+            opened.append(index)
+        elif char == ")" and opened:
+            start = opened.pop()
+            # Pairs close inner first: this one holds every span that starts after it.
+            while spans and spans[-1][0] > start:
+                spans.pop()
+            spans.append((start, index))
+    if not spans:
+        return name
+    parts, end = [], 0
+    for start, stop in spans:
+        parts.append(name[end:start])
+        end = stop + 1
+    parts.append(name[end:])
+    return " ".join(parts)
+
+
 def _last_word(name: str | None) -> str:
     """The last word of a printed name without its comma and bracketed parts
     ("Volker Beck (Köln), MdB, …" is "beck"), as DIP and the Plenarprotokoll
     both end it."""
-    words = re.sub(r"\([^)]*\)", " ", name or "").split(",")[0].split()
+    words = _without_brackets(name or "").split(",")[0].split()
     # DIP prints some names without their marks (Dagdelen for Dağdelen).
     plain = unicodedata.normalize("NFKD", words[-1].casefold()) if words else ""
     return "".join(char for char in plain if not unicodedata.combining(char))
@@ -224,7 +252,7 @@ def person_name(name: str | None) -> tuple[str, frozenset[str]] | None:
     ("Dr. Heribert Hirte, MdB, CDU/CSU" is ("hirte", {"heribert"})); titles and
     initials end in a point and count as neither. None where no name is left
     ("Dr. h. c.", the shown name of 19/69 ``ID196901400``)."""
-    words = [word for word in re.sub(r"\([^)]*\)", " ", name or "").split(",")[0].split() if not word.endswith(".")]
+    words = [word for word in _without_brackets(name or "").split(",")[0].split() if not word.endswith(".")]
     if not words:
         return None
     given = {_last_word(part) for word in words[:-1] for part in word.split("-")}
@@ -739,7 +767,8 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     reply and who gives it; ``sitting`` (``WP/NR``) goes into that message.
     Where the delegate already holds a Rede of the agenda item, no entry can
     record a delegated Erwiderung: an ``erwiderung`` entry makes that Rede its
-    parent.
+    parent. Such a sitting's ``ReviewedUnitsError`` stops the whole run, as
+    every such error does, until an entry kind for a delegated Erwiderung exists.
     """
     labels: list[RedeLabel] = []
     befragung = BEFRAGUNG in formats
@@ -834,8 +863,9 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                         if earlier:  # an erwiderung entry takes this Rede as parent (the `if listed:` branch above)
                             advice = (f"its Redner already holds Rede {earlier} in this agenda item, which an erwiderung "
                                       "entry would make the parent of the answer and of the Kurzintervention: list it as "
-                                      "rede only if it is a Rede; if it is a reply, add no entry, leave the sitting "
-                                      "refused and record the case in TODOS.md")
+                                      "rede only if it is a Rede; if it is a reply, no entry can record it yet: add none "
+                                      "and record the case in TODOS.md (this error stops the whole run, not only this "
+                                      "sitting)")
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
                         f"(Redner-ID {_redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")

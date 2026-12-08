@@ -4,7 +4,9 @@ list says, and an unlisted one is withheld or refuses its sitting."""
 
 import json
 import tempfile
+import time
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import _support
@@ -363,6 +365,12 @@ class ChairLabelKeyTests(unittest.TestCase):
         ('20/11 last letter missing', 'Vizepräsidentin Katrin Göring-Eckardt', 'Vizepräsidentin Katrin Göring-Eckard'),
         # The 19/24 pair in reverse, so the shorter surname may come in either label.
         ('19/24 reversed, the short one first', 'Vizepräsident Thomas Opperman', 'Vizepräsident Thomas Oppermann'),
+        # No held label prints a colon after the role word; chair_tag still takes it for the chair's.
+        ('role word then colon', 'Vizepräsidentin Petra Pau', 'Vizepräsidentin: Petra Pau'),
+        ('role word then colon, reversed', 'Vizepräsidentin: Petra Pau', 'Vizepräsidentin Petra Pau'),
+        # No held label prints a bracket inside a bracket; the outer one goes with the inner.
+        ('nested brackets', 'Vizepräsidentin Petra Pau', 'Vizepräsidentin Petra Pau (Berlin (Nord), Wahlkreis)'),
+        ('nested brackets, reversed', 'Vizepräsidentin Petra Pau (Berlin (Nord) Mitte)', 'Vizepräsidentin Petra Pau'),
     )
 
     # Value: protects=an entry on the chair's own label stops the run however that label is printed; fails_when=the guard compares
@@ -383,16 +391,43 @@ class ChairLabelKeyTests(unittest.TestCase):
             ('Vizepräsident Wolfgang Kubicki', 'Vizepräsidentin Aydan Özoğuz'),
             ('Vizepräsident Thomas Oppermann', 'Vizepräsident Thomas Opperma'),
             ('Vizepräsidentin Claudia Roth', 'Vizepräsidentin Claudia Rota'),
+            ('Vizepräsidentin: Petra Pau', 'Vizepräsident Wolfgang Kubicki'),
         ):
             with self.subTest(second):
                 self.assertFalse(dip.same_chair(first, second))
                 self.assertFalse(dip.same_chair(second, first))
 
-    # Value: protects=a chair label with no name keeps its printed text as its key; fails_when=the key is read from the missing
-    #   name and the parse crashes; why_new=TODOS item 15 (a); seam=none
+    # Value: protects=a chair label with no name keeps its printed text as its key, and a bare role word ("Vizepräsidentin:")
+    #   names no chair; fails_when=the key is read from the missing name and the parse crashes, or the separator after the role
+    #   word turns all-optional (``\s*:?\s*``), so "Vizepräsidentin" reads "in" as a name and every tag ending in "in" is
+    #   taken for the chair's; why_new=TODOS item 15 (a); the bare role word from the ship coverage audit (2026-12-08);
+    #   seam=none
     def test_a_label_with_no_name_keys_on_its_text(self):
         self.assertEqual(dip.chair_person('Dr. h. c.'), 'Dr. h. c.')
         self.assertFalse(dip.same_chair('Dr. h. c.', 'Vizepräsidentin Aydan Özoğuz'))
+        self.assertEqual(dip.chair_person('Vizepräsidentin'), 'vizeprasidentin')
+        self.assertEqual(dip.sitting_chairs([ET.fromstring('<name>Vizepräsidentin:</name>')]), set())
+
+    # Value: protects=a colon after the role word keys the label on the name, in chair_person and in sitting_chairs alike;
+    #   fails_when=the pattern needs a space after the role word, so the label keys on the role word and a mis-keyed entry on
+    #   the chair's own label passes, or a space must stand on one given side of the colon, or a title after the colon stays in
+    #   the name; why_new=TODOS "Turns DIP types otherwise" item 15 (colon form); the spacing and title rows from the ship
+    #   coverage audit (2026-12-08); seam=none
+    def test_a_colon_after_the_role_word_keys_on_the_name(self):
+        for label in ('Vizepräsidentin: Petra Pau', 'Vizepräsidentin:Petra Pau', 'Vizepräsidentin : Petra Pau'):
+            with self.subTest(label):
+                self.assertEqual(dip.chair_person(label), 'pau')
+        tags = [ET.fromstring(f'<name>{label}</name>') for label in (
+            'Vizepräsidentin: Petra Pau', 'Präsident Dr. Norbert Lammert', 'Alterspräsident: Dr. Hermann Otto Solms')]
+        self.assertEqual(dip.sitting_chairs(tags), {'Petra Pau', 'Norbert Lammert', 'Hermann Otto Solms'})
+
+    # Value: protects=a chair label with a long run of unclosed "(" is keyed fast (checklist class 8); fails_when=the bracket
+    #   scan in speech_kinds.person_name backtracks over the run (14 to 21 s for 200,000); why_new=TODOS "Turns DIP types
+    #   otherwise" item 15 (parentheses); seam=none
+    def test_a_long_unclosed_run_in_a_label_is_keyed_fast(self):
+        started = time.monotonic()
+        dip.chair_person('Vizepräsidentin ' + '(' * 200_000)
+        self.assertLess(time.monotonic() - started, 1.0)
 
 
 class MakeEntriesTests(unittest.TestCase):

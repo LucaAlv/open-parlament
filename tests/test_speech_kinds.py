@@ -12,6 +12,7 @@ XML (long speech text trimmed, structure and wording kept):
 
 from __future__ import annotations
 
+import time
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -41,6 +42,47 @@ def synthetic_rede(rede_id: str, redner_id: str, name: str, *, fraktion: str = "
         + (f"<rolle><rolle_lang>{rolle}</rolle_lang></rolle>" if rolle else "")
         + f'</name></redner>{name}:</p><p klasse="J_1">Text von {nachname}.</p>{tail}</rede>'
     )
+
+
+class NameFoldingTests(unittest.TestCase):
+    """``_last_word`` and ``person_name`` fold a printed name as DIP and the
+    Plenarprotokoll both end it: bracketed parts and what follows a comma go."""
+
+    # Value: protects=an ordinary name keeps its key while the bracket scan changes; fails_when=the scan drops or keeps the
+    #   wrong words; why_new=TODOS "Turns DIP types otherwise" item 15 (parentheses); seam=none
+    def test_ordinary_names_keep_their_keys(self) -> None:
+        self.assertEqual(sk._last_word("Volker Beck (Köln), MdB, BÜNDNIS 90/DIE GRÜNEN"), "beck")
+        self.assertEqual(sk._last_word("(ohne Klammerende"), "klammerende")
+        self.assertEqual(sk.person_name("Dr. Heribert Hirte, MdB, CDU/CSU"), ("hirte", frozenset({"heribert"})))
+        self.assertIsNone(sk.person_name("Dr. h. c."))
+
+    # Value: protects=a bracket inside a bracket goes with its outer one, as the old ``[^)]`` scan dropped it up to the comma,
+    #   and so do two pairs side by side inside one; fails_when=the scan drops only the innermost pair, so "(Köln (Nord),
+    #   Wahlkreis)" leaves "(Köln" as the surname, or a closing pair drops only the last span it holds (``if`` for ``while``),
+    #   so "(A (B) (C))" leaves "(A" as a given name; why_new=/review of turn-guard-leftovers (2026-12-08, Codex); the
+    #   side-by-side row from the ship coverage audit (2026-12-08); seam=none
+    def test_a_nested_bracket_goes_with_its_outer_one(self) -> None:
+        self.assertEqual(sk._last_word("Volker Beck (Köln (Nord), Wahlkreis), MdB"), "beck")
+        self.assertEqual(sk.person_name("Petra Pau (Berlin (Nord) Mitte)"), ("pau", frozenset({"petra"})))
+        self.assertEqual(sk.person_name("Petra (A (B) C) Pau (D)"), ("pau", frozenset({"petra"})))
+        self.assertEqual(sk.person_name("Petra (A (B) (C)) Pau"), ("pau", frozenset({"petra"})))
+        # An unmatched ")" stays as text, as before.
+        self.assertEqual(sk._last_word("Beck)"), "beck)")
+
+    # Value: protects=a long run of unclosed "(" in a name or title stays fast (checklist class 8); fails_when=the bracket scan
+    #   backtracks over the run, quadratic in its length (14 to 21 s for 200,000 through chair_person); why_new=TODOS
+    #   "Turns DIP types otherwise" item 15 (parentheses); seam=none
+    def test_a_long_unclosed_run_stays_fast(self) -> None:
+        for case, hostile in (
+            ("unclosed run", "(" * 200_000 + "a"),
+            ("deep nesting", "(" * 100_000 + "a" + ")" * 100_000 + " Beck"),
+            ("unclosed run before a pair", "(" * 100_000 + "(a) Beck"),
+        ):
+            for fold in (sk._last_word, sk.person_name):
+                with self.subTest(case, fold=fold.__name__):
+                    started = time.monotonic()
+                    fold(hostile)
+                    self.assertLess(time.monotonic() - started, 1.0)
 
 
 class KurzinterventionTests(unittest.TestCase):
