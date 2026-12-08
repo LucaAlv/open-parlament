@@ -745,7 +745,8 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     reply and who gives it; ``sitting`` (``WP/NR``) goes into that message.
     Where the delegate already holds a Rede of the agenda item, no entry can
     record a delegated Erwiderung: an ``erwiderung`` entry makes that Rede its
-    parent.
+    parent. Such a sitting's ``ReviewedUnitsError`` stops the whole run, as
+    every such error does, until an entry kind for a delegated Erwiderung exists.
     """
     labels: list[RedeLabel] = []
     befragung = BEFRAGUNG in formats
@@ -840,8 +841,9 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                         if earlier:  # an erwiderung entry takes this Rede as parent (the `if listed:` branch above)
                             advice = (f"its Redner already holds Rede {earlier} in this agenda item, which an erwiderung "
                                       "entry would make the parent of the answer and of the Kurzintervention: list it as "
-                                      "rede only if it is a Rede; if it is a reply, add no entry, leave the sitting "
-                                      "refused and record the case in TODOS.md")
+                                      "rede only if it is a Rede; if it is a reply, no entry can record it yet: add none "
+                                      "and record the case in TODOS.md (this error stops the whole run, not only this "
+                                      "sitting)")
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
                         f"(Redner-ID {_redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")
