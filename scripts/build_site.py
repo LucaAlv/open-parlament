@@ -1536,6 +1536,7 @@ def load_existing_detail_entries(
 ) -> list[dict[str, Any]]:
     protocol_numbers = {normalized_document_number(protocol.get("dokumentnummer")) for protocol in protocols}
     entries: list[dict[str, Any]] = []
+    seen: dict[str, Path] = {}
     data_dir = output_dir / "data"
     if not data_dir.exists():
         return entries
@@ -1573,6 +1574,17 @@ def load_existing_detail_entries(
             raise CachedReportError(f"{report_path} has no document number; restore source identity before replay")
         if not document_number or document_number not in protocol_numbers:
             continue
+        # A second report of one sitting (a stray copy beside the canonical file):
+        # nothing in either says which a person meant, and merge_detail_entries
+        # would keep whichever sorts last. Raised on a lenient load too; a sitting
+        # on the exclusion record is dropped by every caller, so its copy is not.
+        if document_number in seen and document_number not in recorded_exclusions(output_dir):
+            raise CachedReportError(
+                f"{report_path} and {seen[document_number]} both hold the report of {document_number}",
+                [document_number],
+                fix="Fix: keep the one report of that sitting in data/, under plenarprotokoll-<WP>-<Nr>.json, "
+                    "and move the other out; then re-run")
+        seen.setdefault(document_number, report_path)
         # Raised even on a lenient load, which would otherwise drop the whole
         # sitting with a warning; a report outside the catalog is never read.
         try:

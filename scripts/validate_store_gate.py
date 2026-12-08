@@ -449,23 +449,24 @@ def dip_typed_check(output_dir: Path) -> dict[str, Any]:
 
     recorded = site.recorded_exclusions(output_dir)
     read = 0
+    problems: list[str] = []
 
     def reports() -> Any:
         nonlocal read
-        for path in sorted((output_dir / "data").glob("plenarprotokoll-[0-9]*-[0-9]*.json")):
-            report = json.loads(path.read_text(encoding="utf-8"))
+        for _path, report in _cached_reports(output_dir, problems):
             if site.normalized_document_number((report.get("protocol") or {}).get("dokumentnummer")) in recorded:
                 continue
             read += 1
             yield {"report": report}
 
     rows = site.unlisted_dip_typed_reden(reports())
-    return {"reports": read, "rows": rows}
+    return {"reports": read, "rows": rows, "problems": problems}
 
 
 def dip_typed_check_passes(result: dict[str, Any]) -> bool:
-    """Check 7 passes when it read a report and named no row."""
-    return result["reports"] > 0 and not result["rows"]
+    """Check 7 passes when it read a report, named no row and could read every
+    cached report."""
+    return result["reports"] > 0 and not result["rows"] and not result["problems"]
 
 
 def _recomputed_cut(number: str, text: str, aktivitaeten: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -491,14 +492,43 @@ def _unprinted_row(dip_activity_id: str, kind: str, dip_person_id: str | None, p
     return f"{dip_activity_id} {kind} person {dip_person_id or '(none)'} {page if page is not None else '(no page)'}{quadrant or ''}"
 
 
-def _stored_sitting_reports(output_dir: Path, numbers: Any) -> Iterator[tuple[str, dict[str, Any]]]:
-    """The cached reports of the sittings in ``numbers``, one at a time, each
-    with its Dokumentnummer cleaned as persist stores it."""
+def _cached_reports(output_dir: Path, problems: list[str]) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Every cached report in ``data/``, one at a time, by file name. A file
+    that cannot be read as a JSON object, or whose ``protocol`` is not one, is
+    named in ``problems`` and skipped. The replay refuses such a file first
+    (``load_existing_detail_entries``, strict), so this covers a direct call of
+    a check and a replay that comes to let one through."""
     for path in sorted((output_dir / "data").glob("plenarprotokoll-[0-9]*-[0-9]*.json")):
-        report = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
+            problems.append(f"{path.name}: the cached report cannot be read: {exc}")
+            continue
+        if not isinstance(report, dict):
+            problems.append(f"{path.name}: the cached report is not a JSON object")
+            continue
+        if not isinstance(report.get("protocol") or {}, dict):
+            problems.append(f"{path.name}: the cached report's protocol is not a JSON object")
+            continue
+        yield path, report
+
+
+def _stored_sitting_reports(output_dir: Path, numbers: Any, problems: list[str]) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The cached reports of the sittings in ``numbers``, one at a time, each
+    with its Dokumentnummer cleaned as persist stores it. A second report of a
+    sitting (a stray copy beside the canonical file) is named in ``problems``
+    and not read: nothing in either says which one a person meant."""
+    seen: dict[str, Path] = {}
+    for path, report in _cached_reports(output_dir, problems):
         number = persist_store.clean((report.get("protocol") or {}).get("dokumentnummer"))
-        if number in numbers:
-            yield number, report
+        if number not in numbers:
+            continue
+        if number in seen:
+            problems.append(f"{number}: two cached reports, {seen[number].name} and {path.name}: "
+                            "keep one and move the other out of data/")
+            continue
+        seen[number] = path
+        yield number, report
 
 
 _SITTING_NUMBER = re.compile(r"([0-9]+)/([0-9]+)")
@@ -548,14 +578,20 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     whole: list[str] = []
     looks_cut: list[dict[str, Any]] = []
     read: set[str] = set()
-    for number, report in _stored_sitting_reports(output_dir, marked):
+    for number, report in _stored_sitting_reports(output_dir, marked, problems):
         read.add(number)
         xml_path = output_dir / "data" / "xml" / f"plenarprotokoll-{number.replace('/', '-')}.xml"
         if not xml_path.is_file():
             problems.append(f"{number}: no cached XML to check the mark against")
             continue
-        text = xml_path.read_text(encoding="utf-8")
-        root = ET.fromstring(text)
+        try:
+            text = xml_path.read_text(encoding="utf-8")
+            root = ET.fromstring(text)
+        except (OSError, UnicodeDecodeError, ET.ParseError) as exc:
+            # ET.ParseError is a SyntaxError, no ValueError. The replay refuses such
+            # a file first (build_site.reparse_cached_xml).
+            problems.append(f"{number}: its cached XML {xml_path.name} cannot be read as XML: {exc}")
+            continue
         aktivitaeten = (report.get("api_records") or {}).get("aktivitaeten")
         try:
             notice = protocol_cut.first_edition_notice(root)
@@ -599,7 +635,11 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
                 # Not parsed under the rule: rule 3 has no count to compare DIP's with.
                 problems.append(f"{number}: its report holds no count of printed Reden to judge rule 3 by")
                 continue
-            evidence = protocol_cut.unmarked_cut_evidence(root, aktivitaeten, printed)
+            try:
+                evidence = protocol_cut.unmarked_cut_evidence(root, aktivitaeten, printed, number)
+            except protocol_cut.ProtocolCutError as exc:
+                problems.append(str(exc))
+                continue
             if evidence:
                 looks_cut.append({"document_number": number, **evidence})
     if not read:
@@ -679,7 +719,8 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
         conn.close()
     recorded: dict[tuple[str, str | None], Any] = {}
     read: set[str] = set()
-    for number, report in _stored_sitting_reports(output_dir, numbers):
+    problems: list[str] = []
+    for number, report in _stored_sitting_reports(output_dir, numbers, problems):
         read.add(number)
         # Only agenda_items[].xml_withheld feeds withheld_units (persist_withheld);
         # xml_withheld_contributions feeds withheld_contributions.
@@ -700,8 +741,8 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
         "sittings with stored withheld units but no cached report read": sorted(
             {number for number, _rede_id in stored if number not in read}),
     }
-    problems = [f"{len(names)} {category}: {', '.join(sorted(names)[:10])}"
-                for category, names in found.items() if names]
+    problems += [f"{len(names)} {category}: {', '.join(sorted(names)[:10])}"
+                 for category, names in found.items() if names]
     return {"units": len(stored), "reports": len(read), "problems": problems}
 
 

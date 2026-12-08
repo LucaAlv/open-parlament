@@ -618,6 +618,43 @@ class WithheldGateTest(unittest.TestCase):
         self.assertEqual(run("DELETE FROM withheld_turns; DELETE FROM withheld_units;")["problems"],
                          ["1 withheld units recorded in the report but not stored: 18/7 R2"])
 
+    # Value: protects=checks 7 and 10 name a cached report they cannot read as a JSON object (not JSON, not UTF-8, a
+    #   list on top) as a problem of the file, and check 10 names a second report of one sitting (a stray copy) instead
+    #   of merging both; fails_when=json.loads or report.get ends the gate in a traceback, or a stale copy that agrees
+    #   with a wrong store hides the mismatch; why_new=TODOS "Store gate checks 8 and 10" item 7 and "Cut rule 4 and
+    #   gate check 8" item 8; seam=gate; no_claim=the replay refuses such files first, so these reach the checks only
+    #   on a direct call
+    def test_an_unreadable_or_second_cached_report_is_named(self) -> None:
+        broken = (("not JSON", "{", "cannot be read"), ("not UTF-8", b"\xff\xfe{", "cannot be read"),
+                  ("a list", "[]", "is not a JSON object"), ("a list protocol", '{"protocol": ["18/8"]}', "protocol is not a JSON object"))
+        for name, content, said in broken:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / "out"
+                path = self.persisted_store(tmp, output=output)
+                bad = output / "data" / "plenarprotokoll-18-8.json"
+                bad.write_bytes(content) if isinstance(content, bytes) else bad.write_text(content, encoding="utf-8")
+                typed = gate.dip_typed_check(output)
+                self.assertEqual([p for p in typed["problems"] if p.startswith("plenarprotokoll-18-8.json: ")], typed["problems"])
+                self.assertEqual(len(typed["problems"]), 1)
+                self.assertIn(said, typed["problems"][0])
+                self.assertEqual(typed["reports"], 1)
+                self.assertFalse(gate.dip_typed_check_passes(typed))
+                [problem] = gate.withheld_would_be_check(output, path)["problems"]
+                self.assertTrue(problem.startswith("plenarprotokoll-18-8.json: "), problem)
+                self.assertIn(said, problem)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out"
+            path = self.persisted_store(tmp, output=output)
+            canonical = output / "data" / "plenarprotokoll-18-7.json"
+            report = json.loads(canonical.read_text(encoding="utf-8"))
+            # The copy lists a unit the store does not hold: merged, it would read as "recorded but not stored".
+            [unit] = [u for item in report["agenda_items"] for u in item["xml_withheld"]]
+            report["agenda_items"][0]["xml_withheld"].append({**unit, "rede_id": "R8"})
+            (output / "data" / "plenarprotokoll-18-7_old.json").write_text(json.dumps(report), encoding="utf-8")
+            self.assertEqual(gate.withheld_would_be_check(output, path)["problems"],
+                             ["18/7: two cached reports, plenarprotokoll-18-7.json and plenarprotokoll-18-7_old.json: "
+                              "keep one and move the other out of data/"])
+
     # Value: protects=run_gate counts the owner's store before the replay that upgrades it, so store_counts reads a store
     #   without the schema 12 withheld tables as None instead of crashing, and counts them once present;  # pregate-literal: SCHEMA_VERSION=12 the schema that added the withheld tables, on purpose
     #   fails_when=store_counts queries withheld_units unconditionally (OperationalError on a schema 11 store, Codex P1 at ship);

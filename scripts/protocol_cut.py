@@ -163,19 +163,17 @@ def _dip_rede(activity: dict[str, Any]) -> bool:
     return activity.get("aktivitaetsart") == DIP_REDE and not CHAIR.search(str(activity.get("titel") or ""))
 
 
-def _distinct(aktivitaeten: list[dict[str, Any]] | None, sitting: str | None = None) -> list[dict[str, Any]]:
+def _distinct(aktivitaeten: list[dict[str, Any]] | None, sitting: str) -> list[dict[str, Any]]:
     """DIP's Aktivitäten, each once by id: the client joins cursor pages, which
     may repeat one. An Aktivität without an id has nothing to collapse a repeat
-    by. With ``sitting`` (``protocol_cut``), one that can become an entry (a
+    by, and nothing else identifies a DIP Rede (title, person and place can
+    repeat for two). So one that can become an entry or that rule 3 counts (a
     "Rede" the rule counts, or a "Rede (zu Protokoll gegeben)") is refused, for
-    an entry is stored under its id; any other is kept as often as DIP lists
-    it, a repeat across cursor pages included. A rule that comes to count such
-    a kind must deduplicate it first, or refuse it.
-
-    Without ``sitting``, every id-less one is kept as often as DIP lists it:
-    rule 3 (``unmarked_cut_evidence``) counts id-less DIP Reden, repeats
-    included. A repeat can only raise a false rule-3 gate problem, which a
-    person reads; it moves no figure, for rule 3 marks nothing."""
+    an entry is stored under its id and rule 3 would count each repeat; any
+    other is kept as often as DIP lists it, a repeat across cursor pages
+    included. A rule that comes to count such a kind must deduplicate it first,
+    or refuse it. ``protocol_cut`` and ``unmarked_cut_evidence`` (rule 3) both
+    refuse this way."""
     seen: set[str] = set()
     distinct = []
     for activity in aktivitaeten or []:
@@ -183,7 +181,7 @@ def _distinct(aktivitaeten: list[dict[str, Any]] | None, sitting: str | None = N
             continue
         activity_id = str(activity.get("id") or "").strip()
         if not activity_id:
-            if sitting is not None and (_dip_rede(activity) or activity.get("aktivitaetsart") == DIP_ZU_PROTOKOLL):
+            if _dip_rede(activity) or activity.get("aktivitaetsart") == DIP_ZU_PROTOKOLL:
                 raise ProtocolCutError(f"{sitting}: DIP lists an Aktivität without an id ({activity.get('titel') or '(no title)'})")
             distinct.append(activity)
         elif activity_id not in seen:
@@ -353,16 +351,18 @@ def cut_summary(parsed: dict[str, Any], aktivitaeten: list[dict[str, Any]] | Non
 RULE3_MIN = 5
 
 
-def unmarked_cut_evidence(root: ET.Element, aktivitaeten: list[dict[str, Any]] | None, speech_count: int) -> dict[str, Any] | None:
+def unmarked_cut_evidence(root: ET.Element, aktivitaeten: list[dict[str, Any]] | None, speech_count: int,
+                          sitting: str) -> dict[str, Any] | None:
     """For a file without the notice: the counts that make it look cut (at least
     ``RULE3_MIN`` DIP Reden after its last ``<rede>`` by page and quadrant
     (``after_cut``), and at least ``RULE3_MIN`` more DIP Reden, the chair's left
     out, than ``speech_count``, its printed Reden (``printed_reden``)), else
-    None. None too where the Inhaltsverzeichnis gives no page."""
+    None. None too where the Inhaltsverzeichnis gives no page. Raises
+    ProtocolCutError, naming ``sitting``, for an id-less DIP Rede (``_distinct``)."""
     last = last_printed_rede(root)
     if last is None or last["page"] is None:
         return None
-    reden = [a for a in _distinct(aktivitaeten) if _dip_rede(a)]
+    reden = [a for a in _distinct(aktivitaeten, sitting) if _dip_rede(a)]
     cut_at = (last["page"], last["quadrant"] or "")
     after = sum(1 for a in reden if after_cut(_place(a), cut_at))
     more = len(reden) - speech_count
