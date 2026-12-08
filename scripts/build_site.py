@@ -1779,7 +1779,10 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
 
 def _content_digests(database_path: Path) -> dict[str, str] | None:
     """table -> digest of its column names, row count and rows, timestamps left
-    out; None when the file cannot be read that way (then it counts as changed).
+    out, plus one "sqlite_schema" entry digesting the CREATE text of every table,
+    index and trigger, so a changed CHECK or a new index alone counts as a change
+    (a user table cannot take that name); None when the file cannot be read that
+    way (then it counts as changed).
 
     Each row's sha256 is summed modulo 2**256 in whatever order SQLite returns
     the rows, so no table is sorted by its text primary key (that sort was most
@@ -1790,6 +1793,14 @@ def _content_digests(database_path: Path) -> dict[str, str] | None:
         return None
     try:
         digests: dict[str, str] = {}
+        schema = sorted(
+            str(sql)
+            for (sql,) in conn.execute(
+                "SELECT sql FROM sqlite_schema WHERE type IN ('table', 'index', 'trigger')"
+                " AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL"
+            )
+        )
+        digests["sqlite_schema"] = hashlib.sha256("\n".join(schema).encode("utf-8")).hexdigest()
         tables = [
             name
             for (name,) in conn.execute(

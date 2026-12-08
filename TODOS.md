@@ -251,6 +251,24 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 
 **Context:** erste-reden-check plan, decision D3 (2026-12-07); ship review of PR #252 (2026-12-07).
 
+**Done (2026-12-08, repersist-ddl):** `build_site._content_digests` adds one `sqlite_schema` entry: the sha256 of the sorted CREATE text of every table, index and trigger (`sql IS NOT NULL`, so SQLite's auto-indexes stay out). A `keep_if_unchanged` rebuild now replaces a store whose rows equal the rebuild's but whose DDL lacks the `would_be` CHECK or an index (`tests/test_repersist.py` `test_a_store_lacking_a_check_is_replaced`, `test_a_store_lacking_an_index_is_replaced`, both seen to fail first). Every rebuild writes a fresh staged store, so its DDL is the same on each run: an ALTER-migrated store is replaced once and kept on the next run (`test_an_alter_migrated_store_is_replaced_once_then_kept`). The `withheld_units` SQL comment and `docs/project-documentation.md`, which said a no-row-change `--repersist` keeps a store without the CHECK, now say it replaces it. No figure moves: the digest decides only whether the store file is swapped.
+
+**Effort:** S
+**Priority:** P4
+
+### The store digest's DDL entry: what the review of 2026-12-08 leaves open
+
+**What:** five open edges in `build_site._content_digests` (build_site.py:1796-1808): items 1-3 from the review of the repersist-ddl change (Codex edge-case pass), items 4-5 from its ship run:
+1. `name NOT LIKE 'sqlite_%'`, in the new schema query and in the existing tables query, reads `_` as a wildcard, so an object named like `sqliteXguard` drops out of both the DDL and the row digest. Fix: a literal prefix test, `substr(name, 1, 7) != 'sqlite_'`, in both queries.
+2. The schema query takes `type IN ('table', 'index', 'trigger')`, so a changed, missing or extra view leaves the digest unchanged and a `keep_if_unchanged` rebuild keeps it. That makes the new wording in `docs/project-documentation.md` (schema 19 line) and the `withheld_units` SQL comment, "its DDL both equal the rebuild's", too broad. Fix: add `'view'`.
+3. The query reads `sqlite_schema`, an alias SQLite added in 3.33.0. On an older SQLite it raises, `_content_digests` returns None, and every `--repersist` replaces the store (the safe direction). The tables query a few lines below already uses `sqlite_master`. Fix: use `sqlite_master` there too.
+4. The digest hashes the CREATE text as SQLite stored it, `--` comments and whitespace included, so a comment-only edit in `persist_store.initialize` replaces every existing store once on its next `--repersist` (this change's own `withheld_units` comment edit does that). No figure moves; the cost is one file swap. Fix, if the churn matters: strip comments and collapse whitespace before hashing. (Ship adversarial review, 2026-12-08.)
+5. Test hygiene: `test_an_alter_migrated_store_is_replaced_once_then_kept` says it protects the DDL replace, but its "replaced" half passes without the schema digest, because re-adding `person_roles_json` moves the column to the end and the per-table column digest already catches that. Only its "then kept" half is new. Fix: build the ALTER-migrated store so its column order matches a fresh one (for example by migrating a column that is already last), or narrow the value card. (Ship coverage audit, 2026-12-08.)
+
+**Why:** no input reaches any of them today: `persist_store.initialize` creates no view and no object whose name starts with `sqlite`, and local SQLite is 3.51.0. Each would only make a keep or replace decision wrong for a store that the build did not make.
+
+**Context:** /review of commit 84018d1 (repersist-ddl, 2026-12-08); latent per CLAUDE.md "Review findings: fix now or defer".
+
 **Effort:** S
 **Priority:** P4
 

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.23.0] - 2026-12-08
+
+A `--repersist` now replaces a store whose table or index definitions differ from the rebuild's, even when every row is the same. Before, such a store was kept, so a store built before 2026-12-07 kept running without the CHECK that holds `withheld_units.would_be` to its allowed values. No figure, stored id or export changes. The rule decides only whether the store file is swapped.
+
+### Fixed
+
+- **A store missing a CHECK or an index is replaced on the next `--repersist`.** The comparison that decides whether to keep the old store now also compares the definition of every table, index and trigger, not only the rows.
+- **A store an older build changed with `ALTER TABLE` is replaced once, then kept.** Every rebuild writes the same definitions, so a store is not replaced again on each later run.
+
 ## [0.48.22.0] - 2026-12-08
 
 The release script now refuses a draft data release and a stalled origin instead of misreading the first or hanging on the second. A dry run that cannot check the previous release still rehearses the release directory. A build's run summary no longer leaves a staged store behind when it fails, and a first build no longer prints a withheld-cap line. No figure, stored value or export changes. Only the release script and the build's summary on stderr changed.
