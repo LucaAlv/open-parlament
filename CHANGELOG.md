@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.21.0] - 2026-12-08
+
+A `--repersist` now replaces a store whose table or index definitions differ from the rebuild's, even when every row is the same. Before, such a store was kept, so a store built before 2026-12-07 kept running without the CHECK that holds `withheld_units.would_be` to its allowed values. No figure, stored id or export changes. The rule decides only whether the store file is swapped.
+
+### Fixed
+
+- **A store missing a CHECK or an index is replaced on the next `--repersist`.** The comparison that decides whether to keep the old store now also compares the definition of every table, index and trigger, not only the rows.
+- **A store an older build changed with `ALTER TABLE` is replaced once, then kept.** Every rebuild writes the same definitions, so a store is not replaced again on each later run.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
