@@ -457,6 +457,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, dossier-cards):** `.top-withheld span[id] { scroll-margin-top:16px; }` (DESIGN.md spacing.lg, the value `.speech-card` uses) covers the names on both withheld lines; a rule for every `[id]` was not taken, as `.top-card` and `aside` already set their own margin (`test_a_withheld_name_scrolls_to_a_margin_below_the_edge`). Browser check on the 18/8 Dossier rendered from the cached report, clicking each of its two „Bezugsrede“ links: the target span's `getBoundingClientRect().top` is 16 at 1280px and 15.8 at 375px, against 0 and −0.2 on main.
+
 ### Two parent lookups on a Beitrag card still compare raw keys
 
 **What:** in `render_html.render_contribution_details`, the `xml_speakers` and `xml_contributions` branches compare `parent_rede_id` with the raw `rede_id` text, while the two withheld branches now match through the id functions. A parent key differing only in whitespace would lose its link. Fix: compare through `speech_rede_id` / the normalising helper above.

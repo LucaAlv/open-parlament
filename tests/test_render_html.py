@@ -431,6 +431,13 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn("scroll-margin-top:var(--aside-gap);", aside)
         self.assertIn("scroll-margin-top:var(--aside-gap);", self._css_block(css, ".top-card"))
 
+    # Value: protects=a „Bezugsrede“ or „Enthaltender Beitrag“ link lands its withheld name 16px below the viewport edge,
+    #   as a speech card does (DESIGN.md spacing.lg); fails_when=the rule goes and the name sits flush at the top edge;
+    #   why_new=TODOS "A withheld name lands flush at the top edge"; seam=none; no_claim=the scroll itself (browser-checked)
+    def test_a_withheld_name_scrolls_to_a_margin_below_the_edge(self) -> None:
+        css = self._page_css(self._render([self._item(1, 1)]))
+        self.assertIn("scroll-margin-top:16px;", self._css_block(css, ".top-withheld span[id]"))
+
     def test_collapse_rules_live_only_in_screen_media_blocks(self) -> None:
         css = self._page_css(self._render([self._item(1, 1)]))
         desktop_rule = "nth-child(n+%d)" % (pulse_html.ATTENTION_PREVIEW_ROWS + 1)

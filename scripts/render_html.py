@@ -4308,6 +4308,9 @@ def render_html(
       color:var(--muted);
       font-size:.9rem;
     }}
+    .top-withheld span[id] {{
+      scroll-margin-top:16px; /* a card's parent link lands below the edge, as .speech-card does */
+    }}
     .top-documents {{
       display:flex;
       align-items:baseline;
