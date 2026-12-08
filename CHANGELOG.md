@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.19.0] - 2026-12-08
+
+A Beitrag card on the Dossier page now carries the id its row has in the store, so a link to it reads `#contribution-v1-…` where it used to read `#contribution-contribution-v1-…`. A „Bezugsrede“ link to a withheld Rede now stops 16px below the top of the window instead of on the edge. No figure, stored id or export changes, since every id in the reference store recomputes to the stored one.
+
+### Changed
+
+- **A Beitrag card's anchor is its stored `contributions.id`.** Before, the page added a second `contribution-` in front of it, so no stored id was a card on the page (0 of 8 on the 18/8 Dossier; now 8 of 8). The links from an Abgeordnete page and from a card's „Enthaltender Beitrag“ link use the new anchor.
+- **A „Bezugsrede“ or „Enthaltender Beitrag“ link to a withheld name leaves a margin above it.** Clicking one used to put the name flush against the top of the window. It now lands 16px below, at 1280px and at 375px wide.
+- **A card finds its parent Rede or Beitrag by the store's key rule.** Keys that differ only in spaces or non-breaking spaces still match, and a card whose parent key is blank links to nothing instead of to a withheld row with a blank key. No held Protokoll has such a key, so no current link moves.
+- **Page and store ids follow the store's whitespace rule.** The Rede, Beitrag, withheld-unit, withheld-turn, unprinted-Beitrag and synthetic Rede ids now read their protocol id through it, and all but the unprinted-Beitrag id read their Rede or parser key through it too. A Beitrag whose rede id is only whitespace is keyed by its position, as the store already keyed it.
+
 ## [0.48.18.0] - 2026-12-07
 
 A Kurzintervention or Erwiderung whose Rede is withheld now links to that Rede on the Dossier page. Before, its card showed no „Bezugsrede“ link and did not say that the Rede exists but is withheld. Eleven cards gain the link, six Kurzinterventionen and five Erwiderungen in 18/8, 18/82, 18/124, 18/210, 18/219 and 19/18. No figure, stored id or export changes.
