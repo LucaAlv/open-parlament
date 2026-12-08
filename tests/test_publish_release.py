@@ -1120,7 +1120,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
     def setUp(self) -> None:
         super().setUp()
         # The previous manifests below are release 2026.10.01's, so this clone and origin know that release, which
-        # published the file each test gives (a dry run that cannot check it builds no directory, TODOS (z)).
+        # published the file each test gives (a dry run that cannot check it keeps no directory, TODOS (z), (al)).
         git(self.repo, "tag", "data-2026.10.01")
         self.addCleanup(git, self.repo, "tag", "-d", "data-2026.10.01")
         self.runner = Runner(remote_tags=["data-2026.10.01"], serves_previous=True)
@@ -1464,28 +1464,52 @@ class FollowUpReleaseTests(ReleaseTestCase):
                             f"git push origin :refs/tags/data-{VERSION}; and git tag -d data-{VERSION} if a fetch brought it here")
         self.assertLess(stderr.index("gh release view"), stderr.index("gh release delete"))
 
-    # Value: protects=TODOS (z): a dry run that cannot check the --previous-manifest builds no release directory from
-    #   it, says so, and prints no site-build or gh create line for a directory it did not build; so the following
-    #   --publish with the right file is not refused by the reuse check; fails_when=the unchecked file's directory
-    #   blocks the corrected --publish until the operator deletes it; why_new=(m) code review; seam=main with a recorded
-    #   gh; no_claim=gh's real failures
-    def test_a_dry_run_that_cannot_check_the_previous_manifest_builds_no_release_directory(self) -> None:
+    # Value: protects=TODOS (z), (al): a dry run that cannot check the --previous-manifest rehearses the release
+    #   directory (staging check, CHANGES.md, checksums) in a throwaway directory under --output-dir and keeps none, says
+    #   so, names an existing data-<version>/ that differs without touching it, and prints no site-build or gh create
+    #   line for a directory it did not keep; so the following --publish with the right file is not refused by the
+    #   reuse check; fails_when=the unchecked file's directory blocks the corrected --publish until the operator deletes
+    #   it, or a staging problem first shows at --publish; why_new=(z) skipped the build, so the dry run rehearsed none
+    #   of it; seam=main with a recorded gh; no_claim=gh's real failures
+    def test_a_dry_run_that_cannot_check_the_previous_manifest_rehearses_the_release_directory_and_keeps_none(self) -> None:
         previous = self.work / "previous.json"
         published = json.dumps({**self.manifest, "tag": "2026.10.01"}).encode("utf-8")
         previous.write_text(json.dumps({**self.manifest, "tag": "2026.10.01", "withheld_reden": self.manifest["withheld_reden"][:2]}),
                             encoding="utf-8")
         args = ("--previous-manifest", str(previous), "--changes", self.write_changes({"summary": "x"}))
         self.runner = Runner(remote_tags=["data-2026.10.01"], gh_download_fails=True)
+        rehearsed = ("release directory: rehearsed in a temporary directory under --output-dir and removed: the "
+                     "--previous-manifest is unchecked (see above); a dry run that can fetch the published datenstand.json "
+                     "builds it")
         code, stdout, stderr = self.run_script(*args)
         self.assertEqual(code, 0, stderr)
-        self.assertFalse((self.out / f"data-{VERSION}").exists())
-        self.assertIn("release directory: not built: the --previous-manifest is unchecked (see above); a dry run that can "
-                      "fetch the published datenstand.json builds it", stdout)
+        self.assertEqual(list(self.out.iterdir()), [], "no release directory, rehearsal or staging copy is kept")
+        self.assertIn(rehearsed, stdout)
         self.assertIn(f"version: {VERSION}", stdout)
         self.assertNotIn("site build:", stdout)
         self.assertNotIn("gh release create", stdout)
+        self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
-        # Value: protects=TODOS (z): the dry run that builds nothing still names every other refusal --publish would
+        with self.subTest("a staging problem refuses the dry run as it would --publish"):
+            with mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"):
+                code, stdout, stderr = self.run_script(*args)
+            self.assert_refused(code, stderr, "the export's x changed after it was checked")
+            self.assertEqual(list(self.out.iterdir()), [])
+        with self.subTest("an existing release directory that differs is named and left alone"):
+            existing = self.out / f"data-{VERSION}"
+            existing.mkdir(parents=True)
+            (existing / "extra.txt").write_bytes(b"kept")
+            code, stdout, stderr = self.run_script(*args)
+            self.assertEqual(code, 0, stderr)
+            self.assertIn(f"note: {existing} already exists and differs from this rehearsal (extra extra.txt, missing ", stdout)
+            self.assertIn("--publish refuses it unless the published datenstand.json builds the same files: remove it or "
+                          "use a fresh --output-dir", stdout)
+            self.assertLess(stdout.index(rehearsed), stdout.index("note:"))
+            self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"])
+            self.assertEqual([path.name for path in existing.iterdir()], ["extra.txt"])
+            self.assertEqual((existing / "extra.txt").read_bytes(), b"kept")
+            shutil.rmtree(existing)
+        # Value: protects=TODOS (z): the dry run that keeps nothing still names every other refusal --publish would
         #   meet (here an exclusion awaiting a rule), as the dry run that builds does; fails_when=the early return drops
         #   _would_refuse, so the operator fixes the fetch and meets the next refusal only at --publish;
         #   why_new=the assertions above hold with no other refusal pending; seam=none; no_claim=the vote-link and
@@ -1495,8 +1519,8 @@ class FollowUpReleaseTests(ReleaseTestCase):
             *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
         code, stdout, stderr = self.run_script(*args)
         self.assertEqual(code, 0, stderr)
-        self.assertFalse((self.out / f"data-{VERSION}").exists())
-        self.assertIn("release directory: not built", stdout)
+        self.assertEqual(list(self.out.iterdir()), [])
+        self.assertIn(rehearsed, stdout)
         self.assertIn("--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005", stdout)
         self.edit_manifest(coverage=coverage)
         previous.write_bytes(published)

@@ -884,11 +884,31 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     if published_problem:
         # Only a dry run gets here (--publish refused above). A directory built
         # from the unchecked file would block the corrected --publish in the
-        # same --output-dir (its reuse check), so none is built (TODOS (z)).
+        # same --output-dir (its reuse check), so none is kept (TODOS (z)). It
+        # is still built in a throwaway directory under --output-dir (hard links
+        # need the same file system), so the staging check, CHANGES.md and the
+        # checksums are rehearsed as --publish runs them (TODOS (al)).
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        rehearsal = Path(tempfile.mkdtemp(dir=args.output_dir, prefix=".rehearsal-"))
+        try:
+            built, _ = build_release_directory(
+                exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes,
+                output_dir=rehearsal,
+            )
+            # A note, not a refusal: the unchecked file may be why they differ.
+            existing = args.output_dir / tag
+            difference = None
+            if existing.exists() or existing.is_symlink():
+                difference = directory_difference(existing, built) if existing.is_dir() and not existing.is_symlink() else "not a directory"
+        finally:
+            shutil.rmtree(rehearsal, ignore_errors=True)
         for line in header:
             out(line)
-        out("release directory: not built: the --previous-manifest is unchecked (see above); "
-            "a dry run that can fetch the published datenstand.json builds it")
+        out("release directory: rehearsed in a temporary directory under --output-dir and removed: the --previous-manifest "
+            "is unchecked (see above); a dry run that can fetch the published datenstand.json builds it")
+        if difference:
+            out(f"note: {existing} already exists and differs from this rehearsal ({difference}); --publish refuses it unless "
+                "the published datenstand.json builds the same files: remove it or use a fresh --output-dir")
         out("dry run: nothing was published.")
         _would_refuse(out, waiting, unreleased, unreviewed)
         return
