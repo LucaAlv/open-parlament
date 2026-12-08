@@ -23,7 +23,7 @@ import derive
 import politikfelder
 import protocol_cut
 import antrag_text
-from stable_ids import contribution_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
+from stable_ids import contribution_occurrence_id, key_text, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
 from stable_ids import document_issuer, document_number as stable_document_number
 import person_registry as registry
 import publication_state as publication
@@ -2052,18 +2052,20 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         href = pdf_page_href(protocol, page)
         source_label = f"Originalprotokoll · S. {page}" if page else "Originalprotokoll"
         source = f'<a href="{esc(href)}">{esc(source_label)}</a>' if href else ""
-        parent = c.get("parent_rede_id")
+        # Keys are matched by the store's rule (key_text), so a key differing only in
+        # whitespace still finds its parent, and a blank one looks nothing up.
+        parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            parent_label = "Enthaltende Rede" if c["kind"] == speech_kinds.ZWISCHENFRAGE or str(c.get("rede_id") or "").startswith("nested:") else "Bezugsrede"
+            parent_label = "Enthaltende Rede" if c["kind"] == speech_kinds.ZWISCHENFRAGE or (key_text(c.get("rede_id")) or "").startswith("nested:") else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
-                if speech.get("rede_id") == parent:
+                if key_text(speech.get("rede_id")) == parent:
                     containing = f'<a href="#{esc(speech_anchor(item, speech, i))}">{parent_label}</a>'
                     break
             if not containing:
                 for other in item.get("xml_contributions") or []:
-                    if other.get("rede_id") == parent:
-                        parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], parent)
+                    if key_text(other.get("rede_id")) == parent:
+                        parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], other.get("rede_id"))
                         containing = f'<a href="#{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
             if not containing:

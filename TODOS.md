@@ -466,6 +466,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, dossier-cards):** `render_contribution_details` reads the parent key, both sides of the `xml_speakers` and `xml_contributions` lookups and the `nested:` test of `parent_label` through `stable_ids.key_text`, and builds a parent Beitrag's href from that Beitrag's own key, which `contribution_occurrence_id` now cleans as persist does (`test_a_beitrag_card_labels_and_links_its_parent_by_kind`, with a raw key on each side). No link moves on real data: no cached report's `rede_id` or `parent_rede_id` holds whitespace.
+
 ### `withheld_turn_id` does not normalise its keys as its two siblings now do
 
 **What:** `stable_ids.withheld_occurrence_id` and `withheld_contribution_id` pass both arguments through `_key_text`, so a raw parser key and the cleaned stored one give one id. `withheld_turn_id` (`stable_ids.py`, beside them) still hashes `str(protocol_id)` and the raw `rede_id`. Its only caller, `persist_store.persist_withheld`, passes cleaned values, so no `withheld_turns.id` is wrong today; a renderer or validator that later builds a turn anchor from the raw key would get a different id (review checklist class 4). Fix: wrap both key arguments in `_key_text` as the siblings do; no stored id moves.
@@ -488,6 +490,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P4
 
+**Done (2026-12-08, dossier-cards):** no case, so no code change. On the reference store (schema 18) 0 of the 2,967 Kurzinterventionen and Erwiderungen with a parent have that parent in `contributions`, and `withheld_contributions` is empty. `parent_label` was not applied to the two Beitrag branches: it would label a `nested:` turn inside a stored Beitrag „Enthaltende Rede“ and need a further rule for a case no data reaches. `test_a_beitrag_card_labels_and_links_its_parent_by_kind` pins „Enthaltender Beitrag“ for a turn in a stored Beitrag.
+
 ### Parent-link tests on a Beitrag card miss four cases
 
 **What:** mutants of `render_html.render_contribution_details` and its caller survive the full suite in four places: (1) the withheld-Rede branch loosened to link the first withheld Rede of the TOP, since every fixture has one withheld row and it matches; (2) `parent_label` always „Bezugsrede“, so no test sees „Enthaltende Rede“ for a Zwischenfrage or `nested:` turn; (3) the counted-speech and stored-Beitrag parent branches dropped, since no test asserts either link; (4) the `render_html` call site passing another protocol to `render_top_withheld` than to the cards, since no full-page test ties a card's href to the line's span id. Also, `test_erase.py`'s `line.count('<span id="withheld-')` passes with or without the doubled prefix, because the id namespace itself starts with `withheld-contribution-` (exact-id assertions elsewhere pin the prefix). Fix: extend `test_a_kurzintervention_links_to_its_withheld_bezugsrede` with a second withheld Rede ahead of the parent and a card whose parent is in no unit of the TOP; add a test that a Zwischenfrage, a `nested:` turn and a turn in a stored Beitrag link „Enthaltende Rede“ to `#speech-…` and „Enthaltender Beitrag“ to `#contribution-…`; optionally one full `render_html` page with a withheld Rede and a Kurzintervention.
@@ -497,6 +501,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Effort:** S
 **Priority:** P3
 
+**Done (2026-12-08, dossier-cards):** each mutant now fails a `tests/test_erase.py` `SiteTests` test: (1) the extended `test_a_kurzintervention_links_to_its_withheld_bezugsrede` (withheld decoys before and after the parent, and a card whose parent is in no unit of the TOP); (2) and (3), plus a dropped `nested:` arm, a raw `rede_id` in `parent_label` and a raw key on either side of a lookup, `test_a_beitrag_card_labels_and_links_its_parent_by_kind`; (4) the full-page `test_a_dossier_page_links_a_kurzintervention_to_its_withheld_rede`, and another protocol passed to `render_withheld_contributions` at the TOP or the sitting call site, exact-span assertions in `test_the_dossier_names_an_erased_beitrag_in_its_top` and `test_the_dossier_opens_the_sitting_section_for_a_lone_erased_beitrag`. The span count now counts `withheld-contribution-v`. Each mutant was applied by hand and reverted.
+
 ### A whitespace-only parent key could match a withheld row with a blank key
 
 **What:** in `render_html.render_contribution_details`, a card whose `parent_rede_id` is whitespace-only passes `if parent:`, and the withheld branches normalise it to None through the id functions. It would then match any `xml_withheld` or `xml_withheld_contributions` row whose `rede_id` is None or blank and print a false „Bezugsrede (zurückgehalten)“ link; two blank-key withheld rows in one TOP would also give duplicate HTML ids. Persist refuses blank keys (NOT NULL, primary key), but rendering also runs under `--no-persist`. Fix: skip the parent lookup when the normalised parent key is None, or have the withheld id functions refuse a None key.
@@ -505,6 +511,8 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 
 **Effort:** S
 **Priority:** P4
+
+**Done (2026-12-08, dossier-cards):** the parent key is read through `key_text`, so a blank one skips the lookup (`test_a_blank_parent_key_links_nothing`: before, the card linked the erased Beitrag with a blank key). The withheld id functions still accept None, as `tests/test_stable_ids.py` pins.
 
 ### No test pins the escaping of a name on the withheld lines
 
