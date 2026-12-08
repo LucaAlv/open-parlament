@@ -846,6 +846,32 @@ class RepersistTests(unittest.TestCase):
         twice_c = build._content_digests(store("twice-c.sqlite", [("c", "3"), ("c", "3"), ("b", "2")]))
         self.assertNotEqual(twice_a["unkeyed"], twice_c["unkeyed"])
 
+    # Value: protects=the "sqlite_schema" digest reads the CREATE text as a set: a store whose tables and index were created in another order has an equal digest, and one with an extra index does not; fails_when=_content_digests hashes the CREATE rows in sqlite_schema's rowid order (drops the sort), so a store whose DDL matches the rebuild's is replaced only because its tables were created in another order; why_new=every DDL test compares a store against a rebuild that creates its tables in the same order; seam=none; no_claim=trigger DDL (no current schema defines a trigger)
+    def test_the_schema_digest_ignores_creation_order_but_sees_an_index(self) -> None:
+        statements = ["CREATE TABLE keyed (id TEXT PRIMARY KEY, v TEXT)", "CREATE TABLE unkeyed (a TEXT, b TEXT)",
+                      "CREATE INDEX idx_unkeyed_a ON unkeyed (a)"]
+
+        def store(name: str, ddl: list[str]) -> Path:
+            path = self.output_dir / name
+            conn = sqlite3.connect(path)
+            try:
+                for statement in ddl:
+                    conn.execute(statement)
+                conn.commit()
+            finally:
+                conn.close()
+            return path
+
+        forward = build._content_digests(store("schema-forward.sqlite", statements))
+        self.assertIsNotNone(forward)
+        reordered = [statements[1], statements[2], statements[0]]
+        self.assertEqual(forward, build._content_digests(store("schema-reordered.sqlite", reordered)))
+        indexed = build._content_digests(
+            store("schema-indexed.sqlite", statements + ["CREATE INDEX idx_keyed_v ON keyed (v)"]))
+        self.assertNotEqual(forward["sqlite_schema"], indexed["sqlite_schema"])
+        self.assertEqual({k: v for k, v in forward.items() if k != "sqlite_schema"},
+                         {k: v for k, v in indexed.items() if k != "sqlite_schema"})
+
     def schema_sql(self, name: str) -> str | None:
         conn = sqlite3.connect(self.database)
         try:
