@@ -381,6 +381,22 @@ Left by the ship review of v0.48.11.0 (2026-12-06), neither a correctness defect
 
 (an) Predates the release-leftovers branch: under `--publish`, a local `data-<version>` tag that a fetch brought from origin hits "release … already exists; releases are immutable, build a new version" (`publish_release.run_release`, the `version in known` check) before `remote_tag_exists`. A tag-only orphan that was also fetched therefore never gets the delete advice. It fails closed. Fix: under `--publish`, when the version is a local tag but in no published gh release, refuse with `_orphan_tag_advice` instead. S, P4.
 
+Left by the `/review` of the release-leftovers branch (`3b276d9`, 2026-12-08), none a correctness defect:
+
+(ao) A `git ls-remote` that hits `GIT_TIMEOUT` is killed, but its ssh or https transport helper can outlive it (`publish_release._run_tool`, as for `_gh`); and because `_git_ls_remote` runs under `build_revision.clean_env()`, which drops every `GIT_*` variable, `GIT_TERMINAL_PROMPT=0` is not set, so an https origin that needs credentials can still prompt before the timeout. Before the branch the call could hang for good, so this is narrower than (ai) was. Fix: set `GIT_TERMINAL_PROMPT=0` after `clean_env()` and start the child in its own process group (`start_new_session=True`) so a timeout kills the group. S, P3.
+
+(ap) The unchecked dry run's rehearsal removes its `.rehearsal-*` directory with `shutil.rmtree(..., ignore_errors=True)` and then prints that it was removed, without checking (`publish_release.run_release`, the `if published_problem:` branch). A removal that fails leaves the directory under `--output-dir` while the output says it is gone. Fix: check that the path no longer exists and name it if it does. S, P4.
+
+(aq) Predates the branch: a Ctrl-C (or any `BaseException`) during `_same_content` or the main rebuild in `build_site._rebuild_database_from_entries` leaves the staged temp store behind, since the rebuild's cleanup catches only `Exception` and the new guard covers only `newly_withheld_lines`. The file is 0600 and the next run removes it. Fix: one `try/except BaseException` from the temp store's creation to `_replace_store`. S, P4.
+
+(ar) In the rehearsal, `directory_difference` against an existing `data-<version>/` raises `OSError` on a file it cannot read, which aborts the dry run though the comparison only feeds a note. Fix: catch `OSError` there and say the existing directory could not be compared. S, P4.
+
+(as) Test gaps in the rehearsal note: no test for an existing file or symlink at `output_dir/<tag>` ("not a directory"), none for an identical existing directory (no note), and none that `_git_ls_remote` passes `env=clean_env()` to `git ls-remote`. S, P4.
+
+(at) Latent: `publish_release.remote_versions` checks `isDraft` but not `tagName`; a non-string `tagName` would raise `AttributeError` in `release_version.version_of` (`tag.startswith`) outside the `try`, a traceback instead of a `ReleaseError`. gh always returns a string, so no current input reaches it. Fix: refuse a non-string `tagName` as the `isDraft` check does. S, P4.
+
+(au) Wording: `remote_versions` refuses every draft `data-*` release, including one made on purpose, which fails closed; but the advice it reuses from `_orphan_tag_advice` opens with a release deleted on purpose (which a draft is not) and offers only deletion, never publishing a draft that was meant. Fix: give drafts their own advice (`gh release view <tag>`, then publish or delete the draft). S, P4.
+
 **Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
 
 **Effort:** S each.
