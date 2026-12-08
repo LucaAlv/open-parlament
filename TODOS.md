@@ -251,6 +251,8 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 
 **Context:** erste-reden-check plan, decision D3 (2026-12-07); ship review of PR #252 (2026-12-07).
 
+**Done (2026-12-08, repersist-ddl):** `build_site._content_digests` adds one `sqlite_schema` entry: the sha256 of the sorted CREATE text of every table, index and trigger (`sql IS NOT NULL`, so SQLite's auto-indexes stay out). A `keep_if_unchanged` rebuild now replaces a store whose rows equal the rebuild's but whose DDL lacks the `would_be` CHECK or an index (`tests/test_repersist.py` `test_a_store_lacking_a_check_is_replaced`, `test_a_store_lacking_an_index_is_replaced`, both seen to fail first). Every rebuild writes a fresh staged store, so its DDL is the same on each run: an ALTER-migrated store is replaced once and kept on the next run (`test_an_alter_migrated_store_is_replaced_once_then_kept`). The `withheld_units` SQL comment and `docs/project-documentation.md`, which said a no-row-change `--repersist` keeps a store without the CHECK, now say it replaces it. No figure moves: the digest decides only whether the store file is swapped.
+
 **Effort:** S
 **Priority:** P4
 

@@ -7,6 +7,7 @@ import contextlib
 from datetime import date
 import hashlib
 import io
+import re
 import json
 import sqlite3
 import sys
@@ -844,6 +845,61 @@ class RepersistTests(unittest.TestCase):
         twice_a = build._content_digests(store("twice-a.sqlite", [("a", "1"), ("a", "1"), ("b", "2")]))
         twice_c = build._content_digests(store("twice-c.sqlite", [("c", "3"), ("c", "3"), ("b", "2")]))
         self.assertNotEqual(twice_a["unkeyed"], twice_c["unkeyed"])
+
+    def schema_sql(self, name: str) -> str | None:
+        conn = sqlite3.connect(self.database)
+        try:
+            row = conn.execute("SELECT sql FROM sqlite_schema WHERE name = ?", (name,)).fetchone()
+            return row[0] if row else None
+        finally:
+            conn.close()
+
+    # Value: protects=a constraint the code relies on reaches the store a --repersist keeps: a store whose rows equal the rebuild's but whose withheld_units lacks the would_be CHECK is replaced, and the replacement carries the CHECK; fails_when=_content_digests leaves the DDL out, so keep_if_unchanged keeps the store without the CHECK; why_new=TODOS.md "--repersist keeps a store across a DDL-only change"; seam=none
+    def test_a_store_lacking_a_check_is_replaced(self) -> None:
+        self.repersist()
+        sql = self.schema_sql("withheld_units")
+        stripped = re.sub(r" CHECK \(would_be IN \([^)]*\)\)", "", sql)
+        self.assertNotEqual(sql, stripped)
+        conn = sqlite3.connect(self.database)
+        try:
+            conn.execute("PRAGMA writable_schema = ON")
+            conn.execute("UPDATE sqlite_schema SET sql = ? WHERE name = 'withheld_units'", (stripped,))
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(stripped, self.schema_sql("withheld_units"))
+        _, rebuilt = self.repersist()
+        self.assertTrue(rebuilt.replaced)
+        self.assertEqual(sql, self.schema_sql("withheld_units"))
+
+    # Value: protects=a new index reaches the store a --repersist keeps; fails_when=_content_digests leaves index DDL out; why_new=TODOS.md "--repersist keeps a store across a DDL-only change"; seam=none
+    def test_a_store_lacking_an_index_is_replaced(self) -> None:
+        self.repersist()
+        conn = sqlite3.connect(self.database)
+        try:
+            conn.execute("DROP INDEX idx_mps_person")
+            conn.commit()
+        finally:
+            conn.close()
+        _, rebuilt = self.repersist()
+        self.assertTrue(rebuilt.replaced)
+        self.assertIsNotNone(self.schema_sql("idx_mps_person"))
+
+    # Value: protects=a store an older build migrated with ALTER TABLE ADD COLUMN (DDL text unlike a fresh CREATE) is replaced once, then kept, not replaced on every run; fails_when=the digest sees something that differs between two fresh rebuilds of the same input; why_new=TODOS.md "--repersist keeps a store across a DDL-only change"; seam=none
+    def test_an_alter_migrated_store_is_replaced_once_then_kept(self) -> None:
+        self.repersist()
+        conn = pulse_store.connect(self.database)
+        try:
+            conn.execute("ALTER TABLE mps DROP COLUMN person_roles_json")
+            pulse_store.initialize(conn)
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertTrue(self.schema_sql("mps").rstrip().endswith("person_roles_json TEXT)"))
+        _, rebuilt = self.repersist()
+        self.assertTrue(rebuilt.replaced)
+        _, rebuilt = self.repersist()
+        self.assertFalse(rebuilt.replaced)
 
     def test_a_content_change_replaces_the_file(self) -> None:
         self.repersist()
