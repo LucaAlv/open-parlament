@@ -44,7 +44,7 @@ REPOSITORY = "github.com/LucaAlv/open-parlament"
 class Runner:
     """Runs git for real in the temporary repository, answers gh from a script, and records everything."""
 
-    def __init__(self, gh_tags=(), gh_list_fails=False, gh_view_exists=(), gh_list_stdout=None, gh_create_fails=False, git_tag_fails=False, missing=(), remote_tags=(), ls_remote_fails=False, ls_remote_stdout=None, origin_url="https://github.com/LucaAlv/open-parlament.git", gh_assets=None, gh_download_fails=False, gh_download_writes_nothing=False, gh_raises=None, real_gh=None, serves_previous=False):
+    def __init__(self, gh_tags=(), gh_list_fails=False, gh_view_exists=(), gh_list_stdout=None, gh_create_fails=False, git_tag_fails=False, missing=(), remote_tags=(), ls_remote_fails=False, ls_remote_stdout=None, origin_url="https://github.com/LucaAlv/open-parlament.git", gh_assets=None, gh_download_fails=False, gh_download_writes_nothing=False, gh_raises=None, real_gh=None, serves_previous=False, ls_remote_raises=None, real_git_ls_remote=None):
         self.origin_url = origin_url
         # The release the --previous-manifest names published exactly that file (ReleaseTestCase.run_script).
         self.serves_previous = serves_previous
@@ -66,6 +66,10 @@ class Runner:
         self.remote_tags = list(remote_tags)
         self.ls_remote_fails = ls_remote_fails
         self.ls_remote_stdout = ls_remote_stdout
+        # An exception every git ls-remote raises (only once it was given a timeout), and a script a real process
+        # answers git ls-remote with, run with the very arguments publish passes to run (TODOS (ai)).
+        self.ls_remote_raises = ls_remote_raises
+        self.real_git_ls_remote = real_git_ls_remote
 
     def __call__(self, command, **kwargs):
         self.calls.append(list(command))
@@ -102,6 +106,12 @@ class Runner:
             return SimpleNamespace(returncode=0, stdout=self.origin_url + "\n", stderr="")
         if command[:2] == ["git", "ls-remote"]:
             # The temporary repository has no remote; answer as origin would.
+            if self.ls_remote_raises is not None:
+                if "timeout" not in kwargs:
+                    raise AssertionError("git ls-remote without timeout= would hang")
+                raise self.ls_remote_raises
+            if self.real_git_ls_remote:
+                return subprocess.run([str(self.real_git_ls_remote), *command[2:]], **kwargs)
             if self.ls_remote_fails:
                 return SimpleNamespace(returncode=128, stdout="", stderr="fatal: 'origin' does not appear to be a git repository")
             if self.ls_remote_stdout is not None:
@@ -737,6 +747,38 @@ class PublishTests(ReleaseTestCase):
         self.assertEqual(runner.calls[ls_remote[0]][-1], f"refs/tags/data-{VERSION}")
         self.assertLess(ls_remote[0], create[0])
         self.assertEqual([call for call in self.runner.calls if call[:2] == ["git", "ls-remote"]], [], "a dry run asks no remote")
+
+    # Value: protects=TODOS (ai): both git ls-remote calls (remote_tag_exists under --publish, origin_versions for a
+    #   --previous-manifest) read an answer that never comes, one that is not UTF-8 and a git that cannot run as a
+    #   refusal naming the call, as the gh calls do; fails_when=a stalled origin hangs a dry run or --publish, or git's
+    #   stderr in another encoding escapes main as UnicodeDecodeError; why_new=(ad) gave only gh a timeout;
+    #   seam=main with a recorded and a real git ls-remote (a script); no_claim=git's own stall modes
+    def test_a_git_ls_remote_that_stalls_or_cannot_run_is_refused(self) -> None:
+        previous = self.work / "previous.json"
+        previous.write_text(json.dumps({**self.manifest, "tag": "2026.10.01"}), encoding="utf-8")
+        script = self.work / "git-ls-remote-stub"
+        modes = {"--publish (remote_tag_exists)": ("--initial", "--publish"),
+                 "dry run (origin_versions)": ("--previous-manifest", str(previous))}
+        for mode, args in modes.items():
+            for label, runner_args, says in (
+                    ("stub timeout", {"ls_remote_raises": subprocess.TimeoutExpired(["git"], 120)}, "git ls-remote did not answer within 120 s"),
+                    ("stub OSError", {"ls_remote_raises": OSError()}, "git ls-remote could not run: no message"),
+                    ("not UTF-8", {"real_git_ls_remote": "printf '\\377' >&2; exit 128"}, "git ls-remote failed: \ufffd"),
+                    ("no answer", {"real_git_ls_remote": "exec sleep 5"}, "git ls-remote did not answer within 1 s")):
+                with self.subTest(f"{mode}: {label}"), contextlib.ExitStack() as timeouts:
+                    if "real_git_ls_remote" in runner_args:
+                        script.write_text("#!/bin/sh\n" + runner_args["real_git_ls_remote"] + "\n", encoding="utf-8")
+                        script.chmod(0o755)
+                        runner_args = {"real_git_ls_remote": script}
+                    if label == "no answer":
+                        # Only the stalled git needs the short timeout.
+                        timeouts.enter_context(mock.patch.object(publish, "GIT_TIMEOUT", 1))
+                    runner = Runner(**runner_args)
+                    code, stdout, stderr = self.run_script(*args, runner=runner)
+                    self.assert_refused(code, stderr, says)
+                    self.assertNotIn("Traceback", stderr)
+                    self.assertEqual(runner.gh("release", "create"), [])
+                    shutil.rmtree(self.out, ignore_errors=True)
 
     # Value: protects=the origin the tag checks ask is the repository the release goes to (CITATION.cff's, which DATA.md cites); fails_when=origin is a fork or another repository and its tag answers stand in for the destination's, so gh attaches the release to a tag the checks never saw (Codex, ship of the release-citation change); why_new=the release is pinned to CITATION.cff's repository with --repo, origin is not; seam=main with a recorded git remote and gh; no_claim=the real remote (mocked)
     def test_publish_refuses_an_origin_that_is_not_the_cited_repository(self) -> None:

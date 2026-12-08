@@ -75,6 +75,9 @@ GH_TIMEOUT = 120
 #: creates a draft, uploads, then publishes, so a timeout leaves at most a draft
 #: and a tag, which its refusal names how to delete.
 GH_CREATE_TIMEOUT = 3600
+#: Seconds a git ls-remote to origin may take; a stalled origin then refuses
+#: instead of hanging a dry run or --publish (TODOS (ai)).
+GIT_TIMEOUT = 120
 
 
 class ReleaseError(RuntimeError):
@@ -457,23 +460,36 @@ def release_repository(repo_root: Path, full_commit: str) -> str:
     return repository
 
 
-def _gh(run: Callable[..., Any], repo_root: Path, args: list[str], *, timeout: int) -> tuple[Any, str | None]:
-    """Run ``gh *args`` and return (its result, or None if it did not finish;
-    why it failed, or None). Every failure reads ``gh <sub> <command> failed:
-    <stderr>``, ``could not run: <message>`` or ``did not answer within N s``;
-    each caller wraps it in its own refusal. Output that is not UTF-8 is read
-    with replacement characters, so gh's message survives instead of a
-    traceback (TODOS (ad))."""
-    call = shlex.join(["gh", *args[:2]])
+def _run_tool(
+    run: Callable[..., Any], repo_root: Path, argv: list[str], *, label: str, timeout: int, env: dict[str, str] | None = None
+) -> tuple[Any, str | None]:
+    """Run ``argv`` and return (its result, or None if it did not finish; why
+    it failed, or None). Every failure reads ``<label> failed: <stderr>``,
+    ``could not run: <message>`` or ``did not answer within N s``; each caller
+    wraps it in its own refusal. Output that is not UTF-8 is read with
+    replacement characters, so the tool's message survives instead of a
+    traceback (TODOS (ad), (ai))."""
+    extra = {} if env is None else {"env": env}
     try:
-        result = run(["gh", *args], cwd=repo_root, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
+        result = run(argv, cwd=repo_root, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, **extra)
     except subprocess.TimeoutExpired:
-        return None, f"{call} did not answer within {timeout} s"
+        return None, f"{label} did not answer within {timeout} s"
     except OSError as exc:
-        return None, f"{call} could not run: {str(exc) or 'no message'}"
+        return None, f"{label} could not run: {str(exc) or 'no message'}"
     if result.returncode != 0:
-        return result, f"{call} failed: {(result.stderr or '').strip() or 'no message'}"
+        return result, f"{label} failed: {(result.stderr or '').strip() or 'no message'}"
     return result, None
+
+
+def _gh(run: Callable[..., Any], repo_root: Path, args: list[str], *, timeout: int) -> tuple[Any, str | None]:
+    """``_run_tool`` for ``gh *args``, labelled ``gh <sub> <command>``."""
+    return _run_tool(run, repo_root, ["gh", *args], label=shlex.join(["gh", *args[:2]]), timeout=timeout)
+
+
+def _git_ls_remote(run: Callable[..., Any], repo_root: Path, args: list[str]) -> tuple[Any, str | None]:
+    """``_run_tool`` for ``git ls-remote *args`` against origin, with GIT_TIMEOUT."""
+    return _run_tool(run, repo_root, ["git", "ls-remote", *args], label="git ls-remote", timeout=GIT_TIMEOUT,
+                     env=build_revision.clean_env())
 
 
 def _orphan_tag_advice(tag: str) -> str:
@@ -499,15 +515,9 @@ def origin_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
     """Versions of the data-* tags origin holds (owner decision 2026-11-17: the
     latest release a --previous-manifest must be is origin's, not this clone's)."""
     prefix = "refs/tags/"
-    result = run(
-        ["git", "ls-remote", "--tags", "origin", f"{prefix}{release_version.TAG_PREFIX}*"],
-        cwd=repo_root, env=build_revision.clean_env(), capture_output=True, text=True,
-    )
-    if result.returncode != 0:
-        raise ReleaseError(
-            f"cannot ask origin for its release tags (git ls-remote failed: {result.stderr.strip() or 'no message'}); "
-            "a --previous-manifest must be the latest of them"
-        )
+    result, failure = _git_ls_remote(run, repo_root, ["--tags", "origin", f"{prefix}{release_version.TAG_PREFIX}*"])
+    if failure:
+        raise ReleaseError(f"cannot ask origin for its release tags ({failure}); a --previous-manifest must be the latest of them")
     refs = (line.rpartition("\t")[2].removesuffix("^{}") for line in result.stdout.splitlines())
     return {version for ref in refs if ref.startswith(prefix) and (version := release_version.version_of(ref[len(prefix):]))}
 
@@ -562,9 +572,9 @@ def remote_tag_exists(repo_root: Path, run: Callable[..., Any], tag: str) -> boo
     """Whether origin holds refs/tags/<tag>. gh release create attaches to an
     existing tag and ignores --target, so a tag a failed run left must not be reused."""
     ref = f"refs/tags/{tag}"
-    result = run(["git", "ls-remote", "--tags", "origin", ref], cwd=repo_root, env=build_revision.clean_env(), capture_output=True, text=True)
-    if result.returncode != 0:
-        raise ReleaseError(f"cannot ask origin for tag {tag} (git ls-remote failed: {result.stderr.strip() or 'no message'}); not publishing blind")
+    result, failure = _git_ls_remote(run, repo_root, ["--tags", "origin", ref])
+    if failure:
+        raise ReleaseError(f"cannot ask origin for tag {tag} ({failure}); not publishing blind")
     return any(line.rpartition("\t")[2] in (ref, ref + "^{}") for line in result.stdout.splitlines())
 
 
