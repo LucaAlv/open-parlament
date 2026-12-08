@@ -702,6 +702,12 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertIn(f"  18/30 N2, Wolf Biermann: erased: {te.REASON}", added)
         self.assertIn(f"  18/30 nested:ID2:2, Gast (Grüne): erased: {te.REASON}", added)
         self.assertTrue(added[-1].startswith("[summary] 3 of these count toward the withheld cap"), added[-1])
+        # Value: protects=TODOS (ag): the newly erased Rede ID1 is named under the Reden heading with its reason and
+        #   detail, besides the two erased Beiträge; fails_when=the summary counts the erased Rede toward the cap but
+        #   lists no line for it, so the owner sees three units and two names; why_new=the asserts above counted it
+        #   only; seam=none
+        self.assertIn("[summary] 1 newly withheld Rede(n), outside every count (ADR 0005):", added)
+        self.assertIn(f"  18/30 ID1, Meier (SPD): erased: {te.REASON}", added)
         released = build.newly_withheld_lines(paths["mixed"], paths["plain"])
         self.assertIn("[summary] 2 erased Beiträge no longer in withheld_contributions:", released)
         self.assertIn(f"  18/30 N2, Wolf Biermann: was erased: {te.REASON}", released)
