@@ -242,6 +242,13 @@ class ParserTests(unittest.TestCase):
         reviewed_units.use([ansprache, erase("R2", "77", reads_as="rede")])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
             dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), chair))
+        # Value: protects=the reviewed_kind guard on its own: a guest's <rede>, which presidium_owner does not refuse,
+        #   reviewed as an Ansprache; fails_when=rede.get("reviewed_kind") is dropped from withheld_reading (TODOS.md
+        #   item 7: the chair case above is also refused by presidium_owner); why_new=mutation gap; seam=parser
+        guest = {**ansprache, "redner_id": "205"}
+        reviewed_units.use([guest, erase("R2", "205", reads_as="rede")])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):
+            dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), rede("R2", "205", "Gast")))
         resumed = tw.resumed_with_an_unresolved_turn()
         owner = tw.ParserTests._owner(resumed, "ID214301700")
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a presidium unit's kind comes from a presidium entry"):

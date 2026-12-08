@@ -243,13 +243,19 @@ class ParserTests(unittest.TestCase):
                                                      {"R2": ("B", "zwischenfrage")}),
             "zwischenfrage after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
                                                            {"R2": ("B", "zwischenfrage")}),
+            # Value: protects=a withheld unit that would be a Rede counts as the Rede before a reading; fails_when=reden
+            #   is built from the stored speeches only (TODOS.md item 7); why_new=no case had a withheld Rede before the
+            #   read unit; seam=none
+            "own words after its speaker's withheld Rede": (sitting(by("R1", "A", "Eins"), by("R2", "A", "Eins")),
+                                                            {"R1": ("A", "rede"), "R2": ("A", "own_words")}),
         }
         refuses = {
             "own words after another speaker's Rede": (sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
                                                        {"R2": ("B", "own_words")}, "the Rede before it in this TOP is R1 by A"),
             # Value: protects=the Rede before a reading is the nearest one, not the first in the TOP; fails_when=before[-1]
             #   becomes before[0] (TODOS.md item 7); why_new=no case had two Reden before the read unit; seam=none;
-            #   no_claim=withheld Reden in `reden`, the `asked and` and reviewed_kind guards
+            #   no_claim=withheld Reden in `reden` ("own words after its speaker's withheld Rede"), the `asked and` guard
+            #   (test_a_nested_turn_without_identity_answers_no_one) and the reviewed_kind guard (test_erase)
             "own words after its speaker's Rede and another's": (
                 sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei"), by("R3", "A", "Eins")),
                 {"R3": ("A", "own_words")}, "the Rede before it in this TOP is R2 by B"),
@@ -289,6 +295,18 @@ class ParserTests(unittest.TestCase):
                     continue  # a withhold entry names a Redner-ID; only an erase entry names a speaker without one
                 with self.subTest(kind=kind, case=label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                     dip.parse_protocol_xml(xml, reviewed=entries(readings))
+
+    # Value: protects=a zwischenfrage's first nested turn by a speaker without identity answers no one, even after a
+    #   Rede by a speaker without identity; fails_when=`asked and` is dropped and "" == "" passes (TODOS.md item 7);
+    #   why_new=no XML reaches it: speech_segments makes no nested segment for a <redner> without an id, so the records
+    #   are built by hand (decision D4, 2026-12-08); the guard still holds if the parser ever emits such a turn; seam=none
+    def test_a_nested_turn_without_identity_answers_no_one(self):
+        nobody = {"xml_redner_id": None, "dip_person_id": None}
+        speeches = [{"sequence": 1, "rede_id": "R1", "speaker": nobody}]
+        withheld = [{"sequence": 2, "rede_id": "R2", "speaker": {"xml_redner_id": "B"}, "would_be": "beitrag",
+                     "nested_turns": [{"speaker": nobody}]}]
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "its first nested turn is by \\(none\\)"):
+            dip.check_withheld_readings("18/7", speeches, withheld, {"R2": "zwischenfrage"})
 
     # Value: protects=would_be names only a status from the closed set the readers know (speech, beitrag, zu_protokoll,
     #   procedural, unreviewed); a label kind with no status row refuses, as the emit path does;
