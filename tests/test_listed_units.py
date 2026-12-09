@@ -320,6 +320,105 @@ class ListedUnitTests(unittest.TestCase):
 
 
 
+def read(rede_id, redner_id, reading):
+    """A withhold entry that states what the unit is (``reads_as``)."""
+    return {**entry(rede_id, redner_id, 'withhold'), 'reads_as': reading}
+
+
+def withheld_ids(parsed):
+    return [w['rede_id'] for w in top_of(parsed)['withheld']]
+
+
+class ReadUnitTests(unittest.TestCase):
+    """A withhold or erase entry's reading (``reads_as``) is applied before classification, so the neighbouring
+    units are labelled as they are around a listed unit (TODOS.md "reads_as: what the review of 2026-11-30 leaves
+    open", item 1)."""
+
+    # Value: protects=a `rede` reading makes the next unit read as it does after a `rede` unit-kind entry; fails_when=the
+    #   reading is applied after classification, so the main Redner's next Rede stays an Erwiderung to the unit the
+    #   reading says is a Rede (the 21/66 fixture's ID216604800); why_new=item 1; seam=reviewed
+    def test_a_rede_reading_overrules_the_wording(self):
+        granted = body('Zu einer Kurzintervention erhält Herr De Masi das Wort.')
+        self.assertEqual(kinds(parse(granted))[1], [('ID2', 'kurzintervention', 'ID1'), ('ID3', 'erwiderung', 'ID1')])
+        parsed = parse(granted, [read('ID2', '11000002', 'rede')])
+        self.assertEqual(kinds(parsed), (['ID1', 'ID3', 'ID4'], []))
+        self.assertEqual(withheld_ids(parsed), ['ID2'])
+
+    # Value: protects=a read Kurzintervention takes its place as a listed one does: the main Redner's reply needs an entry
+    #   or a reading of its own (the 20/210 rule), and with one it is the Erwiderung to the Rede the Kurzintervention
+    #   answers; fails_when=the reply stays a Rede in silence; why_new=item 1; seam=reviewed
+    def test_a_kurzintervention_reading_takes_its_place(self):
+        reading = read('ID2', '11000002', 'kurzintervention')
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, r'19/1 T1 ID3 .*list it as erwiderung or rede'):
+            parse(body(), [reading])
+        parsed = parse(body(), [reading, entry('ID3', '11000001', 'erwiderung')])
+        self.assertEqual(kinds(parsed), (['ID1', 'ID4'], [('ID3', 'erwiderung', 'ID1')]))
+        parsed = parse(body(), [reading, read('ID3', '11000001', 'erwiderung')])
+        self.assertEqual(kinds(parsed), (['ID1', 'ID4'], []))
+        self.assertEqual(withheld_ids(parsed), ['ID2', 'ID3'])
+
+    # Value: protects=a read Erwiderung joins the parent rewrite as a listed one does, so the Kurzintervention before it
+    #   names the answering Redner's own Rede (19/3, 19/61); fails_when=it names the Rede in between; why_new=item 1;
+    #   seam=reviewed
+    def test_an_erwiderung_reading_joins_the_parent_rewrite(self):
+        text = (rede('ID1', HIRTE, MAIN) + rede('ID2', NEXT, MAIN) + rede('ID3', DEMASI, REMARK) + rede('ID4', HIRTE, REMARK)
+                + rede('ID5', MAIER, MAIN))
+        parsed = parse(text, [entry('ID3', '11000002', 'kurzintervention'), read('ID4', '11000001', 'erwiderung')])
+        self.assertEqual(kinds(parsed), (['ID1', 'ID2', 'ID5'], [('ID3', 'kurzintervention', 'ID1')]))
+
+    # Value: protects=in a Befragung a read Erklärung before the first Frage leaves the opening reports open, as a listed
+    #   one does; fails_when=the Erklärung is taken for a Frage and the minister's next report is stored as a
+    #   befragung_antwort (Codex's reproduction, item 1); why_new=item 1; seam=reviewed
+    def test_an_erklaerung_reading_in_a_befragung_leaves_the_opening_report(self):
+        minister = redner('11000009', 'Heil', role='Bundesminister für Arbeit und Soziales', first='Hubertus',
+                          printed='Hubertus Heil, Bundesminister für Arbeit und Soziales:')
+        text = rede('ID1', minister, MAIN) + rede('ID2', DEMASI, REMARK) + rede('ID3', minister, MAIN) + rede('ID4', HIRTE, '<p>Was tun Sie?</p>')
+        parsed = parse(text, [read('ID2', '11000002', 'erklaerung')], heading='Befragung der Bundesregierung')
+        self.assertEqual(kinds(parsed), (['ID1', 'ID3'], [('ID4', sk.BEFRAGUNG_FRAGE, None)]))
+
+    # Value: protects=a Zwischenfrage or own-words reading leaves the running state alone, as a presidium <rede> does, so
+    #   a Kurzintervention the chair grants after it answers the Rede before it; fails_when=the read unit becomes the
+    #   Rede the Kurzintervention answers; why_new=item 1; seam=reviewed
+    def test_a_zwischenfrage_or_own_words_reading_leaves_the_state_alone(self):
+        grant = CHAIR + '<p>Zu einer Kurzintervention erhält Dr. Lothar Maier das Wort.</p>'
+        for reading, owner, redner_id in (('zwischenfrage', DEMASI, '11000002'), ('own_words', HIRTE, '11000001')):
+            text = rede('ID1', HIRTE, MAIN) + rede('ID2', owner, '<p>Ist Ihnen das bekannt?</p>' + grant) + rede('ID3', MAIER, REMARK)
+            with self.subTest(reading):
+                self.assertEqual(kinds(parse(text))[1], [('ID3', 'kurzintervention', 'ID2')])
+                parsed = parse(text, [read('ID2', redner_id, reading)])
+                self.assertEqual(kinds(parsed), (['ID1'], [('ID3', 'kurzintervention', 'ID1')]))
+                self.assertEqual(withheld_ids(parsed), ['ID2'])
+
+    # Value: protects=a reading in a Fragestunde TOP (or the merged Befragung/Fragestunde heading of 20/136) stops the run
+    #   before classification, as no entry needs one there yet; fails_when=a reading is applied to a turn
+    #   fragestunde_turns reads; why_new=item 1 ("Fragestunde TOPs have no guard like the Befragung one"); seam=reviewed
+    def test_a_reading_in_a_fragestunde_is_refused_before_classification(self):
+        text = rede('ID1', HIRTE, MAIN) + rede('ID2', DEMASI, REMARK)
+        for heading in ('Fragestunde', 'Befragung der Bundesregierung Fragestunde'):
+            for reading in ('rede', 'erklaerung'):
+                with self.subTest(heading=heading, reading=reading), \
+                        mock.patch.object(sk, 'classify_reden', side_effect=AssertionError('classified')), \
+                        self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, r'19/1 ID2 stands in a Fragestunde'):
+                    parse(text, [read('ID2', '11000002', reading)], heading=heading)
+
+    # Value: protects=the oath and election-acceptance guard runs on every read unit, not only one the parser labels a
+    #   Rede, so a reading cannot settle what ADR 0004 says must be reviewed (owner decision A3, 2026-12-09);
+    #   fails_when=a read unit's label hides an oath answer from procedural_candidate; why_new=item 1; seam=reviewed
+    def test_a_read_unit_keeps_the_procedural_guard(self):
+        text = (rede('ID1', HIRTE, MAIN + CHAIR + '<p>Zu einer Kurzintervention erhält Herr De Masi das Wort.</p>')
+                + rede('ID2', DEMASI, '<p>Ich schwöre es, so wahr mir Gott helfe.</p>') + rede('ID3', NEXT, MAIN))
+        self.assertEqual(kinds(parse(text))[1], [('ID2', 'kurzintervention', 'ID1')])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'procedural or presidium unit'):
+            parse(text, [read('ID2', '11000002', 'erwiderung')])
+
+    # Value: protects=every reading takes one path through classify_reden: a unit kind's (the listed path) or the one
+    #   that leaves the state alone; fails_when=a reading is added to WITHHOLD_READINGS and neither path knows it;
+    #   why_new=hand-synced list; seam=none
+    def test_every_reading_takes_one_path(self):
+        self.assertEqual(reviewed_units.UNIT_KINDS | sk.READ_PASSED_OVER, reviewed_units.WITHHOLD_READINGS)
+        self.assertFalse(reviewed_units.UNIT_KINDS & sk.READ_PASSED_OVER)
+
+
 class DelegatedReplyRefusalTests(unittest.TestCase):
     """The refusal of an unlisted reply says who answers: the main Redner, or another Abgeordnete the chair lets answer."""
 
