@@ -441,19 +441,27 @@ def reviewed_vote_link_check(database_path: Path, entries: list[reviewed_vote_li
                         "refusal_count": len(release["refusals"])}}
 
 
-def dip_typed_check(output_dir: Path) -> dict[str, Any]:
+def dip_typed_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     """Check 7, over the cached reports of the sittings the store holds (less those
-    ``coverage-exclusions.json`` records), read one at a time: the reports read and
-    the named rows."""
+    ``coverage-exclusions.json`` records), read one at a time through
+    ``_stored_sitting_reports`` as checks 8 and 10 read them: a stray second
+    report of a sitting is named once in ``problems`` and not read, and one of a
+    sitting the store does not hold is not read. Returns the reports read, the
+    named rows and the problems (a file that cannot be read, a stray copy)."""
     import build_site as site
 
+    conn = open_readonly(database_path)
+    try:
+        numbers = {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+    finally:
+        conn.close()
     recorded = site.recorded_exclusions(output_dir)
     read = 0
     problems: list[str] = []
 
     def reports() -> Any:
         nonlocal read
-        for _path, report in _cached_reports(output_dir, problems):
+        for _number, report in _stored_sitting_reports(output_dir, numbers, problems):
             if site.normalized_document_number((report.get("protocol") or {}).get("dokumentnummer")) in recorded:
                 continue
             read += 1
@@ -716,7 +724,7 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
     second writer that writes another value, drops a unit or keeps a stale one.
     A parser that reads a unit wrong is not caught here, for the report holds
     the same value. It is a second pass over the reports (check 7
-    has its own): about 5 s for 806 reports, against replays of minutes."""
+    has its own, through the same per-number guard): about 5 s for 806 reports, against replays of minutes."""
     conn = open_readonly(database_path)
     try:
         numbers = {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
@@ -1064,7 +1072,7 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         checks["abweichler_count_matches_members"] = not receipt["abweichler_count_mismatches"]
         receipt["reviewed_vote_links"] = reviewed_vote_link_check(database_path, reviewed_vote_links.load())
         checks["reviewed_vote_links_hold"] = receipt["reviewed_vote_links"]["stale_count"] == 0
-        receipt["dip_typed_reden"] = dip_typed_check(output_dir)
+        receipt["dip_typed_reden"] = dip_typed_check(output_dir, database_path)
         checks["no_unlisted_dip_typed_rede"] = dip_typed_check_passes(receipt["dip_typed_reden"])
         receipt["cut_protocols"] = cut_protocol_check(output_dir, database_path)
         checks["cut_protocols_hold"] = not receipt["cut_protocols"]["problems"]
