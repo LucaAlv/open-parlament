@@ -502,15 +502,29 @@ class ReviewedListTests(unittest.TestCase):
         entries = reviewed_units.load(_support.ROOT / "scripts/reviewed_units.json")
         withhold = {number: [e for e in units if e["kind"] == reviewed_units.WITHHOLD] for number, units in entries.items()}
         self.assertEqual(sorted(number for number, units in withhold.items() if units),
-                         ["18/158", "18/2", "18/83", "19/18", "19/25"])
+                         ["18/127", "18/158", "18/159", "18/160", "18/2", "18/83", "19/18", "19/25", "21/106"])
         # 18/29's entry became an erklaerung on 2026-11-23 (ADR 0002).
-        self.assertEqual(sum(len(v) for v in withhold.values()), 14)
+        self.assertEqual(sum(len(v) for v in withhold.values()), 23)
         # N8 (the review of the restored sittings, 2026-11-15): 18/158's Zwischenfragen printed as their own <rede>,
-        # and the two Redner continuations printed after them; 19/18's unsplit Dröge Rede.
+        # and the two Redner continuations printed after them; 19/18's unsplit Dröge Rede. 2026-12-09 (TODOS
+        # "reads_as" item 2): nine more swaps, an asker's Zwischenfrage withheld by refusal as its own unit with the
+        # Redner's answer and the rest of the Rede nested in it (21/106's split off by split_nested_reden, not the XML).
         self.assertEqual(sorted(e["rede_id"] for e in withhold["18/158"]),
                          ["ID1815821700", "ID1815821800", "ID1815822100", "ID1815822200", "ID1815824500",
+                          "ID1815826800", "ID1815828300", "ID1815828500", "ID1815828700",
                           "ID1815830200", "ID1815831300", "ID1815832200", "ID1815832700"])
-        self.assertEqual([(e["rede_id"], e["redner_id"]) for e in withhold["19/18"]], [("ID191802600", "11003753")])
+        self.assertEqual([(e["rede_id"], e["redner_id"]) for e in withhold["19/18"]],
+                         [("ID191802600", "11003753"), ("ID191806600", "11004263")])
+        swaps = {("18/127", "ID1812705000", "11004409"), ("18/158", "ID1815826800", "11004080"),
+                 ("18/158", "ID1815828300", "11004093"), ("18/158", "ID1815828500", "11004439"),
+                 ("18/158", "ID1815828700", "11003764"), ("18/159", "ID1815914100", "11004091"),
+                 ("18/160", "ID1816000400", "11003763"), ("19/18", "ID191806600", "11004263"),
+                 ("21/106", "ID2110609100:4", "11005448")}
+        listed = {(number, e["rede_id"], e["redner_id"]): e for number, units in withhold.items() for e in units}
+        self.assertLessEqual(swaps, set(listed))
+        for key in swaps:
+            self.assertEqual(listed[key]["reads_as"], "zwischenfrage", key)
+            self.assertTrue(listed[key]["reason"].startswith("Swap:"), key)
         # Each states the reading it was reviewed for: the four that hold whole Reden of their owner are Reden;
         # 18/158's and 19/25's Zwischenfragen printed as a <rede> are Zwischenfragen, and 18/158's two continuations
         # are the rest of a stored Rede (TODOS "A unit withheld by the reviewed list keeps the parser's reading").
@@ -518,7 +532,7 @@ class ReviewedListTests(unittest.TestCase):
         for units in withhold.values():
             for unit in units:
                 readings.setdefault(unit["reads_as"], []).append(unit["rede_id"])
-        self.assertEqual({reading: len(ids) for reading, ids in readings.items()}, {"rede": 4, "zwischenfrage": 8, "own_words": 2})
+        self.assertEqual({reading: len(ids) for reading, ids in readings.items()}, {"rede": 4, "zwischenfrage": 17, "own_words": 2})
         self.assertEqual(sorted(readings["own_words"]), ["ID1815821800", "ID1815822200"])
 
     # Value: protects=the digest names a sitting's entries regardless of order, and changes with any field;
