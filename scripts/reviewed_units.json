@@ -3953,7 +3953,7 @@
       "rede_id": "ID193204000",
       "redner_id": "11004092",
       "kind": "erwiderung",
-      "reason": "DIP lists no such turn at its place; read 2026-11-23: answers Neu's Kurzintervention; the chair: Frau Ministerin, bitte"
+      "reason": "DIP lists Erwiderung (Aktivität 1196820, p. 3039A; the stored unit's page is 3037); read 2026-11-23: answers Neu's Kurzintervention; the chair: Frau Ministerin, bitte"
     },
     {
       "sitting": "19/33",
@@ -4663,7 +4663,7 @@
       "rede_id": "ID1916105500",
       "redner_id": "11004731",
       "kind": "kurzintervention",
-      "reason": "DIP lists no such turn at its place; read 2026-11-23: the chair: ob die AfD-Fraktion eine Kurzintervention möchte ... dann lasse ich das jetzt zu; Zeulner answers"
+      "reason": "DIP lists Kurzintervention (Aktivität 1415902, p. 20061A; the XML prints no page here); read 2026-11-23: the chair: ob die AfD-Fraktion eine Kurzintervention möchte ... dann lasse ich das jetzt zu; Zeulner answers"
     },
     {
       "sitting": "19/162",
@@ -5391,7 +5391,7 @@
       "rede_id": "ID208008000",
       "redner_id": "11004752",
       "kind": "erklaerung",
-      "reason": "DIP lists no such turn at its place; read 2026-11-23: opens: dass Sie mir Gelegenheit geben, diese persönliche Erklärung abzugeben"
+      "reason": "DIP lists Erklärung zur Aussprache gem. § 30 (Aktivität 1626572, Karsten Hilse, p. 9626D; the stored unit's page is 9479); read 2026-11-23: opens: dass Sie mir Gelegenheit geben, diese persönliche Erklärung abzugeben"
     },
     {
       "sitting": "20/81",
