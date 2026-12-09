@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.29.0] - 2026-12-09
+
+The check that compares each stored unit's Kind with DIP's now also reaches units without a page and units whose page DIP prints differently, which it could not see before. Such a unit is compared with the Aktivitäten DIP lists for that person anywhere in the sitting, so a Rede that DIP types as an Erwiderung or Kurzintervention a page away is now named for review. Before, the check matched only the exact page and quadrant, which left whole sittings unchecked (20/80, 21/109, the last 61 units of 19/118, and the three sittings whose XML prints no page, 20/97, 20/210 and 19/161). On the 806-sitting reference store, 3,060 more units are compared and one more unit is named: 18/54 `ID1805401600` (Tauber), stored as a Rede at 4912B where DIP lists an Erwiderung at 4911B. A tagged export refuses it until the owner has read it and listed it. No page, Rede, Beitrag, Kind count or other figure moves.
+
+### Changed
+
+- **The DIP comparison reaches units without a page or on a page DIP prints otherwise.** A unit at whose place DIP lists no Aktivität of its person is paired, by name, with that person's Aktivitäten elsewhere in the sitting that no unit stands beside. Each Aktivität explains one unit, of the type the store keeps for it. A unit is named only where DIP's types leave it unexplained in some pairing and DIP gives that person a contradicting type, so the result does not depend on the order of the units. The row says where DIP lists the contradicting Aktivität. A Rede zu Protokoll takes part in the pairing but is never named, and a listed unit is never named. The comparison at the exact page and quadrant is unchanged, so the check names more units, never fewer.
+
 ## [0.48.28.0] - 2026-12-09
 
 The parser now reads text out of a Plenarprotokoll by one set of rules kept in one place. They say how whitespace collapses, how printed paragraphs are joined and which page numbers are left out. Before, the same whitespace rule was written out in five places across four modules. No figure, stored text, id or export moves. A replay of the 806 held sittings left every stored byte and every cached report as it was.
