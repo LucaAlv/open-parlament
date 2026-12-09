@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.27.0] - 2026-12-09
+
+Nine Zwischenfragen that the protocol XML prints as their own Rede, with the Redner's answer and the rest of the Rede inside them, now count as Zwischenfragen rather than as withheld Reden. Each was read in the XML and added to the reviewed list. On a replay of all 806 sittings, the printed Reden of six sittings drop by one per swap: 18/127 95 → 94, 18/158 104 → 100, 18/159 53 → 52, 18/160 14 → 13, 19/18 57 → 56 and 21/106 83 → 82. Five of these now match DIP or come closer to it. 19/18 moves one below DIP's 57, because a Rede nested in another withheld unit still counts nowhere. Withheld units refused by the parser go from 85 to 76 and reviewed ones from 14 to 23. No stored Rede or Beitrag, Redeanteil, page count or fact value moves.
+
+### Fixed
+
+- **Nine swapped Zwischenfragen are read as Zwischenfragen.** These units are in 18/127, 18/158 (four), 18/159, 18/160, 19/18 and 21/106. Each is still withheld, now for the reason "reviewed" instead of a parser refusal, and would count as a Beitrag of kind Zwischenfrage, not as a Rede. Withheld units that would be a Rede go from 77 to 68, and those that would be a Beitrag from 20 to 29.
+- **The seven affected TOPs name the units as reviewed.** Their line on withheld units now speaks of units rather than Reden and says they are on the reviewed list. Bill pages that show these TOPs change with them.
+
 ## [0.48.26.0] - 2026-12-09
 
 The data dictionary, and the DATA.md that prints it, no longer call every withheld unit a Rede. A withheld unit can be a Beitrag, and one removed on request has its text removed, not its Rede deleted. The export format moves to 36. No table, column, id or figure moves.
