@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.25.1] - 2026-12-09
+
+A backfill now says when it is holding back a sitting whose Protokoll file DIP lists as changed, even if a vote gap also keeps that sitting out. Before, the operator saw only the vote line and could not tell the run had skipped the changed file. No figure moves.
+
+### Changed
+
+- **The backfill names a held-back changed Protokoll that also has a vote gap.** The "not fetching ... cut sitting(s) again yet" line now counts these sittings too, once each and in document-number order, within `--protocol-wahlperiode`. The vote sittings stay out of the cut, withheld and times lines.
+
 ## [0.48.25.0] - 2026-12-08
 
 The data export now licenses why a unit or Beitrag is withheld, and the Kind of a Beitrag removed on request, as the project's own work. These columns hold only the project's codes, a fixed formula or the parser's Kind, so before they were wrongly listed as partly taken from the source. The Daten page also no longer calls every withheld or erased unit a Rede, since some are Beiträge. The export format moves to 35. No table, column, id or figure moves.
