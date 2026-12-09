@@ -146,6 +146,22 @@ class FlatTextTests(unittest.TestCase):
     def test_flat_text_of_an_empty_text(self):
         self.assertEqual(dip.SpeechText("", [], 0).flat_text, "")
 
+    # Value: protects=the summons diagnostics' evidence in the parsed report keeps the own text on one line, as
+    #   clean_text(own_text.text) wrote it; fails_when=a call site reads own_text.text and puts a line feed into it;
+    #   why_new=no test read that evidence: a mutation to .text at either call site passed; seam=none; no_claim=procedural_candidate
+    #   and the resumed check, which read single-paragraph texts here
+    def test_summons_evidence_holds_the_own_text_on_one_line(self):
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
+        own, _ = dip.speech_segments(ET.fromstring(xml).find(".//rede[@id='ID214301700']"))
+        self.assertIn(protocol_text.PARAGRAPH_BREAK, own.text)  # two paragraphs, so a break could leak
+        parsed = dip.parse_protocol_xml(xml, reviewed=[])
+        evidence = [d["evidence"] for top in parsed["agenda_items"] for d in top["xml_turn_diagnostics"]
+                    if str(d["evidence"]).startswith("summons ")]
+        self.assertEqual({e.partition(": ")[0] for e in evidence}, {"summons request", "summons interruption"})
+        for e in evidence:
+            with self.subTest(e[:30]):
+                self.assertEqual(e.partition(": ")[2], dip.clean_text(own.text))
+
 
 SPEAKER = ('<p klasse="redner"><redner id="11000001"><name><vorname>Anna</vorname><nachname>Beck</nachname>'
            '<fraktion>SPD</fraktion></name></redner>Anna Beck (SPD):</p>')
