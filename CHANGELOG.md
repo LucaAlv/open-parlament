@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.25.2] - 2026-12-09
+
+Three reviewed reasons that said "DIP lists no such turn at its place" now name the Aktivität DIP does list for that person and Kind, with its page. The three are in sittings 19/32, 19/161 and 20/80. Only the reason texts change; no figure, Kind, schema or export format moves.
+
+### Fixed
+
+- **Three reviewed reasons no longer say DIP lists nothing.** 19/32 (von der Leyen, Erwiderung) names DIP's Erwiderung 1196820 at p. 3039A. 19/161 (Gottschalk, Kurzintervention) names Kurzintervention 1415902 at p. 20061A. 20/80 (Hilse, Erklärung) names Erklärung zur Aussprache (§ 30) 1626572 at p. 9626D. Where the stored unit's page differs from DIP's, the reason says so.
+
 ## [0.48.25.1] - 2026-12-09
 
 A backfill now says when it is holding back a sitting whose Protokoll file DIP lists as changed, even if a vote gap also keeps that sitting out. Before, the operator saw only the vote line and could not tell the run had skipped the changed file. No figure moves.
