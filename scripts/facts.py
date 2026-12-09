@@ -1146,12 +1146,92 @@ def completeness_from_entries(entries: Iterable[Mapping[str, Any]]) -> dict[str,
     return completeness_from_reports(entry.get("report") or {} for entry in entries)
 
 
+class Repeat(NamedTuple):
+    """An earlier cached report that a report repeats: ``by`` is "number" when
+    both hold one Dokumentnummer, "id" when both carry one DIP protocol id;
+    ``key`` is that value, ``number`` the earlier report's Dokumentnummer."""
+
+    earlier: Path
+    number: str
+    by: str
+    key: str
+
+
+class CachedReportIdentities:
+    """The Dokumentnummer and DIP protocol id of each cached report read so far.
+
+    Two reports of one sitting, or of two sittings under one protocol id, cannot
+    both be kept: the build looks entries up by protocol id first, so one would
+    silently replace the other. The first report under a key stays its holder.
+    Each caller decides what to do with a repeat and raises its own error.
+    """
+
+    def __init__(self) -> None:
+        self.by_number: dict[str, tuple[Path, str]] = {}
+        self.by_id: dict[str, tuple[Path, str]] = {}
+
+    def repeats(self, path: Path, number: Any, protocol_id: Any) -> list[Repeat]:
+        """Every earlier report this one repeats, in file order; then record this
+        one under each of its keys not yet taken. An empty number or id matches
+        nothing."""
+        number, protocol_id = str(number or "").strip(), str(protocol_id or "").strip()
+        found: list[Repeat] = []
+        if number and number in self.by_number:
+            earlier, earlier_number = self.by_number[number]
+            found.append(Repeat(earlier, earlier_number, "number", number))
+        if protocol_id and protocol_id in self.by_id:
+            earlier, earlier_number = self.by_id[protocol_id]
+            if all(earlier != repeat.earlier for repeat in found):
+                found.append(Repeat(earlier, earlier_number, "id", protocol_id))
+        if number:
+            self.by_number.setdefault(number, (path, number))
+        if protocol_id:
+            self.by_id.setdefault(protocol_id, (path, number))
+        return sorted(found, key=lambda repeat: repeat.earlier)
+
+
+def repeated_report_numbers(number: str, repeats: Sequence[Repeat]) -> list[str]:
+    """The sittings a repeat involves, in file order: the earlier reports', then this one's."""
+    return list(dict.fromkeys([*(repeat.number for repeat in repeats), number]))
+
+
+def repeats_a_protocol_id(number: str, repeats: Sequence[Repeat]) -> bool:
+    """Whether a repeat is two sittings under one protocol id, not a copy of one."""
+    return any(repeat.by == "id" and repeat.number != number for repeat in repeats)
+
+
+def repeated_report_message(path: Path, number: str, repeats: Sequence[Repeat]) -> str:
+    """One clause per earlier report, naming both files."""
+    return "; ".join(
+        f"{path} and {repeat.earlier} both carry DIP protocol id {repeat.key} (as {number} and {repeat.number})"
+        if repeat.by == "id" and repeat.number != number
+        else f"{path} and {repeat.earlier} both hold the report of {number}"
+        for repeat in repeats
+    )
+
+
 def load_completeness(data_dir: Path) -> dict[str, dict[str, Any]]:
+    """Completeness from the reports in ``data_dir``. A second report of one
+    sitting, or of two sittings under one protocol id, is refused: this CLI has
+    no reader for the exclusion record, so no sitting's repeat is let through."""
     reports = []
+    identities = CachedReportIdentities()
     for path in sorted(data_dir.glob("plenarprotokoll-*.json")):
         with path.open(encoding="utf-8") as handle:
             payload = json.load(handle)
         if isinstance(payload, dict) and payload.get("protocol"):
+            protocol = payload["protocol"]
+            number = str(protocol.get("dokumentnummer") or "").strip()
+            repeats = identities.repeats(path, number, protocol.get("id"))
+            if repeats:
+                message = repeated_report_message(path, number, repeats)
+                if repeats_a_protocol_id(number, repeats):
+                    flags = " ".join(f"--document-number {n}" for n in repeated_report_numbers(number, repeats))
+                    fix = f"move those reports out of {data_dir}, then re-fetch their sittings with an online update and {flags}"
+                else:
+                    fix = (f"keep the one report of that sitting in {data_dir}, under plenarprotokoll-<WP>-<Nr>.json, "
+                           "and move the other out")
+                raise FactsError(f"facts: {message}. Fix: {fix}; then re-run.")
             reports.append(payload)
     return completeness_from_reports(reports)
 

@@ -1691,6 +1691,35 @@ class CompletenessTests(StoreCase):
             (Path(tmp) / "plenarprotokoll-18-3.json").write_text(json.dumps(reports[0]), encoding="utf-8")
             self.assertEqual(facts.load_completeness(Path(tmp)), facts.completeness_from_reports(reports))
 
+    # Value: protects=the facts CLI refuses a stray copy of a sitting's report, and two sittings' reports under one DIP protocol id, naming both files, instead of counting the copy or a corrupt report; fails_when=load_completeness reads every plenarprotokoll-*.json unguarded when the facts CLI runs on its own; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=load_completeness
+    def test_load_completeness_refuses_a_second_report_of_a_sitting_or_an_id(self) -> None:
+        def report(number: str, protocol_id: str) -> dict:
+            parsed = self.parsed_report(number)
+            parsed["protocol"]["id"] = protocol_id
+            return parsed
+
+        cases = {
+            "copy": ({"plenarprotokoll-18-3.json": report("18/3", "4000"),
+                      "plenarprotokoll-18-3 copy.json": report("18/3", "4000")},
+                     "both hold the report of 18/3", "keep the one report of that sitting"),
+            "one id": ({"plenarprotokoll-18-3.json": report("18/3", "4000"),
+                        "plenarprotokoll-18-4.json": report("18/4", "4000")},
+                       "both carry DIP protocol id 4000 (as 18/4 and 18/3)",
+                       "--document-number 18/3 --document-number 18/4"),
+        }
+        for case, (files, problem, fix) in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                for name, payload in files.items():
+                    (Path(tmp) / name).write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaises(facts.FactsError) as caught:
+                    facts.load_completeness(Path(tmp))
+                message = str(caught.exception)
+                for name in files:
+                    self.assertIn(str(Path(tmp) / name), message)
+                self.assertIn(problem, message)
+                self.assertIn(fix, message)
+                self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
+
     # Value: protects=the gap note names withheld Reden instead of "Reden nicht erfasst"; fails_when=every speeches reason falls through to the not-parsed text; why_new=the text would be false for a sitting whose other Reden are stored; seam=gap_note
     def test_the_gap_note_names_the_withheld_reden(self) -> None:
         self.assertEqual(
@@ -2631,6 +2660,21 @@ class ReplayTests(StoreCase):
             code = facts.main(["--replay", "1", "--store", str(self.path)])
         self.assertEqual(code, 1)
         self.assertIn("boom", err.getvalue())
+
+    # Value: protects=the facts CLI prints a second report under one protocol id as one stderr line and exits 1, no traceback; fails_when=load_completeness raises something main does not catch; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=main
+    def test_the_cli_names_two_reports_with_one_protocol_id_in_one_line(self) -> None:
+        self.seed(week_specs(1))
+        self.conn.close()
+        with tempfile.TemporaryDirectory() as tmp:
+            for number in ("18/3", "18/4"):
+                payload = {"protocol": {"dokumentnummer": number, "id": "4000"}, "agenda_items": []}
+                (Path(tmp) / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(payload), encoding="utf-8")
+            err = io.StringIO()
+            with unittest.mock.patch("sys.stderr", err):
+                code = facts.main(["--replay", "1", "--store", str(self.path), "--data-dir", tmp])
+        self.assertEqual(code, 1)
+        self.assertEqual(len(err.getvalue().splitlines()), 1, err.getvalue())
+        self.assertIn("both carry DIP protocol id 4000", err.getvalue())
 
 
 if __name__ == "__main__":

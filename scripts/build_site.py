@@ -1560,7 +1560,7 @@ def load_existing_detail_entries(
 
     protocol_numbers = {normalized_document_number(protocol.get("dokumentnummer")) for protocol in protocols}
     entries: list[dict[str, Any]] = []
-    seen: dict[str, Path] = {}
+    identities = facts.CachedReportIdentities()
     data_dir = output_dir / "data"
     if not data_dir.exists():
         return entries
@@ -1598,17 +1598,24 @@ def load_existing_detail_entries(
             raise CachedReportError(f"{report_path} has no document number; restore source identity before replay")
         if not document_number or document_number not in protocol_numbers:
             continue
-        # A second report of one sitting (a stray copy beside the canonical file):
-        # nothing in either says which a person meant, and merge_detail_entries
-        # would keep whichever sorts last. Raised on a lenient load too; a sitting
-        # on the exclusion list is dropped by every caller, so its copy is not.
-        if document_number in seen and not is_excluded(document_number):
+        # A second report of one sitting (a stray copy beside the canonical file),
+        # or two sittings' reports under one DIP protocol id: nothing says which a
+        # person meant, and merge_detail_entries, keyed by protocol id first, would
+        # keep whichever sorts last. Raised on a lenient load too. A sitting on the
+        # exclusion list is dropped by every caller, so a repeat is let through
+        # only when every sitting it involves is excluded: a kept report carrying
+        # an excluded sitting's id would still take that sitting's place.
+        repeats = identities.repeats(report_path, document_number, protocol.get("id"))
+        involved = facts.repeated_report_numbers(document_number, repeats)
+        if repeats and not all(is_excluded(number) for number in involved):
+            message = facts.repeated_report_message(report_path, document_number, repeats)
+            if facts.repeats_a_protocol_id(document_number, repeats):
+                # Which report holds the wrong id or number cannot be told: re-fetch all.
+                raise CachedReportError(message, involved)
             raise CachedReportError(
-                f"{report_path} and {seen[document_number]} both hold the report of {document_number}",
-                [document_number],
+                message, [document_number],
                 fix="Fix: keep the one report of that sitting in data/, under plenarprotokoll-<WP>-<Nr>.json, "
                     "and move the other out; then re-run")
-        seen.setdefault(document_number, report_path)
         # Raised even on a lenient load, which would otherwise drop the whole
         # sitting with a warning; a report outside the catalog is never read.
         try:
@@ -1651,7 +1658,7 @@ def load_cached_protocols(output_dir: Path) -> list[dict[str, Any]]:
                     "completeness is judged against. Fix: run an online update.",
                     file=sys.stderr,
                 )
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:  # json.JSONDecodeError and UnicodeDecodeError are ValueErrors
             print(f"warning: Could not read cached protocol catalog {catalog_path}: {exc}", file=sys.stderr)
 
     protocols_by_number = {
@@ -1667,7 +1674,7 @@ def load_cached_protocols(output_dir: Path) -> list[dict[str, Any]]:
             continue
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:  # json.JSONDecodeError and UnicodeDecodeError are ValueErrors
             print(f"warning: Skipping unreadable cached dossier {report_path}: {exc}", file=sys.stderr)
             continue
         protocol = report.get("protocol") if isinstance(report, dict) else None
@@ -1675,13 +1682,15 @@ def load_cached_protocols(output_dir: Path) -> list[dict[str, Any]]:
             continue
         protocol_id = str(protocol.get("id") or "")
         document_number = normalized_document_number(protocol.get("dokumentnummer"))
-        if protocol_id and protocol_id in protocols_by_id:
-            continue
-        if document_number and document_number in protocols_by_number:
+        # A sitting is listed once, by its number (by its id when it has none). A
+        # report with a new number under an id already listed is listed too, so
+        # load_existing_detail_entries sees both and refuses them.
+        listed = document_number in protocols_by_number if document_number else protocol_id in protocols_by_id
+        if listed:
             continue
         protocols.append(protocol)
         if protocol_id:
-            protocols_by_id[protocol_id] = protocol
+            protocols_by_id.setdefault(protocol_id, protocol)
         if document_number:
             protocols_by_number[document_number] = protocol
 
@@ -13963,7 +13972,7 @@ def main() -> int:
         try:
             entries = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, load_cached_protocols(output_dir)))
         except CachedReportError as exc:
-            print(f"ERROR [cached input]: {exc}. {cached_report_fix(exc)}", file=sys.stderr)
+            print(f"ERROR [cached input]: {exc}. {fix_sentence(cached_report_fix(exc))}", file=sys.stderr)
             return 1
         fetched, failed = fetch_missing_xml(output_dir, entries, pacer=dip.XmlPacer())
         print(f"fetch-xml: {fetched} fetched, {failed} failed, {len(entries) - fetched - failed} already cached", file=sys.stderr)
@@ -14136,7 +14145,7 @@ def main() -> int:
             try:
                 cached_entries = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols))
             except CachedReportError as exc:
-                print(f"ERROR [cached input]: {exc}. {cached_report_fix(exc)}", file=sys.stderr)
+                print(f"ERROR [cached input]: {exc}. {fix_sentence(cached_report_fix(exc))}", file=sys.stderr)
                 return 1
             warn_unparsed_reports(cached_entries)
             # The store may have been rebuilt without writing these reports back
@@ -14328,7 +14337,7 @@ def main() -> int:
                 # Without the excluded sittings: a damaged file of one does not stop the run.
                 replaced, deferred = replaced_cut_files(output_dir, stored_entries, kept)
             except CachedReportError as exc:
-                print(f"ERROR [cached input]: {exc}. {backfill_report_fix(exc)}", file=sys.stderr)
+                print(f"ERROR [cached input]: {exc}. {fix_sentence(backfill_report_fix(exc))}", file=sys.stderr)
                 return 1
             acquisition_scope, waiting, vote_only, structural, withheld = incomplete_sitting_protocols(
                 stored_entries,
@@ -14410,7 +14419,7 @@ def main() -> int:
             ]
         except CachedReportError as exc:
             fix = backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False) else cached_report_fix(exc)
-            print(f"ERROR [cached input]: {exc}. {fix}", file=sys.stderr)
+            print(f"ERROR [cached input]: {exc}. {fix_sentence(fix)}", file=sys.stderr)
             return 1
         # --week must name a week this build will actually hold; check it against
         # the dossier catalog (plus the cached dossiers that stay in the
