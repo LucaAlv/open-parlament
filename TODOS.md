@@ -765,21 +765,25 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 
 **The Debattenprofil question, answered: it loses Tagesordnungspunkte.** A cut report's `agenda_items` stop at the cut (ADR 0006): 21/108's last stored TOP, Zusatzpunkt 12, ends on page 13767C, the cut page. DIP's `api_records.vorgangspositionen` hold positions starting after the cut page that no stored TOP carries in 32 of the 33 cut sittings (21/108: 21 positions on 11 pages, 14 of them Gesetzgebung; 21/83: 33 on 21 pages; only 20/185 has none). `week_stats` counts `vorgangstyp_counts` from the stored TOPs, so the card undercounts a cut sitting's week and its deltas shift. Noted, not counted: the card now names the cut sittings of both whole weeks („Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil“, `build_site.week_cut_top_note`), with no count, since the store holds no TOP list after a cut and DIP's positions are not TOPs.
 
-### The shown week's Wochenpuls figures lose a cut sitting's part unnamed
+### ~~The shown week's Wochenpuls figures lose a cut sitting's part unnamed~~
 
 **What:** The Wochenpuls „Tagesordnungspunkte“ and „Reden“ figures of the shown week lose a cut sitting's part too (the stored TOPs and Reden stop at the cut, ADR 0006), but the page-head note names only „Redeanteil und Rangfolge dieser Woche“; the compared week is covered by „Vergleichswerten“. The sparkline and Debattenprofil sentences (2026-11-30) name their own figures and still leave the shown week's Tagesordnungspunkte figure unnamed. Name it in the page-head note or on the card (one sentence per figure, design review D4 of "The Puls sparkline spans cut weeks without naming them").
 
 **Why:** KW 46/2026 holds 21/108, whose stored TOPs stop at Zusatzpunkt 12 while DIP lists 21 more positions; the figure reads as the whole week.
 
+**Done (2026-12-09, puls-cut-notes-sparkline; no figure moves):** the note stands on the Wochenpuls card, directly under its figures, not in the page head (whose note keeps its words): one paragraph, one sentence per figure kind, „In Sitzung 21/108 endet die Protokolldatei vorzeitig; 37 Reden laut DIP fehlen in diesen Werten. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen auch.“ „Diesen Werten“ covers Reden and Redetext (Zeichen), both counted from the stored Reden; the TOP sentence gives no count, as `week_cut_top_note` explains. On a weekday basis the card names only the shown week's sittings on the compared weekdays („der verglichenen Sitzungstage“; `build_site._on_weekdays`, shared with the compared week's note), otherwise every cut sitting of the week („dieser Woche“), as `week_comparison` shows them; the card without a comparison week gets the same note. **The compared week's TOPs are named too** (outside-voice review of the plan): the section-head note on the compared week ends „Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen dort auch.“, since the KW 45 TOP figure and the TOP delta stop at 21/105's cut as well. Pinned by `WeekComparisonCutTests` and `PulsWeekSentenceTests` in `tests/test_cut_protocols.py`.
+
 **Effort:** S
 **Priority:** P3
 **Depends on:** None
 
-### The Puls sparkline's bars are readable only on hover
+### ~~The Puls sparkline's bars are readable only on hover~~
 
 **What:** Every sparkline bar's week and count, and since 2026-11-30 a cut week's missing Reden, live only in a `title` attribute (`render_html.render_sparkline`), for all bars since before the cut marks. Keyboard and touch readers cannot map a bar to its week, and the cut sentence under it names only five of the nine cut sittings on the reference store („und 4 weitere“). DESIGN.md asks charts for `role="img"`, a label and a table (Accessibility), and says `title` reaches neither touch nor screen readers reliably (Components, the vote wall); until then the cut marks are visual only. Give the sparkline a label and a table of week, Reden and Reden laut DIP fehlend.
 
 **Why:** A reader without a mouse cannot tell which week a dashed cap belongs to.
+
+**Done (2026-12-09, puls-cut-notes-sparkline):** the chart is `role="img"` with an `aria-label` pointing to its table, and each bar's `title` is gone (DESIGN.md's vote-wall pattern). `render_html.render_sparkline_table` closes the Wochenpuls card with a collapsed `<details>` „Verlauf als Tabelle (12 Wochen mit Sitzung)“: one row per plotted week, oldest first, with its Reden and, when a plotted week holds a cut sitting, „Laut DIP fehlende Reden“ („–“, the count, „mindestens N“, „Anzahl offen“, or „0“ for a cut with only Reden zu Protokoll after it) and every cut sitting of the week, so all nine on the reference store are named by their week; the sentence under the chart keeps „und 4 weitere“. The table follows DESIGN.md's table rules (hairlines, `scope="row"`, numbers right-aligned in the site's mono stack, 44px summary with its marker) on the page's interim colours.
 
 **Effort:** S
 **Priority:** P3
@@ -795,13 +799,35 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P3
 **Depends on:** None
 
-### Two small leftovers in the Puls sparkline code
+### ~~Two small leftovers in the Puls sparkline code~~
 
 **What:** (1) `render_html.render_sparkline`'s docstring says a cut week's cap is drawn „on the same scale“, but the cap is clamped to `100 - height` when the bar sits at its 6% floor (pinned by `test_sparkline_points_carry_the_cut_and_scale_with_it`); no bar on the reference store is near the floor. Say "up to the track's top" there. (2) One blank line, not two, separates `sparkline_cut_legend` from `_parse_datum` in `scripts/render_html.py`. Both from the `/gstack-ship` review of 2026-11-30.
 
 **Why:** The docstring should state what the code draws.
 
+**Done (2026-12-09, puls-cut-notes-sparkline):** the docstring says the cap is drawn on the bars' scale „up to the track's top“, and two blank lines separate `sparkline_cut_legend` from `_parse_datum`.
+
 **Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### The Puls sparkline's table does not print
+
+**What:** The Wochenpuls card's „Verlauf als Tabelle“ (`render_html.render_sparkline_table`) is a collapsed `<details>`, which browsers leave closed when printing, so a printed `puls.html` shows the bars without their weeks or values. Sitzungen's list of left-out sittings has the same form. A print rule (`@media print { details > :not(summary) { display:block } }` or opening every `<details>` in `beforeprint`) would cover both; decide it site-wide. Found by the outside-voice review of the 2026-12-09 plan.
+
+**Why:** On paper the chart's values are lost.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
+### The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days
+
+**What:** `render_front_page`'s note „… fehlen in Redeanteil und Rangfolge dieser Woche“ names every cut sitting of the shown week, but on a weekday basis the Redeanteil card shows only the shared weekdays (`week_comparison`'s `compared_current`), so a cut sitting on another weekday is named for a card figure it is not in. Whether the Redeanteil part of that note should move onto the Redeanteil card, filtered as the Wochenpuls card's note is (`build_site._on_weekdays`), is open. Found while planning "The shown week's Wochenpuls figures lose a cut sitting's part unnamed" (2026-12-09).
+
+**Why:** The note should name exactly the sittings each figure holds.
+
+**Effort:** S
 **Priority:** P4
 **Depends on:** None
 
