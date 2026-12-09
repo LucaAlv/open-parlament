@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.26.0] - 2026-12-09
+
+The data dictionary, and the DATA.md that prints it, no longer call every withheld unit a Rede. A withheld unit can be a Beitrag, and one removed on request has its text removed, not its Rede deleted. The export format moves to 36. No table, column, id or figure moves.
+
+### Changed
+
+- The meanings of `withheld_units` and `withheld_turns`, their column meanings and the Daten caption of `withheld_turns` now say "Einheit" (mostly a Rede, also a Beitrag) instead of "Rede". For a unit removed on request they say the text is removed, not that the Rede is deleted.
+- `contributions.parent_rede_id` now says it may name a withheld unit, mostly a Rede.
+- Two places still say Rede for every unit, the "Zurückgehaltene Rede" definition of the withheld share in DATA.md and two refusal reasons of `withheld_units.reason`.
+
 ## [0.48.25.2] - 2026-12-09
 
 Three reviewed reasons that said "DIP lists no such turn at its place" now name the Aktivität DIP does list for that person and Kind, with its page. The three are in sittings 19/32, 19/161 and 20/80. Only the reason texts change; no figure, Kind, schema or export format moves.

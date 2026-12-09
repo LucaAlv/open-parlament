@@ -170,6 +170,8 @@ Replay of 2026-12-06 (806 sittings): 99 withheld units, 77 `speech` (73 refused,
 
 Three more readers, found in the branch review of 2026-12-06: (a) the N9 withheld share "% der Redewörter" (`build_site.py` around 4790) sums `withheld_units.word_count` for every unit, the 20 `beitrag` and 2 `own_words` units included, against a denominator of `speeches` only, so the share is inflated by their words; (b) DATA.md's N9 definition (`build_site._codebook_withheld`, "**Zurückgehaltene Rede:** eine Rede, ...") calls every `withheld_units` row a Rede, while the table description and data dictionary now say "Zurückgehaltene Einheiten, meist Reden" and export `would_be`, so DATA.md contradicts itself; decide its wording with the counts; (c) `validate_store_gate.withheld_without_redner_id` fails on any withheld unit with no Redner-ID and justifies itself by erste-reden's binding, but since v5 a unit read as `beitrag`, `zu_protokoll`, `procedural` or `own_words` binds no one there; all 99 units have a Redner-ID today, so no release is blocked yet. Scope it to `facts.ERSTE_REDEN_WITHHELD` or say in its docstring why every `would_be` stays strict.
 
+Also: the N9 definition `build_site._codebook_withheld` (DATA.md) says "eine Rede" for every withheld unit; the dictionary texts were corrected on 2026-12-09, this one waits for the decision here.
+
 **Context:** split from "erste-reden counts withheld units known not to be Reden" (done 2026-12-06), whose scope was the metric and the stored column.
 
 **Effort:** S once decided
@@ -245,7 +247,7 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 
 **Done (2026-12-08, withheld-codebook):** `withheld_units.reason` and `withheld_contributions` `reason`, `reason_detail` and `kind` carry `eigene-auswertung`; `withheld_units.reason_detail` stays on the mixed layer, as the parser's refusal can quote source text. `withheld_contributions.kind` is tagged `derived` (it was `dip`). The `withheld_units` caption on the Daten page no longer calls an erased unit a Rede (item 8 of the `reads_as` entry). Export format 34 → 35; no table, column, id or figure moves.
 
-### The data dictionary still calls every withheld unit a Rede
+### ~~The data dictionary still calls every withheld unit a Rede~~
 
 **What:** the withheld-codebook change (2026-12-08) reworded the Daten caption of `withheld_units` (`build_site.DATABASE_TABLE_DESCRIPTIONS`) but, kept to licence values in `scripts/data_dictionary.json`, left these dictionary texts, which DATA.md prints:
 1. `withheld_units` table meaning (data_dictionary.json:1719): "ist die Rede gelöscht", though an erased unit in `withheld_units` can be one a `withhold` or `erase` entry's `reads_as` reads as a Beitrag; say "ist der Text entfernt", as the caption now does.
@@ -258,6 +260,8 @@ The release and correction-proof tooling misses a `would_be` change too (branch 
 
 **Effort:** S
 **Priority:** P3
+
+**Done (2026-12-09, dictionary-withheld-wording):** the withheld tables' texts in `scripts/data_dictionary.json` (`withheld_units` and `withheld_turns` meanings and their column meanings) and the `withheld_turns` Daten caption say "Einheit" ("meist eine Rede, auch ein Beitrag" where the unit is named) and "Text entfernt" for an erased unit; `contributions.parent_rede_id` says "zurückgehaltene Einheit (meist eine Rede)". A unit read as a Beitrag holds turns (`withheld_record` builds them whatever `would_be` says); a `contributions` parent is in theory only a Rede-labelled unit that an entry reads otherwise. Uses that are true stay (`would_be` `speech: eine Rede`, the `reviewed` and `unreviewed_presidium` codes). The `refused_nested_*` and `unreviewed_name_speaker` sentences of `withheld_units.reason` say "Rede" because `test_the_reason_meaning_names_every_code` pins them verbatim to `speech_kinds.WITHHELD_REASONS`' messages (speech_kinds.py, left alone here); they stay false for a refused Beitrag until that table says "Einheit". Export format 35 → 36; no table, column, id or figure moves. Not changed, still false: `build_site._codebook_withheld` (the N9 definition in DATA.md) calls every unit a Rede; it belongs to "Which withheld units count as withheld Reden outside erste-reden".
 
 ### `--repersist` keeps a store across a DDL-only change
 
