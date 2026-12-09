@@ -451,18 +451,15 @@ class DipTypedRedenTests(unittest.TestCase):
             [row] = sk.dip_typed_reden(report([activity(art, 'Sevim Dagdelen (Bochum)', '100A')], [speech('ID1', 'Dağdelen')]))
             self.assertEqual((row['rede_id'], row['page'], row['dip']), ('ID1', '100A', [kind]))
 
-    # Value: protects=no false alarm where DIP also lists the Rede, where person, page or quadrant differ, where DIP's type stays a Rede,
-    #   where the list says Rede, or where the page is missing; fails_when=a release stops on a correct store; why_new=new guard; seam=none
+    # Value: protects=no false alarm where DIP also lists the Rede, where the person differs, where DIP's type stays a Rede, or where
+    #   the list says Rede; fails_when=a release stops on a correct store; why_new=new guard; seam=none
     def test_stays_silent_where_dip_explains_the_rede(self):
         kurz = activity('Kurzintervention', 'Petra Sitte', '100A')
         for name, activities, speeches, listed in (
             ('DIP lists the Rede too', [kurz, activity('Rede', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], ()),
             ('another person', [kurz], [speech('ID1', 'Pau')], ()),
-            ('another page', [kurz], [speech('ID1', 'Sitte', 101)], ()),
-            ('another quadrant', [kurz], [speech('ID1', 'Sitte', 100, 'B')], ()),
             ('Geschäftsordnung stays a Rede', [activity('Zur Geschäftsordnung BT', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], ()),
             ('listed as a Rede', [kurz], [speech('ID1', 'Sitte')], {'ID1'}),
-            ('no page', [kurz], [speech('ID1', 'Sitte', None, None)], ()),
             ('nothing stored, nothing in DIP (20/5)', None, [], ()),
         ):
             with self.subTest(name):
@@ -747,6 +744,135 @@ class DipTypedGuardGapTests(unittest.TestCase):
                 self.assertIs(receipt['checks']['withheld_would_be_matches_reports'], passes)
                 self.assertIs(receipt['checks']['all_passed'], passes)
 
+
+
+class DipTypedUnseenTests(unittest.TestCase):
+    """Stage 2 of the DIP guard: a unit at whose place no Aktivität of its person stands, or with no place, is compared with its
+    person's free Aktivitäten anywhere in the sitting."""
+
+    # Value: protects=a Rede with no page that DIP types as a Kurzintervention elsewhere is named, with the place DIP prints;
+    #   fails_when=a page-less Rede (20/97, 20/210, 19/161) passes unseen; why_new=TODOS item 5; seam=none
+    def test_names_a_page_less_rede(self):
+        [row] = sk.dip_typed_reden(report([activity('Kurzintervention', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte', None, None)]))
+        self.assertEqual((row['rede_id'], row['problem'], row['dip'], row['page']), ('ID1', 'dip_types_otherwise', ['kurzintervention'], None))
+        self.assertTrue(row['remedy'].endswith('(DIP lists it at p. 100A)'), row['remedy'])
+        self.assertIn('list it as kurzintervention', row['remedy'])
+
+    # Value: protects=a Rede one page or one quadrant off from DIP's Kurzintervention is named at its stored place; fails_when=a
+    #   page off hides the turn; why_new=TODOS item 5; seam=none
+    def test_names_a_rede_off_page_or_quadrant(self):
+        for name, page, quadrant in (('another page', 101, 'A'), ('another quadrant', 100, 'B')):
+            with self.subTest(name):
+                [row] = sk.dip_typed_reden(report([activity('Kurzintervention', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte', page, quadrant)]))
+                self.assertEqual((row['rede_id'], row['page'], row['dip']), ('ID1', f'{page}{quadrant}', ['kurzintervention']))
+                self.assertTrue(row['remedy'].endswith('(DIP lists it at p. 100A)'), row['remedy'])
+
+    # Value: protects=in a sitting whose pages all differ from DIP's, a Rede DIP types otherwise is named and the others stay silent;
+    #   fails_when=the guard is empty for 20/80, 19/118 and 21/109; why_new=TODOS item 5; seam=none
+    def test_a_whole_sitting_shifted(self):
+        dip = [activity('Rede', 'Petra Sitte', '9610B'), activity('Rede', 'Hans Meier', '9611A'), activity('Kurzintervention', 'Eva Pau', '9612C')]
+        stored = [speech('ID1', 'Sitte', 9469, 'A'), speech('ID2', 'Meier', 9470, 'B'), speech('ID3', 'Pau', 9471, 'C')]
+        self.assertEqual(named(sk.dip_typed_reden(report(dip, stored))), [('ID3', 'dip_types_otherwise')])
+
+    # Value: protects=a page-less Kurzintervention DIP types "Rede" elsewhere is named dip_types_rede; fails_when=a Rede stored as a
+    #   Beitrag without a page loses its count unseen; why_new=TODOS item 5; seam=none
+    def test_names_a_page_less_beitrag_dip_types_as_a_rede(self):
+        stored = [contribution('ID3', sk.KURZINTERVENTION, 'Sitte', None, None)]
+        [row] = sk.dip_typed_reden(report([activity('Rede', 'Petra Sitte', '100A')], [], contributions=stored))
+        self.assertEqual((row['rede_id'], row['problem'], row['dip'], row['page']), ('ID3', 'dip_types_rede', ['rede'], None))
+
+    # Value: protects=units whose pages run off DIP's pair with DIP's Aktivitäten by type, not by the nearest page; fails_when=19/26
+    #   Rouenhoff's Rede is named for the Erwiderung DIP prints next to it; why_new=TODOS item 5 (option b's artefact); seam=none
+    def test_shifted_pages_pair_by_type(self):
+        dip = [activity('Rede', 'Petra Sitte', '2431D'), activity('Erwiderung', 'Petra Sitte', '2433C')]
+        stored = [speech('ID1', 'Sitte', 2433, 'A')]
+        self.assertEqual(sk.dip_typed_reden(report(dip, stored, contributions=[contribution('ID2', sk.ERWIDERUNG, 'Sitte', 2434, 'D')])), [])
+
+    # Value: protects=one Aktivität explains one unit, so DIP's one Rede does not also name the person's Erwiderung; fails_when=20/140
+    #   Wagner's Erwiderung is named for the Rede that explains her Rede; why_new=TODOS item 5; seam=none
+    def test_one_aktivitaet_explains_one_unseen_unit(self):
+        dip = [activity('Rede', 'Petra Sitte', '17753D'), activity('Rede', 'Hans Meier', '200A')]  # Meier: the sitting is indexed
+        stored = [speech('ID1', 'Sitte', 17753, 'C')]
+        self.assertEqual(sk.dip_typed_reden(report(dip, stored, contributions=[contribution('ID2', sk.ERWIDERUNG, 'Sitte', 17754, 'D')])), [])
+
+    # Value: protects=an Aktivität another unit of the person stands at is taken, so the unseen Rede meets only DIP's Erwiderung and
+    #   is named; fails_when=18/54 Tauber's Rede 4912B passes because DIP's "Rede" at 4915B seems free; why_new=TODOS item 5; seam=reviewed
+    def test_a_rede_beside_a_seen_twin(self):
+        dip = [activity('Erwiderung', 'Petra Sitte', '4911B'), activity('Rede', 'Petra Sitte', '4915B')]
+        stored = report(dip, [speech('ID1', 'Sitte', 4912, 'B')], contributions=[contribution('ID2', sk.ERWIDERUNG, 'Sitte', 4915, 'B')])
+        [row] = sk.dip_typed_reden(stored, {'ID2'})
+        self.assertEqual((row['rede_id'], row['problem'], row['dip'], row['page']), ('ID1', 'dip_types_otherwise', ['erwiderung'], '4912B'))
+        self.assertTrue(row['remedy'].endswith('(DIP lists it at p. 4911B)'), row['remedy'])
+        self.assertEqual(sorted(named(sk.dip_typed_reden(stored))), [('ID1', 'dip_types_otherwise'), ('ID2', 'dip_types_rede')])
+        self.assertEqual(sk.dip_typed_reden(stored, {'ID1', 'ID2'}), [])
+
+    # Value: protects=a Rede zu Protokoll takes DIP's "Rede (zu Protokoll gegeben)" at its place; fails_when=the person's unseen oral
+    #   Rede is named zu_protokoll for her written one; why_new=TODOS item 5; seam=none
+    def test_a_rede_zu_protokoll_takes_its_aktivitaet(self):
+        dip = [activity('Rede (zu Protokoll gegeben)', 'Petra Sitte', '100A'), activity('Rede', 'Hans Meier', '200A')]
+        stored = report(dip, [speech('ID1', 'Sitte', 105, 'A')], contributions=[contribution('ID3', sk.ZU_PROTOKOLL, 'Sitte')])
+        self.assertEqual(sk.dip_typed_reden(stored), [])
+
+    # Value: protects=a unit with no name is not compared across the sitting; fails_when=19/69's "Dr. h. c." Rede meets every
+    #   Aktivität of the sitting and is named for anyone's Kurzintervention; why_new=TODOS item 5; seam=none
+    def test_a_nameless_unit_is_not_compared_across_the_sitting(self):
+        nameless = speech('ID1', None, 105, 'A', display='Dr. h. c.')
+        self.assertEqual(sk.dip_typed_reden(report([activity('Kurzintervention', 'Petra Sitte', '100A')], [nameless])), [])
+
+    # Value: protects=a listed unit is never named by stage 2; fails_when=a reviewed Rede is refused again; why_new=TODOS item 5;
+    #   seam=reviewed
+    def test_an_unseen_listed_rede_is_not_named(self):
+        self.assertEqual(sk.dip_typed_reden(report([activity('Kurzintervention', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte', 101)]), {'ID1'}), [])
+
+    # Value: protects=an unseen Befragung Antwort is named only for an Erklärung, as at its place; fails_when=a Kurzintervention of the
+    #   person elsewhere names every Antwort DIP does not list; why_new=TODOS item 5; seam=none
+    def test_an_unseen_befragung_turn_stays_silent_for_a_kurzintervention(self):
+        antwort = [contribution('ID5', sk.BEFRAGUNG_ANTWORT, 'Sitte', 105, 'A')]
+        dip = [activity('Kurzintervention', 'Petra Sitte', '100A'), activity('Frage', 'Hans Meier', '200A')]
+        self.assertEqual(sk.dip_typed_reden(report(dip, [], contributions=antwort, formats=['befragung'])), [])
+        erklaerung = activity('Erklärung zur Aussprache gem. § 30 Geschäftsordnung BT', 'Petra Sitte', '100A')
+        [row] = sk.dip_typed_reden(report([erklaerung, dip[1]], [], contributions=antwort, formats=['befragung']))
+        self.assertEqual((row['rede_id'], row['dip']), ('ID5', ['erklaerung']))
+
+    # Value: protects=naming does not hang on the order of the units: each unit is named that some largest matching leaves over with a
+    #   contradicting Aktivität, as stage 1 names both at one place; fails_when=the first unit takes DIP's Rede and only the second
+    #   is named, or listing one silences the other; why_new=TODOS item 5 (plan review D1, D4); seam=reviewed
+    def test_naming_does_not_hang_on_the_order(self):
+        dip = [activity('Rede', 'Petra Sitte', '100A'), activity('Kurzintervention', 'Petra Sitte', '100A')]
+        two = [speech('ID1', 'Sitte', 101), speech('ID2', 'Sitte', 102, first='Petra')]
+        expected = [('ID1', 'dip_types_otherwise'), ('ID2', 'dip_types_otherwise')]
+        self.assertEqual(sorted(named(sk.dip_typed_reden(report(dip, two)))), expected)
+        self.assertEqual(sorted(named(sk.dip_typed_reden(report(dip, two[::-1])))), expected)
+        self.assertEqual(named(sk.dip_typed_reden(report(dip, two), {'ID1'})), [('ID2', 'dip_types_otherwise')])
+        self.assertEqual(named(sk.dip_typed_reden(report(dip, two), {'ID2'})), [('ID1', 'dip_types_otherwise')])
+
+    # Value: protects=a page-less Rede zu Protokoll explains DIP's "Rede (zu Protokoll gegeben)", so the person's page-less oral Rede
+    #   is not named for it; fails_when=written units are left out of the matching; why_new=TODOS item 5 (plan review D5); seam=none
+    def test_a_page_less_written_unit_takes_part_in_the_matching(self):
+        written = [contribution('ID3', sk.ZU_PROTOKOLL, 'Sitte', None, None)]
+        oral = [speech('ID1', 'Sitte', None, None)]
+        zu_protokoll = activity('Rede (zu Protokoll gegeben)', 'Petra Sitte', '100A')
+        for name, dip in (('DIP lists both', [zu_protokoll, activity('Rede', 'Petra Sitte', '101A')]),
+                          ('DIP lists only the written one', [zu_protokoll, activity('Rede', 'Hans Meier', '200A')])):
+            with self.subTest(name):
+                self.assertEqual(sk.dip_typed_reden(report(dip, oral, contributions=written)), [])
+
+    # Value: protects=a unit DIP contradicts at several places gets one row with each Kind once and every place in page order;
+    #   fails_when=the remedy keeps one place, sorts "1000A" before "999B" or repeats a Kind; why_new=multi-hit untested; seam=none
+    def test_an_unseen_unit_names_every_place_dip_prints(self):
+        dip = [activity('Kurzintervention', 'Petra Sitte', '1001C'), activity('Erwiderung', 'Petra Sitte', '1000A'),
+               activity('Kurzintervention', 'Petra Sitte', '999B')]
+        [row] = sk.dip_typed_reden(report(dip, [speech('ID1', 'Sitte', None, None)]))
+        self.assertEqual((row['rede_id'], row['dip']), ('ID1', ['erwiderung', 'kurzintervention']))
+        self.assertTrue(row['remedy'].endswith('(DIP lists it at p. 999B, 1000A, 1001C)'), row['remedy'])
+
+    # Value: protects=stage 2 never names a Rede zu Protokoll, whatever Kind DIP gives the person elsewhere; fails_when=the written
+    #   skip goes and _alarm again lets an Erklärung name any non-Beitrag, as stage 1 once did; why_new=written skip untested; seam=none
+    def test_an_unseen_rede_zu_protokoll_is_never_named(self):
+        written = [contribution('ID3', sk.ZU_PROTOKOLL, 'Sitte', None, None)]
+        for art in ('Kurzintervention', 'Mündliche Erklärung gem. § 31 Geschäftsordnung BT', 'Rede'):
+            with self.subTest(art):
+                self.assertEqual(sk.dip_typed_reden(report([activity(art, 'Petra Sitte', '100A')], [], contributions=written)), [])
 
 def load_census():
     import importlib.util
