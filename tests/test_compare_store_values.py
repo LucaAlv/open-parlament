@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import re
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -528,11 +529,51 @@ class CompareStoreValuesTests(unittest.TestCase):
         reasons = out.split("== withheld Reden (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
         self.assertIn("refused_nested_contribution 0 -> 1 +1", re.sub(r"[ \t]+", " ", reasons))
         units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
-        self.assertIn("21/1 R9: reviewed, 50 words -> reviewed, 70 words", units)
-        self.assertIn("21/1 R8: not withheld -> refused_nested_contribution, 30 words", units)
+        self.assertIn("21/1 R9: reviewed, would_be speech, 50 words -> reviewed, would_be speech, 70 words", units)
+        self.assertIn("21/1 R8: not withheld -> refused_nested_contribution, would_be speech, 30 words", units)
         # Unchanged withheld Reden are not listed.
         _, same, _ = run(new, new)
         self.assertIn("(none changed)", same)
+
+    def withheld_stores(self, old_would_be: str, new_would_be: str, *, old_schema18: bool = False) -> tuple[Path, Path]:
+        """Two stores holding withheld Rede R9 (reviewed, 50 words) of 21/1 with the given would_be; with
+        ``old_schema18`` the old store has no withheld_units.would_be, as before schema 19."""
+        protocols = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "o", protocols=protocols)
+        new = make_output(self.tmp / "n", protocols=protocols)
+        for root, would_be in ((old, old_would_be), (new, new_would_be)):
+            conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
+            try:
+                item = conn.execute("SELECT id FROM agenda_items").fetchone()[0]
+                conn.execute(
+                    "INSERT INTO withheld_units(id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail, would_be, word_count, "
+                    "created_at, updated_at) VALUES ('w-R9', 'p-21/1', ?, 'R9', 5, 'reviewed', 'x', ?, 50, ?, ?)",
+                    (item, would_be, NOW, NOW))
+                if old_schema18 and root == old:
+                    conn.execute("ALTER TABLE withheld_units DROP COLUMN would_be")
+                conn.commit()
+            finally:
+                conn.close()
+        return old, new
+
+    # Value: protects=TODOS "Store gate: compare each stored withheld_units.would_be" (release tooling): a withheld Rede
+    #   whose would_be flips with its reason and words kept (an edited reads_as, which moves erste-reden) is listed;
+    #   against a store before schema 19 the reason and words are still compared and no would_be difference is
+    #   claimed; fails_when=the correction recipe shows nothing for a flip, or an old store breaks the comparison;
+    #   why_new=the comparison read (reason, word_count) only; seam=none; no_claim=the real store (tiny fixture stores)
+    def test_a_would_be_change_is_listed(self) -> None:
+        old, new = self.withheld_stores("speech", "beitrag")
+        _, out, _ = run(old, new)
+        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        self.assertIn("21/1 R9: reviewed, would_be speech, 50 words -> reviewed, would_be beitrag, 50 words", units)
+        reasons = out.split("== withheld Reden (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
+        self.assertIn("reviewed 1 -> 1 =", re.sub(r"[ \t]+", " ", reasons))
+        shutil.rmtree(self.tmp / "o")
+        shutil.rmtree(self.tmp / "n")
+        old, new = self.withheld_stores("speech", "beitrag", old_schema18=True)
+        code, out, err = run(old, new)
+        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        self.assertIn("(none changed)", units, err)
 
     # Value: protects=ADR 0007: the comparison lists each erased Beitrag a new store adds, so a replay with an erase
     #   entry shows exactly the unit that moved from contributions to withheld_contributions; fails_when=measure()

@@ -1130,8 +1130,8 @@ class SiteTests(unittest.TestCase):
         self.assertIn(f'<span id="{anchor}">', page)
 
 
-def unit(rede_id, reason, number="18/7"):
-    return {"document_number": number, "rede_id": rede_id, "reason": reason}
+def unit(rede_id, reason, number="18/7", would_be="speech"):
+    return {"document_number": number, "rede_id": rede_id, "reason": reason, "would_be": would_be}
 
 
 def release(current, previous, beitraege=(), previous_beitraege=()):
@@ -1205,6 +1205,37 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}, set()))
         # A change between two reasons that keep the text is no erasure.
         self.assertEqual(release([unit("R1", "refused_nested_contribution")], [reviewed])["withheld_reason_changed"], [])
+
+    # Value: protects=TODOS "Store gate: compare each stored withheld_units.would_be" (release tooling): an edited
+    #   reads_as flips a withheld unit's would_be (and moves erste-reden) with its reason unchanged; the release lists
+    #   the flip on its own (machine and Markdown) and does not count it against the cap, since it withholds no new
+    #   text. A key whose reason and would_be both change is in both lists and counts once; fails_when=the flip ships
+    #   with nothing in changes.json or CHANGES.md, or counts toward WITHHELD_CAP; why_new=the manifest carried only
+    #   the reason; seam=release
+    def test_a_change_of_would_be_is_listed_and_not_capped(self):
+        speech, beitrag = unit("R1", "reviewed"), unit("R1", "reviewed", would_be="beitrag")
+        changes = release([beitrag], [speech])
+        self.assertEqual(changes["withheld_would_be_changed"], [{**beitrag, "previous_would_be": "speech"}])
+        for name in ("withheld_reden_added", "withheld_reden_released", "withheld_reason_changed",
+                     "withheld_beitraege_added", "withheld_beitraege_released"):
+            self.assertEqual(changes[name], [], name)
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("Zurückgehaltene Reden", markdown)
+        self.assertIn("- Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
+        self.assertNotIn("Grund geändert", markdown)
+        self.assertEqual(release_changes.capped_units(changes), {})
+        # Two others newly withheld plus the flip: two at the cap, so nothing to confirm.
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        self.assertIsNone(publish.withheld_cap_problem(release([beitrag, *others], [speech]), []))
+        # Reason and would_be both changed: each list says its own true line, and the cap counts the key once.
+        erased = unit("R1", "erased", would_be="beitrag")
+        both = release([erased], [speech])
+        self.assertEqual(both["withheld_reason_changed"], [{**erased, "previous_reason": "reviewed"}])
+        self.assertEqual(both["withheld_would_be_changed"], [{**erased, "previous_would_be": "speech"}])
+        self.assertEqual(list(release_changes.capped_units(both)), ["18/7 R1"])
+        markdown = release_changes.render_markdown(both)
+        self.assertIn("Grund geändert: 18/7 R1 (reviewed → erased)", markdown)
+        self.assertIn("Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
 
     # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede counts against the cap and is named for
     #   --confirm-withheld as a released erased Beitrag is, since a withdrawn erase entry ships the words again; a

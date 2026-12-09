@@ -303,7 +303,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/7", "rede_id": "R2", "reason": "refused_nested_contribution"}])
+        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/7", "rede_id": "R2", "reason": "refused_nested_contribution",
+                                                       "would_be": "speech"}])
         year = next(row for row in manifest["coverage"]["withheld"]["by_year"] if row["year"] == "2015")
         self.assertEqual((year["reden_withheld"], year["words_withheld"]), (1, 3))
         self.assertEqual([row["document_number"] for row in manifest["coverage"]["withheld"]["by_sitting"]], ["18/7"])
@@ -350,7 +351,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.assertNotIn(passage.encode("utf-8"), shipped)
         self.assertIn(b"withheld_contributions", shipped)
         # D10: the manifest names each erased unit, and publish reconciles the lists with the exported rows.
-        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/30", "rede_id": "ID1", "reason": "erased"}])
+        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/30", "rede_id": "ID1", "reason": "erased", "would_be": "speech"}])
         self.assertEqual(manifest["withheld_beitraege"],
                          [{"document_number": "18/30", "rede_id": "N2", "reason": "erased"},
                           {"document_number": "18/30", "rede_id": "nested:ID2:2", "reason": "erased"}])
@@ -1561,7 +1562,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 36)
+        self.assertEqual(manifest["export_format"], 37)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

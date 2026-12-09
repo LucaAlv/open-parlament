@@ -1238,10 +1238,15 @@ class FollowUpReleaseTests(ReleaseTestCase):
         cases = (
             ("every row removed", [], "only in the export: 18/7 R1, 18/7 R2, 18/7 R3"),
             ("one row missing", listed[:2], "only in the export: 18/7 R3"),
-            ("an extra row", [*listed, {"document_number": "18/7", "rede_id": "R9", "reason": "reviewed"}], "only in the manifest: 18/7 R9"),
+            ("an extra row", [*listed, {"document_number": "18/7", "rede_id": "R9", "reason": "reviewed", "would_be": "speech"}],
+             "only in the manifest: 18/7 R9"),
             ("a changed reason", [{**listed[0], "reason": "reviewed"}, *listed[1:]],
              "18/7 R1: reason reviewed in the manifest, refused_nested_contribution in the export"),
+            # An edited reads_as flips would_be with the reason kept; the list the changelog reads must equal the rows.
+            ("a changed would_be", [{**listed[0], "would_be": "beitrag"}, *listed[1:]],
+             "18/7 R1: would_be beitrag in the manifest, speech in the export"),
         )
+        self.assertEqual({unit["would_be"] for unit in listed}, {"speech"})
         for label, units, fragment in cases:
             with self.subTest(label):
                 self.edit_manifest(withheld_reden=units)
