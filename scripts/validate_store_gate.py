@@ -642,7 +642,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
             try:
                 evidence = protocol_cut.unmarked_cut_evidence(root, aktivitaeten, printed, number)
             except protocol_cut.ProtocolCutError as exc:
-                problems.append(str(exc))
+                problems.append(f"{exc}. Fix: {protocol_cut.REFUSAL_FIX}")
                 continue
             if evidence:
                 looks_cut.append({"document_number": number, **evidence})

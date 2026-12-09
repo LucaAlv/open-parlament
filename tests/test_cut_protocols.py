@@ -6,6 +6,7 @@ import copy
 import hashlib
 import io
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -177,9 +178,11 @@ class ProtocolCutTests(unittest.TestCase):
                 self.assertEqual(cut.protocol_cut(parsed(NOTICE_READ), extra), expected)
 
     # Value: protects=rule 3 refuses an id-less DIP Rede it counts, as protocol_cut does, instead of counting it as often
-    #   as DIP lists it (six copies of one gave dip_reden_more=5, a false "looks cut"); an id-less chair farewell or
-    #   Kurzintervention, which rule 3 does not count, is still kept; fails_when=a repeat across cursor pages makes a
-    #   whole sitting look cut; why_new=TODOS "Cut rule 4 and gate check 8" item 7 (Codex); seam=parser
+    #   as DIP lists it (six copies of one gave dip_reden_more=5, a false "looks cut"); an id-less chair farewell,
+    #   Kurzintervention or Rede zu Protokoll, which rule 3 does not count, is not refused by it (protocol_cut still
+    #   refuses the last, for it builds an entry from one); fails_when=a repeat across cursor pages makes a whole
+    #   sitting look cut, or rule 3 refuses what it does not count; why_new=TODOS "Cut rule 4 and gate check 8" items
+    #   7 (Codex) and 11; seam=parser
     def test_rule_3_refuses_an_id_less_dip_rede(self):
         root = protocol_root(notice="")
         late = activity("", "Rede", "Late Speaker, MdB", "20A")
@@ -188,6 +191,8 @@ class ProtocolCutTests(unittest.TestCase):
         kept = [activity("", "Rede", "Petra Pau, Bundestagsvizepräs.", "20A"),
                 activity("", "Kurzintervention", "Fritz Fink, MdB, SPD", "20B")]
         self.assertIsNone(cut.unmarked_cut_evidence(root, kept * 6, 0, "21/99"))
+        zu_protokoll = [activity("", cut.DIP_ZU_PROTOKOLL, "Late Speaker, MdB", "20A") for _ in range(6)]
+        self.assertIsNone(cut.unmarked_cut_evidence(root, zu_protokoll, 0, "21/99"))
 
     def test_a_file_without_the_notice_is_whole_whatever_dip_lists(self):
         # 18/3's shape: a Fragestunde after the last <rede>, no notice.
@@ -1269,7 +1274,19 @@ class GateTests(unittest.TestCase):
         result = gate.cut_protocol_check(output, database)
         self.assertEqual(result["rule3"], [])
         [problem] = result["problems"]
-        self.assertRegex(problem, r"^\d+/\d+: DIP lists an Aktivität without an id \(Late Speaker, MdB\)$")
+        self.assertRegex(problem, r"^\d+/\d+: DIP lists an Aktivität without an id \(Late Speaker, MdB\)\. Fix: "
+                                  + re.escape(cut.REFUSAL_FIX) + "$")
+
+    # Value: protects=an unmarked sitting holding an id-less Rede zu Protokoll, which rule 3 does not count, passes
+    #   check 8 (it was persisted by the online build, which never runs rule 3, and then failed every gate run);
+    #   fails_when=rule 3 refuses what it does not count again; why_new=TODOS "Cut rule 4 and gate check 8" item 11;
+    #   seam=gate
+    def test_an_id_less_rede_zu_protokoll_in_an_unmarked_sitting_is_not_a_problem(self):
+        xml = (_support.FIXTURES / "protocol.xml").read_text(encoding="utf-8").replace("<xref ", '<xref ref-type="rede" ')
+        copies = [activity("", cut.DIP_ZU_PROTOKOLL, "Late Speaker, MdB", "110A") for _ in range(8)]
+        output, database = self.output(xml, self.gate_report(None, copies))
+        result = gate.cut_protocol_check(output, database)
+        self.assertEqual((result["problems"], result["rule3"]), ([], []))
 
     # Value: protects=the gate names a report without the rule's count of printed Reden instead of judging rule 3 by a
     #   guess; fails_when=the type check is dropped and None - int raises, or the gate sums the counts on its own;
