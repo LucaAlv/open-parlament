@@ -1004,6 +1004,20 @@ class BackfillTests(unittest.TestCase):
             "[backfill] not fetching 1 cut sitting(s) again yet: their last fetch, made while DIP listed the same hash, "
             "gave a file with another one; the first backfill 7 days after that fetch tries again (21/1)."])
 
+    # Value: protects=a deferred cut sitting held back by votes too is named as deferred, one the run acquires is not;
+    #   fails_when=only the sittings in `held` are read for the wait; why_new=TODOS "held back by votes too";
+    #   seam=unacquirable_lines
+    def test_a_deferred_sitting_held_back_by_votes_too_is_named(self):
+        deferred = {"21/1", "21/2", "21/3", "21/9"}
+        lines = site.unacquirable_lines([self.catalog(1)], [self.cut_entry(1)], set(), [self.catalog(9)], deferred,
+                                        also_left=[self.catalog(3), self.catalog(2), self.catalog(5)])
+        waits = [line for line in lines if "not fetching" in line]
+        self.assertEqual(len(waits), 1)
+        self.assertIn("not fetching 3 cut sitting(s) again yet", waits[0])
+        self.assertTrue(waits[0].endswith("(21/1, 21/2, 21/3)."))
+        # A vote sitting is not sorted into the cut, withheld or times lines.
+        self.assertEqual(len(lines), 2)
+
 
 #: DIP's Aktivitäten for cut_fixture_xml() that give CUT under the current rule: the file's three Reden (101 A to
 #: 103 B), Dreher's Rede after the cut (x1) and Esch's Rede zu Protokoll, unplaced and with no DIP person (x2).
