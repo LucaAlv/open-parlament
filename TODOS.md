@@ -111,6 +111,18 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 **Priority:** P3
 **Depends on:** None
 
+### `protocol_text`: what the /ship review of 2026-12-09 leaves open
+
+**What:** Two latent gaps left by the review of branch `text-module` (v0.48.28.0); no current input reaches either, and no figure depends on them.
+1. **Only a docstring ties the whitespace rule to the version stamps.** `protocol_text.collapse_whitespace` feeds every stored key and id (`stable_ids.key_text`, `persist_store.clean`, `derive.clean_text`) as well as the stored text. The module docstring says a change must bump `speech_kinds.VERSION` and is an identity change, but no digest or test fails when the rule changes and neither `speech_kinds.VERSION` nor `stable_ids.KEY_VERSION` moves. The same manual rule held before the move; the rule now has five delegating callers. Fix: a test that pins `collapse_whitespace` output on a fixed set of hostile strings (NBSP, U+2028, U+001C to U+001F, a long run) next to the current `KEY_VERSION` and `VERSION`, so changing one without the other fails.
+2. **Two `flat_text` call sites have no test that tells them from `.text`.** In `validate_dip_protocol.parse_protocol_xml`, `procedural_candidate(own_text.flat_text, …)` and the resumed-summons regex give the same result on `.text` for every held input: the summons phrase stands inside one paragraph and oath answers are one paragraph. A mutation back to `.text` passes the suite. The two summons diagnostics are pinned (`tests/test_protocol_text.py`, `test_summons_evidence_holds_the_own_text_on_one_line`). Fix: once a held case has the phrase across a paragraph break, add it as a fixture.
+
+**Why:** A later edit to the whitespace rule would move stored ids with no failing test, and a regression at either call site would go unseen.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Protokoll XML files that stop mid-sitting (33 sittings)
 
 **What:** The check of 2026-11-23 found that 429 of the 435 missing Reden zu Protokoll, and 1,189 spoken Reden DIP lists (WP 19 41, WP 20 389, WP 21 759), are in the part of 33 sittings the Protokoll XML does not print: it is the first edition, and dserver never replaced it (`docs/source-errors.md` E16, `docs/plans/zu-protokoll-gap.md`). DATA.md names it. Left: (1) build `docs/plans/cut-protocols.md` (D1, D2 and D3 decided; step 0 done 2026-11-24): mark the 33 sittings incomplete: detect the notice at parse time, compare with DIP's Reden after the last `<rede>`, make Period completeness false, show it in the dossier, export it. Moves Fakten. (2) E16 goes to the Bundestag: the owner sends it themselves (contact in `docs/source-errors.md`); set E16 to sent when they say so. (3) After the first release, if the XML stays: read the rest from the PDF, pilot on 20/147, 20/178, 21/40, 21/83 and 21/99. (4) Not read: the other 28 PDFs beyond their closing line, the 11 votes without a TOP in these sittings.
