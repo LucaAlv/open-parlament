@@ -7,17 +7,21 @@ edge behaviour (None, blank, non-str), pinned here through that name."""
 import ast
 import re
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import _support
 
 import derive
 import persist_store
+import protocol_cut
 import protocol_text
 import speech_kinds
 import stable_ids
 import validate_dip_protocol as dip
+import vote_link_review as review
 
 #: Every code point but the surrogates, each between two "x", in one string.
 ALL_CODE_POINTS = "".join(f"x{chr(cp)}x" for cp in range(sys.maxunicode + 1) if not 0xD800 <= cp <= 0xDFFF)
@@ -81,6 +85,27 @@ class RuleEquivalenceTests(unittest.TestCase):
         self.assertEqual(protocol_text.collapse_whitespace(ALL_CODE_POINTS), regex_rule(ALL_CODE_POINTS))
         self.assertEqual(protocol_text.collapse_whitespace(" a\xa0\u2003 \n b\t"), "a b")
         self.assertEqual(protocol_text.collapse_whitespace(" \xa0 "), "")
+
+    # Value: protects=the whitespace rule moves only together with the stamps that name the stored keys and texts it
+    #   writes; fails_when=collapse_whitespace changes without a stamp bump, or a stamp is bumped without this pin (update
+    #   both, then replay as README "Validate a data correction" says); why_new=TODOS "protocol_text" item 1: the rule was
+    #   tied to the stamps only by a docstring; seam=none; no_claim=which stamp a given rule change needs
+    def test_the_rule_is_pinned_next_to_the_stamps(self):
+        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 21))
+        hostile = [
+            ("a\xa0b", "a b"),  # NBSP
+            ("a\u2028b", "a b"),  # line separator
+            ("a\x1cb", "a b"), ("a\x1db", "a b"), ("a\x1eb", "a b"), ("a\x1fb", "a b"),  # information separators
+            ("a\x85b", "a b"),  # next line
+            ("a\u3000b", "a b"),  # ideographic space
+            ("a\u200bb", "a\u200bb"),  # zero-width space: no whitespace, kept
+            ("a" + " \t\n\r\xa0\u2003\x0b\x0c" * 12_500 + "b", "a b"),  # a 100,000-character run
+            (" \t\n\xa0\u3000 ", ""),  # blank only
+            ("\n\t a  b \xa0\r\n", "a b"),  # both ends
+        ]
+        for value, expected in hostile:
+            with self.subTest(value[:12]):
+                self.assertEqual(protocol_text.collapse_whitespace(value), expected)
 
 
 class LeafModuleTests(unittest.TestCase):
@@ -162,6 +187,19 @@ class FlatTextTests(unittest.TestCase):
             with self.subTest(e[:30]):
                 self.assertEqual(e.partition(": ")[2], dip.clean_text(own.text))
 
+    # Value: protects=the resumed-summons check reads the own text on one line, so the phrase is found when the print
+    #   breaks the paragraph inside it; fails_when=the check's "unterbreche den eigenen Redner" regex reads own_text.text,
+    #   where the break is a line feed; why_new=TODOS "protocol_text" item 2; seam=none; no_claim=procedural_candidate,
+    #   which no input tells apart (TODOS)
+    def test_the_resumed_summons_is_found_across_a_paragraph_break(self):
+        xml = (_support.FIXTURES / "offline-v5/plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
+        phrase = "ich unterbreche den eigenen Redner"
+        self.assertEqual(xml.count(phrase), 1)
+        xml = xml.replace(phrase, 'ich unterbreche den</p><p klasse="J">eigenen Redner')
+        parsed = dip.parse_protocol_xml(xml, reviewed=[])
+        evidence = [d["evidence"] for top in parsed["agenda_items"] for d in top["xml_turn_diagnostics"]]
+        self.assertTrue(any(str(e).startswith("summons request: ") for e in evidence))
+
 
 SPEAKER = ('<p klasse="redner"><redner id="11000001"><name><vorname>Anna</vorname><nachname>Beck</nachname>'
            '<fraktion>SPD</fraktion></name></redner>Anna Beck (SPD):</p>')
@@ -184,6 +222,68 @@ class WalkSkipTests(unittest.TestCase):
         text, _ = dip.speech_segments(rede(
             f'{SPEAKER}<p klasse="J">eins</p><kommentar>(Beifall)</kommentar><p klasse="O"/><p klasse="O">zwei</p>'))
         self.assertEqual(text.paragraphs, ["eins zwei"])
+
+
+#: A page anchor as the XML prints it where a new page begins inside a paragraph.
+PAGE_ANCHOR = '<a typ="druckseitennummer" id="S23771"><seite>23771</seite></a>'
+
+
+class PageAnchorReaderTests(unittest.TestCase):
+    # Value: protects=each reader reads a page anchor's <seite> number as no word, as the stored text does;
+    #   fails_when=the reader goes back to itertext(); why_new=TODOS "Annex guards" item 3: no test put an anchor in
+    #   these four readers; seam=none; no_claim=held-store neutrality (proved by an old-against-new replay, not here)
+    def test_speech_kinds_text_skips_the_page_number(self):
+        self.assertEqual(speech_kinds._text(ET.fromstring(f"<nachname>Beck{PAGE_ANCHOR}</nachname>")), "Beck")
+
+    def test_called_drucksachen_reads_no_page_number_into_the_drucksache(self):
+        top = ET.fromstring(
+            '<tagesordnungspunkt top-id="Zusatzpunkt 10"><p klasse="J">Abstimmung über den Antrag auf Drucksache '
+            f'18/12639{PAGE_ANCHOR} der Fraktion DIE LINKE.</p></tagesordnungspunkt>')
+        self.assertEqual(dip.called_drucksachen(top, heading="", speech_count=0), ["18/12639"])
+
+    def test_first_edition_notice_reads_through_a_page_anchor(self):
+        notice = ('Der gesamte und damit endgültige Stenografische Bericht der 99. Sitzung wird am '
+                  f'{PAGE_ANCHOR}13. Oktober 2026 veröffentlicht.')
+        root = ET.fromstring(
+            '<dbtplenarprotokoll wahlperiode="21" sitzung-nr="99"><sitzungsverlauf>'
+            '<rede id="ID1"><p><redner id="1"><name><nachname>Alt</nachname></name></redner></p></rede>'
+            f'<p>{notice}</p></sitzungsverlauf></dbtplenarprotokoll>')
+        self.assertEqual(protocol_cut.first_edition_notice(root)["announced"], "2026-10-13")
+
+    def test_vote_link_review_text_skips_the_page_number(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plenarprotokoll-21-99.xml"
+            path.write_text(f'<dbtplenarprotokoll><p>Mit Ja haben gestimmt{PAGE_ANCHOR} 380.</p></dbtplenarprotokoll>',
+                            encoding="utf-8")
+            self.assertEqual(review.protocol_text(path), "Mit Ja haben gestimmt 380.")
+
+
+def chair_root(*paragraphs, tail=""):
+    """A sitting whose one TOP holds the given chair paragraphs, ``tail`` after the last."""
+    root = ET.fromstring('<dbtplenarprotokoll><sitzungsverlauf><tagesordnungspunkt top-id="TOP 1"/>'
+                         '</sitzungsverlauf></dbtplenarprotokoll>')
+    top = root.find("./sitzungsverlauf/tagesordnungspunkt")
+    top.extend(paragraphs)
+    paragraphs[-1].tail = tail
+    return root
+
+
+class ChairTextCopyTests(unittest.TestCase):
+    # Value: protects=a chair paragraph is copied without serializing it, so deep nesting and a text tail read without a
+    #   crash; fails_when=chair_text copies through ET.tostring again (RecursionError past ~1,000 levels, ParseError
+    #   "junk after document element" on a tail); why_new=TODOS "Annex guards" item 5; seam=chair_paragraph_texts;
+    #   no_claim=the footnote-tail drop, kept on purpose (TODOS "chair_text drops the text after a footnote")
+    def test_deep_nesting_raises_no_recursion_error(self):
+        paragraph = inner = ET.Element("p", klasse="J")
+        for _ in range(5000):
+            inner = ET.SubElement(inner, "b")
+            inner.tail = "t"
+        inner.text = "Kern"
+        self.assertEqual(dip.chair_paragraph_texts(chair_root(paragraph)), [("TOP 1", "Kern" + "t" * 5000)])
+
+    def test_a_chair_paragraph_followed_by_text_reads_its_own_text(self):
+        paragraph = ET.fromstring('<p klasse="J">Ich rufe <b>auf</b>.</p>')
+        self.assertEqual(dip.chair_paragraph_texts(chair_root(paragraph, tail="Schwanz")), [("TOP 1", "Ich rufe auf.")])
 
 
 if __name__ == "__main__":

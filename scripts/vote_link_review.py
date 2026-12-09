@@ -84,6 +84,7 @@ import gzip
 
 import derive
 import persist_store as pulse_store
+import protocol_text as protocol_text_rules
 import validate_dip_protocol as dip
 import vote_links
 import reviewed_vote_links as reviewed
@@ -154,15 +155,19 @@ def find_tally(text: str, yes: Any, no: Any) -> tuple[str, list[str]]:
 
 
 def protocol_text(path: Path) -> str:
-    """The whole text of a cached Plenarprotokoll XML, whitespace collapsed; ""
-    without a file."""
+    """The whole text of a cached Plenarprotokoll XML, whitespace collapsed and
+    page anchors' numbers left out; "" without a file. Its parts are joined with a
+    space on purpose, not with ``protocol_text.printed_text``'s empty join: the
+    result table prints each figure in its own ``<td>`` ("davon ja:", "380"), and
+    an empty join glues the cells into one word, so the tally is no longer found
+    (21 of the 676 stored links on the held files). ``TallyTests`` holds that case."""
     if not path.is_file():
         return ""
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as exc:
         raise ReviewInputError(f"{path} is not well-formed XML: {exc}") from exc
-    return " ".join(" ".join(root.itertext()).split())
+    return protocol_text_rules.collapse_whitespace(" ".join(protocol_text_rules.printed_parts(root)))
 
 
 def stored_links(conn: sqlite3.Connection) -> list[dict[str, Any]]:
