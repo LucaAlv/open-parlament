@@ -727,7 +727,8 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
     has its own, through the same per-number guard): about 5 s for 806 reports, against replays of minutes."""
     conn = open_readonly(database_path)
     try:
-        numbers = {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+        protocol_ids = dict(conn.execute("SELECT document_number, id FROM protocols"))  # document_number is UNIQUE
+        numbers = set(protocol_ids)
         stored = {(number, rede_id): would_be for number, rede_id, would_be in conn.execute(
             "SELECT p.document_number, w.rede_id, w.would_be FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id")}
     finally:
@@ -759,10 +760,16 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
             (key, name(key)) for key in recorded.keys() - stored.keys()],
         "sittings with stored withheld units but no cached report read": [
             ((number, None), number) for number in unread if not _sitting_order(number)[0]],
-        # persist stores a sitting without a Dokumentnummer under its protocol id,
-        # which no report's cleaned Dokumentnummer matches: the cause is the number.
+        # persist stores clean(Dokumentnummer) or the protocol id (replace_protocol). A stored number that is
+        # no <WP>/<Nr> is a sitting persist read no number for where it equals its protocol id, which no report's
+        # cleaned Dokumentnummer matches; otherwise persist read it, and it is malformed. (A protocol id of the
+        # form <WP>/<Nr> with no Dokumentnummer reads as any sitting: unread by number, the first category.)
         "sittings with stored withheld units stored under no Dokumentnummer (persist read none; "
-        "the number is its protocol id)": [((number, None), number) for number in unread if _sitting_order(number)[0]],
+        "the number is its protocol id)": [((number, None), number) for number in unread
+                                           if _sitting_order(number)[0] and number == protocol_ids[number]],
+        "sittings with stored withheld units stored under a number that is not <WP>/<Nr> "
+        "(persist read it, it is no protocol id)": [((number, None), number) for number in unread
+                                                    if _sitting_order(number)[0] and number != protocol_ids[number]],
     }
     problems += [f"{len(names)} {category}: "
                  f"{', '.join(text for _key, text in sorted(names, key=lambda n: (_sitting_order(n[0][0]), n[0][1] or ''))[:10])}"

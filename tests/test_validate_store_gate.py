@@ -639,12 +639,24 @@ class WithheldGateTest(unittest.TestCase):
                     "FROM withheld_units w, protocols p WHERE p.id IN ('p10', 'p9');")
         self.assertEqual(run(two_more)["problems"],
                          ["2 sittings with stored withheld units but no cached report read: 18/9, 18/10"])
-        # A sitting persisted without a Dokumentnummer is stored under its protocol id: named as that, not as a
-        # sitting whose report went unread (item 8).
-        self.assertEqual(run("UPDATE protocols SET document_number = '5805'")["problems"],
+        # A sitting persisted without a Dokumentnummer is stored under its protocol id (replace_protocol: clean(number) or
+        # protocol id), which is no <WP>/<Nr> here: named as that, not as a sitting whose report went unread (item 8).
+        no_number = run("UPDATE withheld_units SET protocol_id = '5805'; "
+                        "UPDATE protocols SET id = '5805', document_number = '5805'")["problems"]
+        self.assertEqual(no_number,
                          ["1 sittings with stored withheld units stored under no Dokumentnummer (persist read none; "
                           "the number is its protocol id): 5805",
                           "no cached report was read for a sitting of the store: check 10 judged nothing"])
+        # A malformed Dokumentnummer persist did read has a protocol id of its own (here 18/7): another cause, which does
+        # not claim that persist read none (TODOS "Cut rule 4 and gate check 8" item 15).
+        for malformed in ("21/x", "5805"):
+            with self.subTest(malformed=malformed):
+                problems = run(f"UPDATE protocols SET document_number = '{malformed}'")["problems"]
+                self.assertEqual(problems,
+                                 ["1 sittings with stored withheld units stored under a number that is not <WP>/<Nr> "
+                                  f"(persist read it, it is no protocol id): {malformed}",
+                                  "no cached report was read for a sitting of the store: check 10 judged nothing"])
+                self.assertNotIn("persist read none", " ".join(problems))
 
     # Value: protects=checks 7 and 10 name a cached report they cannot read as a JSON object (not JSON, not UTF-8, a
     #   list on top) as a problem of the file, and check 10 names a second report of one sitting (a stray copy) instead
