@@ -741,13 +741,15 @@ def unacquirable_lines(
     replaced: Collection[str],
     acquiring: list[dict[str, Any]],
     deferred: Collection[str] = (),
+    also_left: list[dict[str, Any]] = (),
 ) -> list[str]:
     """What a backfill says of the sittings it leaves because no acquisition
     closes their gap, one line per cause, read from each cached report: a cut
     Protokoll file (E16), withheld Reden (ADR 0005), or an XML head without a
     sitting time. Of the cut files it adds the ``replaced`` ones among the
     sittings the run is ``acquiring``, and the ``deferred`` ones among those it
-    leaves (``replaced_cut_files``)."""
+    leaves (``replaced_cut_files``): the ``held`` sittings and the ``also_left``
+    ones, which a vote gap holds back and which the other lines do not sort."""
     summaries = {
         normalized_document_number(((entry.get("report") or {}).get("protocol") or {}).get("dokumentnummer")):
             (entry.get("report") or {}).get("validation_summary") or {}
@@ -769,7 +771,9 @@ def unacquirable_lines(
     if groups["times"]:
         lines.append(f"[backfill] leaving {len(groups['times'])} sitting(s) whose XML prints no start or end time: "
                      f"laengste-sitzung cannot judge them ({_first_numbers(groups['times'], 12)}).")
-    waits = [number for number in groups["cut"] if number in deferred]
+    left_for_votes = [normalized_document_number(protocol.get("dokumentnummer")) for protocol in also_left]
+    waits = sorted({number for number in [*groups["cut"], *left_for_votes] if number in deferred},
+                   key=_document_number_order)
     if waits:
         lines.append(f"[backfill] not fetching {len(waits)} cut sitting(s) again yet: their last fetch, made while DIP "
                      "listed the same hash, gave a file with another one; the first backfill "
@@ -14345,7 +14349,9 @@ def main() -> int:
                 )
             # --dossier-document-number fetches its sittings whatever the selection says.
             deferred -= {normalized_document_number(n) for n in args.dossier_document_number}
-            for line in unacquirable_lines(withheld, stored_entries, replaced, acquisition_scope, deferred):
+            for line in unacquirable_lines(
+                withheld, stored_entries, replaced, acquisition_scope, deferred, also_left=[*structural, *vote_only]
+            ):
                 print(line, file=sys.stderr)
             if vote_only:
                 print(

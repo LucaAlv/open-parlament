@@ -723,11 +723,13 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P3
 **Depends on:** The owner's decision
 
-### A deferred cut sitting held back by votes too is not named as deferred
+### ~~A deferred cut sitting held back by votes too is not named as deferred~~
 
 **What:** `unacquirable_lines` names a deferred cut sitting (`replaced_cut_files`) only among the sittings in `withheld`. One with a vote gap besides, in `structural` or `vote_only` (a vote no TOP claims, or votes switched off), shows only that vote line, not that its changed hash waits `CUT_REFETCH_DAYS`. It is still fetched afterwards. Name the deferred sittings of those two lists as well, within `--protocol-wahlperiode`. Red team of the reader edges, 2026-11-27; no stored sitting is deferred.
 
 **Why:** The operator cannot see that the run skipped a file DIP lists as changed.
+
+**Done (2026-12-09, deferred-cut-lines):** `unacquirable_lines` takes `also_left` (`main()` passes `structural + vote_only`, already filtered by `--protocol-wahlperiode`); the deferred sittings of those lists join the "not fetching … again yet" line, counted once and ordered by document number, while the vote sittings stay out of the cut, withheld and times lines. A deferred sitting the run acquires is still not named. No figure moves. Pinned by `BackfillTests.test_a_deferred_sitting_held_back_by_votes_too_is_named`.
 
 **Effort:** S
 **Priority:** P4
