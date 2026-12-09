@@ -857,6 +857,23 @@ class DipTypedUnseenTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(sk.dip_typed_reden(report(dip, oral, contributions=written)), [])
 
+    # Value: protects=a unit DIP contradicts at several places gets one row with each Kind once and every place in page order;
+    #   fails_when=the remedy keeps one place, sorts "1000A" before "999B" or repeats a Kind; why_new=multi-hit untested; seam=none
+    def test_an_unseen_unit_names_every_place_dip_prints(self):
+        dip = [activity('Kurzintervention', 'Petra Sitte', '1001C'), activity('Erwiderung', 'Petra Sitte', '1000A'),
+               activity('Kurzintervention', 'Petra Sitte', '999B')]
+        [row] = sk.dip_typed_reden(report(dip, [speech('ID1', 'Sitte', None, None)]))
+        self.assertEqual((row['rede_id'], row['dip']), ('ID1', ['erwiderung', 'kurzintervention']))
+        self.assertTrue(row['remedy'].endswith('(DIP lists it at p. 999B, 1000A, 1001C)'), row['remedy'])
+
+    # Value: protects=stage 2 never names a Rede zu Protokoll, whatever Kind DIP gives the person elsewhere; fails_when=the written
+    #   skip goes and _alarm again lets an Erklärung name any non-Beitrag, as stage 1 once did; why_new=written skip untested; seam=none
+    def test_an_unseen_rede_zu_protokoll_is_never_named(self):
+        written = [contribution('ID3', sk.ZU_PROTOKOLL, 'Sitte', None, None)]
+        for art in ('Kurzintervention', 'Mündliche Erklärung gem. § 31 Geschäftsordnung BT', 'Rede'):
+            with self.subTest(art):
+                self.assertEqual(sk.dip_typed_reden(report([activity(art, 'Petra Sitte', '100A')], [], contributions=written)), [])
+
 def load_census():
     import importlib.util
     path = _support.ROOT / 'docs' / 'plans' / 'beitraege-as-reden' / 'census.py'
