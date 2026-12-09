@@ -28,6 +28,7 @@ import antrag_text
 import publication_state as publication
 import vote_links
 import protocol_cut
+import protocol_text
 import reviewed_end_times
 import validate_dip_protocol
 from stable_ids import (
@@ -194,7 +195,7 @@ def clean_wording(value: Any) -> str | None:
     """A stored wording: ``clean`` inside each paragraph, the paragraph breaks kept."""
     if value is None:
         return None
-    return speech_kinds.join_paragraphs(str(value).split(speech_kinds.PARAGRAPH_BREAK)) or None
+    return protocol_text.join_paragraphs(str(value).split(protocol_text.PARAGRAPH_BREAK)) or None
 
 
 def page_number(page: dict[str, Any] | None) -> int | None:

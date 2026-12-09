@@ -5,6 +5,8 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+import protocol_text
+
 KEY_VERSION = 1
 
 #: The separator between a synthetic rede_id's protocol_id and the rest.
@@ -53,7 +55,7 @@ def key_text(value: Any) -> str | None:
     collapsed, blank as None."""
     if value is None:
         return None
-    return " ".join(str(value).replace("\xa0", " ").split()) or None
+    return protocol_text.collapse_whitespace(str(value)) or None
 
 
 def _protocol_key(protocol_id: Any) -> str:

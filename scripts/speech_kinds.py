@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 from typing import Any, NamedTuple
 
 import derive
+import protocol_text
 import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
@@ -401,51 +402,7 @@ FRAGESTUNDE = "fragestunde"
 
 
 def _clean(value: str | None) -> str:
-    return re.sub(r"\s+", " ", (value or "").replace("\xa0", " ")).strip()
-
-
-#: Between two paragraphs of a stored wording. One character, as the space it
-#: replaces, so no character count depends on how often the print breaks; inside a
-#: paragraph whitespace is collapsed, so a line feed is always a paragraph break.
-PARAGRAPH_BREAK = "\n"
-
-
-def join_paragraphs(paragraphs: list[str]) -> str:
-    """A unit's wording as stored: its paragraphs, whitespace collapsed inside each
-    and one ``PARAGRAPH_BREAK`` between them."""
-    return PARAGRAPH_BREAK.join(text for text in (" ".join(p.replace("\xa0", " ").split()) for p in paragraphs) if text)
-
-
-class ParagraphFlow:
-    """Collects one walk's ``<p>`` texts into the printed paragraphs.
-
-    Where a Zwischenruf or Beifall stands inside a paragraph, the XML ends the
-    ``<p>``, prints the ``<kommentar>`` and goes on in a ``<p klasse="O">`` ("ohne
-    Einzug": set flush in the print, where a new paragraph, klasse ``J``, is
-    indented). That ``<p>`` continues the paragraph before it. Every other ``<p>``
-    opens one, as does an ``O`` after anything but a ``<kommentar>``, and an ``O``
-    after a block quote (klasse ``Z``), whose own words it does not continue.
-    Call ``see`` for each element of the walk and ``add`` for each text kept.
-    """
-
-    def __init__(self) -> None:
-        self._open: tuple[list[str], ...] = ()
-        self._interrupted = False
-
-    def see(self, element: ET.Element) -> None:
-        if element.tag == "kommentar":
-            self._interrupted = True
-        elif (element.tag != "p" and element.tag != "a") or element.get("klasse") == "redner":
-            self._open, self._interrupted = (), False
-
-    def add(self, element: ET.Element, text: str, *targets: list[str]) -> None:
-        continues = self._interrupted and element.get("klasse") == "O"
-        for target in targets:
-            if continues and any(target is paragraphs for paragraphs in self._open):
-                target[-1] = f"{target[-1]} {text}"
-            else:
-                target.append(text)
-        self._open, self._interrupted = () if element.get("klasse") == "Z" else targets, False
+    return protocol_text.collapse_whitespace(value or "")
 
 
 def _text(elem: ET.Element | None) -> str:
@@ -586,7 +543,7 @@ def _fraktion(redner: ET.Element | None) -> str:
 def _speech_chars(rede: ET.Element) -> str:
     """The paragraphs of a ``<rede>`` before any Sitzungsleitung ``<name>``: a
     cheap measure of how long the Redner spoke."""
-    return " ".join(_text(p) for p in rede.findall("p") if p.attrib.get("klasse") != "redner")
+    return " ".join(_text(p) for p in rede.findall("p") if p.attrib.get("klasse") != protocol_text.KLASSE_REDNER)
 
 
 def _redner_key(redner: ET.Element | None) -> str | None:
@@ -665,7 +622,7 @@ def trailing_sitzungsleitung_text(rede: ET.Element) -> str:
     if last_name is None:
         return ""
     tail = children[last_name + 1 :]
-    if any(child.tag == "p" and child.attrib.get("klasse") == "redner" for child in tail):
+    if any(child.tag == "p" and child.attrib.get("klasse") == protocol_text.KLASSE_REDNER for child in tail):
         return ""
     return " ".join(_text(child) for child in tail if child.tag == "p")
 
@@ -783,7 +740,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     listed_replies: set[int] = set()
     listed_kurzintervention = False  # a listed Kurzintervention in the open run, since the last Rede or Erwiderung
     for child in top:
-        if child.tag == "p" and seen_rede and child.attrib.get("klasse") != "redner":
+        if child.tag == "p" and seen_rede and child.attrib.get("klasse") != protocol_text.KLASSE_REDNER:
             between += " " + _text(child)
             continue
         if child.tag != "rede":
@@ -797,7 +754,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
             labels.append(RedeLabel({"ansprache": ANSPRACHE, "sitzungsleitung": SITZUNGSLEITUNG,
                                      "procedural": PROCEDURAL}.get(reviewed or "", UNREVIEWED_PRESIDIUM)))
             if reviewed == "sitzungsleitung":
-                between += " " + " ".join(_text(p) for p in child.findall("p") if p.get("klasse") != "redner")
+                between += " " + " ".join(_text(p) for p in child.findall("p") if p.get("klasse") != protocol_text.KLASSE_REDNER)
             else:
                 between += " " + trailing_sitzungsleitung_text(child)
             continue
@@ -830,7 +787,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                 for node in previous_rede:
                     if node.tag == "name":
                         chair = True
-                    elif node.tag == "p" and node.get("klasse") == "redner":
+                    elif node.tag == "p" and node.get("klasse") == protocol_text.KLASSE_REDNER:
                         chair = False
                         source_key = _redner_key(node.find("redner"))
                     elif chair and node.tag == "p":
@@ -1021,13 +978,12 @@ def fragestunde_turns(top: ET.Element, candidates: dict[tuple[str, str], dict[st
     unplaced = 0
     chair_markers = 0  # markers the caller marked as Sitzungsleitung: no turn
     unplaced_open = False  # the last unplaced marker has not yet lost a paragraph
-    flow = ParagraphFlow()
-    for child in top:
-        flow.see(child)
+    flow = protocol_text.ParagraphFlow()
+    for child in flow.walk(top):
         if child.tag == "name":
             speaker, turn, question = "leadership", None, None
             announcement = ""
-        elif child.tag == "p" and child.attrib.get("klasse") == "redner":
+        elif child.tag == "p" and child.attrib.get("klasse") == protocol_text.KLASSE_REDNER:
             redner = child.find("redner")
             if redner is not None and redner.get("sitzungsleitung") == "1":
                 # The chair printed as a marker (18/62): it speaks as a <name> does.
@@ -1055,7 +1011,7 @@ def fragestunde_turns(top: ET.Element, candidates: dict[tuple[str, str], dict[st
             elif speaker == "unplaced" and unplaced_open:
                 unplaced, unplaced_open = unplaced + 1, False
             elif speaker == "leadership":
-                if child.attrib.get("klasse") in {"p", "P"}:
+                if child.attrib.get("klasse") in protocol_text.KLASSEN_VORGELESEN:
                     if question is None:
                         question = {
                             "kind": FRAGESTUNDE_FRAGE,

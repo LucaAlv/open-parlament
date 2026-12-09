@@ -32,12 +32,13 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Iterator, Literal, NamedTuple
+from typing import Any, Callable, Collection, Literal, NamedTuple
 
 import derive
 import publication_state as publication
 import reviewed_units
 import protocol_cut
+import protocol_text
 import speech_kinds
 import vote_links
 from stable_ids import source_index
@@ -626,9 +627,7 @@ def post_json(
 
 
 def clean_text(value: str | None) -> str:
-    if not value:
-        return ""
-    return re.sub(r"\s+", " ", value.replace("\xa0", " ")).strip()
+    return "" if not value else protocol_text.collapse_whitespace(value)
 
 
 def clamp_text(value: str, limit: int) -> str:
@@ -657,33 +656,8 @@ def iso_date(value: str | None) -> str | None:
     return None
 
 
-def _is_page_anchor(elem: ET.Element) -> bool:
-    return elem.tag == "a" and elem.get("typ") == "druckseitennummer"
-
-
-def _printed_text(elem: ET.Element) -> Iterator[str]:
-    """``itertext()`` without what a page anchor holds: its ``<seite>`` and
-    ``<seitenbereich>`` name the page that begins there and are no words. The
-    anchor's tail stays. Walks with an explicit stack, so deep nesting raises no
-    ``RecursionError`` (``itertext()`` raised none either)."""
-    # Pending work, last first: an element to read, or a tail string to yield.
-    stack: list[ET.Element | str] = [elem]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, str):
-            yield item
-            continue
-        yield item.text or ""
-        for child in reversed(item):
-            stack.append(child.tail or "")
-            if not _is_page_anchor(child):
-                stack.append(child)
-
-
 def elem_text(elem: ET.Element | None) -> str:
-    if elem is None:
-        return ""
-    return clean_text("".join(_printed_text(elem)))
+    return protocol_text.printed_text(elem)
 
 
 def child_text(elem: ET.Element, path: str) -> str:
@@ -835,6 +809,11 @@ class SpeechText(NamedTuple):
     paragraphs: list[str]
     unattributed_chars: int
 
+    @property
+    def flat_text(self) -> str:
+        """The wording on one line, the paragraph breaks read as spaces."""
+        return self.text.replace(protocol_text.PARAGRAPH_BREAK, " ")
+
 
 # Whoever a ``<name>`` element introduces is the Sitzungsleitung ("Präsidentin
 # Julia Klöckner:"). WP 18/19 print some other speakers there too; each is
@@ -968,7 +947,7 @@ def mark_roleless_chairs(root: ET.Element) -> None:
         own = redner_key(rede.find("./p[@klasse='redner']/redner"))
         children = list(rede)
         for index, child in enumerate(children):
-            if child.tag != "p" or child.get("klasse") != "redner":
+            if child.tag != "p" or child.get("klasse") != protocol_text.KLASSE_REDNER:
                 continue
             redner = child.find("redner")
             if redner is None or redner_key(redner) in (own, None) or any(speech_kinds.effective_role(redner)):
@@ -978,7 +957,7 @@ def mark_roleless_chairs(root: ET.Element) -> None:
                 continue
             turn = [marker_words(child)]
             for following in children[index + 1:]:
-                if following.tag == "name" or following.get("klasse") == "redner":
+                if following.tag == "name" or following.get("klasse") == protocol_text.KLASSE_REDNER:
                     break
                 if following.tag == "p":
                     turn.append(elem_text(following))
@@ -1237,7 +1216,7 @@ def name_tag(name: ET.Element) -> str:
 
 def label_paragraph(element: ET.Element) -> bool:
     """A ``<p klasse="N">``: a speaker's label the source prints as a paragraph."""
-    return element.tag == "p" and element.get("klasse") == "N"
+    return element.tag == "p" and element.get("klasse") == protocol_text.KLASSE_NAME
 
 
 def name_tags(root: ET.Element) -> list[ET.Element]:
@@ -1312,7 +1291,7 @@ def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
                          ("fraktion", fraktion or "")):
         if value:
             ET.SubElement(name, field).text = value
-    marker = ET.Element("p", {"klasse": "redner"})
+    marker = ET.Element("p", {"klasse": protocol_text.KLASSE_REDNER})
     redner = ET.SubElement(marker, "redner", {"id": redner_id})
     redner.append(name)
     redner.tail = f"{tag}: "
@@ -1357,11 +1336,10 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
         parent = parents[element]
         children = list(parent)
         paragraphs: list[str] = []
-        flow = speech_kinds.ParagraphFlow()
-        for following in children[children.index(element) + 1:]:
-            if following.tag in ("name", "rede") or following.get("klasse") == "redner" or label_paragraph(following):
+        flow = protocol_text.ParagraphFlow()
+        for following in flow.walk(children[children.index(element) + 1:]):
+            if following.tag in ("name", "rede") or following.get("klasse") == protocol_text.KLASSE_REDNER or label_paragraph(following):
                 break
-            flow.see(following)
             if following.tag == "p" and elem_text(following):
                 flow.add(following, elem_text(following), paragraphs)
         return paragraphs
@@ -1452,7 +1430,7 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
         children = list(parent)
         start = children.index(marker)
         end = next((index for index in range(start + 1, len(children))
-                    if children[index].tag in ("name", "rede") or children[index].get("klasse") == "redner"
+                    if children[index].tag in ("name", "rede") or children[index].get("klasse") == protocol_text.KLASSE_REDNER
                     or label_paragraph(children[index])), len(children))
         rede = ET.Element("rede", {"id": rid})
         for moved in children[start:end]:
@@ -1491,7 +1469,7 @@ def loose_marker_ordinals(root: ET.Element) -> dict[int, int]:
     ``id()`` of the element: its 1-based position among them, Fragestunde TOPs
     included. Read before any tree edit; an entry names one as ``M<ordinal>``."""
     markers = (child for top in root.findall("./sitzungsverlauf/tagesordnungspunkt") for child in top
-               if child.tag == "p" and child.get("klasse") == "redner")
+               if child.tag == "p" and child.get("klasse") == protocol_text.KLASSE_REDNER)
     return {id(marker): ordinal for ordinal, marker in enumerate(markers, 1)}
 
 
@@ -1531,7 +1509,7 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[
     diagnostics: list[dict[str, Any]] = []
 
     def is_marker(element: ET.Element) -> bool:
-        return element.tag == "p" and element.get("klasse") == "redner"
+        return element.tag == "p" and element.get("klasse") == protocol_text.KLASSE_REDNER
 
     def turn_end(index: int) -> int:
         end = index + 1
@@ -1802,7 +1780,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
                 continue
             if child.tag != "p":
                 continue
-            if child.get("klasse") != "redner":
+            if child.get("klasse") != protocol_text.KLASSE_REDNER:
                 if chair is not None:
                     chair += " " + elem_text(child)
                 continue
@@ -1821,7 +1799,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
                           and re.search(rf"(?<![\w-]){re.escape(last_name)}(?![\w-])", chair)):
                 tail = marker_words(child)
                 following = next((c for c in children[index + 1:] if c.tag == "p"), None)
-                opening = tail or (elem_text(following) if following is not None and following.get("klasse") != "redner" else "")
+                opening = tail or (elem_text(following) if following is not None and following.get("klasse") != protocol_text.KLASSE_REDNER else "")
                 if listed or REDE_SALUTATION.match(opening):
                     split = ET.Element("rede", {"id": f"{rid}:{marker}"})
                     if created is not None:
@@ -1847,7 +1825,7 @@ def marker_words(marker: ET.Element) -> str:
     # (text, outside): `outside` marks text a label can hold.
     parts = [(redner.tail or "", True)]
     for element in list(marker)[list(marker).index(redner) + 1:]:
-        parts.append(("" if _is_page_anchor(element) else "".join(_printed_text(element)), False))
+        parts.append(("" if protocol_text.is_page_anchor(element) else "".join(protocol_text.printed_parts(element)), False))
         parts.append((element.tail or "", True))
     for index, (text, outside) in enumerate(parts):
         if outside and ":" in text:
@@ -1931,14 +1909,13 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                          if pattern.search(clause)}
         return names or None, factions
 
-    flow = speech_kinds.ParagraphFlow()
-    for child in rede:
-        flow.see(child)
+    flow = protocol_text.ParagraphFlow()
+    for child in flow.walk(rede):
         if child.tag == "name":
             speaker, segment = _SITZUNGSLEITUNG, None
             chair_text = ""
         elif child.tag == "p":
-            if child.get("klasse") == "redner":
+            if child.get("klasse") == protocol_text.KLASSE_REDNER:
                 marker += 1
                 redner = child.find("redner")
                 speaker, segment = redner_key(redner), None
@@ -2049,7 +2026,8 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                 if pending_nested_announcement and re.search(r"\b(?:Herr|Frau)\b|\bWort\b", chair_text):
                     pending_nested_announcement += " " + chair_text
             elif speaker == own:
-                flow.add(child, text, paragraphs, *([segment["paragraphs"]] if all_speakers and segment is not None else []))
+                targets = (paragraphs, segment["paragraphs"]) if all_speakers and segment is not None else (paragraphs,)
+                flow.add(child, text, *targets)
                 if consent_turn is not None:
                     consent_turn.append(text)
                 grant = NESTED_GRANT_EVIDENCE.search(text)
@@ -2137,7 +2115,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                 nested_segment["granted"] = True
             else:
                 granted_key = None
-    return SpeechText(speech_kinds.join_paragraphs(paragraphs), paragraphs, unattributed), [s for s in nested if s["paragraphs"]]
+    return SpeechText(protocol_text.join_paragraphs(paragraphs), paragraphs, unattributed), [s for s in nested if s["paragraphs"]]
 
 
 def speech_text_and_paragraphs(rede: ET.Element) -> SpeechText:
@@ -2151,7 +2129,7 @@ def snippet_of(text: str) -> str:
 
 def contribution_unit(kind: str, rede_id: str | None, parent: str | None, sequence: int,
                       speaker: dict[str, Any] | None, paragraphs: list[str], page: dict[str, Any] | None) -> dict[str, Any]:
-    text = speech_kinds.join_paragraphs(paragraphs)
+    text = protocol_text.join_paragraphs(paragraphs)
     return {"kind": kind, "rede_id": rede_id, "parent_rede_id": parent,
             "sequence": sequence, "speaker": speaker, "paragraphs": paragraphs,
             "source_page": page, "text": text, "char_count": len(text),
@@ -2323,7 +2301,7 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
     written = [block for block in blocks if zu_protokoll_annex_type(block) is not None]
 
     def is_marker(element: ET.Element) -> bool:
-        return element.tag == "p" and element.get("klasse") == "redner"
+        return element.tag == "p" and element.get("klasse") == protocol_text.KLASSE_REDNER
 
     def marker_label(element: ET.Element) -> str:
         return clean_text((element.find("redner").tail or "") if element.find("redner") is not None else "").partition(":")[0].strip()
@@ -2729,7 +2707,7 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     The report keeps both; the store keeps ``would_be`` (``withheld_units.would_be``), not ``kind``."""
     turns = []
     for segment in nested:
-        text = speech_kinds.join_paragraphs(segment["paragraphs"])
+        text = protocol_text.join_paragraphs(segment["paragraphs"])
         turns.append({"marker": segment["marker"], "speaker": segment["speaker"],
                       "char_count": len(text), "word_count": word_count(segment["paragraphs"]), "text": text})
     return {
@@ -2778,7 +2756,7 @@ def erased_contribution(kind: str, key: str, parent: str | None, sequence: int, 
     with its counts taken from the text as emitted; ``apply_erasures`` drops the
     text. ``rede_id`` is the parser key the entry names, also for a Fragestunde
     turn, which a stored Beitrag keeps without one."""
-    text = speech_kinds.join_paragraphs(paragraphs)
+    text = protocol_text.join_paragraphs(paragraphs)
     return {"kind": kind, "rede_id": key, "parent_rede_id": parent, "sequence": sequence,
             "reason": speech_kinds.ERASED, "reason_detail": detail, "speaker": speaker, "source_page": page,
             "paragraph_count": len(paragraphs), "char_count": len(text), "word_count": word_count(paragraphs),
@@ -3204,7 +3182,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     f"{where}: presidium Rede at {rid} has no reviewed kind (scripts/reviewed_units.json, ADR 0004)", rede_id=rid)
             if label.kind is None:
                 preceding = speech_kinds.trailing_sitzungsleitung_text(redes[i - 1]) if i else ""
-                candidate = procedural_candidate(clean_text(own_text.text), heading, preceding)
+                candidate = procedural_candidate(own_text.flat_text, heading, preceding)
                 if candidate:
                     refused[rid] = UnreviewedUnitError(
                         f"{where}: {candidate} at {rid} has no reviewed kind (scripts/reviewed_units.json, ADR 0004)", rede_id=rid)
@@ -3221,7 +3199,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             for child in rede:
                 if child.tag == "name":
                     chair = True
-                elif child.tag == "p" and child.get("klasse") == "redner":
+                elif child.tag == "p" and child.get("klasse") == protocol_text.KLASSE_REDNER:
                     chair = False
                 elif chair and child.tag == "p":
                     chair_evidence += " " + elem_text(child)
@@ -3233,7 +3211,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                      and labels[i + 1].parent_rede_id == label.parent_rede_id
                      and sum(r.get("id") == redes[i + 1].get("id") for r in redes) == 1 else None)
             resumed = (i > 0 and label.kind is None and labels[i - 1].kind is None
-                       and re.search(r"unterbreche den eigenen Redner", clean_text(own_text.text), re.IGNORECASE)
+                       and re.search(r"unterbreche den eigenen Redner", own_text.flat_text, re.IGNORECASE)
                        and re.search(r"\bHerbeirufung\b", own_text.text)
                        and re.search(r"Sie können weiterreden", chair_evidence)
                        and sum(r.get("id") == redes[i - 1].get("id") for r in redes) == 1)
@@ -3241,7 +3219,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 procedural_reden.add(rid)
                 for turn in speech_segments(rede, all_speakers=True)[1]:
                     if turn.get("own"):
-                        diagnostic(rid, turn, "procedural", "summons request: " + clean_text(own_text.text))
+                        diagnostic(rid, turn, "procedural", "summons request: " + own_text.flat_text)
             for segment in nested:
                 key = derive.first_redner_id(segment["speaker"].get("xml_redner_id"))
                 text = clean_text(" ".join(segment["paragraphs"]))
@@ -3283,7 +3261,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     continue
                 if resumed and key == redner_key(redes[i - 1].find("./p[@klasse='redner']/redner")):
                     if text == "Alles gut.":
-                        diagnostic(rid, segment, "procedural", "summons interruption: " + clean_text(own_text.text))
+                        diagnostic(rid, segment, "procedural", "summons interruption: " + own_text.flat_text)
                         continue
                     if re.search(r"Sie können weiterreden", segment["announcement"]) or resumed_started:
                         resumed_started = True
@@ -3310,7 +3288,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 prefix = attachments[rid] if label.kind == speech_kinds.ERWIDERUNG else []
                 suffix = attachments[rid] if label.kind is None else []
                 merged = prefix + own_text.paragraphs + suffix
-                own_text = SpeechText(speech_kinds.join_paragraphs(merged), merged, own_text.unattributed_chars)
+                own_text = SpeechText(protocol_text.join_paragraphs(merged), merged, own_text.unattributed_chars)
             granted_nested_speaker = None
             grant_epoch = 0
             open_exchange = None
@@ -3477,7 +3455,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             if counts["markers"] != markers:
                 raise ReconciliationError(f"{sitting} {top.get('top-id')}: rede reconciliation: {markers} Fragestunde markers, {counts['markers']} turns")
             for flat_index, turn in enumerate(turns, start=1):
-                text = speech_kinds.join_paragraphs(turn.paragraphs)
+                text = protocol_text.join_paragraphs(turn.paragraphs)
                 if turn.redner is not None and turn.redner.get("listed_kind") not in (None, turn.kind):
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')}: the speaker printed as <name> "
@@ -3842,7 +3820,7 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
                 for part in child:
                     if part.tag == "name":
                         chair = True
-                    elif part.tag == "p" and part.get("klasse") == "redner":
+                    elif part.tag == "p" and part.get("klasse") == protocol_text.KLASSE_REDNER:
                         chair = False
                         continued = False
                     elif chair and part.tag == "p":
