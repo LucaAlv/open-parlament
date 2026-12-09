@@ -3350,6 +3350,24 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertNotIn("ist die Rede gelöscht", caption)
         self.assertIn("Beitrag", caption)
 
+    # Value: protects=the data dictionary and the withheld_turns caption, which DATA.md prints, do not call every withheld unit a Rede, since a unit read as a Beitrag (would_be beitrag, or a withhold/erase entry's reads_as) holds turns, can be erased and fills the same columns;
+    #   fails_when=a withheld table's meaning or column meaning says "ist die Rede gelöscht", "zurückgehaltenen Rede", "eine gelöschte Rede", "in dem die Rede steht" or the caption says "entfernten Rede"; why_new=TODOS.md "The data dictionary still calls every withheld unit a Rede"; seam=none
+    def test_withheld_dictionary_texts_do_not_call_every_unit_a_rede(self) -> None:
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
+        false_phrases = (
+            "ist die Rede gelöscht", "zurückgehaltenen Rede", "eine gelöschte Rede", "in dem die Rede steht",
+            "der Rede beginnt", "innerhalb der Rede", "der Rede (Grund", "in dieser Rede (withheld_turns)", "an diese Rede angehängt", "Redebeginns", "Stelle der Rede",
+            "Redner der Rede", "in einer Rede mit Grund", "entfernten Rede",
+        )
+        for table in ("withheld_units", "withheld_turns"):
+            texts = [dictionary[table]["meaning"]] + [meta["meaning"] for meta in dictionary[table]["columns"].values()]
+            for text in texts:
+                for phrase in false_phrases:
+                    self.assertNotIn(phrase, text, f"{table}: {text[:60]}")
+        self.assertNotIn("entfernten Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("zurückgehaltenen Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("zurückgehaltene Rede", dictionary["contributions"]["columns"]["parent_rede_id"]["meaning"])
+
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):
