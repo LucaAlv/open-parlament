@@ -8,9 +8,11 @@ import fnmatch
 import hashlib
 import io
 import json
+import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import date
@@ -381,6 +383,39 @@ class RefusalTests(ReleaseTestCase):
         self.assertIn("remove it or use a fresh --output-dir", stderr)
         self.assertEqual([path.name for path in release.iterdir()], ["x"], "an existing release directory is left untouched")
         self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"], "no staging directory is left behind")
+
+    # Value: protects=TODOS (an): under --publish a local data-<version> tag with no published gh release is still
+    #   refused, with advice for its case (on origin: the orphan-tag message that names gh release view and the
+    #   delete; only here: git tag -d), and only a published release reads "releases are immutable"; a dry run, which
+    #   asks no remote, says it cannot tell the two apart; fails_when=a fetched orphan tag gets "build a new version"
+    #   and never the delete advice, or a local tag is dropped and gh release create runs over it; why_new=the local
+    #   "already exists" check fired before remote_tag_exists; seam=main with a recorded git ls-remote and gh;
+    #   no_claim=how the tag came to be local
+    def test_publish_names_the_recovery_for_a_local_tag_without_a_release(self) -> None:
+        tag = f"data-{VERSION}"
+        git(self.repo, "tag", tag)
+        try:
+            for label, runner, says, never in (
+                ("on origin too", Runner(remote_tags=[tag]),
+                 ("already exists on origin but has no published release", f"gh release view {tag} --repo {REPOSITORY}",
+                  f"git tag -d {tag}"), "releases are immutable"),
+                ("only in this clone", Runner(),
+                 ("is in this clone but not on origin", f"github.com/LucaAlv/open-parlament has no published release",
+                  f"git tag -d {tag}"), "releases are immutable"),
+                ("a published release", Runner(gh_tags=[tag]), ("releases are immutable",), "git tag -d"),
+            ):
+                with self.subTest(label):
+                    code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
+                    self.assert_refused(code, stderr, *says)
+                    self.assertNotIn(never, stderr)
+                    self.assertEqual(runner.gh("release", "create"), [])
+                    shutil.rmtree(self.out, ignore_errors=True)
+            with self.subTest("a dry run"):
+                code, _, stderr = self.run_script("--initial")
+                self.assert_refused(code, stderr, f"release {tag} already exists as a tag in this clone",
+                                    "--publish asks origin and gh")
+        finally:
+            git(self.repo, "tag", "-d", tag)
 
     # Value: protects=--initial is refused while data releases exist locally; fails_when=a clone with release tags can label a release initial; why_new=the initial flag is explicit but must still be true; seam=main; no_claim=remote releases (publish tests)
     def test_initial_is_refused_when_release_tags_exist(self) -> None:
@@ -783,6 +818,34 @@ class PublishTests(ReleaseTestCase):
                     self.assertEqual(runner.gh("release", "create"), [])
                     shutil.rmtree(self.out, ignore_errors=True)
 
+    # Value: protects=TODOS (ao), (as): both git ls-remote calls run with no GIT_* variable from the caller's
+    #   environment (clean_env), with GIT_TERMINAL_PROMPT=0 and in a session of their own, so neither git nor ssh can
+    #   stop at a credential prompt until GIT_TIMEOUT, and a failure says why a prompt that used to appear no longer
+    #   does; fails_when=an https origin prompts for a password, an ssh key asks for its passphrase, an inherited
+    #   GIT_DIR points ls-remote at another repository, or the operator sees a bare "Permission denied";
+    #   why_new=Runner.calls records argv only, not env or start_new_session; seam=main with a real git ls-remote
+    #   (a script that reports what it was started with); no_claim=git's or ssh's own prompting rules
+    def test_git_ls_remote_runs_without_a_terminal_or_the_callers_git_variables(self) -> None:
+        previous = self.work / "previous.json"
+        previous.write_text(json.dumps({**self.manifest, "tag": "2026.10.01"}), encoding="utf-8")
+        script = self.work / "git-ls-remote-stub"
+        # exec: without it sh, not the reporting process, leads the new session.
+        report = ("import os, sys; env = os.environ; sys.stderr.write(f\"dir={env.get('GIT_DIR', 'unset')} "
+                  "prompt={env.get('GIT_TERMINAL_PROMPT', 'unset')} leader={os.getsid(0) == os.getpid()}\"); sys.exit(128)")
+        script.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(report)}\n", encoding="utf-8")
+        script.chmod(0o755)
+        modes = {"--publish (remote_tag_exists)": ("--initial", "--publish"),
+                 "dry run (origin_versions)": ("--previous-manifest", str(previous))}
+        for mode, args in modes.items():
+            with self.subTest(mode), mock.patch.dict(os.environ, {"GIT_DIR": "/nowhere", "GIT_TERMINAL_PROMPT": "1"}):
+                runner = Runner(real_git_ls_remote=script)
+                code, _, stderr = self.run_script(*args, runner=runner)
+                self.assert_refused(code, stderr, "git ls-remote failed: dir=unset prompt=0 leader=True",
+                                    "git ls-remote runs without a terminal, so an ssh key needs ssh-agent and https a "
+                                    "credential helper")
+                self.assertEqual(runner.gh("release", "create"), [])
+                shutil.rmtree(self.out, ignore_errors=True)
+
     # Value: protects=the origin the tag checks ask is the repository the release goes to (CITATION.cff's, which DATA.md cites); fails_when=origin is a fork or another repository and its tag answers stand in for the destination's, so gh attaches the release to a tag the checks never saw (Codex, ship of the release-citation change); why_new=the release is pinned to CITATION.cff's repository with --repo, origin is not; seam=main with a recorded git remote and gh; no_claim=the real remote (mocked)
     def test_publish_refuses_an_origin_that_is_not_the_cited_repository(self) -> None:
         for label, origin, fragments in (
@@ -901,17 +964,23 @@ class PublishTests(ReleaseTestCase):
 
     # Value: protects=TODOS (ah), D1: a draft data-* release (a gh release create that timed out leaves one) is never
     #   read as published: --publish refuses it, naming the draft and how to delete it with its tag, before the
-    #   draft's tag becomes "already exists" or the latest release a --previous-manifest must be; an isDraft gh does not
-    #   give as a bool is unreadable; fails_when=the draft reaches "releases are immutable" with no advice, or the next
-    #   version's --previous-manifest is refused against the draft; why_new=gh release list asked for tagName only;
+    #   draft's tag becomes "already exists" or the latest release a --previous-manifest must be; the advice is the
+    #   draft's own (TODOS (au), (av)): check it, delete it (its tag only if one was pushed) and run again, never a
+    #   release deleted on purpose; an isDraft gh does not give as a bool, or a tagName that is not a string (TODOS
+    #   (at)), is unreadable; fails_when=the draft reaches "releases are immutable" with no advice, the next version's
+    #   --previous-manifest is refused against the draft, or a number as tagName escapes main as AttributeError;
+    #   why_new=gh release list asked for tagName only;
     #   seam=main with a recorded gh; no_claim=how GitHub keeps a draft's tag
     def test_publish_refuses_a_draft_data_release(self) -> None:
         delete = f"gh release delete data-{VERSION} --cleanup-tag --repo {REPOSITORY}"
         runner = Runner(gh_drafts=[f"data-{VERSION}"])
         code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
         self.assert_refused(code, stderr, f"release data-{VERSION} on {REPOSITORY} is a draft", delete,
-                            f"gh release view data-{VERSION} --repo {REPOSITORY}")
+                            f"gh release view data-{VERSION} --repo {REPOSITORY}",
+                            # TODOS (au), (av): a draft's own advice; a timed-out create's draft may have no tag yet.
+                            f"{delete} removes the draft, and its tag if one was pushed", "run this script again")
         self.assertNotIn("releases are immutable", stderr)
+        self.assertNotIn("deleted on purpose", stderr)
         self.assertEqual(runner.gh("release", "create"), [])
         (listed,) = runner.gh("release", "list")
         self.assertEqual(listed[listed.index("--json") + 1], "tagName,isDraft")
@@ -925,11 +994,16 @@ class PublishTests(ReleaseTestCase):
             self.assertNotIn("the latest release", stderr)
             self.assertEqual(runner.gh("release", "create"), [])
         for label, stdout in (("no isDraft", '[{"tagName": "data-2026.10.01"}]'),
-                              ("isDraft not a bool", '[{"tagName": "data-2026.10.01", "isDraft": "false"}]')):
+                              ("isDraft not a bool", '[{"tagName": "data-2026.10.01", "isDraft": "false"}]'),
+                              # TODOS (at): read by release_version.version_of, a number would raise AttributeError.
+                              ("tagName not a string", '[{"tagName": 7, "isDraft": false}]')):
             with self.subTest(label):
                 runner = Runner(gh_list_stdout=stdout)
                 code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
                 self.assert_refused(code, stderr, "gh release list returned something unreadable")
+                self.assertNotIn("Traceback", stderr)
+                if label == "tagName not a string":
+                    self.assertIn("tagName is not a string", stderr)
                 self.assertEqual(runner.gh("release", "create"), [])
         with self.subTest("a draft that is no data release"):
             runner = Runner(gh_drafts=["v1.0"])
@@ -1495,11 +1569,96 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("gh release create", stdout)
         self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
-        with self.subTest("a staging problem refuses the dry run as it would --publish"):
+        # Value: protects=TODOS (aw): a rehearsal that refuses (a staging problem) still refuses the dry run as it
+        #   would --publish, and the dry run first prints its header, a release-directory line pointing at the error
+        #   and every other refusal --publish would meet (here an exclusion awaiting a rule); fails_when=the
+        #   ReleaseError escapes before the notes, so the operator meets the next refusal only in a later run, or the
+        #   refusal turns into exit 0; why_new=463aee0 pinned only the bare refusal; seam=main with staging_problem
+        #   patched; no_claim=a full disk (an OSError takes the same path)
+        with self.subTest("a staging problem refuses the dry run as it would --publish, after its notes"):
+            coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
+            self.edit_manifest(coverage={**coverage, "excluded": [
+                *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
             with mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"):
                 code, stdout, stderr = self.run_script(*args)
+            self.edit_manifest(coverage=coverage)
             self.assert_refused(code, stderr, "the export's x changed after it was checked")
+            self.assertEqual(stderr.count("the export's x changed"), 1, stderr)
             self.assertEqual(list(self.out.iterdir()), [])
+            for line in (f"version: {VERSION}", "release directory: the rehearsal under --output-dir refused (see the "
+                         "error: line); --publish refuses the same way", "dry run: nothing was published.",
+                         "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
+                self.assertIn(line, stdout)
+            self.assertNotIn(rehearsed, stdout)
+        # Value: protects=TODOS (ap): a rehearsal directory that cannot be removed is named, not reported as removed;
+        #   fails_when=the dry run says "and removed" while a .rehearsal-* directory holding a copy of the export stays
+        #   under --output-dir; why_new=rmtree ran with ignore_errors and nothing checked it; seam=main with
+        #   shutil.rmtree failing for the rehearsal only; no_claim=why the removal fails
+        with self.subTest("a rehearsal that cannot be removed is named"):
+            real_rmtree = shutil.rmtree
+
+            def rmtree(path, *rest, **kwargs):
+                if not Path(path).name.startswith(".rehearsal-"):
+                    real_rmtree(path, *rest, **kwargs)
+
+            with mock.patch.object(publish.shutil, "rmtree", rmtree):
+                code, stdout, stderr = self.run_script(*args)
+            self.assertEqual(code, 0, stderr)
+            (left,) = self.out.iterdir()
+            self.assertTrue(left.name.startswith(".rehearsal-"))
+            self.assertIn(f"release directory: rehearsed in {left}, which could not be removed (remove it): the "
+                          "--previous-manifest is unchecked", stdout)
+            self.assertNotIn("and removed", stdout)
+            real_rmtree(left)
+        # Value: protects=TODOS (ar): an existing data-<version>/ the rehearsal cannot read to compare is a note, not
+        #   an abort, and is left untouched; fails_when=a PermissionError from the comparison, which only feeds a note,
+        #   makes the dry run exit 1 and drops its other notes; why_new=directory_difference ran unguarded; seam=main
+        #   with an unreadable file; no_claim=--publish, which refuses such a directory (its reuse check)
+        with self.subTest("an existing release directory that cannot be read is named and left alone"):
+            if os.geteuid() == 0:
+                self.skipTest("root reads a file of mode 000")
+            existing = self.out / f"data-{VERSION}"
+            existing.mkdir(parents=True)
+            locked = existing / "locked.txt"
+            locked.write_bytes(b"kept")
+            locked.chmod(0o000)
+            try:
+                code, stdout, stderr = self.run_script(*args)
+            finally:
+                locked.chmod(0o600)
+            self.assertEqual(code, 0, stderr)
+            self.assertIn(f"note: {existing} already exists but could not be read to compare it with this rehearsal (", stdout)
+            self.assertIn("--publish reads it again and refuses it if it differs or stays unreadable: remove it or use a "
+                          "fresh --output-dir", stdout)
+            self.assertIn("dry run: nothing was published.", stdout)
+            self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"])
+            self.assertEqual(locked.read_bytes(), b"kept")
+            shutil.rmtree(existing)
+        # Value: protects=TODOS (as): a file or a symlink at data-<version> is named "not a directory", and an existing
+        #   directory identical to the rehearsal gets no note; fails_when=a non-directory is compared (a traceback) or
+        #   skipped, or a matching directory is reported as differing; why_new=only a differing directory was tested;
+        #   seam=main; no_claim=a symlink to a matching directory (it is refused the same way)
+        for label, make in (("a file", lambda path: path.write_bytes(b"x")),
+                            ("a symlink", lambda path: path.symlink_to(self.work))):
+            with self.subTest(f"{label} at the release directory's place is not a directory"):
+                self.out.mkdir(parents=True, exist_ok=True)
+                existing = self.out / f"data-{VERSION}"
+                make(existing)
+                code, stdout, stderr = self.run_script(*args)
+                self.assertEqual(code, 0, stderr)
+                self.assertIn(f"note: {existing} already exists and differs from this rehearsal (not a directory)", stdout)
+                self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"])
+                existing.unlink()
+        with self.subTest("an existing release directory that matches gets no note"):
+            built = Runner(remote_tags=["data-2026.10.01"], serves_previous=True)
+            code, stdout, stderr = self.run_script(*args, runner=built)
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"])
+            code, stdout, stderr = self.run_script(*args)
+            self.assertEqual(code, 0, stderr)
+            self.assertIn(rehearsed, stdout)
+            self.assertNotIn("note:", stdout)
+            shutil.rmtree(self.out / f"data-{VERSION}")
         with self.subTest("an existing release directory that differs is named and left alone"):
             existing = self.out / f"data-{VERSION}"
             existing.mkdir(parents=True)

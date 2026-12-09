@@ -2154,7 +2154,13 @@ def _rebuild_database_from_entries(
             f"{stammdaten.cache_path(database_path)} and re-run, or re-run with --without-stammdaten to rebuild without it")
     refile_entries_from(entries, cached)
     temp_path = _staged_store_path(database_path)
-    store = pulse_store.connect(temp_path)
+    # From here to _replace_store every exit, a Ctrl-C included, removes the
+    # staged copy, which holds the full speech text (TODOS (aq)).
+    try:
+        store = pulse_store.connect(temp_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
     try:
         pulse_store.initialize(store)
         registry.begin_build(store)
@@ -2260,12 +2266,17 @@ def _rebuild_database_from_entries(
         if store.execute("PRAGMA foreign_key_check").fetchone():
             raise DatabaseRebuildError("Rebuilt database failed foreign_key_check")
         store.commit()
-    except Exception:
+    except BaseException:
         temp_path.unlink(missing_ok=True)
         raise
     finally:
         store.close()
-    if keep_if_unchanged and database_path.exists() and _same_content(database_path, temp_path):
+    try:
+        unchanged = keep_if_unchanged and database_path.exists() and _same_content(database_path, temp_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
+    if unchanged:
         temp_path.unlink()
         return Rebuilt(replaced=False, facts_report=report)
     # The summary fails only on rows the build wrote wrong, or on a closed
