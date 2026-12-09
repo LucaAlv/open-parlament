@@ -21,6 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping
 from urllib.parse import urlsplit
 
+import protocol_text
 import publication_state as publication
 from stable_ids import document_issuer, document_number, vote_member_occurrence_id
 
@@ -86,7 +87,7 @@ _KNOWN = frozenset(
 
 def clean_text(value: Any) -> str:
     """Text with non-breaking spaces and runs of whitespace collapsed to single spaces."""
-    return " ".join(str(value if value is not None else "").replace("\xa0", " ").split())
+    return protocol_text.collapse_whitespace(str(value if value is not None else ""))
 
 
 def vote_member_key(vote_id: Any, member: Mapping[str, Any]) -> str | None:

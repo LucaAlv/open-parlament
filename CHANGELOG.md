@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.28.0] - 2026-12-09
+
+The parser now reads text out of a Plenarprotokoll by one set of rules kept in one place. They say how whitespace collapses, how printed paragraphs are joined and which page numbers are left out. Before, the same whitespace rule was written out in five places across four modules. No figure, stored text, id or export moves. A replay of the 806 held sittings left every stored byte and every cached report as it was.
+
+### Changed
+
+- **One whitespace rule for speech text and every stored key.** Collapsing spaces, non-breaking spaces and line breaks into single spaces now happens in one function. The cleaning of speech text, stable ids and stored keys all call it, and each keeps its own answer for an empty or missing value. Tests pin that rule against the old one for every Unicode character.
+- **The paragraph and page-number readers moved with it.** Joining printed paragraphs, continuing a paragraph after a Zwischenruf, and skipping page-number anchors now sit beside the whitespace rule. A change to how stored text is shaped must still raise the parser's counting-rule version by hand.
+
 ## [0.48.27.0] - 2026-12-09
 
 Nine Zwischenfragen that the protocol XML prints as their own Rede, with the Redner's answer and the rest of the Rede inside them, now count as Zwischenfragen rather than as withheld Reden. Each was read in the XML and added to the reviewed list. On a replay of all 806 sittings, the printed Reden of six sittings drop by one per swap: 18/127 95 → 94, 18/158 104 → 100, 18/159 53 → 52, 18/160 14 → 13, 19/18 57 → 56 and 21/106 83 → 82. Five of these now match DIP or come closer to it. 19/18 moves one below DIP's 57, because a Rede nested in another withheld unit still counts nowhere. Withheld units refused by the parser go from 85 to 76 and reviewed ones from 14 to 23. No stored Rede or Beitrag, Redeanteil, page count or fact value moves.

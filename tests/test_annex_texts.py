@@ -10,6 +10,7 @@ from pathlib import Path
 import _support
 
 import derive
+import protocol_text
 import reviewed_units
 import validate_dip_protocol as dip
 
@@ -884,10 +885,10 @@ class PageAnchorReplayTests(unittest.TestCase):
 
 
 def recursive_printed_text(elem):
-    """The recursive walk ``_printed_text`` replaced, kept as the reference its output must equal."""
+    """The recursive walk ``protocol_text.printed_parts`` replaced, kept as the reference its output must equal."""
     yield elem.text or ''
     for child in elem:
-        if not dip._is_page_anchor(child):
+        if not protocol_text.is_page_anchor(child):
             yield from recursive_printed_text(child)
         yield child.tail or ''
 
@@ -906,7 +907,7 @@ class PrintedTextTests(unittest.TestCase):
         root = ET.fromstring(self.MIXED)
         for elem in root.iter():
             with self.subTest(elem.tag, text=elem.text):
-                self.assertEqual(list(''.join(dip._printed_text(elem))), list(''.join(recursive_printed_text(elem))))
+                self.assertEqual(list(''.join(protocol_text.printed_parts(elem))), list(''.join(recursive_printed_text(elem))))
         self.assertEqual(dip.elem_text(root),
                          'Vor fett kursiv nach MitteHinter dem Anker innenLinkRestSchwanzleerEnde')
 
