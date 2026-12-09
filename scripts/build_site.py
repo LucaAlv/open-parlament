@@ -772,8 +772,8 @@ def unacquirable_lines(
         lines.append(f"[backfill] leaving {len(groups['times'])} sitting(s) whose XML prints no start or end time: "
                      f"laengste-sitzung cannot judge them ({_first_numbers(groups['times'], 12)}).")
     left_for_votes = [normalized_document_number(protocol.get("dokumentnummer")) for protocol in also_left]
-    waits = sorted({number for number in [*groups["cut"], *left_for_votes] if number in deferred},
-                   key=_document_number_order)
+    waiting = {number for number in [*groups["cut"], *left_for_votes] if number in deferred}
+    waits = sorted(waiting, key=lambda number: _document_number_order(number))
     if waits:
         lines.append(f"[backfill] not fetching {len(waits)} cut sitting(s) again yet: their last fetch, made while DIP "
                      "listed the same hash, gave a file with another one; the first backfill "
