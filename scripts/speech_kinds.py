@@ -307,19 +307,28 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
       type (DIP lists those sparsely: 20/10 has 60 turns and 16). One row, no
       ``rede_id``.
 
-    A unit and an Aktivität belong together by person (``_same_person``), page and
-    quadrant. At one place, each of DIP's Aktivitäten of the types the store keeps that
-    way explains one unit of its person (``_explained``); only when they explain fewer
-    units than are stored there is each unlisted unit named that a contradicting
-    Aktivität could belong to. A listed unit counts at its place but is never named. DIP is a lead, not the verdict: the entry in ``reviewed_units.json`` is.
+    Stage 1: a unit and an Aktivität belong together by person (``_same_person``), page
+    and quadrant. At one place, each of DIP's Aktivitäten of the types the store keeps
+    that way explains one unit of its person (``_explained``); only when they explain
+    fewer units than are stored there is each unlisted unit named that a contradicting
+    Aktivität could belong to. A listed unit counts at its place but is never named.
+
+    Stage 2 (``_unseen_rows``): a unit at whose place no Aktivität of its person stands,
+    or that has no place (a page-less sitting, or one whose pages run off DIP's, as
+    20/80, 19/118 and 21/109), is compared by surname with the Aktivitäten of the sitting
+    no unit of their person stands at. Stage 2 only adds rows. DIP is a lead, not the
+    verdict: the entry in ``reviewed_units.json`` is.
     """
     activities = (report.get("api_records") or {}).get("aktivitaeten") or []
     acts: dict[tuple[int, str], list[tuple[tuple[str, frozenset[str]], str]]] = {}
+    placed: list[tuple[tuple[int, str], tuple[str, frozenset[str]], str]] = []  # each Aktivität once: place, person, type
     for activity in activities:
         page = re.fullmatch(r"(\d+)\s*([A-D])", str((activity.get("fundstelle") or {}).get("seite") or ""))
         person = person_name(activity.get("titel"))
         if page and person:
-            acts.setdefault((int(page.group(1)), page.group(2)), []).append((person, str(activity.get("aktivitaetsart"))))
+            place = (int(page.group(1)), page.group(2))
+            acts.setdefault(place, []).append((person, str(activity.get("aktivitaetsart"))))
+            placed.append((place, person, str(activity.get("aktivitaetsart"))))
     units: list[dict[str, Any]] = []
     for item in [report, *(report.get("agenda_items") or [])]:
         befragung = BEFRAGUNG in (item.get("question_formats") or [])
@@ -348,45 +357,105 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
     rows = []
     for (place, group), members in groups.items():
         here = acts.get(place, [])
-        if group == "beitrag":  # only an oral Kind explains a Kurzintervention, Erwiderung or Erklärung
-            explains = [DIP_UNIT_KINDS.get(art) in _TYPED_BEITRAG_KINDS for _, art in here]
-            alarm_of = ["rede" if art in DIP_REDE_TYPES else None for _, art in here]
-            problem = "dip_types_rede"
-        else:
-            explains = [art in (DIP_REDE_TYPES if group == "rede" else DIP_BEFRAGUNG_TYPES) for _, art in here]
-            alarm_of = [DIP_UNIT_KINDS[art] if art in DIP_UNIT_KINDS and (group == "rede" or DIP_UNIT_KINDS[art] == ERKLAERUNG)
-                        else None for _, art in here]
-            problem = "dip_types_otherwise"
+        explains = [_explains(group, art) for _, art in here]
+        alarm_of = [_alarm(group, art) for _, art in here]
         fits = [[i for i, (other, _) in enumerate(here) if _same_person(unit["person"], other)] for unit in members]
-        if _explained(fits, explains) >= len(members):
+        if _explained([[i for i in fit if explains[i]] for fit in fits]) >= len(members):
             continue
         for unit, fit in zip(members, fits):
             alarms = sorted({alarm_of[i] for i in fit if alarm_of[i]})
-            if not alarms or unit["unit"].get("rede_id") in listed:
+            if alarms and unit["unit"].get("rede_id") not in listed:
+                rows.append(_row(unit, alarms, f"{place[0]}{place[1]}"))
+    return rows + _unseen_rows(units, placed, listed)
+
+
+def _explains(group: str, art: str) -> bool:
+    """Whether DIP's type ``art`` explains a stored unit of ``group``: only an oral Kind
+    explains a Kurzintervention, Erwiderung or Erklärung, only a type the store keeps as
+    a Rede a Rede, and a Rede zu Protokoll only a type DIP gives zu Protokoll."""
+    if group == "beitrag":
+        return DIP_UNIT_KINDS.get(art) in _TYPED_BEITRAG_KINDS
+    if group == "written":
+        return DIP_UNIT_KINDS.get(art) == ZU_PROTOKOLL
+    return art in (DIP_REDE_TYPES if group == "rede" else DIP_BEFRAGUNG_TYPES)
+
+
+def _alarm(group: str, art: str) -> str | None:
+    """The Kind DIP's type ``art`` names against a stored unit of ``group``, or None:
+    "rede" against a Beitrag, a Beitrag Kind against a Rede, an Erklärung only against
+    a Befragung turn; never against a Rede zu Protokoll."""
+    if group == "beitrag":
+        return "rede" if art in DIP_REDE_TYPES else None
+    if group in ("rede", "befragung") and art in DIP_UNIT_KINDS and (group == "rede" or DIP_UNIT_KINDS[art] == ERKLAERUNG):
+        return DIP_UNIT_KINDS[art]
+    return None
+
+
+def _row(unit: dict[str, Any], alarms: list[str], page: str | None, dip_at: str = "") -> dict[str, Any]:
+    """The row naming ``unit`` for DIP's Kinds ``alarms``, at its stored ``page``."""
+    remedy = _remedy({**unit, "dip": alarms})
+    return {"rede_id": unit["unit"].get("rede_id"), "speaker": (unit["unit"].get("speaker") or {}).get("display_name"),
+            "page": page, "dip": alarms, "stored": unit["stored"],
+            "problem": "dip_types_rede" if unit["group"] == "beitrag" else "dip_types_otherwise",
+            "remedy": f"{remedy} (DIP lists it at p. {dip_at})" if dip_at else remedy}
+
+
+def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str], tuple[str, frozenset[str]], str]],
+                 listed: Any) -> list[dict[str, Any]]:
+    """Stage 2 of ``dip_typed_reden``: the rows of units no Aktivität of their person
+    stands at (no place, or a place DIP prints otherwise).
+
+    An Aktivität is taken where a stored unit of its person stands at its place (a Rede
+    zu Protokoll included); the others are free. All unseen units of one surname meet
+    all free Aktivitäten of that surname, wherever DIP prints them; each Aktivität
+    explains one unit of its person (``_explains``). An unlisted unit that is not a Rede
+    zu Protokoll is named for each Aktivität of its person that contradicts its Kind
+    (``_alarm``) and that some largest matching leaves over together with the unit, so
+    the rows do not hang on the order of the units."""
+    at: dict[tuple[int, str], list[int]] = {}
+    for index, (place, _, _) in enumerate(placed):
+        at.setdefault(place, []).append(index)
+    taken: set[int] = set()
+    unseen: dict[str, list[dict[str, Any]]] = {}
+    for unit in units:
+        mine = [index for index in at.get(unit["place"], []) if _same_person(unit["person"], placed[index][1])]
+        taken.update(mine)
+        if not mine and unit["person"] is not None:
+            unseen.setdefault(unit["person"][0], []).append(unit)
+    rows = []
+    for surname, members in unseen.items():
+        free = [placed[index] for index in range(len(placed)) if index not in taken and placed[index][1][0] == surname]
+        fits = [[i for i, (_, person, _) in enumerate(free) if _same_person(unit["person"], person)] for unit in members]
+        explaining = [[i for i in fit if _explains(unit["group"], free[i][2])] for unit, fit in zip(members, fits)]
+        largest = _explained(explaining)
+        for index, (unit, fit) in enumerate(zip(members, fits)):
+            if unit["group"] == "written" or unit["unit"].get("rede_id") in listed:
                 continue
-            unit = {**unit, "dip": alarms}
-            rows.append({"rede_id": unit["unit"].get("rede_id"), "speaker": (unit["unit"].get("speaker") or {}).get("display_name"),
-                         "page": f"{place[0]}{place[1]}", "dip": alarms, "stored": unit["stored"], "problem": problem,
-                         "remedy": _remedy(unit)})
+            hits = [i for i in fit if _alarm(unit["group"], free[i][2])
+                    and _explained(explaining, drop_unit=index, drop_act=i) == largest]
+            if hits:
+                page = f"{unit['place'][0]}{unit['place'][1]}" if unit["place"] else None
+                dip_at = ", ".join(f"{p}{q}" for p, q in sorted({free[i][0] for i in hits}))
+                rows.append(_row(unit, sorted({_alarm(unit["group"], free[i][2]) for i in hits}), page, dip_at))
     return rows
 
 
-def _explained(fits: list[list[int]], explains: list[bool]) -> int:
-    """How many units the Aktivitäten explain when each explains one unit of its
-    person (``fits``: per unit, the Aktivitäten of its person; ``explains``: per
-    Aktivität, whether its type explains the unit): a largest matching."""
+def _explained(fits: list[list[int]], drop_unit: int | None = None, drop_act: int | None = None) -> int:
+    """How many units the Aktivitäten explain when each explains one unit (``fits``:
+    per unit, the Aktivitäten that explain it): a largest matching, without the unit
+    ``drop_unit`` and the Aktivität ``drop_act`` where given."""
     owner: dict[int, int] = {}
 
     def take(unit: int, seen: set[int]) -> bool:
         for act in fits[unit]:
-            if explains[act] and act not in seen:
+            if act != drop_act and act not in seen:
                 seen.add(act)
                 if act not in owner or take(owner[act], seen):
                     owner[act] = unit
                     return True
         return False
 
-    return sum(take(unit, set()) for unit in range(len(fits)))
+    return sum(take(unit, set()) for unit in range(len(fits)) if unit != drop_unit)
 
 
 # --- Question formats ---------------------------------------------------------
