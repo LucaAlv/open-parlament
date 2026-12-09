@@ -27,6 +27,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- build_site.py
     |-- validate_dip_protocol.py
     |-- speech_kinds.py
+    |-- protocol_text.py             # how the parser reads Protokoll XML text: whitespace rule, paragraph join, page anchors left out
     |-- render_html.py
     |-- persist_store.py   # library; run as a script it refuses
     |-- person_registry.py
