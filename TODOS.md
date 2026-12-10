@@ -831,6 +831,26 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
+### The opened Puls sparkline table widens the page on narrow phones
+
+**What:** Opening „Verlauf als Tabelle“ (`render_html.render_sparkline_table`, CSS in `build_site.render_front_page` beside `.spark-table`) makes `puls.html` scroll sideways on narrow screens. On the reference store (KW 46/2026) the table is 294px wide, and the page grows from 320px to 356px at a 320px viewport; at 375px it fits. With an „Anzahl offen“ or „mindestens N“ cell (a cut sitting DIP has not indexed yet, likely for the newest week) the page grows to 377px at 375px too. The causes: `white-space:nowrap` on the row headers, an unbreakable „Protokolldatei“ in the header, the mono cells, and `.week-grid`'s `1fr` (`minmax(auto,1fr)`) at ≤980px, which lets the card grow to the table. DESIGN.md (Tables) says a wide table scrolls inside a focusable region, never the page. Fix as the 2026-12-09 plan prescribed: wrap the table in `<div class="spark-table-scroll" tabindex="0">` with `overflow-x:auto` (a div, never a `<section>`: `WeekComparisonCutTests.comparison` slices at the first `</section>`), or give the card `min-width:0`. Then extend `tests/week_comparison_browser_check.js` to open the table at 375px with a cut-sitting fixture and assert no page overflow and a 44px summary. Found by the `/gstack-ship` review of 2026-12-10 (native adversarial and Codex structured review, measured in the browser).
+
+**Why:** A reader on a small phone gets a sideways-scrolling page after opening the table.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Wording of the Puls cut notes' Tagesordnungspunkte sentence and the sparkline table's header
+
+**What:** Three wording slips from the `/gstack-ship` review of 2026-12-10, none moving a figure. (1) `build_site.WEEK_FIGURES_TOP_TAIL` and `WEEK_COMPARED_TOP_TAIL` add „… fehlen auch.“ / „… fehlen dort auch.“ after `cut_gap_sentence`, which has branches the tails do not fit: with only Reden zu Protokoll after the cut, the card reads „keine Rede laut DIP fehlt in diesen Werten. Tagesordnungspunkte, … fehlen auch.“ („auch“ after „none“); when every cut sitting of the compared week is unindexed, the head note reads „was fehlt, hat DIP noch nicht erfasst. Tagesordnungspunkte, … fehlen dort auch.“ and „dort“ has no referent, since that branch drops `where`. Self-contained tails („… fehlen in diesen Werten.“, „… fehlen in den Vergleichswerten aus KW …“) would fit every branch. (2) The table header „Vorzeitig endende Protokolldatei“ is singular over cells that can name several sittings („21/77, 21/78“). (3) On the comparison card, „in diesen Werten“ can be read to include the compared week's „KW …: N“ figures shown beside each value, which the head note covers.
+
+**Why:** Each note should read correctly in every branch it can take.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
 ### Coverage gate before the first data release
 
 **What:** The reference store holds 806 sittings since 2026-11-21 (718 before T4, 801 after it on 2026-11-17, 803 with 18/62 and 18/90 on 2026-11-20); only 18/20 stays on the record. The 2026-11-21 online update (`--backfill-incomplete --protocol-wahlperiode 21 --sleep 2`, on main 08d1e72) added 21/107 to 21/109 and re-fetched 21/104 and 21/105, whose Reden, Beiträge and TOP counts did not change: Reden 61,308 → 61,559, Beiträge 45,669 → 45,928, votes 727 → 736 (the 9 entries the roll-call list held for 21/108 and 21/109), vote links 701 → 710, withheld Reden 102 → 102. The store before it is `.context/dip-pulse-site.pre-21-update`. Decision N1 (2026-11-07) replaces the whole-sitting rule of 2026-10-22: one refused unit no longer keeps out a sitting. Before the first release:
