@@ -2612,6 +2612,98 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     self.assertEqual(len(build_site.load_existing_detail_entries(
                         Path(tmp), [{"dokumentnummer": "21/82"}], strict=strict)), 2)
 
+    # Value: protects=two cached reports of different sittings that carry one DIP protocol id stop every load, strict or lenient, naming both files and re-fetching both sittings, unless both sittings are excluded; fails_when=the loader guards the Dokumentnummer only and merge_detail_entries, keyed by protocol id first, silently replaces one report with the other; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=load_existing_detail_entries
+    def test_two_reports_with_one_protocol_id_are_refused(self) -> None:
+        reports = {
+            "plenarprotokoll-21-81.json": {"protocol": {"dokumentnummer": "21/81", "id": "5800"}, "agenda_items": []},
+            "plenarprotokoll-21-82.json": {"protocol": {"dokumentnummer": "21/82", "id": "5800"}, "agenda_items": []},
+        }
+        catalog = [{"dokumentnummer": "21/81"}, {"dokumentnummer": "21/82"}]
+
+        def record(*numbers: str) -> str:
+            return json.dumps({"exclusions": [
+                {"document_number": n, "reason": "source_defect", "reason_detail": "test fixture"} for n in numbers]})
+
+        for strict in (False, True):
+            with self.subTest(strict=strict), tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                for name, report in reports.items():
+                    (data / name).write_text(json.dumps(report), encoding="utf-8")
+                for exclusions in ((), ("21/81",), ("21/82",)):
+                    if exclusions:
+                        (data / "coverage-exclusions.json").write_text(record(*exclusions), encoding="utf-8")
+                    with self.assertRaises(build_site.CachedReportError) as caught:
+                        build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                    self.assertIn("plenarprotokoll-21-81.json", str(caught.exception))
+                    self.assertIn("plenarprotokoll-21-82.json", str(caught.exception))
+                    self.assertIn("both carry DIP protocol id 5800", str(caught.exception))
+                    self.assertEqual(caught.exception.numbers, ["21/81", "21/82"])
+                    self.assertEqual(build_site.cached_report_fix(caught.exception),
+                                     "Fix: move those reports out of data/, then re-fetch their sittings with an online "
+                                     "update and --document-number 21/81 --document-number 21/82")
+                for number in ("21/81", "21/82"):
+                    entries = build_site.load_existing_detail_entries(Path(tmp), [{"dokumentnummer": number}], strict=strict)
+                    self.assertEqual([e["report"]["protocol"]["dokumentnummer"] for e in entries], [number])
+                self.assertEqual(build_site.load_existing_detail_entries(
+                    Path(tmp), [{"dokumentnummer": "21/80"}], strict=strict), [])
+                (data / "coverage-exclusions.json").write_text(record("21/81", "21/82"), encoding="utf-8")
+                self.assertEqual(len(build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)), 2)
+            # Two sittings with no protocol id share nothing.
+            with self.subTest(strict=strict, ids=False), tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                for name, report in reports.items():
+                    without_id = {**report, "protocol": {"dokumentnummer": report["protocol"]["dokumentnummer"]}}
+                    (data / name).write_text(json.dumps(without_id), encoding="utf-8")
+                self.assertEqual(len(build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)), 2)
+
+    # Value: protects=an offline build with no readable catalog lists both reports that share a protocol id, so the loader sees both and refuses them; fails_when=load_cached_protocols skips a report whose id is already listed and the second report never reaches the guard, so the build silently drops a sitting; why_new=plan review of cached-input-loaders (R3); seam=load_cached_protocols + load_existing_detail_entries
+    def test_an_offline_load_with_no_catalog_refuses_one_id_under_two_numbers(self) -> None:
+        for strict in (False, True):
+            with self.subTest(strict=strict), tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                for number in ("21/81", "21/82"):
+                    report = {"protocol": {"dokumentnummer": number, "id": "5800"}, "agenda_items": []}
+                    (data / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(report), encoding="utf-8")
+                protocols = build_site.load_cached_protocols(Path(tmp))
+                self.assertEqual(sorted(p["dokumentnummer"] for p in protocols), ["21/81", "21/82"])
+                with self.assertRaises(build_site.CachedReportError) as caught:
+                    build_site.load_existing_detail_entries(Path(tmp), protocols, strict=strict)
+                self.assertIn("plenarprotokoll-21-81.json", str(caught.exception))
+                self.assertIn("plenarprotokoll-21-82.json", str(caught.exception))
+
+    # Value: protects=a copy of an excluded sitting that carries an active sitting's protocol id stops the load whichever file sorts first, so it cannot take the active sitting's place in merge_detail_entries; fails_when=the guard reports only the first key it matches and the number match on the excluded copy hides the id clash; why_new=plan review of cached-input-loaders (R2); seam=load_existing_detail_entries
+    def test_an_excluded_copy_with_an_active_sittings_id_is_refused(self) -> None:
+        active = {"protocol": {"dokumentnummer": "21/80", "id": "5800"}, "agenda_items": []}
+        excluded = {"protocol": {"dokumentnummer": "21/81", "id": "5801"}, "agenda_items": []}
+        copy = {"protocol": {"dokumentnummer": "21/81", "id": "5800"}, "agenda_items": []}
+        catalog = [{"dokumentnummer": "21/80"}, {"dokumentnummer": "21/81"}]
+
+        def record(*numbers: str) -> str:
+            return json.dumps({"exclusions": [
+                {"document_number": n, "reason": "source_defect", "reason_detail": "test fixture"} for n in numbers]})
+
+        for order in itertools.permutations((active, excluded, copy)):
+            names = dict(zip(("plenarprotokoll-a.json", "plenarprotokoll-b.json", "plenarprotokoll-c.json"), order))
+            name_of = {id(report): name for name, report in names.items()}
+            for strict in (False, True):
+                with self.subTest(order=list(names.values()), strict=strict), tempfile.TemporaryDirectory() as tmp:
+                    data = Path(tmp) / "data"
+                    data.mkdir()
+                    for name, report in names.items():
+                        (data / name).write_text(json.dumps(report), encoding="utf-8")
+                    (data / "coverage-exclusions.json").write_text(record("21/81"), encoding="utf-8")
+                    with self.assertRaises(build_site.CachedReportError) as caught:
+                        build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                    self.assertIn(name_of[id(active)], str(caught.exception))
+                    self.assertIn(name_of[id(copy)], str(caught.exception))
+                    self.assertIn("both carry DIP protocol id 5800", str(caught.exception))
+                    self.assertEqual(sorted(caught.exception.numbers), ["21/80", "21/81"])
+                    (data / "coverage-exclusions.json").write_text(record("21/80", "21/81"), encoding="utf-8")
+                    self.assertEqual(len(build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)), 3)
+
     # Value: protects=a stale report outside the build's catalog, or one whose "vote"/"votes" value is null or empty, loads without stopping the build; fails_when=the check runs before the catalog filter or tests key presence, so one unused file stops every build; why_new=B4 ship review (2026-10-22); seam=none
     def test_an_out_of_catalog_stale_report_and_an_empty_vote_value_do_not_stop_a_load(self) -> None:
         reports = {
@@ -2718,6 +2810,39 @@ class LegacyVoteShapeTests(unittest.TestCase):
                 self.assertEqual(
                     "cannot be combined with --backfill-incomplete" in stderr.getvalue(), backfill
                 )
+
+    # Value: protects=each of the four [cached input] errors that print a loader's fix (--fetch-xml, offline render, --backfill-incomplete, online update) ends with exactly one period, whether the fix ends in one or not; fails_when=main prints f"{exc}. {fix}" and a fix without a final period (the duplicate-report fix) ends the line unterminated; why_new=TODOS "Cut rule 4 and gate check 8" item 13; seam=main with load_existing_detail_entries stubbed
+    def test_each_cached_input_error_ends_with_one_period(self) -> None:
+        online = dict(api_key="test-key", no_abgeordnetenwatch=True, sleep=0, protocol_wahlperiode=0,
+                      document_number=None, limit=None, detail_limit=None, dossier_document_number=[])
+        modes = {
+            "fetch_xml": dict(offline=False, fetch_xml=True),
+            "offline": dict(offline=True, fetch_xml=False),
+            "backfill_incomplete": dict(offline=False, backfill_incomplete=True, **online),
+            "online": dict(offline=False, backfill_incomplete=False, **online),
+        }
+        protocols = [{"dokumentnummer": "21/82"}]
+        for (mode, extra), fix in itertools.product(modes.items(), ("Fix: read the shape.", "Fix: move it out; then re-run")):
+            with self.subTest(mode=mode, fix=fix), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "data").mkdir()
+                args = SimpleNamespace(output_dir=Path(tmp), database_path=None, week=None, today=None, **extra)
+                refusal = build_site.CachedReportError("x", ["21/82"], fix=fix)
+                with (
+                    mock.patch.object(build_site, "parse_args", return_value=args),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=protocols),
+                    mock.patch.object(build_site, "load_existing_detail_entries", side_effect=refusal),
+                    mock.patch.object(build_site.dip, "ApiClient"),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=protocols),
+                    mock.patch.object(build_site, "select_acquisition_protocols", return_value=protocols),
+                    mock.patch.object(build_site, "protocols_for_detail_pages", return_value=protocols),
+                    mock.patch.object(build_site, "add_explicit_dossier_protocols", return_value=(protocols, protocols)),
+                    mock.patch.object(build_site, "render_site") as render_site,
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                ):
+                    self.assertEqual(build_site.main(), 1)
+                render_site.assert_not_called()
+                line = next(l for l in stderr.getvalue().splitlines(keepends=True) if l.startswith("ERROR [cached input]: x. "))
+                self.assertRegex(line, r"[^.]\.\n\Z")
 
     # Value: protects=the printed fix names every refused sitting's number and falls back to a placeholder only when none is known; fails_when=cached_report_fix drops a number or prints "--document-number" for an unnumbered report; why_new=TODOS "Stale cached-report error lines: polish"; seam=none
     def test_the_cached_report_fix_names_each_known_number(self) -> None:
@@ -4009,6 +4134,43 @@ class BuildClockAndWeekTests(unittest.TestCase):
             with mock.patch.object(sys, "stderr", stderr):
                 self.assertEqual(build_site.load_cached_protocols(output_dir), [])
             self.assertIn("predates the catalog format", stderr.getvalue())
+
+    # Value: protects=an offline build meeting a cached catalog or report that is not UTF-8 warns naming the file and goes on with the readable reports; fails_when=load_cached_protocols catches only JSONDecodeError and the UnicodeDecodeError ends the build in a traceback; why_new=TODOS "Store gate checks 8 and 10" item 9; seam=load_cached_protocols
+    def test_load_cached_protocols_names_a_catalog_or_report_that_is_not_utf8(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp)
+            data = output_dir / "data"
+            data.mkdir()
+            catalog = data / "plenarprotokoll-catalog.json"
+            bad_report = data / "plenarprotokoll-21-83.json"
+            catalog.write_bytes(b"\xff\xfe{")
+            bad_report.write_bytes(b"\xff\xfe{")
+            protocol = self._catalog_protocol("21/84", "5799", "2026-06-12")
+            (data / "plenarprotokoll-21-84.json").write_text(json.dumps({"protocol": protocol}), encoding="utf-8")
+            stderr = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr):
+                self.assertEqual(build_site.load_cached_protocols(output_dir), [protocol])
+            self.assertIn(f"Could not read cached protocol catalog {catalog}", stderr.getvalue())
+            self.assertIn(f"Skipping unreadable cached dossier {bad_report}", stderr.getvalue())
+
+    # Value: protects=a cached report of a sitting the catalog or an earlier report already lists by number is not listed again, and the catalog's record stays the one listed, while a new number under a listed id is still added; fails_when=the rewritten skip in load_cached_protocols no longer checks the number, so an offline build lists a sitting twice or swaps in the report's record for the catalog's; why_new=coverage audit of cached-input-loaders (no test had a report whose number is already listed); seam=load_cached_protocols; no_claim=the offline render beyond the protocol list
+    def test_load_cached_protocols_lists_a_sitting_once_by_its_number(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp)
+            data = output_dir / "data"
+            data.mkdir()
+            listed = self._catalog_protocol("21/84", "5799", "2026-06-12")
+            (data / "plenarprotokoll-catalog.json").write_text(
+                json.dumps({"authoritative": True, "protocols": [listed]}), encoding="utf-8")
+            for name in ("plenarprotokoll-21-84.json", "plenarprotokoll-21-84 copy.json"):
+                report = {"protocol": {**listed, "titel": "from the report"}}
+                (data / name).write_text(json.dumps(report), encoding="utf-8")
+            for number, datum in (("21/85", "2026-06-13"), ("21/86", "2026-06-14")):
+                report = {"protocol": self._catalog_protocol(number, "5800", datum)}
+                (data / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(report), encoding="utf-8")
+            protocols = build_site.load_cached_protocols(output_dir)
+            self.assertEqual([p["dokumentnummer"] for p in protocols], ["21/86", "21/85", "21/84"])
+            self.assertEqual(protocols[2]["titel"], "Protokoll 21/84")
 
     def test_online_main_without_week_skips_the_archive_check(self) -> None:
         protocol = self._catalog_protocol("21/84", "5799", "2026-06-12")
