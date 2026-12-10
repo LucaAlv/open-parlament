@@ -226,6 +226,17 @@ class ParserTests(unittest.TestCase):
                 [held] = [w for top in parsed["agenda_items"] for w in top["withheld"]]
                 self.assertEqual((held["reason"], held["would_be"], held["kind"]), (reason, would_be, kind))
 
+    # Value: protects=a reading reaches the neighbouring labels: on the 21/66 fixture, reading the Kurzintervention
+    #   ID216604700 as a Rede leaves ID216604800 a Rede, not an Erwiderung to it; fails_when=the reading is applied
+    #   after classification (TODOS.md "reads_as: what the review of 2026-11-30 leaves open", item 1: erwiderung 1,
+    #   printed_reden 5); why_new=item 1; seam=parser
+    def test_a_rede_reading_reaches_the_neighbouring_labels(self):
+        kurz = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        parsed = dip.parse_protocol_xml(kurz, reviewed=[{**entry("ID216604700", "11004672", "21/66"), "reads_as": "rede"}])
+        self.assertEqual(dip.printed_kind_counts(parsed).get("erwiderung", 0), 0)
+        self.assertEqual(protocol_cut.printed_reden(parsed), 6)
+        self.assertIn("ID216604800", [s["rede_id"] for top in parsed["agenda_items"] for s in top["speeches"]])
+
     # Value: protects=a zwischenfrage or own_words reading is checked against the file, for a withhold and an erase entry
     #   alike: own_words needs the Rede before it in the TOP by the same speaker; zwischenfrage needs its first nested
     #   turn by the Redner of the Rede before it, or, with no nested turn, a Rede before it by another speaker; a speaker
@@ -469,6 +480,20 @@ class ReviewedListTests(unittest.TestCase):
             path = Path(tmp) / "list.json"
             path.write_text(json.dumps({"entries": [plain, read]}), encoding="utf-8")
             self.assertEqual(reviewed_units.load(path), {"18/7": [plain, read]})
+
+    # Value: protects=a withhold entry's reading is refused on an annex block's key at the file check, as an erase
+    #   entry's is (one read-key rule for both); fails_when=A2 with reads_as passes the check and refuses only at parse
+    #   as an unmatched entry; why_new=TODOS.md "reads_as" item 8 (the ship review's adversarial pass, 2026-12-08);
+    #   seam=reviewed
+    def test_a_withhold_reading_on_an_annex_block_is_refused_at_the_check(self):
+        plain = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x"}
+        for key in ("A2", "A1:2"):
+            with self.subTest(key), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "names an annex block"):
+                reviewed_units._check({"entries": [{**plain, "rede_id": key, "reads_as": "rede"}]}, Path("list.json"))
+        for key in ("ABC1", "A12x", "R1:2"):
+            with self.subTest(key):
+                reviewed_units._check({"entries": [{**plain, "rede_id": key, "reads_as": "rede"}]}, Path("list.json"))
+        reviewed_units._check({"entries": [{**plain, "rede_id": "A2"}]}, Path("list.json"))
 
     # Value: protects=a missing reviewed list stops the run instead of releasing every reviewed Rede (P3c); fails_when=load reads FileNotFoundError as no entries; why_new=red team at PR 2's ship; seam=path
     def test_a_missing_list_is_refused_and_an_empty_one_loads(self):
@@ -772,6 +797,39 @@ class RunSummaryErasureTests(unittest.TestCase):
         conn.close()
         self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]), changed)
 
+    # Value: protects=TODOS "Store gate: compare each stored withheld_units.would_be" (release tooling): a withheld
+    #   unit whose would_be changed with its reason kept (an edited reads_as, which moves erste-reden) gets its own
+    #   block in the run summary and no cap line, since it withholds no new text. A previous store of schema 18 (no
+    #   would_be, the --offline --repersist route) still gives its reason changes and no would_be block;
+    #   fails_when=the flip passes the rebuild with nothing on stderr, or the old store aborts the rebuild with a
+    #   ChangesError after the new store is built; why_new=the summary compared reasons only; seam=build summary
+    def test_the_run_summary_names_a_would_be_change(self):
+        import test_erase as te
+        xml = te.mixed_sitting()
+        paths = self.stores(xml, "18/30", withheld=[te.GUEST, te.withhold("ID1", "11000001", "18/30")],
+                            mixed=te.mixed_entries(xml))
+        flipped = self.dir / "flipped.sqlite"
+        flipped.write_bytes(paths["withheld"].read_bytes())
+        conn = sqlite3.connect(flipped)
+        self.assertEqual(conn.execute("SELECT would_be FROM withheld_units WHERE rede_id = 'ID1'").fetchall(), [("speech",)])
+        conn.execute("UPDATE withheld_units SET would_be = 'beitrag' WHERE rede_id = 'ID1'")
+        conn.commit()
+        conn.close()
+        self.assertEqual(build.newly_withheld_lines(paths["withheld"], flipped), [
+            "[summary] 1 withheld Rede(n) whose would_be changed:",
+            "  18/30 ID1, Meier (SPD): reviewed, would_be was speech, now beitrag: Test."])
+        self.assertEqual(build.newly_withheld_lines(paths["withheld"], paths["withheld"]), [])
+        # A schema 18 store this build replaces: no would_be column, so no would_be change, the reason changes as before.
+        older = self.dir / "schema18.sqlite"
+        older.write_bytes(paths["withheld"].read_bytes())
+        conn = sqlite3.connect(older)
+        conn.execute("ALTER TABLE withheld_units DROP COLUMN would_be")
+        conn.commit()
+        conn.close()
+        self.assertEqual(build.newly_withheld_lines(older, flipped), [])
+        self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]),
+                         build.newly_withheld_lines(paths["withheld"], paths["mixed"]))
+
     # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
     #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
     #   fails_when=the move reads as an erasure lifted, or the key counts twice; why_new=the summary read one list;
@@ -865,7 +923,7 @@ class OutputTests(unittest.TestCase):
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): ein Beitrag eines anderen Redners", line)
         self.assertEqual(html.render_top_withheld({"xml_withheld": []}, {"id": "18/7"}), "")
         # A TOP whose only Rede is withheld says so instead of "Keine Reden im XML".
-        self.assertIn("Keine gezählten Reden; zurückgehaltene Reden siehe oben",
+        self.assertIn("Keine gezählten Reden; zurückgehaltene Rede siehe oben",
                       html.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
 
     # Value: protects=the Dossier calls withheld units Reden only where each would be one (would_be "speech"); a unit
@@ -888,7 +946,8 @@ class OutputTests(unittest.TestCase):
     # Value: protects=D5/D9 end to end: a release names each newly withheld Rede and refuses more than the cap unless
     #   each is confirmed; an older manifest without the list counts as none; fails_when=the layers do not hand data on; why_new=R4; seam=none
     def test_the_release_lists_and_caps_newly_withheld_reden(self):
-        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution"} for i in range(1, 4)]
+        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution", "would_be": "speech"}
+                 for i in range(1, 4)]
         # pregate-literal: VERSION=16 export format 16, not the speech rule
         previous = {"tag": "2026.11.01", "export_format": 16}
         for count, expect_problem in ((1, False), (3, True)):
@@ -911,7 +970,8 @@ class OutputTests(unittest.TestCase):
     # Value: protects=D9 boundary: exactly the cap passes unconfirmed, a partial confirmation names only the missing Rede, and a release shows what it lets go;
     #   fails_when=the cap is off by one, one confirmation excuses all, or the released line is dropped; why_new=the table test covers 1 and 3 with no or full confirmation; seam=none; no_claim=run_release wiring (test_publish)
     def test_the_release_cap_boundary_and_partial_confirmation(self):
-        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution"} for i in range(1, 4)]
+        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution", "would_be": "speech"}
+                 for i in range(1, 4)]
         previous = {"tag": "2026.11.01", "export_format": 17, "withheld_reden": [units[2]]}
 
         def assemble(current):

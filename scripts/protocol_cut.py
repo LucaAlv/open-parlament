@@ -15,6 +15,7 @@ import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
+import protocol_text
 import speech_kinds
 
 #: The version of the rule below. A cached report parsed under another (or none)
@@ -61,7 +62,7 @@ REFUSAL_FIX = (
 
 
 def _flat_text(root: ET.Element) -> str:
-    return re.sub(r"\s+", " ", "".join(root.itertext()).replace("­", ""))
+    return protocol_text.collapse_whitespace("".join(protocol_text.printed_parts(root)).replace("\xad", ""))
 
 
 def _page(value: Any) -> int | None:
@@ -167,13 +168,13 @@ def _distinct(aktivitaeten: list[dict[str, Any]] | None, sitting: str) -> list[d
     """DIP's Aktivitäten, each once by id: the client joins cursor pages, which
     may repeat one. An Aktivität without an id has nothing to collapse a repeat
     by, and nothing else identifies a DIP Rede (title, person and place can
-    repeat for two). So one that can become an entry or that rule 3 counts (a
-    "Rede" the rule counts, or a "Rede (zu Protokoll gegeben)") is refused, for
-    an entry is stored under its id and rule 3 would count each repeat; any
-    other is kept as often as DIP lists it, a repeat across cursor pages
-    included. A rule that comes to count such a kind must deduplicate it first,
-    or refuse it. ``protocol_cut`` and ``unmarked_cut_evidence`` (rule 3) both
-    refuse this way."""
+    repeat for two). So one that can become an entry (a "Rede" the rule counts,
+    or a "Rede (zu Protokoll gegeben)") is refused, for an entry is stored under
+    its id; any other is kept as often as DIP lists it, a repeat across cursor
+    pages included. A rule that comes to count such a kind must deduplicate it
+    first, or refuse it. ``protocol_cut`` hands it every Aktivität, so it
+    refuses an id-less Rede zu Protokoll too; rule 3 hands it only the Reden it
+    counts, so it refuses only an id-less counted DIP Rede."""
     seen: set[str] = set()
     distinct = []
     for activity in aktivitaeten or []:
@@ -358,11 +359,15 @@ def unmarked_cut_evidence(root: ET.Element, aktivitaeten: list[dict[str, Any]] |
     (``after_cut``), and at least ``RULE3_MIN`` more DIP Reden, the chair's left
     out, than ``speech_count``, its printed Reden (``printed_reden``)), else
     None. None too where the Inhaltsverzeichnis gives no page. Raises
-    ProtocolCutError, naming ``sitting``, for an id-less DIP Rede (``_distinct``)."""
+    ProtocolCutError, naming ``sitting``, for an id-less DIP Rede it counts
+    (``_distinct``); an id-less Rede zu Protokoll or other kind is no reason to refuse."""
     last = last_printed_rede(root)
     if last is None or last["page"] is None:
         return None
-    reden = [a for a in _distinct(aktivitaeten, sitting) if _dip_rede(a)]
+    # Only the Reden rule 3 counts go through ``_distinct``: it refuses an id-less
+    # Aktivität of a kind rule 3 does not count (a Rede zu Protokoll) for
+    # ``protocol_cut``'s sake, which is no reason to stop an unmarked sitting.
+    reden = _distinct([a for a in aktivitaeten or [] if isinstance(a, dict) and _dip_rede(a)], sitting)
     cut_at = (last["page"], last["quadrant"] or "")
     after = sum(1 for a in reden if after_cut(_place(a), cut_at))
     more = len(reden) - speech_count

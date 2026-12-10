@@ -196,11 +196,12 @@ PAGE_RE = re.compile(r"^([1-9]\d{0,5})([A-D])$")
 #: The parser keys an erase entry can name (see the module docstring).
 ERASE_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+(?::\d+)*|nested:[A-Za-z0-9]+(?::\d+)*:\d+"
                               r"|annex:[1-9]\d*:[1-9]\d*|fragestunde:[1-9]\d*:[1-9]\d*)$")
-#: The erase keys that can name a Rede of a TOP, as a withhold entry's ``rede_id``
-#: does (a ``<rede>`` id, a split part, or the ``N<n>``/``M<n>`` a ``name_rede`` or
-#: ``loose_rede`` entry makes a Rede of): only these may carry ``reads_as``. An
-#: ``A<n>`` key names an annex block, never a Rede of a TOP.
-ERASE_READ_REDE_ID_RE = re.compile(r"^(?!(?:nested|annex|fragestunde):|A[1-9]\d*$)[A-Za-z0-9]+(?::\d+)*$")
+#: The keys that can name a Rede of a TOP (a ``<rede>`` id, a split part, or the
+#: ``N<n>``/``M<n>`` a ``name_rede`` or ``loose_rede`` entry makes a Rede of): only
+#: these may carry ``reads_as``, on a ``withhold`` entry (``_check``) and an ``erase``
+#: entry (``_check_erase``) alike. An ``A<n>`` key, or a part ``A<n>:<m>`` of one,
+#: names an annex block, never a Rede of a TOP.
+READ_REDE_ID_RE = re.compile(r"^(?!(?:nested|annex|fragestunde):|A[1-9]\d*(?::\d+)*$)[A-Za-z0-9]+(?::\d+)*$")
 #: A key taken from the XML as printed, a ``<rede>`` id: the speaker check alone
 #: guards it. Every other key is built from positions and needs ``text_sha256``.
 XML_REDE_ID_RE = re.compile(r"^(?![NMA][1-9]\d*$)[A-Za-z0-9]+$")
@@ -295,6 +296,9 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
                     raise ReviewedUnitsError(f"{label}: {key} {entry[key]!r} is printed words without outer spaces")
         elif not REDE_ID_RE.fullmatch(entry["rede_id"]) and not (name_kind and NAME_REDE_ID_RE.fullmatch(entry["rede_id"])):
             raise ReviewedUnitsError(f"{label}: rede_id {entry['rede_id']!r} is not a <rede> id or a split part <id>:<n>")
+        if read_withhold and not READ_REDE_ID_RE.fullmatch(entry["rede_id"]):
+            raise ReviewedUnitsError(f"{label}: reads_as says what a withheld Rede of a TOP is; {entry['rede_id']!r} names an "
+                                     "annex block or a nested, annex or Fragestunde turn, which no reading reaches")
         if entry["kind"] not in KINDS:
             raise ReviewedUnitsError(f"{label}: kind {entry['kind']!r} is not one of {', '.join(sorted(KINDS))}")
         if entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER:
@@ -360,7 +364,7 @@ def _check_erase(entry: dict[str, Any], label: str) -> None:
                                  "or empty for a unit without identity")
     if read and entry["reads_as"] not in WITHHOLD_READINGS:
         raise ReviewedUnitsError(f"{label}: reads_as {entry['reads_as']!r} is not one of {', '.join(sorted(WITHHOLD_READINGS))}")
-    if read and not ERASE_READ_REDE_ID_RE.fullmatch(rede_id):
+    if read and not READ_REDE_ID_RE.fullmatch(rede_id):
         raise ReviewedUnitsError(f"{label}: reads_as says what a withheld Rede of a TOP is, as a withhold entry's does; "
                                  f"{rede_id!r} names a nested, annex or Fragestunde turn, which no reading reaches")
     if positional and not TEXT_SHA256_RE.fullmatch(entry["text_sha256"]):

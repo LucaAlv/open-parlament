@@ -151,6 +151,10 @@ ERASED = "erased"
 #: The fields of one withheld_reden or withheld_beitraege entry, each non-blank text.
 WITHHELD_FIELDS = ("document_number", "rede_id", "reason")
 
+#: The field a withheld_reden entry adds: what the unit would be if accepted
+#: (``withheld_units.would_be``, which erste-reden reads). withheld_beitraege has none.
+WOULD_BE = "would_be"
+
 
 def _withheld_key(unit: dict[str, Any]) -> str:
     """The one key of a withheld Rede, for the manifest list and the exported rows alike."""
@@ -158,12 +162,15 @@ def _withheld_key(unit: dict[str, Any]) -> str:
 
 
 def withheld_list(source: dict[str, Any], where: str, *, required: bool = True,
-                  field_name: str = "withheld_reden") -> dict[str, dict[str, Any]]:
+                  field_name: str = "withheld_reden", require_would_be: bool = True) -> dict[str, dict[str, Any]]:
     """The manifest's withheld Reden (or, with ``field_name`` "withheld_beitraege",
     its erased Beiträge) by key, refused unless the list is there and well formed.
     The release cap and the changelog read it, so a missing, null or malformed
     list may not pass as "none withheld" (P2). ``required`` False lets an absent
-    list mean none (a manifest before WITHHELD_LIST_FORMAT or ERASED_LIST_FORMAT)."""
+    list mean none (a manifest before WITHHELD_LIST_FORMAT or ERASED_LIST_FORMAT).
+    Each withheld_reden entry carries its ``would_be`` as non-blank text;
+    ``require_would_be`` False lets it be absent or null (a previous manifest or
+    store written before it was listed), though a present one must still be text."""
     units = source.get(field_name)
     if units is None and not required:
         return {}
@@ -177,6 +184,10 @@ def withheld_list(source: dict[str, Any], where: str, *, required: bool = True,
         for field in WITHHELD_FIELDS:
             if not isinstance(unit.get(field), str) or not unit[field].strip():
                 raise ChangesError(f"{label}.{field} must be non-empty text")
+        would_be = unit.get(WOULD_BE)
+        if field_name == "withheld_reden" and (require_would_be or would_be is not None) and (
+                not isinstance(would_be, str) or not would_be.strip()):
+            raise ChangesError(f"{label}.{WOULD_BE} must be non-empty text")
         key = _withheld_key(unit)
         if key in keyed:
             raise ChangesError(f"{label} names {key} a second time")
@@ -192,7 +203,9 @@ def _before(source: dict[str, Any] | None, export_format: int) -> bool:
 def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
     """The withheld Reden this release adds and releases against the previous
     one (D5); the keys withheld in both whose reason changed to or from
-    ``erased``, with the previous reason (ADR 0007, D10); and the erased
+    ``erased``, with the previous reason (ADR 0007, D10); the keys withheld in
+    both whose ``would_be`` changed, with the previous one, where both entries
+    carry it (a previous manifest may predate the field); and the erased
     Beiträge it adds and releases. A previous manifest before
     WITHHELD_LIST_FORMAT or ERASED_LIST_FORMAT may lack a list: it held none.
     The initial release lists every withheld unit as added."""
@@ -203,7 +216,7 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
     previous_beitraege: dict[str, dict[str, Any]] = {}
     if previous_manifest is not None:
         previous = withheld_list(previous_manifest, "the previous manifest",
-                                 required=not _before(previous_manifest, WITHHELD_LIST_FORMAT))
+                                 required=not _before(previous_manifest, WITHHELD_LIST_FORMAT), require_would_be=False)
         previous_beitraege = withheld_list(previous_manifest, "the previous manifest", field_name="withheld_beitraege",
                                            required=not _before(previous_manifest, ERASED_LIST_FORMAT))
     return {
@@ -213,6 +226,11 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
             {**current[key], "previous_reason": previous[key]["reason"]}
             for key in sorted(current.keys() & previous.keys())
             if current[key]["reason"] != previous[key]["reason"] and ERASED in (current[key]["reason"], previous[key]["reason"])
+        ],
+        "would_be_changed": [
+            {**current[key], "previous_would_be": previous[key][WOULD_BE]}
+            for key in sorted(current.keys() & previous.keys())
+            if previous[key].get(WOULD_BE) is not None and current[key][WOULD_BE] != previous[key][WOULD_BE]
         ],
         "beitraege_added": [beitraege[key] for key in sorted(beitraege.keys() - previous_beitraege.keys())],
         "beitraege_released": [previous_beitraege[key] for key in sorted(previous_beitraege.keys() - beitraege.keys())],
@@ -231,7 +249,7 @@ def listed_as_erased(changes: dict[str, Any]) -> set[str]:
 
 
 def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
-    """The five ``withheld_*`` entries of a release's changes, as ``assemble``
+    """The six ``withheld_*`` entries of a release's changes, as ``assemble``
     stores them (``withheld_changes`` under the names CHANGES.json carries).
     The build's run summary reads the same sets from its two stores."""
     withheld = withheld_changes(manifest, previous_manifest)
@@ -241,6 +259,8 @@ def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] 
         "withheld_reden_released": withheld["released"],
         # ADR 0007, D10: a key whose reason turned to or from erased, and the erased Beiträge.
         "withheld_reason_changed": withheld["reason_changed"],
+        # A key whose would_be changed (an edited reads_as): it moves erste-reden, withholds no new text, so no cap.
+        "withheld_would_be_changed": withheld["would_be_changed"],
         "withheld_beitraege_added": withheld["beitraege_added"],
         "withheld_beitraege_released": withheld["beitraege_released"],
     }
@@ -358,8 +378,9 @@ def _released_rede_line(unit: dict[str, Any], erased: set[str]) -> str:
 
 def _released_beitrag_line(unit: dict[str, Any], erased: set[str]) -> str:
     """What became of a key that left withheld_beitraege, as ``_released_rede_line``.
-    withheld_reden holds erased Reden and units read as a Beitrag kind alike, and
-    the manifest carries no ``would_be`` to tell them apart, so the line says Einheit."""
+    withheld_reden holds erased Reden and units read as a Beitrag kind alike; the
+    line says Einheit until the owner decides which withheld units count as Reden
+    (TODOS.md "Which withheld units count as withheld Reden outside erste-reden")."""
     label = ("jetzt als entfernte Einheit geführt" if _withheld_key(unit) in erased
              else "unter diesem Schlüssel nicht mehr als entfernt geführt")
     return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}"
@@ -401,15 +422,18 @@ def render_markdown(changes: dict[str, Any]) -> str:
         lines += ["", "Neu erfasst:", ""] + [f"- {_cell(entry['description'])}" for entry in changes["coverage_added"]]
     added, released = changes.get("withheld_reden_added") or [], changes.get("withheld_reden_released") or []
     changed = changes.get("withheld_reason_changed") or []
+    changed_would_be = changes.get("withheld_would_be_changed") or []
     beitraege_added = changes.get("withheld_beitraege_added") or []
     beitraege_released = changes.get("withheld_beitraege_released") or []
     erased = listed_as_erased(changes)
-    if added or released or changed:
+    if added or released or changed or changed_would_be:
         lines += ["", "Zurückgehaltene Reden (nicht mitgezählt, siehe withheld_units):", ""]
         lines += [f"- neu zurückgehalten: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} ({_cell(unit['reason'])})" for unit in added]
         lines += [_released_rede_line(unit, erased) for unit in released]
         lines += [f"- Grund geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "
                   f"({_cell(unit['previous_reason'])} → {_cell(unit['reason'])})" for unit in changed]
+        lines += [f"- Einordnung geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "
+                  f"({_cell(unit['previous_would_be'])} → {_cell(unit[WOULD_BE])})" for unit in changed_would_be]
     if beitraege_added or beitraege_released:
         lines += ["", "Auf Verlangen entfernte Beiträge (nicht mitgezählt, siehe withheld_contributions):", ""]
         lines += [f"- Beitrag entfernt: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}" for unit in beitraege_added]

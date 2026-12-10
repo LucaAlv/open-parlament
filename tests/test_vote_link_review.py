@@ -404,6 +404,17 @@ class TallyTests(unittest.TestCase):
         self.assertEqual(review.find_tally(text, None, 270), ("none", []))
         self.assertEqual(review.find_tally(text, True, 270), ("none", []))
 
+    # Value: protects=vote_link_review.protocol_text joins the XML's parts with a space, so the result table's cells stay
+    #   apart and its tally is found; fails_when=the join becomes "" (protocol_text.printed_text), gluing "ja:" and "380"
+    #   into one word; why_new=no tally test read from XML; seam=none; no_claim=the 676 stored links (replay proof)
+    def test_a_tally_in_table_cells_is_found_in_the_protocol_text(self) -> None:
+        xml = ("<dbtplenarprotokoll><p>Drucksache 21/7.</p><tabelle><tr><td>davon ja:</td><td>380</td>"
+               "<td>nein:</td><td>270</td></tr></tabelle></dbtplenarprotokoll>")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plenarprotokoll-21-99.xml"
+            path.write_text(xml, encoding="utf-8")
+            self.assertEqual(review.find_tally(review.protocol_text(path), 380, 270), ("unique", ["21/7"]))
+
     # Value: protects=the tally scan stays linear on hostile text (checklist class 8); fails_when=an unbounded gap backtracks; why_new=new regex over source text; seam=none
     def test_long_runs_stay_fast(self) -> None:
         hostile = "ja " + "9" * 200_000 + " nein " + "x" * 200_000 + " ja " * 20_000

@@ -1851,6 +1851,7 @@ def sparkline_cut_legend(points: list[dict[str, Any]]) -> str:
         lines.append("Gestrichelt umrandet: Wochen, in denen offen ist, wie viele fehlen.")
     return " ".join(lines)
 
+
 def _parse_datum(datum: Any) -> date | None:
     """ISO date from a DIP/XML value, or None. Time suffixes are sliced off."""
     text = str(datum or "")[:10]
@@ -2057,7 +2058,9 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            parent_label = "Enthaltende Rede" if c["kind"] == speech_kinds.ZWISCHENFRAGE or (key_text(c.get("rede_id")) or "").startswith("nested:") else "Bezugsrede"
+            # The parser emits a Zwischenfrage only as a nested turn (``nested:``), so the key alone tells them apart.
+            contained = (key_text(c.get("rede_id")) or "").startswith("nested:")
+            parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
                 if key_text(speech.get("rede_id")) == parent:
                     containing = f'<a href="#{esc(speech_anchor(item, speech, i))}">{parent_label}</a>'
@@ -2085,13 +2088,17 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                 # Rede it answers is withheld (ADR 0005) or erased (ADR 0007): link to that
                 # Rede's name on the line render_top_withheld prints, matched through the id
                 # function. The line gives the reason; the card says only that the Rede is
-                # withheld, or that its text was removed.
+                # withheld, or that its text was removed. A withheld unit that would not be a
+                # Rede (``would_be``, e.g. one read as a Zwischenfrage) is an „Einheit“ there,
+                # as ``withheld_noun`` calls it on that line.
                 anchor = withheld_occurrence_id(protocol.get("id"), parent)
                 for other in item.get("xml_withheld") or []:
                     if withheld_occurrence_id(protocol.get("id"), other.get("rede_id")) == anchor:
                         note = (speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
                                 if other.get("reason") == speech_kinds.ERASED else "zurückgehalten")
-                        containing = f'<a href="#{esc(anchor)}">{parent_label}</a> ({esc(note)})'
+                        unit_label = parent_label if withheld_noun([other], 1) == "Rede" else (
+                            "Enthaltende Einheit" if contained else "Bezugseinheit")
+                        containing = f'<a href="#{esc(anchor)}">{unit_label}</a> ({esc(note)})'
                         break
         body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
         cards.append(f'<details class="speech-card" id="{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
@@ -2624,11 +2631,18 @@ def render_delta(value: float | None, unit: str = "%", digits: int = 1) -> str:
     return f'<span class="week-delta {direction}">{arrow} {sign}{number}&nbsp;{esc(unit)}</span>'
 
 
+#: The sparkline's accessible name, pointing to the table render_sparkline_table() builds.
+SPARKLINE_LABEL = ("Reden je Woche mit Sitzung als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
+                   "unter dem Diagramm.")
+
+
 def render_sparkline(points: list[dict[str, Any]]) -> str:
     """A CSS micro bar chart of the stored Reden per sitting week. A week with a
     cut sitting (week_sparkline_points) gets a dashed cap on its bar, as tall as
-    the Reden DIP lists after the cut on the same scale; where that count is open
-    (a floor of zero) the bar is outlined instead. No bar's figure moves."""
+    the Reden DIP lists after the cut on the bars' scale, up to the track's top;
+    where that count is open (a floor of zero) the bar is outlined instead. No
+    bar's figure moves. The chart is an image whose values are in
+    render_sparkline_table()."""
     if not points:
         return '<div class="week-spark empty"></div>'
     values = [max(0, int(point.get("value") or 0)) for point in points]
@@ -2637,20 +2651,45 @@ def render_sparkline(points: list[dict[str, Any]]) -> str:
     weeks = []
     for point, value, gap in zip(points, values, gaps):
         height = max(6.0, value / peak * 100)
-        title = f'{point.get("label", "")}: {format_count(value, "Rede", "Reden")}'
-        cut_open = bool(point.get("cut_open"))
-        sittings = point.get("cut_sittings") or []
-        if sittings and (gap or cut_open):
-            files = (f"Protokolldatei von {sittings[0]} endet vorzeitig" if len(sittings) == 1 else
-                     f"Protokolldateien von {', '.join(sittings[:-1])} und {sittings[-1]} enden vorzeitig")
-            missing = (f"{'fehlt' if gap == 1 else 'fehlen'} {'mindestens ' if cut_open else ''}{format_int(gap)} weitere"
-                       if gap else "fehlen weitere, Anzahl offen")
-            title += f"; laut DIP {missing} ({files})"
         cap = f'<span class="spark-gap" style="height:{min(gap / peak * 100, 100 - height):.1f}%"></span>' if gap else ""
-        bar_class = "spark-bar open" if cut_open and not gap else "spark-bar"
-        weeks.append(f'<span class="spark-week" title="{esc(title)}">{cap}'
-                     f'<span class="{bar_class}" style="height:{height:.1f}%"></span></span>')
-    return f'<div class="week-spark">{"".join(weeks)}</div>'
+        bar_class = "spark-bar open" if point.get("cut_open") and not gap else "spark-bar"
+        weeks.append(f'<span class="spark-week">{cap}<span class="{bar_class}" style="height:{height:.1f}%"></span></span>')
+    return f'<div class="week-spark" role="img" aria-label="{esc(SPARKLINE_LABEL)}">{"".join(weeks)}</div>'
+
+
+def _sparkline_missing_cell(point: dict[str, Any]) -> str:
+    """A week's Reden DIP lists after its cuts, as render_sparkline() marks them:
+    "–" without a cut sitting, the count, "mindestens N" for a floor, "Anzahl
+    offen" for a floor of zero."""
+    if not point["cut_sittings"]:
+        return "–"
+    if point["cut_open"]:
+        return f"mindestens {format_int(point['cut_reden'])}" if point["cut_reden"] else "Anzahl offen"
+    return format_int(point["cut_reden"])
+
+
+def render_sparkline_table(points: list[dict[str, Any]]) -> str:
+    """The values of render_sparkline() as a collapsed table, oldest week first:
+    each week's stored Reden and, when a plotted week holds a cut sitting, the
+    Reden DIP lists after its cuts and every cut sitting of it. Empty without
+    points (week_sparkline_points)."""
+    if not points:
+        return ""
+    cut = any(point["cut_sittings"] for point in points)
+    head = '<th scope="col">Woche</th><th scope="col" class="num">Reden</th>'
+    if cut:
+        head += '<th scope="col" class="num">Laut DIP fehlende Reden</th><th scope="col">Vorzeitig endende Protokolldatei</th>'
+    rows = []
+    for point in points:
+        cells = f'<th scope="row">{esc(point["label"])}</th><td class="num">{format_int(int(point["value"]))}</td>'
+        if cut:
+            cells += (f'<td class="num">{esc(_sparkline_missing_cell(point))}</td>'
+                      f'<td>{esc(", ".join(point["cut_sittings"]) or "–")}</td>')
+        rows.append(f"<tr>{cells}</tr>")
+    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")})'
+    return (f'<details class="spark-table"><summary>{esc(summary)}</summary>'
+            f'<table aria-label="Reden je Woche mit Sitzung"><thead><tr>{head}</tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></details>')
 
 
 #: The Redeanteil rows outside the Zusammenschlüsse (CONTEXT.md, Redeanteil je
@@ -3350,7 +3389,7 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
         )
     if not cards:
         if item.get("xml_withheld"):
-            noun = withheld_noun(item["xml_withheld"], 2)
+            noun = withheld_noun(item["xml_withheld"], len(item["xml_withheld"]))
             return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'

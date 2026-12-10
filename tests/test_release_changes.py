@@ -193,7 +193,7 @@ class WithheldListTests(unittest.TestCase):
     """P2 (ADR 0005, D5/D9): the cap and the changelog read the manifest's
     withheld list, so the list must be there and well formed."""
 
-    UNIT = {"document_number": "18/7", "rede_id": "R1", "reason": "reviewed"}
+    UNIT = {"document_number": "18/7", "rede_id": "R1", "reason": "reviewed", "would_be": "speech"}
 
     def assemble(self, current, previous):
         return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=current,
@@ -211,9 +211,18 @@ class WithheldListTests(unittest.TestCase):
             "a reason that is no text": manifest(export_format=EXPORT_FORMAT, withheld_reden=[{**self.UNIT, "reason": 3}]),
             "a duplicate": manifest(export_format=EXPORT_FORMAT, withheld_reden=[self.UNIT, dict(self.UNIT)]),
         }
+        # The manifest being released carries each unit's would_be whatever its export_format: no manifest
+        # without it was ever published (TODOS "Store gate: compare each stored withheld_units.would_be").
+        without = {k: v for k, v in self.UNIT.items() if k != "would_be"}
+        cases["no would_be"] = manifest(export_format=EXPORT_FORMAT, withheld_reden=[without])
+        cases["a blank would_be"] = manifest(export_format=EXPORT_FORMAT, withheld_reden=[{**self.UNIT, "would_be": " "}])
         for label, current in cases.items():
             with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, "withheld_reden"):
                 self.assemble(current, previous)
+        for label, entry in (("no would_be", without), ("a blank would_be", {**self.UNIT, "would_be": " "})):
+            with self.subTest(f"{label}, format 17"), self.assertRaisesRegex(rc.ChangesError, r"withheld_reden\[0\]\.would_be"):
+                self.assemble(manifest(export_format=17, withheld_reden=[entry]),
+                              manifest(tag="2026.11.01", export_format=17, withheld_reden=[]))
         with self.subTest("initial release"), self.assertRaisesRegex(rc.ChangesError, "withheld_reden"):
             rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=cases["absent"],
                         previous_manifest=None, authored=None)
@@ -226,6 +235,23 @@ class WithheldListTests(unittest.TestCase):
                 self.assemble(manifest(export_format=fmt, withheld_reden=[self.UNIT]), {**stripped, "export_format": fmt})
         changes = self.assemble(manifest(export_format=16, withheld_reden=[self.UNIT]), {**stripped, "export_format": 16})
         self.assertEqual((changes["withheld_reden_added"], changes["withheld_reden_released"]), ([self.UNIT], []))
+
+    # Value: protects=a previous manifest written before would_be was listed still assembles, and a key whose previous
+    #   entry has no would_be is in no would_be change; a present one must still be text; fails_when=the previous
+    #   manifest is read as strictly as the current one, or an absent would_be reads as a change; why_new=would_be in
+    #   the manifest; seam=assemble
+    def test_a_previous_manifest_may_lack_would_be(self) -> None:
+        without = {k: v for k, v in self.UNIT.items() if k != "would_be"}
+        current = manifest(export_format=EXPORT_FORMAT, withheld_reden=[self.UNIT])
+        changes = self.assemble(current, manifest(tag="2026.11.01", export_format=EXPORT_FORMAT, withheld_reden=[without]))
+        self.assertEqual(changes["withheld_would_be_changed"], [])
+        self.assertEqual((changes["withheld_reden_added"], changes["withheld_reden_released"]), ([], []))
+        changes = self.assemble(current, manifest(tag="2026.11.01", export_format=EXPORT_FORMAT,
+                                                  withheld_reden=[{**self.UNIT, "would_be": None}]))
+        self.assertEqual(changes["withheld_would_be_changed"], [])
+        with self.assertRaisesRegex(rc.ChangesError, r"previous manifest withheld_reden\[0\]\.would_be"):
+            self.assemble(current, manifest(tag="2026.11.01", export_format=EXPORT_FORMAT,
+                                            withheld_reden=[{**self.UNIT, "would_be": ""}]))
 
 
 class LoadAuthoredTests(unittest.TestCase):

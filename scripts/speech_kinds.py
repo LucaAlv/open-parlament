@@ -65,6 +65,12 @@ UNREVIEWED_PRESIDIUM = "unreviewed_presidium"
 #: The labels of a presidium ``<rede>`` (ADR 0004), which ``classify_reden`` passes
 #: over: such a ``<rede>`` breaks no exchange of Kurzintervention and Erwiderung.
 CHAIR_LABELS = frozenset({ANSPRACHE, SITZUNGSLEITUNG, PROCEDURAL, UNREVIEWED_PRESIDIUM})
+#: The readings of a withheld unit (``read_unit``, from a ``withhold`` or ``erase``
+#: entry's ``reads_as``) that ``classify_reden`` passes over as it does a presidium
+#: ``<rede>``: a Zwischenfrage or the Redner's own words is no turn of the exchange.
+#: Every other reading is one of ``reviewed_units.UNIT_KINDS`` and is read as a listed
+#: unit of that kind.
+READ_PASSED_OVER = frozenset({ZWISCHENFRAGE, reviewed_units.OWN_WORDS})
 
 #: The status a whole ``<rede>`` of the source takes in the parser's reconciliation
 #: (``validate_dip_protocol.reconcile_reden``) when it is emitted as this kind;
@@ -475,7 +481,7 @@ def _clean(value: str | None) -> str:
 
 
 def _text(elem: ET.Element | None) -> str:
-    return _clean("".join(elem.itertext())) if elem is not None else ""
+    return protocol_text.printed_text(elem)
 
 
 def _unspaced(value: str) -> str:
@@ -785,6 +791,15 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     another Rede follows them too: the Redner they answered spoke before someone
     else did (19/3, 19/61). In a Befragung only an Erklärung can be listed.
 
+    A ``<rede>`` the parser marked ``read_unit`` (a ``withhold`` or ``erase``
+    entry's ``reads_as``, ``validate_dip_protocol.mark_read_units``) is labelled
+    with its reading before its neighbours are, so they follow it: a reading in
+    ``reviewed_units.UNIT_KINDS`` is read as a listed unit of that kind (a read
+    Kurzintervention needs its reply listed or read, a read Erwiderung joins the
+    parent rewrite, a read Erklärung in a Befragung leaves the opening reports
+    open), and a Zwischenfrage or own-words reading (``READ_PASSED_OVER``) leaves
+    the running state alone, as a presidium ``<rede>`` does.
+
     Where any Kurzintervention of the open run (since the last Rede or
     Erwiderung) is listed, the main Redner's reply, or a delegated one, needs an
     entry of its own (``erwiderung`` or ``rede``): the chair's words that left
@@ -827,9 +842,14 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
             else:
                 between += " " + trailing_sitzungsleitung_text(child)
             continue
+        read = child.get("read_unit")
+        if read in READ_PASSED_OVER:
+            labels.append(RedeLabel(read))
+            between += " " + trailing_sitzungsleitung_text(child)
+            continue
         redner = _rede_redner(child)
         who = speaker_class(redner)
-        listed = child.get("listed_unit")
+        listed = child.get("listed_unit") or read
         if befragung and listed:
             # Only an Erklärung is listed there (mark_listed_units): neither a Frage nor
             # an Antwort, and it ends no opening reports (19/191, 20/105).
@@ -919,10 +939,10 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
         seen_rede = True
         between = trailing_sitzungsleitung_text(child)
         previous_rede = child
-    # The Kurzinterventionen a listed Erwiderung answers. A presidium <rede> between
-    # them breaks no exchange, as it leaves the main loop's state alone: its labels
-    # are passed over and keep their own.
-    order = [i for i, label in enumerate(labels) if label.kind not in CHAIR_LABELS]
+    # The Kurzinterventionen a listed Erwiderung answers. A presidium <rede> or a unit
+    # read as a Zwischenfrage or own words between them breaks no exchange, as it
+    # leaves the main loop's state alone: its labels are passed over and keep their own.
+    order = [i for i, label in enumerate(labels) if label.kind not in CHAIR_LABELS | READ_PASSED_OVER]
     index = 0
     while index < len(order):
         start = index

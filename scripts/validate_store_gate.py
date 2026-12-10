@@ -441,19 +441,27 @@ def reviewed_vote_link_check(database_path: Path, entries: list[reviewed_vote_li
                         "refusal_count": len(release["refusals"])}}
 
 
-def dip_typed_check(output_dir: Path) -> dict[str, Any]:
+def dip_typed_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     """Check 7, over the cached reports of the sittings the store holds (less those
-    ``coverage-exclusions.json`` records), read one at a time: the reports read and
-    the named rows."""
+    ``coverage-exclusions.json`` records), read one at a time through
+    ``_stored_sitting_reports`` as checks 8 and 10 read them: a stray second
+    report of a sitting is named once in ``problems`` and not read, and one of a
+    sitting the store does not hold is not read. Returns the reports read, the
+    named rows and the problems (a file that cannot be read, a stray copy)."""
     import build_site as site
 
+    conn = open_readonly(database_path)
+    try:
+        numbers = {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+    finally:
+        conn.close()
     recorded = site.recorded_exclusions(output_dir)
     read = 0
     problems: list[str] = []
 
     def reports() -> Any:
         nonlocal read
-        for _path, report in _cached_reports(output_dir, problems):
+        for _number, report in _stored_sitting_reports(output_dir, numbers, problems):
             if site.normalized_document_number((report.get("protocol") or {}).get("dokumentnummer")) in recorded:
                 continue
             read += 1
@@ -642,7 +650,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
             try:
                 evidence = protocol_cut.unmarked_cut_evidence(root, aktivitaeten, printed, number)
             except protocol_cut.ProtocolCutError as exc:
-                problems.append(str(exc))
+                problems.append(f"{exc}. Fix: {protocol_cut.REFUSAL_FIX}")
                 continue
             if evidence:
                 looks_cut.append({"document_number": number, **evidence})
@@ -716,10 +724,11 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
     second writer that writes another value, drops a unit or keeps a stale one.
     A parser that reads a unit wrong is not caught here, for the report holds
     the same value. It is a second pass over the reports (check 7
-    has its own): about 5 s for 806 reports, against replays of minutes."""
+    has its own, through the same per-number guard): about 5 s for 806 reports, against replays of minutes."""
     conn = open_readonly(database_path)
     try:
-        numbers = {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+        protocol_ids = dict(conn.execute("SELECT document_number, id FROM protocols"))  # document_number is UNIQUE
+        numbers = set(protocol_ids)
         stored = {(number, rede_id): would_be for number, rede_id, would_be in conn.execute(
             "SELECT p.document_number, w.rede_id, w.would_be FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id")}
     finally:
@@ -751,10 +760,16 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
             (key, name(key)) for key in recorded.keys() - stored.keys()],
         "sittings with stored withheld units but no cached report read": [
             ((number, None), number) for number in unread if not _sitting_order(number)[0]],
-        # persist stores a sitting without a Dokumentnummer under its protocol id,
-        # which no report's cleaned Dokumentnummer matches: the cause is the number.
+        # persist stores clean(Dokumentnummer) or the protocol id (replace_protocol). A stored number that is
+        # no <WP>/<Nr> is a sitting persist read no number for where it equals its protocol id, which no report's
+        # cleaned Dokumentnummer matches; otherwise persist read it, and it is malformed. (A protocol id of the
+        # form <WP>/<Nr> with no Dokumentnummer reads as any sitting: unread by number, the first category.)
         "sittings with stored withheld units stored under no Dokumentnummer (persist read none; "
-        "the number is its protocol id)": [((number, None), number) for number in unread if _sitting_order(number)[0]],
+        "the number is its protocol id)": [((number, None), number) for number in unread
+                                           if _sitting_order(number)[0] and number == protocol_ids[number]],
+        "sittings with stored withheld units stored under a number that is not <WP>/<Nr> "
+        "(persist read it, it is no protocol id)": [((number, None), number) for number in unread
+                                                    if _sitting_order(number)[0] and number != protocol_ids[number]],
     }
     problems += [f"{len(names)} {category}: "
                  f"{', '.join(text for _key, text in sorted(names, key=lambda n: (_sitting_order(n[0][0]), n[0][1] or ''))[:10])}"
@@ -1064,7 +1079,7 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         checks["abweichler_count_matches_members"] = not receipt["abweichler_count_mismatches"]
         receipt["reviewed_vote_links"] = reviewed_vote_link_check(database_path, reviewed_vote_links.load())
         checks["reviewed_vote_links_hold"] = receipt["reviewed_vote_links"]["stale_count"] == 0
-        receipt["dip_typed_reden"] = dip_typed_check(output_dir)
+        receipt["dip_typed_reden"] = dip_typed_check(output_dir, database_path)
         checks["no_unlisted_dip_typed_rede"] = dip_typed_check_passes(receipt["dip_typed_reden"])
         receipt["cut_protocols"] = cut_protocol_check(output_dir, database_path)
         checks["cut_protocols_hold"] = not receipt["cut_protocols"]["problems"]

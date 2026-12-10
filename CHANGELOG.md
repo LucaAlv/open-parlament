@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.31.0] - 2026-12-10
+## [0.48.36.0] - 2026-12-10
 
 A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.
 
@@ -12,6 +12,81 @@ A build now stops when two cached reports in `data/` carry one DIP protocol id, 
 - **The facts command refuses a second report of a sitting or of an id.** It prints one line naming the files and says how to fix it.
 - **A cache file that is not UTF-8 is named.** The offline loader warns about the catalog or report it could not read and goes on, as it already did for a file that is not valid JSON.
 - **Each cached-input error ends with one period.** Before, most ended their fix without a period.
+
+## [0.48.35.0] - 2026-12-10
+
+Four more readers of protocol text now skip printed page numbers, as the stored speech text already does. These are the reader of speech kinds (Fragestunde turns and the speaker lines it reads), the search for called Drucksachen, the search for a first-edition notice and the text of the vote review sheet. Before, a page-number anchor inside a paragraph would have added its number to the words they match. No figure, stored text, id or export moves. A replay of the 806 held sittings gave identical parses, notices, chair texts and all 676 stored vote-link tallies.
+
+### Fixed
+
+- **Four text readers skip page numbers.** Each now reads printed text through the shared paragraph reader. The vote review sheet still joins text pieces with a space, so a tally printed across table cells stays readable. On the held files page anchors carry text only in the front matter, so no current sitting changes.
+- **Deeply nested chair paragraphs no longer crash the vote-recommendation reader.** Copying a chair paragraph used to serialize it, which failed past about 1,000 nested elements, and failed on a paragraph followed by text in its parent. The copy now walks the tree without recursion and keeps nothing after the paragraph.
+
+### Changed
+
+- **The census of the Protokoll gap prints two counts the docs cite.** It names the speaker markers in zu-Protokoll Reden and how many lack a Redner-ID (4,044 and 0), and the page anchors in annex blocks and how many lack an id (4,609 and 0). Its table output is unchanged, byte for byte.
+- **One message for a speaker marker without a Redner-ID.** Both places that refuse such a marker in a zu-Protokoll Rede now build the same message.
+
+## [0.48.34.0] - 2026-12-10
+
+The release script now tells the owner how to recover when a release cannot go ahead. It names the fix for a release tag left in the clone, a draft release left on GitHub, or a dry run whose rehearsal fails. It no longer waits at a password prompt or leaves private files behind. Every case refused before and still refuses, and nothing new is published. No figure, export or page moves.
+
+### Fixed
+
+- **A release tag in this clone with no published release names its fix.** With `--publish`, if origin holds the tag, the script asks the owner to check the release, then delete the tag or build a new version. If the tag exists only in this clone, the script names `git tag -d`. A dry run says it cannot tell a published release from a left-over tag and that `--publish` will name the fix. Before, every such tag got "releases are immutable, build a new version".
+- **A draft release gets its own advice.** The script says to check the draft and delete it, then run the script again. It never says to publish a draft by hand, because a draft a timed-out run left may lack files and a hand-made one passed none of the checks. A release list from gh whose tag name is not text is refused with a clear message instead of a traceback.
+- **Asking origin for its tags no longer waits at a password or passphrase prompt.** `git ls-remote` runs without a terminal and without the caller's `GIT_*` settings. If it fails, the message adds that an ssh key then needs ssh-agent and https a credential helper.
+- **A dry run whose rehearsal fails still prints its other notes.** It prints the release header, a line pointing at the error, "nothing was published" and every other reason `--publish` would refuse. Then it exits 1 as before. A rehearsal directory that cannot be removed is named, not reported as removed. An existing release directory that cannot be read becomes a note instead of stopping the dry run.
+- **An interrupted site build removes its private working copy.** A Ctrl-C while the build opens, fills or compares the new database now deletes the staged copy, which holds the full speech text. Before, it stayed in the private directory until the next run.
+
+## [0.48.33.0] - 2026-12-10
+
+A release now notices when a withheld unit is reclassified while it stays withheld for the same reason. Editing how a reviewed unit is read can turn it from something that would count as a Rede into a Beitrag, or back, and that moves who is counted as giving a first Rede. Until now the release notes, the build's summary and the correction check compared only the reason, so such a change passed with nothing said. The data export's format goes from 36 to 37: the release manifest now names, for each withheld unit, what it would be if accepted. No stored figure, table or id changes.
+
+### Changed
+
+- **The release manifest says what each withheld unit would be.** Each entry of `withheld_reden` in `datenstand.json` now carries `would_be` (for example `speech` or `beitrag`), the same value the exported `withheld_units` table holds. A release refuses a manifest whose entries lack it, and refuses one whose values differ from the exported rows.
+- **A reclassified withheld unit is listed in the release notes.** `changes.json` has a new list, `withheld_would_be_changed`, with the previous value for each unit, and CHANGES.md shows a line such as `Einordnung geändert: 18/7 R1 (speech → beitrag)`. It is shown only where both releases name the value. It does not count toward the limit of newly withheld units a release may ship without confirmation, since no new text is held back. A unit whose reason turns to or from removal on request and whose classification also changes is listed in both places, and counted once.
+- **The build's run summary and the correction check show it too.** A rebuild's summary lists each withheld unit whose classification changed, and `compare_store_values.py` lists it beside reason and word-count changes. A store from before schema 19, which has no such value, is still compared on reason and word count.
+
+## [0.48.32.0] - 2026-12-10
+
+The Wochenübersicht's Wochenpuls card now says, right under its figures, when a sitting of the shown week has a Protokoll file that stops early, so its Reden and Tagesordnungspunkte figures no longer read as the whole week. For KW 46/2026 it names 21/108, whose 37 Reden after the cut are missing. The compared week's note also says that its Tagesordnungspunkte after a cut are missing. The Reden-per-week chart can now be read without hovering. It is labelled as an image, and a collapsible table under it lists each week's Reden, the Reden DIP lists after a cut, and every sitting whose file stops early. No figure moves.
+
+### Added
+
+- **A table of the chart's values.** „Verlauf als Tabelle“ lists the plotted weeks, oldest first: the stored Reden, the Reden DIP lists after a cut („mindestens N“ where that count is a floor, „Anzahl offen“ where DIP has not counted them), and every sitting of the week whose file stops early. Keyboard and screen-reader users reach it, and so do touch screens, where nothing can be hovered. The chart is announced as an image that points to the table.
+
+### Changed
+
+- **The Wochenpuls card names the cut sittings its figures hold.** On a comparison by shared weekdays, it names only the shown week's sittings on those weekdays. When whole weeks are compared, or no weekday is shared, or there is no comparison week, it names every cut sitting of the week. The note's second sentence says the Tagesordnungspunkte called after the cut are missing too, without a count, since DIP's positions after a cut are not Tagesordnungspunkte.
+- **The compared week's note names its missing Tagesordnungspunkte.** „… fehlen in den Vergleichswerten aus KW 45/2026“ is now followed by the same sentence about Tagesordnungspunkte after the cut.
+- **The chart's bars no longer carry hover text.** Each week's values are now in the table.
+
+## [0.48.31.0] - 2026-12-10
+
+A unit the owner has read and listed with what it really is (a `reads_as` entry on a withheld or erased unit) now changes how the units around it are labelled, not only its own row. Before, the parser labelled the whole TOP from its own misreading first and applied the owner's reading afterwards, so a reply to a unit read as a Rede could still be stored as an Erwiderung. In a test that reads `ID216604700` in 21/66 as a Rede, the next unit, `ID216604800`, now stays a Rede rather than becoming an Erwiderung: that TOP's printed Reden go from 5 to 6 and its Erwiderungen from 1 to 0. No entry on the reviewed list changes a neighbour's label, so on the 806-sitting reference store no figure moves (61,104 Reden, 46,510 Beiträge, 99 withheld units), and the nine sittings with a reading parse exactly as before.
+
+### Changed
+
+- **A reading reaches its neighbours.** A unit read as a Kurzintervention needs its reply listed or read, a unit read as an Erwiderung is joined to the Rede it answers, and a unit read as an Erklärung leaves the reports that open a Befragung open. A unit read as a Zwischenfrage or as the Redner's own words is passed over like a remark from the chair, so it does not end or start a Rede.
+- **Readings the parser cannot apply are refused before labelling.** A reading inside a Fragestunde, a reading other than an Erklärung inside a Befragung, and a reading on a chair, procedural or listed unit stop the run with the unit named. The check that an oath or an acceptance of election is not read as a speech now runs on every read unit.
+- **A withheld unit is named by what it would be.** A Beitrag card whose parent unit is withheld and would not be a Rede calls it "Bezugseinheit" or "Enthaltende Einheit" rather than "Bezugsrede" or "Enthaltende Rede", and the line for cards without content counts its units with the right noun.
+- **A reading may not name a unit by a parser-made id.** Withhold entries with a reading now refuse the same ids erase entries do, such as `A<n>:<m>`.
+
+## [0.48.30.0] - 2026-12-10
+
+The release check of the stored data judges three things more exactly. A sitting is no longer called possibly cut because DIP lists an unrelated entry without an id, the check that looks for DIP-typed Reden reads exactly the sittings the store holds, and a sitting stored under a malformed number is named for that cause. No stored figure, table or id changes, and none of the 806 stored sittings gives a different result.
+
+### Fixed
+
+- **An id-less Rede zu Protokoll no longer stops an unmarked sitting at the release check.** The check for sittings that look cut refused any DIP entry without an id, including a Rede zu Protokoll that it does not count. The online build never runs that check, so such a sitting was stored and then failed every release check. It now refuses only an id-less Rede it counts, and its message says how to fix it. The cut rule still refuses an id-less Rede zu Protokoll where it builds an entry from one.
+- **The check for DIP-typed Reden reads only the sittings the store holds.** It read every cached report in the data folder, so a stray second copy of a report was counted (807 reports where 806 are held) and judged twice, with no message naming the copy. It now reads each stored sitting once, names a second copy, and leaves a report of a sitting the store does not hold unread.
+- **A malformed stored number is named for what it is.** The check on the would-be class of withheld units said "stored under no Dokumentnummer" of every stored number that is not of the form `<WP>/<Nr>`, including a malformed one the store did read (such as `21/x`). It now compares the number with the sitting's protocol id and says which case it is.
+
+### Changed
+
+- **A test now fails if the DIP-typed check ignores an unreadable cached report.** Until now the check could stop failing on such a report with every test still green.
 
 ## [0.48.29.0] - 2026-12-09
 

@@ -140,6 +140,7 @@ class EntryTests(unittest.TestCase):
             "reading on an annex place": ([erase("annex:2:1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on a Fragestunde turn": ([erase("fragestunde:4:12", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on an annex block": ([erase("A1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
+            "reading on a part of an annex block": ([erase("A1:2", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as onto it"),
         }
         for label, (entries, message) in cases.items():
@@ -1037,7 +1038,7 @@ class SiteTests(unittest.TestCase):
                 self.assertIn(f'<span id="{anchor}">Dr. Thomas Gebhart (CDU/CSU): ', line)
 
     # Value: protects=a Beitrag card names and links its parent by what the parent is: „Enthaltende Rede“ for a
-    #   Zwischenfrage or nested turn in a counted Rede, „Bezugsrede“ for a Kurzintervention, „Enthaltender Beitrag“ for a
+    #   nested turn (a Zwischenfrage among them) in a counted Rede, „Bezugsrede“ for a Kurzintervention, „Enthaltender Beitrag“ for a
     #   turn in a stored Beitrag, each to that card's id, and a key differing only in whitespace on either side still
     #   finds its parent; fails_when=parent_label is fixed to one wording or reads the raw rede_id, a parent branch is
     #   dropped, or either side of a lookup compares raw keys; why_new=TODOS "Parent-link tests on a Beitrag card miss
@@ -1076,6 +1077,29 @@ class SiteTests(unittest.TestCase):
         self.assertIn(f'id="{beitrag2}"', cards)
         self.assertEqual(speech2, "speech-1-R2")
 
+    # Value: protects=a card whose withheld parent would not be a Rede (would_be other than "speech", e.g. a unit read as
+    #   a Zwischenfrage) calls it „Bezugseinheit“, as withheld_noun calls it „Einheit“ on the line it links to; one
+    #   that would be a Rede keeps „Bezugsrede“; a nested turn of such a unit (an erased one keeps its turns) calls it
+    #   „Enthaltende Einheit“, or „Enthaltende Rede“ where it would be a Rede; fails_when=the card calls every withheld
+    #   parent a Rede (TODOS.md "reads_as" item 8), or a nested turn's withheld parent loses „Enthaltende“;
+    #   why_new=no stored card points at such a unit yet (22 in the replay of 2026-12-06); seam=render
+    def test_a_card_names_a_withheld_parent_by_what_it_would_be(self):
+        import render_html as html
+        from stable_ids import contribution_occurrence_id, withheld_occurrence_id
+        for kind, rede_id, unit_label, rede_label in (("kurzintervention", "K1", "Bezugseinheit", "Bezugsrede"),
+                                                      ("zwischenfrage", "nested:W1:3", "Enthaltende Einheit", "Enthaltende Rede")):
+            for would_be in ("beitrag", "speech", "own_words"):
+                label = rede_label if would_be == "speech" else unit_label
+                item = {"index": 1, "xml_speakers": [],
+                        "xml_contributions": [{"kind": kind, "sequence": 2, "rede_id": rede_id, "parent_rede_id": "W1",
+                                               "speaker": {}, "paragraphs": ["Text."]}],
+                        "xml_withheld": [{"rede_id": "W1", "sequence": 1, "reason": "reviewed", "would_be": would_be}]}
+                cards = html.render_contribution_details(item, {"id": "21/1"})
+                start = cards.index(f'id="{contribution_occurrence_id("21/1", 1, 2, rede_id)}"')
+                card = cards[start:cards.index("</details>", start)]
+                with self.subTest(rede_id=rede_id, would_be=would_be):
+                    self.assertIn(f'<a href="#{withheld_occurrence_id("21/1", "W1")}">{label}</a> (zurückgehalten)', card)
+
     # Value: protects=a card whose parent key is blank links nothing, rather than the withheld row whose key is also
     #   blank; fails_when=the parent lookup runs on a whitespace-only key and the withheld id functions read both as None;
     #   why_new=TODOS "A whitespace-only parent key could match a withheld row with a blank key"; seam=render
@@ -1106,8 +1130,8 @@ class SiteTests(unittest.TestCase):
         self.assertIn(f'<span id="{anchor}">', page)
 
 
-def unit(rede_id, reason, number="18/7"):
-    return {"document_number": number, "rede_id": rede_id, "reason": reason}
+def unit(rede_id, reason, number="18/7", would_be="speech"):
+    return {"document_number": number, "rede_id": rede_id, "reason": reason, "would_be": would_be}
 
 
 def release(current, previous, beitraege=(), previous_beitraege=()):
@@ -1181,6 +1205,37 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(cap_groups(problem), ({"18/7:R2", "18/7:R3"}, {"18/7:R1"}, set()))
         # A change between two reasons that keep the text is no erasure.
         self.assertEqual(release([unit("R1", "refused_nested_contribution")], [reviewed])["withheld_reason_changed"], [])
+
+    # Value: protects=TODOS "Store gate: compare each stored withheld_units.would_be" (release tooling): an edited
+    #   reads_as flips a withheld unit's would_be (and moves erste-reden) with its reason unchanged; the release lists
+    #   the flip on its own (machine and Markdown) and does not count it against the cap, since it withholds no new
+    #   text. A key whose reason and would_be both change is in both lists and counts once; fails_when=the flip ships
+    #   with nothing in changes.json or CHANGES.md, or counts toward WITHHELD_CAP; why_new=the manifest carried only
+    #   the reason; seam=release
+    def test_a_change_of_would_be_is_listed_and_not_capped(self):
+        speech, beitrag = unit("R1", "reviewed"), unit("R1", "reviewed", would_be="beitrag")
+        changes = release([beitrag], [speech])
+        self.assertEqual(changes["withheld_would_be_changed"], [{**beitrag, "previous_would_be": "speech"}])
+        for name in ("withheld_reden_added", "withheld_reden_released", "withheld_reason_changed",
+                     "withheld_beitraege_added", "withheld_beitraege_released"):
+            self.assertEqual(changes[name], [], name)
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("Zurückgehaltene Reden", markdown)
+        self.assertIn("- Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
+        self.assertNotIn("Grund geändert", markdown)
+        self.assertEqual(release_changes.capped_units(changes), {})
+        # Two others newly withheld plus the flip: two at the cap, so nothing to confirm.
+        others = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        self.assertIsNone(publish.withheld_cap_problem(release([beitrag, *others], [speech]), []))
+        # Reason and would_be both changed: each list says its own true line, and the cap counts the key once.
+        erased = unit("R1", "erased", would_be="beitrag")
+        both = release([erased], [speech])
+        self.assertEqual(both["withheld_reason_changed"], [{**erased, "previous_reason": "reviewed"}])
+        self.assertEqual(both["withheld_would_be_changed"], [{**erased, "previous_would_be": "speech"}])
+        self.assertEqual(list(release_changes.capped_units(both)), ["18/7 R1"])
+        markdown = release_changes.render_markdown(both)
+        self.assertIn("Grund geändert: 18/7 R1 (reviewed → erased)", markdown)
+        self.assertIn("Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
 
     # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede counts against the cap and is named for
     #   --confirm-withheld as a released erased Beitrag is, since a withdrawn erase entry ships the words again; a

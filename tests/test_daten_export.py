@@ -303,7 +303,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/7", "rede_id": "R2", "reason": "refused_nested_contribution"}])
+        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/7", "rede_id": "R2", "reason": "refused_nested_contribution",
+                                                       "would_be": "speech"}])
         year = next(row for row in manifest["coverage"]["withheld"]["by_year"] if row["year"] == "2015")
         self.assertEqual((year["reden_withheld"], year["words_withheld"]), (1, 3))
         self.assertEqual([row["document_number"] for row in manifest["coverage"]["withheld"]["by_sitting"]], ["18/7"])
@@ -326,6 +327,21 @@ class ExportDistributionDataTests(unittest.TestCase):
                                            previous_manifest=previous, authored={"summary": "Test."})
         self.assertEqual([u["rede_id"] for u in changes["withheld_reden_added"]], ["R2"])
         self.assertIsNone(publish.withheld_cap_problem(changes, []))
+
+    # Value: protects=each manifest withheld_reden entry carries the stored withheld_units.would_be, which publish
+    #   reconciles and the changelog compares; fails_when=_withheld_coverage writes a constant or reads another column;
+    #   why_new=every other export test stores "speech"; seam=none; no_claim=publish reconciliation (test_publish_release)
+    def test_the_manifest_carries_the_stored_would_be(self) -> None:
+        import test_withholding as tw
+        parsed = dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), tw.rede("R2", "Zwei", tw.REFUSED)), reviewed=[])
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, tw.report(parsed))
+            conn.execute("UPDATE withheld_units SET would_be = 'beitrag'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual([unit["would_be"] for unit in self.export()["withheld_reden"]], ["beitrag"])
 
     # Value (ADR 0007): protects=an erased Rede and erased Beiträge reach the export with no text in any shipped file
     #   (the SQLite bytes, every CSV, DATA.md), and the export refuses a store whose erased row holds text, since the
@@ -350,7 +366,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.assertNotIn(passage.encode("utf-8"), shipped)
         self.assertIn(b"withheld_contributions", shipped)
         # D10: the manifest names each erased unit, and publish reconciles the lists with the exported rows.
-        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/30", "rede_id": "ID1", "reason": "erased"}])
+        self.assertEqual(manifest["withheld_reden"], [{"document_number": "18/30", "rede_id": "ID1", "reason": "erased", "would_be": "speech"}])
         self.assertEqual(manifest["withheld_beitraege"],
                          [{"document_number": "18/30", "rede_id": "N2", "reason": "erased"},
                           {"document_number": "18/30", "rede_id": "nested:ID2:2", "reason": "erased"}])
@@ -1561,7 +1577,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 36)
+        self.assertEqual(manifest["export_format"], 37)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
