@@ -869,9 +869,9 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
         )
     if version in known and version not in released:
         raise ReleaseError(
-            f"release {tag} already exists as a tag in this clone; a dry run asks no remote, so it cannot tell a published "
-            "release from a tag a failed run or a fetch left: --publish asks origin and gh and names the fix; if the release "
-            "is published, build a new version (--next-version)"
+            f"release {tag} already exists as a tag in this clone; a dry run does not ask gh for its releases, so it cannot "
+            "tell a published release from a tag a failed run or a fetch left: --publish asks origin and gh and names the "
+            "fix; if the release is published, build a new version (--next-version)"
         )
     if version in known:
         raise ReleaseError(f"release {tag} already exists; releases are immutable, build a new version (--next-version)")

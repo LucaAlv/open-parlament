@@ -387,7 +387,7 @@ class RefusalTests(ReleaseTestCase):
     # Value: protects=TODOS (an): under --publish a local data-<version> tag with no published gh release is still
     #   refused, with advice for its case (on origin: the orphan-tag message that names gh release view and the
     #   delete; only here: git tag -d), and only a published release reads "releases are immutable"; a dry run, which
-    #   asks no remote, says it cannot tell the two apart; fails_when=a fetched orphan tag gets "build a new version"
+    #   does not ask gh for its releases, says it cannot tell the two apart; fails_when=a fetched orphan tag gets "build a new version"
     #   and never the delete advice, or a local tag is dropped and gh release create runs over it; why_new=the local
     #   "already exists" check fired before remote_tag_exists; seam=main with a recorded git ls-remote and gh;
     #   no_claim=how the tag came to be local
@@ -412,8 +412,10 @@ class RefusalTests(ReleaseTestCase):
                     shutil.rmtree(self.out, ignore_errors=True)
             with self.subTest("a dry run"):
                 code, _, stderr = self.run_script("--initial")
+                # A dry run with --previous-manifest does ask origin (git ls-remote), only never gh's release list.
                 self.assert_refused(code, stderr, f"release {tag} already exists as a tag in this clone",
-                                    "--publish asks origin and gh")
+                                    "a dry run does not ask gh for its releases", "--publish asks origin and gh")
+                self.assertNotIn("asks no remote", stderr)
         finally:
             git(self.repo, "tag", "-d", tag)
 
