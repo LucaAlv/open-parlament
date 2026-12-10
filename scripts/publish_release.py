@@ -155,8 +155,10 @@ def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> s
     withheld_contributions rows, or None. The cap and the changelog read the
     lists, a reader downloads the rows; verify_export has already matched both
     files' hashes. The sqlite file of the generation comes from the same
-    snapshot, so the CSV stands for it. An export before ERASED_LIST_FORMAT has
-    neither the table nor the list."""
+    snapshot, so the CSV stands for it. Each withheld_reden entry must match its
+    row's reason and would_be (an edited reads_as flips would_be alone), each
+    withheld_beitraege entry its row's reason. An export before
+    ERASED_LIST_FORMAT has neither the table nor the list."""
     tables: dict[str, list[str]] = {}
     for entry in manifest.get("files") or []:
         if entry.get("kind") == "table_csv":
@@ -170,28 +172,30 @@ def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> s
     reading = "protocols"
     try:
         numbers = {row["id"]: row["document_number"] for row in _csv_rows(generation_dir / tables["protocols"][0])}
-        exported_by_table: dict[str, dict[str, str]] = {}
-        for table, _field in pairs:
+        exported_by_table: dict[str, dict[str, dict[str, str]]] = {}
+        for table, field in pairs:
             reading = table
-            exported: dict[str, str] = {}
+            compared = ("reason", release_changes.WOULD_BE) if field == "withheld_reden" else ("reason",)
+            exported: dict[str, dict[str, str]] = {}
             for row in _csv_rows(generation_dir / tables[table][0]):
                 unit = {"document_number": numbers.get(row["protocol_id"]), "rede_id": row["rede_id"]}
-                exported[release_changes._withheld_key(unit)] = row["reason"]
+                exported[release_changes._withheld_key(unit)] = {name: row[name] for name in compared}
             exported_by_table[table] = exported
     except (OSError, EOFError, KeyError, ValueError, csv.Error) as exc:
         return f"cannot read the exported {reading} table ({exc}); export it again"
     for table, field in pairs:
         exported = exported_by_table[table]
-        listed = {key: unit["reason"] for key, unit in release_changes.withheld_list(manifest, "the manifest", field_name=field).items()}
+        listed = release_changes.withheld_list(manifest, "the manifest", field_name=field)
         problems = []
         if only := sorted(exported.keys() - listed.keys()):
             problems.append(f"only in the export: {', '.join(only)}")
         if only := sorted(listed.keys() - exported.keys()):
             problems.append(f"only in the manifest: {', '.join(only)}")
         problems.extend(
-            f"{key}: reason {listed[key]} in the manifest, {exported[key]} in the export"
+            f"{key}: {name} {listed[key][name]} in the manifest, {exported[key][name]} in the export"
             for key in sorted(listed.keys() & exported.keys())
-            if listed[key] != exported[key]
+            for name in exported[key]
+            if listed[key][name] != exported[key][name]
         )
         if problems:
             return f"the manifest's {field} does not match the exported {table} rows ({'; '.join(problems)}); export it again"

@@ -2281,12 +2281,14 @@ def _rebuild_database_from_entries(
     return Rebuilt(replaced=True, facts_report=report)
 
 
-def _withheld_rows(path: Path) -> dict[str, list[dict[str, str]]]:
+def _withheld_rows(path: Path) -> dict[str, list[dict[str, str | None]]]:
     """The withheld Reden (``withheld_reden``, from withheld_units) and erased
     Beiträge (``withheld_beitraege``, from withheld_contributions) a store holds,
-    shaped as a manifest lists them (document_number, rede_id, reason) plus the
-    speaker and the reason's detail; empty lists for a missing store or table."""
-    rows: dict[str, list[dict[str, str]]] = {"withheld_reden": [], "withheld_beitraege": []}
+    shaped as a manifest lists them (document_number, rede_id, reason, and for a
+    withheld Rede its would_be) plus the speaker and the reason's detail; empty
+    lists for a missing store or table. A store before schema 19 has no
+    withheld_units.would_be: its Reden carry None, which the comparison skips."""
+    rows: dict[str, list[dict[str, str | None]]] = {"withheld_reden": [], "withheld_beitraege": []}
     if not path.exists():
         return rows
     conn = facts.open_readonly(path)
@@ -2295,12 +2297,15 @@ def _withheld_rows(path: Path) -> dict[str, list[dict[str, str]]]:
         for field, table in (("withheld_reden", "withheld_units"), ("withheld_beitraege", "withheld_contributions")):
             if table not in tables:
                 continue
+            with_would_be = field == "withheld_reden" and "would_be" in {
+                row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             rows[field] = [
                 {"document_number": str(number), "rede_id": str(rede_id), "reason": str(reason), "detail": str(detail),
-                 "speaker": str(speaker or "?") + (f" ({fraktion})" if fraktion else "")}
-                for number, rede_id, speaker, fraktion, reason, detail in conn.execute(
-                    "SELECT p.document_number, w.rede_id, w.speaker_name, w.fraktion, w.reason, w.reason_detail "
-                    f"FROM {table} w JOIN protocols p ON p.id = w.protocol_id")
+                 "speaker": str(speaker or "?") + (f" ({fraktion})" if fraktion else ""),
+                 **({"would_be": would_be} if field == "withheld_reden" else {})}
+                for number, rede_id, speaker, fraktion, reason, detail, would_be in conn.execute(
+                    "SELECT p.document_number, w.rede_id, w.speaker_name, w.fraktion, w.reason, w.reason_detail, "
+                    f"{'w.would_be' if with_would_be else 'NULL'} FROM {table} w JOIN protocols p ON p.id = w.protocol_id")
             ]
         return rows
     finally:
@@ -2318,8 +2323,9 @@ def _erased_beitraege(count: int, newly: str = "") -> str:
 def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     """The run summary of D5 (ADR 0005) and D10 (ADR 0007): the withheld Reden
     the new store adds (with their reason) and releases (with the reason they
-    had), the keys whose reason turned to or from ``erased``, and the erased
-    Beiträge it adds and releases: the sets CHANGES.md lists, read with
+    had), the keys whose reason turned to or from ``erased``, the keys whose
+    ``would_be`` changed (not capped; none against a store before schema 19),
+    and the erased Beiträge it adds and releases: the sets CHANGES.md lists, read with
     ``release_changes.withheld_fields`` from the two stores. A key that moved
     between the two lists says where it is now. One closing line counts the
     units the withheld cap would count against the store this build replaces,
@@ -2329,9 +2335,9 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     had_previous = previous_path.exists()
     before, after = _withheld_rows(previous_path), _withheld_rows(staged_path)
     fields = release_changes.withheld_fields(after, before)
-    added, released, changed, beitraege_added, beitraege_released = (
+    added, released, changed, changed_would_be, beitraege_added, beitraege_released = (
         sorted(fields[name], key=_unit_order) for name in (
-            "withheld_reden_added", "withheld_reden_released", "withheld_reason_changed",
+            "withheld_reden_added", "withheld_reden_released", "withheld_reason_changed", "withheld_would_be_changed",
             "withheld_beitraege_added", "withheld_beitraege_released"))
     key = release_changes._withheld_key
     now_beitrag = {key(unit) for unit in beitraege_added}
@@ -2357,6 +2363,10 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     if changed:
         lines.append(f"[summary] {len(changed)} withheld Rede(n) whose reason turned to or from erased:")
         lines += [line(unit, f"was {unit['previous_reason']}, now {unit['reason']}") for unit in changed]
+    if changed_would_be:
+        lines.append(f"[summary] {len(changed_would_be)} withheld Rede(n) whose would_be changed:")
+        lines += [line(unit, f"{unit['reason']}, would_be was {unit['previous_would_be']}, now {unit['would_be']}")
+                  for unit in changed_would_be]
     if beitraege_added:
         lines.append(f"[summary] {_erased_beitraege(len(beitraege_added), 'newly ')}, outside every count (ADR 0007):")
         lines += [line(unit, unit["reason"]) for unit in beitraege_added]
@@ -3991,7 +4001,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 36
+EXPORT_FORMAT = 37
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4912,8 +4922,9 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     sittings: dict[str, dict[str, Any]] = {}
     units = []
     has_table = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_units'").fetchone()
-    for year, number, date_text, fraktion, words, rede_id, reason in conn.execute(
-        "SELECT substr(p.date, 1, 4), p.document_number, p.date, w.fraktion, w.word_count, w.rede_id, w.reason "
+    # require_current_schema (open_checked_store) has refused a store without withheld_units.would_be.
+    for year, number, date_text, fraktion, words, rede_id, reason, would_be in conn.execute(
+        "SELECT substr(p.date, 1, 4), p.document_number, p.date, w.fraktion, w.word_count, w.rede_id, w.reason, w.would_be "
         "FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id"
     ) if has_table else ():
         # The label persist gives a stored Rede of the same Sitzung (speeches.fraktion),
@@ -4925,7 +4936,7 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         row = sittings.setdefault(number, {"document_number": number, "date": date_text, "reden_withheld": 0, "words_withheld": 0})
         row["reden_withheld"] += 1
         row["words_withheld"] += int(words)
-        units.append({"document_number": number, "rede_id": rede_id, "reason": reason})
+        units.append({"document_number": number, "rede_id": rede_id, "reason": reason, "would_be": would_be})
     by_year = []
     for year in sorted(sittings_by_year):
         reden = sum(v[0] for (y, _f), v in stored.items() if y == year)

@@ -128,10 +128,11 @@ class Measured:
     contributions_by_kind: dict[tuple[str, str], int] | None = None
     #: (document_number, reason) -> withheld Reden (ADR 0005); outside every count above.
     withheld_by_reason: dict[tuple[str, str], int] | None = None
-    #: (document_number, rede_id) -> (reason, own words) of each withheld Rede.
-    withheld_units: dict[tuple[str, str], tuple[str, int]] | None = None
-    #: (document_number, parser key) -> ("erased <kind>", words) of each erased Beitrag (ADR 0007).
-    withheld_contributions: dict[tuple[str, str], tuple[str, int]] | None = None
+    #: (document_number, rede_id) -> (reason, own words, would_be) of each withheld Rede;
+    #: would_be is None in a store before schema 19.
+    withheld_units: dict[tuple[str, str], tuple[str, int, str | None]] | None = None
+    #: (document_number, parser key) -> ("erased <kind>", words, None) of each erased Beitrag (ADR 0007).
+    withheld_contributions: dict[tuple[str, str], tuple[str, int, str | None]] | None = None
     #: (document_number, "current party" | "no Zusammenschluss") -> Reden that name
     #: none in the Plenarprotokoll and are no Rede in a Sprechrolle.
     reden_without_fraktion: dict[tuple[str, str], int] | None = None
@@ -263,18 +264,22 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
         }
 
     if store.has("withheld_units", "reason", "word_count"):
+        # Schema 19 added would_be; an older store (the --offline --repersist route) compares without it.
+        would_be = "w.would_be" if store.has("withheld_units", "would_be") else "NULL"
         rows = conn.execute(
-            "SELECT p.document_number, w.rede_id, w.reason, w.word_count FROM withheld_units w "
+            f"SELECT p.document_number, w.rede_id, w.reason, w.word_count, {would_be} FROM withheld_units w "
             "JOIN protocols p ON p.id = w.protocol_id"
         ).fetchall()
-        measured.withheld_units = {(str(number), str(rede_id)): (str(reason), int(words)) for number, rede_id, reason, words in rows}
+        measured.withheld_units = {
+            (str(number), str(rede_id)): (str(reason), int(words), None if kind is None else str(kind))
+            for number, rede_id, reason, words, kind in rows}
         measured.withheld_by_reason = {}
-        for (number, _rede_id), (reason, _words) in measured.withheld_units.items():
+        for (number, _rede_id), (reason, _words, _would_be) in measured.withheld_units.items():
             measured.withheld_by_reason[(number, reason)] = measured.withheld_by_reason.get((number, reason), 0) + 1
 
     if store.has("withheld_contributions", "kind", "word_count"):
         measured.withheld_contributions = {
-            (str(number), str(key)): (f"{reason} {kind}", int(words))
+            (str(number), str(key)): (f"{reason} {kind}", int(words), None)
             for number, key, reason, kind, words in conn.execute(
                 "SELECT p.document_number, w.rede_id, w.reason, w.kind, w.word_count FROM withheld_contributions w "
                 "JOIN protocols p ON p.id = w.protocol_id")
@@ -704,7 +709,7 @@ def compare(
         _collapse(old.withheld_by_reason, scope),
         _collapse(new.withheld_by_reason, scope),
     )
-    report.heading(f"withheld Reden added, released or changed (protocol, rede_id: reason, own words) [{cohort}]")
+    report.heading(f"withheld Reden added, released or changed (protocol, rede_id: reason, would_be, own words) [{cohort}]")
     _withheld_rows(report, old.withheld_units, new.withheld_units, scope)
     report.heading(f"erased Beiträge (ADR 0007) added, released or changed (protocol, key: kind, words) [{cohort}]")
     _withheld_rows(report, old.withheld_contributions, new.withheld_contributions, scope)
@@ -748,20 +753,29 @@ def compare(
     _fact_value_rows(report, old, new)
 
 
+def _withheld_differs(was: tuple[str, int, str | None] | None, now: tuple[str, int, str | None] | None) -> bool:
+    """Whether one side lacks the unit, or its reason or words differ, or both
+    sides carry a would_be and it differs (a store before schema 19 has none)."""
+    if was is None or now is None:
+        return was is not now
+    return was[:2] != now[:2] or (was[2] is not None and now[2] is not None and was[2] != now[2])
+
+
 def _withheld_rows(
     report: Report,
-    old: dict[tuple[str, str], tuple[str, int]] | None,
-    new: dict[tuple[str, str], tuple[str, int]] | None,
+    old: dict[tuple[str, str], tuple[str, int, str | None]] | None,
+    new: dict[tuple[str, str], tuple[str, int, str | None]] | None,
     scope: set[str] | None,
     limit: int = 40,
 ) -> None:
     """Each withheld Rede (or erased Beitrag) one side holds and the other does
-    not, or holds with another reason or word count; nothing when both sides agree."""
+    not, or holds with another reason, word count or would_be; nothing when both
+    sides agree."""
     if old is None and new is None:
         report.row("(all)", None, None)
         return
     keys = sorted(key for key in set(old or {}) | set(new or {}) if _in(scope, key[0]))
-    changed = [key for key in keys if (old or {}).get(key) != (new or {}).get(key)]
+    changed = [key for key in keys if _withheld_differs((old or {}).get(key), (new or {}).get(key))]
     for number, rede_id in changed[:limit]:
         was, now = (old or {}).get((number, rede_id)), (new or {}).get((number, rede_id))
         report.line(f"{number} {rede_id}: {_withheld_text(was)} -> {_withheld_text(now)}")
@@ -771,8 +785,11 @@ def _withheld_rows(
         report.line("(none changed)")
 
 
-def _withheld_text(value: tuple[str, int] | None) -> str:
-    return "not withheld" if value is None else f"{value[0]}, {value[1]} words"
+def _withheld_text(value: tuple[str, int, str | None] | None) -> str:
+    if value is None:
+        return "not withheld"
+    reason, words, would_be = value
+    return f"{reason}, {words} words" if would_be is None else f"{reason}, would_be {would_be}, {words} words"
 
 
 def _party_rows(report: Report, old: Measured, new: Measured) -> None:

@@ -797,6 +797,39 @@ class RunSummaryErasureTests(unittest.TestCase):
         conn.close()
         self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]), changed)
 
+    # Value: protects=TODOS "Store gate: compare each stored withheld_units.would_be" (release tooling): a withheld
+    #   unit whose would_be changed with its reason kept (an edited reads_as, which moves erste-reden) gets its own
+    #   block in the run summary and no cap line, since it withholds no new text. A previous store of schema 18 (no
+    #   would_be, the --offline --repersist route) still gives its reason changes and no would_be block;
+    #   fails_when=the flip passes the rebuild with nothing on stderr, or the old store aborts the rebuild with a
+    #   ChangesError after the new store is built; why_new=the summary compared reasons only; seam=build summary
+    def test_the_run_summary_names_a_would_be_change(self):
+        import test_erase as te
+        xml = te.mixed_sitting()
+        paths = self.stores(xml, "18/30", withheld=[te.GUEST, te.withhold("ID1", "11000001", "18/30")],
+                            mixed=te.mixed_entries(xml))
+        flipped = self.dir / "flipped.sqlite"
+        flipped.write_bytes(paths["withheld"].read_bytes())
+        conn = sqlite3.connect(flipped)
+        self.assertEqual(conn.execute("SELECT would_be FROM withheld_units WHERE rede_id = 'ID1'").fetchall(), [("speech",)])
+        conn.execute("UPDATE withheld_units SET would_be = 'beitrag' WHERE rede_id = 'ID1'")
+        conn.commit()
+        conn.close()
+        self.assertEqual(build.newly_withheld_lines(paths["withheld"], flipped), [
+            "[summary] 1 withheld Rede(n) whose would_be changed:",
+            "  18/30 ID1, Meier (SPD): reviewed, would_be was speech, now beitrag: Test."])
+        self.assertEqual(build.newly_withheld_lines(paths["withheld"], paths["withheld"]), [])
+        # A schema 18 store this build replaces: no would_be column, so no would_be change, the reason changes as before.
+        older = self.dir / "schema18.sqlite"
+        older.write_bytes(paths["withheld"].read_bytes())
+        conn = sqlite3.connect(older)
+        conn.execute("ALTER TABLE withheld_units DROP COLUMN would_be")
+        conn.commit()
+        conn.close()
+        self.assertEqual(build.newly_withheld_lines(older, flipped), [])
+        self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]),
+                         build.newly_withheld_lines(paths["withheld"], paths["mixed"]))
+
     # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
     #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
     #   fails_when=the move reads as an erasure lifted, or the key counts twice; why_new=the summary read one list;
@@ -913,7 +946,8 @@ class OutputTests(unittest.TestCase):
     # Value: protects=D5/D9 end to end: a release names each newly withheld Rede and refuses more than the cap unless
     #   each is confirmed; an older manifest without the list counts as none; fails_when=the layers do not hand data on; why_new=R4; seam=none
     def test_the_release_lists_and_caps_newly_withheld_reden(self):
-        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution"} for i in range(1, 4)]
+        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution", "would_be": "speech"}
+                 for i in range(1, 4)]
         # pregate-literal: VERSION=16 export format 16, not the speech rule
         previous = {"tag": "2026.11.01", "export_format": 16}
         for count, expect_problem in ((1, False), (3, True)):
@@ -936,7 +970,8 @@ class OutputTests(unittest.TestCase):
     # Value: protects=D9 boundary: exactly the cap passes unconfirmed, a partial confirmation names only the missing Rede, and a release shows what it lets go;
     #   fails_when=the cap is off by one, one confirmation excuses all, or the released line is dropped; why_new=the table test covers 1 and 3 with no or full confirmation; seam=none; no_claim=run_release wiring (test_publish)
     def test_the_release_cap_boundary_and_partial_confirmation(self):
-        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution"} for i in range(1, 4)]
+        units = [{"document_number": "18/7", "rede_id": f"R{i}", "reason": "refused_nested_contribution", "would_be": "speech"}
+                 for i in range(1, 4)]
         previous = {"tag": "2026.11.01", "export_format": 17, "withheld_reden": [units[2]]}
 
         def assemble(current):

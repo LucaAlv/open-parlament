@@ -190,19 +190,31 @@ Also: the N9 definition `build_site._codebook_withheld` (DATA.md) says "eine Red
 **Priority:** P2
 **Depends on:** owner decision
 
-### Store gate: compare each stored `withheld_units.would_be` with the report
+### ~~Store gate: compare each stored `withheld_units.would_be` with the report~~
 
 **What:** ~~`validate_store_gate.py` checks each unprinted row against the recomputed cut (item 16d of "Cut Protokoll files"), but not the new `withheld_units.would_be` against the report's withheld record. A persist or carry-forward that wrote a stale or wrong `would_be` would move `erste-reden` with nothing raised. Fix: compare the stored value per (sitting, `rede_id`) with the report's `xml_withheld` record, as for unprinted rows.~~ **Done (2026-12-07, gate-leftovers):** check 10, `withheld_would_be_check`, compares them per (sitting, cleaned `rede_id`), both ways, and names a sitting with stored withheld units but no cached report (`test_the_stored_would_be_matches_the_report`, `test_the_gate_run_applies_check_10`). The replay writes the report it compares against, so it proves the store holds the replayed report's value, not that the parse is right.
 
-What remains is the paragraph below: the release tooling.
+~~What remains is the paragraph below: the release tooling.~~
 
-The release and correction-proof tooling misses a `would_be` change too (branch review, 2026-12-06): the manifest's `withheld_reden` entries carry only (document_number, rede_id, reason), so `release_changes.withheld_reason_changed` and CHANGES.md compare only `reason`, and `compare_store_values._withheld_rows` compares only (reason, word_count). Editing `reads_as` on an existing reviewed entry flips `would_be` (say `speech` to `beitrag`) with `reason` still `reviewed` and moves erste-reden debut rows; in an incomplete week no Fakt value moves either, so neither the changelog nor the README recipe "Validate a data correction" shows it. Carry `would_be` in both.
+~~The release and correction-proof tooling misses a `would_be` change too (branch review, 2026-12-06): the manifest's `withheld_reden` entries carry only (document_number, rede_id, reason), so `release_changes.withheld_reason_changed` and CHANGES.md compare only `reason`, and `compare_store_values._withheld_rows` compares only (reason, word_count). Editing `reads_as` on an existing reviewed entry flips `would_be` (say `speech` to `beitrag`) with `reason` still `reviewed` and moves erste-reden debut rows; in an incomplete week no Fakt value moves either, so neither the changelog nor the README recipe "Validate a data correction" shows it. Carry `would_be` in both.~~ **Done (2026-12-09, would-be-release-tooling):** each manifest `withheld_reden` entry carries `would_be` (export format 37), required in the manifest being released and compared only where both sides carry it. A `would_be`-only change is its own set `withheld_would_be_changed` (with `previous_would_be`) in `changes.json`, an `Einordnung geändert: 18/7 R1 (speech → beitrag)` line in CHANGES.md, a run-summary block, and a `compare_store_values` difference; it does not count against `WITHHELD_CAP`. A key whose reason turned to or from `erased` and whose `would_be` changed is in both sets and counts once (only such reason changes reach `withheld_reason_changed`). `publish_release.withheld_export_problem` compares `would_be` with the exported `withheld_units` rows. A schema-18 previous store gives no `ChangesError` in the run summary and is still compared on reason and word count (`test_a_change_of_would_be_is_listed_and_not_capped`, `test_the_run_summary_names_a_would_be_change`, `test_a_would_be_change_is_listed`). No stored figure moves.
 
 **Context:** schema 19 (2026-12-06). Not done in that change because other sessions were editing the gate at the time.
 
 **Effort:** S
 **Priority:** P3
 **Depends on:** schema 19
+
+### Publish never checks a withheld Beitrag's reason against the export
+
+**What:** `publish_release.withheld_export_problem` compares each manifest `withheld_beitraege` entry's `reason` with its exported `withheld_contributions` row, but `test_the_withheld_list_must_match_the_exported_rows` (`tests/test_publish_release.py`) checks only which keys the two lists hold. A mutant that drops `reason` from the Beitrag comparison passes the whole suite (coverage audit of the would-be-release-tooling ship, 2026-12-10). This predates that branch and is no correctness defect: every erased Beitrag's reason is `erased` today.
+**Fix:** add a "changed reason" case for a Beitrag to that test, e.g. the manifest says `refused_nested_contribution` where the export says `erased`, and assert the refusal names `withheld_beitraege`.
+**Priority:** P3 (test hygiene)
+
+### A previous manifest may omit `would_be` at any export format
+
+**What:** `release_changes.withheld_changes` reads the previous manifest with `require_would_be=False` whatever its `export_format`, while the neighbouring lists are gated by format (`required=not _before(previous_manifest, WITHHELD_LIST_FORMAT)`). A previous manifest at format 37 or later whose `withheld_reden` entries lack `would_be` passes, and `withheld_would_be_changed` comes out empty for those keys, so a reclassification goes unlisted in CHANGES.md. Found by the adversarial review of the would-be-release-tooling ship (2026-12-10). Latent: the previous manifest is checked against its release tag first, so only a damaged published manifest reaches it, and none is published yet.
+**Fix:** add `WOULD_BE_LIST_FORMAT = 37` to `release_changes.py`, pass `require_would_be=not _before(previous_manifest, WOULD_BE_LIST_FORMAT)`, and add a `test_release_changes` case for a format-37 previous manifest without `would_be`.
+**Priority:** P3
 
 ### Store gate checks 8 and 10: edges the gate-leftovers review left
 
