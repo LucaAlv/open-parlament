@@ -3,6 +3,7 @@ unit is where the wording rules read it as something else, and the check of the
 stored Reden against DIP's types."""
 
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -443,6 +444,20 @@ def named(rows):
     return [(row['rede_id'], row['problem']) for row in rows]
 
 
+def store_holding(path, *numbers):
+    """A store at ``path`` that holds the sittings ``numbers``: the ``protocols`` table, which is all check 7 reads of
+    it. Replaces the file, so a step of a test can change what the store holds."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    conn = sqlite3.connect(path)
+    conn.execute('CREATE TABLE protocols (id TEXT, document_number TEXT)')
+    conn.executemany('INSERT INTO protocols VALUES (?, ?)', [(number, number) for number in numbers])
+    conn.commit()
+    conn.close()
+    return path
+
+
 class DipTypedRedenTests(unittest.TestCase):
     # Value: protects=a stored Rede DIP types as a Kurzintervention, Erwiderung or Erklärung at its place is named, through a Wahlkreis
     #   in brackets and a dropped accent; fails_when=the match misses it (18/203 Dağdelen); why_new=new guard; seam=none
@@ -640,26 +655,35 @@ class DipTypedRedenTests(unittest.TestCase):
             (data / 'plenarprotokoll-catalog.json').write_text('{}', encoding='utf-8')
             audit = build.write_classification_diagnostics(Path(tmp), [{'report': found}])
             self.assertEqual([row['rede_id'] for row in audit['reden_dip_types_otherwise']], ['ID1'])
-            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 1, 'rows': audit['reden_dip_types_otherwise'], 'problems': []})
+            store = store_holding(Path(tmp) / 'store.sqlite', '21/900')
+            self.assertEqual(gate.dip_typed_check(Path(tmp), store),
+                             {'reports': 1, 'rows': audit['reden_dip_types_otherwise'], 'problems': []})
 
     # Value: protects=the gate reads only the reports the store holds, and a run that reads none fails; fails_when=an excluded
-    #   sitting's report fails the gate, or an empty directory passes check 7; why_new=TODOS item 7; seam=none
+    #   sitting's report fails the gate, a report of a sitting the store does not hold is read, or an empty directory passes
+    #   check 7; why_new=TODOS item 7 and "Cut rule 4 and gate check 8" item 12; seam=none
     def test_the_gate_reads_the_stored_sittings_and_fails_on_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / 'data'
             data.mkdir()
-            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 0, 'rows': [], 'problems': []})
-            self.assertFalse(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp))))
+            store = Path(tmp) / 'store.sqlite'
+            store_holding(store)
+            self.assertEqual(gate.dip_typed_check(Path(tmp), store), {'reports': 0, 'rows': [], 'problems': []})
+            self.assertFalse(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp), store)))
             found = report([activity('Erwiderung', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], number='18/20')
             (data / 'plenarprotokoll-18-20.json').write_text(json.dumps(found), encoding='utf-8')
             (data / 'plenarprotokoll-catalog.json').write_text('{}', encoding='utf-8')
-            self.assertEqual(len(gate.dip_typed_check(Path(tmp))['rows']), 1)
+            # The store does not hold 18/20: its report is not read.
+            self.assertEqual(gate.dip_typed_check(Path(tmp), store), {'reports': 0, 'rows': [], 'problems': []})
+            store_holding(store, '18/20')
+            self.assertEqual(len(gate.dip_typed_check(Path(tmp), store)['rows']), 1)
             (data / 'coverage-exclusions.json').write_text(json.dumps({'exclusions': [
                 {'document_number': '18/20', 'reason': 'source_defect', 'reason_detail': 'test'}]}), encoding='utf-8')
-            self.assertEqual(gate.dip_typed_check(Path(tmp)), {'reports': 0, 'rows': [], 'problems': []})
+            self.assertEqual(gate.dip_typed_check(Path(tmp), store), {'reports': 0, 'rows': [], 'problems': []})
             clean = report([activity('Rede', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], number='21/900')
             (data / 'plenarprotokoll-21-900.json').write_text(json.dumps(clean), encoding='utf-8')
-            self.assertTrue(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp))))
+            store_holding(store, '18/20', '21/900')
+            self.assertTrue(gate.dip_typed_check_passes(gate.dip_typed_check(Path(tmp), store)))
 
 
 class DipTypedGuardGapTests(unittest.TestCase):
@@ -719,6 +743,7 @@ class DipTypedGuardGapTests(unittest.TestCase):
             out = Path(tmp) / 'out'
             (out / 'data').mkdir(parents=True)
             (out / 'data' / 'plenarprotokoll-21-900.json').write_text(json.dumps(found), encoding='utf-8')
+            store_holding(out / gate.STORE_RELATIVE, '21/900')  # check 7 reads the sittings the store holds
             with mock.patch.multiple(gate, **{**passing, **overrides}):
                 return gate.run_gate(out, Path(tmp) / 'scratch', '2026-11-30')
 
