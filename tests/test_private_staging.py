@@ -138,8 +138,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
     #   copy when it fails, whether computing it (a ChangesError on a blank or duplicate key) or printing it (a closed
     #   stderr), and keeps the old store; fails_when=the exception leaves the staged copy, which holds the full speech
     #   text, in the private directory until the next sweep; why_new=the summary ran outside the try that removes it;
-    #   seam=newly_withheld_lines raises, or sys.stderr.write raises; no_claim=a failing _same_content (TODOS, owned
-    #   elsewhere)
+    #   seam=newly_withheld_lines raises, or sys.stderr.write raises; no_claim=an interrupt (see the next test)
     def test_a_failing_run_summary_removes_the_staged_copy(self):
         import release_changes
 
@@ -167,6 +166,37 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
                 build.rebuild_database_from_entries(self.db, entries)
             self.assertEqual(before, self.db.read_bytes())
             self.assertEqual(self.staged_leftovers(), [])
+
+    # Value: protects=TODOS (aq): a Ctrl-C (any BaseException) from the staged store's creation to the swap removes
+    #   the staged copy, which holds the full speech text, and keeps the old store: while the store is opened, while
+    #   reports are persisted, and while the unchanged check compares it; fails_when=the cleanup catches only
+    #   Exception, or the connect and the _same_content call run outside it, so the copy stays in the private
+    #   directory until the next run's sweep; why_new=only the run summary was guarded against BaseException;
+    #   seam=pulse_store.connect, pulse_store.persist_report or _same_content raises KeyboardInterrupt;
+    #   no_claim=a kill (SIGKILL), which no cleanup survives
+    def test_an_interrupted_rebuild_removes_the_staged_copy(self):
+        self.rebuild([report()])
+        before = self.db.read_bytes()
+        real_connect = build.pulse_store.connect
+
+        def connect(path, *args, **kwargs):
+            if build._is_staged_copy(self.db.name, Path(path).name):
+                real_connect(path, *args, **kwargs).close()  # the staged file exists, then the interrupt comes
+                raise KeyboardInterrupt
+            return real_connect(path, *args, **kwargs)
+
+        for label, target, attribute, fake, kwargs in (
+                ("opening the staged store", build.pulse_store, "connect", {"new": connect}, {}),
+                ("persisting a report", build.pulse_store, "persist_report", {"side_effect": KeyboardInterrupt}, {}),
+                ("comparing it with the store", build, "_same_content", {"side_effect": KeyboardInterrupt},
+                 {"keep_if_unchanged": True})):
+            with self.subTest(label):
+                with mock.patch.object(target, attribute, **fake) as patched, self.assertRaises(KeyboardInterrupt):
+                    self.rebuild([report()], **kwargs)
+                if "side_effect" in fake:
+                    self.assertTrue(patched.called)
+                self.assertEqual(before, self.db.read_bytes())
+                self.assertEqual(self.staged_leftovers(), [])
 
     # Value: protects=the crash sweep takes only this store's staged copies: a prefix-named sibling store's copy and the writer lock of a store literally named like a staged copy stay, with the lock's inode; fails_when=the sweep pattern is name.*.tmp*, which deletes a held lock file and lets a second writer flock a fresh inode; why_new=all stores of one OUTPUT/data/ share one private directory; seam=none
     def test_the_sweep_takes_only_this_stores_staged_copies(self):

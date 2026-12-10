@@ -466,7 +466,8 @@ def release_repository(repo_root: Path, full_commit: str) -> str:
 
 
 def _run_tool(
-    run: Callable[..., Any], repo_root: Path, argv: list[str], *, label: str, timeout: int, env: dict[str, str] | None = None
+    run: Callable[..., Any], repo_root: Path, argv: list[str], *, label: str, timeout: int, env: dict[str, str] | None = None,
+    start_new_session: bool = False,
 ) -> tuple[Any, str | None]:
     """Run ``argv`` and return (its result, or None if it did not finish; why
     it failed, or None). Every failure reads ``<label> failed: <stderr>``,
@@ -474,7 +475,9 @@ def _run_tool(
     wraps it in its own refusal. Output that is not UTF-8 is read with
     replacement characters, so the tool's message survives instead of a
     traceback (TODOS (ad), (ai))."""
-    extra = {} if env is None else {"env": env}
+    extra: dict[str, Any] = {} if env is None else {"env": env}
+    if start_new_session:
+        extra["start_new_session"] = True
     try:
         result = run(argv, cwd=repo_root, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, **extra)
     except subprocess.TimeoutExpired:
@@ -492,9 +495,16 @@ def _gh(run: Callable[..., Any], repo_root: Path, args: list[str], *, timeout: i
 
 
 def _git_ls_remote(run: Callable[..., Any], repo_root: Path, args: list[str]) -> tuple[Any, str | None]:
-    """``_run_tool`` for ``git ls-remote *args`` against origin, with GIT_TIMEOUT."""
-    return _run_tool(run, repo_root, ["git", "ls-remote", *args], label="git ls-remote", timeout=GIT_TIMEOUT,
-                     env=build_revision.clean_env())
+    """``_run_tool`` for ``git ls-remote *args`` against origin, with GIT_TIMEOUT.
+    It runs without the caller's GIT_* variables, with GIT_TERMINAL_PROMPT=0 and
+    in a session of its own (no controlling terminal), so neither git nor ssh
+    can wait at a credential prompt until the timeout (TODOS (ao))."""
+    result, failure = _run_tool(run, repo_root, ["git", "ls-remote", *args], label="git ls-remote", timeout=GIT_TIMEOUT,
+                                env={**build_revision.clean_env(), "GIT_TERMINAL_PROMPT": "0"}, start_new_session=True)
+    if failure and result is not None:
+        failure += (" (if that is an authentication failure: git ls-remote runs without a terminal, so an ssh key needs "
+                    "ssh-agent and https a credential helper)")
+    return result, failure
 
 
 def _orphan_tag_advice(tag: str, repository: str) -> str:
@@ -509,6 +519,26 @@ def _orphan_tag_advice(tag: str, repository: str) -> str:
             f"git push origin :refs/tags/{tag}; and git tag -d {tag} if a fetch brought it here) and run again")
 
 
+def _origin_tag_refusal(tag: str, repository: str, full_commit: str) -> str:
+    """The refusal for a tag origin holds without a published release, where
+    gh release create would attach to it."""
+    advice = _orphan_tag_advice(tag, repository)
+    return (f"tag {tag} already exists on origin but has no published release: gh release create attaches to it and ignores "
+            f"--target {full_commit}. {advice[:1].upper() + advice[1:]}; otherwise build a new version (--next-version)")
+
+
+def _draft_advice(tag: str, repository: str) -> str:
+    """How to clear a draft data-* release. Never publish it by hand: a draft a
+    timed-out create left may lack assets, a hand-made one passed none of this
+    script's checks, and a published release is immutable (TODOS (au), (av))."""
+    repo = f"--repo github.com/{repository}"
+    return (f"check it with gh release view {tag} {repo}: a gh release create that timed out leaves a draft that may lack "
+            "assets, and this script makes no other draft, so one made by hand has passed none of its checks. Delete it "
+            f"(gh release delete {tag} --cleanup-tag {repo} removes the draft, and its tag if one was pushed; if gh then "
+            f"says the tag does not exist, the draft is still gone; and git tag -d {tag} if a fetch brought that tag here) "
+            "and run this script again")
+
+
 def remote_versions(repo_root: Path, run: Callable[..., Any], repository: str) -> set[str]:
     """The versions of the data-* releases gh lists as published. A draft data-*
     release refuses: a gh release create that timed out leaves one, and read
@@ -521,13 +551,14 @@ def remote_versions(repo_root: Path, run: Callable[..., Any], repository: str) -
         entries = [(entry["tagName"], entry["isDraft"]) for entry in json.loads(result.stdout)]
         if any(not isinstance(draft, bool) for _, draft in entries):
             raise TypeError("isDraft is not true or false")
+        if any(not isinstance(tag, str) for tag, _ in entries):
+            raise TypeError("tagName is not a string")
     except (ValueError, KeyError, TypeError) as exc:
         raise ReleaseError(f"gh release list returned something unreadable: {exc}") from exc
     for tag, draft in entries:
         if draft and release_version.version_of(tag):
             raise ReleaseError(
-                f"release {tag} on github.com/{repository} is a draft, not a published release (a gh release create that "
-                f"timed out leaves one); {_orphan_tag_advice(tag, repository)}"
+                f"release {tag} on github.com/{repository} is a draft, not a published release; {_draft_advice(tag, repository)}"
             )
     return {version for tag, _ in entries if (version := release_version.version_of(tag))}
 
@@ -822,7 +853,26 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
         if problem:
             raise ReleaseError(problem)
     released = remote_versions(repo_root, run, repository) if args.publish else set()
-    known = local_versions(repo_root, run) | released
+    local = local_versions(repo_root, run)
+    known = local | released
+    if args.publish and version in local and version not in released:
+        # Still refused (a release never takes a tag name this clone uses), but
+        # with the advice for what the tag is: a fetched orphan or a local-only
+        # tag, not a published release (TODOS (an)).
+        if remote_tag_exists(repo_root, run, tag):
+            raise ReleaseError(_origin_tag_refusal(tag, repository, full_commit))
+        raise ReleaseError(
+            f"tag {tag} is in this clone but not on origin, and github.com/{repository} has no published release for it; "
+            "a release never takes a tag name this clone already uses. If you deleted the tag on origin "
+            f"(git push origin :refs/tags/{tag}) but not here, or nothing else should mark it, delete it (git tag -d {tag}; "
+            f"check first with git show {tag}) and run again; otherwise build a new version (--next-version)"
+        )
+    if version in known and version not in released:
+        raise ReleaseError(
+            f"release {tag} already exists as a tag in this clone; a dry run does not ask gh for its releases, so it cannot "
+            "tell a published release from a tag a failed run or a fetch left: --publish asks origin and gh and names the "
+            "fix; if the release is published, build a new version (--next-version)"
+        )
     if version in known:
         raise ReleaseError(f"release {tag} already exists; releases are immutable, build a new version (--next-version)")
     # Origin's tags count for "older than the latest" and the previous manifest,
@@ -842,11 +892,7 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     if args.initial and known:
         raise ReleaseError(f"--initial, but data releases already exist ({', '.join(sorted(known, key=release_version.version_key))}); give --previous-manifest instead")
     if args.publish and remote_tag_exists(repo_root, run, tag):
-        advice = _orphan_tag_advice(tag, repository)
-        raise ReleaseError(
-            f"tag {tag} already exists on origin but has no published release: gh release create attaches to it and ignores "
-            f"--target {full_commit}. {advice[:1].upper() + advice[1:]}; otherwise build a new version (--next-version)"
-        )
+        raise ReleaseError(_origin_tag_refusal(tag, repository, full_commit))
     previous = None
     published_problem = None
     if args.previous_manifest:
@@ -894,27 +940,54 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
         # checksums are rehearsed as --publish runs them (TODOS (al)).
         args.output_dir.mkdir(parents=True, exist_ok=True)
         rehearsal = Path(tempfile.mkdtemp(dir=args.output_dir, prefix=".rehearsal-"))
+        existing = args.output_dir / tag
+        refused: ReleaseError | OSError | None = None
+        difference: str | None = None
+        unreadable: OSError | None = None
         try:
-            built, _ = build_release_directory(
-                exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes,
-                output_dir=rehearsal,
-            )
-            # A note, not a refusal: the unchecked file may be why they differ.
-            existing = args.output_dir / tag
-            difference = None
-            if existing.exists() or existing.is_symlink():
-                difference = directory_difference(existing, built) if existing.is_dir() and not existing.is_symlink() else "not a directory"
+            try:
+                built, _ = build_release_directory(
+                    exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes,
+                    output_dir=rehearsal,
+                )
+            except (ReleaseError, OSError) as exc:
+                # Raised again below, once the notes are out: --publish refuses
+                # the same way, and the other refusals still show (TODOS (aw)).
+                refused = exc
+            else:
+                # A note, not a refusal: the unchecked file may be why they differ.
+                if existing.exists() or existing.is_symlink():
+                    if existing.is_dir() and not existing.is_symlink():
+                        try:
+                            difference = directory_difference(existing, built)
+                        except OSError as exc:  # TODOS (ar)
+                            unreadable = exc
+                    else:
+                        difference = "not a directory"
         finally:
             shutil.rmtree(rehearsal, ignore_errors=True)
+        left = rehearsal.exists() or rehearsal.is_symlink()  # TODOS (ap)
         for line in header:
             out(line)
-        out("release directory: rehearsed in a temporary directory under --output-dir and removed: the --previous-manifest "
-            "is unchecked (see above); a dry run that can fetch the published datenstand.json builds it")
+        if refused:
+            out("release directory: the rehearsal under --output-dir refused (see the error: line); --publish refuses the same way"
+                + (f"; {rehearsal} could not be removed: remove it" if left else ""))
+        elif left:
+            out(f"release directory: rehearsed in {rehearsal}, which could not be removed (remove it): the --previous-manifest "
+                "is unchecked (see above); a dry run that can fetch the published datenstand.json builds it")
+        else:
+            out("release directory: rehearsed in a temporary directory under --output-dir and removed: the --previous-manifest "
+                "is unchecked (see above); a dry run that can fetch the published datenstand.json builds it")
         if difference:
             out(f"note: {existing} already exists and differs from this rehearsal ({difference}); --publish refuses it unless "
                 "the published datenstand.json builds the same files: remove it or use a fresh --output-dir")
+        if unreadable:
+            out(f"note: {existing} already exists but could not be read to compare it with this rehearsal ({unreadable}); "
+                "--publish reads it again and refuses it if it differs or stays unreadable: remove it or use a fresh --output-dir")
         out("dry run: nothing was published.")
         _would_refuse(out, waiting, unreleased, unreviewed)
+        if refused:
+            raise refused
         return
     release_dir, reused = build_release_directory(
         exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, output_dir=args.output_dir,
