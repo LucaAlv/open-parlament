@@ -470,6 +470,18 @@ Left by the `/gstack-ship` review of the release-leftovers branch (`70da26b`, 20
 
 Ship QA note (2026-12-08): the smoke probe of `publish_release.py` could not reach the changed code on the owner's machine, because `.context/site/data/exports` is `export_format` 32 and the script requires 34; the changed paths rest on the unit tests (real stand-in processes for a stalled `git ls-remote` and gh). A dry run against a rebuilt export would close that.
 
+Left by the `/gstack-ship` review of the release-script-edges branch (2026-12-10; native adversarial reader and the coverage audit; Codex and the batched specialist found nothing), none a correctness defect:
+
+(ax) Latent: `publish_release.remote_versions` asks `gh release list --limit 1000`. Past 1000 releases (code releases count too) the oldest published data release drops out of `released`, so under `--publish` a local tag for it gets `_origin_tag_refusal` (check with `gh release view`, then delete the tag) instead of "releases are immutable". It still refuses, and the advice starts with a check. Fix: page through `gh release list`, or ask `gh release view <tag>` for the one tag before choosing the advice. S, P4.
+
+(ay) Wording: `_git_ls_remote` adds its authentication hint ("an ssh key needs ssh-agent and https a credential helper") to every failure that returned a result, including an unreachable host or a missing repository. The hint is conditional ("if that is an authentication failure"). Fix: add it only when git's stderr reads like an auth failure (`Permission denied`, `Authentication failed`, `could not read Username`). S, P4.
+
+(az) Test gaps in `tests/test_publish_release.py` the coverage audit found by mutation (each mutant passed the suite; the code is right today):
+- No test drives an `OSError` (rather than a `ReleaseError`) out of the dry run's rehearsal: narrowing `except (ReleaseError, OSError)` to `ReleaseError` survives. Add a row to the "a staging problem refuses the dry run" subtest with `release_changes.render_markdown` raising `OSError("disk full")`, as `test_a_failed_release_build_leaves_nothing_behind` does.
+- No test covers a rehearsal that refuses and also cannot be removed: dropping the `; <dir> could not be removed: remove it` suffix, or printing it always, survives. In the same subtest, patch `shutil.rmtree` for `.rehearsal-*` and assert the suffix; in the plain case, assert it is absent.
+- The timeout, OSError and "no answer" rows of `test_a_git_ls_remote_that_stalls_or_cannot_run_is_refused` do not assert that the auth hint is absent: `if failure:` in place of `if failure and result is not None:` survives. Add `assertNotIn("ssh-agent", stderr)`.
+S, P4.
+
 **Why:** (a) and (b) are requests the operator cannot meet without erasing more than asked or deciding the inner turn first; (c) leaves a reader no sign that a Beitrag was removed.
 
 **Effort:** S each.

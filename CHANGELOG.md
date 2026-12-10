@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.34.0] - 2026-12-10
+
+The release script now tells the owner how to recover when a release cannot go ahead. It names the fix for a release tag left in the clone, a draft release left on GitHub, or a dry run whose rehearsal fails. It no longer waits at a password prompt or leaves private files behind. Every case refused before and still refuses, and nothing new is published. No figure, export or page moves.
+
+### Fixed
+
+- **A release tag in this clone with no published release names its fix.** With `--publish`, if origin holds the tag, the script asks the owner to check the release, then delete the tag or build a new version. If the tag exists only in this clone, the script names `git tag -d`. A dry run says it cannot tell a published release from a left-over tag and that `--publish` will name the fix. Before, every such tag got "releases are immutable, build a new version".
+- **A draft release gets its own advice.** The script says to check the draft and delete it, then run the script again. It never says to publish a draft by hand, because a draft a timed-out run left may lack files and a hand-made one passed none of the checks. A release list from gh whose tag name is not text is refused with a clear message instead of a traceback.
+- **Asking origin for its tags no longer waits at a password or passphrase prompt.** `git ls-remote` runs without a terminal and without the caller's `GIT_*` settings. If it fails, the message adds that an ssh key then needs ssh-agent and https a credential helper.
+- **A dry run whose rehearsal fails still prints its other notes.** It prints the release header, a line pointing at the error, "nothing was published" and every other reason `--publish` would refuse. Then it exits 1 as before. A rehearsal directory that cannot be removed is named, not reported as removed. An existing release directory that cannot be read becomes a note instead of stopping the dry run.
+- **An interrupted site build removes its private working copy.** A Ctrl-C while the build opens, fills or compares the new database now deletes the staged copy, which holds the full speech text. Before, it stayed in the private directory until the next run.
+
 ## [0.48.33.0] - 2026-12-10
 
 A release now notices when a withheld unit is reclassified while it stays withheld for the same reason. Editing how a reviewed unit is read can turn it from something that would count as a Rede into a Beitrag, or back, and that moves who is counted as giving a first Rede. Until now the release notes, the build's summary and the correction check compared only the reason, so such a change passed with nothing said. The data export's format goes from 36 to 37: the release manifest now names, for each withheld unit, what it would be if accepted. No stored figure, table or id changes.
