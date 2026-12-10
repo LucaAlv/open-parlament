@@ -7326,6 +7326,7 @@ def render_week_comparison_section(
         <article class="week-card">
           <h3>Wochenpuls</h3>
           <div class="week-metrics">{"".join(metric_cells)}</div>
+          {week_cut_note(weeks[current_week], WEEK_FIGURES_WHERE, "dieser Woche", tail=WEEK_FIGURES_TOP_TAIL)}
           <p class="week-note">Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung.</p>
         </article>
         <article class="week-card">
@@ -7441,16 +7442,20 @@ def render_week_comparison_section(
         spark_note = "Reden je Woche mit Sitzung"
     share_note += _speakers_note(compared_current)
 
-    # The earlier week's cut files shift every delta, so the sittings its compared
-    # figures hold are named: on a weekday basis, those on the shared weekdays.
+    # A cut file shifts every figure and delta of its week, so each side names the
+    # sittings its compared figures hold: on a weekday basis, those on the shared
+    # weekdays; otherwise (whole weeks, or no shared weekday) the whole week.
     before_entries = weeks[previous["week"]]
+    now_entries = weeks[current["week"]]
+    now_scope = "dieser Woche"
     if basis == "weekdays":
-        before_entries = [
-            entry for entry in before_entries
-            if date.fromisoformat(str(entry_protocol(entry).get("datum"))[:10]).weekday() in comparison["weekdays"]
-        ]
+        before_entries = _on_weekdays(before_entries, comparison["weekdays"])
+        now_entries = _on_weekdays(now_entries, comparison["weekdays"])
+        now_scope = "der verglichenen Sitzungstage"
+    now_cut_note = week_cut_note(now_entries, WEEK_FIGURES_WHERE, now_scope, tail=WEEK_FIGURES_TOP_TAIL)
     before_cut_note = week_cut_note(
-        before_entries, f"in den Vergleichswerten aus {previous['label']}", "der Vergleichswoche")
+        before_entries, f"in den Vergleichswerten aus {previous['label']}", "der Vergleichswoche",
+        tail=WEEK_COMPARED_TOP_TAIL)
     # Every plotted week's cut sittings, taken from the points the sparkline draws
     # (one span rule), with a legend for the marks it draws on them.
     spark_cut_note = week_cut_note(
@@ -7474,9 +7479,11 @@ def render_week_comparison_section(
         <article class="week-card">
           <h3>Wochenpuls</h3>
           <div class="week-metrics">{"".join(metric_cells)}</div>
+          {now_cut_note}
           {pulse_html.render_sparkline(points)}
           <p class="week-note">{pulse_html.esc(spark_note)}, letzte {pulse_html.format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")} bis {pulse_html.esc(current["label"])}.</p>
           {spark_cut_note}
+          {pulse_html.render_sparkline_table(points)}
         </article>
         <article class="week-card">
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
@@ -8072,6 +8079,23 @@ def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str, tail: s
     return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}{tail}</p>'
 
 
+#: Where the Wochenpuls card's note says a cut sitting's Reden are missing: the
+#: note stands right under the card's figures, Reden and Redetext both counted
+#: from the stored Reden.
+WEEK_FIGURES_WHERE = "in diesen Werten"
+#: The sentence after it for the card's Tagesordnungspunkte, which also stop at
+#: the cut (ADR 0006); no count, for the reason week_cut_top_note gives.
+WEEK_FIGURES_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen auch."
+#: The same sentence for the compared week's figures, after their note.
+WEEK_COMPARED_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen dort auch."
+
+
+def _on_weekdays(entries: list[dict[str, Any]], weekdays: list[int]) -> list[dict[str, Any]]:
+    """The sittings among ``entries`` held on one of ``weekdays`` (Monday 0)."""
+    return [entry for entry in entries
+            if date.fromisoformat(str(entry_protocol(entry).get("datum"))[:10]).weekday() in weekdays]
+
+
 def week_cut_top_note(entries: list[dict[str, Any]], scope: str) -> str:
     """The Debattenprofil card's note of the cut sittings among ``entries``: the
     store holds a cut sitting's Tagesordnungspunkte only as far as its file
@@ -8468,6 +8492,41 @@ def render_front_page(
     }}
     .spark-week > .spark-bar.open {{ outline:1px dashed var(--muted); outline-offset:1px; }}
     .week-spark.empty {{ background:#edf0f4; }}
+    /* The sparkline's values as text (DESIGN.md, Accessibility: a chart's table).
+       Table rules from DESIGN.md (hairlines, scope="row", numbers right-aligned in
+       mono); colours stay on the interim :root variables of this page. */
+    .spark-table summary {{
+      display:list-item;
+      list-style-position:inside;
+      min-height:44px;
+      line-height:44px;
+      color:var(--muted);
+      font-size:12px;
+      cursor:pointer;
+    }}
+    .spark-table summary:hover {{ color:var(--ink); }}
+    .spark-table summary:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }}
+    .spark-table table {{ width:100%; border-collapse:collapse; font-size:12px; }}
+    .spark-table :is(th, td) {{
+      padding:4px 6px;
+      border-top:1px solid var(--line);
+      text-align:left;
+      vertical-align:top;
+    }}
+    .spark-table thead th {{ color:var(--muted); font-weight:600; }}
+    .spark-table th[scope="row"] {{ font-weight:600; white-space:nowrap; }}
+    .spark-table .num {{
+      text-align:right;
+      font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric:tabular-nums;
+    }}
+    .spark-table thead .num {{ font-family:inherit; }}
+    .spark-table td:last-child {{ overflow-wrap:anywhere; }}
+    /* The global dark theme gives every details a panel and mutes every th; the
+       table sits on its card, and its week labels head their rows. .week-card
+       outweighs the (0,3,1) of that rule's :is() list. */
+    :root[data-theme="dark"] .week-card .spark-table {{ background:transparent !important; }}
+    :root[data-theme="dark"] .spark-table th[scope="row"] {{ color:var(--ink) !important; }}
     .week-list {{ display:grid; gap:8px; margin:0; padding:0; list-style:none; }}
     .week-row {{
       display:grid;

@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.32.0] - 2026-12-10
+
+The Wochenübersicht's Wochenpuls card now says, right under its figures, when a sitting of the shown week has a Protokoll file that stops early, so its Reden and Tagesordnungspunkte figures no longer read as the whole week. For KW 46/2026 it names 21/108, whose 37 Reden after the cut are missing. The compared week's note also says that its Tagesordnungspunkte after a cut are missing. The Reden-per-week chart can now be read without hovering. It is labelled as an image, and a collapsible table under it lists each week's Reden, the Reden DIP lists after a cut, and every sitting whose file stops early. No figure moves.
+
+### Added
+
+- **A table of the chart's values.** „Verlauf als Tabelle“ lists the plotted weeks, oldest first: the stored Reden, the Reden DIP lists after a cut („mindestens N“ where that count is a floor, „Anzahl offen“ where DIP has not counted them), and every sitting of the week whose file stops early. Keyboard and screen-reader users reach it, and so do touch screens, where nothing can be hovered. The chart is announced as an image that points to the table.
+
+### Changed
+
+- **The Wochenpuls card names the cut sittings its figures hold.** On a comparison by shared weekdays, it names only the shown week's sittings on those weekdays. When whole weeks are compared, or no weekday is shared, or there is no comparison week, it names every cut sitting of the week. The note's second sentence says the Tagesordnungspunkte called after the cut are missing too, without a count, since DIP's positions after a cut are not Tagesordnungspunkte.
+- **The compared week's note names its missing Tagesordnungspunkte.** „… fehlen in den Vergleichswerten aus KW 45/2026“ is now followed by the same sentence about Tagesordnungspunkte after the cut.
+- **The chart's bars no longer carry hover text.** Each week's values are now in the table.
+
 ## [0.48.31.0] - 2026-12-10
 
 A unit the owner has read and listed with what it really is (a `reads_as` entry on a withheld or erased unit) now changes how the units around it are labelled, not only its own row. Before, the parser labelled the whole TOP from its own misreading first and applied the owner's reading afterwards, so a reply to a unit read as a Rede could still be stored as an Erwiderung. In a test that reads `ID216604700` in 21/66 as a Rede, the next unit, `ID216604800`, now stays a Rede rather than becoming an Erwiderung: that TOP's printed Reden go from 5 to 6 and its Erwiderungen from 1 to 0. No entry on the reviewed list changes a neighbour's label, so on the 806-sitting reference store no figure moves (61,104 Reden, 46,510 Beiträge, 99 withheld units), and the nine sittings with a reading parse exactly as before.
