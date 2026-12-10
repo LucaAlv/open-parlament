@@ -15,6 +15,7 @@ import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
+import protocol_text
 import speech_kinds
 
 #: The version of the rule below. A cached report parsed under another (or none)
@@ -61,7 +62,7 @@ REFUSAL_FIX = (
 
 
 def _flat_text(root: ET.Element) -> str:
-    return re.sub(r"\s+", " ", "".join(root.itertext()).replace("­", ""))
+    return protocol_text.collapse_whitespace("".join(protocol_text.printed_parts(root)).replace("\xad", ""))
 
 
 def _page(value: Any) -> int | None:

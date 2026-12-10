@@ -481,7 +481,7 @@ def _clean(value: str | None) -> str:
 
 
 def _text(elem: ET.Element | None) -> str:
-    return _clean("".join(elem.itertext())) if elem is not None else ""
+    return protocol_text.printed_text(elem)
 
 
 def _unspaced(value: str) -> str:

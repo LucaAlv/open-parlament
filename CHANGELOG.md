@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.35.0] - 2026-12-10
+
+Four more readers of protocol text now skip printed page numbers, as the stored speech text already does. These are the reader of speech kinds (Fragestunde turns and the speaker lines it reads), the search for called Drucksachen, the search for a first-edition notice and the text of the vote review sheet. Before, a page-number anchor inside a paragraph would have added its number to the words they match. No figure, stored text, id or export moves. A replay of the 806 held sittings gave identical parses, notices, chair texts and all 676 stored vote-link tallies.
+
+### Fixed
+
+- **Four text readers skip page numbers.** Each now reads printed text through the shared paragraph reader. The vote review sheet still joins text pieces with a space, so a tally printed across table cells stays readable. On the held files page anchors carry text only in the front matter, so no current sitting changes.
+- **Deeply nested chair paragraphs no longer crash the vote-recommendation reader.** Copying a chair paragraph used to serialize it, which failed past about 1,000 nested elements, and failed on a paragraph followed by text in its parent. The copy now walks the tree without recursion and keeps nothing after the paragraph.
+
+### Changed
+
+- **The census of the Protokoll gap prints two counts the docs cite.** It names the speaker markers in zu-Protokoll Reden and how many lack a Redner-ID (4,044 and 0), and the page anchors in annex blocks and how many lack an id (4,609 and 0). Its table output is unchanged, byte for byte.
+- **One message for a speaker marker without a Redner-ID.** Both places that refuse such a marker in a zu-Protokoll Rede now build the same message.
+
 ## [0.48.34.0] - 2026-12-10
 
 The release script now tells the owner how to recover when a release cannot go ahead. It names the fix for a release tag left in the clone, a draft release left on GitHub, or a dry run whose rehearsal fails. It no longer waits at a password prompt or leaves private files behind. Every case refused before and still refuses, and nothing new is published. No figure, export or page moves.

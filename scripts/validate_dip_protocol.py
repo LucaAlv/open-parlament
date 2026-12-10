@@ -716,7 +716,7 @@ def called_drucksachen(top: ET.Element, *, heading: str, speech_count: int) -> l
     for paragraph in top.findall("p"):
         if (paragraph.attrib.get("klasse") or "").startswith("T"):
             continue
-        numbers += [number for number in vote_links.chair_numbers("".join(paragraph.itertext())) if number not in numbers]
+        numbers += [number for number in vote_links.chair_numbers(elem_text(paragraph)) if number not in numbers]
     return numbers
 
 
@@ -2307,6 +2307,13 @@ class UnlistedAnnexTextError(ValueError):
     nobody, so the sitting is refused (``UNLISTED_ANNEX_TEXT_FIX``)."""
 
 
+def _marker_without_redner_id(sitting: str, after_rede: str, raw: str | None) -> UnlistedAnnexTextError:
+    """The refusal for an annex <rede> whose speaker marker names no Redner-ID;
+    ``raw`` is the marker's ``id`` attribute, None where it has no <redner>."""
+    return UnlistedAnnexTextError(
+        f"{sitting}: annex <rede> {after_rede} holds a speaker marker without a Redner-ID (id {raw!r})")
+
+
 def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: set[str],
                      taken: Collection[str] = ()) -> None:
     """docs/source-errors.md E17: give each written Rede a zu-Protokoll annex
@@ -2516,8 +2523,7 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
             if not ids and redners:
                 # Every marker paragraph lacks a <redner> element: a marker
                 # without a Redner-ID, not a <rede> without a marker.
-                raise UnlistedAnnexTextError(
-                    f"{sitting}: annex <rede> {after_rede} holds a speaker marker without a Redner-ID (id None)")
+                raise _marker_without_redner_id(sitting, after_rede, None)
             if len(ids) != 1:
                 raise UnlistedAnnexTextError(
                     f"{sitting}: annex <rede> {after_rede} holds " + ("no speaker marker" if not ids else
@@ -2525,8 +2531,7 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
             for redner in redners:
                 if redner_key(redner) is None:
                     raw = redner.get("id") if redner is not None else None
-                    raise UnlistedAnnexTextError(
-                        f"{sitting}: annex <rede> {after_rede} holds a speaker marker without a Redner-ID (id {raw!r})")
+                    raise _marker_without_redner_id(sitting, after_rede, raw)
 
 
 def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list[dict[str, str]]) -> None:
@@ -3818,6 +3823,23 @@ def _document_numbers_in(text: str) -> list[str]:
     return list(dict.fromkeys(_DOCUMENT_NUMBER_RE.findall(text)))
 
 
+def _copy_element(elem: ET.Element) -> ET.Element:
+    """A deep copy of ``elem`` (tag, attributes, text and tails), its own tail
+    left out. Walks with an explicit stack, so deep nesting raises no
+    ``RecursionError``, and nothing is serialized, so a text tail after ``elem``
+    cannot make the copy unreadable."""
+    copy = ET.Element(elem.tag, dict(elem.attrib))
+    copy.text = elem.text
+    stack = [(elem, copy)]
+    while stack:
+        source, target = stack.pop()
+        for child in source:
+            child_copy = ET.SubElement(target, child.tag, dict(child.attrib))
+            child_copy.text, child_copy.tail = child.text, child.tail
+            stack.append((child, child_copy))
+    return copy
+
+
 def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
     """(top_id, text) of uninterrupted chair passages, joining adjacent
     paragraphs so an announcement can continue into the next one. Speeches,
@@ -3826,7 +3848,7 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
     continued = False
 
     def chair_text(paragraph: ET.Element) -> str:
-        copy = ET.fromstring(ET.tostring(paragraph))
+        copy = _copy_element(paragraph)
         for note in copy.findall(".//fussnote"):
             note.clear()
         for mark in copy.findall(".//sup"):

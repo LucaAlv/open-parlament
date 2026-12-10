@@ -11,7 +11,13 @@ DATA_DIR holds `open-parlament.sqlite`, `plenarprotokoll-*.json` and
 stored count of Reden zu Protokoll differ or whose XML prints the notice of a
 first edition ("Der gesamte und damit endgültige Stenografische Bericht der N.
 Sitzung wird am … veröffentlicht."). Totals and the sittings where DIP lists a
-Rede past the XML's last `<rede>` without the notice go to stderr.
+Rede past the XML's last `<rede>` without the notice go to stderr, and after
+them two counts over every sitting's zu-Protokoll annexes (`<anlagen-text>`
+blocks `validate_dip_protocol.zu_protokoll_annex_type` names): the speaker
+markers (`<p klasse="redner">`) of their `<rede>`s, and how many name no
+Redner-ID (`redner_key` is None); and the page anchors anywhere in the annexes'
+`<anlagen-text>` blocks, and how many have no `id`. docs/source-errors.md E17
+and TODOS.md ("Loose annex paragraphs") quote both.
 
 The cut is the page and quadrant of the last `<rede>` outside the annexes, as the
 XML's own Inhaltsverzeichnis gives it (20/210: as DIP gives it). DIP positions after it are in the part the
@@ -57,7 +63,13 @@ import json
 import re
 import sqlite3
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+import protocol_text  # noqa: E402
+import validate_dip_protocol as dip  # noqa: E402
 
 NOTICE = re.compile(r"gesamte und damit endgültige Stenografische Bericht")
 NOTICE_DATE = re.compile(r"Sitzung wird am (\d+\.\s*\w+ \d{4})")
@@ -100,6 +112,23 @@ def xml_cut(xml: str) -> tuple[int, str]:
     return max(places, default=(0, ""))
 
 
+def annex_counts(root: ET.Element) -> collections.Counter:
+    """The speaker markers of the zu-Protokoll annexes' <rede>s and those without
+    a Redner-ID; the page anchors of every annex block and those without an id."""
+    counts: collections.Counter = collections.Counter()
+    for block in root.findall("./anlagen/anlage/anlagen-text"):
+        if dip.zu_protokoll_annex_type(block) is not None:
+            for rede in block.iter("rede"):
+                for marker in rede.findall("p[@klasse='redner']"):
+                    counts["markers"] += 1
+                    counts["markers_without_id"] += dip.redner_key(marker.find("redner")) is None
+        for anchor in block.iter("a"):
+            if protocol_text.is_page_anchor(anchor):
+                counts["anchors"] += 1
+                counts["anchors_without_id"] += anchor.get("id") is None
+    return counts
+
+
 def main(data: Path) -> None:
     con = sqlite3.connect(f"file:{data}/open-parlament.sqlite?mode=ro", uri=True)
     stored_kinds: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
@@ -126,12 +155,14 @@ def main(data: Path) -> None:
     ).split()
     print("\t".join(columns))
     totals: dict[tuple[str, str], collections.Counter] = collections.defaultdict(collections.Counter)
+    annexes: collections.Counter = collections.Counter()
     reports = [json.loads(path.read_text()) for path in data.glob("plenarprotokoll-*-*.json")]
     reports.sort(key=lambda r: [int(x) for x in r["protocol"]["dokumentnummer"].split("/")])
     for report in reports:
         number = report["protocol"]["dokumentnummer"]
         xml = (data / "xml" / f"plenarprotokoll-{number.replace('/', '-')}.xml").read_text()
         flat = xml.replace("\u00ad", "")
+        annexes += annex_counts(ET.fromstring(xml))
         notice = bool(NOTICE.search(flat))
         acts = report["api_records"]["aktivitaeten"]
         kinds = collections.Counter(a["aktivitaetsart"] for a in acts)
@@ -182,6 +213,10 @@ def main(data: Path) -> None:
         )))
     for key in sorted(totals):
         print(key, dict(totals[key]), file=sys.stderr)
+    print(f"speaker markers in the <rede>s of zu-Protokoll blocks: {annexes['markers']}, "
+          f"without a Redner-ID: {annexes['markers_without_id']}", file=sys.stderr)
+    print(f"page anchors in annex blocks: {annexes['anchors']}, without an id: {annexes['anchors_without_id']}",
+          file=sys.stderr)
 
 
 if __name__ == "__main__":
