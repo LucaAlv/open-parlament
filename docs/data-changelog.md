@@ -64,8 +64,8 @@ withheld_reden_released  derived: [{document_number, rede_id, reason, would_be}]
 withheld_reason_changed  derived: withheld in both releases with the reason turned to or from `erased`, each with previous_reason
                          (and the current would_be)
 withheld_would_be_changed  derived: withheld in both releases, both carrying would_be, with would_be changed, each with
-                         previous_would_be; not counted against WITHHELD_CAP. A key whose reason and would_be both changed
-                         is in both lists
+                         previous_would_be; not counted against WITHHELD_CAP. A key whose reason turned to or from
+                         `erased` and whose would_be changed is in both lists
 withheld_beitraege_added     derived: erased Beiträge in this release's withheld_beitraege, not in the previous one's (ADR 0007)
 withheld_beitraege_released  derived: erased Beiträge in the previous release's withheld_beitraege, not in this one's
 corrections      authored
