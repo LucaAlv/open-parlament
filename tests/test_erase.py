@@ -1079,21 +1079,26 @@ class SiteTests(unittest.TestCase):
 
     # Value: protects=a card whose withheld parent would not be a Rede (would_be other than "speech", e.g. a unit read as
     #   a Zwischenfrage) calls it „Bezugseinheit“, as withheld_noun calls it „Einheit“ on the line it links to; one
-    #   that would be a Rede keeps „Bezugsrede“; fails_when=the card calls every withheld parent a Rede (TODOS.md
-    #   "reads_as" item 8); why_new=no stored card points at such a unit yet (22 in the replay of 2026-12-06); seam=render
+    #   that would be a Rede keeps „Bezugsrede“; a nested turn of such a unit (an erased one keeps its turns) calls it
+    #   „Enthaltende Einheit“, or „Enthaltende Rede“ where it would be a Rede; fails_when=the card calls every withheld
+    #   parent a Rede (TODOS.md "reads_as" item 8), or a nested turn's withheld parent loses „Enthaltende“;
+    #   why_new=no stored card points at such a unit yet (22 in the replay of 2026-12-06); seam=render
     def test_a_card_names_a_withheld_parent_by_what_it_would_be(self):
         import render_html as html
         from stable_ids import contribution_occurrence_id, withheld_occurrence_id
-        for would_be, label in (("beitrag", "Bezugseinheit"), ("speech", "Bezugsrede"), ("own_words", "Bezugseinheit")):
-            item = {"index": 1, "xml_speakers": [],
-                    "xml_contributions": [{"kind": "kurzintervention", "sequence": 2, "rede_id": "K1", "parent_rede_id": "W1",
-                                           "speaker": {}, "paragraphs": ["Text."]}],
-                    "xml_withheld": [{"rede_id": "W1", "sequence": 1, "reason": "reviewed", "would_be": would_be}]}
-            cards = html.render_contribution_details(item, {"id": "21/1"})
-            start = cards.index(f'id="{contribution_occurrence_id("21/1", 1, 2, "K1")}"')
-            card = cards[start:cards.index("</details>", start)]
-            with self.subTest(would_be):
-                self.assertIn(f'<a href="#{withheld_occurrence_id("21/1", "W1")}">{label}</a> (zurückgehalten)', card)
+        for kind, rede_id, unit_label, rede_label in (("kurzintervention", "K1", "Bezugseinheit", "Bezugsrede"),
+                                                      ("zwischenfrage", "nested:W1:3", "Enthaltende Einheit", "Enthaltende Rede")):
+            for would_be in ("beitrag", "speech", "own_words"):
+                label = rede_label if would_be == "speech" else unit_label
+                item = {"index": 1, "xml_speakers": [],
+                        "xml_contributions": [{"kind": kind, "sequence": 2, "rede_id": rede_id, "parent_rede_id": "W1",
+                                               "speaker": {}, "paragraphs": ["Text."]}],
+                        "xml_withheld": [{"rede_id": "W1", "sequence": 1, "reason": "reviewed", "would_be": would_be}]}
+                cards = html.render_contribution_details(item, {"id": "21/1"})
+                start = cards.index(f'id="{contribution_occurrence_id("21/1", 1, 2, rede_id)}"')
+                card = cards[start:cards.index("</details>", start)]
+                with self.subTest(rede_id=rede_id, would_be=would_be):
+                    self.assertIn(f'<a href="#{withheld_occurrence_id("21/1", "W1")}">{label}</a> (zurückgehalten)', card)
 
     # Value: protects=a card whose parent key is blank links nothing, rather than the withheld row whose key is also
     #   blank; fails_when=the parent lookup runs on a whitespace-only key and the withheld id functions read both as None;

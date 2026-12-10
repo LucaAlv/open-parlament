@@ -388,6 +388,21 @@ class ReadUnitTests(unittest.TestCase):
                 parsed = parse(text, [read('ID2', redner_id, reading)])
                 self.assertEqual(kinds(parsed), (['ID1'], [('ID3', 'kurzintervention', 'ID1')]))
                 self.assertEqual(withheld_ids(parsed), ['ID2'])
+        # Value: protects=between a Kurzintervention and its reply such a unit leaves the open run open: the main
+        #   Redner's reply still needs an entry (the 20/210 rule), and a listed Erwiderung still names its Redner's own
+        #   Rede as the Kurzintervention's parent (19/3, 19/61); fails_when=the read unit takes the listed path and ends
+        #   the run (`previous` set to it), or the parent rewrite counts it as a break; why_new=the rows above put it
+        #   before the Kurzintervention only; seam=reviewed
+        for reading, owner, redner_id in (('zwischenfrage', MAIER, '11000003'), ('own_words', NEXT, '11000004')):
+            def run(reply):
+                return (rede('ID1', HIRTE, MAIN) + rede('ID2', NEXT, MAIN) + rede('ID3', DEMASI, REMARK)
+                        + rede('ID4', owner, '<p>Ist Ihnen das bekannt?</p>') + rede('ID5', reply, REMARK))
+            listed = [entry('ID3', '11000002', 'kurzintervention'), read('ID4', redner_id, reading)]
+            with self.subTest(reading, between='kurzintervention and reply'):
+                parsed = parse(run(HIRTE), listed + [entry('ID5', '11000001', 'erwiderung')])
+                self.assertEqual(kinds(parsed), (['ID1', 'ID2'], [('ID3', 'kurzintervention', 'ID1'), ('ID5', 'erwiderung', 'ID1')]))
+                with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, r'19/1 T1 ID5 .*list it as erwiderung or rede'):
+                    parse(run(NEXT), listed)
 
     # Value: protects=a reading in a Fragestunde TOP (or the merged Befragung/Fragestunde heading of 20/136) stops the run
     #   before classification, as no entry needs one there yet; fails_when=a reading is applied to a turn
