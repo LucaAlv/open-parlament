@@ -4153,6 +4153,25 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self.assertIn(f"Could not read cached protocol catalog {catalog}", stderr.getvalue())
             self.assertIn(f"Skipping unreadable cached dossier {bad_report}", stderr.getvalue())
 
+    # Value: protects=a cached report of a sitting the catalog or an earlier report already lists by number is not listed again, and the catalog's record stays the one listed, while a new number under a listed id is still added; fails_when=the rewritten skip in load_cached_protocols no longer checks the number, so an offline build lists a sitting twice or swaps in the report's record for the catalog's; why_new=coverage audit of cached-input-loaders (no test had a report whose number is already listed); seam=load_cached_protocols; no_claim=the offline render beyond the protocol list
+    def test_load_cached_protocols_lists_a_sitting_once_by_its_number(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp)
+            data = output_dir / "data"
+            data.mkdir()
+            listed = self._catalog_protocol("21/84", "5799", "2026-06-12")
+            (data / "plenarprotokoll-catalog.json").write_text(
+                json.dumps({"authoritative": True, "protocols": [listed]}), encoding="utf-8")
+            for name in ("plenarprotokoll-21-84.json", "plenarprotokoll-21-84 copy.json"):
+                report = {"protocol": {**listed, "titel": "from the report"}}
+                (data / name).write_text(json.dumps(report), encoding="utf-8")
+            for number, datum in (("21/85", "2026-06-13"), ("21/86", "2026-06-14")):
+                report = {"protocol": self._catalog_protocol(number, "5800", datum)}
+                (data / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(report), encoding="utf-8")
+            protocols = build_site.load_cached_protocols(output_dir)
+            self.assertEqual([p["dokumentnummer"] for p in protocols], ["21/86", "21/85", "21/84"])
+            self.assertEqual(protocols[2]["titel"], "Protokoll 21/84")
+
     def test_online_main_without_week_skips_the_archive_check(self) -> None:
         protocol = self._catalog_protocol("21/84", "5799", "2026-06-12")
         with tempfile.TemporaryDirectory() as tmp:
