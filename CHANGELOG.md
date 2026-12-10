@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.31.0] - 2026-12-10
+
+A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.
+
+### Fixed
+
+- **Two reports under one protocol id stop the build.** The error names both files and both sittings, and its fix re-fetches both sittings, since nothing tells which report holds the wrong id. This also holds for an offline build without a catalog. A repeat is let through only when every sitting it involves is on the exclusion list, so an excluded copy that carries a kept sitting's id is refused too.
+- **The facts command refuses a second report of a sitting or of an id.** It prints one line naming the files and says how to fix it.
+- **A cache file that is not UTF-8 is named.** The offline loader warns about the catalog or report it could not read and goes on, as it already did for a file that is not valid JSON.
+- **Each cached-input error ends with one period.** Before, most ended their fix without a period.
+
 ## [0.48.29.0] - 2026-12-09
 
 The check that compares each stored unit's Kind with DIP's now also reaches units without a page and units whose page DIP prints differently, which it could not see before. Such a unit is compared with the Aktivitäten DIP lists for that person anywhere in the sitting, so a Rede that DIP types as an Erwiderung or Kurzintervention a page away is now named for review. Before, the check matched only the exact page and quadrant, which left whole sittings unchecked (20/80, 21/109, the last 61 units of 19/118, and the three sittings whose XML prints no page, 20/97, 20/210 and 19/161). On the 806-sitting reference store, 3,060 more units are compared and one more unit is named: 18/54 `ID1805401600` (Tauber), stored as a Rede at 4912B where DIP lists an Erwiderung at 4911B. A tagged export refuses it until the owner has read it and listed it. No page, Rede, Beitrag, Kind count or other figure moves.
