@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.30.0] - 2026-12-10
+
+The release check of the stored data judges three things more exactly. A sitting is no longer called possibly cut because DIP lists an unrelated entry without an id, the check that looks for DIP-typed Reden reads exactly the sittings the store holds, and a sitting stored under a malformed number is named for that cause. No stored figure, table or id changes, and none of the 806 stored sittings gives a different result.
+
+### Fixed
+
+- **An id-less Rede zu Protokoll no longer stops an unmarked sitting at the release check.** The check for sittings that look cut refused any DIP entry without an id, including a Rede zu Protokoll that it does not count. The online build never runs that check, so such a sitting was stored and then failed every release check. It now refuses only an id-less Rede it counts, and its message says how to fix it. The cut rule still refuses an id-less Rede zu Protokoll where it builds an entry from one.
+- **The check for DIP-typed Reden reads only the sittings the store holds.** It read every cached report in the data folder, so a stray second copy of a report was counted (807 reports where 806 are held) and judged twice, with no message naming the copy. It now reads each stored sitting once, names a second copy, and leaves a report of a sitting the store does not hold unread.
+- **A malformed stored number is named for what it is.** The check on the would-be class of withheld units said "stored under no Dokumentnummer" of every stored number that is not of the form `<WP>/<Nr>`, including a malformed one the store did read (such as `21/x`). It now compares the number with the sitting's protocol id and says which case it is.
+
+### Changed
+
+- **A test now fails if the DIP-typed check ignores an unreadable cached report.** Until now the check could stop failing on such a report with every test still green.
+
 ## [0.48.29.0] - 2026-12-09
 
 The check that compares each stored unit's Kind with DIP's now also reaches units without a page and units whose page DIP prints differently, which it could not see before. Such a unit is compared with the Aktivitäten DIP lists for that person anywhere in the sitting, so a Rede that DIP types as an Erwiderung or Kurzintervention a page away is now named for review. Before, the check matched only the exact page and quadrant, which left whole sittings unchecked (20/80, 21/109, the last 61 units of 19/118, and the three sittings whose XML prints no page, 20/97, 20/210 and 19/161). On the 806-sitting reference store, 3,060 more units are compared and one more unit is named: 18/54 `ID1805401600` (Tauber), stored as a Rede at 4912B where DIP lists an Erwiderung at 4911B. A tagged export refuses it until the owner has read it and listed it. No page, Rede, Beitrag, Kind count or other figure moves.
