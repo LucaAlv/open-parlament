@@ -2057,7 +2057,9 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            parent_label = "Enthaltende Rede" if c["kind"] == speech_kinds.ZWISCHENFRAGE or (key_text(c.get("rede_id")) or "").startswith("nested:") else "Bezugsrede"
+            # The parser emits a Zwischenfrage only as a nested turn (``nested:``), so the key alone tells them apart.
+            contained = (key_text(c.get("rede_id")) or "").startswith("nested:")
+            parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
                 if key_text(speech.get("rede_id")) == parent:
                     containing = f'<a href="#{esc(speech_anchor(item, speech, i))}">{parent_label}</a>'
@@ -2085,13 +2087,17 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                 # Rede it answers is withheld (ADR 0005) or erased (ADR 0007): link to that
                 # Rede's name on the line render_top_withheld prints, matched through the id
                 # function. The line gives the reason; the card says only that the Rede is
-                # withheld, or that its text was removed.
+                # withheld, or that its text was removed. A withheld unit that would not be a
+                # Rede (``would_be``, e.g. one read as a Zwischenfrage) is an „Einheit“ there,
+                # as ``withheld_noun`` calls it on that line.
                 anchor = withheld_occurrence_id(protocol.get("id"), parent)
                 for other in item.get("xml_withheld") or []:
                     if withheld_occurrence_id(protocol.get("id"), other.get("rede_id")) == anchor:
                         note = (speech_kinds.WITHHELD_REASONS[speech_kinds.ERASED][0]
                                 if other.get("reason") == speech_kinds.ERASED else "zurückgehalten")
-                        containing = f'<a href="#{esc(anchor)}">{parent_label}</a> ({esc(note)})'
+                        unit_label = parent_label if withheld_noun([other], 1) == "Rede" else (
+                            "Enthaltende Einheit" if contained else "Bezugseinheit")
+                        containing = f'<a href="#{esc(anchor)}">{unit_label}</a> ({esc(note)})'
                         break
         body = "".join(f'<p>{esc(text)}</p>' for text in c.get("paragraphs") or [])
         cards.append(f'<details class="speech-card" id="{esc(key)}"><summary><span class="party-dot"></span><strong>{name}</strong><em>{label}</em></summary><div class="speech-text">{source} {containing}{body}</div></details>')
@@ -3350,7 +3356,7 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
         )
     if not cards:
         if item.get("xml_withheld"):
-            noun = withheld_noun(item["xml_withheld"], 2)
+            noun = withheld_noun(item["xml_withheld"], len(item["xml_withheld"]))
             return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'

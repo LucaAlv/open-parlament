@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.31.0] - 2026-12-10
+
+A unit the owner has read and listed with what it really is (a `reads_as` entry on a withheld or erased unit) now changes how the units around it are labelled, not only its own row. Before, the parser labelled the whole TOP from its own misreading first and applied the owner's reading afterwards, so a reply to a unit read as a Rede could still be stored as an Erwiderung. In a test that reads `ID216604700` in 21/66 as a Rede, the next unit, `ID216604800`, now stays a Rede rather than becoming an Erwiderung: that TOP's printed Reden go from 5 to 6 and its Erwiderungen from 1 to 0. No entry on the reviewed list changes a neighbour's label, so on the 806-sitting reference store no figure moves (61,104 Reden, 46,510 Beiträge, 99 withheld units), and the nine sittings with a reading parse exactly as before.
+
+### Changed
+
+- **A reading reaches its neighbours.** A unit read as a Kurzintervention needs its reply listed or read, a unit read as an Erwiderung is joined to the Rede it answers, and a unit read as an Erklärung leaves the reports that open a Befragung open. A unit read as a Zwischenfrage or as the Redner's own words is passed over like a remark from the chair, so it does not end or start a Rede.
+- **Readings the parser cannot apply are refused before labelling.** A reading inside a Fragestunde, a reading other than an Erklärung inside a Befragung, and a reading on a chair, procedural or listed unit stop the run with the unit named. The check that an oath or an acceptance of election is not read as a speech now runs on every read unit.
+- **A withheld unit is named by what it would be.** A Beitrag card whose parent unit is withheld and would not be a Rede calls it "Bezugseinheit" or "Enthaltende Einheit" rather than "Bezugsrede" or "Enthaltende Rede", and the line for cards without content counts its units with the right noun.
+- **A reading may not name a unit by a parser-made id.** Withhold entries with a reading now refuse the same ids erase entries do, such as `A<n>:<m>`.
+
 ## [0.48.30.0] - 2026-12-10
 
 The release check of the stored data judges three things more exactly. A sitting is no longer called possibly cut because DIP lists an unrelated entry without an id, the check that looks for DIP-typed Reden reads exactly the sittings the store holds, and a sitting stored under a malformed number is named for that cause. No stored figure, table or id changes, and none of the 806 stored sittings gives a different result.

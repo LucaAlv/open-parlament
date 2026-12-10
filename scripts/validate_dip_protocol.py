@@ -1024,6 +1024,53 @@ def mark_listed_units(redes: list[ET.Element], entries: dict[str, dict[str, str]
         rede.set("listed_unit", entry["kind"])
 
 
+def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]], formats: frozenset[str],
+                    sitting: str) -> None:
+    """Mark each ``<rede>`` of one TOP, as it stands after ``split_nested_reden``,
+    whose ``withhold`` or ``erase`` entry states what it is (``reads_as``; ``readings``
+    holds those entries by id, an erase entry before a withhold entry, as the emit
+    loop prefers it), for ``speech_kinds.classify_reden`` (``read_unit``), so the
+    neighbouring units are labelled from the reading, not from the misreading it
+    corrects. A separate attribute from ``listed_unit``, so a unit a ``UNIT_KINDS``
+    entry lists is still told from a read one.
+
+    Stops the run, in this order: a reading outside ``WITHHOLD_READING`` (a list
+    handed to ``parse_protocol_xml`` skips ``reviewed_units._check``); one on a
+    presidium unit, whose kind a presidium entry decides (as ``mark_listed_units``
+    refuses); one on a unit a ``UNIT_KINDS`` entry lists, whose kind that entry
+    decides; any reading in a Fragestunde TOP, whose turns ``fragestunde_turns``
+    reads (no entry needs one there yet); one in a Befragung other than an
+    Erklärung. The procedural guard needs pass 1 and stays in ``withheld_reading``.
+    A reading whose id names no ``<rede>`` is left to the unmatched-entry check."""
+    for rede in redes:
+        rid = rede.get("id") or ""
+        entry = readings.get(rid)
+        if entry is None:
+            continue
+        reading = entry["reads_as"]
+        if not isinstance(reading, str) or reading not in WITHHOLD_READING:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {rid}: reads_as {reading!r} is not one of "
+                f"{', '.join(sorted(WITHHOLD_READING))}")
+        if rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede):
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
+                "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
+        if rede.get("listed_unit"):
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {rid} is listed as a {rede.get('listed_unit')}, so its withhold or "
+                "erase entry cannot carry reads_as: the unit-kind entry decides what it is")
+        if speech_kinds.FRAGESTUNDE in formats:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {rid} stands in a Fragestunde, so its withhold or erase entry "
+                "cannot carry reads_as: its turns are read by fragestunde_turns; no entry needs a reading there yet")
+        if speech_kinds.BEFRAGUNG in formats and reading != speech_kinds.ERKLAERUNG:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold or erase entry cannot "
+                f"read it as {reading}: a Befragung's question format decides its kinds")
+        rede.set("read_unit", reading)
+
+
 #: The id of a Rede the parser makes from a speaker marker: ``N<n>`` from a speaker
 #: printed as ``<name>``, ``M<n>`` from a marker outside any ``<rede>``.
 MADE_UP_REDE_ID_RE = re.compile(r"[NM][1-9]\d*")
@@ -2909,38 +2956,23 @@ def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Excepti
     return speech_kinds.REDE_STATUS[label.kind]
 
 
-def withheld_reading(entry: dict[str, str], rede: ET.Element, label: "speech_kinds.RedeLabel", *, procedural: bool,
-                     refusal: Exception | None, formats: frozenset[str], sitting: str, rid: str) -> tuple[str, str | None]:
+def withheld_reading(entry: dict[str, str], label: "speech_kinds.RedeLabel", *, procedural: bool,
+                     refusal: Exception | None, sitting: str, rid: str) -> tuple[str, str | None]:
     """What a unit its ``withhold`` or ``erase`` entry withholds is: its ``would_be``
     and Kind. The entry decides that the unit is withheld, and what it would be only
     where it states that (``reads_as``, ``WITHHOLD_READING``); otherwise the label
     stands, and a kind ADR 0004 says must be reviewed first stays undecided
-    (``refusal``). A reading outside ``WITHHOLD_READING`` (a list handed to
-    ``parse_protocol_xml`` skips ``reviewed_units._check``), one on a procedural or
-    presidium unit, whose kind a presidium entry decides (as ``mark_listed_units``
-    refuses), one on a unit a ``UNIT_KINDS`` entry lists (``listed_unit``), whose
-    kind that entry decides, or one in a Befragung other than an Erklärung stops
-    the run."""
+    (``refusal``). Every other guard on a reading runs in ``mark_read_units``,
+    before classification; here, where pass 1 has run, a reading on a procedural
+    unit or one ADR 0004 says must be reviewed first (an oath answer or election
+    acceptance, ``procedural_candidate``) stops the run."""
     if "reads_as" not in entry:
         return would_be(label, procedural, refusal, unit=f"{sitting} {rid}"), label.kind
     reading = entry["reads_as"]
-    if not isinstance(reading, str) or reading not in WITHHOLD_READING:
-        raise reviewed_units.ReviewedUnitsError(
-            f"scripts/reviewed_units.json: {sitting} {rid}: reads_as {reading!r} is not one of "
-            f"{', '.join(sorted(WITHHOLD_READING))}")
-    if (procedural or isinstance(refusal, UnreviewedUnitError) or rede.get("reviewed_kind")
-            or speech_kinds.presidium_owner(rede)):
+    if procedural or isinstance(refusal, UnreviewedUnitError):
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
             "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
-    if rede.get("listed_unit"):
-        raise reviewed_units.ReviewedUnitsError(
-            f"scripts/reviewed_units.json: {sitting} {rid} is listed as a {rede.get('listed_unit')}, so its withhold or "
-            "erase entry cannot carry reads_as: the unit-kind entry decides what it is")
-    if speech_kinds.BEFRAGUNG in formats and reading != speech_kinds.ERKLAERUNG:
-        raise reviewed_units.ReviewedUnitsError(
-            f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold or erase entry cannot "
-            f"read it as {reading}: a Befragung's question format decides its kinds")
     return WITHHOLD_READING[reading]
 
 
@@ -3071,6 +3103,9 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     unit_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.UNIT_KINDS}
     own_words_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.OWN_WORDS}
     erase_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.ERASE}
+    # The entries that state what their unit is (reads_as), marked before classification
+    # (mark_read_units). An erase entry stands in for a withhold entry on the same unit.
+    read_entries = {rid: entry for rid, entry in {**reviewed_entries, **erase_entries}.items() if "reads_as" in entry}
     matched_erase: set[str] = set()
     matched_loose: set[str] = set()
     matched_entries: set[str] = set()
@@ -3136,6 +3171,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             if outer != rede.get("id") and outer in rid_pages:
                 rid_pages.setdefault(rede.get("id"), rid_pages[outer])
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
+        mark_read_units(redes, read_entries, top_format.formats, sitting)
         try:
             labels = speech_kinds.classify_reden(top, top_format.formats, top_format.continuation, sitting=sitting)
         except ValueError as exc:
@@ -3180,7 +3216,9 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             if label.kind == speech_kinds.UNREVIEWED_PRESIDIUM:
                 refused[rid] = UnreviewedUnitError(
                     f"{where}: presidium Rede at {rid} has no reviewed kind (scripts/reviewed_units.json, ADR 0004)", rede_id=rid)
-            if label.kind is None:
+            # A read unit is labelled from its reading, so the guard runs on it whatever the label
+            # (owner decision A3, 2026-12-09): a reading cannot settle what ADR 0004 says is reviewed.
+            if label.kind is None or rede.get("read_unit"):
                 preceding = speech_kinds.trailing_sitzungsleitung_text(redes[i - 1]) if i else ""
                 candidate = procedural_candidate(own_text.flat_text, heading, preceding)
                 if candidate:
@@ -3337,8 +3375,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         continue
                 else:
                     unit_would_be, unit_kind = withheld_reading(
-                        erase_entry, rede, label, procedural=rid in procedural_reden, refusal=refused.get(rid),
-                        formats=top_format.formats, sitting=sitting, rid=rid)
+                        erase_entry, label, procedural=rid in procedural_reden, refusal=refused.get(rid), sitting=sitting, rid=rid)
                     if "reads_as" in erase_entry:
                         readings[rid] = erase_entry["reads_as"]
                     withheld.append(withheld_record(rid, sequence, speech_kinds.ERASED, erase_entry["reason"], redner, page_ref,
@@ -3354,8 +3391,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                         f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
                         f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
                 unit_would_be, unit_kind = withheld_reading(
-                    entry, rede, label, procedural=rid in procedural_reden, refusal=refused.get(rid),
-                    formats=top_format.formats, sitting=sitting, rid=rid)
+                    entry, label, procedural=rid in procedural_reden, refusal=refused.get(rid), sitting=sitting, rid=rid)
                 if "reads_as" in entry:
                     readings[rid] = entry["reads_as"]
                 withheld.append(withheld_record(rid, sequence, "reviewed", entry["reason"], redner, page_ref, own_text, nested,
