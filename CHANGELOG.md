@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.33.0] - 2026-12-10
+
+A release now notices when a withheld unit is reclassified while it stays withheld for the same reason. Editing how a reviewed unit is read can turn it from something that would count as a Rede into a Beitrag, or back, and that moves who is counted as giving a first Rede. Until now the release notes, the build's summary and the correction check compared only the reason, so such a change passed with nothing said. The data export's format goes from 36 to 37: the release manifest now names, for each withheld unit, what it would be if accepted. No stored figure, table or id changes.
+
+### Changed
+
+- **The release manifest says what each withheld unit would be.** Each entry of `withheld_reden` in `datenstand.json` now carries `would_be` (for example `speech` or `beitrag`), the same value the exported `withheld_units` table holds. A release refuses a manifest whose entries lack it, and refuses one whose values differ from the exported rows.
+- **A reclassified withheld unit is listed in the release notes.** `changes.json` has a new list, `withheld_would_be_changed`, with the previous value for each unit, and CHANGES.md shows a line such as `Einordnung geändert: 18/7 R1 (speech → beitrag)`. It is shown only where both releases name the value. It does not count toward the limit of newly withheld units a release may ship without confirmation, since no new text is held back. A unit whose reason turns to or from removal on request and whose classification also changes is listed in both places, and counted once.
+- **The build's run summary and the correction check show it too.** A rebuild's summary lists each withheld unit whose classification changed, and `compare_store_values.py` lists it beside reason and word-count changes. A store from before schema 19, which has no such value, is still compared on reason and word count.
+
 ## [0.48.32.0] - 2026-12-10
 
 The Wochenübersicht's Wochenpuls card now says, right under its figures, when a sitting of the shown week has a Protokoll file that stops early, so its Reden and Tagesordnungspunkte figures no longer read as the whole week. For KW 46/2026 it names 21/108, whose 37 Reden after the cut are missing. The compared week's note also says that its Tagesordnungspunkte after a cut are missing. The Reden-per-week chart can now be read without hovering. It is labelled as an image, and a collapsible table under it lists each week's Reden, the Reden DIP lists after a cut, and every sitting whose file stops early. No figure moves.
