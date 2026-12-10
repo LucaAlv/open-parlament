@@ -574,6 +574,16 @@ class CompareStoreValuesTests(unittest.TestCase):
         code, out, err = run(old, new)
         units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
         self.assertIn("(none changed)", units, err)
+        # Against that old store a changed word count is still listed.
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE withheld_units SET word_count = 70")
+            conn.commit()
+        finally:
+            conn.close()
+        _, out, err = run(old, new)
+        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        self.assertIn("21/1 R9: reviewed, 50 words -> reviewed, would_be beitrag, 70 words", units, err)
 
     # Value: protects=ADR 0007: the comparison lists each erased Beitrag a new store adds, so a replay with an erase
     #   entry shows exactly the unit that moved from contributions to withheld_contributions; fails_when=measure()

@@ -328,6 +328,21 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual([u["rede_id"] for u in changes["withheld_reden_added"]], ["R2"])
         self.assertIsNone(publish.withheld_cap_problem(changes, []))
 
+    # Value: protects=each manifest withheld_reden entry carries the stored withheld_units.would_be, which publish
+    #   reconciles and the changelog compares; fails_when=_withheld_coverage writes a constant or reads another column;
+    #   why_new=every other export test stores "speech"; seam=none; no_claim=publish reconciliation (test_publish_release)
+    def test_the_manifest_carries_the_stored_would_be(self) -> None:
+        import test_withholding as tw
+        parsed = dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), tw.rede("R2", "Zwei", tw.REFUSED)), reviewed=[])
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, tw.report(parsed))
+            conn.execute("UPDATE withheld_units SET would_be = 'beitrag'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual([unit["would_be"] for unit in self.export()["withheld_reden"]], ["beitrag"])
+
     # Value (ADR 0007): protects=an erased Rede and erased Beiträge reach the export with no text in any shipped file
     #   (the SQLite bytes, every CSV, DATA.md), and the export refuses a store whose erased row holds text, since the
     #   export never runs the gate; fails_when=the guard is dropped or reads another query than the gate; why_new=erase kind;

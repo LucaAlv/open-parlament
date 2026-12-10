@@ -204,6 +204,12 @@ Also: the N9 definition `build_site._codebook_withheld` (DATA.md) says "eine Red
 **Priority:** P3
 **Depends on:** schema 19
 
+### Publish never checks a withheld Beitrag's reason against the export
+
+**What:** `publish_release.withheld_export_problem` compares each manifest `withheld_beitraege` entry's `reason` with its exported `withheld_contributions` row, but `test_the_withheld_list_must_match_the_exported_rows` (`tests/test_publish_release.py`) checks only which keys the two lists hold. A mutant that drops `reason` from the Beitrag comparison passes the whole suite (coverage audit of the would-be-release-tooling ship, 2026-12-10). This predates that branch and is no correctness defect: every erased Beitrag's reason is `erased` today.
+**Fix:** add a "changed reason" case for a Beitrag to that test, e.g. the manifest says `refused_nested_contribution` where the export says `erased`, and assert the refusal names `withheld_beitraege`.
+**Priority:** P3 (test hygiene)
+
 ### Store gate checks 8 and 10: edges the gate-leftovers review left
 
 **What:** six edges the `/review` of the gate-leftovers branch (2026-12-07) found, none a correctness defect and none reached by a current input; all 806 replayed sittings pass. The duplicate-report edge is item 8 of "Cut rule 4 and gate check 8".
