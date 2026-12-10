@@ -760,6 +760,20 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
+### protocol-text-followups: what the /ship review of 2026-12-10 leaves open
+
+**What:** Left by the review of branch `protocol-text-followups` (v0.48.35.0). None is reached by the 806 held files, and no figure moves.
+1. **The census counts have no unit test.** `annex_counts` in `docs/plans/zu-protokoll-gap/census.py` and the two stderr lines `main()` prints have no test. `tests/test_protokoll_gap_census.py` checks only `chair_after` in stderr, and its fixture holds no zu-Protokoll annex and no page anchor. A mutation that never counts markers, or one that counts anchors only in zu-Protokoll blocks, passes the suite. The counts are cited in docs/source-errors.md E17 and in "Annex guards" item 4 above. Fix: add a row with one zu-Protokoll `<rede>` whose marker has no `<redner>` and one page anchor without `@id`, and assert both stderr lines (markers 1/1, anchors 1/1).
+2. **The census and the guard read different trees.** `annex_counts` runs on the raw XML and walks `block.iter("rede")` at any depth. The refusal in `mark_annex_texts` (`scripts/validate_dip_protocol.py`) checks only the direct `<rede>` children of `written` blocks, after the reviewed rewrites. Both give 4,044 on the 806 held files, but a future rewrite that adds or removes an annex marker would make them disagree without notice. Fix: say in the census docstring and in E17 that the count is over the raw XML, or count on the parsed tree.
+3. **`speech_kinds._text` changed without a `VERSION` bump.** It now reads through `protocol_text.printed_parts`, so a page anchor in the body no longer adds its number to Fragestunde turn text. On the held files the stored output is identical (`parse_protocol_xml` 806 of 806), so the module's bump rule did not apply. Nothing flags it when a held sitting first gets a numbered anchor in a body paragraph. Fix: at that point, replay the store, bump `speech_kinds.VERSION` and report the moved texts.
+4. **No test pins that `_copy_element` copies the attribute dict.** A mutation that shares `attrib` with the source passes the suite. Under the C ElementTree, `Element.clear()` in `chair_text` does not clear a shared dict in place, so no held effect is known. Fix: assert that `chair_paragraph_texts` leaves the source `<fussnote>` attributes intact.
+
+**Why:** 1 and 4 leave new code unguarded. 2 and 3 are places where a future input would change a cited count or a stored text without notice.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 
 ### Census script of the Protokoll gap: hygiene
 
