@@ -317,9 +317,9 @@ A list of places where an official source file says something wrong or files con
 - **What looks wrong:** the protocol has 621 Ja: "Mit Ja haben gestimmt 621, mit Nein haben gestimmt 38" and "Endgültiges Ergebnis … davon ja:621". The 660 Stimmkarten and the stored member rows agree with 621.
 - **Effect on open-parlament:** none on the figures. A DIP decision binds to a vote only with an exact tally, so this one binds to nothing; vote 798 is established from the chair's announcement.
 
-### C9. DIP types turns as Kurzintervention or Erwiderung otherwise than the chair grants them
+### C9. DIP types a granted Kurzintervention as a Zwischenfrage, and omits a main Redner's Erwiderung
 
-- **Status:** candidate. Found 2026-12-11 in the census of the last DIP kind differences (`docs/plans/dip-kind-differences/`). Each turn was read twice, blind, against the chair's words, and both readers agreed with high confidence. Not checked against the PDF.
+- **Status:** candidate. Found 2026-12-11 in the census of the last DIP kind differences (`docs/plans/dip-kind-differences/`). Each turn was read twice, blind, and both readers agreed with high confidence: 18/231 on the chair's words, 20/41 on the order of the turns (the chair grants Bayram nothing by name). Not checked against the PDF.
 - **Source:** DIP's Aktivitäten for these Plenarprotokolle:
   - 18/231 `ID1823100600` (Heike Hänsel): DIP lists a Zwischenfrage (Aktivität 465120, p. 23192A). Kauder's Rede has ended, and Lammert says "Die Kollegin Hänsel bekommt jetzt die Möglichkeit zu einer Kurzintervention".
   - 20/41 `ID204106100` (Canan Bayram): DIP lists nothing for this turn at p. 4085A, but it lists Vogler's Kurzintervention just before it (Aktivität 1600532). Magwas announces "eine Kurzintervention von Frau Vogler", and Bayram, the main Redner, answers it before the chair calls the next Redner.
