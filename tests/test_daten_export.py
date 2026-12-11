@@ -373,6 +373,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIsNone(publish.withheld_export_problem(manifest, gen_dir))
         tampered = {**manifest, "withheld_beitraege": manifest["withheld_beitraege"][:1]}
         self.assertIn("only in the export: 18/30 nested:ID2:2", publish.withheld_export_problem(tampered, gen_dir))
+        # A Beitrag's reason is compared too: the manifest says another reason than the exported row.
+        reworded = {**manifest, "withheld_beitraege": [manifest["withheld_beitraege"][0],
+                                                       {**manifest["withheld_beitraege"][1], "reason": "refused_nested_contribution"}]}
+        problem = publish.withheld_export_problem(reworded, gen_dir)
+        self.assertIn("withheld_beitraege", problem)
+        self.assertIn("18/30 nested:ID2:2: reason refused_nested_contribution in the manifest, erased in the export", problem)
         conn = sqlite3.connect(self.db_path)
         conn.execute("UPDATE withheld_contributions SET text = 'Ein Lied' WHERE rede_id = 'N2'")
         conn.commit()
