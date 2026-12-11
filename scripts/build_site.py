@@ -1471,7 +1471,7 @@ def load_existing_report(output_dir: Path, protocol: dict[str, Any]) -> dict[str
         return None
     try:
         return json.loads(report_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
         print(f"warning: Could not reuse existing dossier report {report_path}: {exc}", file=sys.stderr)
         return None
 
@@ -1610,6 +1610,19 @@ def load_existing_detail_entries(
         if repeats and not all(is_excluded(number) for number in involved):
             message = facts.repeated_report_message(report_path, document_number, repeats)
             if facts.repeats_a_protocol_id(document_number, repeats):
+                excluded = [number for number in involved if is_excluded(number)]
+                if excluded:
+                    # An online update does not fetch an excluded sitting, so a re-fetch of both
+                    # would not replace its report: it has to leave data/.
+                    kept = [number for number in involved if number not in excluded]
+                    flags = " ".join(f"--document-number {number}" for number in kept)
+                    raise CachedReportError(
+                        message, involved,
+                        fix=f"Fix: move the report of the excluded {'sitting' if len(excluded) == 1 else 'sittings'} "
+                            f"{', '.join(excluded)} out of data/ (an online update does not fetch an excluded sitting; "
+                            "--include-document-number takes it back); move the "
+                            f"{'report' if len(kept) == 1 else 'reports'} of the kept {'sitting' if len(kept) == 1 else 'sittings'} "
+                            f"out too, then re-fetch only {'it' if len(kept) == 1 else 'them'} with an online update and {flags}")
                 # Which report holds the wrong id or number cannot be told: re-fetch all.
                 raise CachedReportError(message, involved)
             raise CachedReportError(
@@ -1825,7 +1838,7 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
 def _content_digests(database_path: Path) -> dict[str, str] | None:
     """table -> digest of its column names, row count and rows, timestamps left
     out, plus one "sqlite_schema" entry digesting the CREATE text of every table,
-    index and trigger, so a changed CHECK or a new index alone counts as a change
+    index, trigger and view, so a changed CHECK or a new index alone counts as a change
     (a user table cannot take that name); None when the file cannot be read that
     way (then it counts as changed).
 
@@ -1841,15 +1854,15 @@ def _content_digests(database_path: Path) -> dict[str, str] | None:
         schema = sorted(
             str(sql)
             for (sql,) in conn.execute(
-                "SELECT sql FROM sqlite_schema WHERE type IN ('table', 'index', 'trigger')"
-                " AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL"
+                "SELECT sql FROM sqlite_master WHERE type IN ('table', 'index', 'trigger', 'view')"
+                " AND substr(name, 1, 7) != 'sqlite_' AND sql IS NOT NULL"
             )
         )
         digests["sqlite_schema"] = hashlib.sha256("\n".join(schema).encode("utf-8")).hexdigest()
         tables = [
             name
             for (name,) in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_' ORDER BY name"
             )
         ]
         for table in tables:
@@ -3845,7 +3858,7 @@ def format_size_de(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
-# One sqlite_schema walk shared by the export step (CSV + manifest columns) and
+# One sqlite_master walk shared by the export step (CSV + manifest columns) and
 # anything else that needs to describe every table read-only. Never used on a
 # writable connection to the live build store.
 def iter_tables(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -3853,8 +3866,8 @@ def iter_tables(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     table_rows = conn.execute(
         """
         SELECT name, sql
-        FROM sqlite_schema
-        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+        FROM sqlite_master
+        WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'
         ORDER BY name
         """
     ).fetchall()
@@ -5661,7 +5674,7 @@ def _run_export(
         create_statements = sorted(
             str(row[0] or "")
             for row in dist_conn.execute(
-                "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"
             )
         )
         schema_hash = hashlib.sha256("\n".join(create_statements).encode("utf-8")).hexdigest()

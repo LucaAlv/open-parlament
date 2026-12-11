@@ -774,7 +774,7 @@ class DipTypedRedenTests(unittest.TestCase):
                              {'reports': 1, 'rows': audit['reden_dip_types_otherwise'], 'problems': []})
 
     # Value: protects=the gate reads only the reports the store holds, and a run that reads none fails; fails_when=an excluded
-    #   sitting's report fails the gate, a report of a sitting the store does not hold is read, or an empty directory passes
+    #   sitting's report fails the gate, a report of a sitting the store does not hold is read, or goes unnamed, or an empty directory passes
     #   check 7; why_new=TODOS item 7 and "Cut rule 4 and gate check 8" item 12; seam=none
     def test_the_gate_reads_the_stored_sittings_and_fails_on_none(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -787,8 +787,11 @@ class DipTypedRedenTests(unittest.TestCase):
             found = report([activity('Erwiderung', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')], number='18/20')
             (data / 'plenarprotokoll-18-20.json').write_text(json.dumps(found), encoding='utf-8')
             (data / 'plenarprotokoll-catalog.json').write_text('{}', encoding='utf-8')
-            # The store does not hold 18/20: its report is not read.
-            self.assertEqual(gate.dip_typed_check(Path(tmp), store), {'reports': 0, 'rows': [], 'problems': []})
+            # The store does not hold 18/20: its report is not read, but named.
+            unstored = gate.dip_typed_check(Path(tmp), store)
+            self.assertEqual((unstored['reports'], unstored['rows']), (0, []))
+            self.assertEqual(len(unstored['problems']), 1)
+            self.assertIn('plenarprotokoll-18-20.json: a cached report of 18/20, a sitting the store does not hold', unstored['problems'][0])
             store_holding(store, '18/20')
             self.assertEqual(len(gate.dip_typed_check(Path(tmp), store)['rows']), 1)
             (data / 'coverage-exclusions.json').write_text(json.dumps({'exclusions': [

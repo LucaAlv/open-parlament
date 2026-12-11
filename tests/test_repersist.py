@@ -911,20 +911,76 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         self.assertIsNotNone(self.schema_sql("idx_mps_person"))
 
-    # Value: protects=a store an older build migrated with ALTER TABLE ADD COLUMN (DDL text unlike a fresh CREATE) is replaced once, then kept, not replaced on every run; fails_when=the digest sees something that differs between two fresh rebuilds of the same input; why_new=TODOS.md "--repersist keeps a store across a DDL-only change"; seam=none
+    # Value: protects=the DDL replace on its own: a store an older build migrated with ALTER TABLE ADD COLUMN, whose column list and rows equal a fresh store's (only the CREATE text differs), is replaced once, then kept, not replaced on every run; fails_when=the "sqlite_schema" digest is left out of _content_digests (the first half) or sees something that differs between two fresh rebuilds of the same input (the second); why_new=TODOS.md "--repersist keeps a store across a DDL-only change"; seam=none
     def test_an_alter_migrated_store_is_replaced_once_then_kept(self) -> None:
         self.repersist()
+        fresh = build._content_digests(self.database)
+        # mps.is_mdb is the last column before the timestamps: dropping it and
+        # letting initialize() ALTER it back puts it after updated_at, which the
+        # per-table digest leaves out, so only the CREATE text differs.
         conn = pulse_store.connect(self.database)
         try:
-            conn.execute("ALTER TABLE mps DROP COLUMN person_roles_json")
+            saved = conn.execute("SELECT id, is_mdb FROM mps").fetchall()
+            conn.execute("ALTER TABLE mps DROP COLUMN is_mdb")
             pulse_store.initialize(conn)
+            conn.executemany("UPDATE mps SET is_mdb = ? WHERE id = ?", [(is_mdb, mp_id) for mp_id, is_mdb in saved])
             conn.commit()
         finally:
             conn.close()
-        self.assertTrue(self.schema_sql("mps").rstrip().endswith("person_roles_json TEXT)"))
+        self.assertTrue(self.schema_sql("mps").rstrip().endswith("is_mdb INTEGER NOT NULL DEFAULT 0)"))
+        migrated = build._content_digests(self.database)
+        self.assertNotEqual(fresh["sqlite_schema"], migrated["sqlite_schema"])
+        self.assertEqual({k: v for k, v in fresh.items() if k != "sqlite_schema"},
+                         {k: v for k, v in migrated.items() if k != "sqlite_schema"})
         _, rebuilt = self.repersist()
         self.assertTrue(rebuilt.replaced)
         _, rebuilt = self.repersist()
+        self.assertFalse(rebuilt.replaced)
+
+    def digest_store(self, name: str, *statements: str) -> Path:
+        path = self.output_dir / name
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute("CREATE TABLE keyed (id TEXT PRIMARY KEY, v TEXT)")
+            for statement in statements:
+                conn.execute(statement)
+            conn.commit()
+        finally:
+            conn.close()
+        return path
+
+    # Value: protects=a table whose name only looks like SQLite's reserved prefix (sqliteXguard: LIKE reads the underscore of 'sqlite_%' as a wildcard) counts in the store digest, its CREATE text and its rows alike; fails_when=_content_digests filters with NOT LIKE 'sqlite_%'; why_new=TODOS.md "The store digest's DDL entry" item 1; seam=none; no_claim=a table SQLite itself reserves (persist cannot create one)
+    def test_content_digests_see_a_table_named_like_the_sqlite_prefix(self) -> None:
+        plain = build._content_digests(self.digest_store("plain.sqlite"))
+        guard = build._content_digests(self.digest_store("guard.sqlite", "CREATE TABLE sqliteXguard (a TEXT)"))
+        other = build._content_digests(self.digest_store(
+            "guard-row.sqlite", "CREATE TABLE sqliteXguard (a TEXT)", "INSERT INTO sqliteXguard VALUES ('x')"))
+        self.assertIn("sqliteXguard", guard)
+        self.assertNotEqual(plain["sqlite_schema"], guard["sqlite_schema"])
+        self.assertNotEqual(guard["sqliteXguard"], other["sqliteXguard"])
+
+    # Value: protects=a changed, missing or extra view counts in the store digest, so a --repersist replaces a store whose view differs from the rebuild's; fails_when=_content_digests leaves 'view' out of the schema query; why_new=TODOS.md "The store digest's DDL entry" item 2; seam=none
+    def test_content_digests_see_a_view(self) -> None:
+        none = build._content_digests(self.digest_store("no-view.sqlite"))
+        view = build._content_digests(self.digest_store("view.sqlite", "CREATE VIEW v_keyed AS SELECT id FROM keyed"))
+        changed = build._content_digests(self.digest_store("view-changed.sqlite", "CREATE VIEW v_keyed AS SELECT v FROM keyed"))
+        self.assertNotEqual(none["sqlite_schema"], view["sqlite_schema"])
+        self.assertNotEqual(view["sqlite_schema"], changed["sqlite_schema"])
+
+    # Value: protects=a --repersist still keeps a store whose rows and DDL equal the rebuild's when the SQLite library predates 3.33 and has no sqlite_schema alias (the digest reads sqlite_master); fails_when=_content_digests reads sqlite_schema, so on that SQLite it returns None and every --repersist replaces the store; why_new=TODOS.md "The store digest's DDL entry" item 3; seam=a read-only connection that refuses the name sqlite_schema; no_claim=iter_tables and the export hash (the export refuses SQLite older than 3.35 first)
+    def test_a_store_is_kept_on_a_sqlite_without_the_sqlite_schema_alias(self) -> None:
+        class Pre333(sqlite3.Connection):
+            def execute(self, sql, *args):
+                if "sqlite_schema" in sql:
+                    raise sqlite3.OperationalError("no such table: sqlite_schema")
+                return super().execute(sql, *args)
+
+        def open_old(path: Path) -> sqlite3.Connection:
+            return sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True, factory=Pre333)
+
+        self.repersist()
+        with mock.patch.object(build.sqlite_open, "open_readonly", open_old):
+            _, rebuilt = self.repersist()
         self.assertFalse(rebuilt.replaced)
 
     def test_a_content_change_replaces_the_file(self) -> None:
