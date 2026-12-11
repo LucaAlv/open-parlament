@@ -1,5 +1,6 @@
-"""docs/plans/dip-kind-differences: the census of the last DIP kind differences
-(census.py → census.tsv) and the per-unit Kind diff of a replay (unit_diff.py)."""
+"""The census of the last DIP kind differences
+(docs/plans/dip-kind-differences/census.py → census.tsv) and the per-unit Kind
+diff of a replay (docs/plans/dip-kind-differences/unit_diff.py)."""
 
 import collections
 import contextlib
