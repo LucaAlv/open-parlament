@@ -316,9 +316,11 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
 
     Stage 1: a unit and an Aktivität belong together by person (``_same_person``), page
     and quadrant. At one place, each of DIP's Aktivitäten of the types the store keeps
-    that way explains one unit of its person (``_explained``); only when they explain
-    fewer units than are stored there is each unlisted unit named that a contradicting
-    Aktivität could belong to. A listed unit counts at its place but is never named.
+    that way explains one unit of its person; an unlisted unit is named for each
+    contradicting Aktivität of its person there where some largest matching leaves the
+    unit unexplained (``_left_over``), so a unit DIP lists no Aktivität of its person at
+    (stage 2 compares it) never makes an explained neighbour look short. A listed unit
+    takes part in the matching but is never named.
 
     Stage 2 (``_unseen_rows``): a unit at whose place no Aktivität of its person stands,
     or that has no place (a page-less sitting, or one whose pages run off DIP's, as
@@ -367,10 +369,10 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
         explains = [_explains(group, art) for _, art in here]
         alarm_of = [_alarm(group, art) for _, art in here]
         fits = [[i for i, (other, _) in enumerate(here) if _same_person(unit["person"], other)] for unit in members]
-        if _explained([[i for i in fit if explains[i]] for fit in fits]) >= len(members):
-            continue
-        for unit, fit in zip(members, fits):
-            alarms = sorted({alarm_of[i] for i in fit if alarm_of[i]})
+        over, acts_over = _left_over([[i for i in fit if explains[i]] for fit in fits], len(here))
+        for index, (unit, fit) in enumerate(zip(members, fits)):
+            # A contradicting Aktivität explains no unit of the group, so it is always left over.
+            alarms = sorted({alarm_of[i] for i in fit if alarm_of[i] and i in acts_over}) if index in over else []
             if alarms and unit["unit"].get("rede_id") not in listed:
                 rows.append(_row(unit, alarms, f"{place[0]}{place[1]}"))
     return rows + _unseen_rows(units, placed, listed)
@@ -462,24 +464,6 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
                 dip_at = ", ".join(f"{p}{q}" for p, q in sorted({free[i][0] for i in hits}))
                 rows.append(_row(unit, sorted({_alarm(unit["group"], free[i][2]) for i in hits}), page, dip_at))
     return rows
-
-
-def _explained(fits: list[list[int]], drop_unit: int | None = None, drop_act: int | None = None) -> int:
-    """How many units the Aktivitäten explain when each explains one unit (``fits``:
-    per unit, the Aktivitäten that explain it): a largest matching, without the unit
-    ``drop_unit`` and the Aktivität ``drop_act`` where given."""
-    owner: dict[int, int] = {}
-
-    def take(unit: int, seen: set[int]) -> bool:
-        for act in fits[unit]:
-            if act != drop_act and act not in seen:
-                seen.add(act)
-                if act not in owner or take(owner[act], seen):
-                    owner[act] = unit
-                    return True
-        return False
-
-    return sum(take(unit, set()) for unit in range(len(fits)) if unit != drop_unit)
 
 
 def _left_over(fits: list[list[int]], acts: int, first: Iterable[int] = ()) -> tuple[set[int], set[int]]:

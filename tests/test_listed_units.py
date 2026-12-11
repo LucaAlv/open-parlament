@@ -834,7 +834,21 @@ class DipTypedGuardGapTests(unittest.TestCase):
         hans = activity('Rede', 'Hans Sitte', '100A')
         others = [activity('Rede', 'Petra Sitte', '100A'), activity('Kurzintervention', 'Hans Sitte', '100A')]
         self.assertEqual(sk.dip_typed_reden(report([hans, *others], stored)), [])
-        self.assertEqual([rede_id for rede_id, _ in named(sk.dip_typed_reden(report(others, stored)))], ['ID1', 'ID2'])
+        # Without Hans's Rede, Petra's explains ID1 in every largest matching: only Hans's Rede is short.
+        self.assertEqual([rede_id for rede_id, _ in named(sk.dip_typed_reden(report(others, stored)))], ['ID2'])
+
+    # Value: protects=stage 1 names a unit only where some largest matching of its place leaves it unexplained, so a unit DIP lists
+    #   no Aktivität of its person at (stage 2's to compare) never makes a correctly explained neighbour look short;
+    #   fails_when=Meier's Rede at 100A, which DIP prints at 101A, gets Sitte's explained Rede named for her Kurzintervention, or
+    #   Meier's Kurzintervention names Sitte's Rede too; why_new=TODOS item 5 (x), plan test 7 (eng review D1); seam=none
+    def test_stage_one_names_only_a_unit_some_matching_leaves_unexplained(self):
+        stored = [speech('ID1', 'Sitte'), speech('ID2', 'Meier')]
+        dip = [activity('Rede', 'Petra Sitte', '100A'), activity('Kurzintervention', 'Petra Sitte', '100A'),
+               activity('Rede', 'Hans Meier', '101A')]
+        self.assertEqual(sk.dip_typed_reden(report(dip, stored, contributions=[contribution('ID3', sk.KURZINTERVENTION, 'Sitte')])), [])
+        dip = [activity('Rede', 'Petra Sitte', '100A'), activity('Kurzintervention', 'Petra Sitte', '100A'),
+               activity('Kurzintervention', 'Hans Meier', '100A')]
+        self.assertEqual(named(sk.dip_typed_reden(report(dip, stored))), [('ID2', 'dip_types_otherwise')])
 
     def gate_receipt(self, found, **overrides):
         """``run_gate`` over one cached report, with every collaborator but check 7 (and any in ``overrides``)
