@@ -16,9 +16,9 @@ from pathlib import Path
 import _support
 import reviewed_units
 
-PLAN = _support.ROOT / 'docs' / 'plans' / 'dip-kind-differences'
-CENSUS = PLAN / 'census.py'
-UNIT_DIFF = PLAN / 'unit_diff.py'
+PLAN = _support.ROOT / 'docs/plans/dip-kind-differences'
+CENSUS = _support.ROOT / 'docs/plans/dip-kind-differences/census.py'
+UNIT_DIFF = _support.ROOT / 'docs/plans/dip-kind-differences/unit_diff.py'
 
 
 def load(path, name):
