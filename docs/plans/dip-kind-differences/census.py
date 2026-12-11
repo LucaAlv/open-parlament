@@ -152,9 +152,16 @@ def act_label(act: dict) -> str:
     return f"{act['art']} {act['id']} p. {act['page'][0]}{act['page'][1]}"
 
 
+#: The entries this reading wrote: they record its verdicts, so the census does not
+#: count them as an earlier record (a rerun then decides as the first run did).
+THIS_READING = "readers agree, 2026-12-11"
+
+
 def entry_names_act(entry: dict, act: dict) -> bool:
     """An entry whose reason names this Aktivität: DIP's type, and its id or page."""
     reason = entry["reason"]
+    if THIS_READING in reason:
+        return False
     label = REASON_LABEL.get(act["art"], act["art"])
     where = f"p. {act['page'][0]}{act['page'][1]}"
     return f"DIP lists {label}" in reason and (f"Aktivität {act['id']}" in reason or where in reason)
@@ -265,7 +272,8 @@ def census(site: Path, preview: bool) -> tuple[list[dict], dict]:
                 own = [e for e in entries if e["rede_id"] == unit["key"]]
                 entry = next((e for e in own for a in there if entry_names_act(e, a)), None)
                 if entry is None and not there:
-                    entry = next((e for e in own if "DIP lists nothing" in e["reason"]), None)
+                    entry = next((e for e in own if "DIP lists nothing" in e["reason"] and THIS_READING not in e["reason"]),
+                                 None)
                 cause = "owner" if (sitting, unit["key"]) in OWNER_UNITS else "recorded" if entry else "unread"
                 label = "; ".join(act_label(a) for a in there) or "nothing"
                 out.append(unit_row(row, "store_only", unit, label, identity, cause, entry, note))
