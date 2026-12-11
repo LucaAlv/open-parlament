@@ -2,9 +2,12 @@
 unit is where the wording rules read it as something else, and the check of the
 stored Reden against DIP's types."""
 
+import itertools
 import json
+import random
 import sqlite3
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1012,6 +1015,100 @@ class DipTypedUnseenTests(unittest.TestCase):
         for art in ('Kurzintervention', 'Mündliche Erklärung gem. § 31 Geschäftsordnung BT', 'Rede'):
             with self.subTest(art):
                 self.assertEqual(sk.dip_typed_reden(report([activity(art, 'Petra Sitte', '100A')], [], contributions=written)), [])
+
+def explained_before(fits, drop_unit=None, drop_act=None):
+    """``speech_kinds._explained`` as PR 269 left it, the reference ``_left_over`` must agree with."""
+    owner = {}
+
+    def take(unit, seen):
+        for act in fits[unit]:
+            if act != drop_act and act not in seen:
+                seen.add(act)
+                if act not in owner or take(owner[act], seen):
+                    owner[act] = unit
+                    return True
+        return False
+
+    return sum(take(unit, set()) for unit in range(len(fits)) if unit != drop_unit)
+
+
+def best_matchings(fits, first):
+    """Every matching of ``fits`` that matches as many ``first`` units as any does and, among those, as many units:
+    (units matched, Aktivitäten matched) of each, by enumerating all matchings."""
+    edges = [(unit, act) for unit, fit in enumerate(fits) for act in fit]
+    found = []
+    for size in range(len(edges) + 1):
+        for chosen in itertools.combinations(edges, size):
+            units, acts = {u for u, _ in chosen}, {a for _, a in chosen}
+            if len(units) == len(acts) == size:
+                found.append(((len(units & first), size), units, acts))
+    best = max(value for value, _, _ in found)
+    return [(units, acts) for value, units, acts in found if value == best]
+
+
+def random_fits(rng, max_units=6, max_acts=6):
+    units, acts = rng.randint(1, max_units), rng.randint(1, max_acts)
+    return [sorted(rng.sample(range(acts), rng.randint(0, min(acts, 3)))) for _ in range(units)], acts
+
+
+class DipTypedMatchingTests(unittest.TestCase):
+    """``speech_kinds._left_over``, the matching both stages of the DIP guard name units by."""
+
+    # Value: protects=a unit and an Aktivität it does not fit are both reported left over exactly where some best matching (as many
+    #   `first` units, then as many units, as any) leaves both unmatched; fails_when=a greedy start lets a later unit take what a
+    #   first unit needs, or the reachability misses a unit or an Aktivität; why_new=TODOS item 5 (viii), plan test 1; seam=none
+    def test_left_over_agrees_with_every_best_matching(self):
+        rng = random.Random(269)
+        for case in range(2500):
+            fits, acts = random_fits(rng)
+            first = {unit for unit in range(len(fits)) if rng.random() < 0.5}
+            units, free = sk._left_over(fits, acts, first)
+            best = best_matchings(fits, first)
+            for unit in range(len(fits)):
+                for act in range(acts):
+                    if act not in fits[unit]:
+                        want = any(unit not in matched and act not in taken for matched, taken in best)
+                        self.assertEqual(unit in units and act in free, want, (fits, acts, first, unit, act))
+        # The eng review's case: unit 2, not first, must not take Aktivität 4 before unit 1's path needs it.
+        units, free = sk._left_over([[2, 4], [2], [2, 4], []], 5, {0, 1, 3})
+        self.assertEqual((units, free), ({2, 3}, {0, 1, 3}))
+
+    # Value: protects=an Aktivität no unit fits is always left over, and with no `first` units the rule is plain maximum matching;
+    #   fails_when=the Aktivität count is read from the edges and the contradiction sought (which fits no unit) vanishes;
+    #   why_new=Codex (eng review), plan test 7; seam=none
+    def test_an_aktivitaet_no_unit_fits_is_left_over(self):
+        self.assertEqual(sk._left_over([[0], [0]], 2, ()), ({0, 1}, {1}))
+        self.assertEqual(sk._left_over([], 3, ()), (set(), {0, 1, 2}))
+
+    # Value: protects=with no Befragung turns the new matching names exactly the units the recursive one of PR 269 named: a unit with
+    #   a non-adjacent Aktivität whose removal together leaves the largest matching as large; fails_when=the rewrite moves a row
+    #   of a Rede, Beitrag or written unit; why_new=TODOS item 5 (viii), plan test 2; seam=none
+    def test_left_over_names_what_the_recursive_matching_named(self):
+        rng = random.Random(1805401600)
+        for case in range(3000):
+            fits, acts = random_fits(rng, 7, 7)
+            largest = explained_before(fits)
+            for first in (set(), set(range(len(fits)))):
+                units, free = sk._left_over(fits, acts, first)
+                for unit in range(len(fits)):
+                    for act in range(acts):
+                        if act not in fits[unit]:
+                            self.assertEqual(unit in units and act in free,
+                                             explained_before(fits, drop_unit=unit, drop_act=act) == largest, (fits, unit, act))
+
+    # Value: protects=a surname group of 1,000 unseen Reden runs without RecursionError and in well under a second, and names all
+    #   1,000 for the one free Kurzintervention; fails_when=the recursive matching overflows the stack or the per-pair reruns
+    #   (about n³) take minutes; why_new=TODOS item 5 (viii), plan test 5; seam=none
+    def test_a_surname_group_of_a_thousand_units(self):
+        dip = [activity('Rede', 'Petra Sitte', f'{1000 + n}A') for n in range(999)] + [activity('Kurzintervention', 'Petra Sitte', '999B')]
+        stored = report(dip, [speech(f'ID{n}', 'Sitte', None, None) for n in range(1000)])
+        started = time.perf_counter()
+        rows = sk.dip_typed_reden(stored)
+        # gstack-timing-ok: the bound is the contract; the recursive matching overflows here, the iterative one takes about 0.2 s
+        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertEqual(len(rows), 1000)
+        self.assertEqual({tuple(row['dip']) for row in rows}, {('kurzintervention',)})
+
 
 def load_census():
     import importlib.util

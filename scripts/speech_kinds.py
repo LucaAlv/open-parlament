@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 import derive
@@ -433,12 +434,11 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
         free = [placed[index] for index in range(len(placed)) if index not in taken and placed[index][1][0] == surname]
         fits = [[i for i, (_, person, _) in enumerate(free) if _same_person(unit["person"], person)] for unit in members]
         explaining = [[i for i in fit if _explains(unit["group"], free[i][2])] for unit, fit in zip(members, fits)]
-        largest = _explained(explaining)
+        over, acts_over = _left_over(explaining, len(free), range(len(members)))
         for index, (unit, fit) in enumerate(zip(members, fits)):
             if unit["group"] == "written" or unit["unit"].get("rede_id") in listed:
                 continue
-            hits = [i for i in fit if _alarm(unit["group"], free[i][2])
-                    and _explained(explaining, drop_unit=index, drop_act=i) == largest]
+            hits = [i for i in fit if _alarm(unit["group"], free[i][2]) and index in over and i in acts_over]
             if hits:
                 page = f"{unit['place'][0]}{unit['place'][1]}" if unit["place"] else None
                 dip_at = ", ".join(f"{p}{q}" for p, q in sorted({free[i][0] for i in hits}))
@@ -462,6 +462,82 @@ def _explained(fits: list[list[int]], drop_unit: int | None = None, drop_act: in
         return False
 
     return sum(take(unit, set()) for unit in range(len(fits)) if unit != drop_unit)
+
+
+def _left_over(fits: list[list[int]], acts: int, first: Iterable[int] = ()) -> tuple[set[int], set[int]]:
+    """The units and the Aktivitäten that some best matching leaves unmatched (``fits``:
+    per unit, the Aktivitäten ``0 .. acts-1`` that explain it). A best matching matches
+    as many ``first`` units as any matching does and, among those, as many units. A unit
+    and an Aktivität that does not explain it, both left over, are left over together by
+    one best matching, so the rows do not hang on the order of the units.
+
+    One matching, without recursion: the ``first`` units find augmenting paths before any
+    other unit takes an Aktivität (augmenting never unmatches a matched unit), then the
+    rest. A greedy start over all units at once would let a later unit take what a first
+    unit's path needs. Then reachability by alternating paths (Gallai–Edmonds): a
+    ``first`` unit is left over where one reaches it from an unmatched ``first`` unit,
+    any other unit where one reaches it from any unmatched unit, an Aktivität where one
+    reaches it from an unmatched Aktivität."""
+    first = set(first)
+    owner: dict[int, int] = {}  # Aktivität -> unit
+    mate: list[int | None] = [None] * len(fits)
+
+    def augment(start: int) -> None:
+        seen: set[int] = set()
+        stack = [(start, iter(fits[start]))]
+        via: list[int] = []  # via[k]: the Aktivität from stack[k]'s unit to stack[k + 1]'s
+        while stack:
+            for act in stack[-1][1]:
+                if act in seen:
+                    continue
+                seen.add(act)
+                if act not in owner:
+                    for (unit, _), taken in zip(stack, [*via, act]):
+                        owner[taken], mate[unit] = unit, taken
+                    return
+                via.append(act)
+                stack.append((owner[act], iter(fits[owner[act]])))
+                break
+            else:
+                stack.pop()
+                if via:
+                    via.pop()
+
+    for order in ([u for u in range(len(fits)) if u in first], [u for u in range(len(fits)) if u not in first]):
+        for unit in order:
+            for act in fits[unit]:
+                if act not in owner:
+                    owner[act], mate[unit] = unit, act
+                    break
+        for unit in order:
+            if mate[unit] is None:
+                augment(unit)
+
+    def units_reached(starts: list[int]) -> set[int]:
+        seen, todo = set(starts), list(starts)
+        while todo:
+            for act in fits[todo.pop()]:
+                if act in owner and owner[act] not in seen:
+                    seen.add(owner[act])
+                    todo.append(owner[act])
+        return seen
+
+    unmatched = [u for u in range(len(fits)) if mate[u] is None]
+    units = ({u for u in units_reached([u for u in unmatched if u in first]) if u in first}
+             | {u for u in units_reached(unmatched) if u not in first})
+    fitting: dict[int, list[int]] = {}
+    for unit, fit in enumerate(fits):
+        for act in fit:
+            fitting.setdefault(act, []).append(unit)
+    free = {act for act in range(acts) if act not in owner}
+    todo = list(free)
+    while todo:
+        for unit in fitting.get(todo.pop(), []):
+            act = mate[unit]
+            if act is not None and act not in free:
+                free.add(act)
+                todo.append(act)
+    return units, free
 
 
 # --- Question formats ---------------------------------------------------------
