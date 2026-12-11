@@ -236,22 +236,38 @@ class WithheldListTests(unittest.TestCase):
         changes = self.assemble(manifest(export_format=16, withheld_reden=[self.UNIT]), {**stripped, "export_format": 16})
         self.assertEqual((changes["withheld_reden_added"], changes["withheld_reden_released"]), ([self.UNIT], []))
 
-    # Value: protects=a previous manifest written before would_be was listed still assembles, and a key whose previous
-    #   entry has no would_be is in no would_be change; a present one must still be text; fails_when=the previous
-    #   manifest is read as strictly as the current one, or an absent would_be reads as a change; why_new=would_be in
-    #   the manifest; seam=assemble
+    # Value: protects=a previous manifest written before would_be was listed (export format 36 or earlier) or a
+    #   build summary's store row that carries no export_format still assembles, and a key whose previous entry has no
+    #   would_be is in no would_be change; a present one must still be text; fails_when=the previous manifest is read
+    #   as strictly as the current one, or an absent would_be reads as a change; why_new=would_be in the manifest;
+    #   seam=assemble; no_claim=a previous manifest from format 37 on (test_a_previous_manifest_needs_would_be_from_format_37)
     def test_a_previous_manifest_may_lack_would_be(self) -> None:
         without = {k: v for k, v in self.UNIT.items() if k != "would_be"}
-        current = manifest(export_format=EXPORT_FORMAT, withheld_reden=[self.UNIT])
-        changes = self.assemble(current, manifest(tag="2026.11.01", export_format=EXPORT_FORMAT, withheld_reden=[without]))
+        current = manifest(export_format=36, withheld_reden=[self.UNIT])
+        changes = self.assemble(current, manifest(tag="2026.11.01", export_format=36, withheld_reden=[without]))
         self.assertEqual(changes["withheld_would_be_changed"], [])
         self.assertEqual((changes["withheld_reden_added"], changes["withheld_reden_released"]), ([], []))
-        changes = self.assemble(current, manifest(tag="2026.11.01", export_format=EXPORT_FORMAT,
+        changes = self.assemble(current, manifest(tag="2026.11.01", export_format=36,
                                                   withheld_reden=[{**self.UNIT, "would_be": None}]))
         self.assertEqual(changes["withheld_would_be_changed"], [])
+        # A store row of the build summary carries no export_format, and a schema-18 store has no would_be.
+        unformatted = {k: v for k, v in manifest(withheld_reden=[self.UNIT]).items() if k != "export_format"}
+        changes = self.assemble(unformatted, {**unformatted, "tag": "2026.11.01", "withheld_reden": [{**self.UNIT, "would_be": None}]})
+        self.assertEqual(changes["withheld_would_be_changed"], [])
         with self.assertRaisesRegex(rc.ChangesError, r"previous manifest withheld_reden\[0\]\.would_be"):
-            self.assemble(current, manifest(tag="2026.11.01", export_format=EXPORT_FORMAT,
+            self.assemble(current, manifest(tag="2026.11.01", export_format=36,
                                             withheld_reden=[{**self.UNIT, "would_be": ""}]))
+
+    # Value: protects=a previous manifest of export format 37 or later must give each withheld_reden entry its would_be; an
+    #   older one may lack it; fails_when=a damaged format-37 previous manifest passes and a reclassification goes
+    #   unlisted in CHANGES.md, or a format-36 one is refused; why_new=TODOS "A previous manifest may omit would_be at any
+    #   export format"; seam=assemble
+    def test_a_previous_manifest_needs_would_be_from_format_37(self) -> None:
+        without = {k: v for k, v in self.UNIT.items() if k != "would_be"}
+        for label, fmt in (("format 37", 37), ("format 38", 38), ("a format that is no integer", "37")):
+            with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, r"previous manifest withheld_reden\[0\]\.would_be"):
+                self.assemble(manifest(export_format=fmt, withheld_reden=[self.UNIT]),
+                              manifest(tag="2026.11.01", export_format=fmt, withheld_reden=[without]))
 
 
 class LoadAuthoredTests(unittest.TestCase):
