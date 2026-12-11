@@ -90,6 +90,17 @@ class ChairAnnouncementTests(unittest.TestCase):
                     self.assertEqual(item["inversion_source"], "bundestag-protocol")
                     self.assertEqual(records[0]["recommendation_numbers"], ["20/20"])
 
+    # Value: protects=a recommendation clause the chair reads after a footnote mark; fails_when=chair_text drops a
+    #   <fussnote>'s tail again and the clause, so the vote's inversion is missed; why_new=TODOS "chair_text drops the
+    #   text after a footnote"; seam=parse_vote_recommendations.
+    def test_a_recommendation_after_a_footnote_is_read_without_the_footnote(self) -> None:
+        xml = ('<dbtplenarprotokoll><sitzungsverlauf><tagesordnungspunkt top-id="T1"><p klasse="J">Wir kommen zur '
+               'Abstimmung. <sup>1)</sup><fussnote>1)Anlage 3</fussnote>' + EXCERPT_906 + '</p></tagesordnungspunkt>'
+               '</sitzungsverlauf></dbtplenarprotokoll>')
+        records = dip.parse_vote_recommendations(dip.ET.fromstring(xml))
+        self.assertEqual([(r["direction"], r["antrag_numbers"], r["recommendation_numbers"], r["excerpt"]) for r in records],
+                         [("reject", ["20/9143"], ["20/10433"], EXCERPT_906)])
+
     def test_only_the_chairs_announcements_about_an_antrag_are_read(self) -> None:
         records = recommendations()
         self.assertEqual(
