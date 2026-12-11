@@ -325,8 +325,9 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
     Stage 2 (``_unseen_rows``): a unit at whose place no Aktivität of its person stands,
     or that has no place (a page-less sitting, or one whose pages run off DIP's, as
     20/80, 19/118 and 21/109), is compared by surname with the Aktivitäten of the sitting
-    no unit of their person stands at. Stage 2 only adds rows. DIP is a lead, not the
-    verdict: the entry in ``reviewed_units.json`` is.
+    no unit of their person stands at. Stage 2 only adds rows; each carries ``dip_at``,
+    the places DIP prints its contradicting Aktivitäten at (None on every other row). DIP
+    is a lead, not the verdict: the entry in ``reviewed_units.json`` is.
     """
     activities = (report.get("api_records") or {}).get("aktivitaeten") or []
     acts: dict[tuple[int, str], list[tuple[tuple[str, frozenset[str]], str]]] = {}
@@ -356,7 +357,7 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
     turns = len(units) - counted
     if counted > len(activities) or (turns and not any(str(a.get("aktivitaetsart")) in DIP_BEFRAGUNG_TYPES - DIP_REDE_TYPES
                                                        for a in activities)):
-        return [{"rede_id": None, "speaker": None, "page": None, "dip": [], "stored": None, "problem": "unchecked",
+        return [{"rede_id": None, "speaker": None, "page": None, "dip": [], "dip_at": None, "stored": None, "problem": "unchecked",
                  "remedy": f"{counted} Reden and Beiträge and {turns} Befragung turns, {len(activities)} DIP Aktivitäten: "
                            "refresh the sitting online once DIP has indexed it"}]
     groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
@@ -400,13 +401,14 @@ def _alarm(group: str, art: str) -> str | None:
     return None
 
 
-def _row(unit: dict[str, Any], alarms: list[str], page: str | None, dip_at: str = "") -> dict[str, Any]:
-    """The row naming ``unit`` for DIP's Kinds ``alarms``, at its stored ``page``."""
-    remedy = _remedy({**unit, "dip": alarms})
+def _row(unit: dict[str, Any], alarms: list[str], page: str | None, dip_at: list[str] | None = None) -> dict[str, Any]:
+    """The row naming ``unit`` for DIP's Kinds ``alarms``, at its stored ``page``. A
+    stage-2 row carries ``dip_at``, the places DIP prints those Aktivitäten at in page
+    order; a stage-1 row carries None (they stand at ``page``)."""
     return {"rede_id": unit["unit"].get("rede_id"), "speaker": (unit["unit"].get("speaker") or {}).get("display_name"),
-            "page": page, "dip": alarms, "stored": unit["stored"],
+            "page": page, "dip": alarms, "dip_at": dip_at, "stored": unit["stored"],
             "problem": "dip_types_rede" if unit["group"] == "beitrag" else "dip_types_otherwise",
-            "remedy": f"{remedy} (DIP lists it at p. {dip_at})" if dip_at else remedy}
+            "remedy": _remedy({**unit, "dip": alarms})}
 
 
 def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str], tuple[str, frozenset[str]], str]],
@@ -461,7 +463,7 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
             hits = [i for i in fit if _alarm(unit["group"], free[i][2]) and index in left and i in acts_left]
             if hits:
                 page = f"{unit['place'][0]}{unit['place'][1]}" if unit["place"] else None
-                dip_at = ", ".join(f"{p}{q}" for p, q in sorted({free[i][0] for i in hits}))
+                dip_at = [f"{p}{q}" for p, q in sorted({free[i][0] for i in hits})]
                 rows.append(_row(unit, sorted({_alarm(unit["group"], free[i][2]) for i in hits}), page, dip_at))
     return rows
 
