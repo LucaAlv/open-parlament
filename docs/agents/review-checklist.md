@@ -5,6 +5,7 @@ The bug classes `/gstack-ship` kept finding between v0.6 and v0.26 after earlier
 ## When and how to apply it
 
 - **Build session:** when you finish a change, before handing it to `/gstack-ship`.
+- **`/land`:** its fresh-eyes subagent answers the diff classes, and `/land` itself runs the checks no diff review replaces that the diff can reach.
 - **`code-review`:** run it as a third sub-agent beside Standards and Spec. Paste this file into its prompt and let it report class by class, without the 400-word cap.
 - **Start of `/gstack-ship`:** if the "Checks no diff review replaces" below have no result for this branch yet, run them before ship's own steps.
 - **`/gstack-review` inside `/gstack-ship`:** apply every class in the first review pass. From the second fix cycle on, apply only class 13 to each fix commit (CLAUDE.md "Review findings: fix now or defer").
