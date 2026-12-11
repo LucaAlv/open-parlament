@@ -836,6 +836,8 @@ class PublishTests(ReleaseTestCase):
                     code, stdout, stderr = self.run_script(*args, runner=runner)
                     self.assert_refused(code, stderr, says)
                     self.assertNotIn("Traceback", stderr)
+                    # None of these is an authentication failure, so none gets the hint (TODOS (ay)).
+                    self.assertNotIn("ssh-agent", stderr)
                     self.assertEqual(runner.gh("release", "create"), [])
                     shutil.rmtree(self.out, ignore_errors=True)
 
@@ -1615,27 +1617,53 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("gh release create", stdout)
         self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
-        # Value: protects=TODOS (aw): a rehearsal that refuses (a staging problem) still refuses the dry run as it
-        #   would --publish, and the dry run first prints its header, a release-directory line pointing at the error
-        #   and every other refusal --publish would meet (here an exclusion awaiting a rule); fails_when=the
-        #   ReleaseError escapes before the notes, so the operator meets the next refusal only in a later run, or the
-        #   refusal turns into exit 0; why_new=463aee0 pinned only the bare refusal; seam=main with staging_problem
-        #   patched; no_claim=a full disk (an OSError takes the same path)
-        with self.subTest("a staging problem refuses the dry run as it would --publish, after its notes"):
-            coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
-            self.edit_manifest(coverage={**coverage, "excluded": [
-                *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
-            with mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"):
+        # Value: protects=TODOS (aw), (az): a rehearsal that refuses (a staging problem, or an OSError such as a full
+        #   disk) still refuses the dry run as it would --publish, and the dry run first prints its header, a
+        #   release-directory line pointing at the error and every other refusal --publish would meet (here an
+        #   exclusion awaiting a rule); a refusal whose rehearsal directory also cannot be removed names it, and one
+        #   whose directory is gone does not; fails_when=the ReleaseError escapes before the notes, so the operator
+        #   meets the next refusal only in a later run, the refusal turns into exit 0, an OSError escapes as a
+        #   traceback, or the "could not be removed: remove it" suffix is dropped or always printed; why_new=463aee0
+        #   pinned only the bare refusal; seam=main with staging_problem patched or render_markdown failing, and
+        #   shutil.rmtree failing for the rehearsal only; no_claim=why the removal fails
+        real_rmtree = shutil.rmtree
+
+        def keep_rehearsal(path, *rest, **kwargs):
+            if not Path(path).name.startswith(".rehearsal-"):
+                real_rmtree(path, *rest, **kwargs)
+
+        coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
+        for label, cause, error, keeps in (
+                ("a staging problem", mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"),
+                 "the export's x changed after it was checked", False),
+                ("an OSError", mock.patch.object(publish.release_changes, "render_markdown", side_effect=OSError("disk full")),
+                 "disk full", False),
+                ("a staging problem and a rehearsal that cannot be removed",
+                 mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"),
+                 "the export's x changed after it was checked", True)):
+            with self.subTest(f"{label} refuses the dry run as it would --publish, after its notes"), contextlib.ExitStack() as patches:
+                self.edit_manifest(coverage={**coverage, "excluded": [
+                    *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+                patches.enter_context(cause)
+                if keeps:
+                    patches.enter_context(mock.patch.object(publish.shutil, "rmtree", keep_rehearsal))
                 code, stdout, stderr = self.run_script(*args)
-            self.edit_manifest(coverage=coverage)
-            self.assert_refused(code, stderr, "the export's x changed after it was checked")
-            self.assertEqual(stderr.count("the export's x changed"), 1, stderr)
-            self.assertEqual(list(self.out.iterdir()), [])
-            for line in (f"version: {VERSION}", "release directory: the rehearsal under --output-dir refused (see the "
-                         "error: line); --publish refuses the same way", "dry run: nothing was published.",
-                         "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
-                self.assertIn(line, stdout)
-            self.assertNotIn(rehearsed, stdout)
+                self.edit_manifest(coverage=coverage)
+                self.assert_refused(code, stderr, error)
+                self.assertEqual(stderr.count(error), 1, stderr)
+                for line in (f"version: {VERSION}", "release directory: the rehearsal under --output-dir refused (see the "
+                             "error: line); --publish refuses the same way", "dry run: nothing was published.",
+                             "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
+                    self.assertIn(line, stdout)
+                self.assertNotIn(rehearsed, stdout)
+                if keeps:
+                    (left,) = self.out.iterdir()
+                    self.assertTrue(left.name.startswith(".rehearsal-"))
+                    self.assertIn(f"; {left} could not be removed: remove it", stdout)
+                    real_rmtree(left)
+                else:
+                    self.assertEqual(list(self.out.iterdir()), [])
+                    self.assertNotIn("could not be removed", stdout)
         # Value: protects=TODOS (ap): a rehearsal directory that cannot be removed is named, not reported as removed;
         #   fails_when=the dry run says "and removed" while a .rehearsal-* directory holding a copy of the export stays
         #   under --output-dir; why_new=rmtree ran with ignore_errors and nothing checked it; seam=main with
