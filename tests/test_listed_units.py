@@ -1008,6 +1008,24 @@ class DipTypedUnseenTests(unittest.TestCase):
         self.assertEqual((row['rede_id'], row['dip']), ('ID1', ['erwiderung', 'kurzintervention']))
         self.assertTrue(row['remedy'].endswith('(DIP lists it at p. 999B, 1000A, 1001C)'), row['remedy'])
 
+    # Value: protects=an unseen Befragung turn takes only an Aktivität no Rede, Beitrag or Rede zu Protokoll of its surname needs, so
+    #   it neither leaves a Rede short nor hides DIP's "Rede" for a Beitrag; fails_when=Pau's unindexed Frage takes DIP's "Rede" and
+    #   her page-less Rede is named for her Kurzintervention, or the Frage keeps a Kurzintervention stored where DIP says Rede
+    #   unseen; why_new=TODOS item 5 (vi), plan test 3; seam=none
+    def test_a_befragung_turn_takes_only_what_reden_and_beitraege_leave(self):
+        meier = activity('Frage', 'Hans Meier', '200A')  # the sitting's turns are indexed
+        frage = [contribution('ID5', sk.BEFRAGUNG_FRAGE, 'Pau', None, None)]
+        for name, place in (('page-less', (None, None)), ('off its page', (105, 'A'))):
+            with self.subTest(name):
+                turn = [contribution('ID5', sk.BEFRAGUNG_FRAGE, 'Pau', *place)]
+                dip = [activity('Rede', 'Petra Pau', '100A'), activity('Kurzintervention', 'Petra Pau', '120B'), meier]
+                self.assertEqual(sk.dip_typed_reden(report(dip, [speech('ID1', 'Pau', None, None)], contributions=turn,
+                                                           formats=['befragung'])), [])
+        kurz = [contribution('ID3', sk.KURZINTERVENTION, 'Pau', None, None)]
+        rows = sk.dip_typed_reden(report([activity('Rede', 'Petra Pau', '100A'), meier], [], contributions=kurz + frage,
+                                         formats=['befragung']))
+        self.assertEqual(named(rows), [('ID3', 'dip_types_rede')])
+
     # Value: protects=stage 2 never names a Rede zu Protokoll, whatever Kind DIP gives the person elsewhere; fails_when=the written
     #   skip goes and _alarm again lets an Erklärung name any non-Beitrag, as stage 1 once did; why_new=written skip untested; seam=none
     def test_an_unseen_rede_zu_protokoll_is_never_named(self):

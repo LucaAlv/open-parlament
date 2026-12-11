@@ -415,10 +415,12 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     An Aktivität is taken where a stored unit of its person stands at its place (a Rede
     zu Protokoll included); the others are free. All unseen units of one surname meet
     all free Aktivitäten of that surname, wherever DIP prints them; each Aktivität
-    explains one unit of its person (``_explains``). An unlisted unit that is not a Rede
-    zu Protokoll is named for each Aktivität of its person that contradicts its Kind
-    (``_alarm``) and that some largest matching leaves over together with the unit, so
-    the rows do not hang on the order of the units."""
+    explains one unit of its person (``_explains``). The Reden, Beiträge and Reden zu
+    Protokoll are matched first and alone; a Frage or Antwort of a Befragung takes only
+    what they leave (``_left_over`` with them ``first``). An unlisted unit that is not a
+    Rede zu Protokoll is named for each Aktivität of its person that contradicts its Kind
+    (``_alarm``) and that some best matching of its call leaves over together with the
+    unit, so the rows do not hang on the order of the units."""
     at: dict[tuple[int, str], list[int]] = {}
     for index, (place, _, _) in enumerate(placed):
         at.setdefault(place, []).append(index)
@@ -434,11 +436,21 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
         free = [placed[index] for index in range(len(placed)) if index not in taken and placed[index][1][0] == surname]
         fits = [[i for i, (_, person, _) in enumerate(free) if _same_person(unit["person"], person)] for unit in members]
         explaining = [[i for i in fit if _explains(unit["group"], free[i][2])] for unit, fit in zip(members, fits)]
-        over, acts_over = _left_over(explaining, len(free), range(len(members)))
+        # Reden, Beiträge and Reden zu Protokoll are matched without the Befragung turns, so a
+        # turn (which DIP's Rede types explain too) neither takes nor keeps free an Aktivität
+        # one of them needs; the turns then take only what those leave.
+        kept = [index for index, unit in enumerate(members) if unit["group"] != "befragung"]
+        kept_over, kept_acts = _left_over([explaining[index] for index in kept], len(free))
+        over = {kept[position] for position in kept_over}
+        turns_over, turn_acts = (_left_over(explaining, len(free), kept) if len(kept) < len(members) else (set(), set()))
         for index, (unit, fit) in enumerate(zip(members, fits)):
             if unit["group"] == "written" or unit["unit"].get("rede_id") in listed:
                 continue
-            hits = [i for i in fit if _alarm(unit["group"], free[i][2]) and index in over and i in acts_over]
+            # No type that names a unit explains one of its group (DIP_UNIT_KINDS and the
+            # Befragung types are apart; a Beitrag's alarm is a Rede type), so a unit and its
+            # contradicting Aktivität are never matched to each other: _left_over's rule holds.
+            left, acts_left = (turns_over, turn_acts) if unit["group"] == "befragung" else (over, kept_acts)
+            hits = [i for i in fit if _alarm(unit["group"], free[i][2]) and index in left and i in acts_left]
             if hits:
                 page = f"{unit['place'][0]}{unit['place'][1]}" if unit["place"] else None
                 dip_at = ", ".join(f"{p}{q}" for p, q in sorted({free[i][0] for i in hits}))
