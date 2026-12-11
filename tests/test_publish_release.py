@@ -87,8 +87,9 @@ class Runner:
             if command[1:3] == ["release", "list"]:
                 if self.gh_list_fails:
                     return SimpleNamespace(returncode=1, stdout="", stderr="HTTP 401")
-                stdout = self.gh_list_stdout if self.gh_list_stdout is not None else json.dumps([{"tagName": tag, "isDraft": False} for tag in self.gh_tags]
-                                                                                      + [{"tagName": tag, "isDraft": True} for tag in self.gh_drafts])
+                # gh lists the newest first and stops at --limit; gh_list_stdout is returned as given.
+                listed = [{"tagName": tag, "isDraft": False} for tag in self.gh_tags] + [{"tagName": tag, "isDraft": True} for tag in self.gh_drafts]
+                stdout = self.gh_list_stdout if self.gh_list_stdout is not None else json.dumps(listed[:int(command[command.index("--limit") + 1])])
                 return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
             if command[1:3] == ["release", "download"]:
                 if self.gh_download_fails:
@@ -383,6 +384,24 @@ class RefusalTests(ReleaseTestCase):
         self.assertIn("remove it or use a fresh --output-dir", stderr)
         self.assertEqual([path.name for path in release.iterdir()], ["x"], "an existing release directory is left untouched")
         self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"], "no staging directory is left behind")
+
+    # Value: protects=TODOS (ax): the oldest published data release is still found past gh release list's first 1000
+    #   entries (code releases count too), so --publish says "releases are immutable" and not the orphan-tag advice;
+    #   fails_when=remote_versions reads one --limit 1000 answer; why_new=a list cut at the limit drops the oldest
+    #   release; seam=main with a recorded gh release list that honours --limit; no_claim=how gh pages inside one call
+    def test_publish_finds_a_data_release_past_the_first_thousand_releases(self) -> None:
+        tag = f"data-{VERSION}"
+        git(self.repo, "tag", tag)
+        try:
+            runner = Runner(gh_tags=[*(f"v0.48.{n}.0" for n in range(1000)), tag], remote_tags=[tag])
+            code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
+            self.assert_refused(code, stderr, f"release {tag} already exists; releases are immutable")
+            self.assertNotIn("has no published release", stderr)
+            limits = [call[call.index("--limit") + 1] for call in runner.gh("release", "list")]
+            self.assertEqual(limits, ["1000", "2000"])
+            self.assertEqual(runner.gh("release", "create"), [])
+        finally:
+            git(self.repo, "tag", "-d", tag)
 
     # Value: protects=TODOS (an): under --publish a local data-<version> tag with no published gh release is still
     #   refused, with advice for its case (on origin: the orphan-tag message that names gh release view and the
