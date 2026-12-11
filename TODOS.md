@@ -705,6 +705,22 @@ Left by the review of cached-kind-erased (2026-12-07), sibling paths the check d
 **Priority:** P3
 **Depends on:** None
 
+### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
+
+**What:** wording, test hygiene and latent shapes that the `/land` review of store-gate-loader-edges (2026-12-11; a fresh-eyes subagent and `code-review` at high) found and the fix-now rule defers. No current input reaches any of them: `.context/site` (806 reports) gives check 7 no problem and `facts.load_completeness` no error.
+1. `README.md:301` says the `--repersist` keep test compares "the CREATE text of every table, index and trigger"; since item 2 of "The store digest's DDL entry" it covers views too (`build_site._content_digests`). Not false (the build creates no view). Fix: add "and view".
+2. `facts.load_completeness` still skips silently a report whose `protocol` is an empty object (`{"protocol": {}}`: the `payload.get("protocol")` guard is falsy for `{}`), so that numberless report drops out of completeness, while `{"protocol": {"id": "4000"}}` is refused as numberless. A top-level non-object payload (`[]`, `null`) is skipped too, where `build_site.load_existing_detail_entries` refuses it. Fix: refuse any payload that has a `protocol` key but is not a usable report, and a non-object payload, naming the file.
+3. Check 7's problem for an unstored report (`validate_store_gate.dip_typed_check`) advises "persist it (an online update, or --offline --repersist)", but a report outside the cached catalog is never read by the loader, so `--offline --repersist` does not persist it; only "move the report out of data/" helps there. Check 7 also now fails the gate on any unexcluded out-of-catalog stale report, which the build itself tolerates (`test_an_out_of_catalog_stale_report_and_an_empty_vote_value_do_not_stop_a_load`). Fix: tell an out-of-catalog report apart in the message, or decide whether the gate should tolerate what the build tolerates.
+4. The same check's text for a report with no Dokumentnummer says the store "cannot hold [it] under one", but persist stores such a sitting under its protocol id; the replay refuses such a report first. Fix: say check 7 cannot match it to a stored sitting.
+5. Struck item 17 of "Cut rule 4 and gate check 8" still carries an open note: check 10's two categories infer the cause from `number == protocol id`, so a malformed Dokumentnummer equal to its protocol id reads as "persist read none" (wording only). Items 6 and 7 of that entry say they are done but are not struck. Its header now says the twenty-three edges came from the `/ship` review of cut rule 4, though items 16 to 23 came from later reviews. Fix: give the check 10 note its own item, strike 6 and 7, reword the header.
+6. With the `digests["sqlite_schema"]` line removed, `test_an_alter_migrated_store_is_replaced_once_then_kept` fails first on a `KeyError` (`fresh["sqlite_schema"]`), not on its "replaced" assertion (a constant digest shows the "replaced" half does depend on it). Cosmetic. The excluded-sitting fix string of `load_existing_detail_entries` (item 23) builds its plurals with three inline ternaries; a later wording edit can break one unseen. Fix: build the nouns once.
+
+**Why:** each is a sentence a reader would act on wrongly, or a shape the facts CLI or the gate would meet silently, on the day such input appears.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### ~~Bullet points of written Reden printed between two `<rede>`s~~
 
 **Done 2026-11-27** (branch `claude/vigorous-mendeleev-a93c94`, speech rule 18): the 24 loose paragraphs of six Reden zu Protokoll (18/136 Strebl and Kapschack, 18/206 Binding, 18/209 Klimke, 18/243 Bahr, 19/104 Höferlin) are listed with kind `annex_paragraphs`, placed against the PDFs, and moved back in by `move_annex_paragraphs`; a text paragraph loose after a `<rede>` now refuses its sitting unless listed (`docs/source-errors.md` E17).
