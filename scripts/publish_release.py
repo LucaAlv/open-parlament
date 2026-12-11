@@ -81,6 +81,10 @@ GH_CREATE_TIMEOUT = 3600
 #: Seconds a git ls-remote to origin may take; a stalled origin then refuses
 #: instead of hanging a dry run or --publish (TODOS (ai)).
 GIT_TIMEOUT = 120
+#: What git ls-remote's stderr says when it was refused for lack of credentials (lower case); only such a failure
+#: gets the hint about ssh-agent and a credential helper (TODOS (ay)). "Repository not found" is no marker: GitHub
+#: says it to a signed-in user without access too, which no credential helper cures.
+AUTH_FAILURE_MARKERS = ("permission denied", "authentication failed", "could not read username")
 
 
 class ReleaseError(RuntimeError):
@@ -503,7 +507,7 @@ def _git_ls_remote(run: Callable[..., Any], repo_root: Path, args: list[str]) ->
     can wait at a credential prompt until the timeout (TODOS (ao))."""
     result, failure = _run_tool(run, repo_root, ["git", "ls-remote", *args], label="git ls-remote", timeout=GIT_TIMEOUT,
                                 env={**build_revision.clean_env(), "GIT_TERMINAL_PROMPT": "0"}, start_new_session=True)
-    if failure and result is not None:
+    if failure and result is not None and any(marker in (result.stderr or "").lower() for marker in AUTH_FAILURE_MARKERS):
         failure += (" (if that is an authentication failure: git ls-remote runs without a terminal, so an ssh key needs "
                     "ssh-agent and https a credential helper)")
     return result, failure

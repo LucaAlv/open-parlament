@@ -841,9 +841,9 @@ class PublishTests(ReleaseTestCase):
 
     # Value: protects=TODOS (ao), (as): both git ls-remote calls run with no GIT_* variable from the caller's
     #   environment (clean_env), with GIT_TERMINAL_PROMPT=0 and in a session of their own, so neither git nor ssh can
-    #   stop at a credential prompt until GIT_TIMEOUT, and a failure says why a prompt that used to appear no longer
-    #   does; fails_when=an https origin prompts for a password, an ssh key asks for its passphrase, an inherited
-    #   GIT_DIR points ls-remote at another repository, or the operator sees a bare "Permission denied";
+    #   stop at a credential prompt until GIT_TIMEOUT; fails_when=an https origin prompts for a password, an ssh key
+    #   asks for its passphrase, or an inherited GIT_DIR points ls-remote at another repository (the hint that says why
+    #   a prompt no longer appears: test_the_authentication_hint_comes_only_with_an_authentication_failure);
     #   why_new=Runner.calls records argv only, not env or start_new_session; seam=main with a real git ls-remote
     #   (a script that reports what it was started with); no_claim=git's or ssh's own prompting rules
     def test_git_ls_remote_runs_without_a_terminal_or_the_callers_git_variables(self) -> None:
@@ -861,10 +861,35 @@ class PublishTests(ReleaseTestCase):
             with self.subTest(mode), mock.patch.dict(os.environ, {"GIT_DIR": "/nowhere", "GIT_TERMINAL_PROMPT": "1"}):
                 runner = Runner(real_git_ls_remote=script)
                 code, _, stderr = self.run_script(*args, runner=runner)
-                self.assert_refused(code, stderr, "git ls-remote failed: dir=unset prompt=0 leader=True",
-                                    "git ls-remote runs without a terminal, so an ssh key needs ssh-agent and https a "
-                                    "credential helper")
+                self.assert_refused(code, stderr, "git ls-remote failed: dir=unset prompt=0 leader=True")
+                # That stderr is no authentication failure, so no hint (test_the_authentication_hint_...).
+                self.assertNotIn("ssh-agent", stderr)
                 self.assertEqual(runner.gh("release", "create"), [])
+                shutil.rmtree(self.out, ignore_errors=True)
+
+    # Value: protects=TODOS (ay): the hint that a terminal-less git ls-remote needs ssh-agent or a credential helper
+    #   comes only with a failure that reads like an authentication failure, not with an unreachable host or a
+    #   missing repository; fails_when=the hint is added to every failure that returned a result, or an
+    #   authentication failure loses it; why_new=the hint was unconditional; seam=main with a real git ls-remote (a
+    #   script that prints git's stderr); no_claim=git's own wording of these failures (copied from its messages)
+    def test_the_authentication_hint_comes_only_with_an_authentication_failure(self) -> None:
+        script = self.work / "git-ls-remote-stub"
+        hint = "an ssh key needs ssh-agent and https a credential helper"
+        for label, stderr_text, hinted in (
+                ("ssh key refused", "git@github.com: Permission denied (publickey).", True),
+                ("https credentials refused", "fatal: Authentication failed for 'https://github.com/x/y.git/'", True),
+                ("https asks for a user name", "fatal: could not read Username for 'https://github.com': terminal prompts disabled", True),
+                ("the marker in other case", "FATAL: AUTHENTICATION FAILED", True),
+                ("repository not found", "fatal: repository 'https://github.com/x/y.git/' not found", False),
+                ("host not resolved", "fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com", False),
+                ("no message", "", False)):
+            script.write_text(f"#!/bin/sh\nprintf %s {shlex.quote(stderr_text)} >&2; exit 128\n", encoding="utf-8")
+            script.chmod(0o755)
+            with self.subTest(label):
+                runner = Runner(real_git_ls_remote=script)
+                code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
+                self.assert_refused(code, stderr, "git ls-remote failed")
+                (self.assertIn if hinted else self.assertNotIn)(hint, stderr)
                 shutil.rmtree(self.out, ignore_errors=True)
 
     # Value: protects=the origin the tag checks ask is the repository the release goes to (CITATION.cff's, which DATA.md cites); fails_when=origin is a fork or another repository and its tag answers stand in for the destination's, so gh attaches the release to a tag the checks never saw (Codex, ship of the release-citation change); why_new=the release is pinned to CITATION.cff's repository with --repo, origin is not; seam=main with a recorded git remote and gh; no_claim=the real remote (mocked)
