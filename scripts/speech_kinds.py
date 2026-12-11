@@ -413,7 +413,8 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     stands at (no place, or a place DIP prints otherwise).
 
     An Aktivität is taken where a stored unit of its person stands at its place (a Rede
-    zu Protokoll included); the others are free. All unseen units of one surname meet
+    zu Protokoll included); the others are free. A unit with no name (19/69
+    ``ID196901400``) takes none and is not compared, with a place or without. All unseen units of one surname meet
     all free Aktivitäten of that surname, wherever DIP prints them; each Aktivität
     explains one unit of its person (``_explains``). The Reden, Beiträge and Reden zu
     Protokoll are matched first and alone; a Frage or Antwort of a Befragung takes only
@@ -427,9 +428,14 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     taken: set[int] = set()
     unseen: dict[str, list[dict[str, Any]]] = {}
     for unit in units:
+        # A unit with no name takes no Aktivität here, so each at its place stays free for
+        # its own person; with no place either, nothing ties an Aktivität to it, so it is
+        # not compared at all (it still counts toward "unchecked").
+        if unit["person"] is None:
+            continue
         mine = [index for index in at.get(unit["place"], []) if _same_person(unit["person"], placed[index][1])]
         taken.update(mine)
-        if not mine and unit["person"] is not None:
+        if not mine:
             unseen.setdefault(unit["person"][0], []).append(unit)
     rows = []
     for surname, members in unseen.items():

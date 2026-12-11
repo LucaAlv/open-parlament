@@ -958,8 +958,19 @@ class DipTypedUnseenTests(unittest.TestCase):
     # Value: protects=a unit with no name is not compared across the sitting; fails_when=19/69's "Dr. h. c." Rede meets every
     #   Aktivität of the sitting and is named for anyone's Kurzintervention; why_new=TODOS item 5; seam=none
     def test_a_nameless_unit_is_not_compared_across_the_sitting(self):
-        nameless = speech('ID1', None, 105, 'A', display='Dr. h. c.')
-        self.assertEqual(sk.dip_typed_reden(report([activity('Kurzintervention', 'Petra Sitte', '100A')], [nameless])), [])
+        for name, place in (('placed', (105, 'A')), ('page-less', (None, None))):
+            with self.subTest(name):
+                nameless = speech('ID1', None, *place, display='Dr. h. c.')
+                self.assertEqual(sk.dip_typed_reden(report([activity('Kurzintervention', 'Petra Sitte', '100A')], [nameless])), [])
+
+    # Value: protects=a unit with no name takes no Aktivität from stage 2, so another person's Aktivität at its place stays free for
+    #   that person's unseen units; fails_when=19/69's "Dr. h. c." Rede hides Sitte's Kurzintervention at its place and her Rede
+    #   elsewhere passes; why_new=TODOS item 5 (vii), plan test 4; seam=none
+    def test_a_nameless_unit_leaves_another_persons_aktivitaet_free(self):
+        nameless = speech('ID9', None, 100, 'A', display='Dr. h. c.')
+        dip = [activity('Rede', 'Hans Meier', '100A'), activity('Kurzintervention', 'Petra Sitte', '100A')]
+        rows = sk.dip_typed_reden(report(dip, [nameless, speech('ID1', 'Sitte', None, None)]))
+        self.assertEqual([(row['rede_id'], row['dip']) for row in rows], [('ID1', ['kurzintervention'])])
 
     # Value: protects=a listed unit is never named by stage 2; fails_when=a reviewed Rede is refused again; why_new=TODOS item 5;
     #   seam=reviewed
