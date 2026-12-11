@@ -435,7 +435,7 @@ def render_markdown(changes: dict[str, Any]) -> str:
     beitraege_released = changes.get("withheld_beitraege_released") or []
     erased = listed_as_erased(changes)
     if added or released or changed or changed_would_be:
-        lines += ["", "Zurückgehaltene Reden (nicht mitgezählt, siehe withheld_units):", ""]
+        lines += ["", "Zurückgehaltene Einheiten (nicht mitgezählt, siehe withheld_units):", ""]
         lines += [f"- neu zurückgehalten: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} ({_cell(unit['reason'])})" for unit in added]
         lines += [_released_rede_line(unit, erased) for unit in released]
         lines += [f"- Grund geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "

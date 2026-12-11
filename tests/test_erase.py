@@ -1220,7 +1220,8 @@ class ReleaseTests(unittest.TestCase):
                      "withheld_beitraege_added", "withheld_beitraege_released"):
             self.assertEqual(changes[name], [], name)
         markdown = release_changes.render_markdown(changes)
-        self.assertIn("Zurückgehaltene Reden", markdown)
+        self.assertIn("Zurückgehaltene Einheiten", markdown)
+        self.assertNotIn("Zurückgehaltene Reden", markdown)
         self.assertIn("- Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
         self.assertNotIn("Grund geändert", markdown)
         self.assertEqual(release_changes.capped_units(changes), {})
