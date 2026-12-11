@@ -92,7 +92,7 @@ class ChairAnnouncementTests(unittest.TestCase):
 
     # Value: protects=a recommendation clause the chair reads after a footnote mark; fails_when=chair_text drops a
     #   <fussnote>'s tail again and the clause, so the vote's inversion is missed; why_new=TODOS "chair_text drops the
-    #   text after a footnote"; seam=parse_vote_recommendations.
+    #   text after a footnote"; seam=parse_vote_recommendations
     def test_a_recommendation_after_a_footnote_is_read_without_the_footnote(self) -> None:
         xml = ('<dbtplenarprotokoll><sitzungsverlauf><tagesordnungspunkt top-id="T1"><p klasse="J">Wir kommen zur '
                'Abstimmung. <sup>1)</sup><fussnote>1)Anlage 3</fussnote>' + EXCERPT_906 + '</p></tagesordnungspunkt>'

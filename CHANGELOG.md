@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.37.0] - 2026-12-11
+
+The reader of the chair's vote announcements now keeps the words that follow a footnote mark. Before, it dropped them along with the footnote. In 18/6, for example, it lost "Frau Andrea Voßhoff hat damit die erforderliche Mehrheit erhalten …". In the 806 held protocols, 336 of the 3,271 footnotes in chair announcements have words after them. No figure moves: a replay of all 806 sittings found two more committee recommendations (19/152 and 20/45), but neither sitting has a stored vote, and none of the 736 stored votes changes its inversion or result.
+
+### Fixed
+
+- **Words after a footnote stay in the chair's announcements.** The footnote's own text still stays out. A recommendation the chair reads after a footnote mark is now found, so it can mark a vote as being on the committee's recommendation rather than on the motion itself.
+
+### Changed
+
+- **Tests now cover the census's annex counts and the copy of a chair paragraph.** The census test checks both lines it prints about speaker markers and page anchors in annexes. A new test checks that changing the copy of a chair paragraph leaves the parsed protocol alone.
+
 ## [0.48.36.0] - 2026-12-10
 
 A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.
