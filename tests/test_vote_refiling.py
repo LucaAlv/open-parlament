@@ -84,7 +84,17 @@ class NameKeyTests(unittest.TestCase):
         self.assertEqual(derive.person_name_key("(ohne Klammerende"), frozenset({"(ohne", "klammerende"}))
         started = time.monotonic()
         derive.person_name_key("(" * 200_000 + "a" + ")" * 3)
+        # gstack-timing-ok: the bound is the contract; a quadratic scan takes 14 to 21 s here, the linear pass 0.03 s
         self.assertLess(time.monotonic() - started, 1.0)
+
+    # Value: protects=a roll-call or Stammdaten name with a bracket inside a bracket keys like the plain name, so the member
+    #   is still found; a plain bracket still drops; fails_when=only the innermost pair drops and "(univ" and ")" stay as
+    #   words of the key; why_new=TODOS "Turns DIP types otherwise" item 15 (nested brackets); seam=none
+    def test_a_nested_bracket_in_a_name_goes_with_its_outer_one(self) -> None:
+        plain = derive.person_name_key("Heiko Heßenkemper")
+        self.assertEqual(plain, frozenset({"heiko", "hessenkemper"}))
+        self.assertEqual(derive.person_name_key("Heiko Heßenkemper (Univ (Kyiv))"), plain)
+        self.assertEqual(derive.person_name_key("Heßenkemper, Prof. Dr. Heiko (Univ Kyiv)"), plain)
 
 
 class RefileRuleTests(unittest.TestCase):

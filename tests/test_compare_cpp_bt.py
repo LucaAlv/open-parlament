@@ -10,6 +10,7 @@ import io
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -109,6 +110,27 @@ def write_cpp(path: Path, rows: list[list[str]], bom: bool = False, as_zip: bool
             archive.writestr("CPP-BT_test.csv", data)
     else:
         path.write_bytes(data)
+
+
+class FoldNameTests(unittest.TestCase):
+    # Value: protects=fold_name drops square and round brackets with what they hold, as before the linear rewrite; fails_when=a
+    #   bracket's words stay in the folded name or the case, NFC or spacing changes; why_new=TODOS "Turns DIP types otherwise"
+    #   item 15 (CPP-BT names); seam=none; no_claim=a nested name ("Beck (Köln (Nord))" folds to "beck (köln )", as before)
+    def test_brackets_and_what_they_hold_drop(self) -> None:
+        self.assertEqual(cmp.fold_name("Dr. Jan [AfD] Foo (Berlin)"), "dr. jan foo")
+        self.assertEqual(cmp.fold_name("Müller  (A)  Ünal"), "müller ünal")
+        self.assertEqual(cmp.fold_name(None), "")
+
+    # Value: protects=a long run of unclosed brackets in a name stays fast (checklist class 8); fails_when=the bracket scan
+    #   runs from each opener to the next closer, quadratic in the run (10 to 15 s for 200,000 here); why_new=TODOS "Turns DIP
+    #   types otherwise" item 15 (CPP-BT names); seam=none
+    def test_a_long_unclosed_run_stays_fast(self) -> None:
+        for opener in "([":
+            with self.subTest(opener=opener):
+                started = time.monotonic()
+                cmp.fold_name(opener * 200_000 + "a")
+                # gstack-timing-ok: the bound is the contract; the quadratic scan takes 10 to 15 s here, the linear one milliseconds
+                self.assertLess(time.monotonic() - started, 1.0)
 
 
 class CompareCppBtTests(unittest.TestCase):
