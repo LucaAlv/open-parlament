@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.37.0] - 2026-12-11
+
+Four fixes to how the parser applies a reviewed reading of a withheld unit (`reads_as` in `scripts/reviewed_units.json`). A unit read as a Zwischenfrage or as the Redner's own words no longer passes the chair's words before it on to the next speaker, so an ordinary Rede after it can no longer be stored as a Kurzintervention. A reading on a request to summon a minister is now refused, as a reading on any other procedural unit is. Before, it was accepted and cut the resumed Rede short. A stale entry, and a list with two entries for one unit, now stop the run with a message that names the real problem. No figure moves: the 9 sittings that carry readings parse byte-identically before and after, and no other sitting has one.
+
+### Fixed
+
+- **A Rede after a read Zwischenfrage stays a Rede.** The chair's grant of a Kurzintervention belongs to the unit it introduced. Before, a unit read as a Zwischenfrage or as own words passed that grant on, and the next ordinary Rede was stored as a Kurzintervention.
+- **A reading on a summons request is refused.** On 21/43 a reading on Brandner's request to summon a minister was accepted, and Frömming's resumed Rede lost its continuation, dropping from 4,525 to 1,327 characters. The parser now recognises the request as procedural first and refuses the reading.
+- **A stale reading names the owner mismatch.** An entry whose unit now belongs to another speaker stopped on whichever reading check the unit failed first. It now stops on the owner check, worded as for an entry without a reading.
+- **An erase and a withhold entry for one unit are refused by name.** The file check already refused such a pair. A list handed straight to the parser stopped with a message saying the entry names no Rede; it now gets the file check's message.
+
 ## [0.48.36.0] - 2026-12-10
 
 A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.

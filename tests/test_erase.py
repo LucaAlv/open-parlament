@@ -266,6 +266,18 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "a Befragung's question format decides its kinds"):
             dip.parse_protocol_xml(question, reviewed=[erase("R2", "R2-r", reads_as="rede")])
 
+    # Value: protects=an erase entry's reading whose unit changed hands stops the run on the identity mismatch, not on the
+    #   reading guard the unit would trip first; fails_when=mark_read_units marks the unit before the identity is checked
+    #   and the run stops on the presidium guard; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open"
+    #   item 9c; seam=parser
+    def test_a_stale_erase_reading_stops_on_the_identity_mismatch(self):
+        self.addCleanup(reviewed_units.use, [])
+        chair = ('<rede id="R2"><p klasse="redner"><redner id="77"><name><nachname>Bulmahn</nachname><rolle>'
+                 '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
+        reviewed_units.use([erase("R2", "999", reads_as="rede")])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 erase R2 names identity 999"):
+            dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), chair))
+
     # Value: protects=a unit a unit-kind entry lists (here a Kurzintervention) keeps that kind: an erase entry's reads_as
     #   beside it stops the run, and so does a withhold entry's in a list handed to parse_protocol_xml, which skips
     #   reviewed_units._check; fails_when=the reading overrides the reviewed kind and the withheld unit comes out would_be

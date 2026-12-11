@@ -438,6 +438,37 @@ class ReviewedListTests(unittest.TestCase):
         [held] = parsed["agenda_items"][0]["withheld"]
         self.assertEqual((held["would_be"], held["kind"]), ("beitrag", "erklaerung"))
 
+    # Value: protects=a reading whose unit changed hands stops the run on the owner mismatch, naming the entry's
+    #   Redner-ID, not on whichever reading guard the unit would trip first; fails_when=mark_read_units marks the unit
+    #   before the owner is checked and the run stops on the presidium guard; why_new=TODOS.md "reads_as: what the review
+    #   of 2026-11-30 leaves open" item 9c; seam=parser
+    def test_a_stale_reading_stops_on_the_owner_mismatch(self):
+        presidium = ('<rede id="R2"><p klasse="redner"><redner id="P"><name><nachname>Bulmahn</nachname><rolle>'
+                     '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 names Redner-ID OTHER"):
+            dip.parse_protocol_xml(sitting(rede("R1"), presidium), reviewed=[{**entry("R2", "OTHER"), "reads_as": "rede"}])
+
+    # Value: protects=a reading on 21/43 ID214301700 (Brandner's summons request) meets the summons recognition: it is
+    #   refused as a presidium unit's, so Frömming's continuation (4,525 chars, 1,327 without it) stays attached, and a
+    #   withhold entry without a reading leaves it attached too; fails_when=the reading counts as a label, the request
+    #   goes unrecognised and the reading is accepted (zwischenfrage) or refused by the wrong check (own_words), and
+    #   ID214301600 drops to 1,327 chars; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open" item 9b;
+    #   seam=parser
+    def test_a_reading_on_the_summons_request_is_refused_and_leaves_the_continuation_attached(self):
+        resumed = resumed_with_an_unresolved_turn()
+        owner_id = ParserTests._owner(resumed, "ID214301700")
+
+        def frömming(reviewed):
+            parsed = dip.parse_protocol_xml(resumed, reviewed=reviewed)
+            [speech] = [s for top in parsed["agenda_items"] for s in top["speeches"] if s["rede_id"] == "ID214301600"]
+            return speech["char_count"]
+        self.assertEqual(frömming([]), 4525)
+        self.assertEqual(frömming([entry("ID214301700", owner_id, "21/43")]), 4525)
+        for reading in ("zwischenfrage", "own_words"):
+            with self.subTest(reading), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                                               "a presidium unit's kind comes from a presidium entry"):
+                dip.parse_protocol_xml(resumed, reviewed=[{**entry("ID214301700", owner_id, "21/43"), "reads_as": reading}])
+
     # Value: protects=a list handed to parse_protocol_xml skips reviewed_units._check, so a bad reading on a withhold or
     #   erase entry there stops the run as the file's would, naming the entry; fails_when=it dies with a bare KeyError or
     #   TypeError, or an empty reading falls back to the label silently; why_new=TODOS.md "reads_as: what the review of
@@ -451,6 +482,24 @@ class ReviewedListTests(unittest.TestCase):
                 with self.subTest(kind=base["kind"], reading=reading), self.assertRaisesRegex(
                         reviewed_units.ReviewedUnitsError, "18/7 R2: reads_as .* is not one of erklaerung"):
                     dip.parse_protocol_xml(xml, reviewed=[{**base, "reads_as": reading}])
+
+    # Value: protects=a list handed to parse_protocol_xml with an erase and a withhold entry for one unit stops the run on
+    #   that pair, as reviewed_units._check does for a file, whichever of the two carries reads_as; fails_when=the pair
+    #   reaches the emit loop and stops on the unmatched-entry message, the erase branch having skipped the withhold
+    #   entry and the reading guards on the way; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open"
+    #   item 9d; seam=parser
+    def test_a_handed_list_with_an_erase_and_a_withhold_entry_for_one_unit_refuses(self):
+        xml = sitting(rede("R1"), rede("R2", "Zwei"))
+        erase = {"sitting": "18/7", "rede_id": "R2", "redner_id": "R2-r", "kind": "erase",
+                 "reason": "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"}
+        reading = {"reads_as": "zwischenfrage"}
+        pairs = {"reading on the withhold entry": [{**entry("R2"), **reading}, erase],
+                 "reading on the erase entry": [entry("R2"), {**erase, **reading}],
+                 "no reading": [entry("R2"), erase]}
+        for label, reviewed in pairs.items():
+            with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                                             "18/7 R2 has both erase and withhold entries"):
+                dip.parse_protocol_xml(xml, reviewed=reviewed)
 
     # Value: protects=a malformed list stops the run before any sitting; fails_when=a shape slips through; why_new=new file; seam=path
     def test_a_malformed_list_refuses_whole(self):
