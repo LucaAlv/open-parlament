@@ -84,7 +84,7 @@ GIT_TIMEOUT = 120
 #: What git ls-remote's stderr says when it was refused for lack of credentials (lower case); only such a failure
 #: gets the hint about ssh-agent and a credential helper (TODOS (ay)). "Repository not found" is no marker: GitHub
 #: says it to a signed-in user without access too, which no credential helper cures.
-AUTH_FAILURE_MARKERS = ("permission denied", "authentication failed", "could not read username")
+AUTH_FAILURE_MARKERS = ("permission denied", "authentication failed", "could not read username", "could not read password")
 
 
 class ReleaseError(RuntimeError):

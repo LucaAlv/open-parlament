@@ -881,6 +881,7 @@ class PublishTests(ReleaseTestCase):
                 ("ssh key refused", "git@github.com: Permission denied (publickey).", True),
                 ("https credentials refused", "fatal: Authentication failed for 'https://github.com/x/y.git/'", True),
                 ("https asks for a user name", "fatal: could not read Username for 'https://github.com': terminal prompts disabled", True),
+                ("https asks for a password", "fatal: could not read Password for 'https://user@github.com': terminal prompts disabled", True),
                 ("the marker in other case", "FATAL: AUTHENTICATION FAILED", True),
                 ("repository not found", "fatal: repository 'https://github.com/x/y.git/' not found", False),
                 ("host not resolved", "fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com", False),
