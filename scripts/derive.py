@@ -1212,15 +1212,12 @@ def party_seats(zugehoerigkeiten: Iterable[Mapping[str, Any]]) -> list[dict[str,
     return rows
 
 
-_NAME_PARENTHESES = re.compile(r"\([^()]*\)")
-
-
 def person_name_key(name: Any) -> frozenset[str]:
     """The words of a person's name, whatever their order and without titles, so
     a roll-call page's "Heßenkemper, Prof. Dr. Heiko" and the Stammdaten's "Heiko
-    Heßenkemper" are one key: casefolded, without parentheses ("(Univ Kyiv)") and
-    without words ending in a dot. Empty for a name with no word left."""
-    text = _NAME_PARENTHESES.sub(" ", unicodedata.normalize("NFC", str(name or ""))).replace(",", " ")
+    Heßenkemper" are one key: casefolded, without parentheses ("(Univ Kyiv)"; a bracket inside a bracket goes with its
+    outer one) and without words ending in a dot. Empty for a name with no word left."""
+    text = protocol_text.without_brackets(unicodedata.normalize("NFC", str(name or ""))).replace(",", " ")
     return frozenset(word for word in text.casefold().split() if not word.endswith("."))
 
 
