@@ -72,7 +72,8 @@ HAND: dict[tuple[str, str], tuple[str | None, str]] = {
     ("20/41", "ID204106100"): (None, "DIP lists nothing for this turn; Vogler's Kurzintervention before it is listed (1600532, p. 4085A)"),
     ("20/140", "ID2014016300"): (None, "DIP lists nothing for this turn: Rede 1663110 (p. 17753D) is his Rede ID2014016100; "
                                        "Ziegler's Kurzintervention before it is listed (1663111, p. 17754B)"),
-    ("20/210", "ID2021003900"): (None, "DIP lists nothing for this turn, and the XML prints no page here (its entry)"),
+    ("20/210", "ID2021003900"): (None, "the XML prints no page here, so the census finds no Aktivität by place; DIP lists "
+                                       "Erklärung zur Aussprache (§ 30) 1708898 for him, p. 27259B (TODOS item 14(a))"),
 }
 #: The causes decided outside the readings (plan step 1.4).
 OWNER_UNITS = {("20/210", "ID2021003900"): "TODOS item 14(a) leaves it to the owner"}
@@ -399,6 +400,51 @@ def packet(rows: list[dict], sittings: dict, path: Path) -> list[dict]:
 
 
 SITE = Path()
+UNIT_KINDS = reviewed_units.UNIT_KINDS
+
+
+def dip_type(row: dict) -> str:
+    """DIP's type for the unit row, as a Kind ("" where DIP lists nothing there)."""
+    if row["side"] == "dip_only":
+        return row["kind"]
+    label = row["dip_aktivitaet"]
+    if label == "nothing" or row["identity_note"].startswith("DIP lists nothing"):
+        return ""
+    art = label.split(" ")[0]
+    return {"Kurzintervention": "kurzintervention", "Erwiderung": "erwiderung", "Rede": "rede",
+            "Zwischenfrage": "zwischenfrage", "Erklärung": "erklaerung"}.get(art, art)
+
+
+def decide(rows: list[dict], folder: Path) -> None:
+    """Join the two readings into ``verdict`` and give each unread unit its cause
+    (plan step 3); stop on a missed control."""
+    key = {r["item"]: r for r in csv.DictReader((folder / "packet-key.tsv").open(encoding="utf-8"), delimiter="\t")}
+    readings = [{r["item"]: r for r in csv.DictReader((folder / f"reading-{n}.tsv").open(encoding="utf-8"), delimiter="\t")}
+                for n in (1, 2)]
+    for item, k in key.items():
+        if k["role"] == "control":
+            for n, reading in enumerate(readings, 1):
+                if reading[item]["verdict"] != k["expected"]:
+                    raise SystemExit(f"reader {n} misses control {item} ({k['sitting']} {k['rede_id']}): "
+                                     f"{reading[item]['verdict']}, decided {k['expected']}")
+    by_unit = {(k["sitting"], k["rede_id"]): item for item, k in key.items()}
+    for row in rows:
+        item = by_unit.get((row["sitting"], row["rede_id"]))
+        if item is None or row["cause"] != "unread":
+            continue
+        first, second = readings[0][item], readings[1][item]
+        row["verdict"] = f"{first['verdict']}/{first['confidence']}, {second['verdict']}/{second['confidence']}"
+        stored = row["stored_kind"]
+        agreed = first["verdict"] == second["verdict"] and first["confidence"] == second["confidence"] == "high"
+        verdict, dip_kind = first["verdict"], dip_type(row)
+        if not agreed or verdict in ("own_words", "other") or "withheld" in stored:
+            row["cause"] = "owner"
+        elif verdict == stored and verdict != dip_kind:
+            row["cause"] = "dip_error"
+        elif verdict in UNIT_KINDS and verdict != stored:
+            row["cause"] = "listed"
+        else:
+            row["cause"] = "no_entry_kind"
 
 
 def load_sitting(site: Path, sitting: str) -> dict:
@@ -427,6 +473,9 @@ def main() -> None:
     if args.preview:
         preview(args.site, sittings)
         return
+    readings = Path(__file__).with_name("reading-1.tsv")
+    if not args.packet and readings.exists():
+        decide(rows, readings.parent)
     writer = csv.DictWriter(sys.stdout, COLUMNS, delimiter="\t", lineterminator="\n", extrasaction="ignore")
     writer.writeheader()
     writer.writerows(rows)

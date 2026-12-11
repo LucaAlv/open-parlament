@@ -1,0 +1,14 @@
+item	sitting	rede_id	verdict	confidence	note
+1	20/32	ID203201500	erklaerung	high	Chair: "hat Herr Gnauck das Wort zu einer persönlichen Erklärung"; content is a personal rebuttal of being named.
+2	18/30	ID1803004800	kurzintervention	medium	Chair: "Es war noch eine Zwischenfrage des Kollegen Petzold angemeldet" then "sollte ... der Kollege Petzold seine Anmerkung noch machen dürfen". Zwischenfrage names only what was registered; Brandl's Rede had already ended, so procedurally a remark/question after the Rede = Kurzintervention (Hahn's call "Kurzintervention!"; Brandl then answers).
+3	20/22	ID202201200	erwiderung	high	Chair: "Herr Brandner, Sie haben das Recht, zu erwidern."
+4	19/107	ID1910711700	erwiderung	high	Chair after Hebner's Kurzintervention: "Wenn Herr Lange antworten möchte, kann er das tun."
+5	19/61	ID196105100	rede	high	Chair: "Nächster Redner in der Debatte: Dr. Marcus Faber" and "Jetzt ist Dr. Faber an der Reihe, und dann gibt es eine Kurzintervention"; full debate speech.
+6	20/22	ID202201100	kurzintervention	medium	Chair: "Es kommt jetzt die Regelung zur Anwendung, dass bei persönlicher Ansprache auch eine Kurzintervention möglich ist. In dem Fall hat Herr Lauterbach jetzt das Wort." The persönliche Erklärung requested by Mützenich was noted but the chair applied the Kurzintervention rule (asked for the sign earlier next time); Brandner then gets "das Recht, zu erwidern", consistent with a Kurzintervention.
+7	20/140	ID2014016300	erwiderung	low	Chair after Ziegler's Kurzintervention: "Wollen Sie darauf noch etwas sagen?" (no kind named). Turn occupies the Erwiderung slot but declines with no substance ("ich erspare uns die Zeit"); arguably other.
+8	18/197	ID1819702000	kurzintervention	high	Chair: "Nun hat der Kollege Birkwald die Gelegenheit zu einer Kurzintervention."
+9	20/17	ID201708100	erwiderung	high	Chair after Sitte's Kurzintervention: "Lieber Herr Kollege Altenkamp, Sie haben die Möglichkeit zum Antworten."
+10	20/41	ID204106100	erwiderung	high	Chair named only Vogler's turn ("Wir haben eine Kurzintervention von Frau Vogler"); no chair words before Bayram, who as the main speaker answers it.
+11	18/231	ID1823100600	kurzintervention	high	Chair: "Die Kollegin Hänsel bekommt jetzt die Möglichkeit zu einer Kurzintervention."
+12	19/188	ID1918809900	erwiderung	medium	Chair after Dehm's Kurzintervention: "Frau Kollegin Vieregge, Sie haben die Möglichkeit, zu reagieren." Brief reply that largely declines ("Dann brauchen wir ja gar nicht weiterzureden"); the chair then refers to it as reacting to the Kurzintervention.
+13	19/26	ID192611700	kurzintervention	high	Chair: "Das Wort zu einer Kurzintervention ... hat Dr. Spaniel."
