@@ -3850,7 +3850,9 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
     def chair_text(paragraph: ET.Element) -> str:
         copy = _copy_element(paragraph)
         for note in copy.findall(".//fussnote"):
+            tail = note.tail
             note.clear()
+            note.tail = tail
         for mark in copy.findall(".//sup"):
             mark.text = None
         return elem_text(copy)
