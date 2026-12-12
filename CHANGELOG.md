@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.38.0] - 2026-12-12
+## [0.48.40.0] - 2026-12-12
 
 The release script now finds the latest data release however many releases the repository holds. It refuses a previous manifest from export format 37 on that lacks `would_be`, and it gives the login advice only when git was refused for lack of credentials. The CHANGES.md heading for withheld units no longer calls every unit a Rede. No figure, export or page moves.
 
@@ -15,6 +15,39 @@ The release script now finds the latest data release however many releases the r
 ### Changed
 
 - **The CHANGES.md heading reads „Zurückgehaltene Einheiten“.** A withheld unit can be a Rede or a unit read as a Beitrag, so the heading no longer says „Reden“.
+
+## [0.48.39.0] - 2026-12-12
+
+Names are now matched the same way when a bracket sits inside a bracket, and two name cleaners that slowed to many seconds on hostile text now finish in milliseconds. A chair label written with a colon ("Vizepräsidentin: Petra Pau") is read as the chair it names. No figure moves. An offline rebuild of the 806 held sittings gives identical speeches, contributions, votes and persons, and each of the 111 chair labels in the held protocols reads exactly as before.
+
+### Fixed
+
+- **A name with a bracket inside a bracket keys like the plain name.** A roll-call or Stammdaten name such as "Heiko Heßenkemper (Univ (Kyiv))" kept "(univ" and ")" as words, so it no longer matched "Heiko Heßenkemper". Each outermost pair is now dropped with all it holds, the same way speech names already were. No held name nests brackets.
+- **Name cleaners stay fast on hostile text.** The abgeordnetenwatch mandate-label cleaner and the CPP-BT comparison's name folding took 7 to 15 seconds on a run of 200,000 unclosed brackets. They now take milliseconds and give the same results on every held label. A name that holds no bracket costs nothing extra.
+- **Chair labels with a colon name the chair.** "Vizepräsidentin: " and "Vizepräsidentin: –" are now matched by their printed text instead of by an empty key or "–". In "Vizepräsidentin: Petra Pau" the given name is "Petra", not ": Petra". A dash or quote between the colon and the name ("Vizepräsidentin: – Petra Pau") is skipped, so the label still names Petra Pau and the check that stops a mislabelled entry on the chair's own label keeps working.
+
+## [0.48.38.0] - 2026-12-11
+
+The reader of the chair's vote announcements now keeps the words that follow a footnote mark. Before, it dropped them along with the footnote. In 18/6, for example, it lost "Frau Andrea Voßhoff hat damit die erforderliche Mehrheit erhalten …". In the 806 held protocols, 336 of the 3,271 footnotes in chair announcements have words after them. No figure moves: a replay of all 806 sittings found two more committee recommendations (19/152 and 20/45), but neither sitting has a stored vote, and none of the 736 stored votes changes its inversion or result.
+
+### Fixed
+
+- **Words after a footnote stay in the chair's announcements.** The footnote's own text still stays out. A recommendation the chair reads after a footnote mark is now found, so it can mark a vote as being on the committee's recommendation rather than on the motion itself.
+
+### Changed
+
+- **Tests now cover the census's annex counts and the copy of a chair paragraph.** The census test checks both lines it prints about speaker markers and page anchors in annexes. A new test checks that changing the copy of a chair paragraph leaves the parsed protocol alone.
+
+## [0.48.37.0] - 2026-12-11
+
+Four fixes to how the parser applies a reviewed reading of a withheld unit (`reads_as` in `scripts/reviewed_units.json`). A unit read as a Zwischenfrage or as the Redner's own words no longer passes the chair's words before it on to the next speaker, so an ordinary Rede after it can no longer be stored as a Kurzintervention. A reading on a request to summon a minister is now refused, as a reading on any other procedural unit is. Before, it was accepted and cut the resumed Rede short. A stale entry, and a list with two entries for one unit, now stop the run with a message that names the real problem. No figure moves: the 9 sittings that carry readings parse byte-identically before and after, and no other sitting has one.
+
+### Fixed
+
+- **A Rede after a read Zwischenfrage stays a Rede.** The chair's grant of a Kurzintervention belongs to the unit it introduced. Before, a unit read as a Zwischenfrage or as own words passed that grant on, and the next ordinary Rede was stored as a Kurzintervention.
+- **A reading on a summons request is refused.** On 21/43 a reading on Brandner's request to summon a minister was accepted, and Frömming's resumed Rede lost its continuation, dropping from 4,525 to 1,327 characters. The parser now recognises the request as procedural first and refuses the reading.
+- **A stale reading names the owner mismatch.** An entry whose unit now belongs to another speaker stopped on whichever reading check the unit failed first. It now stops on the owner check, worded as for an entry without a reading.
+- **An erase and a withhold entry for one unit are refused by name.** The file check already refused such a pair. A list handed straight to the parser stopped with a message saying the entry names no Rede; it now gets the file check's message.
 
 ## [0.48.36.0] - 2026-12-10
 
