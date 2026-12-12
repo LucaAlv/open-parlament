@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.40.0] - 2026-12-12
+
+The release script now finds the latest data release however many releases the repository holds. It refuses a previous manifest from export format 37 on that lacks `would_be`, and it gives the login advice only when git was refused for lack of credentials. The CHANGES.md heading for withheld units no longer calls every unit a Rede. No figure, export or page moves.
+
+### Fixed
+
+- The script asked GitHub for at most 1,000 releases, code releases included. Past that, the oldest data release dropped out of the list, and a local tag for it was refused as if nothing had been published. It now asks again with a doubled limit until the answer is shorter than the limit.
+- **A previous manifest from export format 37 on must carry `would_be`.** Before, any previous manifest could leave it out, so a changed classification went unlisted in CHANGES.md. A manifest before format 37 may still lack it.
+- **The login advice appears only on a refused login.** When `git ls-remote` fails with "permission denied", "authentication failed" or "could not read Username" or "could not read Password", the message adds that an ssh key needs ssh-agent and https needs a credential helper. An unreachable host, a stalled connection or a missing repository no longer gets that advice.
+
+### Changed
+
+- **The CHANGES.md heading reads „Zurückgehaltene Einheiten“.** A withheld unit can be a Rede or a unit read as a Beitrag, so the heading no longer says „Reden“.
+
 ## [0.48.39.0] - 2026-12-12
 
 Names are now matched the same way when a bracket sits inside a bracket, and two name cleaners that slowed to many seconds on hostile text now finish in milliseconds. A chair label written with a colon ("Vizepräsidentin: Petra Pau") is read as the chair it names. No figure moves. An offline rebuild of the 806 held sittings gives identical speeches, contributions, votes and persons, and each of the 111 chair labels in the held protocols reads exactly as before.
