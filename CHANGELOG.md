@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.44.0] - 2026-12-12
+
+Each listed run of loose bullet points in a zu Protokoll gegebene Rede now names its last paragraph as well as its first. A text paragraph printed right behind such a run is no longer added to that writer's Rede without a word. It now stops its sitting like any other loose text, until someone reads it and lists it. The census of speaker markers in the annexes now says that it counts the XML as the source prints it, which is 4,044 markers. The parser's check sees 4,052 after the reviewed corrections. No figure moves: the five sittings whose list entries changed parse exactly as before, and a full replay of the store on main and on this branch gives the same values.
+
+### Changed
+
+- **A run of loose bullet points ends where its list entry says.** Each of the six listed runs (18/136 twice, 18/206, 18/209, 18/243, 19/104) names the closing words of its last paragraph. A text paragraph behind it stays loose and stops its sitting. A list entry whose last paragraph is missing, found twice or printed before the first stops the run and names the entry. So does a page fragment, a page number or a speaker marker inside the run, or two runs that overlap.
+- **The 4,044 speaker markers are counted on the XML as published.** The census and the list of source errors now say so. The parser's check, after the reviewed corrections, sees 4,052. Seven of the eight extra markers are ones the reviewed list adds; the eighth is a marker in 18/46 that stands outside any speech in the source and is moved into one.
+
 ## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
