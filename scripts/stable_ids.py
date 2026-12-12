@@ -10,7 +10,7 @@ import protocol_text
 KEY_VERSION = 1
 
 #: The separator between a synthetic rede_id's protocol_id and the rest.
-#: facts.is_synthetic_rede_id() checks for "<protocol_id>SYNTHETIC_REDE_ID_SEPARATOR"
+#: facts.is_synthetic_rede_id() checks for "<protocol_key>SYNTHETIC_REDE_ID_SEPARATOR"
 #: to recognize a row the store filled, so the two must stay in sync.
 SYNTHETIC_REDE_ID_SEPARATOR = ":"
 
@@ -58,7 +58,7 @@ def key_text(value: Any) -> str | None:
     return protocol_text.collapse_whitespace(str(value)) or None
 
 
-def _protocol_key(protocol_id: Any) -> str:
+def protocol_key(protocol_id: Any) -> str:
     """A protocol id as every occurrence id hashes it: ``key_text``, and a blank
     protocol id as "None", as ``str(None)`` always has (persist never stores one:
     the column is NOT NULL)."""
@@ -67,7 +67,7 @@ def _protocol_key(protocol_id: Any) -> str:
 
 def synthetic_rede_id(protocol_id: Any, item_index: Any, sequence: Any) -> str:
     """The rede_id a speech gets when the XML carries none: protocol, source item index, sequence."""
-    return f"{_protocol_key(protocol_id)}{SYNTHETIC_REDE_ID_SEPARATOR}{item_index}:{sequence}"
+    return f"{protocol_key(protocol_id)}{SYNTHETIC_REDE_ID_SEPARATOR}{item_index}:{sequence}"
 
 
 def speech_rede_id(protocol_id: Any, item_index: Any, sequence: Any, rede_id: Any) -> str:
@@ -75,20 +75,20 @@ def speech_rede_id(protocol_id: Any, item_index: Any, sequence: Any, rede_id: An
 
 
 def speech_occurrence_id(protocol_id: Any, rede_id: str) -> str:
-    return stable_key("speech", _protocol_key(protocol_id), key_text(rede_id))
+    return stable_key("speech", protocol_key(protocol_id), key_text(rede_id))
 
 
 def withheld_occurrence_id(protocol_id: Any, rede_id: Any) -> str:
     """A withheld Rede (ADR 0005) by its rede id, the unit the parser emits. Both
     values are normalised as the stored row's columns are, so the parser's raw key
     (the page anchor) and the cleaned one (the ``withheld_units`` row) give one id."""
-    return stable_key("withheld", _protocol_key(protocol_id), key_text(rede_id))
+    return stable_key("withheld", protocol_key(protocol_id), key_text(rede_id))
 
 
 def withheld_turn_id(protocol_id: Any, rede_id: Any, marker: Any) -> str:
     """One other speaker's turn in a withheld Rede, by its marker ordinal. Both
     keys are normalised as the stored row's columns are, as in its two siblings."""
-    return stable_key("withheld-turn", _protocol_key(protocol_id), key_text(rede_id), int(marker))
+    return stable_key("withheld-turn", protocol_key(protocol_id), key_text(rede_id), int(marker))
 
 
 def withheld_contribution_id(protocol_id: Any, key: Any) -> str:
@@ -97,13 +97,13 @@ def withheld_contribution_id(protocol_id: Any, key: Any) -> str:
     Both values are normalised as the stored row's columns are, so the parser's raw
     key (the page anchor) and the cleaned one (the ``withheld_contributions`` row)
     give one id."""
-    return stable_key("withheld-contribution", _protocol_key(protocol_id), key_text(key))
+    return stable_key("withheld-contribution", protocol_key(protocol_id), key_text(key))
 
 
 def unprinted_contribution_id(protocol_id: Any, dip_activity_id: Any) -> str:
     """A DIP entry in the part of a sitting its cut Protokoll file does not print
     (docs/source-errors.md E16), by DIP's Aktivität id."""
-    return stable_key("unprinted", _protocol_key(protocol_id), str(dip_activity_id))
+    return stable_key("unprinted", protocol_key(protocol_id), str(dip_activity_id))
 
 
 def contribution_occurrence_id(protocol_id: Any, item_index: Any, sequence: Any, rede_id: Any) -> str:
@@ -111,8 +111,8 @@ def contribution_occurrence_id(protocol_id: Any, item_index: Any, sequence: Any,
     source item index and sequence within the item."""
     rede = key_text(rede_id)
     if rede:
-        return stable_key("contribution", _protocol_key(protocol_id), rede)
-    return stable_key("contribution", _protocol_key(protocol_id), int(item_index), int(sequence))
+        return stable_key("contribution", protocol_key(protocol_id), rede)
+    return stable_key("contribution", protocol_key(protocol_id), int(item_index), int(sequence))
 
 
 def canonical_dip_person_id(value: Any) -> str | None:

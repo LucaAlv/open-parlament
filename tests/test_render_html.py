@@ -1052,6 +1052,25 @@ class WeekRadarHelperTests(unittest.TestCase):
         self.assertIn('<details class="speech-card"', markup)
         self.assertNotIn("Absatz.", markup)
 
+    # Value: protects=no two cards share an HTML id, which would send a parent link to the wrong card; fails_when=a repeated card key (equal, or equal after whitespace folding) in one TOP, across TOPs or with the sitting-level list renders; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
+    def test_two_beitraege_with_one_card_key_are_refused(self) -> None:
+        def contribution(rede_id, sequence):
+            return {"kind": "befragung_frage", "rede_id": rede_id, "sequence": sequence, "speaker": {"display_name": "A B"}}
+        def report(*tops, sitting=()):
+            return {"protocol": {"id": "18/7"}, "xml_contributions": list(sitting),
+                    "agenda_items": [{"index": n, "xml_contributions": list(top)} for n, top in enumerate(tops, start=1)]}
+        for name, bad in (
+            ("one TOP", report([contribution("R1", 1), contribution("R1", 2)])),
+            ("one TOP, whitespace", report([contribution("R 1", 1), contribution(" R\xa01", 2)])),
+            ("two TOPs", report([contribution("R 1", 1)], [contribution("R\xa01", 1)])),
+            ("TOP and sitting list", report([contribution("R1", 1)], sitting=[contribution(" R1", 1)])),
+        ):
+            with self.subTest(name):
+                with self.assertRaisesRegex(ValueError, r"18/7.*'R ?1'"):
+                    pulse_html.refuse_repeated_card_keys(bad, bad["protocol"])
+        fine = report([contribution("R1", 1), contribution("R2", 2)], [contribution("R3", 1)], sitting=[contribution("R4", 1)])
+        pulse_html.refuse_repeated_card_keys(fine, fine["protocol"])
+
     def test_a_top_says_what_was_said_there_that_is_no_rede(self) -> None:
         item = {"xml_contributions": [{"kind": "befragung_frage"}] * 2 + [{"kind": "befragung_antwort"}]}
         markup = pulse_html.render_top_contributions(item)
