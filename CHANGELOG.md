@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.40.0] - 2026-12-12
+
+The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
+
+### Added
+
+- **Two DIP typing errors are recorded.** Heike Hänsel's turn in 18/231 is a Kurzintervention that DIP lists as a Zwischenfrage. Canan Bayram's reply in 20/41 is an Erwiderung that DIP does not list at all. Both are written up in the list of source errors and kept as the store already has them.
+- **The reading of the last kind differences is published.** A census of all 39 differences, the blind reading packet with its key and both readings are under `docs/plans/dip-kind-differences/`, with the units that still wait for the owner.
+- **Tests pin the census.** They check its tally and balance against the write-up, check that both DIP errors are listed, and check the per-unit comparison used to show that no unit changed kind.
+
 ## [0.48.36.0] - 2026-12-10
 
 A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.

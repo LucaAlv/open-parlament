@@ -1,0 +1,14 @@
+item	sitting	rede_id	role	expected
+1	20/32	ID203201500	control	erklaerung
+2	18/30	nested:ID1803004800:2	unread	
+3	20/22	ID202201200	dependent	
+4	19/107	ID1910711700	control	erwiderung
+5	19/61	ID196105100	control	rede
+6	20/22	ID202201100	unread	
+7	20/140	ID2014016300	unread	
+8	18/197	ID1819702000	control	kurzintervention
+9	20/17	ID201708100	control	erwiderung
+10	20/41	ID204106100	unread	
+11	18/231	ID1823100600	unread	
+12	19/188	ID1918809900	unread	
+13	19/26	ID192611700	control	kurzintervention

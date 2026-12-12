@@ -113,6 +113,8 @@
     "docs/plans/loose-speaker-markers/census.py": ["tests/test_loose_markers.py"],
     "docs/plans/name-tag-speakers/census.py": ["tests/test_name_speakers.py"],
     "docs/plans/a4-slice1-oracle/t11_measure.py": ["tests/test_repo_hygiene.py"],
+    "docs/plans/dip-kind-differences/census.py": ["tests/test_dip_kind_differences.py"],
+    "docs/plans/dip-kind-differences/unit_diff.py": ["tests/test_dip_kind_differences.py"],
     "scripts/preview_site.sh": ["tests/test_repo_hygiene.py"]
   },
   "empty_lanes": ["docs/plans/**/*.json", "docs/plans/**/*.txt", "docs/plans/**/*.tsv", "docs/plans/**/*.patch"]
