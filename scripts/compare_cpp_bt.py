@@ -112,7 +112,7 @@ def fold_name(value: object) -> str:
     difference shows (the known-differences file lists it)."""
     if not isinstance(value, str):
         return ""
-    text = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", unicodedata.normalize("NFC", value))
+    text = re.sub(r"\[[^\[\]]*\]|\([^()]*\)", " ", unicodedata.normalize("NFC", value))
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 

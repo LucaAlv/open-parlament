@@ -5,12 +5,49 @@ import json
 import os
 import stat
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
 import abgeordnetenwatch as aw
+
+
+class StripPeriodSuffixTests(unittest.TestCase):
+    # Value: protects=the trailing "(Bundestag 2025 - 2029)" of a mandate label drops and nothing else does, as the regex
+    #   `\s*\([^)]*\)\s*$` did before the linear rewrite (the expected values are its output); fails_when=the cut starts at
+    #   another "(" (an unclosed one inside the pair, one before an earlier pair) or drops a pair that is not last; why_new=TODOS
+    #   "Turns DIP types otherwise" item 15 (mandate labels); seam=none
+    def test_only_the_last_pair_at_the_end_drops(self) -> None:
+        for label, expected in (
+            ("232 - Regensburg (Bundestag 2025 - 2029)", "232 - Regensburg"),
+            ("232 - Regensburg (Bundestag (2025 - 2029)", "232 - Regensburg"),
+            ("232 - Regensburg  ( Bundestag )  ", "232 - Regensburg"),
+            ("A (b) c", "A (b) c"),
+            ("Regensburg", "Regensburg"),
+            ("A (b) (c)", "A (b)"),
+            ("(a)", ""),
+            ("A ((b))", "A ((b))"),
+            ("A (b))", "A (b))"),
+            ("A )(b)", "A )"),
+            ("A ) (b)", "A )"),
+            ("A (b) (c) (", "A (b) (c) ("),
+            ("x (a (b) c)", "x (a (b) c)"),
+            ("", ""),
+            (None, ""),
+        ):
+            with self.subTest(label):
+                self.assertEqual(aw._strip_period_suffix(label), expected)
+
+    # Value: protects=a long run of unclosed "(" in an API label stays fast (checklist class 8); fails_when=the scan runs from
+    #   each "(" to the end, quadratic in the run (10 s for 200,000 here); why_new=TODOS "Turns DIP types otherwise" item 15
+    #   (mandate labels); seam=none
+    def test_a_long_unclosed_run_stays_fast(self) -> None:
+        started = time.monotonic()
+        aw._strip_period_suffix("(" * 200_000 + "a")
+        # gstack-timing-ok: the bound is the contract; the quadratic scan takes 10 s here, the linear one milliseconds
+        self.assertLess(time.monotonic() - started, 1.0)
 
 
 class AbgeordnetenwatchPartyTests(unittest.TestCase):

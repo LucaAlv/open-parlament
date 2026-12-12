@@ -1232,7 +1232,10 @@ def mark_stage_direction_names(root: ET.Element) -> None:
 # parentheses (a stage direction; mark_stage_direction_names has renamed those
 # by now). Any other <name> prints a speaker who is not the chair.
 NAME_TAG_CHAIR_ROLE = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\b")
-_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:\s*|\s+)(?:Dr\.\s+)?(?P<name>.+)$")
+# After the role word a colon or a space, then any spaces, dashes or quotes, and the name
+# starts with a letter ("Vizepräsidentin: – Petra Pau" names Petra Pau); a label with no
+# letter after its role word names no one and keys on its printed text (chair_person).
+_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:|\s)\W*(?:Dr\.\s+)?(?P<name>[^\W\d_].*)$")
 # The Beitrag kinds a listed speaker marker must be given by the rules.
 NAME_KIND_CONTRIBUTION = {
     "name_zwischenfrage": speech_kinds.ZWISCHENFRAGE,
@@ -1324,7 +1327,10 @@ def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
             rest, fraktion = match.group("rest"), match.group("fraktion")
     rest = rest.split(",", 1)[0]
     # A presidium label a reviewed entry names (20/196): the role word is no name.
-    rest = NAME_TAG_CHAIR_ROLE.sub("", rest, count=1).strip()
+    # What separates it from the name (a colon, a dash, a quote) is no name either.
+    if NAME_TAG_CHAIR_ROLE.match(rest):
+        rest = re.sub(r"^\W+", "", NAME_TAG_CHAIR_ROLE.sub("", rest, count=1))
+    rest = rest.strip()
     place = re.fullmatch(r"(?P<rest>.*?)\s*\(\s*(?P<ort>[^()]*?)\s*\)", rest)
     if place:
         rest = place.group("rest")

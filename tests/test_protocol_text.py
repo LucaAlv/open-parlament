@@ -8,6 +8,7 @@ import ast
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -266,6 +267,49 @@ def chair_root(*paragraphs, tail=""):
     top.extend(paragraphs)
     paragraphs[-1].tail = tail
     return root
+
+
+class BracketTests(unittest.TestCase):
+    # Value: protects=a printed name loses its outermost bracket pairs, and a bracket inside one goes with it, so
+    #   person_name_key and speech_kinds read "Beck (Köln (Nord))" as "Beck"; fails_when=an inner pair is dropped alone and
+    #   leaves "(nord" and ")" as words, or an unmatched bracket is dropped; why_new=the function moved here from
+    #   speech_kinds so derive can import it; seam=none
+    def test_an_outermost_pair_goes_with_what_it_holds(self) -> None:
+        for name, expected in (
+            ("Beck (Köln (Nord))", "Beck  "),
+            ("Petra (A (B) (C)) Pau", "Petra   Pau"),
+            ("Heiko Heßenkemper (Univ Kyiv)", "Heiko Heßenkemper  "),
+            ("Heiko Heßenkemper", "Heiko Heßenkemper"),
+            ("", ""),
+        ):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), expected)
+
+    # Value: protects=an unmatched bracket stays as text; fails_when=an unclosed "(" or a stray ")" is dropped with the
+    #   words after it; why_new=the function moved here from speech_kinds; seam=none
+    def test_an_unmatched_bracket_stays_as_text(self) -> None:
+        for name in ("(ohne Klammerende", "Beck)", ") Beck (", "a)(b"):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), name)
+
+    # Value: protects=an unclosed "(" or stray ")" beside a matched pair stays as text while the pair drops; fails_when=the pair
+    #   is cut from the first unclosed "(" (the old `[^)]` scan) or a stray ")" closes from the start; why_new=existing rows hold
+    #   no pair beside an unmatched bracket; seam=none; no_claim=nested pairs (test above)
+    def test_an_unmatched_bracket_beside_a_pair_stays_as_text(self) -> None:
+        for name, expected in (("(ohne (Klammer) Ende", "(ohne   Ende"), ("A ) (b) c", "A )   c")):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), expected)
+
+    # Value: protects=a long run of unclosed "(" and deep nesting stay linear (checklist class 8); fails_when=the scan
+    #   backtracks over the run, quadratic in its length (14 to 21 s for 200,000 in a regex scan to the next ")");
+    #   why_new=the function moved here from speech_kinds; seam=none
+    def test_a_hostile_name_stays_fast(self) -> None:
+        for case, hostile in (("unclosed run", "(" * 200_000 + "a"), ("deep nesting", "(" * 100_000 + "a" + ")" * 100_000 + " Beck")):
+            with self.subTest(case):
+                started = time.monotonic()
+                protocol_text.without_brackets(hostile)
+                # gstack-timing-ok: the bound is the contract; a quadratic scan takes 14 to 21 s here, the linear pass 0.03 s
+                self.assertLess(time.monotonic() - started, 1.0)
 
 
 class ChairTextCopyTests(unittest.TestCase):

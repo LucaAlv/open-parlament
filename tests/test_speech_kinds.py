@@ -82,6 +82,7 @@ class NameFoldingTests(unittest.TestCase):
                 with self.subTest(case, fold=fold.__name__):
                     started = time.monotonic()
                     fold(hostile)
+                    # gstack-timing-ok: the bound is the contract; a quadratic scan takes 14 to 21 s here, the linear pass 0.03 s
                     self.assertLess(time.monotonic() - started, 1.0)
 
 

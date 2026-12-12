@@ -289,6 +289,7 @@ class BlockQuoteTests(unittest.TestCase):
         root = ET.fromstring("<rede>" + "".join(f'<zitat><p klasse="Z">{n}</p></zitat>' for n in range(50_000)) + "</rede>")
         start = time.process_time()
         dip.unwrap_quotes(root)
+        # gstack-timing-ok: the bound is the contract; the linear code takes 0.04 s here, the quadratic code about 25 s
         self.assertLess(time.process_time() - start, 3)
         self.assertEqual([child.text for child in root], [str(n) for n in range(50_000)])
 
