@@ -987,6 +987,25 @@ class DipTypedUnseenTests(unittest.TestCase):
         rows = sk.dip_typed_reden(report(dip, [nameless, speech('ID1', 'Sitte', None, None)]))
         self.assertEqual([(row['rede_id'], row['dip']) for row in rows], [('ID1', ['kurzintervention'])])
 
+    # Value: protects=the Aktivität that explains a nameless unit at its place is not freed for its person's units elsewhere, so
+    #   one Aktivität never explains two units; fails_when=19/69's "Dr. h. c." Rede and Weiler's page-less Rede both take his one
+    #   DIP "Rede" and his Kurzintervention at 200A goes unnamed; why_new=TODOS item 5 (xi), ship review 2026-12-12; seam=none
+    def test_a_nameless_unit_keeps_the_aktivitaet_that_explains_it(self):
+        nameless = speech('ID9', None, 100, 'A', display='Dr. h. c.')
+        dip = [activity('Rede', 'Eva Weiler', '100A'), activity('Kurzintervention', 'Eva Weiler', '200A')]
+        rows = sk.dip_typed_reden(report(dip, [nameless, speech('ID1', 'Weiler', None, None)]))
+        self.assertEqual([(row['rede_id'], row['dip'], row['dip_at']) for row in rows], [('ID1', ['kurzintervention'], ['200A'])])
+
+    # Value: protects=a Beitrag is not named for a DIP "Rede" that already explains a nameless Rede at its place;
+    #   fails_when=Sitte's page-less Kurzintervention is named dip_types_rede for the Rede the nameless unit at 100A holds;
+    #   why_new=TODOS item 5 (xi), ship review 2026-12-12; seam=none
+    def test_a_nameless_units_aktivitaet_names_no_beitrag_elsewhere(self):
+        nameless = speech('ID9', None, 100, 'A', display='Dr. h. c.')
+        dip = [activity('Rede', 'Petra Sitte', '100A'), activity('Rede', 'Hans Meier', '300A'), activity('Rede', 'Otto Lang', '400A')]
+        stored = report(dip, [nameless, speech('ID7', 'Meier', 300, 'A')],
+                        contributions=[contribution('ID3', sk.KURZINTERVENTION, 'Sitte', None, None)])
+        self.assertEqual(sk.dip_typed_reden(stored), [])
+
     # Value: protects=a listed unit is never named by stage 2; fails_when=a reviewed Rede is refused again; why_new=TODOS item 5;
     #   seam=reviewed
     def test_an_unseen_listed_rede_is_not_named(self):
