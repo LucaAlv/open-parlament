@@ -292,6 +292,14 @@ class BracketTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(protocol_text.without_brackets(name), name)
 
+    # Value: protects=an unclosed "(" or stray ")" beside a matched pair stays as text while the pair drops; fails_when=the pair
+    #   is cut from the first unclosed "(" (the old `[^)]` scan) or a stray ")" closes from the start; why_new=existing rows hold
+    #   no pair beside an unmatched bracket; seam=none; no_claim=nested pairs (test above)
+    def test_an_unmatched_bracket_beside_a_pair_stays_as_text(self) -> None:
+        for name, expected in (("(ohne (Klammer) Ende", "(ohne   Ende"), ("A ) (b) c", "A )   c")):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), expected)
+
     # Value: protects=a long run of unclosed "(" and deep nesting stay linear (checklist class 8); fails_when=the scan
     #   backtracks over the run, quadratic in its length (14 to 21 s for 200,000 in a regex scan to the next ")");
     #   why_new=the function moved here from speech_kinds; seam=none
