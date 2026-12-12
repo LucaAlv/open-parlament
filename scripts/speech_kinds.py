@@ -419,7 +419,8 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     An Aktivität is taken where a stored unit of its person stands at its place (a Rede
     zu Protokoll included); the others are free. A unit with no name (19/69
     ``ID196901400``) takes only those at its place that explain it (``_explains``) and is
-    not compared, with a place or without. All unseen units of one surname meet
+    not compared, with a place or without; the others at its place may name a unit but
+    never explain one, since one of them may be its own. All unseen units of one surname meet
     all free Aktivitäten of that surname, wherever DIP prints them; each Aktivität
     explains one unit of its person (``_explains``). The Reden, Beiträge and Reden zu
     Protokoll are matched first and alone; a Frage or Antwort of a Befragung takes only
@@ -431,14 +432,18 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     for index, (place, _, _) in enumerate(placed):
         at.setdefault(place, []).append(index)
     taken: set[int] = set()
+    suspect: set[int] = set()  # may name a unit, never explain one
     unseen: dict[str, list[dict[str, Any]]] = {}
     for unit in units:
         # A unit with no name takes only the Aktivitäten at its place that explain it (stage 1
         # may have matched any of them to it), so another person's of another Kind there stays
         # free for that person; it is not compared itself, with a place or without (with no
-        # place it takes nothing and still counts toward "unchecked").
+        # place it takes nothing and still counts toward "unchecked"). One left free may be the
+        # nameless unit's own, of a Kind DIP gives it otherwise, so it may name a unit of its
+        # person but never explain one: explaining it could hide a contradiction.
         if unit["person"] is None:
-            taken.update(index for index in at.get(unit["place"], []) if _explains(unit["group"], placed[index][2]))
+            for index in at.get(unit["place"], []):
+                (taken if _explains(unit["group"], placed[index][2]) else suspect).add(index)
             continue
         mine = [index for index in at.get(unit["place"], []) if _same_person(unit["person"], placed[index][1])]
         taken.update(mine)
@@ -446,9 +451,11 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
             unseen.setdefault(unit["person"][0], []).append(unit)
     rows = []
     for surname, members in unseen.items():
-        free = [placed[index] for index in range(len(placed)) if index not in taken and placed[index][1][0] == surname]
+        indices = [index for index in range(len(placed)) if index not in taken and placed[index][1][0] == surname]
+        free = [placed[index] for index in indices]
         fits = [[i for i, (_, person, _) in enumerate(free) if _same_person(unit["person"], person)] for unit in members]
-        explaining = [[i for i in fit if _explains(unit["group"], free[i][2])] for unit, fit in zip(members, fits)]
+        explaining = [[i for i in fit if _explains(unit["group"], free[i][2]) and indices[i] not in suspect]
+                      for unit, fit in zip(members, fits)]
         # Reden, Beiträge and Reden zu Protokoll are matched without the Befragung turns, so a
         # turn (which DIP's Rede types explain too) neither takes nor keeps free an Aktivität
         # one of them needs; the turns then take only what those leave.

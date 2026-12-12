@@ -1006,6 +1006,20 @@ class DipTypedUnseenTests(unittest.TestCase):
                         contributions=[contribution('ID3', sk.KURZINTERVENTION, 'Sitte', None, None)])
         self.assertEqual(sk.dip_typed_reden(stored), [])
 
+    # Value: protects=an Aktivität at a nameless unit's place that does not explain it (it may be the nameless unit's own) never
+    #   explains a unit elsewhere, so it cannot hide a contradiction; fails_when=Sitte's Kurzintervention at the nameless Rede's
+    #   place explains her page-less Kurzintervention and her DIP "Rede" at 200A names nothing; why_new=TODOS item 5 (xviii),
+    #   ship review 2026-12-12; seam=reviewed
+    def test_an_aktivitaet_at_a_nameless_units_place_explains_nothing_elsewhere(self):
+        nameless = speech('ID9', None, 100, 'A', display='Dr. h. c.')
+        dip = [activity('Kurzintervention', 'Petra Sitte', '100A'), activity('Rede', 'Petra Sitte', '200A')]
+        stored = report(dip, [nameless], contributions=[contribution('ID3', sk.KURZINTERVENTION, 'Sitte', None, None)])
+        for listed, expected in (({'ID9'}, [('ID3', ['rede'], ['200A'])]),
+                                 (set(), [('ID9', ['kurzintervention'], None), ('ID3', ['rede'], ['200A'])])):
+            with self.subTest(listed=listed):
+                rows = sk.dip_typed_reden(stored, listed)
+                self.assertEqual([(row['rede_id'], row['dip'], row['dip_at']) for row in rows], expected)
+
     # Value: protects=a listed unit is never named by stage 2; fails_when=a reviewed Rede is refused again; why_new=TODOS item 5;
     #   seam=reviewed
     def test_an_unseen_listed_rede_is_not_named(self):
