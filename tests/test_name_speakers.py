@@ -251,6 +251,23 @@ class MarkerTests(unittest.TestCase):
         self.assertEqual(marker.find('redner').find('name').find('vorname').text, 'Petra')
         self.assertEqual(marker.find('redner').tail, 'Vizepräsidentin: Petra Pau: ')
 
+    # Value: protects=a reviewed name that is a role word and colon only names no person and stops with ValueError;
+    #   fails_when=the colon outlives the role word and the marker names a speaker ":" (as on main); why_new=no test reaches
+    #   the "names no person" branch; seam=none; no_claim=how the build reports the error
+    # Value: protects=a dash or quote between the role word and the name is no part of the given name, with or without a colon;
+    #   fails_when=only spaces and colons are dropped after the role word (vorname "– Petra"); why_new=the colon test above has
+    #   no dash; seam=none; no_claim=labels a reviewed entry does not name
+    def test_a_dash_after_the_role_word_is_no_part_of_the_given_name(self):
+        for tag in ('Vizepräsidentin: – Petra Pau', 'Vizepräsidentin – Petra Pau', 'Vizepräsidentin: „Petra Pau'):
+            with self.subTest(tag):
+                name = dip.name_tag_marker(tag, '1', None).find('redner').find('name')
+                self.assertEqual((name.find('vorname').text, name.find('nachname').text), ('Petra', 'Pau'))
+
+    def test_a_role_word_and_colon_alone_name_no_person(self):
+        for tag in ('Vizepräsidentin:', 'Präsident : '):
+            with self.subTest(tag), self.assertRaisesRegex(ValueError, 'names no person'):
+                dip.name_tag_marker(tag, '1', None)
+
     def test_every_tag_of_the_shipped_list_reads_as_a_person_with_a_side(self):
         for item in (e for entries in reviewed_units.load().values() for e in entries
                      if e['kind'] in reviewed_units.NAME_KINDS and e['redner_id']):
@@ -442,6 +459,14 @@ class ChairLabelKeyTests(unittest.TestCase):
         self.assertEqual(dip.chair_person('Vizepräsidentin: '), 'vizeprasidentin')
         self.assertEqual(dip.chair_person('Vizepräsidentin: Petra Pau'), 'pau')
         self.assertEqual(dip.sitting_chairs([ET.fromstring('<name>Vizepräsidentin: Petra Pau</name>')]), {'Petra Pau'})
+
+    # Value: protects=a colon label whose name follows a dash still keys on the surname, so the guard sees one chair; fails_when=
+    #   the letter-start name group rejects the label and it keys on the role word (HEAD: "vizeprasidentin"; main: "pau");
+    #   why_new=regression of name-key-hygiene; seam=none; no_claim=sitting_chairs, which read "– Petra Pau" on main
+    def test_a_colon_label_with_a_dash_before_the_name_keys_on_the_name(self):
+        label = 'Vizepräsidentin: – Petra Pau'
+        self.assertEqual(dip.chair_person(label), 'pau')
+        self.assertTrue(dip.same_chair('Vizepräsidentin Petra Pau', label))
 
     # Value: protects=a chair label with a long run of unclosed "(" is keyed fast (checklist class 8); fails_when=the bracket
     #   scan in speech_kinds.person_name backtracks over the run (14 to 21 s for 200,000); why_new=TODOS "Turns DIP types
