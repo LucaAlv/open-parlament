@@ -3482,6 +3482,13 @@
       "reason": "DIP lists Kurzintervention (p. 23345C); read 2026-11-23"
     },
     {
+      "sitting": "18/231",
+      "rede_id": "ID1823100600",
+      "redner_id": "11003763",
+      "kind": "kurzintervention",
+      "reason": "DIP lists Zwischenfrage (Aktivität 465120, p. 23192A); read twice, readers agree, 2026-12-11: Lammert: 'Die Kollegin Hänsel bekommt jetzt die Möglichkeit zu einer Kurzintervention', after Kauder's Rede had ended; as the rules store it"
+    },
+    {
       "sitting": "18/232",
       "rede_id": "ID1823201700",
       "redner_id": "999990051",
@@ -5328,6 +5335,13 @@
       "redner_id": "11005066",
       "kind": "erklaerung",
       "reason": "DIP lists Erklärung zur Aussprache (§ 30) (p. 2895A); read twice, readers agree, 2026-11-23: Chair: 'hat Herr Gnauck das Wort zu einer persönlichen Erklärung'"
+    },
+    {
+      "sitting": "20/41",
+      "rede_id": "ID204106100",
+      "redner_id": "11004665",
+      "kind": "erwiderung",
+      "reason": "DIP lists nothing for this turn (p. 4085A; Vogler's Kurzintervention before it is listed, Aktivität 1600532); read twice, readers agree, 2026-12-11: Magwas: 'Wir haben eine Kurzintervention von Frau Vogler', and Bayram, the main Redner, answers it before the chair calls the next Redner; as the rules store it"
     },
     {
       "sitting": "20/44",

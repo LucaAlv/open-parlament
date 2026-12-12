@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.43.0] - 2026-12-12
+
+The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
+
+### Added
+
+- **Two DIP typing errors are recorded.** Heike Hänsel's turn in 18/231 is a Kurzintervention that DIP lists as a Zwischenfrage. Canan Bayram's reply in 20/41 is an Erwiderung that DIP does not list at all. Both are written up in the list of source errors and kept as the store already has them.
+- **The reading of the last kind differences is published.** A census of all 39 differences, the blind reading packet with its key and both readings are under `docs/plans/dip-kind-differences/`, with the units that still wait for the owner.
+- **Tests pin the census.** They check its tally and balance against the write-up, check that both DIP errors are listed, and check the per-unit comparison used to show that no unit changed kind.
+
 ## [0.48.42.0] - 2026-12-12
 
 Several checks that guard the build now handle unusual input correctly. That input is a database object they used to miss, an old SQLite, a cache file that is not UTF-8, or a cached report of a sitting the database does not hold. None of these inputs exists in the held data today, so nothing a reader of the data or the site sees changes. No figure moves: the store comparison runs in memory and is never stored, and on a database the build makes it reads the same tables as before. Store check 7 still reads 806 reports and names no new problem, and the facts command still counts 806 sittings.
