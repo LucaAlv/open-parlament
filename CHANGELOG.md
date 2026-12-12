@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.39.0] - 2026-12-12
+
+Names are now matched the same way when a bracket sits inside a bracket, and two name cleaners that slowed to many seconds on hostile text now finish in milliseconds. A chair label written with a colon ("Vizepräsidentin: Petra Pau") is read as the chair it names. No figure moves. An offline rebuild of the 806 held sittings gives identical speeches, contributions, votes and persons, and each of the 111 chair labels in the held protocols reads exactly as before.
+
+### Fixed
+
+- **A name with a bracket inside a bracket keys like the plain name.** A roll-call or Stammdaten name such as "Heiko Heßenkemper (Univ (Kyiv))" kept "(univ" and ")" as words, so it no longer matched "Heiko Heßenkemper". Each outermost pair is now dropped with all it holds, the same way speech names already were. No held name nests brackets.
+- **Name cleaners stay fast on hostile text.** The abgeordnetenwatch mandate-label cleaner and the CPP-BT comparison's name folding took 7 to 15 seconds on a run of 200,000 unclosed brackets. They now take milliseconds and give the same results on every held label. A name that holds no bracket costs nothing extra.
+- **Chair labels with a colon name the chair.** "Vizepräsidentin: " and "Vizepräsidentin: –" are now matched by their printed text instead of by an empty key or "–". In "Vizepräsidentin: Petra Pau" the given name is "Petra", not ": Petra". A dash or quote between the colon and the name ("Vizepräsidentin: – Petra Pau") is skipped, so the label still names Petra Pau and the check that stops a mislabelled entry on the chair's own label keeps working.
+
 ## [0.48.38.0] - 2026-12-11
 
 The reader of the chair's vote announcements now keeps the words that follow a footnote mark. Before, it dropped them along with the footnote. In 18/6, for example, it lost "Frau Andrea Voßhoff hat damit die erforderliche Mehrheit erhalten …". In the 806 held protocols, 336 of the 3,271 footnotes in chair announcements have words after them. No figure moves: a replay of all 806 sittings found two more committee recommendations (19/152 and 20/45), but neither sitting has a stored vote, and none of the 736 stored votes changes its inversion or result.
