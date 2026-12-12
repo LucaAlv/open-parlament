@@ -243,15 +243,18 @@ class SourceBlockerTests(unittest.TestCase):
     # Value: protects=render_html's "Enthaltende Rede" label, which reads the nested: prefix alone; fails_when=the parser emits a Zwischenfrage Beitrag whose rede id lacks the prefix; why_new=TODOS "reads_as" item 9 (e); seam=none
     def test_every_zwischenfrage_the_parser_emits_carries_a_nested_id(self):
         seen = 0
-        for path in sorted((_support.FIXTURES / 'a3-rule5').glob('*.xml')):
-            parsed = dip.parse_protocol_xml(path.read_text())
-            for item in parsed['agenda_items']:
-                for c in item.get('contributions') or []:
-                    if c['kind'] == sk.ZWISCHENFRAGE:
-                        seen += 1
-                        with self.subTest(path.stem):
-                            self.assertTrue(c['rede_id'].startswith('nested:'), c['rede_id'])
-        self.assertGreater(seen, 0)
+        for path in sorted(_support.FIXTURES.rglob('*.xml')):
+            try:
+                parsed = dip.parse_protocol_xml(path.read_text())
+            except ValueError:
+                continue  # a fixture the parser refuses emits no Beitrag
+            lists = [item.get('contributions') or [] for item in parsed['agenda_items']]
+            for c in [c for contributions in [parsed.get('sitting_contributions') or [], *lists] for c in contributions]:
+                if c['kind'] == sk.ZWISCHENFRAGE:
+                    seen += 1
+                    with self.subTest(str(path.relative_to(_support.FIXTURES))):
+                        self.assertTrue(c['rede_id'].startswith('nested:'), c['rede_id'])
+        self.assertGreater(seen, 1)
 
 
 if __name__ == '__main__':
