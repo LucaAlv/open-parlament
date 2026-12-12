@@ -2651,7 +2651,8 @@ def unlisted_dip_typed_reden(entries: Iterable[dict[str, Any]]) -> list[dict[str
 
 def dip_typed_row_label(row: dict[str, Any]) -> str:
     """One named row as a refusal or warning prints it, with what an entry can say."""
-    what = f"{row['rede_id']} ({', '.join(row['dip'])})" if row["rede_id"] else "unchecked"
+    where = f"; DIP lists it at p. {', '.join(row['dip_at'])}" if row.get("dip_at") else ""
+    what = f"{row['rede_id']} ({', '.join(row['dip'])}{where})" if row["rede_id"] else "unchecked"
     return f"{row['document_number']} {what}: {row['remedy']}"
 
 

@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.41.0] - 2026-12-12
+
+Before a release, the check that compares each stored speech's kind with the kind DIP gives it now names the right speeches in four cases where it could name the wrong one or miss one. A question or answer in a Befragung der Bundesregierung no longer takes DIP's "Rede" from a speech of the same surname. A speech with no speaker name no longer hides another person's entry of another kind at its page. A correctly matched speech is no longer named because a neighbour at its page has no DIP entry there. A surname with about a thousand unmatched speeches no longer crashes the check. A named speech that DIP prints elsewhere now says where, in its own field. No figure moves: replayed over the 807 cached sitting reports, the check names the same speeches as before, one with today's reviewed list and six with none.
+
+### Fixed
+
+- **Befragung questions and answers come last.** Speeches, Beiträge and Reden zu Protokoll of a surname are matched with DIP's entries first; a question or answer of a Befragung takes only what they leave.
+- **A speech with no speaker name keeps only the DIP entries that fit it.** It keeps those at its page that match its kind. The others there may still point at a speech of their person elsewhere, but never clear one, since one of them may be its own.
+- **A speech is named at its page only when no matching there can explain it.** A neighbour that DIP lists nowhere on that page is compared across the sitting instead, and no longer makes the others look short.
+- **Large surname groups no longer crash the check.** Both stages now share one matching that runs without recursion. About a thousand unmatched speeches of one surname take well under a second, where the old matching overflowed. Over the held sittings the whole check is no slower.
+
+### Changed
+
+- **A named speech says where DIP prints it.** A speech compared across the sitting carries `dip_at`, the pages DIP lists the contradicting entries at, in the diagnostics file, the store gate's receipt and the release refusal. Other rows carry none, and the remedy text no longer repeats the pages.
+
 ## [0.48.40.0] - 2026-12-12
 
 The release script now finds the latest data release however many releases the repository holds. It refuses a previous manifest from export format 37 on that lacks `would_be`, and it gives the login advice only when git was refused for lack of credentials. The CHANGES.md heading for withheld units no longer calls every unit a Rede. No figure, export or page moves.
