@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.38.0] - 2026-12-11
+
+The reader of the chair's vote announcements now keeps the words that follow a footnote mark. Before, it dropped them along with the footnote. In 18/6, for example, it lost "Frau Andrea Voßhoff hat damit die erforderliche Mehrheit erhalten …". In the 806 held protocols, 336 of the 3,271 footnotes in chair announcements have words after them. No figure moves: a replay of all 806 sittings found two more committee recommendations (19/152 and 20/45), but neither sitting has a stored vote, and none of the 736 stored votes changes its inversion or result.
+
+### Fixed
+
+- **Words after a footnote stay in the chair's announcements.** The footnote's own text still stays out. A recommendation the chair reads after a footnote mark is now found, so it can mark a vote as being on the committee's recommendation rather than on the motion itself.
+
+### Changed
+
+- **Tests now cover the census's annex counts and the copy of a chair paragraph.** The census test checks both lines it prints about speaker markers and page anchors in annexes. A new test checks that changing the copy of a chair paragraph leaves the parsed protocol alone.
+
 ## [0.48.37.0] - 2026-12-11
 
 Four fixes to how the parser applies a reviewed reading of a withheld unit (`reads_as` in `scripts/reviewed_units.json`). A unit read as a Zwischenfrage or as the Redner's own words no longer passes the chair's words before it on to the next speaker, so an ordinary Rede after it can no longer be stored as a Kurzintervention. A reading on a request to summon a minister is now refused, as a reading on any other procedural unit is. Before, it was accepted and cut the resumed Rede short. A stale entry, and a list with two entries for one unit, now stop the run with a message that names the real problem. No figure moves: the 9 sittings that carry readings parse byte-identically before and after, and no other sitting has one.

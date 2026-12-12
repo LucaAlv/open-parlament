@@ -29,11 +29,26 @@ def xref(rede_id, page, quadrant):
     return f'<xref ref-type="rede" rid="{rede_id}" pnr="{page}" div="{quadrant}"/>'
 
 
+def speaker_marker(redner):
+    return f'<p klasse="redner">{redner}<name><vorname>X</vorname><nachname>Y</nachname></name></redner>X Y: </p>'
+
+
+#: A zu-Protokoll block whose <rede> (no id, so the cut cannot read it) holds a marker with a Redner-ID, one without,
+#: and a page anchor with an id; then a block of another type with a page anchor without one.
+ANNEX_BLOCKS = (
+    '<anlage><anlagen-titel>Anlage 1</anlagen-titel><anlagen-text anlagen-typ="Zu Protokoll gegebene Reden"><rede>'
+    + speaker_marker('<redner id="11001234">') + '<p>Text<a typ="druckseitennummer" id="S90"><seite>90</seite></a></p>'
+    + speaker_marker('<redner>') + '<p>Text</p></rede></anlagen-text></anlage>'
+    '<anlage><anlagen-titel>Anlage 2</anlagen-titel><anlagen-text anlagen-typ="Entschuldigte Abgeordnete">'
+    '<p>Text<a typ="druckseitennummer"><seite>91</seite></a></p></anlagen-text></anlage>'
+)
+
+
 def protocol_xml(notice=NOTICE):
-    """Two Reden in the Sitzungsverlauf, one in an annex printed on a later page."""
+    """Two Reden in the Sitzungsverlauf, one in an annex printed on a later page, and the ``ANNEX_BLOCKS``."""
     return (f'<dbtplenarprotokoll sitzung-ende-uhrzeit="01:07"><vorspann>{xref("ID1", 10, "A")}{xref("ID2", 12, "B")}'
             f'{xref("ID9", 90, "C")}</vorspann><sitzungsverlauf><rede id="ID1"/><rede id="ID2"/><p>{notice}</p>'
-            '</sitzungsverlauf><anlagen><rede id="ID9"/></anlagen></dbtplenarprotokoll>')
+            f'</sitzungsverlauf><anlagen><rede id="ID9"/>{ANNEX_BLOCKS}</anlagen></dbtplenarprotokoll>')
 
 
 def activity(kind, title, seite):
@@ -129,6 +144,9 @@ class ProtokollGapCensusTests(unittest.TestCase):
 
     # Value: protects=the Reden after the cut: none in the cut's own quadrant, no farewell by the chair, no Frage;
     #   fails_when=the 1,189 of DATA.md counts the 23 addresses by the chair again; why_new=new script; seam=none
+    # Value: protects=the annex marker and anchor counts docs/source-errors.md E17 cites; fails_when=markers are never
+    #   counted, or anchors are counted only in zu-Protokoll blocks; why_new=TODOS "protocol-text-followups: what the
+    #   /ship review of 2026-12-10 leaves open" item 1; seam=census.main stderr
     def test_a_first_edition_is_listed_with_what_dip_gives_after_the_cut(self):
         census = load_census()
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,6 +162,9 @@ class ProtokollGapCensusTests(unittest.TestCase):
         self.assertEqual((row['dip_zu_protokoll'], row['gespeichert_zu_protokoll'], row['fehlend_zu_protokoll']), ('2', '1', '1'))
         self.assertEqual((row['abstimmungen'], row['abstimmungen_ohne_top'], row['xml_sitzungsende']), ('2', '1', '01:07'))
         self.assertIn("'chair_after': 1", err.getvalue())
+        # The annex counts, each counter pinned apart: the anchor without an id stands outside the zu-Protokoll block.
+        self.assertIn('speaker markers in the <rede>s of zu-Protokoll blocks: 2, without a Redner-ID: 1\n', err.getvalue())
+        self.assertIn('page anchors in annex blocks: 2, without an id: 1\n', err.getvalue())
 
     # Value: protects=the table per Wahlperiode in docs/data-methods.md, which becomes DATA.md, against the committed census;
     #   fails_when=one of the two is changed without the other; why_new=the figures are typed by hand; seam=none
