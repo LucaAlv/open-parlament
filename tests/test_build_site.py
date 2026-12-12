@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import itertools
 import json
@@ -2612,7 +2613,7 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     self.assertEqual(len(build_site.load_existing_detail_entries(
                         Path(tmp), [{"dokumentnummer": "21/82"}], strict=strict)), 2)
 
-    # Value: protects=two cached reports of different sittings that carry one DIP protocol id stop every load, strict or lenient, naming both files and re-fetching both sittings, unless both sittings are excluded; fails_when=the loader guards the Dokumentnummer only and merge_detail_entries, keyed by protocol id first, silently replaces one report with the other; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=load_existing_detail_entries
+    # Value: protects=two cached reports of different sittings that carry one DIP protocol id stop every load, strict or lenient, naming both files and re-fetching both sittings (only the kept one where the other is excluded), unless both sittings are excluded; fails_when=the loader guards the Dokumentnummer only and merge_detail_entries, keyed by protocol id first, silently replaces one report with the other; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=load_existing_detail_entries
     def test_two_reports_with_one_protocol_id_are_refused(self) -> None:
         reports = {
             "plenarprotokoll-21-81.json": {"protocol": {"dokumentnummer": "21/81", "id": "5800"}, "agenda_items": []},
@@ -2639,9 +2640,15 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     self.assertIn("plenarprotokoll-21-82.json", str(caught.exception))
                     self.assertIn("both carry DIP protocol id 5800", str(caught.exception))
                     self.assertEqual(caught.exception.numbers, ["21/81", "21/82"])
-                    self.assertEqual(build_site.cached_report_fix(caught.exception),
-                                     "Fix: move those reports out of data/, then re-fetch their sittings with an online "
-                                     "update and --document-number 21/81 --document-number 21/82")
+                    if exclusions:
+                        # An online update does not fetch the excluded sitting: only the kept one is re-fetched.
+                        kept = "21/82" if exclusions == ("21/81",) else "21/81"
+                        self.assertIn(f"--document-number {kept}", build_site.cached_report_fix(caught.exception))
+                        self.assertEqual(build_site.cached_report_fix(caught.exception).count("--document-number"), 1)
+                    else:
+                        self.assertEqual(build_site.cached_report_fix(caught.exception),
+                                         "Fix: move those reports out of data/, then re-fetch their sittings with an online "
+                                         "update and --document-number 21/81 --document-number 21/82")
                 for number in ("21/81", "21/82"):
                     entries = build_site.load_existing_detail_entries(Path(tmp), [{"dokumentnummer": number}], strict=strict)
                     self.assertEqual([e["report"]["protocol"]["dokumentnummer"] for e in entries], [number])
@@ -2703,6 +2710,43 @@ class LegacyVoteShapeTests(unittest.TestCase):
                     self.assertEqual(sorted(caught.exception.numbers), ["21/80", "21/81"])
                     (data / "coverage-exclusions.json").write_text(record("21/80", "21/81"), encoding="utf-8")
                     self.assertEqual(len(build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)), 3)
+
+    # Value: protects=the fix of a refused repeat that involves an excluded sitting names that sitting, says to move its report out of data/ and re-fetches only the kept sitting, because an online update does not fetch an excluded sitting; fails_when=the fix tells to re-fetch both sittings with --document-number, the excluded one included; why_new=ship review of cached-input-loaders (native adversarial pass), TODOS "Cut rule 4 and gate check 8" item 23; seam=load_existing_detail_entries
+    def test_a_refused_repeat_with_an_excluded_sitting_does_not_tell_to_refetch_it(self) -> None:
+        reports = {"plenarprotokoll-21-80.json": {"protocol": {"dokumentnummer": "21/80", "id": "5800"}, "agenda_items": []},
+                   "plenarprotokoll-21-81.json": {"protocol": {"dokumentnummer": "21/81", "id": "5800"}, "agenda_items": []}}
+        catalog = [{"dokumentnummer": "21/80"}, {"dokumentnummer": "21/81"}]
+        for strict in (False, True):
+            with self.subTest(strict=strict), tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                for name, report in reports.items():
+                    (data / name).write_text(json.dumps(report), encoding="utf-8")
+                (data / "coverage-exclusions.json").write_text(json.dumps({"exclusions": [
+                    {"document_number": "21/81", "reason": "source_defect", "reason_detail": "test fixture"}]}), encoding="utf-8")
+                with self.assertRaises(build_site.CachedReportError) as caught:
+                    build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                fix = build_site.cached_report_fix(caught.exception)
+                self.assertIn("excluded sitting 21/81", fix)
+                self.assertIn("--include-document-number", fix)
+                self.assertIn("--document-number 21/80", fix)
+                self.assertNotIn("--document-number 21/81", fix)
+                # Two kept sittings keep the default fix: re-fetch both.
+                (data / "coverage-exclusions.json").unlink()
+                with self.assertRaises(build_site.CachedReportError) as caught:
+                    build_site.load_existing_detail_entries(Path(tmp), catalog, strict=strict)
+                self.assertIn("--document-number 21/80 --document-number 21/81", build_site.cached_report_fix(caught.exception))
+
+    # Value: protects=an online update meets a cached report that is not UTF-8 as a warning and a fresh fetch, not a traceback; fails_when=load_existing_report catches only JSONDecodeError, so UnicodeDecodeError (a ValueError) ends the run; why_new=TODOS "Cut rule 4 and gate check 8" item 19; seam=none
+    def test_load_existing_report_warns_on_a_report_that_is_not_utf8(self) -> None:
+        for name, content in (("not UTF-8", b"\xff\xfe{"), ("not JSON", b"{")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                report_path, _, _ = build_site.report_paths(Path(tmp), "21/81")
+                report_path.parent.mkdir(parents=True, exist_ok=True)
+                report_path.write_bytes(content)
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertIsNone(build_site.load_existing_report(Path(tmp), {"dokumentnummer": "21/81"}))
+                self.assertIn("Could not reuse existing dossier report", err.getvalue())
 
     # Value: protects=a stale report outside the build's catalog, or one whose "vote"/"votes" value is null or empty, loads without stopping the build; fails_when=the check runs before the catalog filter or tests key presence, so one unused file stops every build; why_new=B4 ship review (2026-10-22); seam=none
     def test_an_out_of_catalog_stale_report_and_an_empty_vote_value_do_not_stop_a_load(self) -> None:

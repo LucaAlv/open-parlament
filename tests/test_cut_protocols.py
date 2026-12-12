@@ -180,8 +180,9 @@ class ProtocolCutTests(unittest.TestCase):
     # Value: protects=rule 3 refuses an id-less DIP Rede it counts, as protocol_cut does, instead of counting it as often
     #   as DIP lists it (six copies of one gave dip_reden_more=5, a false "looks cut"); an id-less chair farewell,
     #   Kurzintervention or Rede zu Protokoll, which rule 3 does not count, is not refused by it (protocol_cut still
-    #   refuses the last, for it builds an entry from one); fails_when=a repeat across cursor pages makes a whole
-    #   sitting look cut, or rule 3 refuses what it does not count; why_new=TODOS "Cut rule 4 and gate check 8" items
+    #   refuses the last, for it builds an entry from one), and a list entry that is no object is skipped; fails_when=a
+    #   repeat across cursor pages makes a whole sitting look cut, rule 3 refuses what it does not count, or the
+    #   isinstance guard on the list goes (a None or string entry is a traceback); why_new=TODOS "Cut rule 4 and gate check 8" items
     #   7 (Codex) and 11; seam=parser
     def test_rule_3_refuses_an_id_less_dip_rede(self):
         root = protocol_root(notice="")
@@ -193,6 +194,12 @@ class ProtocolCutTests(unittest.TestCase):
         self.assertIsNone(cut.unmarked_cut_evidence(root, kept * 6, 0, "21/99"))
         zu_protokoll = [activity("", cut.DIP_ZU_PROTOKOLL, "Late Speaker, MdB", "20A") for _ in range(6)]
         self.assertIsNone(cut.unmarked_cut_evidence(root, zu_protokoll, 0, "21/99"))
+        # An entry that is no object (DIP's list is cached as sent) is not an Aktivität: skipped, not a traceback,
+        # beside the late Reden that make the evidence.
+        late_reden = [activity(f"late{n}", "Rede", "Late Speaker, MdB", "20A") for n in range(6)]
+        evidence = cut.unmarked_cut_evidence(root, late_reden, 0, "21/99")
+        self.assertIsNotNone(evidence)
+        self.assertEqual(cut.unmarked_cut_evidence(root, [None, "x", *late_reden], 0, "21/99"), evidence)
 
     def test_a_file_without_the_notice_is_whole_whatever_dip_lists(self):
         # 18/3's shape: a Fragestunde after the last <rede>, no notice.
@@ -1176,6 +1183,26 @@ class GateTests(unittest.TestCase):
             self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: "
                           'no Sprechrolle rule maps the role "X"',
                           " ".join(gate.cut_protocol_check(output, database)["problems"]))
+
+    # Value: protects=every ProtocolCutError check 8 names carries the fix the replay and the build give it (the same
+    #   re-fetch undoes nothing), the notice's refusal and the recompute's alike; a refusal that is no cut-rule one
+    #   (a stale reviewed entry) gets none; fails_when=either record ends without REFUSAL_FIX again, or the fix is
+    #   appended to every refusal of _recomputed_cut; why_new=TODOS "Cut rule 4 and gate check 8" item 16; seam=gate
+    def test_the_cut_rule_refusals_of_check_8_carry_the_fix(self):
+        fix = f". Fix: {cut.REFUSAL_FIX}"
+        output, database = self.output(RefusalTests.other_sitting(), self.gate_report(CUT))
+        [problem] = gate.cut_protocol_check(output, database)["problems"]
+        self.assertIn("names the 998. Sitzung", problem)
+        self.assertTrue(problem.endswith(fix), problem)
+        id_less = [*CUT_AKTIVITAETEN, activity("", "Rede", "Fritz Fink, MdB, SPD", "104B")]
+        output, database = self.output(cut_fixture_xml(), self.gate_report(CUT, id_less))
+        [problem] = gate.cut_protocol_check(output, database)["problems"]
+        self.assertIn("20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: 20/999: DIP lists an Aktivität without an id", problem)
+        self.assertTrue(problem.endswith(fix), problem)
+        output, database = self.output(cut_fixture_xml(), self.gate_report(CUT))
+        with mock.patch.object(dip, "parse_protocol_xml", side_effect=dip.reviewed_units.ReviewedUnitsError("stale entry")):
+            [problem] = gate.cut_protocol_check(output, database)["problems"]
+        self.assertEqual(problem, "20/999: the cut rule refuses its cached XML and DIP's Aktivitäten: stale entry")
 
     # Value: protects=check 8 names a <zitat> refusal of the parser as one, with the fix the replay gives it;
     #   fails_when=the gate's except no longer covers the refusals' own exception class and the gate stops with a
