@@ -70,12 +70,14 @@ entry with a ``kind``:
   Rede that a zu-Protokoll annex prints loose in its block, after the ``<rede>``
   they belong to (bullet points). ``rede_id`` names that annex ``<rede>``, the
   host, as the source gives it. The entry adds ``first``, the opening words of
-  the first loose paragraph, and ``after``, the closing words of the host's
-  paragraph the run is printed after (both as printed). The run is that
-  paragraph and each following one in a text class
-  (``validate_dip_protocol.ANNEX_TEXT_CLASSES``); ``mark_annex_texts`` moves it,
-  after the ``annex_rede`` entries, right after the one paragraph of the host or
-  a part split from it that ends with ``after``. ``redner_id`` is the owner's
+  the first loose paragraph, ``last``, the closing words of the last loose
+  paragraph of the run, and ``after``, the closing words of the host's paragraph
+  the run is printed after (all as printed). The run is ``first`` through
+  ``last``, text paragraphs only (``validate_dip_protocol.ANNEX_TEXT_CLASSES``);
+  ``mark_annex_texts`` moves it, after the ``annex_rede`` entries, right after the
+  one paragraph of the host or a part split from it that ends with ``after``. A
+  text paragraph left behind ``last`` refuses the sitting, as does an element
+  that is no text between ``first`` and ``last``. ``redner_id`` is the owner's
   of that unit. One host can hold several runs: entries differ by ``first``.
 
 - ``erase`` (ADR 0007, ``docs/plans/text-free-withholding.md``): an erasure request
@@ -181,7 +183,7 @@ NAME_ENTRY_KEYS = ENTRY_KEYS | {"name"}
 LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
 ANNEX_ENTRY_KEYS = ENTRY_KEYS | {"name", "label"}
-ANNEX_PARAGRAPHS_ENTRY_KEYS = ENTRY_KEYS | {"first", "after"}
+ANNEX_PARAGRAPHS_ENTRY_KEYS = ENTRY_KEYS | {"first", "last", "after"}
 ERASE_POSITIONAL_ENTRY_KEYS = ENTRY_KEYS | {"text_sha256"}
 SITTING_RE = re.compile(r"^\d{2}/\d{1,3}$")
 REDE_ID_RE = re.compile(r"^[A-Za-z0-9]+(?::\d+)*$")
@@ -291,7 +293,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         elif paragraphs_kind:
             if not ANNEX_HOST_ID_RE.fullmatch(entry["rede_id"]):
                 raise ReviewedUnitsError(f"{label}: an annex_paragraphs entry names a source annex <rede>, not {entry['rede_id']!r}")
-            for key in ("first", "after"):
+            for key in ("first", "last", "after"):
                 if entry[key] != entry[key].strip():
                     raise ReviewedUnitsError(f"{label}: {key} {entry[key]!r} is printed words without outer spaces")
         elif not REDE_ID_RE.fullmatch(entry["rede_id"]) and not (name_kind and NAME_REDE_ID_RE.fullmatch(entry["rede_id"])):
