@@ -404,6 +404,20 @@ class ReadUnitTests(unittest.TestCase):
                 with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, r'19/1 T1 ID5 .*list it as erwiderung or rede'):
                     parse(run(NEXT), listed)
 
+    # Value: protects=a Zwischenfrage or own-words reading uses up the chair text before it, because the grant there
+    #   introduced the read unit: only the chair text after it reaches the next <rede>, so an ordinary Rede after a read
+    #   unit stays a Rede; fails_when=the grant before the read unit is used again and the next Rede becomes a
+    #   Kurzintervention (Codex's reproduction, TODOS item 9a); why_new=item 9a; seam=reviewed
+    def test_a_zwischenfrage_or_own_words_reading_uses_up_the_grant_before_it(self):
+        grant = CHAIR + '<p>Zu einer Kurzintervention erhält Herr De Masi das Wort.</p>'
+        for reading, owner, redner_id in (('zwischenfrage', DEMASI, '11000002'), ('own_words', HIRTE, '11000001')):
+            text = rede('ID1', HIRTE, MAIN + grant) + rede('ID2', owner, REMARK) + rede('ID3', NEXT, MAIN)
+            with self.subTest(reading):
+                self.assertEqual(kinds(parse(text)), (['ID1', 'ID3'], [('ID2', 'kurzintervention', 'ID1')]))
+                parsed = parse(text, [read('ID2', redner_id, reading)])
+                self.assertEqual(kinds(parsed), (['ID1', 'ID3'], []))
+                self.assertEqual(withheld_ids(parsed), ['ID2'])
+
     # Value: protects=a reading in a Fragestunde TOP (or the merged Befragung/Fragestunde heading of 20/136) stops the run
     #   before classification, as no entry needs one there yet; fails_when=a reading is applied to a turn
     #   fragestunde_turns reads; why_new=item 1 ("Fragestunde TOPs have no guard like the Befragung one"); seam=reviewed

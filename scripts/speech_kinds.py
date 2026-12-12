@@ -798,7 +798,9 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     Kurzintervention needs its reply listed or read, a read Erwiderung joins the
     parent rewrite, a read Erklärung in a Befragung leaves the opening reports
     open), and a Zwischenfrage or own-words reading (``READ_PASSED_OVER``) leaves
-    the running state alone, as a presidium ``<rede>`` does.
+    the running state alone, as a presidium ``<rede>`` does, except that it uses
+    up the chair text before it (the grant introduced the read unit): only the
+    chair text after it reaches the next ``<rede>``.
 
     Where any Kurzintervention of the open run (since the last Rede or
     Erwiderung) is listed, the main Redner's reply, or a delegated one, needs an
@@ -845,7 +847,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
         read = child.get("read_unit")
         if read in READ_PASSED_OVER:
             labels.append(RedeLabel(read))
-            between += " " + trailing_sitzungsleitung_text(child)
+            between = trailing_sitzungsleitung_text(child)
             continue
         redner = _rede_redner(child)
         who = speaker_class(redner)
