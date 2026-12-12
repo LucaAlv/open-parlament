@@ -297,7 +297,6 @@ class ChairTextCopyTests(unittest.TestCase):
                      "damit die erforderliche Mehrheit erhalten und ist zur Bundesbeauftragten für den Datenschutz und "
                      "die Informationsfreiheit gewählt.")])
 
-
     # Value: protects=the copy chair_text edits owns its attribute dicts, root and nested; fails_when=_copy_element shares
     #   `attrib` with the source (an edit of the copy then rewrites the parsed protocol); why_new=TODOS
     #   "protocol-text-followups: what the /ship review of 2026-12-10 leaves open" item 4; seam=_copy_element;
