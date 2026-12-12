@@ -967,6 +967,19 @@ class RepersistTests(unittest.TestCase):
         self.assertNotEqual(none["sqlite_schema"], view["sqlite_schema"])
         self.assertNotEqual(view["sqlite_schema"], changed["sqlite_schema"])
 
+    # Value: protects=SQLite's own tables (sqlite_stat1 after ANALYZE) stay out of the store digest and iter_tables under the new substr prefix test; fails_when=the prefix test stops matching (e.g. substr(name, 0, 7)), so ANALYZE alone changes the digest; why_new=the branch's tests cover only names that must count, none that must not; seam=none; no_claim=sqlite_sequence (persist uses no AUTOINCREMENT)
+    def test_sqlite_own_tables_stay_out_of_the_digest_and_iter_tables(self) -> None:
+        plain = build._content_digests(self.digest_store("plain.sqlite", "INSERT INTO keyed VALUES ('a', 'b')"))
+        path = self.digest_store("analyzed.sqlite", "INSERT INTO keyed VALUES ('a', 'b')", "ANALYZE")
+        conn = sqlite3.connect(path)
+        conn.row_factory = sqlite3.Row
+        try:
+            self.assertEqual(conn.execute("SELECT count(*) FROM sqlite_master WHERE name = 'sqlite_stat1'").fetchone()[0], 1)
+            self.assertEqual([table["name"] for table in build.iter_tables(conn)], ["keyed"])
+        finally:
+            conn.close()
+        self.assertEqual(build._content_digests(path), plain)
+
     # Value: protects=a --repersist still keeps a store whose rows and DDL equal the rebuild's when the SQLite library predates 3.33 and has no sqlite_schema alias (the digest reads sqlite_master); fails_when=_content_digests reads sqlite_schema, so on that SQLite it returns None and every --repersist replaces the store; why_new=TODOS.md "The store digest's DDL entry" item 3; seam=a read-only connection that refuses the name sqlite_schema; no_claim=iter_tables and the export hash (the export refuses SQLite older than 3.35 first)
     def test_a_store_is_kept_on_a_sqlite_without_the_sqlite_schema_alias(self) -> None:
         class Pre333(sqlite3.Connection):
