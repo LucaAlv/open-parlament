@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.38.0] - 2026-12-12
+
+Names are now matched the same way when a bracket sits inside a bracket, and two name cleaners that slowed to many seconds on hostile text now finish in milliseconds. A chair label written with a colon ("Vizepräsidentin: Petra Pau") is read as the chair it names. No figure moves. An offline rebuild of the 806 held sittings gives identical speeches, contributions, votes and persons, and each of the 111 chair labels in the held protocols reads exactly as before.
+
+### Fixed
+
+- **A name with a bracket inside a bracket keys like the plain name.** A roll-call or Stammdaten name such as "Heiko Heßenkemper (Univ (Kyiv))" kept "(univ" and ")" as words, so it no longer matched "Heiko Heßenkemper". Each outermost pair is now dropped with all it holds, the same way speech names already were. No held name nests brackets.
+- **Name cleaners stay fast on hostile text.** The abgeordnetenwatch mandate-label cleaner and the CPP-BT comparison's name folding took 7 to 15 seconds on a run of 200,000 unclosed brackets. They now take milliseconds and give the same results on every held label. A name that holds no bracket costs nothing extra.
+- **Chair labels with a colon name the chair.** "Vizepräsidentin: " and "Vizepräsidentin: –" are now matched by their printed text instead of by an empty key or "–". In "Vizepräsidentin: Petra Pau" the given name is "Petra", not ": Petra". A dash or quote between the colon and the name ("Vizepräsidentin: – Petra Pau") is skipped, so the label still names Petra Pau and the check that stops a mislabelled entry on the chair's own label keeps working.
+
 ## [0.48.36.0] - 2026-12-10
 
 A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.
