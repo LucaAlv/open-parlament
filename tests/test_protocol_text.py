@@ -273,17 +273,20 @@ class BracketTests(unittest.TestCase):
     # Value: protects=a printed name loses its outermost bracket pairs, and a bracket inside one goes with it, so
     #   person_name_key and speech_kinds read "Beck (Köln (Nord))" as "Beck"; fails_when=an inner pair is dropped alone and
     #   leaves "(nord" and ")" as words, or an unmatched bracket is dropped; why_new=the function moved here from
-    #   speech_kinds so derive can import it; seam=none
+    #   speech_kinds so derive can import it; the words rather than the exact spacing, and a pair between two words, from the
+    #   name-key-hygiene leftovers; seam=none; no_claim=how many spaces a pair leaves
     def test_an_outermost_pair_goes_with_what_it_holds(self) -> None:
         for name, expected in (
-            ("Beck (Köln (Nord))", "Beck  "),
-            ("Petra (A (B) (C)) Pau", "Petra   Pau"),
-            ("Heiko Heßenkemper (Univ Kyiv)", "Heiko Heßenkemper  "),
-            ("Heiko Heßenkemper", "Heiko Heßenkemper"),
-            ("", ""),
+            ("Beck (Köln (Nord))", ["Beck"]),
+            ("Petra (A (B) (C)) Pau", ["Petra", "Pau"]),
+            ("Heiko Heßenkemper (Univ Kyiv)", ["Heiko", "Heßenkemper"]),
+            ("Heiko Heßenkemper", ["Heiko", "Heßenkemper"]),
+            # A pair still separates the words around it.
+            ("Beck(Köln)Pau", ["Beck", "Pau"]),
+            ("", []),
         ):
             with self.subTest(name):
-                self.assertEqual(protocol_text.without_brackets(name), expected)
+                self.assertEqual(protocol_text.without_brackets(name).split(), expected)
 
     # Value: protects=an unmatched bracket stays as text; fails_when=an unclosed "(" or a stray ")" is dropped with the
     #   words after it; why_new=the function moved here from speech_kinds; seam=none
