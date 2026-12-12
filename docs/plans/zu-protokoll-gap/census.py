@@ -120,9 +120,10 @@ def annex_counts(root: ET.Element) -> collections.Counter:
     each block. It is not the count of the loose-text guard in
     ``validate_dip_protocol.mark_annex_texts``, which reads the direct ``<rede>``
     children of the same blocks after the reviewed rewrites: that holds 4,052
-    markers on the 806 held files, the 8 more being the markers the ``annex_rede``
-    entries create (18/23, 18/34, 18/46, 18/47, 18/63 two, 18/76, 18/155). On the
-    raw XML the direct children and any depth give the same 4,044."""
+    markers on the 806 held files. Of the 8 more, seven are markers ``annex_rede``
+    entries create (18/23, 18/34, 18/47, 18/63 two, 18/76, 18/155), and one is
+    the source marker the 18/46 entry wraps into a ``<rede>``, which stands
+    directly in the block and so outside this count. On the raw XML the direct children and any depth give the same 4,044."""
     counts: collections.Counter = collections.Counter()
     for block in root.findall("./anlagen/anlage/anlagen-text"):
         if dip.zu_protokoll_annex_type(block) is not None:

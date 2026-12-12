@@ -76,8 +76,8 @@ entry with a ``kind``:
   ``last``, text paragraphs only (``validate_dip_protocol.ANNEX_TEXT_CLASSES``);
   ``mark_annex_texts`` moves it, after the ``annex_rede`` entries, right after the
   one paragraph of the host or a part split from it that ends with ``after``. A
-  text paragraph left behind ``last`` refuses the sitting, as does an element
-  that is no text between ``first`` and ``last``. ``redner_id`` is the owner's
+  text paragraph left behind ``last`` refuses the sitting; an element that is no
+  text between ``first`` and ``last`` stops the run. ``redner_id`` is the owner's
   of that unit. One host can hold several runs: entries differ by ``first``.
 
 - ``erase`` (ADR 0007, ``docs/plans/text-free-withholding.md``): an erasure request

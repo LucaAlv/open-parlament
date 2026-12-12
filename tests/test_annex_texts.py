@@ -475,8 +475,9 @@ class LooseParagraphTests(unittest.TestCase):
                          'Thews eröffnet.\nZwei Punkte sind wichtig:\n– Punkt eins.\n– Punkt zwei.\nDanach geht es weiter.')
         self.assertEqual(unit(parsed, 'ID1')['paragraph_count'], 5)
 
-    # Value: protects=one host can hold two runs, each ending where the next entry's run begins, each at its own place;
-    #   fails_when=the first run swallows the second or the second entry is refused; why_new=new kind; seam=reviewed
+    # Value: protects=one host can hold two runs, each ending at its own last paragraph, each at its own place, and two
+    #   runs that share a paragraph are refused; fails_when=the first run swallows the second, the second entry is refused,
+    #   or overlapping runs move a paragraph twice; why_new=new kind; seam=reviewed
     def test_two_runs_of_one_host(self):
         host = (f'<rede id="ID1">{THEWS}Erstens:</p><p klasse="J">Zweitens:</p><p klasse="J">Schluss.</p></rede>'
                 '<p klasse="J">– a</p><p klasse="J">– b</p><p klasse="J">– c</p>')
