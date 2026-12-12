@@ -1028,13 +1028,14 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
                     sitting: str) -> None:
     """Mark each ``<rede>`` of one TOP, as it stands after ``split_nested_reden``,
     whose ``withhold`` or ``erase`` entry states what it is (``reads_as``; ``readings``
-    holds those entries by id, an erase entry before a withhold entry, as the emit
-    loop prefers it), for ``speech_kinds.classify_reden`` (``read_unit``), so the
+    holds those entries by id, no unit having both kinds), for ``speech_kinds.classify_reden`` (``read_unit``), so the
     neighbouring units are labelled from the reading, not from the misreading it
     corrects. A separate attribute from ``listed_unit``, so a unit a ``UNIT_KINDS``
     entry lists is still told from a read one.
 
-    Stops the run, in this order: a reading outside ``WITHHOLD_READING`` (a list
+    Stops the run, in this order: an entry whose unit has another owner than the
+    one it names (the check the emit loop makes later for an entry without a
+    reading); a reading outside ``WITHHOLD_READING`` (a list
     handed to ``parse_protocol_xml`` skips ``reviewed_units._check``); one on a
     presidium unit, whose kind a presidium entry decides (as ``mark_listed_units``
     refuses); one on a unit a ``UNIT_KINDS`` entry lists, whose kind that entry
@@ -1047,6 +1048,21 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
         entry = readings.get(rid)
         if entry is None:
             continue
+        # The owner first, as the later checks make it for an entry without a reading: a unit that
+        # changed hands is a stale entry, whatever else it would trip.
+        speaker = parse_redner(rede.find("./p[@klasse='redner']/redner"))
+        if entry["kind"] == reviewed_units.ERASE:
+            identity = unit_identity(speaker)
+            if identity != entry["redner_id"]:
+                raise reviewed_units.ReviewedUnitsError(
+                    f"scripts/reviewed_units.json: {sitting} erase {rid} names identity {entry['redner_id'] or '(none)'}, "
+                    f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
+        else:
+            owner = derive.first_redner_id((speaker or {}).get("xml_redner_id"))
+            if owner != entry["redner_id"]:
+                raise reviewed_units.ReviewedUnitsError(
+                    f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
+                    f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
         reading = entry["reads_as"]
         if not isinstance(reading, str) or reading not in WITHHOLD_READING:
             raise reviewed_units.ReviewedUnitsError(
@@ -1232,7 +1248,10 @@ def mark_stage_direction_names(root: ET.Element) -> None:
 # parentheses (a stage direction; mark_stage_direction_names has renamed those
 # by now). Any other <name> prints a speaker who is not the chair.
 NAME_TAG_CHAIR_ROLE = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\b")
-_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:\s*|\s+)(?:Dr\.\s+)?(?P<name>.+)$")
+# After the role word a colon or a space, then any spaces, dashes or quotes, and the name
+# starts with a letter ("Vizepräsidentin: – Petra Pau" names Petra Pau); a label with no
+# letter after its role word names no one and keys on its printed text (chair_person).
+_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:|\s)\W*(?:Dr\.\s+)?(?P<name>[^\W\d_].*)$")
 # The Beitrag kinds a listed speaker marker must be given by the rules.
 NAME_KIND_CONTRIBUTION = {
     "name_zwischenfrage": speech_kinds.ZWISCHENFRAGE,
@@ -1324,7 +1343,10 @@ def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
             rest, fraktion = match.group("rest"), match.group("fraktion")
     rest = rest.split(",", 1)[0]
     # A presidium label a reviewed entry names (20/196): the role word is no name.
-    rest = NAME_TAG_CHAIR_ROLE.sub("", rest, count=1).strip()
+    # What separates it from the name (a colon, a dash, a quote) is no name either.
+    if NAME_TAG_CHAIR_ROLE.match(rest):
+        rest = re.sub(r"^\W+", "", NAME_TAG_CHAIR_ROLE.sub("", rest, count=1))
+    rest = rest.strip()
     place = re.fullmatch(r"(?P<rest>.*?)\s*\(\s*(?P<ort>[^()]*?)\s*\)", rest)
     if place:
         rest = place.group("rest")
@@ -3108,8 +3130,14 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     unit_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.UNIT_KINDS}
     own_words_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.OWN_WORDS}
     erase_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.ERASE}
+    # A list handed here skips reviewed_units._check, which refuses an erase and a withhold entry for one unit.
+    both = sorted(reviewed_entries.keys() & erase_entries.keys())
+    if both:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} {both[0]} has both erase and withhold entries; an erasure withholds "
+            "the unit already; keep the erase entry alone and move the withhold entry's reads_as onto it")
     # The entries that state what their unit is (reads_as), marked before classification
-    # (mark_read_units). An erase entry stands in for a withhold entry on the same unit.
+    # (mark_read_units). No unit has both kinds, so the two dicts do not overlap.
     read_entries = {rid: entry for rid, entry in {**reviewed_entries, **erase_entries}.items() if "reads_as" in entry}
     matched_erase: set[str] = set()
     matched_loose: set[str] = set()
@@ -3253,7 +3281,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             reply = (i + 1 if i + 1 < len(redes) and labels[i + 1].kind == speech_kinds.ERWIDERUNG
                      and labels[i + 1].parent_rede_id == label.parent_rede_id
                      and sum(r.get("id") == redes[i + 1].get("id") for r in redes) == 1 else None)
-            resumed = (i > 0 and label.kind is None and labels[i - 1].kind is None
+            resumed = (i > 0 and (label.kind is None or rede.get("read_unit")) and labels[i - 1].kind is None
                        and re.search(r"unterbreche den eigenen Redner", own_text.flat_text, re.IGNORECASE)
                        and re.search(r"\bHerbeirufung\b", own_text.text)
                        and re.search(r"Sie können weiterreden", chair_evidence)
@@ -3850,7 +3878,9 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
     def chair_text(paragraph: ET.Element) -> str:
         copy = _copy_element(paragraph)
         for note in copy.findall(".//fussnote"):
+            tail = note.tail
             note.clear()
+            note.tail = tail
         for mark in copy.findall(".//sup"):
             mark.text = None
         return elem_text(copy)

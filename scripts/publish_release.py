@@ -71,6 +71,8 @@ ADR = "docs/adr/0003-licences-and-impressum.md"
 #: Seconds a gh call that asks GitHub (release list, release download) may take;
 #: a stalled network then refuses instead of hanging the run (TODOS (ad)).
 GH_TIMEOUT = 120
+#: How many releases the first gh release list asks for; remote_versions doubles it while the answer is full.
+RELEASE_LIST_LIMIT = 1000
 #: Seconds gh release create may take: it uploads every file of the release. It
 #: creates a draft, uploads, then publishes, so a timeout leaves at most a draft
 #: release and maybe its tag; the next --publish refuses them, naming how to
@@ -79,6 +81,10 @@ GH_CREATE_TIMEOUT = 3600
 #: Seconds a git ls-remote to origin may take; a stalled origin then refuses
 #: instead of hanging a dry run or --publish (TODOS (ai)).
 GIT_TIMEOUT = 120
+#: What git ls-remote's stderr says when it was refused for lack of credentials (lower case); only such a failure
+#: gets the hint about ssh-agent and a credential helper (TODOS (ay)). "Repository not found" is no marker: GitHub
+#: says it to a signed-in user without access too, which no credential helper cures.
+AUTH_FAILURE_MARKERS = ("permission denied", "authentication failed", "could not read username", "could not read password")
 
 
 class ReleaseError(RuntimeError):
@@ -501,7 +507,7 @@ def _git_ls_remote(run: Callable[..., Any], repo_root: Path, args: list[str]) ->
     can wait at a credential prompt until the timeout (TODOS (ao))."""
     result, failure = _run_tool(run, repo_root, ["git", "ls-remote", *args], label="git ls-remote", timeout=GIT_TIMEOUT,
                                 env={**build_revision.clean_env(), "GIT_TERMINAL_PROMPT": "0"}, start_new_session=True)
-    if failure and result is not None:
+    if failure and result is not None and any(marker in (result.stderr or "").lower() for marker in AUTH_FAILURE_MARKERS):
         failure += (" (if that is an authentication failure: git ls-remote runs without a terminal, so an ssh key needs "
                     "ssh-agent and https a credential helper)")
     return result, failure
@@ -543,18 +549,25 @@ def remote_versions(repo_root: Path, run: Callable[..., Any], repository: str) -
     """The versions of the data-* releases gh lists as published. A draft data-*
     release refuses: a gh release create that timed out leaves one, and read
     as published it would be the latest release (TODOS (ah))."""
-    result, failure = _gh(run, repo_root, ["release", "list", "--json", "tagName,isDraft", "--limit", "1000", "--repo", f"github.com/{repository}"],
-                          timeout=GH_TIMEOUT)
-    if failure:
-        raise ReleaseError(f"cannot ask gh for existing releases ({failure}); not publishing blind")
-    try:
-        entries = [(entry["tagName"], entry["isDraft"]) for entry in json.loads(result.stdout)]
-        if any(not isinstance(draft, bool) for _, draft in entries):
-            raise TypeError("isDraft is not true or false")
-        if any(not isinstance(tag, str) for tag, _ in entries):
-            raise TypeError("tagName is not a string")
-    except (ValueError, KeyError, TypeError) as exc:
-        raise ReleaseError(f"gh release list returned something unreadable: {exc}") from exc
+    limit = RELEASE_LIST_LIMIT
+    while True:
+        result, failure = _gh(run, repo_root, ["release", "list", "--json", "tagName,isDraft", "--limit", str(limit), "--repo", f"github.com/{repository}"],
+                              timeout=GH_TIMEOUT)
+        if failure:
+            raise ReleaseError(f"cannot ask gh for existing releases ({failure}); not publishing blind")
+        try:
+            entries = [(entry["tagName"], entry["isDraft"]) for entry in json.loads(result.stdout)]
+            if any(not isinstance(draft, bool) for _, draft in entries):
+                raise TypeError("isDraft is not true or false")
+            if any(not isinstance(tag, str) for tag, _ in entries):
+                raise TypeError("tagName is not a string")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ReleaseError(f"gh release list returned something unreadable: {exc}") from exc
+        # gh stops at --limit, newest first, and code releases count too: a full answer may have cut off the
+        # oldest data release, so ask again for more until the answer is shorter than the limit (TODOS (ax)).
+        if len(entries) < limit:
+            break
+        limit *= 2
     for tag, draft in entries:
         if draft and release_version.version_of(tag):
             raise ReleaseError(

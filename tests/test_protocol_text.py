@@ -8,6 +8,7 @@ import ast
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -268,11 +269,55 @@ def chair_root(*paragraphs, tail=""):
     return root
 
 
+class BracketTests(unittest.TestCase):
+    # Value: protects=a printed name loses its outermost bracket pairs, and a bracket inside one goes with it, so
+    #   person_name_key and speech_kinds read "Beck (Köln (Nord))" as "Beck"; fails_when=an inner pair is dropped alone and
+    #   leaves "(nord" and ")" as words, or an unmatched bracket is dropped; why_new=the function moved here from
+    #   speech_kinds so derive can import it; seam=none
+    def test_an_outermost_pair_goes_with_what_it_holds(self) -> None:
+        for name, expected in (
+            ("Beck (Köln (Nord))", "Beck  "),
+            ("Petra (A (B) (C)) Pau", "Petra   Pau"),
+            ("Heiko Heßenkemper (Univ Kyiv)", "Heiko Heßenkemper  "),
+            ("Heiko Heßenkemper", "Heiko Heßenkemper"),
+            ("", ""),
+        ):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), expected)
+
+    # Value: protects=an unmatched bracket stays as text; fails_when=an unclosed "(" or a stray ")" is dropped with the
+    #   words after it; why_new=the function moved here from speech_kinds; seam=none
+    def test_an_unmatched_bracket_stays_as_text(self) -> None:
+        for name in ("(ohne Klammerende", "Beck)", ") Beck (", "a)(b"):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), name)
+
+    # Value: protects=an unclosed "(" or stray ")" beside a matched pair stays as text while the pair drops; fails_when=the pair
+    #   is cut from the first unclosed "(" (the old `[^)]` scan) or a stray ")" closes from the start; why_new=existing rows hold
+    #   no pair beside an unmatched bracket; seam=none; no_claim=nested pairs (test above)
+    def test_an_unmatched_bracket_beside_a_pair_stays_as_text(self) -> None:
+        for name, expected in (("(ohne (Klammer) Ende", "(ohne   Ende"), ("A ) (b) c", "A )   c")):
+            with self.subTest(name):
+                self.assertEqual(protocol_text.without_brackets(name), expected)
+
+    # Value: protects=a long run of unclosed "(" and deep nesting stay linear (checklist class 8); fails_when=the scan
+    #   backtracks over the run, quadratic in its length (14 to 21 s for 200,000 in a regex scan to the next ")");
+    #   why_new=the function moved here from speech_kinds; seam=none
+    def test_a_hostile_name_stays_fast(self) -> None:
+        for case, hostile in (("unclosed run", "(" * 200_000 + "a"), ("deep nesting", "(" * 100_000 + "a" + ")" * 100_000 + " Beck")):
+            with self.subTest(case):
+                started = time.monotonic()
+                protocol_text.without_brackets(hostile)
+                # gstack-timing-ok: the bound is the contract; a quadratic scan takes 14 to 21 s here, the linear pass 0.03 s
+                self.assertLess(time.monotonic() - started, 1.0)
+
+
 class ChairTextCopyTests(unittest.TestCase):
     # Value: protects=a chair paragraph is copied without serializing it, so deep nesting and a text tail read without a
-    #   crash; fails_when=chair_text copies through ET.tostring again (RecursionError past ~1,000 levels, ParseError
-    #   "junk after document element" on a tail); why_new=TODOS "Annex guards" item 5; seam=chair_paragraph_texts;
-    #   no_claim=the footnote-tail drop, kept on purpose (TODOS "chair_text drops the text after a footnote")
+    #   crash, and a footnote's text is left out while the words after it stay; fails_when=chair_text copies through
+    #   ET.tostring again (RecursionError past ~1,000 levels, ParseError "junk after document element" on a tail), or
+    #   clearing a <fussnote> drops its tail again (18/6 loses "Frau Andrea Voßhoff hat damit ..."); why_new=TODOS
+    #   "Annex guards" item 5 and "chair_text drops the text after a footnote"; seam=chair_paragraph_texts
     def test_deep_nesting_raises_no_recursion_error(self):
         paragraph = inner = ET.Element("p", klasse="J")
         for _ in range(5000):
@@ -284,6 +329,30 @@ class ChairTextCopyTests(unittest.TestCase):
     def test_a_chair_paragraph_followed_by_text_reads_its_own_text(self):
         paragraph = ET.fromstring('<p klasse="J">Ich rufe <b>auf</b>.</p>')
         self.assertEqual(dip.chair_paragraph_texts(chair_root(paragraph, tail="Schwanz")), [("TOP 1", "Ich rufe auf.")])
+
+    def test_the_words_after_a_footnote_stay_and_the_footnote_text_goes(self):
+        # The chair paragraph of 18/6 (plenarprotokoll-18-6.xml) that announces the Datenschutz election.
+        paragraph = ET.fromstring(
+            '<p klasse="J">Mit Ja haben gestimmt 403, mit Nein haben gestimmt 151, Enthaltungen 31. '
+            '<sup>1)</sup><fussnote>1)Anlage 2</fussnote>Frau Andrea Voßhoff hat damit die erforderliche Mehrheit '
+            'erhalten und ist zur Bundesbeauftragten für den Datenschutz und die Informationsfreiheit gewählt. </p>')
+        self.assertEqual(dip.chair_paragraph_texts(chair_root(paragraph)), [(
+            "TOP 1", "Mit Ja haben gestimmt 403, mit Nein haben gestimmt 151, Enthaltungen 31. Frau Andrea Voßhoff hat "
+                     "damit die erforderliche Mehrheit erhalten und ist zur Bundesbeauftragten für den Datenschutz und "
+                     "die Informationsfreiheit gewählt.")])
+
+    # Value: protects=the copy chair_text edits owns its attribute dicts, root and nested; fails_when=_copy_element shares
+    #   `attrib` with the source (an edit of the copy then rewrites the parsed protocol); why_new=TODOS
+    #   "protocol-text-followups: what the /ship review of 2026-12-10 leaves open" item 4; seam=_copy_element;
+    #   no_claim=through chair_paragraph_texts, since under the C ElementTree clear() replaces a shared dict instead
+    #   of emptying it
+    def test_a_copy_owns_its_attributes(self):
+        source = ET.fromstring('<p klasse="J"><b><fussnote typ="F">1)Anlage 2</fussnote></b></p>')
+        copy = dip._copy_element(source)
+        copy.set("klasse", "X")
+        copy.find(".//fussnote").set("typ", "X")
+        copy.find(".//fussnote").set("neu", "X")
+        self.assertEqual((source.attrib, source.find(".//fussnote").attrib), ({"klasse": "J"}, {"typ": "F"}))
 
 
 if __name__ == "__main__":
