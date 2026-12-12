@@ -144,6 +144,9 @@ WITHHELD_LIST_FORMAT = 17
 #: (``withheld_beitraege``, ADR 0007) and whose withheld reasons include ``erased``.
 ERASED_LIST_FORMAT = 30
 
+#: The first export format whose manifest gives each withheld_reden entry its would_be.
+WOULD_BE_LIST_FORMAT = 37
+
 #: The reason code of an erasure (speech_kinds.ERASED): a change to or from it is
 #: listed and capped although the key stays withheld (ADR 0007, D10).
 ERASED = "erased"
@@ -205,7 +208,8 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
     one (D5); the keys withheld in both whose reason changed to or from
     ``erased``, with the previous reason (ADR 0007, D10); the keys withheld in
     both whose ``would_be`` changed, with the previous one, where both entries
-    carry it (a previous manifest may predate the field); and the erased
+    carry it (a previous manifest before WOULD_BE_LIST_FORMAT may lack the
+    field, and so may a store row that names no export format); and the erased
     Beiträge it adds and releases. A previous manifest before
     WITHHELD_LIST_FORMAT or ERASED_LIST_FORMAT may lack a list: it held none.
     The initial release lists every withheld unit as added."""
@@ -216,7 +220,11 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
     previous_beitraege: dict[str, dict[str, Any]] = {}
     if previous_manifest is not None:
         previous = withheld_list(previous_manifest, "the previous manifest",
-                                 required=not _before(previous_manifest, WITHHELD_LIST_FORMAT), require_would_be=False)
+                                 required=not _before(previous_manifest, WITHHELD_LIST_FORMAT),
+                                 # Every manifest carries export_format; the build summary's store rows carry none, and a
+                                 # schema-18 store has no would_be, so only a manifest that says its format is held to it.
+                                 require_would_be="export_format" in previous_manifest
+                                 and not _before(previous_manifest, WOULD_BE_LIST_FORMAT))
         previous_beitraege = withheld_list(previous_manifest, "the previous manifest", field_name="withheld_beitraege",
                                            required=not _before(previous_manifest, ERASED_LIST_FORMAT))
     return {
@@ -427,7 +435,7 @@ def render_markdown(changes: dict[str, Any]) -> str:
     beitraege_released = changes.get("withheld_beitraege_released") or []
     erased = listed_as_erased(changes)
     if added or released or changed or changed_would_be:
-        lines += ["", "Zurückgehaltene Reden (nicht mitgezählt, siehe withheld_units):", ""]
+        lines += ["", "Zurückgehaltene Einheiten (nicht mitgezählt, siehe withheld_units):", ""]
         lines += [f"- neu zurückgehalten: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} ({_cell(unit['reason'])})" for unit in added]
         lines += [_released_rede_line(unit, erased) for unit in released]
         lines += [f"- Grund geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "
