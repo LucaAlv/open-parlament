@@ -1056,7 +1056,9 @@ class DipTypedUnseenTests(unittest.TestCase):
     # Value: protects=an unseen Befragung turn takes only an Aktivität no Rede, Beitrag or Rede zu Protokoll of its surname needs, so
     #   it neither leaves a Rede short nor hides DIP's "Rede" for a Beitrag; fails_when=Pau's unindexed Frage takes DIP's "Rede" and
     #   her page-less Rede is named for her Kurzintervention, or the Frage keeps a Kurzintervention stored where DIP says Rede
-    #   unseen; why_new=TODOS item 5 (vi), plan test 3; seam=none
+    #   unseen, or `over` in _unseen_rows reads kept-only positions as unit indices (the turn-first order), or the turns are matched
+    #   without the Reden and the Frage keeps DIP's "Rede" and goes unnamed for DIP's Erklärung; why_new=TODOS item 5
+    #   (vi), plan test 3; the turn-first order closes item 5 (xvii); seam=none; no_claim=which reading of (xii) is right
     def test_a_befragung_turn_takes_only_what_reden_and_beitraege_leave(self):
         meier = activity('Frage', 'Hans Meier', '200A')  # the sitting's turns are indexed
         frage = [contribution('ID5', sk.BEFRAGUNG_FRAGE, 'Pau', None, None)]
@@ -1067,9 +1069,17 @@ class DipTypedUnseenTests(unittest.TestCase):
                 self.assertEqual(sk.dip_typed_reden(report(dip, [speech('ID1', 'Pau', None, None)], contributions=turn,
                                                            formats=['befragung'])), [])
         kurz = [contribution('ID3', sk.KURZINTERVENTION, 'Pau', None, None)]
-        rows = sk.dip_typed_reden(report([activity('Rede', 'Petra Pau', '100A'), meier], [], contributions=kurz + frage,
-                                         formats=['befragung']))
-        self.assertEqual(named(rows), [('ID3', 'dip_types_rede')])
+        # Both orders: with the turn listed first, a kept unit's position in the kept-only matching differs from its index.
+        for name, contributions in (('Beitrag first', kurz + frage), ('turn first', frage + kurz)):
+            with self.subTest(name):
+                rows = sk.dip_typed_reden(report([activity('Rede', 'Petra Pau', '100A'), meier], [], contributions=contributions,
+                                                 formats=['befragung']))
+                self.assertEqual(named(rows), [('ID3', 'dip_types_rede')])
+        # The Rede keeps DIP's "Rede", so the turn is left over with DIP's Erklärung and named for it.
+        erklaerung = activity('Erklärung zur Aussprache gem. § 30 Geschäftsordnung BT', 'Petra Pau', '120B')
+        rows = sk.dip_typed_reden(report([activity('Rede', 'Petra Pau', '100A'), erklaerung, meier], [speech('ID1', 'Pau', None, None)],
+                                         contributions=frage, formats=['befragung']))
+        self.assertEqual([(row['rede_id'], row['dip'], row['dip_at']) for row in rows], [('ID5', ['erklaerung'], ['120B'])])
 
     # Value: protects=a stage-2 row carries the places DIP prints its Aktivitäten at in `dip_at`, a stage-1 row and the unchecked row
     #   carry None, the refusal prints the places, and a Befragung turn's remedy ends with its one bracket; fails_when=the
