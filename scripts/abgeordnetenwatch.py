@@ -150,7 +150,14 @@ def _strip_period_suffix(text: Any) -> str:
     # abgeordnetenwatch appends the legislative period in parentheses to mandate
     # labels, e.g. "232 - Regensburg (Bundestag 2025 - 2029)"; drop it.
     cleaned = _clean_label(text)
-    return re.sub(r"\s*\([^)]*\)\s*$", "", cleaned).strip()
+    if not cleaned.endswith(")"):
+        return cleaned
+    # The suffix opens at the first "(" after the previous ")" (an unclosed "(" inside
+    # it opens it too); a plain scan from each "(" to the next ")" is quadratic on a
+    # long run of "(".
+    last = len(cleaned) - 1
+    opening = cleaned.find("(", cleaned.rfind(")", 0, last) + 1, last)
+    return cleaned if opening < 0 else cleaned[:opening].strip()
 
 
 # Records whose "occupation" is just the mandate itself carry no useful Beruf.

@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.40.0] - 2026-12-12
+## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
 
@@ -11,6 +11,81 @@ The last 39 places where the number of Kurzinterventionen or Erwiderungen in a s
 - **Two DIP typing errors are recorded.** Heike Hänsel's turn in 18/231 is a Kurzintervention that DIP lists as a Zwischenfrage. Canan Bayram's reply in 20/41 is an Erwiderung that DIP does not list at all. Both are written up in the list of source errors and kept as the store already has them.
 - **The reading of the last kind differences is published.** A census of all 39 differences, the blind reading packet with its key and both readings are under `docs/plans/dip-kind-differences/`, with the units that still wait for the owner.
 - **Tests pin the census.** They check its tally and balance against the write-up, check that both DIP errors are listed, and check the per-unit comparison used to show that no unit changed kind.
+
+## [0.48.42.0] - 2026-12-12
+
+Several checks that guard the build now handle unusual input correctly. That input is a database object they used to miss, an old SQLite, a cache file that is not UTF-8, or a cached report of a sitting the database does not hold. None of these inputs exists in the held data today, so nothing a reader of the data or the site sees changes. No figure moves: the store comparison runs in memory and is never stored, and on a database the build makes it reads the same tables as before. Store check 7 still reads 806 reports and names no new problem, and the facts command still counts 806 sittings.
+
+### Fixed
+
+- **A rebuild sees every table and view when it decides whether to keep the database.** The comparison skipped any table whose name began with `sqlite` and one more character, because the old filter read `_` as a wildcard. It also ignored views. Now only SQLite's own tables are skipped, and a changed view counts as a change. The data export and its schema hash use the same filter.
+- **A rebuild on SQLite older than 3.33 no longer replaces the database every time.** The comparison now reads the table list under the name every SQLite version knows.
+- **A cache file that is not UTF-8 is named instead of crashing.** This covers the online update's report reader, the facts command's catalog reader and its report reader. The facts command now also names a report with no Dokumentnummer, or whose protocol is not an object, and says how to fix it.
+- **Store check 7 names a cached report of a sitting the database does not hold.** It also names a report with no Dokumentnummer. Before, it skipped both without a word. Sittings on the exclusion list are still skipped.
+- **The cut-rule refusals of store check 8 say how to fix them,** as the build's own refusals already did.
+- **A refused protocol-id repeat no longer tells you to re-fetch an excluded sitting.** An online update never fetches an excluded sitting. The fix now says to move that sitting's report out of `data/` and re-fetch only the kept sitting.
+
+## [0.48.41.0] - 2026-12-12
+
+Before a release, the check that compares each stored speech's kind with the kind DIP gives it now names the right speeches in four cases where it could name the wrong one or miss one. A question or answer in a Befragung der Bundesregierung no longer takes DIP's "Rede" from a speech of the same surname. A speech with no speaker name no longer hides another person's entry of another kind at its page. A correctly matched speech is no longer named because a neighbour at its page has no DIP entry there. A surname with about a thousand unmatched speeches no longer crashes the check. A named speech that DIP prints elsewhere now says where, in its own field. No figure moves: replayed over the 807 cached sitting reports, the check names the same speeches as before, one with today's reviewed list and six with none.
+
+### Fixed
+
+- **Befragung questions and answers come last.** Speeches, Beiträge and Reden zu Protokoll of a surname are matched with DIP's entries first; a question or answer of a Befragung takes only what they leave.
+- **A speech with no speaker name keeps only the DIP entries that fit it.** It keeps those at its page that match its kind. The others there may still point at a speech of their person elsewhere, but never clear one, since one of them may be its own.
+- **A speech is named at its page only when no matching there can explain it.** A neighbour that DIP lists nowhere on that page is compared across the sitting instead, and no longer makes the others look short.
+- **Large surname groups no longer crash the check.** Both stages now share one matching that runs without recursion. About a thousand unmatched speeches of one surname take well under a second, where the old matching overflowed. Over the held sittings the whole check is no slower.
+
+### Changed
+
+- **A named speech says where DIP prints it.** A speech compared across the sitting carries `dip_at`, the pages DIP lists the contradicting entries at, in the diagnostics file, the store gate's receipt and the release refusal. Other rows carry none, and the remedy text no longer repeats the pages.
+
+## [0.48.40.0] - 2026-12-12
+
+The release script now finds the latest data release however many releases the repository holds. It refuses a previous manifest from export format 37 on that lacks `would_be`, and it gives the login advice only when git was refused for lack of credentials. The CHANGES.md heading for withheld units no longer calls every unit a Rede. No figure, export or page moves.
+
+### Fixed
+
+- The script asked GitHub for at most 1,000 releases, code releases included. Past that, the oldest data release dropped out of the list, and a local tag for it was refused as if nothing had been published. It now asks again with a doubled limit until the answer is shorter than the limit.
+- **A previous manifest from export format 37 on must carry `would_be`.** Before, any previous manifest could leave it out, so a changed classification went unlisted in CHANGES.md. A manifest before format 37 may still lack it.
+- **The login advice appears only on a refused login.** When `git ls-remote` fails with "permission denied", "authentication failed" or "could not read Username" or "could not read Password", the message adds that an ssh key needs ssh-agent and https needs a credential helper. An unreachable host, a stalled connection or a missing repository no longer gets that advice.
+
+### Changed
+
+- **The CHANGES.md heading reads „Zurückgehaltene Einheiten“.** A withheld unit can be a Rede or a unit read as a Beitrag, so the heading no longer says „Reden“.
+
+## [0.48.39.0] - 2026-12-12
+
+Names are now matched the same way when a bracket sits inside a bracket, and two name cleaners that slowed to many seconds on hostile text now finish in milliseconds. A chair label written with a colon ("Vizepräsidentin: Petra Pau") is read as the chair it names. No figure moves. An offline rebuild of the 806 held sittings gives identical speeches, contributions, votes and persons, and each of the 111 chair labels in the held protocols reads exactly as before.
+
+### Fixed
+
+- **A name with a bracket inside a bracket keys like the plain name.** A roll-call or Stammdaten name such as "Heiko Heßenkemper (Univ (Kyiv))" kept "(univ" and ")" as words, so it no longer matched "Heiko Heßenkemper". Each outermost pair is now dropped with all it holds, the same way speech names already were. No held name nests brackets.
+- **Name cleaners stay fast on hostile text.** The abgeordnetenwatch mandate-label cleaner and the CPP-BT comparison's name folding took 7 to 15 seconds on a run of 200,000 unclosed brackets. They now take milliseconds and give the same results on every held label. A name that holds no bracket costs nothing extra.
+- **Chair labels with a colon name the chair.** "Vizepräsidentin: " and "Vizepräsidentin: –" are now matched by their printed text instead of by an empty key or "–". In "Vizepräsidentin: Petra Pau" the given name is "Petra", not ": Petra". A dash or quote between the colon and the name ("Vizepräsidentin: – Petra Pau") is skipped, so the label still names Petra Pau and the check that stops a mislabelled entry on the chair's own label keeps working.
+
+## [0.48.38.0] - 2026-12-11
+
+The reader of the chair's vote announcements now keeps the words that follow a footnote mark. Before, it dropped them along with the footnote. In 18/6, for example, it lost "Frau Andrea Voßhoff hat damit die erforderliche Mehrheit erhalten …". In the 806 held protocols, 336 of the 3,271 footnotes in chair announcements have words after them. No figure moves: a replay of all 806 sittings found two more committee recommendations (19/152 and 20/45), but neither sitting has a stored vote, and none of the 736 stored votes changes its inversion or result.
+
+### Fixed
+
+- **Words after a footnote stay in the chair's announcements.** The footnote's own text still stays out. A recommendation the chair reads after a footnote mark is now found, so it can mark a vote as being on the committee's recommendation rather than on the motion itself.
+
+### Changed
+
+- **Tests now cover the census's annex counts and the copy of a chair paragraph.** The census test checks both lines it prints about speaker markers and page anchors in annexes. A new test checks that changing the copy of a chair paragraph leaves the parsed protocol alone.
+
+## [0.48.37.0] - 2026-12-11
+
+Four fixes to how the parser applies a reviewed reading of a withheld unit (`reads_as` in `scripts/reviewed_units.json`). A unit read as a Zwischenfrage or as the Redner's own words no longer passes the chair's words before it on to the next speaker, so an ordinary Rede after it can no longer be stored as a Kurzintervention. A reading on a request to summon a minister is now refused, as a reading on any other procedural unit is. Before, it was accepted and cut the resumed Rede short. A stale entry, and a list with two entries for one unit, now stop the run with a message that names the real problem. No figure moves: the 9 sittings that carry readings parse byte-identically before and after, and no other sitting has one.
+
+### Fixed
+
+- **A Rede after a read Zwischenfrage stays a Rede.** The chair's grant of a Kurzintervention belongs to the unit it introduced. Before, a unit read as a Zwischenfrage or as own words passed that grant on, and the next ordinary Rede was stored as a Kurzintervention.
+- **A reading on a summons request is refused.** On 21/43 a reading on Brandner's request to summon a minister was accepted, and Frömming's resumed Rede lost its continuation, dropping from 4,525 to 1,327 characters. The parser now recognises the request as procedural first and refuses the reading.
+- **A stale reading names the owner mismatch.** An entry whose unit now belongs to another speaker stopped on whichever reading check the unit failed first. It now stops on the owner check, worded as for an entry without a reading.
+- **An erase and a withhold entry for one unit are refused by name.** The file check already refused such a pair. A list handed straight to the parser stopped with a message saying the entry names no Rede; it now gets the file check's message.
 
 ## [0.48.36.0] - 2026-12-10
 

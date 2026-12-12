@@ -373,6 +373,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIsNone(publish.withheld_export_problem(manifest, gen_dir))
         tampered = {**manifest, "withheld_beitraege": manifest["withheld_beitraege"][:1]}
         self.assertIn("only in the export: 18/30 nested:ID2:2", publish.withheld_export_problem(tampered, gen_dir))
+        # A Beitrag's reason is compared too: the manifest says another reason than the exported row.
+        reworded = {**manifest, "withheld_beitraege": [manifest["withheld_beitraege"][0],
+                                                       {**manifest["withheld_beitraege"][1], "reason": "refused_nested_contribution"}]}
+        problem = publish.withheld_export_problem(reworded, gen_dir)
+        self.assertIn("withheld_beitraege", problem)
+        self.assertIn("18/30 nested:ID2:2: reason refused_nested_contribution in the manifest, erased in the export", problem)
         conn = sqlite3.connect(self.db_path)
         conn.execute("UPDATE withheld_contributions SET text = 'Ein Lied' WHERE rede_id = 'N2'")
         conn.commit()
@@ -1802,6 +1808,26 @@ class ExportDistributionDataTests(unittest.TestCase):
         without = self.export()["schema_hash"]
         b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
         self.assertEqual(self.export()["schema_hash"], without)
+
+    # Value: protects=the export reads a table whose name only looks like SQLite's reserved prefix (sqliteXguard: LIKE reads the underscore of 'sqlite_%' as a wildcard): iter_tables lists it (the export then refuses it as undescribed) and its CREATE text moves the schema_hash written into the copy; fails_when=iter_tables or the schema-hash query filters with NOT LIKE 'sqlite_%'; why_new=TODOS.md "The store digest's DDL entry" item 1; seam=iter_tables spy reading datenstand.schema_hash off the copy; no_claim=a table SQLite itself reserves (persist cannot create one)
+    def test_a_table_named_like_the_sqlite_prefix_is_exported_and_hashed(self) -> None:
+        without = self.export()["schema_hash"]
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("CREATE TABLE sqliteXguard (a TEXT)")
+        stat = self.db_path.stat()
+        os.utime(self.db_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        hashes: list[str] = []
+        real = b.iter_tables
+
+        def spy(conn):
+            hashes.append(conn.execute("SELECT schema_hash FROM datenstand").fetchone()[0])
+            return real(conn)
+
+        with mock.patch.object(b, "iter_tables", spy):
+            with self.assertRaisesRegex(RuntimeError, "data dictionary missing sqliteXguard"):
+                self.export()
+        self.assertEqual(len(hashes), 1)
+        self.assertNotEqual(without, hashes[0])
 
     def test_skip_rule_reexports_when_store_changes(self) -> None:
         first = self.export()

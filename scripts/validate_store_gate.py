@@ -445,9 +445,12 @@ def dip_typed_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     """Check 7, over the cached reports of the sittings the store holds (less those
     ``coverage-exclusions.json`` records), read one at a time through
     ``_stored_sitting_reports`` as checks 8 and 10 read them: a stray second
-    report of a sitting is named once in ``problems`` and not read, and one of a
-    sitting the store does not hold is not read. Returns the reports read, the
-    named rows and the problems (a file that cannot be read, a stray copy)."""
+    report of a sitting is named once in ``problems`` and not read. A report
+    that is no stored sitting's (its Dokumentnummer is none the store holds, or
+    it has none) is not read either, but this check names it, where checks 8 and
+    10 skip it, unless the exclusion record lists its sitting (unstored on
+    purpose). Returns the reports read, the named rows and the problems (a file
+    that cannot be read, a stray copy, a report of no stored sitting)."""
     import build_site as site
 
     conn = open_readonly(database_path)
@@ -458,16 +461,26 @@ def dip_typed_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
     recorded = site.recorded_exclusions(output_dir)
     read = 0
     problems: list[str] = []
+    unstored: list[tuple[str | None, Path]] = []
 
     def reports() -> Any:
         nonlocal read
-        for _number, report in _stored_sitting_reports(output_dir, numbers, problems):
+        for _number, report in _stored_sitting_reports(output_dir, numbers, problems, unstored):
             if site.normalized_document_number((report.get("protocol") or {}).get("dokumentnummer")) in recorded:
                 continue
             read += 1
             yield {"report": report}
 
     rows = site.unlisted_dip_typed_reden(reports())
+    for number, path in unstored:
+        if site.normalized_document_number(number) in recorded:
+            continue
+        if number is None:
+            problems.append(f"{path.name}: a cached report with no Dokumentnummer, which the store cannot hold under one: "
+                            "add its Dokumentnummer and persist it, or move it out of data/")
+        else:
+            problems.append(f"{path.name}: a cached report of {number}, a sitting the store does not hold: "
+                            "persist it (an online update, or --offline --repersist) or move the report out of data/")
     return {"reports": read, "rows": rows, "problems": problems}
 
 
@@ -494,8 +507,12 @@ def _recomputed_cut(number: str, text: str, aktivitaeten: Any) -> tuple[dict[str
         # A ValueError too, but the parser's, with its own fix (as the replay gives it).
         return None, (f"{number}: the parser refuses a <zitat> of its cached XML: {exc}. "
                       f"Fix: {dip.QUOTE_SHAPE_FIX.format(number=number)}")
-    except (protocol_cut.ProtocolCutError, ValueError, reviewed_units.ReviewedUnitsError,
-            dip.derive.SprechrolleError) as exc:
+    except protocol_cut.ProtocolCutError as exc:
+        # The file or the cached Aktivitäten say something the rule cannot place; a re-fetch cannot help
+        # (the replay and the build give the same fix).
+        return None, (f"{number}: the cut rule refuses its cached XML and DIP's Aktivitäten: {exc}. "
+                      f"Fix: {protocol_cut.REFUSAL_FIX}")
+    except (ValueError, reviewed_units.ReviewedUnitsError, dip.derive.SprechrolleError) as exc:
         return None, f"{number}: the cut rule refuses its cached XML and DIP's Aktivitäten: {exc}"
 
 
@@ -525,15 +542,20 @@ def _cached_reports(output_dir: Path, problems: list[str]) -> Iterator[tuple[Pat
         yield path, report
 
 
-def _stored_sitting_reports(output_dir: Path, numbers: Any, problems: list[str]) -> Iterator[tuple[str, dict[str, Any]]]:
+def _stored_sitting_reports(output_dir: Path, numbers: Any, problems: list[str],
+                            unstored: list[tuple[str | None, Path]] | None = None) -> Iterator[tuple[str, dict[str, Any]]]:
     """The cached reports of the sittings in ``numbers``, one at a time, each
     with its Dokumentnummer cleaned as persist stores it. A second report of a
     sitting (a stray copy beside the canonical file) is named in ``problems``
-    and not read: nothing in either says which one a person meant."""
+    and not read: nothing in either says which one a person meant. A report of
+    no sitting in ``numbers`` is skipped; with ``unstored`` given, its cleaned
+    Dokumentnummer (None when it has none) and path are appended to it."""
     seen: dict[str, Path] = {}
     for path, report in _cached_reports(output_dir, problems):
         number = persist_store.clean((report.get("protocol") or {}).get("dokumentnummer"))
         if number not in numbers:
+            if unstored is not None:
+                unstored.append((number, path))
             continue
         if number in seen:
             problems.append(f"{number}: two cached reports, {seen[number].name} and {path.name}: "
@@ -608,7 +630,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
         try:
             notice = protocol_cut.first_edition_notice(root)
         except protocol_cut.ProtocolCutError as exc:
-            problems.append(str(exc))
+            problems.append(f"{exc}. Fix: {protocol_cut.REFUSAL_FIX}")
             continue
         if marked[number] and not notice:
             problems.append(f"{number}: marked cut, but its cached XML prints no notice of a first edition")

@@ -87,8 +87,9 @@ class Runner:
             if command[1:3] == ["release", "list"]:
                 if self.gh_list_fails:
                     return SimpleNamespace(returncode=1, stdout="", stderr="HTTP 401")
-                stdout = self.gh_list_stdout if self.gh_list_stdout is not None else json.dumps([{"tagName": tag, "isDraft": False} for tag in self.gh_tags]
-                                                                                      + [{"tagName": tag, "isDraft": True} for tag in self.gh_drafts])
+                # gh lists the newest first and stops at --limit; gh_list_stdout is returned as given.
+                listed = [{"tagName": tag, "isDraft": False} for tag in self.gh_tags] + [{"tagName": tag, "isDraft": True} for tag in self.gh_drafts]
+                stdout = self.gh_list_stdout if self.gh_list_stdout is not None else json.dumps(listed[:int(command[command.index("--limit") + 1])])
                 return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
             if command[1:3] == ["release", "download"]:
                 if self.gh_download_fails:
@@ -383,6 +384,24 @@ class RefusalTests(ReleaseTestCase):
         self.assertIn("remove it or use a fresh --output-dir", stderr)
         self.assertEqual([path.name for path in release.iterdir()], ["x"], "an existing release directory is left untouched")
         self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"], "no staging directory is left behind")
+
+    # Value: protects=TODOS (ax): the oldest published data release is still found past gh release list's first 1000
+    #   entries (code releases count too), so --publish says "releases are immutable" and not the orphan-tag advice;
+    #   fails_when=remote_versions reads one --limit 1000 answer; why_new=a list cut at the limit drops the oldest
+    #   release; seam=main with a recorded gh release list that honours --limit; no_claim=how gh pages inside one call
+    def test_publish_finds_a_data_release_past_the_first_thousand_releases(self) -> None:
+        tag = f"data-{VERSION}"
+        git(self.repo, "tag", tag)
+        try:
+            runner = Runner(gh_tags=[*(f"v0.48.{n}.0" for n in range(1000)), tag], remote_tags=[tag])
+            code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
+            self.assert_refused(code, stderr, f"release {tag} already exists; releases are immutable")
+            self.assertNotIn("has no published release", stderr)
+            limits = [call[call.index("--limit") + 1] for call in runner.gh("release", "list")]
+            self.assertEqual(limits, ["1000", "2000"])
+            self.assertEqual(runner.gh("release", "create"), [])
+        finally:
+            git(self.repo, "tag", "-d", tag)
 
     # Value: protects=TODOS (an): under --publish a local data-<version> tag with no published gh release is still
     #   refused, with advice for its case (on origin: the orphan-tag message that names gh release view and the
@@ -817,14 +836,16 @@ class PublishTests(ReleaseTestCase):
                     code, stdout, stderr = self.run_script(*args, runner=runner)
                     self.assert_refused(code, stderr, says)
                     self.assertNotIn("Traceback", stderr)
+                    # None of these is an authentication failure, so none gets the hint (TODOS (ay)).
+                    self.assertNotIn("ssh-agent", stderr)
                     self.assertEqual(runner.gh("release", "create"), [])
                     shutil.rmtree(self.out, ignore_errors=True)
 
     # Value: protects=TODOS (ao), (as): both git ls-remote calls run with no GIT_* variable from the caller's
     #   environment (clean_env), with GIT_TERMINAL_PROMPT=0 and in a session of their own, so neither git nor ssh can
-    #   stop at a credential prompt until GIT_TIMEOUT, and a failure says why a prompt that used to appear no longer
-    #   does; fails_when=an https origin prompts for a password, an ssh key asks for its passphrase, an inherited
-    #   GIT_DIR points ls-remote at another repository, or the operator sees a bare "Permission denied";
+    #   stop at a credential prompt until GIT_TIMEOUT; fails_when=an https origin prompts for a password, an ssh key
+    #   asks for its passphrase, or an inherited GIT_DIR points ls-remote at another repository (the hint that says why
+    #   a prompt no longer appears: test_the_authentication_hint_comes_only_with_an_authentication_failure);
     #   why_new=Runner.calls records argv only, not env or start_new_session; seam=main with a real git ls-remote
     #   (a script that reports what it was started with); no_claim=git's or ssh's own prompting rules
     def test_git_ls_remote_runs_without_a_terminal_or_the_callers_git_variables(self) -> None:
@@ -842,10 +863,36 @@ class PublishTests(ReleaseTestCase):
             with self.subTest(mode), mock.patch.dict(os.environ, {"GIT_DIR": "/nowhere", "GIT_TERMINAL_PROMPT": "1"}):
                 runner = Runner(real_git_ls_remote=script)
                 code, _, stderr = self.run_script(*args, runner=runner)
-                self.assert_refused(code, stderr, "git ls-remote failed: dir=unset prompt=0 leader=True",
-                                    "git ls-remote runs without a terminal, so an ssh key needs ssh-agent and https a "
-                                    "credential helper")
+                self.assert_refused(code, stderr, "git ls-remote failed: dir=unset prompt=0 leader=True")
+                # That stderr is no authentication failure, so no hint (test_the_authentication_hint_...).
+                self.assertNotIn("ssh-agent", stderr)
                 self.assertEqual(runner.gh("release", "create"), [])
+                shutil.rmtree(self.out, ignore_errors=True)
+
+    # Value: protects=TODOS (ay): the hint that a terminal-less git ls-remote needs ssh-agent or a credential helper
+    #   comes only with a failure that reads like an authentication failure, not with an unreachable host or a
+    #   missing repository; fails_when=the hint is added to every failure that returned a result, or an
+    #   authentication failure loses it; why_new=the hint was unconditional; seam=main with a real git ls-remote (a
+    #   script that prints git's stderr); no_claim=git's own wording of these failures (copied from its messages)
+    def test_the_authentication_hint_comes_only_with_an_authentication_failure(self) -> None:
+        script = self.work / "git-ls-remote-stub"
+        hint = "an ssh key needs ssh-agent and https a credential helper"
+        for label, stderr_text, hinted in (
+                ("ssh key refused", "git@github.com: Permission denied (publickey).", True),
+                ("https credentials refused", "fatal: Authentication failed for 'https://github.com/x/y.git/'", True),
+                ("https asks for a user name", "fatal: could not read Username for 'https://github.com': terminal prompts disabled", True),
+                ("https asks for a password", "fatal: could not read Password for 'https://user@github.com': terminal prompts disabled", True),
+                ("the marker in other case", "FATAL: AUTHENTICATION FAILED", True),
+                ("repository not found", "fatal: repository 'https://github.com/x/y.git/' not found", False),
+                ("host not resolved", "fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com", False),
+                ("no message", "", False)):
+            script.write_text(f"#!/bin/sh\nprintf %s {shlex.quote(stderr_text)} >&2; exit 128\n", encoding="utf-8")
+            script.chmod(0o755)
+            with self.subTest(label):
+                runner = Runner(real_git_ls_remote=script)
+                code, _, stderr = self.run_script("--initial", "--publish", runner=runner)
+                self.assert_refused(code, stderr, "git ls-remote failed")
+                (self.assertIn if hinted else self.assertNotIn)(hint, stderr)
                 shutil.rmtree(self.out, ignore_errors=True)
 
     # Value: protects=the origin the tag checks ask is the repository the release goes to (CITATION.cff's, which DATA.md cites); fails_when=origin is a fork or another repository and its tag answers stand in for the destination's, so gh attaches the release to a tag the checks never saw (Codex, ship of the release-citation change); why_new=the release is pinned to CITATION.cff's repository with --repo, origin is not; seam=main with a recorded git remote and gh; no_claim=the real remote (mocked)
@@ -1571,27 +1618,53 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("gh release create", stdout)
         self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
-        # Value: protects=TODOS (aw): a rehearsal that refuses (a staging problem) still refuses the dry run as it
-        #   would --publish, and the dry run first prints its header, a release-directory line pointing at the error
-        #   and every other refusal --publish would meet (here an exclusion awaiting a rule); fails_when=the
-        #   ReleaseError escapes before the notes, so the operator meets the next refusal only in a later run, or the
-        #   refusal turns into exit 0; why_new=463aee0 pinned only the bare refusal; seam=main with staging_problem
-        #   patched; no_claim=a full disk (an OSError takes the same path)
-        with self.subTest("a staging problem refuses the dry run as it would --publish, after its notes"):
-            coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
-            self.edit_manifest(coverage={**coverage, "excluded": [
-                *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
-            with mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"):
+        # Value: protects=TODOS (aw), (az): a rehearsal that refuses (a staging problem, or an OSError such as a full
+        #   disk) still refuses the dry run as it would --publish, and the dry run first prints its header, a
+        #   release-directory line pointing at the error and every other refusal --publish would meet (here an
+        #   exclusion awaiting a rule); a refusal whose rehearsal directory also cannot be removed names it, and one
+        #   whose directory is gone does not; fails_when=the ReleaseError escapes before the notes, so the operator
+        #   meets the next refusal only in a later run, the refusal turns into exit 0, an OSError escapes as a
+        #   traceback, or the "could not be removed: remove it" suffix is dropped or always printed; why_new=463aee0
+        #   pinned only the bare refusal; seam=main with staging_problem patched or render_markdown failing, and
+        #   shutil.rmtree failing for the rehearsal only; no_claim=why the removal fails
+        real_rmtree = shutil.rmtree
+
+        def keep_rehearsal(path, *rest, **kwargs):
+            if not Path(path).name.startswith(".rehearsal-"):
+                real_rmtree(path, *rest, **kwargs)
+
+        coverage = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))["coverage"]
+        for label, cause, error, keeps in (
+                ("a staging problem", mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"),
+                 "the export's x changed after it was checked", False),
+                ("an OSError", mock.patch.object(publish.release_changes, "render_markdown", side_effect=OSError("disk full")),
+                 "disk full", False),
+                ("a staging problem and a rehearsal that cannot be removed",
+                 mock.patch.object(publish, "staging_problem", return_value="the export's x changed after it was checked"),
+                 "the export's x changed after it was checked", True)):
+            with self.subTest(f"{label} refuses the dry run as it would --publish, after its notes"), contextlib.ExitStack() as patches:
+                self.edit_manifest(coverage={**coverage, "excluded": [
+                    *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+                patches.enter_context(cause)
+                if keeps:
+                    patches.enter_context(mock.patch.object(publish.shutil, "rmtree", keep_rehearsal))
                 code, stdout, stderr = self.run_script(*args)
-            self.edit_manifest(coverage=coverage)
-            self.assert_refused(code, stderr, "the export's x changed after it was checked")
-            self.assertEqual(stderr.count("the export's x changed"), 1, stderr)
-            self.assertEqual(list(self.out.iterdir()), [])
-            for line in (f"version: {VERSION}", "release directory: the rehearsal under --output-dir refused (see the "
-                         "error: line); --publish refuses the same way", "dry run: nothing was published.",
-                         "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
-                self.assertIn(line, stdout)
-            self.assertNotIn(rehearsed, stdout)
+                self.edit_manifest(coverage=coverage)
+                self.assert_refused(code, stderr, error)
+                self.assertEqual(stderr.count(error), 1, stderr)
+                for line in (f"version: {VERSION}", "release directory: the rehearsal under --output-dir refused (see the "
+                             "error: line); --publish refuses the same way", "dry run: nothing was published.",
+                             "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
+                    self.assertIn(line, stdout)
+                self.assertNotIn(rehearsed, stdout)
+                if keeps:
+                    (left,) = self.out.iterdir()
+                    self.assertTrue(left.name.startswith(".rehearsal-"))
+                    self.assertIn(f"; {left} could not be removed: remove it", stdout)
+                    real_rmtree(left)
+                else:
+                    self.assertEqual(list(self.out.iterdir()), [])
+                    self.assertNotIn("could not be removed", stdout)
         # Value: protects=TODOS (ap): a rehearsal directory that cannot be removed is named, not reported as removed;
         #   fails_when=the dry run says "and removed" while a .rehearsal-* directory holding a copy of the export stays
         #   under --output-dir; why_new=rmtree ran with ignore_errors and nothing checked it; seam=main with

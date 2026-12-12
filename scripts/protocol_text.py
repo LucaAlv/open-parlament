@@ -38,6 +38,35 @@ def collapse_whitespace(value: str) -> str:
     return " ".join(value.split())
 
 
+def without_brackets(name: str) -> str:
+    """``name`` with each outermost matched pair of brackets and what it holds put to a
+    space, so a bracket inside a bracket goes with its outer one ("Beck (Köln (Nord))"
+    is "Beck "). An unmatched "(" or ")" stays as text ("(ohne Klammerende"). One pass
+    with a stack of open brackets, so a long unclosed run or deep nesting stays linear
+    (a regex scan to the next ")" backtracked over an unclosed run)."""
+    if "(" not in name:
+        return name
+    opened: list[int] = []
+    spans: list[tuple[int, int]] = []
+    for index, char in enumerate(name):
+        if char == "(":
+            opened.append(index)
+        elif char == ")" and opened:
+            start = opened.pop()
+            # Pairs close inner first: this one holds every span that starts after it.
+            while spans and spans[-1][0] > start:
+                spans.pop()
+            spans.append((start, index))
+    if not spans:
+        return name
+    parts, end = [], 0
+    for start, stop in spans:
+        parts.append(name[end:start])
+        end = stop + 1
+    parts.append(name[end:])
+    return " ".join(parts)
+
+
 #: Between two paragraphs of a stored wording. One character, as the space it
 #: replaces, so no character count depends on how often the print breaks; inside a
 #: paragraph whitespace is collapsed, so a line feed is always a paragraph break.

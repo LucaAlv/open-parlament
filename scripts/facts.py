@@ -820,7 +820,7 @@ def load_sitting_catalog(path: Path) -> SittingCatalog | None:
     """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):  # JSONDecodeError and UnicodeDecodeError are ValueErrors
         return None
     if not isinstance(payload, dict) or payload.get("authoritative") is not True:
         return None
@@ -1213,15 +1213,31 @@ def repeated_report_message(path: Path, number: str, repeats: Sequence[Repeat]) 
 def load_completeness(data_dir: Path) -> dict[str, dict[str, Any]]:
     """Completeness from the reports in ``data_dir``. A second report of one
     sitting, or of two sittings under one protocol id, is refused: this CLI has
-    no reader for the exclusion record, so no sitting's repeat is let through."""
+    no reader for the exclusion record, so no sitting's repeat is let through.
+    A file that cannot be read, a ``protocol`` that is no object and a report
+    with no Dokumentnummer raise a ``FactsError`` naming the file; the cached
+    catalog (``plenarprotokoll-catalog.json``) is no report, and a payload with
+    no ``protocol`` at all is skipped."""
     reports = []
     identities = CachedReportIdentities()
     for path in sorted(data_dir.glob("plenarprotokoll-*.json")):
-        with path.open(encoding="utf-8") as handle:
-            payload = json.load(handle)
+        if path.name == "plenarprotokoll-catalog.json":
+            continue
+        try:
+            with path.open(encoding="utf-8") as handle:
+                payload = json.load(handle)
+        except (OSError, ValueError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
+            raise FactsError(f"facts: {path} cannot be read as a cached report: {exc}. "
+                             f"Fix: repair or move that file out of {data_dir}; then re-run.") from exc
         if isinstance(payload, dict) and payload.get("protocol"):
             protocol = payload["protocol"]
+            if not isinstance(protocol, dict):
+                raise FactsError(f"facts: {path}: the cached report's protocol is not a JSON object. "
+                                 f"Fix: repair or move that file out of {data_dir}; then re-run.")
             number = str(protocol.get("dokumentnummer") or "").strip()
+            if not number:
+                raise FactsError(f"facts: {path}: the cached report has no Dokumentnummer, so no sitting can be told from it. "
+                                 f"Fix: restore its protocol.dokumentnummer, or move the file out of {data_dir}; then re-run.")
             repeats = identities.repeats(path, number, protocol.get("id"))
             if repeats:
                 message = repeated_report_message(path, number, repeats)

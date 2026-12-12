@@ -1720,6 +1720,43 @@ class CompletenessTests(StoreCase):
                 self.assertIn(fix, message)
                 self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
 
+    # Value: protects=the facts CLI names a report it cannot read, a report whose protocol is no object and a report with no Dokumentnummer by file as one FactsError (never a traceback or a message with an empty number), and skips the cached catalog by name as the build does; fails_when=load_completeness lets a JSONDecodeError, UnicodeDecodeError or AttributeError out, prints "as  and 18/3", or reads plenarprotokoll-catalog.json as a report; why_new=TODOS "Cut rule 4 and gate check 8" item 20; seam=load_completeness
+    def test_load_completeness_names_an_unreadable_or_numberless_report(self) -> None:
+        numbered = self.parsed_report("18/3")
+        numbered["protocol"]["id"] = "4000"
+        numberless = {"protocol": {"id": "4000"}, "agenda_items": []}
+        cases = {
+            "not JSON": ({"plenarprotokoll-18-4.json": "{"}, "cannot be read"),
+            "not UTF-8": ({"plenarprotokoll-18-4.json": b"\xff\xfe{"}, "cannot be read"),
+            "protocol is a list": ({"plenarprotokoll-18-4.json": '{"protocol": ["18/4"]}'}, "protocol is not a JSON object"),
+            "no Dokumentnummer": ({"plenarprotokoll-18-4.json": json.dumps(numberless)}, "no Dokumentnummer"),
+            "no Dokumentnummer beside a numbered one": (
+                {"plenarprotokoll-18-3.json": json.dumps(numbered), "plenarprotokoll-18-4.json": json.dumps(numberless)},
+                "no Dokumentnummer"),
+            "two with none": ({"plenarprotokoll-18-4.json": json.dumps(numberless),
+                               "plenarprotokoll-18-5.json": json.dumps(numberless)}, "no Dokumentnummer"),
+        }
+        for case, (files, said) in cases.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                for name, content in files.items():
+                    path = Path(tmp) / name
+                    path.write_bytes(content) if isinstance(content, bytes) else path.write_text(content, encoding="utf-8")
+                with self.assertRaises(facts.FactsError) as caught:
+                    facts.load_completeness(Path(tmp))
+                message = str(caught.exception)
+                self.assertIn(str(Path(tmp) / "plenarprotokoll-18-4.json"), message)
+                self.assertIn(said, message)
+                self.assertNotIn("as  and", message)
+                self.assertNotIn("report of .", message)
+                self.assertNotIn("--document-number  ", message)
+                self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
+        # The cached catalog shares the glob and is no report; a payload with no protocol at all is skipped too.
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "plenarprotokoll-18-3.json").write_text(json.dumps(numbered), encoding="utf-8")
+            (Path(tmp) / "plenarprotokoll-catalog.json").write_text("{", encoding="utf-8")
+            (Path(tmp) / "plenarprotokoll-18-9.json").write_text('{"agenda_items": []}', encoding="utf-8")
+            self.assertEqual(facts.load_completeness(Path(tmp)), facts.completeness_from_reports([numbered]))
+
     # Value: protects=the gap note names withheld Reden instead of "Reden nicht erfasst"; fails_when=every speeches reason falls through to the not-parsed text; why_new=the text would be false for a sitting whose other Reden are stored; seam=gap_note
     def test_the_gap_note_names_the_withheld_reden(self) -> None:
         self.assertEqual(
@@ -1911,9 +1948,10 @@ class CatalogCompletenessTests(StoreCase):
                 ("not authoritative", '{"authoritative": false, "protocols": []}'),
                 ("no protocols", '{"authoritative": true}'),
                 ("unreadable", "{"),
+                ("not UTF-8", b"\xff\xfe{"),
             ):
                 with self.subTest(label):
-                    path.write_text(payload, encoding="utf-8")
+                    path.write_bytes(payload) if isinstance(payload, bytes) else path.write_text(payload, encoding="utf-8")
                     self.assertIsNone(facts.load_sitting_catalog(path))
             self.assertIsNone(facts.load_sitting_catalog(Path(tmp) / "missing.json"))
             path.write_text(
