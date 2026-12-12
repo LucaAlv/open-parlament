@@ -740,7 +740,50 @@ class WithheldGateTest(unittest.TestCase):
             other = {**report, "protocol": {**report["protocol"], "id": "18/9", "dokumentnummer": "18/9"}}
             (output / "data" / "plenarprotokoll-18-9.json").write_text(json.dumps(other), encoding="utf-8")
             typed = gate.dip_typed_check(output, path)
+            self.assertEqual(typed["reports"], 1)
+            self.assertEqual(typed["problems"], [self.UNSTORED_18_9])
+
+    UNSTORED_18_9 = ("plenarprotokoll-18-9.json: a cached report of 18/9, a sitting the store does not hold: "
+                     "persist it (an online update, or --offline --repersist) or move the report out of data/")
+
+    # Value: protects=check 7 names a cached report it cannot read because the store holds no sitting under its
+    #   Dokumentnummer (a sitting the store lacks, or a report with none, which persist stores under its protocol id),
+    #   where it used to skip it unseen, and still skips a sitting coverage-exclusions.json records (unstored on
+    #   purpose); fails_when=the report is skipped silently again, or an excluded sitting's report is named;
+    #   why_new=TODOS "Cut rule 4 and gate check 8" item 17; seam=gate; no_claim=checks 8 and 10 (they keep
+    #   skipping such a report)
+    def test_check_7_names_a_report_the_store_holds_no_sitting_for(self) -> None:
+        import build_site as site
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out"
+            path = self.persisted_store(tmp, output=output)
+            report = json.loads((output / "data" / "plenarprotokoll-18-7.json").read_text(encoding="utf-8"))
+            self.assertEqual(gate.dip_typed_check(output, path)["problems"], [])
+            other = output / "data" / "plenarprotokoll-18-9.json"
+            other.write_text(json.dumps({**report, "protocol": {**report["protocol"], "id": "18/9", "dokumentnummer": " 18/9 "}}),
+                             encoding="utf-8")
+            typed = gate.dip_typed_check(output, path)
+            self.assertEqual((typed["reports"], typed["problems"]), (1, [self.UNSTORED_18_9]))
+            self.assertFalse(gate.dip_typed_check_passes(typed))
+            # A sitting the exclusion record lists is unstored on purpose: not named.
+            (output / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": [
+                {"document_number": "18/9", "reason": next(iter(site.EXCLUSION_REASONS)), "reason_detail": "A reviewed reason."}]}),
+                encoding="utf-8")
+            typed = gate.dip_typed_check(output, path)
             self.assertEqual((typed["reports"], typed["problems"]), (1, []))
+            (output / "data" / "coverage-exclusions.json").unlink()
+            # A report with no Dokumentnummer cannot be one of the store's sittings.
+            other.unlink()
+            no_number = {**report, "protocol": {**report["protocol"], "id": "5805"}}
+            del no_number["protocol"]["dokumentnummer"]
+            (output / "data" / "plenarprotokoll-18-10.json").write_text(json.dumps(no_number), encoding="utf-8")
+            typed = gate.dip_typed_check(output, path)
+            self.assertEqual(typed["reports"], 1)
+            self.assertEqual(typed["problems"], ["plenarprotokoll-18-10.json: a cached report with no Dokumentnummer, which the "
+                                                 "store cannot hold under one: add its Dokumentnummer and persist it, or move it out of data/"])
+            # Checks 8 and 10 keep skipping both, as before.
+            self.assertEqual(gate.withheld_would_be_check(output, path)["problems"], [])
 
     # Value: protects=run_gate counts the owner's store before the replay that upgrades it, so store_counts reads a store
     #   without the schema 12 withheld tables as None instead of crashing, and counts them once present;  # pregate-literal: SCHEMA_VERSION=12 the schema that added the withheld tables, on purpose

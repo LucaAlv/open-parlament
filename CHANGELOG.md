@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.39.0] - 2026-12-12
+
+Several checks that guard the build now handle unusual input correctly. That input is a database object they used to miss, an old SQLite, a cache file that is not UTF-8, or a cached report of a sitting the database does not hold. None of these inputs exists in the held data today, so nothing a reader of the data or the site sees changes. No figure moves: the store comparison runs in memory and is never stored, and on a database the build makes it reads the same tables as before. Store check 7 still reads 806 reports and names no new problem, and the facts command still counts 806 sittings.
+
+### Fixed
+
+- **A rebuild sees every table and view when it decides whether to keep the database.** The comparison skipped any table whose name began with `sqlite` and one more character, because the old filter read `_` as a wildcard. It also ignored views. Now only SQLite's own tables are skipped, and a changed view counts as a change. The data export and its schema hash use the same filter.
+- **A rebuild on SQLite older than 3.33 no longer replaces the database every time.** The comparison now reads the table list under the name every SQLite version knows.
+- **A cache file that is not UTF-8 is named instead of crashing.** This covers the online update's report reader, the facts command's catalog reader and its report reader. The facts command now also names a report with no Dokumentnummer, or whose protocol is not an object, and says how to fix it.
+- **Store check 7 names a cached report of a sitting the database does not hold.** It also names a report with no Dokumentnummer. Before, it skipped both without a word. Sittings on the exclusion list are still skipped.
+- **The cut-rule refusals of store check 8 say how to fix them,** as the build's own refusals already did.
+- **A refused protocol-id repeat no longer tells you to re-fetch an excluded sitting.** An online update never fetches an excluded sitting. The fix now says to move that sitting's report out of `data/` and re-fetch only the kept sitting.
+
 ## [0.48.36.0] - 2026-12-10
 
 A build now stops when two cached reports in `data/` carry one DIP protocol id, and names both files. Before, it caught only two reports with one Dokumentnummer. Two sittings under one id went through, and the build kept whichever report sorted last, so one sitting could silently take the other's place. The facts command now refuses the same cases. A cached catalog or report that is not UTF-8 is now a warning that names the file, not a crash. No figure moves: a replay of the 806 held reports gives the same sitting list, the same entries and the same completeness facts as before.

@@ -1803,6 +1803,26 @@ class ExportDistributionDataTests(unittest.TestCase):
         b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
         self.assertEqual(self.export()["schema_hash"], without)
 
+    # Value: protects=the export reads a table whose name only looks like SQLite's reserved prefix (sqliteXguard: LIKE reads the underscore of 'sqlite_%' as a wildcard): iter_tables lists it (the export then refuses it as undescribed) and its CREATE text moves the schema_hash written into the copy; fails_when=iter_tables or the schema-hash query filters with NOT LIKE 'sqlite_%'; why_new=TODOS.md "The store digest's DDL entry" item 1; seam=iter_tables spy reading datenstand.schema_hash off the copy; no_claim=a table SQLite itself reserves (persist cannot create one)
+    def test_a_table_named_like_the_sqlite_prefix_is_exported_and_hashed(self) -> None:
+        without = self.export()["schema_hash"]
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("CREATE TABLE sqliteXguard (a TEXT)")
+        stat = self.db_path.stat()
+        os.utime(self.db_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        hashes: list[str] = []
+        real = b.iter_tables
+
+        def spy(conn):
+            hashes.append(conn.execute("SELECT schema_hash FROM datenstand").fetchone()[0])
+            return real(conn)
+
+        with mock.patch.object(b, "iter_tables", spy):
+            with self.assertRaisesRegex(RuntimeError, "data dictionary missing sqliteXguard"):
+                self.export()
+        self.assertEqual(len(hashes), 1)
+        self.assertNotEqual(without, hashes[0])
+
     def test_skip_rule_reexports_when_store_changes(self) -> None:
         first = self.export()
         with sqlite3.connect(self.db_path) as conn:
