@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.44.0] - 2026-12-13
+
+The parser now stops with a clearer message when a hand-written list of reviewed units does not fit the sitting it is given. Nothing a reader of the data or the site sees changes. The 9 sittings that carry a reviewed reading parse byte for byte as before, and no figure moves.
+
+### Fixed
+
+- **A list of reviewed units from another sitting is refused.** The parser used to apply such an entry to whatever unit of the sitting had the same id. It now stops and names both sittings.
+- **A reviewed entry without a speaker id is refused by name.** It used to crash with a bare Python error that named neither the entry nor the sitting.
+
+### Changed
+
+- **A request to remove a speech's text gets a better hint when its position may have moved.** Some removal requests name a speech by its position in the record rather than by the record's own id. When such a request stops on a check of what the speech is, the message now says the position may point at another speech and to check the text fingerprint first.
+- **One place writes the "entry names another speaker" message.** The three copies of that message now come from one function, so they cannot drift apart. The wording is unchanged.
+- **The design notes say when the chair's words before a reviewed speech are set aside.** This happens when a reviewed reading marks a speech as a question or as the speaker's own words. It assumes the chair's words before that speech introduced it, which holds for every current case.
+
 ## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
