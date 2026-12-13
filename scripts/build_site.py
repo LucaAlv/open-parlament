@@ -7366,18 +7366,21 @@ def render_week_comparison_section(
                 <strong>{week_figure(current_stats[key])}</strong>
               </div>"""
                 )
+            # The card's figures are the shown week's alone, so its note names that week.
+            figures_where = f"in den Werten aus {pulse_html.week_label(current_week)}"
             cards = f"""
       <div class="week-grid">
         <article class="week-card">
           <h3>Wochenpuls</h3>
           <div class="week-metrics">{"".join(metric_cells)}</div>
-          {week_cut_note(weeks[current_week], WEEK_FIGURES_WHERE, "dieser Woche", tail=WEEK_FIGURES_TOP_TAIL)}
+          {week_cut_note(weeks[current_week], figures_where, "dieser Woche", tail=WEEK_TOP_TAIL.format(where=figures_where))}
           <p class="week-note">Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung.</p>
         </article>
         <article class="week-card">
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
           {pulse_html.render_share_shift(current_stats["party_counts"], None, show_deltas=False)}
           <p class="week-note">Anteil an allen Reden der Woche.{_speakers_note(current_stats)}</p>
+          {week_cut_note(weeks[current_week], f"in den Anteilen aus {pulse_html.week_label(current_week)}", "dieser Woche")}
         </article>{votes_card}
       </div>"""
         return f"""
@@ -7497,10 +7500,16 @@ def render_week_comparison_section(
         before_entries = _on_weekdays(before_entries, comparison["weekdays"])
         now_entries = _on_weekdays(now_entries, comparison["weekdays"])
         now_scope = "der verglichenen Sitzungstage"
-    now_cut_note = week_cut_note(now_entries, WEEK_FIGURES_WHERE, now_scope, tail=WEEK_FIGURES_TOP_TAIL)
+    # Each note names its own week, so the card's never reaches the compared
+    # week's figures shown beside its values.
+    now_where = f"in den Werten aus {current['label']}"
+    now_cut_note = week_cut_note(now_entries, now_where, now_scope, tail=WEEK_TOP_TAIL.format(where=now_where))
+    # The Redeanteil card's shares hold the same sittings as the Wochenpuls
+    # figures; they count Reden only, so no Tagesordnungspunkte sentence.
+    share_cut_note = week_cut_note(now_entries, f"in den Anteilen aus {current['label']}", now_scope)
+    before_where = f"in den Vergleichswerten aus {previous['label']}"
     before_cut_note = week_cut_note(
-        before_entries, f"in den Vergleichswerten aus {previous['label']}", "der Vergleichswoche",
-        tail=WEEK_COMPARED_TOP_TAIL)
+        before_entries, before_where, "der Vergleichswoche", tail=WEEK_TOP_TAIL.format(where=before_where))
     # Every plotted week's cut sittings, taken from the points the sparkline draws
     # (one span rule), with a legend for the marks it draws on them.
     spark_cut_note = week_cut_note(
@@ -7534,6 +7543,7 @@ def render_week_comparison_section(
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
           {pulse_html.render_share_shift(compared_current["party_counts"], compared_previous["party_counts"] if basis else None)}
           <p class="week-note">{share_note}</p>
+          {share_cut_note}
         </article>
         <article class="week-card">
           <h3>Debattenprofil</h3>
@@ -7545,6 +7555,7 @@ def render_week_comparison_section(
           <h3>Wieder auf der Tagesordnung</h3>
           {returning_html}
           <p class="week-note">{pulse_html.esc(returning_note)}</p>
+          {returning_cut_note(weeks, current["week"])}
         </article>{votes_card}
       </div>
     </section>
@@ -8124,15 +8135,11 @@ def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str, tail: s
     return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}{tail}</p>'
 
 
-#: Where the Wochenpuls card's note says a cut sitting's Reden are missing: the
-#: note stands right under the card's figures, Reden and Redetext both counted
-#: from the stored Reden.
-WEEK_FIGURES_WHERE = "in diesen Werten"
-#: The sentence after it for the card's Tagesordnungspunkte, which also stop at
-#: the cut (ADR 0006); no count, for the reason week_cut_top_note gives.
-WEEK_FIGURES_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen auch."
-#: The same sentence for the compared week's figures, after their note.
-WEEK_COMPARED_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen dort auch."
+#: The sentence after a week's cut note for the Tagesordnungspunkte its figures
+#: count, which also stop at the cut (ADR 0006); no count, for the reason
+#: week_cut_top_note gives. ``where`` is the note's own place, so the sentence
+#: reads right after every branch of cut_gap_sentence.
+WEEK_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen {where}."
 
 
 def _on_weekdays(entries: list[dict[str, Any]], weekdays: list[int]) -> list[dict[str, Any]]:
@@ -8141,18 +8148,37 @@ def _on_weekdays(entries: list[dict[str, Any]], weekdays: list[int]) -> list[dic
             if date.fromisoformat(str(entry_protocol(entry).get("datum"))[:10]).weekday() in weekdays]
 
 
-def week_cut_top_note(entries: list[dict[str, Any]], scope: str) -> str:
-    """The Debattenprofil card's note of the cut sittings among ``entries``: the
-    store holds a cut sitting's Tagesordnungspunkte only as far as its file
-    prints them (ADR 0006), so those called after the cut are missing. No count:
-    DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte. Empty
-    without a cut sitting."""
+def week_cut_top_note(entries: list[dict[str, Any]], scope: str, where: str = "im Debattenprofil",
+                      head: str | None = None) -> str:
+    """The note of the cut sittings among ``entries`` for a figure built from
+    their Tagesordnungspunkte (the Debattenprofil card by default): the store
+    holds a cut sitting's Tagesordnungspunkte only as far as its file prints
+    them (ADR 0006), so those called after the cut are missing ``where``. No
+    count: DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte.
+    ``head`` replaces cut_sittings_head's. Empty without a cut sitting."""
     numbers = [sitting_label(entry) for entry in entries if pulse_html.report_cut(entry.get("report") or {})]
     if not numbers:
         return ""
-    sentence = (f"{pulse_html.cut_sittings_head(numbers, scope)} endet die Protokolldatei vorzeitig; "
-                "Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil.")
+    sentence = (f"{head or pulse_html.cut_sittings_head(numbers, scope)} endet die Protokolldatei vorzeitig; "
+                f"Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen {where}.")
     return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}</p>'
+
+
+def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
+    """The „Wieder auf der Tagesordnung“ card's note of the cut sittings it
+    reads: those of ``current_week`` and every earlier week, the weeks
+    returning_vorgaenge reads, never a later one. A single earlier sitting is
+    named with its week. Empty without a cut sitting."""
+    def cut(week: tuple[int, int]) -> list[dict[str, Any]]:
+        return [entry for entry in weeks.get(week, []) if pulse_html.report_cut(entry.get("report") or {})]
+    now = cut(current_week)
+    earlier = [(week, entry) for week in sorted(weeks) if week < current_week for entry in cut(week)]
+    scope = ("dieser und früherer Wochen" if now and earlier else "dieser Woche" if now else "früherer Wochen")
+    head = None
+    if len(earlier) == 1 and not now:
+        week, entry = earlier[0]
+        head = f"In Sitzung {sitting_label(entry)} ({pulse_html.week_label(week)})"
+    return week_cut_top_note(now + [entry for _week, entry in earlier], scope, "in dieser Zählung", head)
 
 
 def render_front_page(
@@ -8238,7 +8264,11 @@ def render_front_page(
             f'<p class="week-note">{pulse_html.format_count(len(undated), "neuere Sitzung", "neuere Sitzungen")} '
             "ohne Datum nicht ber&uuml;cksichtigt</p>"
         )
-    undated_note += week_cut_note(week_entries, "in Redeanteil und Rangfolge dieser Woche", "dieser Woche")
+    # The radar's note: its Rangfolge counts the whole week's Reden and
+    # Tagesordnungspunkte. The Redeanteil card names its own sittings.
+    ranking_where = "in der Rangfolge dieser Woche"
+    undated_note += week_cut_note(week_entries, ranking_where, "dieser Woche",
+                                  tail=WEEK_TOP_TAIL.format(where=ranking_where))
     # The planned Sitzungswochen (data/sitzungskalender.json). Without a cache, or with
     # no planned week from the shown week on, the line, its style and its script are
     # all empty strings and the page is byte-identical to one built without them.

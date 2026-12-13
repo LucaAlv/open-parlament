@@ -834,11 +834,13 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P3
 **Depends on:** None
 
-### „Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed
+### ~~„Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed~~
 
 **What:** `render_html.returning_vorgaenge` and the occurrence index behind the Wochenradar read `report["agenda_items"]` (`scripts/render_html.py` around lines 1717 and 1763), which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang called after the cut and returning that week is missing from the „Wieder auf der Tagesordnung“ card and the radar, and neither says so. Found by the `/gstack-ship` adversarial review of "The Puls sparkline spans cut weeks without naming them" (2026-11-30); it predates that branch and moves no figure there. Name the cut sittings on both, as `build_site.week_cut_top_note` does for the Debattenprofil, with no count (DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte).
 
 **Why:** KW 46/2026 holds 21/108, where DIP lists 21 positions after the cut; a Vorgang among them that returns that week does not appear on the card.
+
+**Done (2026-12-13, puls-cut-notes-copy):** the card ends with a note naming the cut sittings of the shown week and every earlier week, the weeks `returning_vorgaenge` reads (never a later one): „In 2 Sitzungen dieser und früherer Wochen (21/105, 21/108) endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen in dieser Zählung.“, scope „dieser Woche“, „früherer Wochen“ or both, a single earlier sitting with its week („In Sitzung 21/105 (KW 44/2026)“), no count (`build_site.returning_cut_note`). The radar's note is the page-head note, which now ends with „Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der Rangfolge dieser Woche.“ No figure moves.
 
 **Effort:** S
 **Priority:** P3
@@ -866,11 +868,13 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days
+### ~~The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days~~
 
 **What:** `render_front_page`'s note „… fehlen in Redeanteil und Rangfolge dieser Woche“ names every cut sitting of the shown week, but on a weekday basis the Redeanteil card shows only the shared weekdays (`week_comparison`'s `compared_current`), so a cut sitting on another weekday is named for a card figure it is not in. Whether the Redeanteil part of that note should move onto the Redeanteil card, filtered as the Wochenpuls card's note is (`build_site._on_weekdays`), is open. Found while planning "The shown week's Wochenpuls figures lose a cut sitting's part unnamed" (2026-12-09).
 
 **Why:** The note should name exactly the sittings each figure holds.
+
+**Done (2026-12-13, puls-cut-notes-copy, owner option b):** the page-head note speaks for the Rangfolge only („… fehlen in der Rangfolge dieser Woche.“, whole week) and is the radar's note. The Redeanteil card, single-week and comparison, has its own note „… fehlen in den Anteilen aus KW …“, filtered by `_on_weekdays` on a weekday basis („der verglichenen Sitzungstage“) and whole week otherwise; no Tagesordnungspunkte sentence, since a share counts Reden only.
 
 **Effort:** S
 **Priority:** P4
@@ -891,6 +895,28 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **What:** Three wording slips from the `/gstack-ship` review of 2026-12-10, none moving a figure. (1) `build_site.WEEK_FIGURES_TOP_TAIL` and `WEEK_COMPARED_TOP_TAIL` add „… fehlen auch.“ / „… fehlen dort auch.“ after `cut_gap_sentence`, which has branches the tails do not fit: with only Reden zu Protokoll after the cut, the card reads „keine Rede laut DIP fehlt in diesen Werten. Tagesordnungspunkte, … fehlen auch.“ („auch“ after „none“); when every cut sitting of the compared week is unindexed, the head note reads „was fehlt, hat DIP noch nicht erfasst. Tagesordnungspunkte, … fehlen dort auch.“ and „dort“ has no referent, since that branch drops `where`. Self-contained tails („… fehlen in diesen Werten.“, „… fehlen in den Vergleichswerten aus KW …“) would fit every branch. (2) The table header „Vorzeitig endende Protokolldatei“ is singular over cells that can name several sittings („21/77, 21/78“). (3) On the comparison card, „in diesen Werten“ can be read to include the compared week's „KW …: N“ figures shown beside each value, which the head note covers.
 
 **Why:** Each note should read correctly in every branch it can take.
+
+**Done, items 1 and 3 (2026-12-13, puls-cut-notes-copy):** one template `build_site.WEEK_TOP_TAIL` („Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen {where}.“) repeats each note's own place, so no note says „auch“ or „dort“; the Wochenpuls card's place is „in den Werten aus KW …“, the shown week, so it no longer reaches the compared week's figures. Item 2 (the table header) stays open.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### The Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed
+
+**What:** The radar's trace of a Vorgang's first call (`render_html.vorgang_occurrences`, read for the radar rows) reads every earlier week's `agenda_items`, which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang first called after an earlier week's cut shows a later first call, or none, and the page-head note names only the shown week's cut sittings. The „Wieder auf der Tagesordnung“ card names earlier weeks' cut sittings since 2026-12-13 (`build_site.returning_cut_note`); the radar could name them the same way, under its method note. Found while planning the Puls cut-notes branch (2026-12-12).
+
+**Why:** A radar row can read as new in a week when its first call stood after an earlier cut.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
+### The Puls facts line counts a cut week's Reden and Tagesordnungspunkte without a note
+
+**What:** The page head's facts line „N Reden in M Tagesordnungspunkten“ (`render_front_page`) is a whole-week figure a cut sitting shortens too, but the note under it speaks only for the Rangfolge („… fehlen in der Rangfolge dieser Woche“). Widening its place to „in den Zahlen und der Rangfolge dieser Woche“ would cover both. Found while planning the Puls cut-notes branch (2026-12-12).
+
+**Why:** The note should name every figure the cut shortens.
 
 **Effort:** XS
 **Priority:** P4
