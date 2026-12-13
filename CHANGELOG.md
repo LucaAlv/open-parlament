@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.45.0] - 2026-12-13
+
+The check that stops a reviewed speaker entry from landing on the chair's own label now reads every printing of a chair label by one rule. The comparison with the CPP-BT corpus now drops a name's nested brackets whole. Three text readers no longer stall on a long run of spaces or brackets in a source file. None of the 806 held sittings prints such a label or such text, so nothing a reader of the data or the site sees changes. No figure moves: an offline rebuild of the whole store with the old code and with the new gave identical results. That covers the same 61,104 speeches, 46,510 contributions, 99 withheld units and 166 withheld turns, and no changed protocol.
+
+### Fixed
+
+- **Two printings of one chair count as one chair.** "Präsident –" and "Präsident: –" used to count as two people, and "Präsident–Lammert" did not name Lammert. Now the role word and the dashes, colons and quotes after it are set aside alike. A label with no name left counts as its role word.
+- **A place in brackets after the role word names no chair.** "Vizepräsidentin (Berlin)" used to name a chair called "Berlin)". Any speaker whose label ended in "Berlin)" would then have been taken for the chair without a mark.
+- **A name with nested brackets compares whole with the CPP-BT corpus.** "Beck (Köln (Nord))" now reads as "beck", where half of the inner bracket used to stay behind. Round and square brackets that overlap drop together.
+- **Long runs of spaces or brackets no longer stall the build.** The Fragestunde asker reader took 22.6 s on 5,000 spaces and the speaker-tag reader 22.2 s on 200,000. Each now reads in one pass, with exactly the old results, and tests compare every rewritten step with the old one.
+
 ## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
