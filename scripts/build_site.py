@@ -8452,6 +8452,7 @@ def render_front_page(
     }}
     .week-card {{
       display:grid;
+      min-width:0;
       gap:10px;
       align-content:start;
       border:1px solid var(--line);
@@ -8540,6 +8541,9 @@ def render_front_page(
     /* The sparkline's values as text (DESIGN.md, Accessibility: a chart's table).
        Table rules from DESIGN.md (hairlines, scope="row", numbers right-aligned in
        mono); colours stay on the interim :root variables of this page. */
+    /* A grid item grows to its min-content: the card (min-width:0 above) and its
+       details both need min-width:0, or the table widens the page. */
+    .spark-table {{ min-width:0; }}
     .spark-table summary {{
       display:list-item;
       list-style-position:inside;
@@ -8567,6 +8571,10 @@ def render_front_page(
     }}
     .spark-table thead .num {{ font-family:inherit; }}
     .spark-table td:last-child {{ overflow-wrap:anywhere; }}
+    /* The Puls copy of Daten's .table-scroll (each page carries its own style):
+       a table wider than its card scrolls here, never the page. */
+    .spark-table-scroll {{ max-width:100%; overflow-x:auto; }}
+    .spark-table-scroll:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }}
     /* The global dark theme gives every details a panel and mutes every th; the
        table sits on its card, and its week labels head their rows. .week-card
        outweighs the (0,3,1) of that rule's :is() list. */
@@ -8717,6 +8725,14 @@ def render_front_page(
     }}
     @media print {{
       .page-actions {{ display:none; }}
+      /* The site's one opt-in print rule for a details: the sparkline's table prints
+         open, as the chart's values. A rule for every details was rejected, since it
+         would print every speech text, the nav menu and the vote-wall lists. Browsers
+         without ::details-content print the table closed (progressive enhancement). */
+      .spark-table::details-content {{ content-visibility:visible; display:block; }}
+      .spark-table-scroll {{ overflow:visible; }}
+      .spark-table summary {{ list-style:none; min-height:0; line-height:inherit; color:var(--ink); cursor:auto; }}
+      .spark-table tr {{ break-inside:avoid; }}
     }}{next_sitting_css}
   </style>
 </head>

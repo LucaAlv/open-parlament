@@ -856,11 +856,21 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### The Puls sparkline's table does not print
+### Daten's `.table-scroll` regions lack `tabindex="0"`
 
-**What:** The Wochenpuls card's „Verlauf als Tabelle“ (`render_html.render_sparkline_table`) is a collapsed `<details>`, which browsers leave closed when printing, so a printed `puls.html` shows the bars without their weeks or values. Sitzungen's list of left-out sittings has the same form. A print rule (`@media print { details > :not(summary) { display:block } }` or opening every `<details>` in `beforeprint`) would cover both; decide it site-wide. Found by the outside-voice review of the 2026-12-09 plan.
+**What:** The Daten page wraps its wide tables in `<div class="table-scroll">` (`build_site.py` 6241, 6388, 6418, 6425; CSS at 6581), but DESIGN.md (Accessibility) says scrolling regions take `tabindex="0"`, so a keyboard reader cannot scroll them. The Puls sparkline table's `.spark-table-scroll` (`render_html.render_sparkline_table`) shows the form: `tabindex="0" role="region"` with an `aria-label`, and a `:focus-visible` ring.
 
-**Why:** On paper the chart's values are lost.
+**Why:** A table wider than the screen must be reachable without a mouse.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes
+
+**What:** DESIGN.md (Lists) says Sitzungen lists the Sitzungen left out of the record „inside a `<details>`“, but `build_site.render_overview` builds none. When it gets one, it may opt into the print rule the Puls sparkline table uses (`.spark-table::details-content` in the Puls `@media print` block), so the list prints. The dossier's `<details class="cut-list">` (`render_html.py` 2019, „Von DIP genannt, nicht gedruckt“) also prints closed and is the other candidate. A rule for every `<details>` was rejected (speech texts, the nav menu, vote-wall lists).
+
+**Why:** What the site lists on screen should not vanish on paper.
 
 **Effort:** S
 **Priority:** P4
@@ -876,19 +886,39 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### The opened Puls sparkline table widens the page on narrow phones
+### On a 320px phone the opened Puls sparkline table scrolls its week labels out of view and shows no scroll cue
 
-**What:** Opening „Verlauf als Tabelle“ (`render_html.render_sparkline_table`, CSS in `build_site.render_front_page` beside `.spark-table`) makes `puls.html` scroll sideways on narrow screens. On the reference store (KW 46/2026) the table is 294px wide, and the page grows from 320px to 356px at a 320px viewport; at 375px it fits. With an „Anzahl offen“ or „mindestens N“ cell (a cut sitting DIP has not indexed yet, likely for the newest week) the page grows to 377px at 375px too. The causes: `white-space:nowrap` on the row headers, an unbreakable „Protokolldatei“ in the header, the mono cells, and `.week-grid`'s `1fr` (`minmax(auto,1fr)`) at ≤980px, which lets the card grow to the table. DESIGN.md (Tables) says a wide table scrolls inside a focusable region, never the page. Fix as the 2026-12-09 plan prescribed: wrap the table in `<div class="spark-table-scroll" tabindex="0">` with `overflow-x:auto` (a div, never a `<section>`: `WeekComparisonCutTests.comparison` slices at the first `</section>`), or give the card `min-width:0`. Then extend `tests/week_comparison_browser_check.js` to open the table at 375px with a cut-sitting fixture and assert no page overflow and a 44px summary. Found by the `/gstack-ship` review of 2026-12-10 (native adversarial and Codex structured review, measured in the browser).
+**What:** Since „Verlauf als Tabelle“ scrolls inside its own `.spark-table-scroll` region (`render_html.render_sparkline_table`), a reader on a 320px phone who scrolls to the last column („Vorzeitig endende Protokolldateien“) loses the „KW …“ row headers, and nothing shows that the table scrolls before they try. Options: a sticky first column (`th[scope="row"]` with `position:sticky; left:0` and the card's background in both themes, including the dark theme's `!important` rules beside `.spark-table`), or a short scroll note hidden in print. Both design reviewers of the 2026-12-13 plan raised it. At 375px the fixture's table is 329px wide in a 279px region, so it applies there too.
 
-**Why:** A reader on a small phone gets a sideways-scrolling page after opening the table.
+**Why:** Each row's figures should stay readable next to their week.
 
 **Effort:** S
-**Priority:** P3
+**Priority:** P4
+**Depends on:** None
+
+### The Puls sparkline table's summary wraps with a 44px gap between its lines on narrow phones
+
+**What:** `.spark-table summary` in `build_site.render_front_page` takes `min-height:44px; line-height:44px` for the touch target. At 320px the card is 252px wide and „Verlauf als Tabelle (4 Wochen mit Sitzung)“ wraps, so the summary is 88px tall with a 44px line pitch: „Sitzung)“ stands far below its first line. A normal line height with vertical padding (keeping `min-height:44px`) would keep the target and set the two lines together. Seen in the 320px screenshot of the 2026-12-13 change; it predates it (the closed card is 252px wide there too).
+
+**Why:** A wrapped label should read as one label.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### A page in the dark theme prints light text on white paper
+
+**What:** No print block resets the theme: under print emulation in the dark theme the Puls page (and so every page with `data-theme="dark"`) keeps its light `--ink` text and dark card fills. Browsers print without backgrounds by default, so the paper gets light grey text on white. The Puls print block (`build_site.render_front_page`, `@media print`) now prints the sparkline table, whose summary takes `color:var(--ink)`, so it inherits the same problem. A print rule that sets the light theme's variables on `:root` would fix every page. Seen under print emulation on 2026-12-13; predates that change.
+
+**Why:** A printed page should be legible whatever theme the reader had on screen.
+
+**Effort:** S
+**Priority:** P4
 **Depends on:** None
 
 ### Wording of the Puls cut notes' Tagesordnungspunkte sentence and the sparkline table's header
 
-**What:** Three wording slips from the `/gstack-ship` review of 2026-12-10, none moving a figure. (1) `build_site.WEEK_FIGURES_TOP_TAIL` and `WEEK_COMPARED_TOP_TAIL` add „… fehlen auch.“ / „… fehlen dort auch.“ after `cut_gap_sentence`, which has branches the tails do not fit: with only Reden zu Protokoll after the cut, the card reads „keine Rede laut DIP fehlt in diesen Werten. Tagesordnungspunkte, … fehlen auch.“ („auch“ after „none“); when every cut sitting of the compared week is unindexed, the head note reads „was fehlt, hat DIP noch nicht erfasst. Tagesordnungspunkte, … fehlen dort auch.“ and „dort“ has no referent, since that branch drops `where`. Self-contained tails („… fehlen in diesen Werten.“, „… fehlen in den Vergleichswerten aus KW …“) would fit every branch. (2) The table header „Vorzeitig endende Protokolldatei“ is singular over cells that can name several sittings („21/77, 21/78“). (3) On the comparison card, „in diesen Werten“ can be read to include the compared week's „KW …: N“ figures shown beside each value, which the head note covers.
+**What:** Two wording slips from the `/gstack-ship` review of 2026-12-10, none moving a figure (item 2, the sparkline table's singular header, is done). (1) `build_site.WEEK_FIGURES_TOP_TAIL` and `WEEK_COMPARED_TOP_TAIL` add „… fehlen auch.“ / „… fehlen dort auch.“ after `cut_gap_sentence`, which has branches the tails do not fit: with only Reden zu Protokoll after the cut, the card reads „keine Rede laut DIP fehlt in diesen Werten. Tagesordnungspunkte, … fehlen auch.“ („auch“ after „none“); when every cut sitting of the compared week is unindexed, the head note reads „was fehlt, hat DIP noch nicht erfasst. Tagesordnungspunkte, … fehlen dort auch.“ and „dort“ has no referent, since that branch drops `where`. Self-contained tails („… fehlen in diesen Werten.“, „… fehlen in den Vergleichswerten aus KW …“) would fit every branch. (3) On the comparison card, „in diesen Werten“ can be read to include the compared week's „KW …: N“ figures shown beside each value, which the head note covers.
 
 **Why:** Each note should read correctly in every branch it can take.
 
