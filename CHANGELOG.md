@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.49.0] - 2026-12-13
+
+Before a release, the check that compares each stored speech's kind with the kind DIP gives it now weighs every speech at a page together. A speech with no speaker name is handled by one rule instead of a rule patched four times. Its refusal also pairs each DIP kind with the page DIP prints it at. This changes which speech the check names in several built test cases, but no held sitting reaches any of them. No figure moves: over the 806 held sittings the check names the same speeches as before, one with today's entries (18/54 `ID1805401600`) and six with none listed, and it takes about as long (0.57 s against 0.55 s).
+
+### Changed
+
+- **All speeches at one page are matched with DIP's entries together.** Speeches, Beiträge, Reden zu Protokoll and Befragung questions and answers at a page now share one matching. DIP's "Rede" that explains a speech no longer also names a Beitrag of the same person there. A Befragung question there is named for DIP's Erklärung when the speech keeps DIP's "Rede". A Rede zu Protokoll takes DIP's "Rede (zu Protokoll gegeben)" at its page. A Befragung question or answer still never takes an entry a Beitrag of its person needs.
+- **A speech with no speaker name is checked by trying each DIP entry that could be its own.** The check tries each entry at its page that the matching there could give it, and names a speech if any try names it. Before, the entries there that did not fit its kind could point at a speech elsewhere but never clear one. That hid one contradiction and named one Beitrag without cause.
+- **A refusal says which kind DIP gives at which page.** It reads "DIP lists it as kurzintervention at p. 120B, erwiderung at p. 130C". Before, it listed the kinds and the pages apart, so a reader could pair them wrongly. The diagnostics file and the store gate's receipt carry `dip_at` as kind and page pairs.
+
+### Added
+
+- **A test covers a Befragung question beside a Beitrag of the same person at one page.** It checks that the question does not take the DIP entry that names the Beitrag. Before, a change that broke this rule passed every test.
+
 ## [0.48.48.0] - 2026-12-13
 
 On the Puls page, every note about a sitting whose Protokoll file stops partway now names exactly the sittings its own figure holds, and says where the missing Tagesordnungspunkte are missing. Before, a note could read „keine Rede … fehlt in diesen Werten. Tagesordnungspunkte … fehlen auch“, or say „fehlen dort auch“ with nothing for „dort“ to point at. The page head named every cut sitting of the week for the Redeanteil, even on a comparison that shows only some weekdays. The „Wieder auf der Tagesordnung“ card said nothing at all, although it reads Tagesordnungspunkte that stop at each cut. No figure moves: only note text changes, and the page for the newest week, KW 46/2026, renders the same as before outside the notes.
