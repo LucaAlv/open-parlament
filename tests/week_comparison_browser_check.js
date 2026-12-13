@@ -2,12 +2,13 @@
 (async function ({ width = innerWidth } = {}) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   // The page fits the width the runner set: under mobile emulation an overflowing page widens the layout viewport, so
-  // clientWidth must equal that width; and no week card spills past its border into the page padding.
+  // clientWidth may not exceed that width (a classic scrollbar, as Linux Chrome draws, makes it narrower), and nothing
+  // scrolls past clientWidth; and no week card spills past its border into the page padding.
   const pageFit = () => {
     const doc = document.documentElement;
     const cards = [...document.querySelectorAll('.week-card')].map(card => [card.scrollWidth, card.clientWidth]);
     return { viewport: width, innerWidth, clientWidth: doc.clientWidth, docScrollWidth: doc.scrollWidth, cards,
-      noOverflow: doc.clientWidth === width && doc.scrollWidth <= width && cards.every(([scroll, client]) => scroll <= client + 1) };
+      noOverflow: doc.clientWidth <= width && doc.scrollWidth <= doc.clientWidth && cards.every(([scroll, client]) => scroll <= client + 1) };
   };
   const section = document.querySelector('.week-compare');
   assert(section, 'week comparison section is missing');
@@ -29,7 +30,7 @@
       wrapperClientWidth: wrapper?.clientWidth, wrapperScrollWidth: wrapper?.scrollWidth,
       tableWidth: table.getBoundingClientRect().width, summaryHeight: summary.getBoundingClientRect().height };
     const say = message => `${width}px: ${message}: ${JSON.stringify(result)}`;
-    assert(fit.clientWidth === width && fit.docScrollWidth <= width,
+    assert(fit.clientWidth <= width && fit.docScrollWidth <= fit.clientWidth,
       say(`the opened table widens the page (innerWidth ${innerWidth}, scrollWidth ${fit.docScrollWidth})`));
     assert(fit.noOverflow, say('a week card spills past its border'));
     assert(result.summaryHeight >= 44, say(`the summary is ${result.summaryHeight}px tall, under 44px`));

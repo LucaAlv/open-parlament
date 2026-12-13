@@ -906,6 +906,20 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
+### Leftovers from the /land review of the Puls sparkline table change (2026-12-13)
+
+**What:** Four small points the /land review of the change that gave „Verlauf als Tabelle“ its scroll region and print rule found and left, none of them a wrong figure or a failing check.
+- The CSS comment above `.spark-table { min-width:0; }` in `build_site.render_front_page` says the card and its `<details>` both need `min-width:0`. Measured with cut.html, `.spark-table` alone keeps the page at 320px and 375px; `.week-card { min-width:0; }` is harmless but redundant. Correct the comment or drop the card rule.
+- `tests/week_comparison_browser_check.js` returns `sparkTableOpened` for comparison.html but does not assert it, so if that fixture loses its table the 375px run stops testing an opened table without saying so.
+- In the cut.html branch, `details.closest('.week-card')` is used without a check, so a markup change that moves the table out of its card gives a bare TypeError instead of a named failure.
+- In `tests/run_bills_browser_check.mjs` the print step's `finally` reloads the page; if that reload fails after a print assertion, its error replaces the print failure and its row details. The print step's „last cell within innerWidth“ check cannot fail for the four-week fixture (a 329px table on a 680px page); the `overflow-x: visible` check is what guards clipping.
+
+**Why:** Comments and checks should say what the code does, and a red run should name its cause.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
 ### A page in the dark theme prints light text on white paper
 
 **What:** No print block resets the theme: under print emulation in the dark theme the Puls page (and so every page with `data-theme="dark"`) keeps its light `--ink` text and dark card fills. Browsers print without backgrounds by default, so the paper gets light grey text on white. The Puls print block (`build_site.render_front_page`, `@media print`) now prints the sparkline table, whose summary takes `color:var(--ink)`, so it inherits the same problem. A print rule that sets the light theme's variables on `:root` would fix every page. Seen under print emulation on 2026-12-13; predates that change.
