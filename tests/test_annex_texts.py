@@ -56,9 +56,9 @@ def annex(rede_id, redner_id, name, label=None):
             'reason': 'reviewed in the E17 census', 'name': name, 'label': label or name}
 
 
-def bullets(rede_id, redner_id, first, after):
+def bullets(rede_id, redner_id, first, after, last):
     return {'sitting': SITTING, 'rede_id': rede_id, 'redner_id': redner_id, 'kind': 'annex_paragraphs',
-            'reason': 'printed in the PDF after the host paragraph', 'first': first, 'after': after}
+            'reason': 'printed in the PDF after the host paragraph', 'first': first, 'last': last, 'after': after}
 
 
 def parse(*blocks, entries=(), spoken=''):
@@ -401,7 +401,7 @@ class LooseParagraphTests(unittest.TestCase):
             '<p klasse="J">Danach geht es weiter.</p></rede>')
     NEXT = f'<rede id="ID2">{OEZDEMIR}Wir beraten heute.</p></rede>'
     LOOSE = '<p klasse="J">– Punkt eins.</p><p klasse="J">– Punkt zwei.</p>'
-    ENTRY = bullets('ID1', '3', '– Punkt eins', 'Zwei Punkte sind wichtig:')
+    ENTRY = bullets('ID1', '3', '– Punkt eins', 'Zwei Punkte sind wichtig:', '– Punkt zwei.')
 
     # Value: protects=a run of loose bullets goes in right after the host paragraph that opens it, before the paragraph printed
     #   next, and up to the next <rede>, which keeps its own words (18/136 Strebl and Kapschack, 18/209, 18/243, 19/104);
@@ -420,21 +420,47 @@ class LooseParagraphTests(unittest.TestCase):
     def test_bullets_after_the_marker_paragraph_at_the_block_end(self):
         host = (f'<rede id="ID1">{THEWS}Drei Themen hätten es verdient:</p><p klasse="J">Die Umsetzung.</p></rede>'
                 '<p klasse="J">Bekämpfung von Gewinnkürzungen</p><p klasse="J">Entlastung</p>')
-        parsed = parse(block(host), entries=[bullets('ID1', '3', 'Bekämpfung', 'hätten es verdient:')])
+        parsed = parse(block(host), entries=[bullets('ID1', '3', 'Bekämpfung', 'hätten es verdient:', 'Entlastung')])
         self.assertEqual([u[:3] for u in written(parsed)], [
             ('ID1', '3', 'Drei Themen hätten es verdient:\nBekämpfung von Gewinnkürzungen\nEntlastung\nDie Umsetzung.')])
 
-    # Value: protects=a run stops at the first paragraph that is no text, so a page scrap stays out of the writer's words, and
-    #   text left behind the scrap still refuses the sitting (R3 of the plan review); fails_when=a page number or notice is
-    #   stored as an MdB's written words, or text after it is dropped silently; why_new=Codex outside voice 2026-11-27;
+    # Value: protects=a run ends at the paragraph its entry names as last, so an unrelated text paragraph printed right behind
+    #   it is not credited to the host's writer without a word but refuses the sitting through the loose-text guard, and the
+    #   same input with that paragraph named as last takes all three (TODOS "Loose annex paragraphs" item 2);
+    #   fails_when=a trailing paragraph is moved into the Rede with the run; why_new=Codex outside voice 2026-11-27;
     #   seam=reviewed
-    def test_a_page_scrap_ends_the_run(self):
+    def test_text_after_last_refuses(self):
+        body = self.HOST + self.LOOSE + '<p klasse="J">Fremder Absatz.</p>' + self.NEXT
+        with self.assertRaisesRegex(dip.UnlistedAnnexTextError, 'Fremder Absatz'):
+            parse(block(body), entries=[self.ENTRY])
+        longer = bullets('ID1', '3', '– Punkt eins', 'Zwei Punkte sind wichtig:', 'Fremder Absatz.')
+        parsed = parse(block(body), entries=[longer])
+        self.assertEqual(unit(parsed, 'ID1')['text'], 'Thews eröffnet.\nZwei Punkte sind wichtig:\n– Punkt eins.\n– Punkt zwei.\n'
+                                                      'Fremder Absatz.\nDanach geht es weiter.')
+
+    # Value: protects=a run is text paragraphs only: a page scrap after last stays out of the writer's words and text behind
+    #   it still refuses the sitting, while a scrap, a bare page anchor or a marker paragraph between first and last refuses
+    #   the entry by name (R3 of the plan review); fails_when=a page number or notice is stored as an MdB's written words, text
+    #   after it is dropped silently, or a run quietly jumps a scrap; why_new=Codex outside voice 2026-11-27; seam=reviewed
+    def test_a_non_text_element_inside_a_run_refuses(self):
         scrap = '<p klasse="Standard">-12409</p>'
         parsed = parse(block(self.HOST + self.LOOSE + scrap + self.NEXT), entries=[self.ENTRY])
         self.assertNotIn('12409', unit(parsed, 'ID1')['text'])
         self.assertIn('– Punkt zwei.\nDanach', unit(parsed, 'ID1')['text'])
         with self.assertRaisesRegex(dip.UnlistedAnnexTextError, 'Punkt drei'):
             parse(block(self.HOST + self.LOOSE + scrap + '<p klasse="J">– Punkt drei.</p>' + self.NEXT), entries=[self.ENTRY])
+        inside = {
+            'a scrap': scrap,
+            'a bare page anchor': PAGE_ANCHOR,
+            'a marker paragraph': f'{THEWS}Wortmeldung.</p>',
+        }
+        for shape, element in inside.items():
+            body = (self.HOST + '<p klasse="J">– Punkt eins.</p>' + element + '<p klasse="J">– Punkt zwei.</p>' + self.NEXT)
+            with self.subTest(shape), self.assertRaisesRegex(
+                    reviewed_units.ReviewedUnitsError,
+                    r'annex_paragraphs ID1 \(– Punkt eins\): a <\w+.*> stands between the first and the last paragraph; '
+                    'a run holds text paragraphs only'):
+                parse(block(body), entries=[self.ENTRY])
 
     # Value: protects=a paragraph holding only a page anchor inside a run moves with it and adds neither words nor a paragraph,
     #   and an anchor beside the words an entry quotes does not hide them; fails_when=the page number is stored as the writer's
@@ -449,14 +475,21 @@ class LooseParagraphTests(unittest.TestCase):
                          'Thews eröffnet.\nZwei Punkte sind wichtig:\n– Punkt eins.\n– Punkt zwei.\nDanach geht es weiter.')
         self.assertEqual(unit(parsed, 'ID1')['paragraph_count'], 5)
 
-    # Value: protects=one host can hold two runs, each ending where the next entry's run begins, each at its own place;
-    #   fails_when=the first run swallows the second or the second entry is refused; why_new=new kind; seam=reviewed
+    # Value: protects=one host can hold two runs, each ending at its own last paragraph, each at its own place, and two
+    #   runs that share a paragraph are refused; fails_when=the first run swallows the second, the second entry is refused,
+    #   or overlapping runs move a paragraph twice; why_new=new kind; seam=reviewed
     def test_two_runs_of_one_host(self):
         host = (f'<rede id="ID1">{THEWS}Erstens:</p><p klasse="J">Zweitens:</p><p klasse="J">Schluss.</p></rede>'
                 '<p klasse="J">– a</p><p klasse="J">– b</p><p klasse="J">– c</p>')
-        entries = [bullets('ID1', '3', '– c', 'Zweitens:'), bullets('ID1', '3', '– a', 'Erstens:')]
+        entries = [bullets('ID1', '3', '– c', 'Zweitens:', '– c'), bullets('ID1', '3', '– a', 'Erstens:', '– b')]
         self.assertEqual([u[2] for u in written(parse(block(host), entries=entries))],
                          ['Erstens:\n– a\n– b\nZweitens:\n– c\nSchluss.'])
+        # Two runs that share a paragraph are refused, whichever entry comes first in the file.
+        overlapping = [bullets('ID1', '3', '– a', 'Erstens:', '– c'), bullets('ID1', '3', '– b', 'Zweitens:', '– b')]
+        for order in (overlapping, overlapping[::-1]):
+            with self.subTest(order=[e['first'] for e in order]), self.assertRaisesRegex(
+                    reviewed_units.ReviewedUnitsError, r"annex_paragraphs ID1 \(– a\): the run overlaps the run of the entry for '– b'"):
+                parse(block(host), entries=order)
 
     # Value: protects=bullets of a host that an annex_rede entry splits go to the unit holding the paragraph they follow, and
     #   redner_id is checked against that unit's writer (R5 of the plan review); fails_when=bullets after the split point are
@@ -466,12 +499,12 @@ class LooseParagraphTests(unittest.TestCase):
         host = (f'<rede id="ID1">{THEWS}Thews nennt:</p>{HUBER}Huber nennt:</p><p klasse="J">Huber Schluss.</p></rede>'
                 '<p klasse="J">– Punkt.</p>')
         split = annex('ID1', '2', 'Charles M. Huber (CDU/CSU)')
-        self.assertEqual([u[:3] for u in written(parse(block(host), entries=[split, bullets('ID1', '2', '– Punkt', 'Huber nennt:')]))],
+        self.assertEqual([u[:3] for u in written(parse(block(host), entries=[split, bullets('ID1', '2', '– Punkt', 'Huber nennt:', '– Punkt.')]))],
                          [('ID1', '3', 'Thews nennt:'), ('ID1:2', '2', 'Huber nennt:\n– Punkt.\nHuber Schluss.')])
-        self.assertEqual([u[:3] for u in written(parse(block(host), entries=[split, bullets('ID1', '3', '– Punkt', 'Thews nennt:')]))],
+        self.assertEqual([u[:3] for u in written(parse(block(host), entries=[split, bullets('ID1', '3', '– Punkt', 'Thews nennt:', '– Punkt.')]))],
                          [('ID1', '3', 'Thews nennt:\n– Punkt.'), ('ID1:2', '2', 'Huber nennt:\nHuber Schluss.')])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'owner carries Redner-ID 2, not 3'):
-            parse(block(host), entries=[split, bullets('ID1', '3', '– Punkt', 'Huber nennt:')])
+            parse(block(host), entries=[split, bullets('ID1', '3', '– Punkt', 'Huber nennt:', '– Punkt.')])
 
     # Value: protects=each way an annex_paragraphs entry can miss its place stops the run with the entry named; fails_when=a
     #   stale entry is skipped, a scrap is moved, or the run goes to a paragraph that ends the same way twice; why_new=new kind;
@@ -479,26 +512,38 @@ class LooseParagraphTests(unittest.TestCase):
     def test_entries_that_do_not_match_stop_the_run(self):
         body = self.HOST + self.LOOSE + self.NEXT
         cases = [
-            (bullets('ID9', '3', '– Punkt eins', 'wichtig:'), 'names no <rede>'),
-            (bullets('ID1', '3', '– Punkt neun', 'wichtig:'), 'first paragraph is found nowhere'),
-            (bullets('ID1', '3', '– Punkt eins', 'unwichtig:'), 'is found nowhere in ID1'),
-            (bullets('ID1', '3', '– Punkt eins', '.'), 'is found 2 times in ID1'),
-            (bullets('ID1', '6', '– Punkt eins', 'wichtig:'), 'owner carries Redner-ID 3, not 6'),
-            (bullets('ID2', '6', '– Punkt eins', 'heute.'), 'first paragraph is found nowhere'),
-            (bullets('ID1', '3', '– Punkt', 'wichtig:'), 'first paragraph is found 2 times'),
+            (bullets('ID9', '3', '– Punkt eins', 'wichtig:', '– Punkt zwei.'), 'names no <rede>'),
+            (bullets('ID1', '3', '– Punkt neun', 'wichtig:', '– Punkt zwei.'), 'first paragraph is found nowhere'),
+            (bullets('ID1', '3', '– Punkt eins', 'unwichtig:', '– Punkt zwei.'), 'is found nowhere in ID1'),
+            (bullets('ID1', '3', '– Punkt eins', '.', '– Punkt zwei.'), 'is found 2 times in ID1'),
+            (bullets('ID1', '6', '– Punkt eins', 'wichtig:', '– Punkt zwei.'), 'owner carries Redner-ID 3, not 6'),
+            (bullets('ID2', '6', '– Punkt eins', 'heute.', '– Punkt zwei.'), 'first paragraph is found nowhere'),
+            (bullets('ID1', '3', '– Punkt', 'wichtig:', '– Punkt zwei.'), 'first paragraph is found 2 times'),
+            (bullets('ID1', '3', '– Punkt eins', 'wichtig:', '– Punkt neun.'),
+             r"\(– Punkt eins\): the last paragraph '– Punkt neun.' is found nowhere as loose text after the <rede> and its parts"),
+            (bullets('ID1', '3', '– Punkt eins', 'wichtig:', '.'),
+             r"\(– Punkt eins\): the last paragraph '.' is found 2 times as loose text after the <rede> and its parts"),
+            (bullets('ID1', '3', '– Punkt zwei', 'wichtig:', '– Punkt eins.'),
+             r"\(– Punkt zwei\): the last paragraph '– Punkt eins.' stands before the first"),
+            (bullets('ID1', '3', '– Punkt eins', 'wichtig:', 'Danach geht es weiter.'),
+             r"\(– Punkt eins\): the last paragraph 'Danach geht es weiter.' is found nowhere as loose text"),
         ]
         for entry, message in cases:
             with self.subTest(message, entry=entry), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                 parse(block(body), entries=[entry])
+        # A run of one paragraph: first and last are the same paragraph.
+        one = bullets('ID1', '3', '– Punkt eins', 'Zwei Punkte sind wichtig:', '– Punkt eins.')
+        with self.subTest('a run of one'), self.assertRaisesRegex(dip.UnlistedAnnexTextError, 'Punkt zwei'):
+            parse(block(body), entries=[one])
         scrap = self.HOST + '<p klasse="Standard">– Punkt eins.</p>' + self.NEXT
         with self.subTest('a scrap'), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'first paragraph is found nowhere'):
             parse(block(scrap), entries=[self.ENTRY])
         with self.subTest('one place twice'), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'names the place'):
-            parse(block(body), entries=[self.ENTRY, bullets('ID1', '3', '– Punkt zwei', 'Zwei Punkte sind wichtig:')])
+            parse(block(body), entries=[self.ENTRY, bullets('ID1', '3', '– Punkt zwei', 'Zwei Punkte sind wichtig:', '– Punkt zwei.')])
         # Two wordings that open the same paragraph, each after its own place.
         with self.subTest('one first paragraph twice'), self.assertRaisesRegex(
                 reviewed_units.ReviewedUnitsError, r"\(– Punkt ein\): names the place of the entry for '– Punkt eins'"):
-            parse(block(body), entries=[self.ENTRY, bullets('ID1', '3', '– Punkt ein', 'Danach geht es weiter.')])
+            parse(block(body), entries=[self.ENTRY, bullets('ID1', '3', '– Punkt ein', 'Danach geht es weiter.', '– Punkt zwei.')])
         ownerless = '<rede id="ID1"><p klasse="J">Zwei Punkte sind wichtig:</p></rede>' + self.LOOSE
         with self.subTest('a host without a marker'), self.assertRaisesRegex(
                 reviewed_units.ReviewedUnitsError, "ID1's owner carries Redner-ID none, not 3"):
@@ -703,11 +748,12 @@ class ListFormatTests(unittest.TestCase):
                                                                                               'Charles M. Huber (CDU/CSU)')])
         reviewed_units.use([])
 
-    # Value: protects=the list accepts an annex_paragraphs entry with first and after and refuses a malformed one, and keys it by
+    # Value: protects=the list accepts an annex_paragraphs entry with first, last and after and refuses a malformed one, and keys it by
     #   its first words, so one host can hold two runs; fails_when=a block id, a missing key, words with outer spaces or a run
     #   listed twice pass the check; why_new=new kind; seam=none
     def test_the_paragraphs_kind_is_checked(self):
-        good = bullets('ID1813611300', '11002940', '– Beschäftigte mit', 'auf zwei Personengruppen richten wollen:')
+        good = bullets('ID1813611300', '11002940', '– Beschäftigte mit', 'auf zwei Personengruppen richten wollen:',
+                       'kleinen und mittelständischen Unternehmen.')
         reviewed_units.use([good, {**good, 'first': '– Arbeitnehmerinnen'}])
         self.assertIn('annex_paragraphs', reviewed_units.ANNEX_KINDS)
         self.assertIn('annex_rede', reviewed_units.ANNEX_KINDS)
@@ -719,6 +765,9 @@ class ListFormatTests(unittest.TestCase):
             {**good, 'after': ''},
             {**good, 'redner_id': 'dip:5'},
             {key: value for key, value in good.items() if key != 'after'},
+            {key: value for key, value in good.items() if key != 'last'},
+            {**good, 'last': ' kleinen Unternehmen.'},
+            {**good, 'last': ''},
             {**good, 'label': 'X'},
         ]
         for entry in bad:
@@ -733,7 +782,7 @@ class ListFormatTests(unittest.TestCase):
     #   "listed twice"; why_new=TODOS "Loose annex paragraphs" item 5; seam=none
     def test_kinds_share_a_rede_id(self):
         split = annex('ID1', '2', 'Charles M. Huber (CDU/CSU)')
-        run = bullets('ID1', '3', '– Punkt', 'wichtig:')
+        run = bullets('ID1', '3', '– Punkt', 'wichtig:', '– Punkt.')
         withheld = {'sitting': SITTING, 'rede_id': 'ID1', 'redner_id': '3', 'kind': 'withhold', 'reason': 'reviewed'}
         for others in ([run], [withheld], [run, withheld]):
             with self.subTest([e['kind'] for e in others]):

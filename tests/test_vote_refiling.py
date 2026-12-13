@@ -84,7 +84,8 @@ class NameKeyTests(unittest.TestCase):
         self.assertEqual(derive.person_name_key("(ohne Klammerende"), frozenset({"(ohne", "klammerende"}))
         started = time.monotonic()
         derive.person_name_key("(" * 200_000 + "a" + ")" * 3)
-        # gstack-timing-ok: the bound is the contract; a quadratic scan takes 14 to 21 s here, the linear pass 0.03 s
+        # gstack-timing-ok: the bound guards against a regression; derive's old `\([^()]*\)` was already linear on this input
+        # (under 0.01 s, measured 2026-12-12), a scan to the next ")" from each "(" would be quadratic
         self.assertLess(time.monotonic() - started, 1.0)
 
     # Value: protects=a roll-call or Stammdaten name with a bracket inside a bracket keys like the plain name, so the member

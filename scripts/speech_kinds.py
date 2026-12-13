@@ -861,8 +861,11 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     parent rewrite, a read Erklärung in a Befragung leaves the opening reports
     open), and a Zwischenfrage or own-words reading (``READ_PASSED_OVER``) leaves
     the running state alone, as a presidium ``<rede>`` does, except that it uses
-    up the chair text before it (the grant introduced the read unit): only the
-    chair text after it reaches the next ``<rede>``.
+    up all the chair text before it, top-level chair ``<p>`` text and text carried
+    across a presidium ``<rede>`` included: only the chair text after it reaches
+    the next ``<rede>``. That assumes the chair text before a read unit introduced
+    it, as in every current case; a grant meant for the speaker after the read
+    unit would be lost.
 
     Where any Kurzintervention of the open run (since the last Rede or
     Erwiderung) is listed, the main Redner's reply, or a delegated one, needs an
@@ -1043,26 +1046,76 @@ _ANNOUNCED = re.compile(r"Frage\s+\d+\s*(?P<rest>[^:]*):?")
 _ANNOUNCE_NAME = re.compile(
     r"(?:Abgeordnete[nr]?|Kolleg(?:in|en|e)|von|vom)\s+(?P<name>(?:Frau\s+|Herrn?\s+)?[A-ZÄÖÜ].*)$"
 )
-_ANNOUNCE_TAIL = re.compile(r"\s+(?:von der|von den|von dem|vom|für|aus|auf|gestellt)\b.*$")
+# A match starts only where a run of whitespace starts: the leftmost match always did, and a
+# start inside the run rescanned it (quadratic on a long run of spaces).
+_ANNOUNCE_TAIL = re.compile(r"(?<!\s)\s+(?:von der|von den|von dem|vom|für|aus|auf|gestellt)\b.*$")
+_ANNOUNCE_AUF = re.compile(r"(?<!\s)\s+auf$")
+
+
+def party_suffix(name: str) -> tuple[int, str] | None:
+    """Where a party suffix of an announced name starts and the party text it holds:
+    a bracket at the end ("Max Muster (SPD)"), a comma ("Max Muster, SPD") or "von"
+    ("Max Muster von der SPD"), each with the whitespace before it; None for none.
+    Exactly what ``re.search(r"\\s*(?:\\(([^)]+)\\)|,\\s*(.+)|\\s+von\\s+(?:der\\s+|den\\s+)?(.+))$",
+    name)`` gives as (start, first non-empty group), in one pass: that search tried
+    every start and rescanned a run of spaces or "(" from each (cubic, 22.6 s on 5,000
+    spaces). The leftmost start wins; "." matches no line break, and "$" matches at
+    the end or before a line break that ends the text."""
+    end = len(name) - 1 if name.endswith("\n") else len(name)
+    if end == 0:
+        return None
+    # run_end[i]: where the run of whitespace that starts at i ends (i itself if none).
+    run_end = list(range(len(name) + 1))
+    for index in range(len(name) - 1, -1, -1):
+        if name[index].isspace():
+            run_end[index] = run_end[index + 1]
+    last_break = name.rfind("\n", 0, end)
+    last_close = name.rfind(")", 0, end - 1)
+
+    def rest_from(first: int, latest: int) -> str | None:
+        # `.+$` after a greedy whitespace run that may give back all but its first `first` chars.
+        start = min(latest, end - 1)
+        return name[start:end] if start >= first and start > last_break else None
+
+    for index in range(end):
+        char, party = name[index], None
+        if char == "(":
+            if name[end - 1] == ")" and last_close < index < end - 2:
+                party = name[index + 1:end - 1]
+        elif char == ",":
+            party = rest_from(index + 1, run_end[index + 1])
+        elif name.startswith("von", index) and index and name[index - 1].isspace():
+            after = index + 3
+            words = run_end[after]
+            if words > after:
+                if name.startswith(("der", "den"), words) and run_end[words + 3] > words + 3:
+                    party = rest_from(words + 4, run_end[words + 3])
+                if party is None:
+                    party = rest_from(after + 1, words)
+        if party:
+            start = index
+            while start and name[start - 1].isspace():
+                start -= 1
+            return start, party
+    return None
 
 
 def announced_asker_details(announcement: str) -> tuple[str | None, str | None]:
     matches = list(_ANNOUNCED.finditer(announcement))
     if not matches:
         return None, None
-    rest = re.sub(r"\s+auf$", "", matches[-1].group("rest").strip())
+    rest = _ANNOUNCE_AUF.sub("", matches[-1].group("rest").strip())
     named = _ANNOUNCE_NAME.search(rest)
     if named is None:
         return None, None
     name = named.group("name").strip(" ,")
     party = None
-    suffix = re.search(r"\s*(?:\(([^)]+)\)|,\s*(.+)|\s+von\s+(?:der\s+|den\s+)?(.+))$", name)
+    suffix = party_suffix(name)
     if suffix:
-        candidate = next(value for value in suffix.groups() if value)
-        candidate = re.sub(r"-Fraktion$", "", candidate)
+        candidate = re.sub(r"-Fraktion$", "", suffix[1])
         if derive.zusammenschluss(candidate):
             party = candidate
-            name = name[:suffix.start()].strip()
+            name = name[:suffix[0]].strip()
     name = _ANNOUNCE_TAIL.sub("", name).strip(" ,")
     name = re.sub(r"^(?:Kolleg(?:in|en|e)|Abgeordnete[nr]?)\s+", "", name)
     if name in {"Ihnen", "Sie", "Herr", "Frau"}:

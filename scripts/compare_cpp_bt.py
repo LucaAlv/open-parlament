@@ -107,13 +107,43 @@ def source_rede_id(value: object) -> str | None:
     return text if REDE_ID_RE.fullmatch(text) else None
 
 
+def _bracket_spans(text: str, opener: str, closer: str) -> list[tuple[int, int]]:
+    """The outermost matched ``opener``/``closer`` pairs of ``text``, as (start, stop)
+    index pairs in order; an unmatched bracket is no pair. The stack pass of
+    ``protocol_text.without_brackets``, copied so this script imports nothing of ours."""
+    opened: list[int] = []
+    spans: list[tuple[int, int]] = []
+    for index, char in enumerate(text):
+        if char == opener:
+            opened.append(index)
+        elif char == closer and opened:
+            start = opened.pop()
+            # Pairs close inner first: this one holds every span that starts after it.
+            while spans and spans[-1][0] > start:
+                spans.pop()
+            spans.append((start, index))
+    return spans
+
+
 def fold_name(value: object) -> str:
     """Case-folded NFC text without brackets; diacritics are kept so a spelling
-    difference shows (the known-differences file lists it)."""
+    difference shows (the known-differences file lists it). Each outermost matched
+    pair of round brackets, and of square brackets, drops with what it holds, a
+    bracket inside it included ("Beck (Köln (Nord))" is "beck"); an unmatched bracket
+    stays as text. Each kind is matched on its own, and spans of the two kinds that
+    overlap drop as one ("x [a (b] c) y" is "x y"). Linear in the text."""
     if not isinstance(value, str):
         return ""
-    text = re.sub(r"\[[^\[\]]*\]|\([^()]*\)", " ", unicodedata.normalize("NFC", value))
-    return re.sub(r"\s+", " ", text).strip().casefold()
+    text = unicodedata.normalize("NFC", value)
+    spans = sorted(_bracket_spans(text, "(", ")") + _bracket_spans(text, "[", "]"))
+    parts, end = [], 0
+    for start, stop in spans:
+        if start >= end:
+            parts.append(text[end:start])
+        # A span that starts inside the last one (the other kind) widens it.
+        end = max(end, stop + 1)
+    parts.append(text[end:])
+    return re.sub(r"\s+", " ", " ".join(parts)).strip().casefold()
 
 
 def our_surname_text(display_name: object) -> str:
