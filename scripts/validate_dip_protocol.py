@@ -2590,12 +2590,17 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
     The entry's host is the annex ``<rede>`` ``rede_id`` names, with the parts
     split from it (``<id>:<n>``, right after it). Its run is the text paragraph
     (``ANNEX_TEXT_CLASSES``) that opens with ``first``, found once between the
-    host's last part and the next ``<rede>`` or annex heading, and each text
-    paragraph after it up to any other element or another entry's first
-    paragraph. The run goes in, in order, right after the one paragraph of the
-    host or a part that ends with ``after``; ``redner_id`` must be that unit's
-    owner. Every entry is located before any paragraph moves. An entry that does
-    not match, or two entries of one place, stop the run (``ReviewedUnitsError``).
+    host's last part and the next ``<rede>`` or annex heading. The run is
+    that paragraph through the text paragraph that ends with ``last``, found
+    once in the same stretch (it may be ``first`` itself); text paragraphs only.
+    A text paragraph after ``last`` is not moved, and the guard of
+    ``mark_annex_texts`` refuses the sitting for it. The run goes in, in order,
+    right after the one paragraph of the host or a part that ends with
+    ``after``; ``redner_id`` must be that unit's owner. Every entry is located
+    before any paragraph moves. An entry that does not match, one whose last
+    paragraph is missing, repeated or before its first, a paragraph that is not
+    text between ``first`` and ``last``, two entries of one place, or two runs
+    that overlap, stop the run (``ReviewedUnitsError``).
     """
     def is_text(element: ET.Element) -> bool:
         return (element.tag == "p" and element.get("klasse") in ANNEX_TEXT_CLASSES
@@ -2622,6 +2627,23 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: the first paragraph is found {'nowhere' if not firsts else f'{len(firsts)} times'} "
                 "as loose text after the <rede> and its parts")
+        loose = children[index:end]
+        lasts = [position for position, child in enumerate(loose)
+                 if is_text(child) and elem_text(child).endswith(clean_text(entry["last"]))]
+        if len(lasts) != 1:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the last paragraph {entry['last']!r} is found {'nowhere' if not lasts else f'{len(lasts)} times'} "
+                "as loose text after the <rede> and its parts")
+        opening = next(position for position, child in enumerate(loose) if child is firsts[0])
+        if lasts[0] < opening:
+            raise reviewed_units.ReviewedUnitsError(f"{where}: the last paragraph {entry['last']!r} stands before the first")
+        run = loose[opening:lasts[0] + 1]
+        for child in run:
+            if not is_text(child):
+                klasse = f" klasse={child.get('klasse')!r}" if child.get("klasse") is not None else ""
+                raise reviewed_units.ReviewedUnitsError(
+                    f"{where}: a <{child.tag}{klasse}> stands between the first and the last paragraph; "
+                    "a run holds text paragraphs only")
         afters = [(unit, child) for unit in units for child in unit
                   if child.tag == "p" and elem_text(child).endswith(clean_text(entry["after"]))]
         if len(afters) != 1:
@@ -2634,7 +2656,8 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: {unit.get('id')}'s owner carries Redner-ID {owner.get('id') if owner is not None else 'none'}, "
                 f"not {entry['redner_id']}")
-        located.append({"entry": entry, "where": where, "block": block, "first": firsts[0], "unit": unit, "after": after})
+        located.append({"entry": entry, "where": where, "block": block, "first": firsts[0], "run": run,
+                        "unit": unit, "after": after})
 
     for key in ("first", "after"):
         seen: dict[int, dict[str, Any]] = {}
@@ -2642,16 +2665,13 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
             other = seen.setdefault(id(item[key]), item)
             if other is not item:
                 raise reviewed_units.ReviewedUnitsError(f"{item['where']}: names the place of the entry for {other['entry']['first']!r}")
-    firsts = {id(item["first"]) for item in located}
+    # Of two runs that overlap, the later one begins inside the earlier one.
     for item in located:
-        children = list(item["block"])
-        start = next(index for index, child in enumerate(children) if child is item["first"])
-        run = [item["first"]]
-        for child in children[start + 1:]:
-            if not is_text(child) or id(child) in firsts:
-                break
-            run.append(child)
-        item["run"] = run
+        inside = {id(child) for child in item["run"][1:]}
+        for other in located:
+            if id(other["first"]) in inside:
+                raise reviewed_units.ReviewedUnitsError(
+                    f"{item['where']}: the run overlaps the run of the entry for {other['entry']['first']!r}")
     for item in located:
         unit = item["unit"]
         place = next(index for index, child in enumerate(unit) if child is item["after"]) + 1
