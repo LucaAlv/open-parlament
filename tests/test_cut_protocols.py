@@ -1830,7 +1830,8 @@ class WeekComparisonCutTests(unittest.TestCase):
         return {"vorgang_id": vorgang_id, "titel": f"Vorgang {vorgang_id}", "vorgangsposition": vorgangsposition,
                 "vorgangstyp": "Gesetzgebung"}
 
-    def returning_card(self, *, earlier_cut=None, compared_cut=None, shown_cut=CUT, later_cut=None, returns=True):
+    def returning_card(self, *, earlier_cut=None, compared_cut=None, shown_cut=CUT, second_shown_cut=None, later_cut=None,
+                       returns=True):
         """The returning card of KW 24/2026 against KW 23/2026: KW 22 (21/78) holds V and R, KW 24 holds R (when
         ``returns``) in 21/83 and nothing in 21/84, and KW 25 (21/85) holds R again."""
         entries = [week_entry("2026-05-28", "21/78", protocol_cut=earlier_cut,
@@ -1838,7 +1839,7 @@ class WeekComparisonCutTests(unittest.TestCase):
                    week_entry("2026-06-04", "21/81", protocol_cut=compared_cut),
                    week_entry("2026-06-10", "21/83", protocol_cut=shown_cut,
                               positions=[self.position("R" if returns else "N", "2. Beratung")]),
-                   week_entry("2026-06-11", "21/84"),
+                   week_entry("2026-06-11", "21/84", protocol_cut=second_shown_cut),
                    week_entry("2026-06-18", "21/85", protocol_cut=later_cut,
                               positions=[self.position("R", "3. Beratung")])]
         return self.card(self.comparison(entries), "Wieder auf der Tagesordnung")
@@ -1859,17 +1860,24 @@ class WeekComparisonCutTests(unittest.TestCase):
         shown = self.returning_card()
         self.assertIn(count, shown)
         self.assertIn("Vorgang R", shown)
-        note = self.returning_note("In Sitzung 21/83")
+        note = self.returning_note("In Sitzung 21/83 dieser Woche")
         self.assertIn(note, shown)
         self.assertLess(shown.index(count), shown.index(note))
         self.assertNotRegex(note, r"\d+ (Rede|Tagesordnungspunkt)")
-        # A cut sitting in a week older than the compared one is named with its week.
+        # The shown week's cut sittings are always named; earlier ones are counted, since on real data they run
+        # back years (33 in the reference store) and a list of five would hide this week's behind „weitere“.
+        self.assertIn(self.returning_note("In 2 Sitzungen dieser Woche (21/83, 21/84)"),
+                      self.returning_card(second_shown_cut=CUT))
+        self.assertIn(self.returning_note("In 2 Sitzungen dieser Woche (21/83, 21/84) und in 2 Sitzungen früherer "
+                                          "Wochen"),
+                      self.returning_card(earlier_cut=CUT, compared_cut=CUT, second_shown_cut=CUT))
+        # A single earlier cut sitting is named with its week, also one in a week older than the compared one.
         earlier = self.returning_card(earlier_cut=CUT, shown_cut=None)
         self.assertIn(count, earlier)
         self.assertIn(self.returning_note("In Sitzung 21/78 (KW 22/2026)"), earlier)
-        self.assertIn(self.returning_note("In 2 Sitzungen früherer Wochen (21/78, 21/81)"),
+        self.assertIn(self.returning_note("In 2 Sitzungen früherer Wochen"),
                       self.returning_card(earlier_cut=CUT, compared_cut=CUT, shown_cut=None))
-        self.assertIn(self.returning_note("In 2 Sitzungen dieser und früherer Wochen (21/78, 21/83)"),
+        self.assertIn(self.returning_note("In Sitzung 21/83 dieser Woche und in Sitzung 21/78 (KW 22/2026)"),
                       self.returning_card(earlier_cut=CUT))
         # A later week's cut is not read by the card, so it is not named.
         later = self.returning_card(shown_cut=None, later_cut=CUT)
@@ -1879,7 +1887,7 @@ class WeekComparisonCutTests(unittest.TestCase):
         # With nothing returning the card still says what its reading lacks.
         none = self.returning_card(returns=False)
         self.assertIn("Kein Vorgang dieser Woche stand zuvor schon einmal auf der Tagesordnung", none)
-        self.assertIn(self.returning_note("In Sitzung 21/83"), none)
+        self.assertIn(self.returning_note("In Sitzung 21/83 dieser Woche"), none)
 
     # Value: protects=the Wochenpuls sparkline names the cut sittings of every week it plots, an older one included;
     #   fails_when=a week's bar reads low with no word that the file stops early; why_new=TODOS "The Puls sparkline

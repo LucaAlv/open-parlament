@@ -840,7 +840,7 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 
 **Why:** KW 46/2026 holds 21/108, where DIP lists 21 positions after the cut; a Vorgang among them that returns that week does not appear on the card.
 
-**Done (2026-12-13, puls-cut-notes-copy):** the card ends with a note naming the cut sittings of the shown week and every earlier week, the weeks `returning_vorgaenge` reads (never a later one): „In 2 Sitzungen dieser und früherer Wochen (21/105, 21/108) endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen in dieser Zählung.“, scope „dieser Woche“, „früherer Wochen“ or both, a single earlier sitting with its week („In Sitzung 21/105 (KW 44/2026)“), no count (`build_site.returning_cut_note`). The radar's note is the page-head note, which now ends with „Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der Rangfolge dieser Woche.“ No figure moves.
+**Done (2026-12-13, puls-cut-notes-copy):** the card ends with a note naming the cut sittings of the shown week and every earlier week, the weeks `returning_vorgaenge` reads (never a later one). The shown week's are named and earlier ones counted, since in the reference store they run back to 19/55 (2018; 33 cut sittings, 21 in WP 21) and a list of five sorted by number hid the shown week's own sitting behind „und 28 weitere“ (landing review, owner 2026-12-13): „In Sitzung 21/108 dieser Woche und in 32 Sitzungen früherer Wochen endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen in dieser Zählung.“ A single earlier sitting is named with its week („In Sitzung 21/105 (KW 45/2026)“); no Reden or TOP count (`build_site.returning_cut_note`). The radar's note is the page-head note, which now ends with „Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der Rangfolge dieser Woche.“ No figure moves.
 
 **Effort:** S
 **Priority:** P3
@@ -919,6 +919,16 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Why:** The note should name every figure the cut shortens.
 
 **Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### What the landing review of the Puls cut-notes branch left (2026-12-13)
+
+**What:** None of these moves a figure or names a wrong sitting. (a) **Tests:** no test checks that the Wochenpuls and Redeanteil cards leave out a later week's cut sitting when an older week is shown (only the page head and the returning card have that test), or that two sittings on one weekday are both named; the code handles both (red-team reproduction). `WeekCutNoteBranchTests` passes its own `where` strings to `week_cut_note`, so it pins the template, and the render wiring of the tails is pinned only for the Reden-missing branch. (b) **Wording:** two earlier cut sittings in one week read „2 Sitzungen früherer Wochen“, plural for one week; each Wochenpuls and compared-week note states its place twice („… fehlt in den Werten aus KW 24/2026. Tagesordnungspunkte … fehlen in den Werten aus KW 24/2026.“), which the all-unindexed branch needs but the others read as heavy. (c) **Predates the branch:** on a shown week with no extracted Rede the radar shows no Rangfolge, yet a cut sitting's page-head note says Reden „fehlen in der Rangfolge dieser Woche“ (the old „in Redeanteil und Rangfolge“ had the same gap).
+
+**Why:** Each note should be pinned where it renders and read right in every branch.
+
+**Effort:** S
 **Priority:** P4
 **Depends on:** None
 

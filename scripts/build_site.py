@@ -8167,18 +8167,26 @@ def week_cut_top_note(entries: list[dict[str, Any]], scope: str, where: str = "i
 def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
     """The „Wieder auf der Tagesordnung“ card's note of the cut sittings it
     reads: those of ``current_week`` and every earlier week, the weeks
-    returning_vorgaenge reads, never a later one. A single earlier sitting is
-    named with its week. Empty without a cut sitting."""
+    returning_vorgaenge reads, never a later one. The shown week's are named;
+    earlier ones run back years (33 in the reference store, owner 2026-12-13),
+    so they are counted, and a single one is named with its week. Empty without
+    a cut sitting."""
     def cut(week: tuple[int, int]) -> list[dict[str, Any]]:
         return [entry for entry in weeks.get(week, []) if pulse_html.report_cut(entry.get("report") or {})]
     now = cut(current_week)
     earlier = [(week, entry) for week in sorted(weeks) if week < current_week for entry in cut(week)]
-    scope = ("dieser und früherer Wochen" if now and earlier else "dieser Woche" if now else "früherer Wochen")
-    head = None
-    if len(earlier) == 1 and not now:
+    parts = []
+    if len(now) == 1:
+        parts.append(f"Sitzung {sitting_label(now[0])} dieser Woche")
+    elif now:
+        parts.append(pulse_html.cut_sittings_head([sitting_label(entry) for entry in now], "dieser Woche").removeprefix("In "))
+    if len(earlier) == 1:
         week, entry = earlier[0]
-        head = f"In Sitzung {sitting_label(entry)} ({pulse_html.week_label(week)})"
-    return week_cut_top_note(now + [entry for _week, entry in earlier], scope, "in dieser Zählung", head)
+        parts.append(f"Sitzung {sitting_label(entry)} ({pulse_html.week_label(week)})")
+    elif earlier:
+        parts.append(f"{len(earlier)} Sitzungen früherer Wochen")
+    head = "In " + " und in ".join(parts) if parts else None
+    return week_cut_top_note(now + [entry for _week, entry in earlier], "", "in dieser Zählung", head)
 
 
 def render_front_page(
