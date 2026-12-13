@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.44.0] - 2026-12-12
+
+Three guards that keep the site's links and citations right now hold for input the data does not contain today. No figure moves: no stored protocol id or rede id holds whitespace, no protocol has two Beiträge with the same card id, and every Zwischenfrage the parser emits already carries a nested id.
+
+### Fixed
+
+- **A speech without its own id is recognised however its protocol id is written.** A speech whose XML has no rede id gets one built from its protocol id. The check that spots such ids read the protocol id as given, while the builder first folds its whitespace, so a protocol id with a stray space would have made the speech's source line cite the made-up id instead of its page.
+- **Two Beiträge that would share one card id stop the build.** Each Beitrag card on a sitting page takes its id from the Beitrag's rede id. Two Beiträge whose rede ids match, also after whitespace is folded, would have had one id between them, and a link to the second would have opened the first. The page build now refuses such a protocol and names it and the rede id, wherever in the sitting the two Beiträge sit.
+
+### Added
+
+- **A test checks that every Zwischenfrage has a nested id.** A Beitrag card calls its parent „Enthaltende Rede“ only when the Beitrag's id begins with `nested:`. The test parses every test protocol and fails if any Zwischenfrage lacks that prefix.
+
 ## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
