@@ -119,6 +119,11 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(ids.synthetic_rede_id(' 18/7\xa0',3,2),'18/7:3:2')
         self.assertEqual(ids.speech_rede_id(' 18/7\xa0',3,2,None),'18/7:3:2')
         self.assertEqual(ids.synthetic_rede_id(None,3,2),'None:3:2')
+        import facts
+        for protocol in (' 18/7\xa0','18/7',None):
+            with self.subTest(protocol=protocol):
+                self.assertTrue(facts.is_synthetic_rede_id(ids.synthetic_rede_id(protocol,3,2),protocol))
+                self.assertFalse(facts.is_synthetic_rede_id('ID1807100',protocol))
         self.assertEqual(ids.contribution_occurrence_id('18/7',1,2,' R\xa01 '),ids.contribution_occurrence_id('18/7',1,2,'R 1'))
         self.assertEqual(ids.contribution_occurrence_id('18/7',1,2,' \xa0'),stable_key('contribution','18/7',1,2))
 

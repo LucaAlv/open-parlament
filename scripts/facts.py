@@ -64,7 +64,7 @@ import protocol_cut
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
-from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, stable_key
+from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
 from render_html import agenda_topic, format_int, iso_week_key, speaker_party
 
@@ -1727,8 +1727,9 @@ def rank_period(
 
 def is_synthetic_rede_id(rede_id: Any, protocol_id: Any) -> bool:
     """stable_ids.speech_rede_id() fills the rede_id when the XML carries no
-    rede id; recognized here by its shared prefix format."""
-    return not rede_id or str(rede_id).startswith(f"{protocol_id}{SYNTHETIC_REDE_ID_SEPARATOR}")
+    rede id; recognized here by its shared prefix format, which carries the
+    protocol id as stable_ids.protocol_key normalises it."""
+    return not rede_id or str(rede_id).startswith(f"{protocol_key(protocol_id)}{SYNTHETIC_REDE_ID_SEPARATOR}")
 
 
 def _receipt(
