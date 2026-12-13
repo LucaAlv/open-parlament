@@ -554,6 +554,65 @@ class FragestundeTests(unittest.TestCase):
         self.assertIsNone(sk.announced_asker("Damit ist die Fragestunde beendet."))
 
 
+    # Value: protects=a Fragestunde announcement with a long run of spaces or "(" is read fast (checklist class 8);
+    #   fails_when=the party-suffix search rescans the run from every start (old code: the space run cubic, 22.6 s at 5,000;
+    #   the "(" run quadratic, 2.6 s at 40,000), or the "auf" cut or _ANNOUNCE_TAIL loses its lookbehind and rescans a run
+    #   from every start (quadratic: at 5,000 only 0.1 s, so the cuts get their own 100,000 run; without the lookbehind
+    #   4.9 s and 35 s there, measured 2026-12-13); why_new=TODOS item 15 name-key-hygiene leftovers; the cuts' own run from
+    #   the ship coverage audit 2026-12-13 (dropping either lookbehind passed every test); seam=none;
+    #   no_claim=_ANNOUNCE_NAME on "von Max " repeated before a line break (quadratic, TODOS item 15)
+    def test_a_long_run_in_an_announcement_is_read_fast(self) -> None:
+        for run in (" " * 5_000, "(" * 40_000):
+            with self.subTest(run=run[:1]):
+                started = time.monotonic()
+                sk.announced_asker_details("Frage 1 des Abgeordneten Max" + run + "x")
+                # gstack-timing-ok: the bound is the contract; the old code took 22.6 s on the spaces and 2.6 s on the "(" run, the scans milliseconds
+                self.assertLess(time.monotonic() - started, 1.0)
+        # The whole function cannot carry a run this long: a cubic party-suffix search would not finish.
+        for cut in (sk._ANNOUNCE_AUF, sk._ANNOUNCE_TAIL):
+            with self.subTest(cut=cut.pattern):
+                started = time.monotonic()
+                cut.sub("", "Max" + " " * 100_000 + "x")
+                # gstack-timing-ok: the bound is the contract; without the lookbehind 4.9 s and 35 s here, with it milliseconds
+                self.assertLess(time.monotonic() - started, 1.0)
+
+    # Value: protects=the linear party-suffix scan finds what the old search found: the leftmost bracket, comma or "von" that
+    #   ends the name, where it starts and the party text, so every stored Fragestunde asker stays; fails_when=the scan differs
+    #   on a line break (which "." does not match and before which "$" also matches), a "(" inside the bracket, a comma
+    #   followed only by spaces, or "von der"/"von den"; why_new=TODOS item 15 name-key-hygiene leftovers; seam=none
+    def test_the_party_suffix_scan_agrees_with_the_old_search(self) -> None:
+        import itertools
+        import random
+        import re
+
+        old = re.compile(r"\s*(?:\(([^)]+)\)|,\s*(.+)|\s+von\s+(?:der\s+|den\s+)?(.+))$")
+        pieces = ("(", ")", " ", "\n", ",", "a", "von", "der", "den", "\xa0")
+        texts = ["".join(parts) for length in range(6) for parts in itertools.product(pieces, repeat=length)]
+        pick = random.Random(15)
+        texts += ["".join(pick.choice(pieces + ("SPD", "AfD-Fraktion"))
+                          for _ in range(pick.randrange(6, 30))) for _ in range(30_000)]
+        for text in texts:
+            match = old.search(text)
+            expected = (match.start(), next(value for value in match.groups() if value)) if match else None
+            if sk.party_suffix(text) != expected:
+                self.fail(f"{text!r}: {sk.party_suffix(text)!r}, old search {expected!r}")
+
+    # Value: protects=the "auf" cut and _ANNOUNCE_TAIL, now starting a match only where a whitespace run starts, cut exactly
+    #   what the old patterns cut; fails_when=the lookbehind keeps a cut the old pattern made or makes one it did not;
+    #   why_new=TODOS item 15 name-key-hygiene leftovers; seam=none
+    def test_the_announcement_cuts_agree_with_the_old_patterns(self) -> None:
+        import itertools
+        import re
+
+        pairs = ((re.compile(r"\s+auf$"), sk._ANNOUNCE_AUF),
+                 (re.compile(r"\s+(?:von der|von den|von dem|vom|für|aus|auf|gestellt)\b.*$"), sk._ANNOUNCE_TAIL))
+        pieces = (" ", "\n", "\xa0", "a", "auf", "vom", "von der", "für", ".")
+        texts = ["".join(parts) for length in range(6) for parts in itertools.product(pieces, repeat=length)]
+        for old, new in pairs:
+            for text in texts:
+                if new.sub("", text) != old.sub("", text):
+                    self.fail(f"{new.pattern} on {text!r}: {new.sub('', text)!r}, old {old.sub('', text)!r}")
+
 class ReportShapeTests(unittest.TestCase):
     def test_reden_and_beitraege_reach_the_report_keys(self) -> None:
         tops = parse("befragung-fragestunde")["agenda_items"]

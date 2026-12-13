@@ -1027,11 +1027,12 @@ def mark_listed_units(redes: list[ET.Element], entries: dict[str, dict[str, str]
 def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]], formats: frozenset[str],
                     sitting: str) -> None:
     """Mark each ``<rede>`` of one TOP, as it stands after ``split_nested_reden``,
-    whose ``withhold`` or ``erase`` entry states what it is (``reads_as``; ``readings``
-    holds those entries by id, no unit having both kinds), for ``speech_kinds.classify_reden`` (``read_unit``), so the
-    neighbouring units are labelled from the reading, not from the misreading it
-    corrects. A separate attribute from ``listed_unit``, so a unit a ``UNIT_KINDS``
-    entry lists is still told from a read one.
+    whose ``withhold`` or ``erase`` entry states what it is (``reads_as``;
+    ``readings`` holds those entries by id, no unit having both kinds), for
+    ``speech_kinds.classify_reden`` (``read_unit``), so the neighbouring units are
+    labelled from the reading, not from the misreading it corrects. A separate
+    attribute from ``listed_unit``, so a unit a ``UNIT_KINDS`` entry lists is still
+    told from a read one.
 
     Stops the run, in this order: an entry whose unit has another owner than the
     one it names (the check the emit loop makes later for an entry without a
@@ -1041,8 +1042,11 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
     refuses); one on a unit a ``UNIT_KINDS`` entry lists, whose kind that entry
     decides; any reading in a Fragestunde TOP, whose turns ``fragestunde_turns``
     reads (no entry needs one there yet); one in a Befragung other than an
-    Erklärung. The procedural guard needs pass 1 and stays in ``withheld_reading``.
-    A reading whose id names no ``<rede>`` is left to the unmatched-entry check."""
+    Erklärung. The guards on the unit (presidium, listed, Fragestunde, Befragung)
+    stop before ``check_erase_entry`` compares ``text_sha256``, so for a
+    position-built erase key they say to check it. The procedural guard needs pass 1
+    and stays in ``withheld_reading``. A reading whose id names no ``<rede>`` is left
+    to the unmatched-entry check."""
     for rede in redes:
         rid = rede.get("id") or ""
         entry = readings.get(rid)
@@ -1051,39 +1055,31 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
         # The owner first, as the later checks make it for an entry without a reading: a unit that
         # changed hands is a stale entry, whatever else it would trip.
         speaker = parse_redner(rede.find("./p[@klasse='redner']/redner"))
-        if entry["kind"] == reviewed_units.ERASE:
-            identity = unit_identity(speaker)
-            if identity != entry["redner_id"]:
-                raise reviewed_units.ReviewedUnitsError(
-                    f"scripts/reviewed_units.json: {sitting} erase {rid} names identity {entry['redner_id'] or '(none)'}, "
-                    f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
-        else:
-            owner = derive.first_redner_id((speaker or {}).get("xml_redner_id"))
-            if owner != entry["redner_id"]:
-                raise reviewed_units.ReviewedUnitsError(
-                    f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
-                    f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
+        if (error := owner_mismatch(entry, sitting, rid, speaker)) is not None:
+            raise error
         reading = entry["reads_as"]
         if not isinstance(reading, str) or reading not in WITHHOLD_READING:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid}: reads_as {reading!r} is not one of "
                 f"{', '.join(sorted(WITHHOLD_READING))}")
+        moved = (f"; {rid} is built from positions, so it may now name another unit: check its text_sha256 first"
+                 if entry["kind"] == reviewed_units.ERASE and reviewed_units.is_positional_key(rid) else "")
         if rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede):
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
-                "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
+                f"entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry{moved}")
         if rede.get("listed_unit"):
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} is listed as a {rede.get('listed_unit')}, so its withhold or "
-                "erase entry cannot carry reads_as: the unit-kind entry decides what it is")
+                f"erase entry cannot carry reads_as: the unit-kind entry decides what it is{moved}")
         if speech_kinds.FRAGESTUNDE in formats:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} stands in a Fragestunde, so its withhold or erase entry "
-                "cannot carry reads_as: its turns are read by fragestunde_turns; no entry needs a reading there yet")
+                f"cannot carry reads_as: its turns are read by fragestunde_turns; no entry needs a reading there yet{moved}")
         if speech_kinds.BEFRAGUNG in formats and reading != speech_kinds.ERKLAERUNG:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold or erase entry cannot "
-                f"read it as {reading}: a Befragung's question format decides its kinds")
+                f"read it as {reading}: a Befragung's question format decides its kinds{moved}")
         rede.set("read_unit", reading)
 
 
@@ -1247,11 +1243,14 @@ def mark_stage_direction_names(root: ET.Element) -> None:
 # name of someone a presidium tag of this sitting names, or when it stands in
 # parentheses (a stage direction; mark_stage_direction_names has renamed those
 # by now). Any other <name> prints a speaker who is not the chair.
-NAME_TAG_CHAIR_ROLE = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?\b")
-# After the role word a colon or a space, then any spaces, dashes or quotes, and the name
-# starts with a letter ("Vizepräsidentin: – Petra Pau" names Petra Pau); a label with no
-# letter after its role word names no one and keys on its printed text (chair_person).
-_NAME_TAG_CHAIR_NAME = re.compile(r"^(?:Alters|Vize)?[Pp]räsident(?:in)?(?:\s*:|\s)\W*(?:Dr\.\s+)?(?P<name>[^\W\d_].*)$")
+_CHAIR_ROLE_WORD = r"(?:Alters|Vize)?[Pp]räsident(?:in)?"
+NAME_TAG_CHAIR_ROLE = re.compile(rf"^{_CHAIR_ROLE_WORD}\b")
+# The role word and the run after it that is no name: spaces, a colon, dashes, quotes, but
+# not "(" ("Vizepräsidentin (Berlin)" names no one). chair_person drops it; after it a
+# sitting chair's name starts with a letter ("Vizepräsidentin: – Petra Pau" and
+# "Präsident–Lammert" name Petra Pau and Lammert; "Präsident: 2 Pau" names no sitting chair).
+_NAME_TAG_CHAIR_PREFIX = re.compile(rf"^(?P<role>{_CHAIR_ROLE_WORD})\b[^\w(]*")
+_NAME_TAG_CHAIR_NAME = re.compile(_NAME_TAG_CHAIR_PREFIX.pattern + r"(?:Dr\.\s+)?(?P<name>[^\W\d_].*)$")
 # The Beitrag kinds a listed speaker marker must be given by the rules.
 NAME_KIND_CONTRIBUTION = {
     "name_zwischenfrage": speech_kinds.ZWISCHENFRAGE,
@@ -1304,14 +1303,21 @@ def chair_tag(tag: str, chairs: set[str]) -> bool:
 
 
 def chair_person(tag: str) -> str:
-    """Who a chair label names: the surname, however the label prints it. The role
-    word (with or without a colon after it: "Vizepräsidentin: Petra Pau"), titles,
-    a split role word or given name (19/101 "Wo lfgang Schäuble", 19/124
-    "Vizepräsident in Claudia Roth") and words after a colon do not count; a
-    label with no name keeps its printed text."""
-    match = _NAME_TAG_CHAIR_NAME.match(tag)
-    printed = (match.group("name") if match else tag).lstrip(" ,").split(":")[0]
-    person = speech_kinds.person_name(printed)
+    """Who a chair label names: the surname, however the label prints it. One rule
+    for every printing: a leading run of spaces and commas drops (21/76
+    ",Vizepräsident Bodo Ramelow"); a leading presidium role word drops with the
+    run of spaces, colons, dashes and quotes after it ("Vizepräsidentin: – Petra
+    Pau", "Präsident–Lammert"), but not a "("; what is left is cut at its first
+    colon (words after a colon do not count) and keys on its surname, so titles, a
+    split role word or given name (19/101 "Wo lfgang Schäuble", 19/124
+    "Vizepräsident in Claudia Roth") and a bracket do not count either. With no
+    surname left, a label with a role word keys on the role word ("Vizepräsidentin
+    –", "Vizepräsidentin: –" and "Vizepräsidentin (Berlin)" are "vizeprasidentin"),
+    and one without keeps its printed text ("Dr. h. c.")."""
+    label = tag.lstrip(" ,")
+    role = _NAME_TAG_CHAIR_PREFIX.match(label)
+    printed = label[role.end() if role else 0:].split(":")[0]
+    person = speech_kinds.person_name(printed) or (speech_kinds.person_name(role.group("role")) if role else None)
     return person[0] if person else printed
 
 
@@ -1328,6 +1334,23 @@ def sitting_chairs(tags: list[ET.Element]) -> set[str]:
     return {match.group("name") for match in (_NAME_TAG_CHAIR_NAME.match(name_tag(name)) for name in tags) if match}
 
 
+def closing_bracket(text: str) -> tuple[str, str] | None:
+    """``text`` that ends in a bracket, split as (what stands before the bracket, what
+    it holds), each without its outer whitespace: "Kühn ( Tübingen)" is ("Kühn",
+    "Tübingen"). None where ``text`` does not end in ")", its last "(" is followed by
+    another ")" before the end, or the part before holds a line break. Exactly what
+    ``re.fullmatch(r"(?P<rest>.*?)\\s*\\(\\s*(?P<inner>[^()]*?)\\s*\\)", text)`` gives, in
+    one pass where that lazy match rescanned a run of spaces from every start."""
+    if not text.endswith(")"):
+        return None
+    opener = text.rfind("(")
+    if opener < 0 or ")" in text[opener + 1:-1]:
+        return None
+    rest = text[:opener].rstrip()
+    # "." matches no line break, so the old pattern failed on one before the bracket.
+    return None if "\n" in rest else (rest, text[opener + 1:-1].strip())
+
+
 def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
     """A speaker marker for a tag printed as ``<name>``, as the source prints one:
     the name fields read from the tag, the tag itself as the label. A role after
@@ -1338,25 +1361,23 @@ def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
     from the name fields and kept in the label; a title after it stays a title."""
     rest, fraktion = tag, None
     if "," not in tag:
-        match = re.fullmatch(r"(?P<rest>.*?)\s*\(\s*(?P<fraktion>[^()]*?)\s*\)", tag)
-        if match:
-            rest, fraktion = match.group("rest"), match.group("fraktion")
+        rest, fraktion = closing_bracket(tag) or (tag, None)
     rest = rest.split(",", 1)[0]
     # A presidium label a reviewed entry names (20/196): the role word is no name.
     # What separates it from the name (a colon, a dash, a quote) is no name either.
     if NAME_TAG_CHAIR_ROLE.match(rest):
         rest = re.sub(r"^\W+", "", NAME_TAG_CHAIR_ROLE.sub("", rest, count=1))
     rest = rest.strip()
-    place = re.fullmatch(r"(?P<rest>.*?)\s*\(\s*(?P<ort>[^()]*?)\s*\)", rest)
+    place = closing_bracket(rest)
     if place:
-        rest = place.group("rest")
+        rest = place[0]
     title = re.match(r"(?:(?:Dr\.|Prof\.)\s*)+", rest)
     words = rest[title.end() if title else 0:].split()
     if not words:
         raise ValueError(f"<name> {tag!r} names no person")
     name = ET.Element("name")
     for field, value in (("titel", title.group().strip() if title else ""), ("vorname", " ".join(words[:-1])),
-                         ("nachname", words[-1]), ("ortszusatz", f"({place.group('ort')})" if place else ""),
+                         ("nachname", words[-1]), ("ortszusatz", f"({place[1]})" if place else ""),
                          ("fraktion", fraktion or "")):
         if value:
             ET.SubElement(name, field).text = value
@@ -2565,12 +2586,17 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
     The entry's host is the annex ``<rede>`` ``rede_id`` names, with the parts
     split from it (``<id>:<n>``, right after it). Its run is the text paragraph
     (``ANNEX_TEXT_CLASSES``) that opens with ``first``, found once between the
-    host's last part and the next ``<rede>`` or annex heading, and each text
-    paragraph after it up to any other element or another entry's first
-    paragraph. The run goes in, in order, right after the one paragraph of the
-    host or a part that ends with ``after``; ``redner_id`` must be that unit's
-    owner. Every entry is located before any paragraph moves. An entry that does
-    not match, or two entries of one place, stop the run (``ReviewedUnitsError``).
+    host's last part and the next ``<rede>`` or annex heading. The run is
+    that paragraph through the text paragraph that ends with ``last``, found
+    once in the same stretch (it may be ``first`` itself); text paragraphs only.
+    A text paragraph after ``last`` is not moved, and the guard of
+    ``mark_annex_texts`` refuses the sitting for it. The run goes in, in order,
+    right after the one paragraph of the host or a part that ends with
+    ``after``; ``redner_id`` must be that unit's owner. Every entry is located
+    before any paragraph moves. An entry that does not match, one whose last
+    paragraph is missing, repeated or before its first, a paragraph that is not
+    text between ``first`` and ``last``, two entries of one place, or two runs
+    that overlap, stop the run (``ReviewedUnitsError``).
     """
     def is_text(element: ET.Element) -> bool:
         return (element.tag == "p" and element.get("klasse") in ANNEX_TEXT_CLASSES
@@ -2597,6 +2623,23 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: the first paragraph is found {'nowhere' if not firsts else f'{len(firsts)} times'} "
                 "as loose text after the <rede> and its parts")
+        loose = children[index:end]
+        lasts = [position for position, child in enumerate(loose)
+                 if is_text(child) and elem_text(child).endswith(clean_text(entry["last"]))]
+        if len(lasts) != 1:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the last paragraph {entry['last']!r} is found {'nowhere' if not lasts else f'{len(lasts)} times'} "
+                "as loose text after the <rede> and its parts")
+        opening = next(position for position, child in enumerate(loose) if child is firsts[0])
+        if lasts[0] < opening:
+            raise reviewed_units.ReviewedUnitsError(f"{where}: the last paragraph {entry['last']!r} stands before the first")
+        run = loose[opening:lasts[0] + 1]
+        for child in run:
+            if not is_text(child):
+                klasse = f" klasse={child.get('klasse')!r}" if child.get("klasse") is not None else ""
+                raise reviewed_units.ReviewedUnitsError(
+                    f"{where}: a <{child.tag}{klasse}> stands between the first and the last paragraph; "
+                    "a run holds text paragraphs only")
         afters = [(unit, child) for unit in units for child in unit
                   if child.tag == "p" and elem_text(child).endswith(clean_text(entry["after"]))]
         if len(afters) != 1:
@@ -2609,7 +2652,8 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: {unit.get('id')}'s owner carries Redner-ID {owner.get('id') if owner is not None else 'none'}, "
                 f"not {entry['redner_id']}")
-        located.append({"entry": entry, "where": where, "block": block, "first": firsts[0], "unit": unit, "after": after})
+        located.append({"entry": entry, "where": where, "block": block, "first": firsts[0], "run": run,
+                        "unit": unit, "after": after})
 
     for key in ("first", "after"):
         seen: dict[int, dict[str, Any]] = {}
@@ -2617,16 +2661,13 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
             other = seen.setdefault(id(item[key]), item)
             if other is not item:
                 raise reviewed_units.ReviewedUnitsError(f"{item['where']}: names the place of the entry for {other['entry']['first']!r}")
-    firsts = {id(item["first"]) for item in located}
+    # Of two runs that overlap, the later one begins inside the earlier one.
     for item in located:
-        children = list(item["block"])
-        start = next(index for index, child in enumerate(children) if child is item["first"])
-        run = [item["first"]]
-        for child in children[start + 1:]:
-            if not is_text(child) or id(child) in firsts:
-                break
-            run.append(child)
-        item["run"] = run
+        inside = {id(child) for child in item["run"][1:]}
+        for other in located:
+            if id(other["first"]) in inside:
+                raise reviewed_units.ReviewedUnitsError(
+                    f"{item['where']}: the run overlaps the run of the entry for {other['entry']['first']!r}")
     for item in located:
         unit = item["unit"]
         place = next(index for index, child in enumerate(unit) if child is item["after"]) + 1
@@ -2805,16 +2846,33 @@ def unit_identity(speaker: dict[str, Any] | None) -> str:
     return f"dip:{speaker['dip_person_id']}" if speaker.get("dip_person_id") else ""
 
 
+def owner_mismatch(entry: dict[str, str], sitting: str, key: str,
+                   speaker: dict[str, Any] | None) -> reviewed_units.ReviewedUnitsError | None:
+    """The refusal for an entry that names another speaker than the unit ``key``
+    has: an ``erase`` entry names its identity (``unit_identity``), any other
+    entry its first Redner-ID. None when they match."""
+    if entry["kind"] == reviewed_units.ERASE:
+        identity = unit_identity(speaker)
+        if identity == entry["redner_id"]:
+            return None
+        return reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} erase {key} names identity {entry['redner_id'] or '(none)'}, "
+            f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
+    owner = derive.first_redner_id((speaker or {}).get("xml_redner_id"))
+    if owner == entry["redner_id"]:
+        return None
+    return reviewed_units.ReviewedUnitsError(
+        f"scripts/reviewed_units.json: {sitting} {key} names Redner-ID {entry['redner_id']}, "
+        f"but the source's owner of {key} is {owner}; the entry is stale or misapplied")
+
+
 def check_erase_entry(entry: dict[str, str], sitting: str, key: str, speaker: dict[str, Any] | None, text: str) -> None:
     """An ``erase`` entry names its unit (ADR 0007): the speaker's identity
     matches (D8) and, for a position-built key, the fingerprint of the unit's own
     text as emitted, checked before the text is dropped (D9). Either mismatch
     stops the run: the list, not the source, needs correcting."""
-    identity = unit_identity(speaker)
-    if identity != entry["redner_id"]:
-        raise reviewed_units.ReviewedUnitsError(
-            f"scripts/reviewed_units.json: {sitting} erase {key} names identity {entry['redner_id'] or '(none)'}, "
-            f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
+    if (error := owner_mismatch(entry, sitting, key, speaker)) is not None:
+        raise error
     if reviewed_units.is_positional_key(key):
         actual = reviewed_units.text_sha256(text)
         if actual != entry["text_sha256"]:
@@ -3120,6 +3178,15 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     # Read before any rule moves a <rede>: the notice of a first edition and the file's last Rede (E16).
     first_edition = protocol_cut.first_edition_notice(root)
     sitting_entries = reviewed_units.for_sitting(sitting) if reviewed is None else reviewed
+    # A list handed here skips reviewed_units._check, so what the dicts below rely on is checked first.
+    for entry in sitting_entries:
+        where = f"scripts/reviewed_units.json: {sitting} {entry.get('kind')} {entry.get('rede_id')}"
+        if "redner_id" not in entry:
+            raise reviewed_units.ReviewedUnitsError(f"{where} has no redner_id; every entry names one")
+        if entry.get("sitting") != sitting:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where} is an entry of sitting {entry.get('sitting')}; hand one sitting's entries "
+                "(reviewed_units.for_sitting)")
     # Withhold entries name a unit as emitted; ADR 0004's kinds a whole source
     # <rede>, marked before classification (mark_reviewed_units).
     reviewed_entries = {entry["rede_id"]: entry for entry in sitting_entries
@@ -3418,11 +3485,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             entry = reviewed_entries.get(rid or "")
             if entry is not None:
                 matched_entries.add(rid)
-                owner = derive.first_redner_id((redner or {}).get("xml_redner_id"))
-                if owner != entry["redner_id"]:
-                    raise reviewed_units.ReviewedUnitsError(
-                        f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
-                        f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
+                if (error := owner_mismatch(entry, sitting, rid, redner)) is not None:
+                    raise error
                 unit_would_be, unit_kind = withheld_reading(
                     entry, label, procedural=rid in procedural_reden, refusal=refused.get(rid), sitting=sitting, rid=rid)
                 if "reads_as" in entry:
