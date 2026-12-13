@@ -841,11 +841,13 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P3
 **Depends on:** None
 
-### „Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed
+### ~~„Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later Vorgänge unnamed~~
 
 **What:** `render_html.returning_vorgaenge` and the occurrence index behind the Wochenradar read `report["agenda_items"]` (`scripts/render_html.py` around lines 1717 and 1763), which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang called after the cut and returning that week is missing from the „Wieder auf der Tagesordnung“ card and the radar, and neither says so. Found by the `/gstack-ship` adversarial review of "The Puls sparkline spans cut weeks without naming them" (2026-11-30); it predates that branch and moves no figure there. Name the cut sittings on both, as `build_site.week_cut_top_note` does for the Debattenprofil, with no count (DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte).
 
 **Why:** KW 46/2026 holds 21/108, where DIP lists 21 positions after the cut; a Vorgang among them that returns that week does not appear on the card.
+
+**Done (2026-12-13, puls-cut-notes-copy):** the card ends with a note naming the cut sittings of the shown week and every earlier week, the weeks `returning_vorgaenge` reads (never a later one). The shown week's are named and earlier ones counted, since in the reference store they run back to 19/55 (2018; 33 cut sittings, 21 in WP 21) and a list of five sorted by number hid the shown week's own sitting behind „und 28 weitere“ (landing review, owner 2026-12-13): „In Sitzung 21/108 dieser Woche und in 32 Sitzungen früherer Wochen endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen in dieser Zählung.“ A single earlier sitting is named with its week („In Sitzung 21/105 (KW 45/2026)“); no Reden or TOP count (`build_site.returning_cut_note`). The radar's note is the page-head note, which now ends with „Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der Rangfolge dieser Woche.“ No figure moves.
 
 **Effort:** S
 **Priority:** P3
@@ -873,11 +875,13 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days
+### ~~The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days~~
 
 **What:** `render_front_page`'s note „… fehlen in Redeanteil und Rangfolge dieser Woche“ names every cut sitting of the shown week, but on a weekday basis the Redeanteil card shows only the shared weekdays (`week_comparison`'s `compared_current`), so a cut sitting on another weekday is named for a card figure it is not in. Whether the Redeanteil part of that note should move onto the Redeanteil card, filtered as the Wochenpuls card's note is (`build_site._on_weekdays`), is open. Found while planning "The shown week's Wochenpuls figures lose a cut sitting's part unnamed" (2026-12-09).
 
 **Why:** The note should name exactly the sittings each figure holds.
+
+**Done (2026-12-13, puls-cut-notes-copy, owner option b):** the page-head note speaks for the Rangfolge only („… fehlen in der Rangfolge dieser Woche.“, whole week) and is the radar's note. The Redeanteil card, single-week and comparison, has its own note „… fehlen in den Anteilen aus KW …“, filtered by `_on_weekdays` on a weekday basis („der verglichenen Sitzungstage“) and whole week otherwise; no Tagesordnungspunkte sentence, since a share counts Reden only.
 
 **Effort:** S
 **Priority:** P4
@@ -899,7 +903,39 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 
 **Why:** Each note should read correctly in every branch it can take.
 
+**Done, items 1 and 3 (2026-12-13, puls-cut-notes-copy):** one template `build_site.WEEK_TOP_TAIL` („Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen {where}.“) repeats each note's own place, so no note says „auch“ or „dort“; the Wochenpuls card's place is „in den Werten aus KW …“, the shown week, so it no longer reaches the compared week's figures. Item 2 (the table header) stays open.
+
 **Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### The Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed
+
+**What:** The radar's trace of a Vorgang's first call (`render_html.vorgang_occurrences`, read for the radar rows) reads every earlier week's `agenda_items`, which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang first called after an earlier week's cut shows a later first call, or none, and the page-head note names only the shown week's cut sittings. The „Wieder auf der Tagesordnung“ card names earlier weeks' cut sittings since 2026-12-13 (`build_site.returning_cut_note`); the radar could name them the same way, under its method note. Found while planning the Puls cut-notes branch (2026-12-12).
+
+**Why:** A radar row can read as new in a week when its first call stood after an earlier cut.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
+### The Puls facts line counts a cut week's Reden and Tagesordnungspunkte without a note
+
+**What:** The page head's facts line „N Reden in M Tagesordnungspunkten“ (`render_front_page`) is a whole-week figure a cut sitting shortens too, but the note under it speaks only for the Rangfolge („… fehlen in der Rangfolge dieser Woche“). Widening its place to „in den Zahlen und der Rangfolge dieser Woche“ would cover both. Found while planning the Puls cut-notes branch (2026-12-12).
+
+**Why:** The note should name every figure the cut shortens.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
+### What the landing review of the Puls cut-notes branch left (2026-12-13)
+
+**What:** None of these moves a figure or names a wrong sitting. (a) **Tests:** no test checks that the Wochenpuls and Redeanteil cards leave out a later week's cut sitting when an older week is shown (only the page head and the returning card have that test), or that two sittings on one weekday are both named; the code handles both (red-team reproduction). `WeekCutNoteBranchTests` passes its own `where` strings to `week_cut_note`, so it pins the template, and the render wiring of the tails is pinned only for the Reden-missing branch. (b) **Wording:** two earlier cut sittings in one week read „2 Sitzungen früherer Wochen“, plural for one week; each Wochenpuls and compared-week note states its place twice („… fehlt in den Werten aus KW 24/2026. Tagesordnungspunkte … fehlen in den Werten aus KW 24/2026.“), which the all-unindexed branch needs but the others read as heavy. (c) **Predates the branch:** on a shown week with no extracted Rede the radar shows no Rangfolge, yet a cut sitting's page-head note says Reden „fehlen in der Rangfolge dieser Woche“ (the old „in Redeanteil und Rangfolge“ had the same gap). (d) **From /gstack-ship's review (2026-12-13), none reached by the reference store:** the page-head note appends the Tagesordnungspunkte sentence unconditionally (`render_front_page`, `ranking_where`). On a cut sitting where DIP lists no Rede after the cut, only Reden zu Protokoll, it would read „keine Rede … fehlt in der Rangfolge dieser Woche. Tagesordnungspunkte … fehlen in der Rangfolge dieser Woche.“ The second sentence would then be false, because the Rangfolge never ranks an item without Reden. None of the 33 cut sittings has 0 Reden after the cut, so no page shows it today. Fix: add the tail only when the sum of `reden` is above 0, or the count is a floor or unindexed. `returning_cut_note` counts entries, not distinct `sitting_label`s, so two reports of one sitting would drop „dieser Woche“ and overcount the earlier ones; the store has no duplicate Dokumentnummer. Its docstring says „33 in the reference store“ where 33 is the total, so up to 32 earlier ones. On the comparison Redeanteil card the deltas also hold the compared week's cut sittings, which only the section head's „Vergleichswerte“ note names (predates the branch). „in dieser Zählung“ on the returning card covers its count but not the first-call links of each row, and it stands under an empty card too, with no count shown.
+
+**Why:** Each note should be pinned where it renders and read right in every branch.
+
+**Effort:** S
 **Priority:** P4
 **Depends on:** None
 
