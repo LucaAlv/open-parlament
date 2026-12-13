@@ -905,6 +905,24 @@ class DipTypedGuardGapTests(unittest.TestCase):
         stored = report(dip, [speech('ID1', 'Sitte')], contributions=[contribution('ID3', sk.ZU_PROTOKOLL, 'Sitte')])
         self.assertEqual(sk.dip_typed_reden(stored), [])
 
+    # Value: protects=at one place a Befragung turn never takes what a Beitrag of its person needs to be named: DIP's one "Rede"
+    #   there explains Sitte's Frage and still names her Kurzintervention dip_types_rede, in either order of the two; fails_when=
+    #   stage 1 matches the Beitrag with the turns (the mutant that passes the place's groups with "beitrag" read as "befragung"),
+    #   the Frage keeps the "Rede" from the Kurzintervention and the release blocker goes unnamed, or a kept unit's position in the
+    #   kept-only matching is read as its index at the place; why_new=TODOS item 5 (xxviii), /land review 2026-12-13: owner
+    #   decision D3 held in stage 1 untested (stage 2's test is DipTypedUnseenTests.test_a_befragung_turn_takes_only_what_reden_and_
+    #   beitraege_leave); seam=none; no_claim=what a turn takes from a Rede at its place (test_one_matching_per_place_names_a_turn_the_
+    #   rede_leaves_short), nameless units
+    def test_a_turn_at_a_beitrags_place_leaves_it_dip_s_rede(self):
+        dip = [activity('Rede', 'Petra Sitte', '100A'), activity('Frage', 'Hans Meier', '300A'), activity('Rede', 'Otto Lang', '400A')]
+        kurz = [contribution('ID3', sk.KURZINTERVENTION, 'Sitte')]
+        frage = [contribution('ID5', sk.BEFRAGUNG_FRAGE, 'Sitte')]
+        for name, contributions in (('Beitrag first', kurz + frage), ('turn first', frage + kurz)):
+            with self.subTest(name):
+                rows = sk.dip_typed_reden(report(dip, [], contributions=contributions, formats=['befragung']))
+                self.assertEqual([(row['rede_id'], row['problem'], row['dip'], row['page'], where(row)) for row in rows],
+                                 [('ID3', 'dip_types_rede', ['rede'], '100A', None)])
+
     def gate_receipt(self, found, **overrides):
         """``run_gate`` over one cached report, with every collaborator but check 7 (and any in ``overrides``)
         answering "passed"."""
