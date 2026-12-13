@@ -555,9 +555,11 @@ class FragestundeTests(unittest.TestCase):
 
 
     # Value: protects=a Fragestunde announcement with a long run of spaces or "(" is read fast (checklist class 8);
-    #   fails_when=the party-suffix search, the "auf" cut or _ANNOUNCE_TAIL rescans the run from every start (old code: the
-    #   space run cubic, 22.6 s at 5,000; the "(" run
-    #   quadratic, 2.6 s at 40,000); why_new=TODOS item 15 name-key-hygiene leftovers; seam=none;
+    #   fails_when=the party-suffix search rescans the run from every start (old code: the space run cubic, 22.6 s at 5,000;
+    #   the "(" run quadratic, 2.6 s at 40,000), or the "auf" cut or _ANNOUNCE_TAIL loses its lookbehind and rescans a run
+    #   from every start (quadratic: at 5,000 only 0.1 s, so the cuts get their own 100,000 run; without the lookbehind
+    #   4.9 s and 35 s there, measured 2026-12-13); why_new=TODOS item 15 name-key-hygiene leftovers; the cuts' own run from
+    #   the ship coverage audit 2026-12-13 (dropping either lookbehind passed every test); seam=none;
     #   no_claim=_ANNOUNCE_NAME on "von Max " repeated before a line break (quadratic, TODOS item 15)
     def test_a_long_run_in_an_announcement_is_read_fast(self) -> None:
         for run in (" " * 5_000, "(" * 40_000):
@@ -565,6 +567,13 @@ class FragestundeTests(unittest.TestCase):
                 started = time.monotonic()
                 sk.announced_asker_details("Frage 1 des Abgeordneten Max" + run + "x")
                 # gstack-timing-ok: the bound is the contract; the old code took 22.6 s on the spaces and 2.6 s on the "(" run, the scans milliseconds
+                self.assertLess(time.monotonic() - started, 1.0)
+        # The whole function cannot carry a run this long: a cubic party-suffix search would not finish.
+        for cut in (sk._ANNOUNCE_AUF, sk._ANNOUNCE_TAIL):
+            with self.subTest(cut=cut.pattern):
+                started = time.monotonic()
+                cut.sub("", "Max" + " " * 100_000 + "x")
+                # gstack-timing-ok: the bound is the contract; without the lookbehind 4.9 s and 35 s here, with it milliseconds
                 self.assertLess(time.monotonic() - started, 1.0)
 
     # Value: protects=the linear party-suffix scan finds what the old search found: the leftmost bracket, comma or "von" that

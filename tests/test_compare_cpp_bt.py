@@ -137,10 +137,14 @@ class FoldNameTests(unittest.TestCase):
                 self.assertEqual(cmp.fold_name(name), expected)
 
     # Value: protects=the mixed-pair rule: each bracket kind is matched on its own and overlapping spans of the two kinds drop
-    #   as one; fails_when=a crossing pair leaves its other half ("c)" or "[a") as words; why_new=TODOS item 15 leftovers left
-    #   the rule open; seam=none; no_claim=that any real name crosses its brackets
+    #   as one, and a pair of one kind inside a pair of the other goes with it; fails_when=a crossing pair leaves its other half
+    #   ("c)" or "[a") as words, or the merge takes the inner span's end for the outer's, so "[AfD (alt)]" leaves "]" and the
+    #   words after the inner pair ("x [a (b) c] y" folds to "x c] y"); why_new=TODOS item 15 leftovers left the rule open;
+    #   the inner pair from the ship coverage audit 2026-12-13 (no test held the merge's max); seam=none; no_claim=that any
+    #   real name crosses its brackets
     def test_crossing_pairs_of_two_kinds_drop_as_one_span(self) -> None:
-        for name, expected in (("[a (b] c)", ""), ("x [a (b] c) y", "x y"), ("x (a [b) c] y", "x y")):
+        for name, expected in (("[a (b] c)", ""), ("x [a (b] c) y", "x y"), ("x (a [b) c] y", "x y"),
+                               ("x [a (b) c] y", "x y"), ("x (a [b] c) y", "x y"), ("Dr. Jan [AfD (alt)] Foo", "dr. jan foo")):
             with self.subTest(name):
                 self.assertEqual(cmp.fold_name(name), expected)
 
