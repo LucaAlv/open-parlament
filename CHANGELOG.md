@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.47.0] - 2026-12-13
+
+The parser now stops with a clearer message when a hand-written list of reviewed units does not fit the sitting it is given. Nothing a reader of the data or the site sees changes. The 9 sittings that carry a reviewed reading parse byte for byte as before, and no figure moves.
+
+### Fixed
+
+- **A list of reviewed units from another sitting is refused.** The parser used to apply such an entry to whatever unit of the sitting had the same id. It now stops and names both sittings.
+- **A reviewed entry without a speaker id is refused by name.** It used to crash with a bare Python error that named neither the entry nor the sitting.
+
+### Changed
+
+- **A request to remove a speech's text gets a better hint when its position may have moved.** Some removal requests name a speech by its position in the record rather than by the record's own id. When such a request stops on a check of what the speech is, the message now says the position may point at another speech and to check the text fingerprint first.
+- **One place writes the "entry names another speaker" message.** The three copies of that message now come from one function, so they cannot drift apart. The wording is unchanged.
+- **The design notes say when the chair's words before a reviewed speech are set aside.** This happens when a reviewed reading marks a speech as a question or as the speaker's own words. It assumes the chair's words before that speech introduced it, which holds for every current case.
+
 ## [0.48.46.0] - 2026-12-13
 
 The check that stops a reviewed speaker entry from landing on the chair's own label now reads every printing of a chair label by one rule. The comparison with the CPP-BT corpus now drops a name's nested brackets whole. Three text readers no longer stall on a long run of spaces or brackets in a source file. None of the 806 held sittings prints such a label or such text, so nothing a reader of the data or the site sees changes. No figure moves: an offline rebuild of the whole store with the old code and with the new gave identical results. That covers the same 61,104 speeches, 46,510 contributions, 99 withheld units and 166 withheld turns, and no changed protocol.
