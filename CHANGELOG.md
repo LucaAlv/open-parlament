@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.47.0] - 2026-12-13
+
+On the Puls page, the table under the Wochenpuls chart („Verlauf als Tabelle“) now fits a phone. Opened on a 320px screen, it used to push the whole page sideways, to 356px with the current data. Now the table scrolls inside its own box and the page keeps its width. A printed Puls page now shows the table's weeks and figures, and its last column is headed „Vorzeitig endende Protokolldateien“, since a week can hold more than one. No figure moves: only the layout, the print style and that one header change.
+
+### Fixed
+
+- **The chart's table no longer widens the page on phones.** It sits in a scroll box of its own that keyboard users can reach with Tab and that shows a focus ring. This holds at 320px and 375px, in the light and the dark theme.
+- **A printed Puls page includes the chart's table.** It prints open, with its heading as a caption, even when it was closed on screen. Browsers that cannot open a closed table for print (older than Chrome 131) still print it closed, as before.
+- **The table's last column has a plural heading.** It reads „Vorzeitig endende Protokolldateien“, because a week can list several sittings, such as „21/82, 21/83“.
+
 ## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
