@@ -113,23 +113,71 @@ def write_cpp(path: Path, rows: list[list[str]], bom: bool = False, as_zip: bool
 
 
 class FoldNameTests(unittest.TestCase):
-    # Value: protects=fold_name drops square and round brackets with what they hold, as before the linear rewrite; fails_when=a
-    #   bracket's words stay in the folded name or the case, NFC or spacing changes; why_new=TODOS "Turns DIP types otherwise"
-    #   item 15 (CPP-BT names); seam=none; no_claim=a nested name ("Beck (Köln (Nord))" folds to "beck (köln )", as before)
+    # Value: protects=fold_name drops square and round brackets with what they hold; fails_when=a bracket's words stay in the
+    #   folded name or the case, NFC or spacing changes; why_new=TODOS "Turns DIP types otherwise" item 15 (CPP-BT names);
+    #   seam=none; no_claim=nested and mixed pairs (tests below)
     def test_brackets_and_what_they_hold_drop(self) -> None:
         self.assertEqual(cmp.fold_name("Dr. Jan [AfD] Foo (Berlin)"), "dr. jan foo")
         self.assertEqual(cmp.fold_name("Müller  (A)  Ünal"), "müller ünal")
         self.assertEqual(cmp.fold_name(None), "")
 
-    # Value: protects=a long run of unclosed brackets in a name stays fast (checklist class 8); fails_when=the bracket scan
-    #   runs from each opener to the next closer, quadratic in the run (10 to 15 s for 200,000 here); why_new=TODOS "Turns DIP
-    #   types otherwise" item 15 (CPP-BT names); seam=none
+    # Value: protects=an outermost pair goes with everything it holds, a bracket inside it included, and an unmatched bracket
+    #   stays as text, as protocol_text.without_brackets reads a name; fails_when=an inner pair is dropped alone, leaving
+    #   "beck (köln )" or "[a c]", or an unclosed opener takes the words after it; why_new=TODOS item 15 name-key-hygiene
+    #   leftovers (the old scan matched only innermost pairs); seam=none; no_claim=which CPP-BT names nest (the CSV is not here)
+    def test_a_nested_pair_drops_whole(self) -> None:
+        for name, expected in (
+            ("Beck (Köln (Nord))", "beck"),
+            ("[a [b] c]", ""),
+            ("Foo [a [b] c] Bar", "foo bar"),
+            ("( a (b)", "( a"),
+            ("Beck(Köln)Pau", "beck pau"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(cmp.fold_name(name), expected)
+
+    # Value: protects=the mixed-pair rule: each bracket kind is matched on its own and overlapping spans of the two kinds drop
+    #   as one, and a pair of one kind inside a pair of the other goes with it; fails_when=a crossing pair leaves its other half
+    #   ("c)" or "[a") as words, or the merge takes the inner span's end for the outer's, so "[AfD (alt)]" leaves "]" and the
+    #   words after the inner pair ("x [a (b) c] y" folds to "x c] y"); why_new=TODOS item 15 leftovers left the rule open;
+    #   the inner pair from the ship coverage audit 2026-12-13 (no test held the merge's max); seam=none; no_claim=that any
+    #   real name crosses its brackets
+    def test_crossing_pairs_of_two_kinds_drop_as_one_span(self) -> None:
+        for name, expected in (("[a (b] c)", ""), ("x [a (b] c) y", "x y"), ("x (a [b) c] y", "x y"),
+                               ("x [a (b) c] y", "x y"), ("x (a [b] c) y", "x y"), ("Dr. Jan [AfD (alt)] Foo", "dr. jan foo")):
+            with self.subTest(name):
+                self.assertEqual(cmp.fold_name(name), expected)
+
+    # Value: protects=on round brackets fold_name drops exactly what protocol_text.without_brackets drops, and square brackets
+    #   fold like round ones; fails_when=the copied stack pass drifts from the project's (the script may not import it);
+    #   why_new=TODOS item 15 leftovers asked for a test that the two agree; seam=none; no_claim=mixed pairs (test above)
+    def test_round_brackets_agree_with_without_brackets(self) -> None:
+        import itertools
+        import unicodedata
+
+        import protocol_text
+
+        names = ["Beck (Köln (Nord))", "Petra (A (B) (C)) Pau", "(ohne Klammerende", "Beck)", ") Beck (", "a)(b", "( a (b)"]
+        for length in range(7):
+            names.extend("".join(chars) for chars in itertools.product("()aÜ ", repeat=length))
+        square = str.maketrans("()", "[]")
+        for name in names:
+            folded = cmp.fold_name(name)
+            expected = " ".join(protocol_text.without_brackets(unicodedata.normalize("NFC", name)).split()).casefold()
+            # An unmatched bracket stays as text, so the square spelling keeps its square brackets.
+            if folded != expected or cmp.fold_name(name.translate(square)) != folded.translate(square):
+                self.fail(f"{name!r}: {folded!r}, without_brackets {expected!r}, square {cmp.fold_name(name.translate(square))!r}")
+
+    # Value: protects=a long run of unclosed brackets or deep nesting in a name stays fast (checklist class 8); fails_when=the
+    #   bracket scan runs from each opener to the next closer, quadratic in the run (7.3 to 7.9 s for 200,000 with the regex
+    #   before name-key-hygiene, measured 2026-12-12); why_new=TODOS "Turns DIP types otherwise" item 15 (CPP-BT names); seam=none
     def test_a_long_unclosed_run_stays_fast(self) -> None:
-        for opener in "([":
-            with self.subTest(opener=opener):
+        for name in ("(" * 200_000 + "a", "[" * 200_000 + "a", "(" * 100_000 + ")" * 100_000,
+                     "[" * 100_000 + "]" * 100_000, "[(" * 100_000 + "a"):
+            with self.subTest(name=name[:2] + "..."):
                 started = time.monotonic()
-                cmp.fold_name(opener * 200_000 + "a")
-                # gstack-timing-ok: the bound is the contract; the quadratic scan takes 10 to 15 s here, the linear one milliseconds
+                cmp.fold_name(name)
+                # gstack-timing-ok: the bound is the contract; the regex before name-key-hygiene took 7.3 to 7.9 s on the unclosed runs, the stack pass milliseconds
                 self.assertLess(time.monotonic() - started, 1.0)
 
 

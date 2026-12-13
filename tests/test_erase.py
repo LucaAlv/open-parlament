@@ -278,6 +278,38 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 erase R2 names identity 999"):
             dip.parse_protocol_xml(sitting(rede("R1", "101", "Eins"), chair))
 
+    # Value: protects=a position-built erase key that lands on a unit a reading guard refuses says the key may have
+    #   moved, since the run stops before check_erase_entry compares text_sha256; an XML key and a withhold entry, which
+    #   have no fingerprint to check, say nothing of it; fails_when=the guard message alone sends the reader to the unit
+    #   the key now names; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open" item 10a; seam=parser
+    def test_a_positional_erase_key_on_a_reading_guard_says_to_check_the_fingerprint(self):
+        part = ('<name>Vizepräsidentin Edelgard Bulmahn: </name><p>Das Wort hat der Kollege Zwei.</p>'
+                + marker("102", "Zwei") + "<p>Frau Präsidentin! Liebe Kolleginnen und Kollegen! Zur Sache.</p>")
+        xml = sitting(rede("R1", "101", "Eins", part))
+        fingerprint = {"text_sha256": "0000000000000000"}
+        kurz = {"sitting": "18/7", "rede_id": "R1:2", "redner_id": "102", "kind": "kurzintervention", "reason": "Test."}
+        cases = {"Fragestunde": ("Fragestunde", [], "stands in a Fragestunde"),
+                 "Befragung": ("Befragung der Bundesregierung", [], "stands in a Befragung"),
+                 "listed": ("Beratung", [kurz], "is listed as a kurzintervention")}
+
+        def refusal(heading, entries):
+            with self.assertRaises(reviewed_units.ReviewedUnitsError) as caught:
+                dip.parse_protocol_xml(xml.replace("Beratung", heading), reviewed=entries)
+            return str(caught.exception)
+
+        hint = "R1:2 is built from positions, so it may now name another unit: check its text_sha256 first"
+        for label, (heading, listed, guard) in cases.items():
+            with self.subTest(label):
+                message = refusal(heading, listed + [erase("R1:2", "102", reads_as="rede", **fingerprint)])
+                self.assertIn(guard, message)
+                self.assertIn(hint, message)
+        for label, handed in (("XML key", erase("R1", "101", reads_as="rede")),
+                              ("withhold", {**withhold("R1:2", "102"), "reads_as": "rede"})):
+            with self.subTest(label):
+                message = refusal("Fragestunde", [handed])
+                self.assertIn("stands in a Fragestunde", message)
+                self.assertNotIn("text_sha256", message)
+
     # Value: protects=a unit a unit-kind entry lists (here a Kurzintervention) keeps that kind: an erase entry's reads_as
     #   beside it stops the run, and so does a withhold entry's in a list handed to parse_protocol_xml, which skips
     #   reviewed_units._check; fails_when=the reading overrides the reviewed kind and the withheld unit comes out would_be

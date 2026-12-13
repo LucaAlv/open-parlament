@@ -41,13 +41,16 @@ class StripPeriodSuffixTests(unittest.TestCase):
                 self.assertEqual(aw._strip_period_suffix(label), expected)
 
     # Value: protects=a long run of unclosed "(" in an API label stays fast (checklist class 8); fails_when=the scan runs from
-    #   each "(" to the end, quadratic in the run (10 s for 200,000 here); why_new=TODOS "Turns DIP types otherwise" item 15
-    #   (mandate labels); seam=none
+    #   each "(" to the end, quadratic in the run; why_new=TODOS "Turns DIP types otherwise" item 15 (mandate labels); the label
+    #   that ends in ")", so it reaches the cut, from the name-key-hygiene leftovers; seam=none
     def test_a_long_unclosed_run_stays_fast(self) -> None:
-        started = time.monotonic()
-        aw._strip_period_suffix("(" * 200_000 + "a")
-        # gstack-timing-ok: the bound is the contract; the quadratic scan takes 10 s here, the linear one milliseconds
-        self.assertLess(time.monotonic() - started, 1.0)
+        # The first label ends without ")" and returns before the cut; the second reaches it.
+        for label in ("(" * 200_000 + "a", "(" * 200_000 + "a) b)"):
+            with self.subTest(label[-5:]):
+                started = time.monotonic()
+                aw._strip_period_suffix(label)
+                # gstack-timing-ok: the bound is the contract; the old regex took 9.0 s and 7.2 s on these (2026-12-12), the scan milliseconds
+                self.assertLess(time.monotonic() - started, 1.0)
 
 
 class AbgeordnetenwatchPartyTests(unittest.TestCase):

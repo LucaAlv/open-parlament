@@ -13,10 +13,10 @@ Pure functions over ``ElementTree`` elements; the parser builds the row dicts.
 
 from __future__ import annotations
 
+import itertools
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 import derive
@@ -288,28 +288,31 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
 
     Stage 1: a unit and an Aktivität belong together by person (``_same_person``), page
     and quadrant. At one place, each of DIP's Aktivitäten of the types the store keeps
-    that way explains one unit of its person; an unlisted unit is named for each
-    contradicting Aktivität of its person there where some largest matching leaves the
-    unit unexplained (``_left_over``), so a unit DIP lists no Aktivität of its person at
-    (stage 2 compares it) never makes an explained neighbour look short. A listed unit
-    takes part in the matching but is never named.
+    that way explains one unit of its person, in one matching of every unit there
+    (Reden, Beiträge, Reden zu Protokoll and Befragung turns; ``_left_with``); an
+    unlisted unit that is not a Rede zu Protokoll is named for each contradicting
+    Aktivität of its person there that some largest matching leaves over together with
+    the unit, so a unit DIP lists no Aktivität of its person at (stage 2 compares it)
+    never makes an explained neighbour look short. A listed unit takes part in the
+    matching but is never named. For a unit with no name, the Aktivitäten some largest
+    matching may give it are recorded for stage 2 (``may_own``).
 
     Stage 2 (``_unseen_rows``): a unit at whose place no Aktivität of its person stands,
     or that has no place (a page-less sitting, or one whose pages run off DIP's, as
     20/80, 19/118 and 21/109), is compared by surname with the Aktivitäten of the sitting
     no unit of their person stands at. Stage 2 only adds rows; each carries ``dip_at``,
-    the places DIP prints its contradicting Aktivitäten at (None on every other row). DIP
+    each Kind with a place DIP prints it at (None on every other row). DIP
     is a lead, not the verdict: the entry in ``reviewed_units.json`` is.
     """
     activities = (report.get("api_records") or {}).get("aktivitaeten") or []
-    acts: dict[tuple[int, str], list[tuple[tuple[str, frozenset[str]], str]]] = {}
     placed: list[tuple[tuple[int, str], tuple[str, frozenset[str]], str]] = []  # each Aktivität once: place, person, type
+    at: dict[tuple[int, str], list[int]] = {}  # place -> indices into placed; both stages read placed through it
     for activity in activities:
         page = re.fullmatch(r"(\d+)\s*([A-D])", str((activity.get("fundstelle") or {}).get("seite") or ""))
         person = person_name(activity.get("titel"))
         if page and person:
             place = (int(page.group(1)), page.group(2))
-            acts.setdefault(place, []).append((person, str(activity.get("aktivitaetsart"))))
+            at.setdefault(place, []).append(len(placed))
             placed.append((place, person, str(activity.get("aktivitaetsart"))))
     units: list[dict[str, Any]] = []
     for item in [report, *(report.get("agenda_items") or [])]:
@@ -332,23 +335,35 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
         return [{"rede_id": None, "speaker": None, "page": None, "dip": [], "dip_at": None, "stored": None, "problem": "unchecked",
                  "remedy": f"{counted} Reden and Beiträge and {turns} Befragung turns, {len(activities)} DIP Aktivitäten: "
                            "refresh the sitting online once DIP has indexed it"}]
-    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    places: dict[tuple[int, str], list[dict[str, Any]]] = {}
     for unit in units:
-        if unit["place"] is not None and unit["group"] != "written":
-            groups.setdefault((unit["place"], unit["group"]), []).append(unit)
+        if unit["place"] is not None:
+            places.setdefault(unit["place"], []).append(unit)
     rows = []
-    for (place, group), members in groups.items():
-        here = acts.get(place, [])
-        explains = [_explains(group, art) for _, art in here]
-        alarm_of = [_alarm(group, art) for _, art in here]
-        fits = [[i for i, (other, _) in enumerate(here) if _same_person(unit["person"], other)] for unit in members]
-        over, acts_over = _left_over([[i for i in fit if explains[i]] for fit in fits], len(here))
+    for place, members in places.items():
+        here = at.get(place, [])
+        fits = [[i for i, index in enumerate(here) if _same_person(unit["person"], placed[index][1])] for unit in members]
+        explaining = [[i for i in fit if _explains(unit["group"], placed[here[i]][2])] for unit, fit in zip(members, fits)]
+        groups = [unit["group"] for unit in members]
+        left = _left_with(groups, explaining, len(here))
         for index, (unit, fit) in enumerate(zip(members, fits)):
-            # A contradicting Aktivität explains no unit of the group, so it is always left over.
-            alarms = sorted({alarm_of[i] for i in fit if alarm_of[i] and i in acts_over}) if index in over else []
-            if alarms and unit["unit"].get("rede_id") not in listed:
+            if unit["person"] is None:
+                # Which Aktivität here is a nameless unit's own is unknown: stage 2 tries each one stage 1 may have given it.
+                # Where some largest matching leaves it unexplained, any Aktivität here, or none (None); otherwise each
+                # explaining one some largest matching gives it, those its call leaves free without it.
+                without = None if left[index] is not None else _left_with(
+                    groups, [[] if other == index else its for other, its in enumerate(explaining)], len(here))[index]
+                unit["may_own"] = ([*here, None] if without is None
+                                   else [here[i] for i in explaining[index] if i in without])
+            if left[index] is None or unit["group"] == "written" or unit["unit"].get("rede_id") in listed:
+                continue
+            # One matching serves every group of the place, so an Aktivität that contradicts this unit may explain a unit
+            # of another group (DIP's "Rede" a Rede beside a Beitrag of its person): only one left over with it names it.
+            alarms = sorted({_alarm(unit["group"], placed[here[i]][2]) for i in fit
+                             if i in left[index] and _alarm(unit["group"], placed[here[i]][2])})
+            if alarms:
                 rows.append(_row(unit, alarms, f"{place[0]}{place[1]}"))
-    return rows + _unseen_rows(units, placed, listed)
+    return rows + _unseen_rows(units, placed, at, listed)
 
 
 def _explains(group: str, art: str) -> bool:
@@ -373,10 +388,12 @@ def _alarm(group: str, art: str) -> str | None:
     return None
 
 
-def _row(unit: dict[str, Any], alarms: list[str], page: str | None, dip_at: list[str] | None = None) -> dict[str, Any]:
+def _row(unit: dict[str, Any], alarms: list[str], page: str | None,
+         dip_at: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """The row naming ``unit`` for DIP's Kinds ``alarms``, at its stored ``page``. A
-    stage-2 row carries ``dip_at``, the places DIP prints those Aktivitäten at in page
-    order; a stage-1 row carries None (they stand at ``page``)."""
+    stage-2 row carries ``dip_at``, each of those Kinds with a place DIP prints it at
+    (``{"page": "120B", "kind": "kurzintervention"}``), in page order and by Kind within
+    a page; a stage-1 row carries None (they stand at ``page``)."""
     return {"rede_id": unit["unit"].get("rede_id"), "speaker": (unit["unit"].get("speaker") or {}).get("display_name"),
             "page": page, "dip": alarms, "dip_at": dip_at, "stored": unit["stored"],
             "problem": "dip_types_rede" if unit["group"] == "beitrag" else "dip_types_otherwise",
@@ -384,38 +401,30 @@ def _row(unit: dict[str, Any], alarms: list[str], page: str | None, dip_at: list
 
 
 def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str], tuple[str, frozenset[str]], str]],
-                 listed: Any) -> list[dict[str, Any]]:
+                 at: dict[tuple[int, str], list[int]], listed: Any) -> list[dict[str, Any]]:
     """Stage 2 of ``dip_typed_reden``: the rows of units no Aktivität of their person
     stands at (no place, or a place DIP prints otherwise).
 
     An Aktivität is taken where a stored unit of its person stands at its place (a Rede
     zu Protokoll included); the others are free. A unit with no name (19/69
-    ``ID196901400``) takes only those at its place that explain it (``_explains``) and is
-    not compared, with a place or without; the others at its place may name a unit but
-    never explain one, since one of them may be its own. All unseen units of one surname meet
-    all free Aktivitäten of that surname, wherever DIP prints them; each Aktivität
-    explains one unit of its person (``_explains``). The Reden, Beiträge and Reden zu
-    Protokoll are matched first and alone; a Frage or Antwort of a Befragung takes only
-    what they leave (``_left_over`` with them ``first``). An unlisted unit that is not a
-    Rede zu Protokoll is named for each Aktivität of its person that contradicts its Kind
-    (``_alarm``) and that some best matching of its call leaves over together with the
-    unit, so the rows do not hang on the order of the units."""
-    at: dict[tuple[int, str], list[int]] = {}
-    for index, (place, _, _) in enumerate(placed):
-        at.setdefault(place, []).append(index)
+    ``ID196901400``) is not compared, with a place or without, and its own Aktivität is
+    unknown, so each one stage 1 may have given it (``may_own``) is tried: in each try the
+    chosen one is taken and every other at its place is free like any other (a page-less
+    nameless unit takes nothing). All unseen units of one surname meet all free
+    Aktivitäten of that surname, wherever DIP prints them; each Aktivität explains one
+    unit of its person (``_explains``), and a Frage or Antwort of a Befragung takes only
+    what the Reden, Beiträge and Reden zu Protokoll leave (``_left_with``). An unlisted
+    unit that is not a Rede zu Protokoll is named for each Aktivität of its person that
+    contradicts its Kind (``_alarm``) and that some largest matching of its call, in some
+    try, leaves over together with the unit, so the rows do not hang on the order of the
+    units."""
     taken: set[int] = set()
-    suspect: set[int] = set()  # may name a unit, never explain one
+    nameless: list[list[int | None]] = []  # per placed nameless unit, the Aktivitäten it may own (None: none)
     unseen: dict[str, list[dict[str, Any]]] = {}
     for unit in units:
-        # A unit with no name takes only the Aktivitäten at its place that explain it (stage 1
-        # may have matched any of them to it), so another person's of another Kind there stays
-        # free for that person; it is not compared itself, with a place or without (with no
-        # place it takes nothing and still counts toward "unchecked"). One left free may be the
-        # nameless unit's own, of a Kind DIP gives it otherwise, so it may name a unit of its
-        # person but never explain one: explaining it could hide a contradiction.
         if unit["person"] is None:
-            for index in at.get(unit["place"], []):
-                (taken if _explains(unit["group"], placed[index][2]) else suspect).add(index)
+            if unit["place"] is not None:
+                nameless.append(unit["may_own"])
             continue
         mine = [index for index in at.get(unit["place"], []) if _same_person(unit["person"], placed[index][1])]
         taken.update(mine)
@@ -424,47 +433,73 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     rows = []
     for surname, members in unseen.items():
         indices = [index for index in range(len(placed)) if index not in taken and placed[index][1][0] == surname]
-        free = [placed[index] for index in indices]
-        fits = [[i for i, (_, person, _) in enumerate(free) if _same_person(unit["person"], person)] for unit in members]
-        explaining = [[i for i in fit if _explains(unit["group"], free[i][2]) and indices[i] not in suspect]
-                      for unit, fit in zip(members, fits)]
-        # Reden, Beiträge and Reden zu Protokoll are matched without the Befragung turns, so a
-        # turn (which DIP's Rede types explain too) neither takes nor keeps free an Aktivität
-        # one of them needs; the turns then take only what those leave.
-        kept = [index for index, unit in enumerate(members) if unit["group"] != "befragung"]
-        kept_over, kept_acts = _left_over([explaining[index] for index in kept], len(free))
-        over = {kept[position] for position in kept_over}
-        turns_over, turn_acts = (_left_over(explaining, len(free), kept) if len(kept) < len(members) else (set(), set()))
-        for index, (unit, fit) in enumerate(zip(members, fits)):
-            if unit["group"] == "written" or unit["unit"].get("rede_id") in listed:
+        pool = set(indices)
+        # A nameless unit that may own a free Aktivität of this surname owns one of them in a try, or (where it may own
+        # another, or none) none of them. The tries are the product of these options, which can grow with the nameless
+        # units of one place; the 806 sittings hold three, each alone at its place with one Aktivität, so one try a surname.
+        options = []
+        for may_own in nameless:
+            ours = [index for index in may_own if index in pool]
+            if ours:
+                options.append([*ours, None] if len(ours) < len(may_own) else ours)
+        hits: list[set[int]] = [set() for _ in members]
+        for owned in itertools.product(*options):
+            chosen = [index for index in owned if index is not None]
+            if len(set(chosen)) < len(chosen):  # two nameless units of one place never own one Aktivität
                 continue
-            # No type that names a unit explains one of its group (DIP_UNIT_KINDS and the
-            # Befragung types are apart; a Beitrag's alarm is a Rede type), so a unit and its
-            # contradicting Aktivität are never matched to each other: _left_over's rule holds.
-            left, acts_left = (turns_over, turn_acts) if unit["group"] == "befragung" else (over, kept_acts)
-            hits = [i for i in fit if _alarm(unit["group"], free[i][2]) and index in left and i in acts_left]
-            if hits:
+            free = [index for index in indices if index not in chosen]
+            fits = [[i for i, index in enumerate(free) if _same_person(unit["person"], placed[index][1])] for unit in members]
+            explaining = [[i for i in fit if _explains(unit["group"], placed[free[i]][2])] for unit, fit in zip(members, fits)]
+            left = _left_with([unit["group"] for unit in members], explaining, len(free))
+            for index, (unit, fit) in enumerate(zip(members, fits)):
+                if left[index] is not None:
+                    hits[index].update(free[i] for i in fit if i in left[index] and _alarm(unit["group"], placed[free[i]][2]))
+        for unit, found in zip(members, hits):
+            if found and unit["group"] != "written" and unit["unit"].get("rede_id") not in listed:
                 page = f"{unit['place'][0]}{unit['place'][1]}" if unit["place"] else None
-                dip_at = [f"{p}{q}" for p, q in sorted({free[i][0] for i in hits})]
-                rows.append(_row(unit, sorted({_alarm(unit["group"], free[i][2]) for i in hits}), page, dip_at))
+                pairs = sorted({(placed[index][0], _alarm(unit["group"], placed[index][2])) for index in found})
+                dip_at = [{"page": f"{p}{q}", "kind": kind} for (p, q), kind in pairs]
+                rows.append(_row(unit, sorted({kind for _, kind in pairs}), page, dip_at))
     return rows
 
 
-def _left_over(fits: list[list[int]], acts: int, first: Iterable[int] = ()) -> tuple[set[int], set[int]]:
-    """The units and the Aktivitäten that some best matching leaves unmatched (``fits``:
-    per unit, the Aktivitäten ``0 .. acts-1`` that explain it). A best matching matches
-    as many ``first`` units as any matching does and, among those, as many units. A unit
-    and an Aktivität that does not explain it, both left over, are left over together by
-    one best matching, so the rows do not hang on the order of the units.
+def _left_with(groups: list[str], explaining: list[list[int]], acts: int) -> list[set[int] | None]:
+    """Per unit of ``groups``, None where every largest matching of its call explains it,
+    else the Aktivitäten (``0 .. acts-1``) some largest matching of its call leaves over
+    with it (``explaining``: per unit, those that explain it). Reden, Beiträge and Reden
+    zu Protokoll are matched alone, so a Befragung turn (which DIP's Rede types explain
+    too) neither takes nor keeps free an Aktivität one of them needs; a turn is read from
+    the matching of every unit, which leaves it what a matching of those first would
+    leave it (``DipTypedMatchingTests``).
 
-    One matching, without recursion: the ``first`` units find augmenting paths before any
-    other unit takes an Aktivität (augmenting never unmatches a matched unit), then the
-    rest. A greedy start over all units at once would let a later unit take what a first
-    unit's path needs. Then reachability by alternating paths (Gallai–Edmonds): a
-    ``first`` unit is left over where one reaches it from an unmatched ``first`` unit,
-    any other unit where one reaches it from any unmatched unit, an Aktivität where one
+    No type that names a unit explains one of its group (``DIP_UNIT_KINDS`` and the
+    Befragung types are apart; a Beitrag's alarm is a Rede type), so a unit and a
+    contradicting Aktivität are never matched to each other, and a contradicting one in
+    the set returned for a unit is left over together with it by one largest matching
+    (``_left_over``)."""
+    kept = [unit for unit, group in enumerate(groups) if group != "befragung"]
+    left: list[set[int] | None] = [None] * len(groups)
+    over, free = _left_over([explaining[unit] for unit in kept], acts)
+    for position in over:
+        left[kept[position]] = free
+    if len(kept) < len(groups):
+        over, free = _left_over(explaining, acts)
+        for unit in over:
+            if groups[unit] == "befragung":
+                left[unit] = free
+    return left
+
+
+def _left_over(fits: list[list[int]], acts: int) -> tuple[set[int], set[int]]:
+    """The units and the Aktivitäten that some largest matching leaves unmatched
+    (``fits``: per unit, the Aktivitäten ``0 .. acts-1`` that explain it). A unit and an
+    Aktivität that does not explain it, both left over, are left over together by one
+    largest matching, so the rows do not hang on the order of the units.
+
+    One matching, without recursion: a greedy start, then an augmenting path for each
+    unit left unmatched. Then reachability by alternating paths (Gallai–Edmonds): a unit
+    is left over where one reaches it from an unmatched unit, an Aktivität where one
     reaches it from an unmatched Aktivität."""
-    first = set(first)
     owner: dict[int, int] = {}  # Aktivität -> unit
     mate: list[int | None] = [None] * len(fits)
 
@@ -489,15 +524,14 @@ def _left_over(fits: list[list[int]], acts: int, first: Iterable[int] = ()) -> t
                 if via:
                     via.pop()
 
-    for order in ([u for u in range(len(fits)) if u in first], [u for u in range(len(fits)) if u not in first]):
-        for unit in order:
-            for act in fits[unit]:
-                if act not in owner:
-                    owner[act], mate[unit] = unit, act
-                    break
-        for unit in order:
-            if mate[unit] is None:
-                augment(unit)
+    for unit, fit in enumerate(fits):
+        for act in fit:
+            if act not in owner:
+                owner[act], mate[unit] = unit, act
+                break
+    for unit in range(len(fits)):
+        if mate[unit] is None:
+            augment(unit)
 
     def units_reached(starts: list[int]) -> set[int]:
         seen, todo = set(starts), list(starts)
@@ -508,9 +542,7 @@ def _left_over(fits: list[list[int]], acts: int, first: Iterable[int] = ()) -> t
                     todo.append(owner[act])
         return seen
 
-    unmatched = [u for u in range(len(fits)) if mate[u] is None]
-    units = ({u for u in units_reached([u for u in unmatched if u in first]) if u in first}
-             | {u for u in units_reached(unmatched) if u not in first})
+    units = units_reached([u for u in range(len(fits)) if mate[u] is None])
     fitting: dict[int, list[int]] = {}
     for unit, fit in enumerate(fits):
         for act in fit:
@@ -861,8 +893,11 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     parent rewrite, a read Erklärung in a Befragung leaves the opening reports
     open), and a Zwischenfrage or own-words reading (``READ_PASSED_OVER``) leaves
     the running state alone, as a presidium ``<rede>`` does, except that it uses
-    up the chair text before it (the grant introduced the read unit): only the
-    chair text after it reaches the next ``<rede>``.
+    up all the chair text before it, top-level chair ``<p>`` text and text carried
+    across a presidium ``<rede>`` included: only the chair text after it reaches
+    the next ``<rede>``. That assumes the chair text before a read unit introduced
+    it, as in every current case; a grant meant for the speaker after the read
+    unit would be lost.
 
     Where any Kurzintervention of the open run (since the last Rede or
     Erwiderung) is listed, the main Redner's reply, or a delegated one, needs an
@@ -1043,26 +1078,76 @@ _ANNOUNCED = re.compile(r"Frage\s+\d+\s*(?P<rest>[^:]*):?")
 _ANNOUNCE_NAME = re.compile(
     r"(?:Abgeordnete[nr]?|Kolleg(?:in|en|e)|von|vom)\s+(?P<name>(?:Frau\s+|Herrn?\s+)?[A-ZÄÖÜ].*)$"
 )
-_ANNOUNCE_TAIL = re.compile(r"\s+(?:von der|von den|von dem|vom|für|aus|auf|gestellt)\b.*$")
+# A match starts only where a run of whitespace starts: the leftmost match always did, and a
+# start inside the run rescanned it (quadratic on a long run of spaces).
+_ANNOUNCE_TAIL = re.compile(r"(?<!\s)\s+(?:von der|von den|von dem|vom|für|aus|auf|gestellt)\b.*$")
+_ANNOUNCE_AUF = re.compile(r"(?<!\s)\s+auf$")
+
+
+def party_suffix(name: str) -> tuple[int, str] | None:
+    """Where a party suffix of an announced name starts and the party text it holds:
+    a bracket at the end ("Max Muster (SPD)"), a comma ("Max Muster, SPD") or "von"
+    ("Max Muster von der SPD"), each with the whitespace before it; None for none.
+    Exactly what ``re.search(r"\\s*(?:\\(([^)]+)\\)|,\\s*(.+)|\\s+von\\s+(?:der\\s+|den\\s+)?(.+))$",
+    name)`` gives as (start, first non-empty group), in one pass: that search tried
+    every start and rescanned a run of spaces or "(" from each (cubic, 22.6 s on 5,000
+    spaces). The leftmost start wins; "." matches no line break, and "$" matches at
+    the end or before a line break that ends the text."""
+    end = len(name) - 1 if name.endswith("\n") else len(name)
+    if end == 0:
+        return None
+    # run_end[i]: where the run of whitespace that starts at i ends (i itself if none).
+    run_end = list(range(len(name) + 1))
+    for index in range(len(name) - 1, -1, -1):
+        if name[index].isspace():
+            run_end[index] = run_end[index + 1]
+    last_break = name.rfind("\n", 0, end)
+    last_close = name.rfind(")", 0, end - 1)
+
+    def rest_from(first: int, latest: int) -> str | None:
+        # `.+$` after a greedy whitespace run that may give back all but its first `first` chars.
+        start = min(latest, end - 1)
+        return name[start:end] if start >= first and start > last_break else None
+
+    for index in range(end):
+        char, party = name[index], None
+        if char == "(":
+            if name[end - 1] == ")" and last_close < index < end - 2:
+                party = name[index + 1:end - 1]
+        elif char == ",":
+            party = rest_from(index + 1, run_end[index + 1])
+        elif name.startswith("von", index) and index and name[index - 1].isspace():
+            after = index + 3
+            words = run_end[after]
+            if words > after:
+                if name.startswith(("der", "den"), words) and run_end[words + 3] > words + 3:
+                    party = rest_from(words + 4, run_end[words + 3])
+                if party is None:
+                    party = rest_from(after + 1, words)
+        if party:
+            start = index
+            while start and name[start - 1].isspace():
+                start -= 1
+            return start, party
+    return None
 
 
 def announced_asker_details(announcement: str) -> tuple[str | None, str | None]:
     matches = list(_ANNOUNCED.finditer(announcement))
     if not matches:
         return None, None
-    rest = re.sub(r"\s+auf$", "", matches[-1].group("rest").strip())
+    rest = _ANNOUNCE_AUF.sub("", matches[-1].group("rest").strip())
     named = _ANNOUNCE_NAME.search(rest)
     if named is None:
         return None, None
     name = named.group("name").strip(" ,")
     party = None
-    suffix = re.search(r"\s*(?:\(([^)]+)\)|,\s*(.+)|\s+von\s+(?:der\s+|den\s+)?(.+))$", name)
+    suffix = party_suffix(name)
     if suffix:
-        candidate = next(value for value in suffix.groups() if value)
-        candidate = re.sub(r"-Fraktion$", "", candidate)
+        candidate = re.sub(r"-Fraktion$", "", suffix[1])
         if derive.zusammenschluss(candidate):
             party = candidate
-            name = name[:suffix.start()].strip()
+            name = name[:suffix[0]].strip()
     name = _ANNOUNCE_TAIL.sub("", name).strip(" ,")
     name = re.sub(r"^(?:Kolleg(?:in|en|e)|Abgeordnete[nr]?)\s+", "", name)
     if name in {"Ihnen", "Sie", "Herr", "Frau"}:
