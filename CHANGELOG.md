@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.46.0] - 2026-12-13
+## [0.48.49.0] - 2026-12-13
 
 Before a release, the check that compares each stored speech's kind with the kind DIP gives it now weighs every speech at a page together. A speech with no speaker name is handled by one rule instead of a rule patched four times. Its refusal also pairs each DIP kind with the page DIP prints it at. This changes which speech the check names in several built test cases, but no held sitting reaches any of them. No figure moves: over the 806 held sittings the check names the same speeches as before, one with today's entries (18/54 `ID1805401600`) and six with none listed, and it takes about as long (0.57 s against 0.55 s).
 
@@ -15,6 +15,69 @@ Before a release, the check that compares each stored speech's kind with the kin
 ### Added
 
 - **A test covers a Befragung question beside a Beitrag of the same person at one page.** It checks that the question does not take the DIP entry that names the Beitrag. Before, a change that broke this rule passed every test.
+
+## [0.48.48.0] - 2026-12-13
+
+On the Puls page, every note about a sitting whose Protokoll file stops partway now names exactly the sittings its own figure holds, and says where the missing Tagesordnungspunkte are missing. Before, a note could read „keine Rede … fehlt in diesen Werten. Tagesordnungspunkte … fehlen auch“, or say „fehlen dort auch“ with nothing for „dort“ to point at. The page head named every cut sitting of the week for the Redeanteil, even on a comparison that shows only some weekdays. The „Wieder auf der Tagesordnung“ card said nothing at all, although it reads Tagesordnungspunkte that stop at each cut. No figure moves: only note text changes, and the page for the newest week, KW 46/2026, renders the same as before outside the notes.
+
+### Fixed
+
+- **Each note says where its missing Tagesordnungspunkte are missing.** The sentence after a note repeats the note's own place, such as „in den Werten aus KW 46/2026“, so it never reads „auch“ after „keine Rede“ or „dort“ with nothing before it.
+- **The Wochenpuls card's note names the shown week.** It says „in den Werten aus KW …“ instead of „in diesen Werten“, so it no longer seems to cover the compared week's figures printed beside its own.
+- **The page-head note speaks for the week's ranking only.** It names every cut sitting of the week and now adds the Tagesordnungspunkte sentence.
+
+### Added
+
+- **Both Redeanteil cards have their own note.** On a comparison by weekday, it names only the cut sittings on the compared weekdays.
+- **The „Wieder auf der Tagesordnung“ card names the cut sittings it reads.** It names the shown week's and counts the earlier ones, for example „In Sitzung 21/108 dieser Woche und in 32 Sitzungen früherer Wochen“, and names a single earlier sitting with its week.
+
+## [0.48.47.0] - 2026-12-13
+
+The parser now stops with a clearer message when a hand-written list of reviewed units does not fit the sitting it is given. Nothing a reader of the data or the site sees changes. The 9 sittings that carry a reviewed reading parse byte for byte as before, and no figure moves.
+
+### Fixed
+
+- **A list of reviewed units from another sitting is refused.** The parser used to apply such an entry to whatever unit of the sitting had the same id. It now stops and names both sittings.
+- **A reviewed entry without a speaker id is refused by name.** It used to crash with a bare Python error that named neither the entry nor the sitting.
+
+### Changed
+
+- **A request to remove a speech's text gets a better hint when its position may have moved.** Some removal requests name a speech by its position in the record rather than by the record's own id. When such a request stops on a check of what the speech is, the message now says the position may point at another speech and to check the text fingerprint first.
+- **One place writes the "entry names another speaker" message.** The three copies of that message now come from one function, so they cannot drift apart. The wording is unchanged.
+- **The design notes say when the chair's words before a reviewed speech are set aside.** This happens when a reviewed reading marks a speech as a question or as the speaker's own words. It assumes the chair's words before that speech introduced it, which holds for every current case.
+
+## [0.48.46.0] - 2026-12-13
+
+The check that stops a reviewed speaker entry from landing on the chair's own label now reads every printing of a chair label by one rule. The comparison with the CPP-BT corpus now drops a name's nested brackets whole. Three text readers no longer stall on a long run of spaces or brackets in a source file. None of the 806 held sittings prints such a label or such text, so nothing a reader of the data or the site sees changes. No figure moves: an offline rebuild of the whole store with the old code and with the new gave identical results. That covers the same 61,104 speeches, 46,510 contributions, 99 withheld units and 166 withheld turns, and no changed protocol.
+
+### Fixed
+
+- **Two printings of one chair count as one chair.** "Präsident –" and "Präsident: –" used to count as two people, and "Präsident–Lammert" did not name Lammert. Now the role word and the dashes, colons and quotes after it are set aside alike. A label with no name left counts as its role word.
+- **A place in brackets after the role word names no chair.** "Vizepräsidentin (Berlin)" used to name a chair called "Berlin)". Any speaker whose label ended in "Berlin)" would then have been taken for the chair without a mark.
+- **A name with nested brackets compares whole with the CPP-BT corpus.** "Beck (Köln (Nord))" now reads as "beck", where half of the inner bracket used to stay behind. Round and square brackets that overlap drop together.
+- **Long runs of spaces or brackets no longer stall the build.** The Fragestunde asker reader took 22.6 s on 5,000 spaces and the speaker-tag reader 22.2 s on 200,000. Each now reads in one pass, with exactly the old results, and tests compare every rewritten step with the old one.
+
+## [0.48.45.0] - 2026-12-12
+
+Each listed run of loose bullet points in a zu Protokoll gegebene Rede now names its last paragraph as well as its first. A text paragraph printed right behind such a run is no longer added to that writer's Rede without a word. It now stops its sitting like any other loose text, until someone reads it and lists it. The census of speaker markers in the annexes now says that it counts the XML as the source prints it, which is 4,044 markers. The parser's check sees 4,052 after the reviewed corrections. No figure moves: the five sittings whose list entries changed parse exactly as before, and a full replay of the store on main and on this branch gives the same values.
+
+### Changed
+
+- **A run of loose bullet points ends where its list entry says.** Each of the six listed runs (18/136 twice, 18/206, 18/209, 18/243, 19/104) names the closing words of its last paragraph. A text paragraph behind it stays loose and stops its sitting. A list entry whose last paragraph is missing, found twice or printed before the first stops the run and names the entry. So does a page fragment, a page number or a speaker marker inside the run, or two runs that overlap.
+- **The 4,044 speaker markers are counted on the XML as published.** The census and the list of source errors now say so. The parser's check, after the reviewed corrections, sees 4,052. Seven of the eight extra markers are ones the reviewed list adds; the eighth is a marker in 18/46 that stands outside any speech in the source and is moved into one.
+
+## [0.48.44.0] - 2026-12-12
+
+Three guards that keep the site's links and citations right now hold for input the data does not contain today. No figure moves: no stored protocol id or rede id holds whitespace, no protocol has two Beiträge with the same card id, and every Zwischenfrage the parser emits already carries a nested id.
+
+### Fixed
+
+- **A speech without its own id is recognised however its protocol id is written.** A speech whose XML has no rede id gets one built from its protocol id. The check that spots such ids read the protocol id as given, while the builder first folds its whitespace, so a protocol id with a stray space would have made the speech's source line cite the made-up id instead of its page.
+- **Two Beiträge that would share one card id stop the build.** Each Beitrag card on a sitting page takes its id from the Beitrag's rede id. Two Beiträge whose rede ids match, also after whitespace is folded, would have had one id between them, and a link to the second would have opened the first. The page build now refuses such a protocol and names it and the rede id, wherever in the sitting the two Beiträge sit.
+
+### Added
+
+- **A test checks that every Zwischenfrage has a nested id.** A Beitrag card calls its parent „Enthaltende Rede“ only when the Beitrag's id begins with `nested:`. The test parses every test protocol and fails if any Zwischenfrage lacks that prefix.
 
 ## [0.48.43.0] - 2026-12-12
 

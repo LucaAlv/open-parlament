@@ -2977,6 +2977,7 @@
       "kind": "annex_paragraphs",
       "reason": "Strebl's two dashed points stand loose in Anlage 6 after his <rede>; the PDF prints them right after \"…auf zwei Personengruppen richten wollen:\" and before \"Ebenso dürfen wir…\" (PDF p. 169, S. 13393; docs/source-errors.md E17)",
       "first": "– Beschäftigte mit einem geringeren",
+      "last": "kleinen und mittelständischen Unternehmen.",
       "after": "auf zwei Personengruppen richten wollen:"
     },
     {
@@ -2986,6 +2987,7 @@
       "kind": "annex_paragraphs",
       "reason": "Kapschack's four dashed points stand loose in Anlage 6 after his <rede>; the PDF prints them right after \"…die wesentlichen Punkte des Entwurfs unstrittig sind:\" and before \"Ein Wort noch zu dem Vorschlag…\" (PDF p. 170, S. 13394; E17)",
       "first": "– Die Verringerung der Unverfallbarkeitsfristen",
+      "last": "Versorgungsträger wird ausgeweitet.",
       "after": "Punkte des Entwurfs unstrittig sind:"
     },
     {
@@ -3349,6 +3351,7 @@
       "kind": "annex_paragraphs",
       "reason": "Binding's three points (no dashes) stand loose in Anlage 6 after his <rede>; the PDF prints them as a list right under his opening paragraph \"…verdient hätte:\" and before \"Die Umsetzung der Änderungen der EU-Amtshilferichtlinie…\" (PDF p. 182, S. 20658; E17)",
       "first": "Bekämpfung von Gewinnkürzungen und Gewinnverlagerungen",
+      "last": "ja Überkompensation der kalten Progression",
       "after": "beschlossen – verdient hätte:"
     },
     {
@@ -3358,6 +3361,7 @@
       "kind": "annex_paragraphs",
       "reason": "Klimke's six dashed points, \"Und:\" and one more point stand loose in Anlage 20 after his <rede>; the PDF prints them right after \"…folgende Aspekte im Fokus des politischen Handelns stehen:\" and before \"Mit dem heute vorliegenden Antrag greift…\" (PDF p. 219, S. 21023; E17)",
       "first": "– Die vielfältigen Einsatzmöglichkeiten von",
+      "last": "soll ein höherer Stellenwert zukommen.",
       "after": "im Fokus des politischen Handelns stehen:"
     },
     {
@@ -3579,6 +3583,7 @@
       "kind": "annex_paragraphs",
       "reason": "Bahr's four dashed points stand loose in Anlage 9 after her <rede>; the PDF prints them right after \"…klare Verbesserungen für Kinder, Jugendliche und ihre Familien:\" and before \"In der nächsten Wahlperiode…\" (PDF pp. 231-232, S. 25089-25090; E17)",
       "first": "– Erst einmal mehr Kinderschutz",
+      "last": "Das ist ein richtiges Signal.",
       "after": "für Kinder, Jugendliche und ihre Familien:"
     },
     {
@@ -4365,6 +4370,7 @@
       "kind": "annex_paragraphs",
       "reason": "Höferlin's three numbered points stand loose in Anlage 9 after his <rede>; the PDF prints them right after \"…symptomatisch für die Digitalpolitik der Großen Koalition:\" and before \"Generell ist diese Große Koalition…\" (PDF p. 224, S. 12838; E17)",
       "first": "1. Statt das Problem wirklich",
+      "last": "innerhalb des IT-Planungsrates ernst genommen hat.",
       "after": "für die Digitalpolitik der Großen Koalition:"
     },
     {

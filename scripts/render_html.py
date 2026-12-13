@@ -2031,6 +2031,21 @@ def is_question_format(item: dict[str, Any]) -> bool:
     return bool(speech_kinds.heading_formats(item.get("heading")))
 
 
+def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) -> None:
+    """A card's HTML id is its Beitrag's occurrence id, which covers the whole
+    protocol, so two Beiträge with one key (a rede id equal after key_text) would
+    share an id and a parent link would go to the first. Persist refuses the pair
+    (primary key on contributions.id); a --no-persist render refuses it here."""
+    seen: set[str] = set()
+    sources = [report, *(report.get("agenda_items") or [])]
+    for source in sources:
+        for c in source.get("xml_contributions") or []:
+            key = contribution_occurrence_id(protocol.get("id"), source_index(source.get("index")), c["sequence"], c.get("rede_id"))
+            if key in seen:
+                raise ValueError(f"protocol {protocol.get('id')}: two Beiträge share rede id {key_text(c.get('rede_id'))!r}, so their cards would share one HTML id")
+            seen.add(key)
+
+
 def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], mp_lookup: dict[str, str] | None = None) -> str:
     cards = []
     for c in item.get("xml_contributions") or []:
@@ -3417,6 +3432,7 @@ def render_html(
         for component in load_components(features, include_dev_view=include_dev_view)
     }
     protocol = report.get("protocol") or {}
+    refuse_repeated_card_keys(report, protocol)
     summary = report.get("validation_summary") or {}
     summary_generation = report.get("summary_generation") or {}
     # The page shows the reviewed speaker; the caller's report is the cached source

@@ -438,6 +438,29 @@ class ReviewedListTests(unittest.TestCase):
         [held] = parsed["agenda_items"][0]["withheld"]
         self.assertEqual((held["would_be"], held["kind"]), ("beitrag", "erklaerung"))
 
+    # Value: protects=a handed entry without redner_id stops the run as the reviewed list's own refusal, naming the
+    #   entry; fails_when=it raises a bare KeyError, with or without reads_as; why_new=a handed list skips
+    #   reviewed_units._check; seam=parser
+    def test_a_handed_entry_without_redner_id_is_refused(self):
+        bare = {"sitting": "18/7", "rede_id": "R1", "kind": "withhold", "reason": "Test."}
+        cases = {"withhold": (bare, "18/7 withhold R1 has no redner_id"),
+                 "withhold with reads_as": ({**bare, "reads_as": "rede"}, "18/7 withhold R1 has no redner_id"),
+                 "erase": ({**bare, "kind": "erase"}, "18/7 erase R1 has no redner_id")}
+        for label, (handed, message) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                dip.parse_protocol_xml(sitting(rede("R1")), reviewed=[handed])
+
+    # Value: protects=a handed list is one sitting's entries: an entry of another sitting stops the run, naming both
+    #   sittings; fails_when=it is applied to the unit with the same rede_id; why_new=parse_protocol_xml keys a handed
+    #   list on rede_id alone; seam=parser
+    def test_a_handed_entry_of_another_sitting_is_refused(self):
+        other = entry("R1", sitting_number="18/8")
+        cases = {"withhold": (other, "18/7 withhold R1 is an entry of sitting 18/8"),
+                 "erase": ({**other, "kind": "erase"}, "18/7 erase R1 is an entry of sitting 18/8")}
+        for label, (handed, message) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                dip.parse_protocol_xml(sitting(rede("R1")), reviewed=[handed])
+
     # Value: protects=a reading whose unit changed hands stops the run on the owner mismatch, naming the entry's
     #   Redner-ID, not on whichever reading guard the unit would trip first; fails_when=mark_read_units marks the unit
     #   before the owner is checked and the run stops on the presidium guard; why_new=TODOS.md "reads_as: what the review
