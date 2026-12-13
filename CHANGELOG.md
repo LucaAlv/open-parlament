@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.45.0] - 2026-12-12
+
+Each listed run of loose bullet points in a zu Protokoll gegebene Rede now names its last paragraph as well as its first. A text paragraph printed right behind such a run is no longer added to that writer's Rede without a word. It now stops its sitting like any other loose text, until someone reads it and lists it. The census of speaker markers in the annexes now says that it counts the XML as the source prints it, which is 4,044 markers. The parser's check sees 4,052 after the reviewed corrections. No figure moves: the five sittings whose list entries changed parse exactly as before, and a full replay of the store on main and on this branch gives the same values.
+
+### Changed
+
+- **A run of loose bullet points ends where its list entry says.** Each of the six listed runs (18/136 twice, 18/206, 18/209, 18/243, 19/104) names the closing words of its last paragraph. A text paragraph behind it stays loose and stops its sitting. A list entry whose last paragraph is missing, found twice or printed before the first stops the run and names the entry. So does a page fragment, a page number or a speaker marker inside the run, or two runs that overlap.
+- **The 4,044 speaker markers are counted on the XML as published.** The census and the list of source errors now say so. The parser's check, after the reviewed corrections, sees 4,052. Seven of the eight extra markers are ones the reviewed list adds; the eighth is a marker in 18/46 that stands outside any speech in the source and is moved into one.
+
 ## [0.48.44.0] - 2026-12-12
 
 Three guards that keep the site's links and citations right now hold for input the data does not contain today. No figure moves: no stored protocol id or rede id holds whitespace, no protocol has two Beiträge with the same card id, and every Zwischenfrage the parser emits already carries a nested id.
