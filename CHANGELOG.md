@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.46.0] - 2026-12-13
+
+On the Puls page, every note about a sitting whose Protokoll file stops partway now names exactly the sittings its own figure holds, and says where the missing Tagesordnungspunkte are missing. Before, a note could read „keine Rede … fehlt in diesen Werten. Tagesordnungspunkte … fehlen auch“, or say „fehlen dort auch“ with nothing for „dort“ to point at. The page head named every cut sitting of the week for the Redeanteil, even on a comparison that shows only some weekdays. The „Wieder auf der Tagesordnung“ card said nothing at all, although it reads Tagesordnungspunkte that stop at each cut. No figure moves: only note text changes, and the page for the newest week, KW 46/2026, renders the same as before outside the notes.
+
+### Fixed
+
+- **Each note says where its missing Tagesordnungspunkte are missing.** The sentence after a note repeats the note's own place, such as „in den Werten aus KW 46/2026“, so it never reads „auch“ after „keine Rede“ or „dort“ with nothing before it.
+- **The Wochenpuls card's note names the shown week.** It says „in den Werten aus KW …“ instead of „in diesen Werten“, so it no longer seems to cover the compared week's figures printed beside its own.
+- **The page-head note speaks for the week's ranking only.** It names every cut sitting of the week and now adds the Tagesordnungspunkte sentence.
+
+### Added
+
+- **Both Redeanteil cards have their own note.** On a comparison by weekday, it names only the cut sittings on the compared weekdays.
+- **The „Wieder auf der Tagesordnung“ card names the cut sittings it reads.** It names the shown week's and counts the earlier ones, for example „In Sitzung 21/108 dieser Woche und in 32 Sitzungen früherer Wochen“, and names a single earlier sitting with its week.
+
 ## [0.48.43.0] - 2026-12-12
 
 The last 39 places where the number of Kurzinterventionen or Erwiderungen in a sitting differs from DIP's have now been read, unit by unit. 16 already had a recorded reading, 8 are sittings cut short where DIP lists turns after the cut, 2 are DIP typing errors, and 13 wait for the owner. Each of the two DIP errors was read twice, blind, and both readers kept the kind the store already gives it. No figure moves: no unit changes kind, and every Rede, Beitrag and kind count stays the same overall and per sitting.
