@@ -1027,11 +1027,12 @@ def mark_listed_units(redes: list[ET.Element], entries: dict[str, dict[str, str]
 def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]], formats: frozenset[str],
                     sitting: str) -> None:
     """Mark each ``<rede>`` of one TOP, as it stands after ``split_nested_reden``,
-    whose ``withhold`` or ``erase`` entry states what it is (``reads_as``; ``readings``
-    holds those entries by id, no unit having both kinds), for ``speech_kinds.classify_reden`` (``read_unit``), so the
-    neighbouring units are labelled from the reading, not from the misreading it
-    corrects. A separate attribute from ``listed_unit``, so a unit a ``UNIT_KINDS``
-    entry lists is still told from a read one.
+    whose ``withhold`` or ``erase`` entry states what it is (``reads_as``;
+    ``readings`` holds those entries by id, no unit having both kinds), for
+    ``speech_kinds.classify_reden`` (``read_unit``), so the neighbouring units are
+    labelled from the reading, not from the misreading it corrects. A separate
+    attribute from ``listed_unit``, so a unit a ``UNIT_KINDS`` entry lists is still
+    told from a read one.
 
     Stops the run, in this order: an entry whose unit has another owner than the
     one it names (the check the emit loop makes later for an entry without a
@@ -1041,8 +1042,11 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
     refuses); one on a unit a ``UNIT_KINDS`` entry lists, whose kind that entry
     decides; any reading in a Fragestunde TOP, whose turns ``fragestunde_turns``
     reads (no entry needs one there yet); one in a Befragung other than an
-    Erklärung. The procedural guard needs pass 1 and stays in ``withheld_reading``.
-    A reading whose id names no ``<rede>`` is left to the unmatched-entry check."""
+    Erklärung. The guards on the unit (presidium, listed, Fragestunde, Befragung)
+    stop before ``check_erase_entry`` compares ``text_sha256``, so for a
+    position-built erase key they say to check it. The procedural guard needs pass 1
+    and stays in ``withheld_reading``. A reading whose id names no ``<rede>`` is left
+    to the unmatched-entry check."""
     for rede in redes:
         rid = rede.get("id") or ""
         entry = readings.get(rid)
@@ -1051,39 +1055,31 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
         # The owner first, as the later checks make it for an entry without a reading: a unit that
         # changed hands is a stale entry, whatever else it would trip.
         speaker = parse_redner(rede.find("./p[@klasse='redner']/redner"))
-        if entry["kind"] == reviewed_units.ERASE:
-            identity = unit_identity(speaker)
-            if identity != entry["redner_id"]:
-                raise reviewed_units.ReviewedUnitsError(
-                    f"scripts/reviewed_units.json: {sitting} erase {rid} names identity {entry['redner_id'] or '(none)'}, "
-                    f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
-        else:
-            owner = derive.first_redner_id((speaker or {}).get("xml_redner_id"))
-            if owner != entry["redner_id"]:
-                raise reviewed_units.ReviewedUnitsError(
-                    f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
-                    f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
+        if (error := owner_mismatch(entry, sitting, rid, speaker)) is not None:
+            raise error
         reading = entry["reads_as"]
         if not isinstance(reading, str) or reading not in WITHHOLD_READING:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid}: reads_as {reading!r} is not one of "
                 f"{', '.join(sorted(WITHHOLD_READING))}")
+        moved = (f"; {rid} is built from positions, so it may now name another unit: check its text_sha256 first"
+                 if entry["kind"] == reviewed_units.ERASE and reviewed_units.is_positional_key(rid) else "")
         if rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede):
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
-                "entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry")
+                f"entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry{moved}")
         if rede.get("listed_unit"):
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} is listed as a {rede.get('listed_unit')}, so its withhold or "
-                "erase entry cannot carry reads_as: the unit-kind entry decides what it is")
+                f"erase entry cannot carry reads_as: the unit-kind entry decides what it is{moved}")
         if speech_kinds.FRAGESTUNDE in formats:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} stands in a Fragestunde, so its withhold or erase entry "
-                "cannot carry reads_as: its turns are read by fragestunde_turns; no entry needs a reading there yet")
+                f"cannot carry reads_as: its turns are read by fragestunde_turns; no entry needs a reading there yet{moved}")
         if speech_kinds.BEFRAGUNG in formats and reading != speech_kinds.ERKLAERUNG:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} stands in a Befragung, so its withhold or erase entry cannot "
-                f"read it as {reading}: a Befragung's question format decides its kinds")
+                f"read it as {reading}: a Befragung's question format decides its kinds{moved}")
         rede.set("read_unit", reading)
 
 
@@ -2805,16 +2801,33 @@ def unit_identity(speaker: dict[str, Any] | None) -> str:
     return f"dip:{speaker['dip_person_id']}" if speaker.get("dip_person_id") else ""
 
 
+def owner_mismatch(entry: dict[str, str], sitting: str, key: str,
+                   speaker: dict[str, Any] | None) -> reviewed_units.ReviewedUnitsError | None:
+    """The refusal for an entry that names another speaker than the unit ``key``
+    has: an ``erase`` entry names its identity (``unit_identity``), any other
+    entry its first Redner-ID. None when they match."""
+    if entry["kind"] == reviewed_units.ERASE:
+        identity = unit_identity(speaker)
+        if identity == entry["redner_id"]:
+            return None
+        return reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} erase {key} names identity {entry['redner_id'] or '(none)'}, "
+            f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
+    owner = derive.first_redner_id((speaker or {}).get("xml_redner_id"))
+    if owner == entry["redner_id"]:
+        return None
+    return reviewed_units.ReviewedUnitsError(
+        f"scripts/reviewed_units.json: {sitting} {key} names Redner-ID {entry['redner_id']}, "
+        f"but the source's owner of {key} is {owner}; the entry is stale or misapplied")
+
+
 def check_erase_entry(entry: dict[str, str], sitting: str, key: str, speaker: dict[str, Any] | None, text: str) -> None:
     """An ``erase`` entry names its unit (ADR 0007): the speaker's identity
     matches (D8) and, for a position-built key, the fingerprint of the unit's own
     text as emitted, checked before the text is dropped (D9). Either mismatch
     stops the run: the list, not the source, needs correcting."""
-    identity = unit_identity(speaker)
-    if identity != entry["redner_id"]:
-        raise reviewed_units.ReviewedUnitsError(
-            f"scripts/reviewed_units.json: {sitting} erase {key} names identity {entry['redner_id'] or '(none)'}, "
-            f"but the unit's speaker is {identity or '(none)'}; the entry is stale or misapplied")
+    if (error := owner_mismatch(entry, sitting, key, speaker)) is not None:
+        raise error
     if reviewed_units.is_positional_key(key):
         actual = reviewed_units.text_sha256(text)
         if actual != entry["text_sha256"]:
@@ -3120,6 +3133,15 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     # Read before any rule moves a <rede>: the notice of a first edition and the file's last Rede (E16).
     first_edition = protocol_cut.first_edition_notice(root)
     sitting_entries = reviewed_units.for_sitting(sitting) if reviewed is None else reviewed
+    # A list handed here skips reviewed_units._check, so what the dicts below rely on is checked first.
+    for entry in sitting_entries:
+        where = f"scripts/reviewed_units.json: {sitting} {entry.get('kind')} {entry.get('rede_id')}"
+        if "redner_id" not in entry:
+            raise reviewed_units.ReviewedUnitsError(f"{where} has no redner_id; every entry names one")
+        if entry.get("sitting") != sitting:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where} is an entry of sitting {entry.get('sitting')}; hand one sitting's entries "
+                "(reviewed_units.for_sitting)")
     # Withhold entries name a unit as emitted; ADR 0004's kinds a whole source
     # <rede>, marked before classification (mark_reviewed_units).
     reviewed_entries = {entry["rede_id"]: entry for entry in sitting_entries
@@ -3418,11 +3440,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             entry = reviewed_entries.get(rid or "")
             if entry is not None:
                 matched_entries.add(rid)
-                owner = derive.first_redner_id((redner or {}).get("xml_redner_id"))
-                if owner != entry["redner_id"]:
-                    raise reviewed_units.ReviewedUnitsError(
-                        f"scripts/reviewed_units.json: {sitting} {rid} names Redner-ID {entry['redner_id']}, "
-                        f"but the source's owner of {rid} is {owner}; the entry is stale or misapplied")
+                if (error := owner_mismatch(entry, sitting, rid, redner)) is not None:
+                    raise error
                 unit_would_be, unit_kind = withheld_reading(
                     entry, label, procedural=rid in procedural_reden, refusal=refused.get(rid), sitting=sitting, rid=rid)
                 if "reads_as" in entry:

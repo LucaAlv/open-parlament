@@ -861,8 +861,11 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     parent rewrite, a read Erklärung in a Befragung leaves the opening reports
     open), and a Zwischenfrage or own-words reading (``READ_PASSED_OVER``) leaves
     the running state alone, as a presidium ``<rede>`` does, except that it uses
-    up the chair text before it (the grant introduced the read unit): only the
-    chair text after it reaches the next ``<rede>``.
+    up all the chair text before it, top-level chair ``<p>`` text and text carried
+    across a presidium ``<rede>`` included: only the chair text after it reaches
+    the next ``<rede>``. That assumes the chair text before a read unit introduced
+    it, as in every current case; a grant meant for the speaker after the read
+    unit would be lost.
 
     Where any Kurzintervention of the open run (since the last Rede or
     Erwiderung) is listed, the main Redner's reply, or a delegated one, needs an
