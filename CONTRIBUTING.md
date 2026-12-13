@@ -16,10 +16,12 @@ python3 -m unittest discover -s tests
 
 Runs the fixture-based test suite without network access. See [First-time setup (§2)](README.md#2-first-time-setup).
 
-The browser checks require Node 22 or newer and Chrome or Chromium; CI uses
+The browser checks require Node 22 or newer and Chrome or Chromium 131 or newer
+(the print check needs `::details-content`); CI uses
 Node 24. They generate local fixtures and run in a temporary headless browser
 profile, checking repeated speech-link keyboard activation, recipe copy,
-responsive week-comparison layouts, the week radar filter, the votes archive filter, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, and bill-search matching and URL/history:
+responsive week-comparison layouts (including the Wochenpuls chart's table,
+„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, and bill-search matching and URL/history:
 
 ```bash
 node tests/run_bills_browser_check.mjs python3.13

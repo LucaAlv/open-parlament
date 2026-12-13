@@ -5191,6 +5191,20 @@ def write_week_comparison_browser_fixture(output: Path) -> None:
                 entries, features=default_selection(), today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
             )
             (output / f"{name}.html").write_text(markup, encoding="utf-8")
+        # cut.html: the sparkline table at its widest realistic cells, one kind of cut per week (one cell per week):
+        # a plain cut (KW 43), a floor „mindestens 12“ (KW 44), „Anzahl offen“ (KW 45) and two cut sittings (KW 46).
+        from test_cut_protocols import CUT, week_entry
+        floor = {**CUT, "unplaced_reden": 2,
+                 "entries": [dict(CUT["entries"][0], dip_activity_id=f"x{i}") for i in range(12)]}
+        cut = [week_entry("2026-10-22", "21/101", protocol_cut=CUT),
+               week_entry("2026-10-29", "21/104", protocol_cut=floor),
+               week_entry("2026-11-05", "21/105", protocol_cut={**CUT, "unplaced_reden": None, "entries": []},
+                          indexed=False),
+               week_entry("2026-11-12", "21/107", protocol_cut=CUT),
+               week_entry("2026-11-13", "21/108", protocol_cut=CUT)]
+        markup = build_site.render_front_page(cut, features=default_selection(), today=date(2026, 11, 16),  # pregate-literal: EXPORT_FORMAT=16 a day of the month, not the constant
+                                              week=(2026, 46))
+        (output / "cut.html").write_text(markup, encoding="utf-8")
 
 
 if __name__ == "__main__":

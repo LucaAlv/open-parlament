@@ -2686,14 +2686,16 @@ def _sparkline_missing_cell(point: dict[str, Any]) -> str:
 def render_sparkline_table(points: list[dict[str, Any]]) -> str:
     """The values of render_sparkline() as a collapsed table, oldest week first:
     each week's stored Reden and, when a plotted week holds a cut sitting, the
-    Reden DIP lists after its cuts and every cut sitting of it. Empty without
-    points (week_sparkline_points)."""
+    Reden DIP lists after its cuts and every cut sitting of it. The table sits in
+    a focusable, named .spark-table-scroll region (a div, never a section), so a
+    table wider than a phone scrolls there, not the page. Empty without points
+    (week_sparkline_points)."""
     if not points:
         return ""
     cut = any(point["cut_sittings"] for point in points)
     head = '<th scope="col">Woche</th><th scope="col" class="num">Reden</th>'
     if cut:
-        head += '<th scope="col" class="num">Laut DIP fehlende Reden</th><th scope="col">Vorzeitig endende Protokolldatei</th>'
+        head += '<th scope="col" class="num">Laut DIP fehlende Reden</th><th scope="col">Vorzeitig endende Protokolldateien</th>'
     rows = []
     for point in points:
         cells = f'<th scope="row">{esc(point["label"])}</th><td class="num">{format_int(int(point["value"]))}</td>'
@@ -2703,8 +2705,9 @@ def render_sparkline_table(points: list[dict[str, Any]]) -> str:
         rows.append(f"<tr>{cells}</tr>")
     summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")})'
     return (f'<details class="spark-table"><summary>{esc(summary)}</summary>'
+            '<div class="spark-table-scroll" tabindex="0" role="region" aria-label="Verlauf als Tabelle">'
             f'<table aria-label="Reden je Woche mit Sitzung"><thead><tr>{head}</tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table></details>')
+            f'<tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
 #: The Redeanteil rows outside the Zusammenschlüsse (CONTEXT.md, Redeanteil je

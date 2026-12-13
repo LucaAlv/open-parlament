@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.50.0] - 2026-12-13
+
+On the Puls page, the table under the Wochenpuls chart („Verlauf als Tabelle“) now fits a phone. Opened on a 320px screen, it used to push the whole page sideways, to 356px with the current data. Now the table scrolls inside its own box and the page keeps its width. A printed Puls page now shows the table's weeks and figures, and its last column is headed „Vorzeitig endende Protokolldateien“, since a week can hold more than one. No figure moves: only the layout, the print style and that one header change.
+
+### Fixed
+
+- **The chart's table no longer widens the page on phones.** It sits in a scroll box of its own that keyboard users can reach with Tab and that shows a focus ring. This holds at 320px and 375px, in the light and the dark theme.
+- **A printed Puls page includes the chart's table.** It prints open, with its heading as a caption, even when it was closed on screen. Browsers that cannot open a closed table for print (older than Chrome 131) still print it closed, as before.
+- **The table's last column has a plural heading.** It reads „Vorzeitig endende Protokolldateien“, because a week can list several sittings, such as „21/82, 21/83“.
+
 ## [0.48.49.0] - 2026-12-13
 
 Before a release, the check that compares each stored speech's kind with the kind DIP gives it now weighs every speech at a page together. A speech with no speaker name is handled by one rule instead of a rule patched four times. Its refusal also pairs each DIP kind with the page DIP prints it at. This changes which speech the check names in several built test cases, but no held sitting reaches any of them. No figure moves: over the 806 held sittings the check names the same speeches as before, one with today's entries (18/54 `ID1805401600`) and six with none listed, and it takes about as long (0.57 s against 0.55 s).

@@ -2031,7 +2031,7 @@ class WeekComparisonCutTests(unittest.TestCase):
                                          '(6 Wochen mit Sitzung)</summary>'))
         self.assertIn('<th scope="col">Woche</th><th scope="col" class="num">Reden</th>'
                       '<th scope="col" class="num">Laut DIP fehlende Reden</th>'
-                      '<th scope="col">Vorzeitig endende Protokolldatei</th>', table)
+                      '<th scope="col">Vorzeitig endende Protokolldateien</th>', table)
         rows = ['<tr><th scope="row">KW 20/2026</th><td class="num">1</td><td class="num">–</td><td>–</td></tr>',
                 '<tr><th scope="row">KW 21/2026</th><td class="num">1</td><td class="num">1</td><td>21/77</td></tr>',
                 '<tr><th scope="row">KW 22/2026</th><td class="num">1</td><td class="num">mindestens 1</td>'
@@ -2138,6 +2138,52 @@ class PersonPageTests(unittest.TestCase):
         self.assertEqual(set(voted["votes"][0]), {"vote_id", "vote", "date", "title", "topic", "detail_url"})
         # A person with no unprinted row of their own gets no note (TODOS.md; ADR 0006).
         self.assertTrue(any(mp["speech_count"] and not mp.get("unprinted") for mp in mps))
+
+
+class SparklineTableHeaderTests(unittest.TestCase):
+    """The Wochenpuls card's „Verlauf als Tabelle“: its header, its scroll region and its print rule."""
+
+    @staticmethod
+    def two_sitting_table():
+        weeks = {(2026, 23): [week_entry("2026-06-04", "21/81")],
+                 (2026, 24): [week_entry("2026-06-10", "21/82", protocol_cut=CUT),
+                              week_entry("2026-06-11", "21/83", protocol_cut=CUT)]}
+        return pulse_html.render_sparkline_table(pulse_html.week_sparkline_points(weeks, (2026, 24)))
+
+    # Value: protects=the cut-sitting column's header is plural, since a week's cell can name several sittings;
+    #   fails_when=the header reads „Protokolldatei“ over „21/82, 21/83“; why_new=TODOS "Wording of the Puls cut
+    #   notes' Tagesordnungspunkte sentence and the sparkline table's header" item 2; seam=renderer
+    def test_the_cut_sitting_header_is_plural(self):
+        table = self.two_sitting_table()
+        self.assertIn('<th scope="col">Vorzeitig endende Protokolldateien</th>', table)
+        self.assertIn("<td>21/82, 21/83</td>", table)
+        self.assertNotIn(">Vorzeitig endende Protokolldatei<", table)
+
+    # Value: protects=a table wider than a phone scrolls inside its own focusable, named region, never the page;
+    #   fails_when=the wrapper is dropped, loses tabindex or its name, or becomes a <section> (which would cut
+    #   WeekComparisonCutTests.comparison short); why_new=TODOS "The opened Puls sparkline table widens the page on
+    #   narrow phones"; seam=renderer; no_claim=the layout itself (tests/week_comparison_browser_check.js)
+    def test_the_table_sits_in_a_focusable_scroll_region(self):
+        table = self.two_sitting_table()
+        self.assertIn('</summary><div class="spark-table-scroll" tabindex="0" role="region" '
+                      'aria-label="Verlauf als Tabelle"><table aria-label="Reden je Woche mit Sitzung">', table)
+        self.assertTrue(table.endswith("</table></div></details>"))
+        self.assertNotIn("<section", table)
+
+    # Value: protects=a printed puls.html shows the collapsed table's rows; fails_when=the print block loses the
+    #   ::details-content override, the wrapper's visible overflow or the summary's caption style;
+    #   why_new=TODOS "The Puls sparkline's table does not print"; seam=render_front_page;
+    #   no_claim=the rules' effect (the print step of tests/run_bills_browser_check.mjs)
+    def test_the_print_block_opens_the_table(self):
+        html = front_page([week_entry("2026-05-21", "21/77", protocol_cut=CUT), week_entry("2026-06-04", "21/81"),
+                           week_entry("2026-06-11", "21/83")], (2026, 24))
+        self.assertIn('<details class="spark-table">', html)
+        css = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+        blocks = [body for query, body in re.findall(r"@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*)\s*\}", css, re.S)
+                  if "print" in query and ".page-actions" in body]
+        self.assertEqual(len(blocks), 1)
+        for selector in (".spark-table::details-content", ".spark-table-scroll", ".spark-table summary"):
+            self.assertIn(selector, blocks[0])
 
 
 if __name__ == "__main__":

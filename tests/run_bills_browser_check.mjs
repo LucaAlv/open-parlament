@@ -124,10 +124,74 @@ async function main() {
     if (result.columns !== (width <= 460 ? 2 : 3) || result.noOverflow !== true) throw new Error(`${label} current-only layout failed: ${JSON.stringify(result)}`);
     console.log(`PASS ${label} current-only week: ${JSON.stringify(result)}`);
   }
-  await ws.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  const weekComparisonLoaded = ws.waitEvent('Page.loadEventFired');
-  await ws.call('Page.navigate', { url: origin + '/weeks/comparison.html' }); await weekComparisonLoaded;
-  console.log(`PASS ordinary week comparison: ${JSON.stringify(await ws.evaluate(`(${weekCheck})()`))}`);
+  for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 375, 844]]) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    const weekComparisonLoaded = ws.waitEvent('Page.loadEventFired');
+    await ws.call('Page.navigate', { url: origin + '/weeks/comparison.html' }); await weekComparisonLoaded;
+    const result = await ws.evaluate(`(${weekCheck})(${JSON.stringify({ width })})`);
+    if (result.noOverflow !== true) throw new Error(`${label} ordinary week comparison overflows with its table open: ${JSON.stringify(result)}`);
+    console.log(`PASS ${label} ordinary week comparison: ${JSON.stringify(result)}`);
+  }
+  // The Wochenpuls card's „Verlauf als Tabelle“, opened, on a week holding every kind of cut cell: collect each
+  // width's result and fail once, so one run shows every failing width.
+  const cutFailures = [];
+  for (const [label, width, height] of [['narrow phone', 320, 640], ['phone', 375, 844], ['desktop', 1440, 1000]]) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    const cutLoaded = ws.waitEvent('Page.loadEventFired');
+    await ws.call('Page.navigate', { url: origin + '/weeks/cut.html' }); await cutLoaded;
+    try {
+      const result = await ws.evaluate(`(${weekCheck})(${JSON.stringify({ width })})`);
+      if (result.noOverflow !== true || !(result.summaryHeight >= 44)) throw new Error(`${width}px: ${JSON.stringify(result)}`);
+      if (width === 320) {
+        // Keyboard path: Tab from the summary lands on the scroll region, and its focus ring shows.
+        await ws.evaluate(`document.querySelector('details.spark-table summary').focus()`);
+        await ws.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await ws.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        const focus = await ws.evaluate(`(() => { const el = document.activeElement;
+          return { focused: el.tagName + '.' + el.className, wrapper: el.matches('.spark-table-scroll'), outline: getComputedStyle(el).outlineStyle }; })()`);
+        if (!focus.wrapper || focus.outline !== 'solid') throw new Error(`${width}px: Tab from the summary focused ${focus.focused} with outline-style ${focus.outline}, not the table's scroll region with a solid ring`);
+        result.tabFocus = focus;
+      }
+      console.log(`PASS ${label} cut week, table open: ${JSON.stringify(result)}`);
+    } catch (error) { cutFailures.push(`${label}: ${error.message}`); }
+  }
+  if (cutFailures.length) throw new Error(`cut week sparkline table failed at ${cutFailures.length} width(s):\n${cutFailures.join('\n')}`);
+  // Printing: the closed „Verlauf als Tabelle“ prints its rows (the Puls print block's ::details-content rule) at about
+  // an A4 page's content width, and prints the same opened.
+  await ws.call('Emulation.setDeviceMetricsOverride', { width: 680, height: 1000, deviceScaleFactor: 1, mobile: false });
+  try {
+    await ws.call('Emulation.setEmulatedMedia', { media: 'print' });
+    const printLoaded = ws.waitEvent('Page.loadEventFired');
+    await ws.call('Page.navigate', { url: origin + '/weeks/cut.html' }); await printLoaded;
+    if (!await ws.evaluate(`CSS.supports('selector(::details-content)')`)) {
+      const { product } = await ws.call('Browser.getVersion');
+      throw new Error(`Chrome at ${chrome} (${product}) lacks ::details-content; need Chrome/Chromium 131+. Set CHROME_BIN to a newer executable.`);
+    }
+    const printCheck = `(() => {
+      const details = document.querySelector('details.spark-table');
+      if (!details) throw new Error('print: details.spark-table is missing');
+      const rows = [...details.querySelectorAll('tbody tr')];
+      if (rows.length !== 4) throw new Error('print: expected the fixture\\'s 4 weeks, found ' + rows.length + ' rows');
+      const printed = rows.map(row => ({ week: row.querySelector('th').textContent, visible: row.checkVisibility(),
+        height: row.getBoundingClientRect().height, lastRight: row.lastElementChild.getBoundingClientRect().right }));
+      const bad = printed.find(row => !row.visible || !(row.height > 0) || row.lastRight > innerWidth);
+      if (bad) throw new Error('print (' + (details.open ? 'open' : 'closed') + '): row ' + bad.week + ' checkVisibility() ' + bad.visible
+        + ', height ' + bad.height + ', last cell ends at ' + bad.lastRight + ' of ' + innerWidth + 'px');
+      const summary = getComputedStyle(details.querySelector('summary'));
+      const overflowX = getComputedStyle(details.querySelector('.spark-table-scroll')).overflowX;
+      if (overflowX !== 'visible') throw new Error('print: the scroll wrapper computes overflow-x ' + overflowX + ', which can clip the table');
+      if (summary.listStyleType !== 'none' || summary.minHeight !== '0px') throw new Error('print: the summary computes list-style-type '
+        + summary.listStyleType + ' and min-height ' + summary.minHeight + ', not a plain caption');
+      return { open: details.open, innerWidth, rows: printed.length, lastRight: Math.max(...printed.map(row => row.lastRight)), overflowX };
+    })()`;
+    const closed = await ws.evaluate(printCheck);
+    await ws.evaluate(`document.querySelector('details.spark-table').open = true`);
+    const opened = await ws.evaluate(printCheck);
+    console.log(`PASS print cut week sparkline table: ${JSON.stringify({ closed, opened })}`);
+  } finally {
+    await ws.call('Emulation.setEmulatedMedia', { media: '' });
+    const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.reload'); await loaded;
+  }
   for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     const radarLoaded = ws.waitEvent('Page.loadEventFired');
