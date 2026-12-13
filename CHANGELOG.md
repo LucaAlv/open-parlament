@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.46.0] - 2026-12-13
+
+The check that stops a reviewed speaker entry from landing on the chair's own label now reads every printing of a chair label by one rule. The comparison with the CPP-BT corpus now drops a name's nested brackets whole. Three text readers no longer stall on a long run of spaces or brackets in a source file. None of the 806 held sittings prints such a label or such text, so nothing a reader of the data or the site sees changes. No figure moves: an offline rebuild of the whole store with the old code and with the new gave identical results. That covers the same 61,104 speeches, 46,510 contributions, 99 withheld units and 166 withheld turns, and no changed protocol.
+
+### Fixed
+
+- **Two printings of one chair count as one chair.** "Präsident –" and "Präsident: –" used to count as two people, and "Präsident–Lammert" did not name Lammert. Now the role word and the dashes, colons and quotes after it are set aside alike. A label with no name left counts as its role word.
+- **A place in brackets after the role word names no chair.** "Vizepräsidentin (Berlin)" used to name a chair called "Berlin)". Any speaker whose label ended in "Berlin)" would then have been taken for the chair without a mark.
+- **A name with nested brackets compares whole with the CPP-BT corpus.** "Beck (Köln (Nord))" now reads as "beck", where half of the inner bracket used to stay behind. Round and square brackets that overlap drop together.
+- **Long runs of spaces or brackets no longer stall the build.** The Fragestunde asker reader took 22.6 s on 5,000 spaces and the speaker-tag reader 22.2 s on 200,000. Each now reads in one pass, with exactly the old results, and tests compare every rewritten step with the old one.
+
 ## [0.48.45.0] - 2026-12-12
 
 Each listed run of loose bullet points in a zu Protokoll gegebene Rede now names its last paragraph as well as its first. A text paragraph printed right behind such a run is no longer added to that writer's Rede without a word. It now stops its sitting like any other loose text, until someone reads it and lists it. The census of speaker markers in the annexes now says that it counts the XML as the source prints it, which is 4,044 markers. The parser's check sees 4,052 after the reviewed corrections. No figure moves: the five sittings whose list entries changed parse exactly as before, and a full replay of the store on main and on this branch gives the same values.

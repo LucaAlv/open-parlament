@@ -268,6 +268,42 @@ class MarkerTests(unittest.TestCase):
             with self.subTest(tag), self.assertRaisesRegex(ValueError, 'names no person'):
                 dip.name_tag_marker(tag, '1', None)
 
+    # Value: protects=a tag with a long run of spaces is read fast (checklist class 8); fails_when=the lazy fullmatch of the
+    #   bracket at the end rescans the run from each start, quadratic (22.2 s on the first tag here, 43.8 s on
+    #   the second, before 2026-12-12); why_new=TODOS item
+    #   15 name-key-hygiene leftovers; seam=none; no_claim=what the marker holds for such a tag
+    def test_a_long_run_in_a_tag_is_read_fast(self):
+        for tag in ('Präsident' + ' ' * 200_000 + '-', 'Petra' + ' ' * 200_000 + '(SPD', '(' * 200_000 + 'a)'):
+            with self.subTest(tag[:5]):
+                started = time.monotonic()
+                try:
+                    dip.name_tag_marker(tag, '1', None)
+                except ValueError:
+                    pass
+                # gstack-timing-ok: the bound is the contract; the lazy fullmatch took 22.2 s and 43.8 s on the first two tags, the scan milliseconds
+                self.assertLess(time.monotonic() - started, 1.0)
+
+    # Value: protects=the linear scan of a closing bracket gives exactly what the two lazy fullmatch patterns gave (the name
+    #   fields of every reviewed unit stay as stored); fails_when=the scan differs on a newline (which "." does not match), a
+    #   whitespace character re's \s takes, an inner ")" or several "(" ; why_new=TODOS item 15 name-key-hygiene leftovers
+    #   (the rewrite must move no stored value); seam=none; no_claim=tags with a comma (the Fraktion pattern does not run)
+    def test_the_closing_bracket_scan_agrees_with_the_old_pattern(self):
+        import itertools
+        import random
+        import re
+
+        old = re.compile(r"(?P<rest>.*?)\s*\(\s*(?P<inner>[^()]*?)\s*\)")
+        alphabet = "() \n,a\xa0\x1c"
+        texts = ["".join(chars) for length in range(7) for chars in itertools.product(alphabet, repeat=length)]
+        pick = random.Random(15)
+        texts += ["".join(pick.choice(alphabet + "Pau") for _ in range(pick.randrange(7, 40))) for _ in range(20_000)]
+        texts += ['Christian Kühn ( Tübingen) (BÜNDNIS 90/DIE GRÜNEN)', 'Dr. Alexander S. Neu (DIE LINKE)', 'Kühn ( Tübingen)']
+        for text in texts:
+            match = old.fullmatch(text)
+            expected = (match.group("rest"), match.group("inner")) if match else None
+            if dip.closing_bracket(text) != expected:
+                self.fail(f"{text!r}: {dip.closing_bracket(text)!r}, old pattern {expected!r}")
+
     def test_every_tag_of_the_shipped_list_reads_as_a_person_with_a_side(self):
         for item in (e for entries in reviewed_units.load().values() for e in entries
                      if e['kind'] in reviewed_units.NAME_KINDS and e['redner_id']):
@@ -448,17 +484,59 @@ class ChairLabelKeyTests(unittest.TestCase):
             'Vizepräsidentin: Petra Pau', 'Präsident Dr. Norbert Lammert', 'Alterspräsident: Dr. Hermann Otto Solms')]
         self.assertEqual(dip.sitting_chairs(tags), {'Petra Pau', 'Norbert Lammert', 'Hermann Otto Solms'})
 
-    # Value: protects=a colon label with nothing or a dash after it keys on its printed text like the bare role word, as
+    # Value: protects=a colon label with nothing or a dash after it keys on its role word like the bare role word, as
     #   chair_person's docstring says; fails_when=the name group takes the space or the dash after the colon, so the label keys
     #   on "" or "–" and two such labels compare as one chair, or a mis-keyed entry on one passes; why_new=TODOS "Turns DIP
     #   types otherwise" item 15 (colon form, ship coverage audit 2026-12-08); seam=none
-    def test_a_colon_label_with_no_name_keys_on_its_printed_text(self):
+    def test_a_colon_label_with_no_name_keys_on_its_role_word(self):
         for label in ('Vizepräsidentin: ', 'Vizepräsidentin: –', 'Vizepräsidentin:', 'Präsident : -'):
             with self.subTest(label):
                 self.assertEqual(dip.chair_person(label), dip.chair_person(label.split(':')[0].strip()))
         self.assertEqual(dip.chair_person('Vizepräsidentin: '), 'vizeprasidentin')
         self.assertEqual(dip.chair_person('Vizepräsidentin: Petra Pau'), 'pau')
         self.assertEqual(dip.sitting_chairs([ET.fromstring('<name>Vizepräsidentin: Petra Pau</name>')]), {'Petra Pau'})
+
+    #: Printings of one chair under chair_person's one rule: the role word and the run of spaces, colons, dashes and quotes
+    #: after it drop, the rest is cut at its first colon and keys on its surname, and with no surname left the label keys on
+    #: its role word. Each group keys alike.
+    ONE_KEY = (
+        ('vizeprasidentin', ('Vizepräsidentin –', 'Vizepräsidentin: –', 'Vizepräsidentin:', 'Vizepräsidentin',
+                             'Vizepräsidentin (Berlin)')),
+        ('prasident', ('Präsident –', 'Präsident: –')),
+        ('pau', ('Präsident: 2 Pau', 'Präsident Pau')),
+        ('lammert', ('Präsident–Lammert', 'Präsident Dr. Norbert Lammert')),
+    )
+
+    # Value: protects=every printing of one chair keys alike: a dash with or without a colon, a nameless label, a bracket after
+    #   the role word, a name starting with a digit and a dash with no space; fails_when="Präsident –" keys "–" while
+    #   "Präsident: –" keys "prasident" (two keys for one chair), "Präsident: 2 Pau" keys on the role word, "Präsident–Lammert"
+    #   keys "prasident–lammert", or "Vizepräsidentin (Berlin)" keys on "(Berlin)"; why_new=TODOS item 15 name-key-hygiene
+    #   leftovers (ship review 2026-12-12 (1) to (3)); seam=none; no_claim=a split role word with no name ("Vizepräsident in"
+    #   keys "in", ADR 0004)
+    def test_every_printing_of_one_chair_keys_alike(self):
+        for key, labels in self.ONE_KEY:
+            for label in labels:
+                with self.subTest(label):
+                    self.assertEqual(dip.chair_person(label), key)
+                    self.assertTrue(dip.same_chair(label, labels[0]))
+        self.assertEqual(dip.chair_person('Dr. h. c.'), 'Dr. h. c.')
+
+    # Value: protects=sitting_chairs reads the name after the same role-word run chair_person drops, and a bracket after the
+    #   role word names no chair; fails_when="Vizepräsidentin (Berlin)" names the chair "Berlin)" and chair_tag takes any tag
+    #   ending in "Berlin)" for the chair's without a mark, a dash with no space hides "Lammert", or a name starting with a
+    #   digit is read; why_new=TODOS item 15 name-key-hygiene leftovers (ship review 2026-12-12 (1), (3)); seam=none
+    def test_sitting_chairs_reads_the_name_after_the_role_word_run(self):
+        for label, expected in (
+            ('Vizepräsidentin (Berlin)', set()),
+            ('Präsident–Lammert', {'Lammert'}),
+            ('Vizepräsidentin – Petra Pau', {'Petra Pau'}),
+            ('Vizepräsidentin: – Petra Pau', {'Petra Pau'}),
+            ('Präsident: 2 Pau', set()),
+        ):
+            with self.subTest(label):
+                self.assertEqual(dip.sitting_chairs([ET.fromstring(f'<name>{label}</name>')]), expected)
+        chairs = dip.sitting_chairs([ET.fromstring('<name>Vizepräsidentin (Berlin)</name>')])
+        self.assertFalse(dip.chair_tag('Abgeordnete Berlin)', chairs))
 
     # Value: protects=a colon label whose name follows a dash still keys on the surname, so the guard sees one chair; fails_when=
     #   the letter-start name group rejects the label and it keys on the role word (HEAD: "vizeprasidentin"; main: "pau");
@@ -469,12 +547,12 @@ class ChairLabelKeyTests(unittest.TestCase):
         self.assertTrue(dip.same_chair('Vizepräsidentin Petra Pau', label))
 
     # Value: protects=a chair label with a long run of unclosed "(" is keyed fast (checklist class 8); fails_when=the bracket
-    #   scan in speech_kinds.person_name backtracks over the run (14 to 21 s for 200,000); why_new=TODOS "Turns DIP types
+    #   scan in speech_kinds.person_name backtracks over the run (7.2 s for 200,000, measured 2026-12-12); why_new=TODOS "Turns DIP types
     #   otherwise" item 15 (parentheses); seam=none
     def test_a_long_unclosed_run_in_a_label_is_keyed_fast(self):
         started = time.monotonic()
         dip.chair_person('Vizepräsidentin ' + '(' * 200_000)
-        # gstack-timing-ok: the bound is the contract; a quadratic scan takes 14 to 21 s here, the linear pass 0.03 s
+        # gstack-timing-ok: the bound is the contract; the old `\([^)]*\)` scan took 7.2 s here (2026-12-12), the linear pass 0.03 s
         self.assertLess(time.monotonic() - started, 1.0)
 
 
