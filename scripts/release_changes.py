@@ -132,7 +132,8 @@ def _delta(previous: dict[str, Any] | None, current: dict[str, Any], *path: str)
     return {"old": dig(previous) if previous is not None else None, "new": dig(current)}
 
 
-#: A release may add at most this many newly withheld Reden (ADR 0005, D9)
+#: A release may add at most this many newly withheld units (ADR 0005, D9), Reden
+#: or not (a Beitrag still needs the owner's reading, decision of 2026-12-14),
 #: unless the owner confirms each by key; a change is recorded in the data changelog.
 WITHHELD_CAP = 2
 
@@ -276,7 +277,7 @@ def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] 
 
 def capped_units(changes: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The units a release's ``withheld_*`` entries count toward WITHHELD_CAP,
-    by key (D9, ADR 0005; D10, ADR 0007): newly withheld Reden, keys whose
+    by key (D9, ADR 0005; D10, ADR 0007): newly withheld units, keys whose
     reason turned to or from ``erased``, released erased Reden, and erased
     Beiträge added or released. A released Rede withheld for another reason does
     not count. By key: a key that moves between the two lists is in an added and
@@ -386,9 +387,10 @@ def _released_rede_line(unit: dict[str, Any], erased: set[str]) -> str:
 
 def _released_beitrag_line(unit: dict[str, Any], erased: set[str]) -> str:
     """What became of a key that left withheld_beitraege, as ``_released_rede_line``.
-    withheld_reden holds erased Reden and units read as a Beitrag kind alike; the
-    line says Einheit until the owner decides which withheld units count as Reden
-    (TODOS.md "Which withheld units count as withheld Reden outside erste-reden")."""
+    withheld_reden holds erased Reden and units read as a Beitrag kind alike, so
+    the line says Einheit: the manifest lists every withheld unit, and only those
+    ``validate_dip_protocol.WOULD_BE_REDE`` holds are withheld Reden (owner
+    decision 2026-12-14)."""
     label = ("jetzt als entfernte Einheit geführt" if _withheld_key(unit) in erased
              else "unter diesem Schlüssel nicht mehr als entfernt geführt")
     return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}"

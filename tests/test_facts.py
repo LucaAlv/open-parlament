@@ -1593,19 +1593,19 @@ class CompletenessTests(StoreCase):
         reports = [
             {
                 "protocol": {"dokumentnummer": "21/91"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_rede_count": 0, "roll_call_vote_candidate_count": 0, **WHOLE},
+                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, "roll_call_vote_candidate_count": 0, **WHOLE},
                 "acquisition": {"votes": {"acquisition_state": "not_requested"}},
             },
             {
                 "protocol": {"dokumentnummer": "21/90"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_rede_count": 0, "roll_call_scan_end": "date_passed", **WHOLE},
+                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, "roll_call_scan_end": "date_passed", **WHOLE},
                 "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
             },
             {
                 # Stamped complete by a build that did not yet record how the
                 # scan ended: it was also given to scans that ran out of pages.
                 "protocol": {"dokumentnummer": "20/97"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_rede_count": 0, **WHOLE},
+                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, **WHOLE},
                 "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
             },
             {
@@ -1614,7 +1614,7 @@ class CompletenessTests(StoreCase):
                 # ever read for this sitting, so its votes are unknown, and
                 # unknown is incomplete.
                 "protocol": {"dokumentnummer": "20/100"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_rede_count": 0, "roll_call_vote_candidate_count": 3, **WHOLE},
+                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, "roll_call_vote_candidate_count": 3, **WHOLE},
             },
             {
                 "protocol": {"dokumentnummer": "20/99"},
@@ -1625,7 +1625,7 @@ class CompletenessTests(StoreCase):
                 # Votes reused from a cache that never stamped them: complete
                 # on paper, unknown in fact.
                 "protocol": {"dokumentnummer": "20/98"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_rede_count": 0, **WHOLE},
+                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, **WHOLE},
                 "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": None}},
             },
         ]
@@ -1657,19 +1657,29 @@ class CompletenessTests(StoreCase):
             "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
         }
 
-    # Value: protects=a sitting that withheld a Rede is not complete for speeches (ADR 0005 "Facts", P1); fails_when=speeches read xml_speech_count alone; why_new=no completeness test carries withheld_rede_count; seam=completeness_from_reports
-    def test_a_sitting_that_withheld_a_rede_is_incomplete_for_speeches(self) -> None:
+    # Value: protects=a sitting that withheld a unit is not complete for speeches (ADR 0005 "Facts", P1), whatever the
+    #   unit would be, and the shown count is its withheld Reden alone (owner decision 2026-12-14); fails_when=speeches
+    #   read xml_speech_count alone, or completeness reads the Rede count, so a sitting whose withheld units are all
+    #   Beiträge reads complete; why_new=TODOS "Which withheld units count as withheld Reden outside erste-reden";
+    #   seam=completeness_from_reports
+    def test_a_sitting_that_withheld_a_unit_is_incomplete_for_speeches(self) -> None:
         completeness = facts.completeness_from_reports([
-            self.parsed_report("18/3", withheld_rede_count=2),
-            self.parsed_report("18/4", withheld_rede_count=0),
+            self.parsed_report("18/3", withheld_unit_count=3, withheld_rede_count=2),
+            self.parsed_report("18/4", withheld_unit_count=0, withheld_rede_count=0),
             self.parsed_report("18/5"),
-            *(self.parsed_report(f"18/{6 + n}", withheld_rede_count=bad) for n, bad in enumerate((-1, "2", None, True, 1.5))),
+            *(self.parsed_report(f"18/{6 + n}", withheld_unit_count=bad, withheld_rede_count=0)
+              for n, bad in enumerate((-1, "2", None, True, 1.5))),
+            self.parsed_report("18/11", withheld_unit_count=2, withheld_rede_count=0),
         ])
         self.assertEqual(
             completeness["18/3"],
-            {"votes": True, "speeches": False, "times": True, "withheld_reden": 2,
+            {"votes": True, "speeches": False, "times": True, "withheld_units": 3, "withheld_reden": 2,
              "reasons": {"votes": None, "speeches": "withheld_reden", "times": None}},
         )
+        self.assertEqual(
+            (completeness["18/11"]["speeches"], completeness["18/11"]["reasons"]["speeches"],
+             completeness["18/11"]["withheld_units"], completeness["18/11"]["withheld_reden"]),
+            (False, "withheld_reden", 2, 0))
         self.assertEqual((completeness["18/4"]["speeches"], completeness["18/4"]["reasons"]["speeches"]), (True, None))
         # Absent is unknown, and unknown is incomplete (class 5); a malformed
         # count is the same unknown, never a crash.
@@ -1678,6 +1688,15 @@ class CompletenessTests(StoreCase):
                 self.assertFalse(completeness[number]["speeches"])
                 self.assertEqual(completeness[number]["reasons"]["speeches"], "no withheld count (report predates it)")
                 self.assertNotIn("withheld_reden", completeness[number])
+                self.assertNotIn("withheld_units", completeness[number])
+        # A unit count with no valid Rede count still makes the sitting incomplete; the
+        # shown count is then unknown, never a guess.
+        for bad in (-1, "2", None, True):
+            with self.subTest(rede_count=bad):
+                state = facts.completeness_from_reports([self.parsed_report("18/3", withheld_unit_count=2,
+                                                                            withheld_rede_count=bad)])["18/3"]
+                self.assertEqual((state["speeches"], state["withheld_units"]), (False, 2))
+                self.assertNotIn("withheld_reden", state)
         # Votes are judged as before.
         self.assertTrue(completeness["18/5"]["votes"])
 
@@ -1774,13 +1793,34 @@ class CompletenessTests(StoreCase):
             "Sitzung 18/3: Reden nicht erfasst",
         )
 
+    # Value: protects=a sitting whose withheld units hold no Rede says so instead of "0 Reden zurückgehalten", and a
+    #   period gap carries both counts to the note (owner decision 2026-12-14); fails_when=the note prints the unit count
+    #   as Reden, or "0 Reden"; why_new=TODOS "Which withheld units count as withheld Reden outside erste-reden";
+    #   seam=gap_note, period_gaps
+    def test_the_gap_note_names_withheld_units_that_are_no_rede(self) -> None:
+        gap = {"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden"}
+        for units, reden, note in (("2", "0", "2 Einheiten zurückgehalten, keine Rede"),
+                                   ("1", "0", "1 Einheit zurückgehalten, keine Rede"),
+                                   ("3", "1", "1 Rede zurückgehalten"),
+                                   ("3", None, "3 Einheiten zurückgehalten"),
+                                   ("1", None, "1 Einheit zurückgehalten")):
+            with self.subTest(units=units, reden=reden):
+                shown = {**gap, "withheld_units": units, **({"withheld_reden": reden} if reden is not None else {})}
+                self.assertEqual(facts.gap_note([shown], "speeches"), f"Sitzung 18/3: {note}")
+        week = facts.Week((2014, 1), 18, ({"document_number": "18/3", "date": "2014-01-01"},))
+        completeness = facts.completeness_from_reports([self.parsed_report("18/3", withheld_unit_count=2,
+                                                                           withheld_rede_count=0)])
+        [period_gap] = facts.period_gaps(week, completeness, "speeches")
+        self.assertEqual((period_gap["withheld_units"], period_gap["withheld_reden"]), ("2", "0"))
+        self.assertEqual(facts.gap_note([period_gap], "speeches"), "Sitzung 18/3: 2 Einheiten zurückgehalten, keine Rede")
+
     # Value: protects=a withheld_reden gap with no count never prints the word None; fails_when=the note interpolates a missing count; why_new=gap.get returned None and the note read "None Reden zurückgehalten"; seam=gap_note
     def test_the_gap_note_without_a_withheld_count_prints_no_number(self) -> None:
         for gap in (
             {"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden"},
             {"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden", "withheld_reden": None},
         ):
-            self.assertEqual(facts.gap_note([gap], "speeches"), "Sitzung 18/3: Reden zurückgehalten")
+            self.assertEqual(facts.gap_note([gap], "speeches"), "Sitzung 18/3: Einheiten zurückgehalten")
 
     # Value: protects=every speeches Fakt of the week and month that holds the sitting is incomplete, votes untouched; fails_when=withheld Reden reach a published Fakt; why_new=end to end through compute; seam=compute
     def test_a_withheld_rede_keeps_its_week_and_month_incomplete_for_speeches_only(self) -> None:
@@ -1788,7 +1828,7 @@ class CompletenessTests(StoreCase):
         specs[4]["withheld"] = [{"redner_id": "x-Ada Lovelace", "rede_id": "IDW", "sequence": 9}]
         seeded = self.seed(specs)
         completeness = facts.completeness_from_reports([
-            self.parsed_report(spec["document_number"], withheld_rede_count=1 if spec.get("withheld") else 0)
+            self.parsed_report(spec["document_number"], withheld_unit_count=1 if spec.get("withheld") else 0, withheld_rede_count=1 if spec.get("withheld") else 0)
             for spec in specs
         ])
         rows = facts.compute(self.conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"})
@@ -1819,7 +1859,7 @@ class CompletenessTests(StoreCase):
         reports = [
             {
                 "protocol": {"dokumentnummer": "21/90"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_rede_count": 0, **WHOLE},
+                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, **WHOLE},
                 "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
             }
         ]
@@ -1998,7 +2038,7 @@ class CatalogCompletenessTests(StoreCase):
         specs = week_specs(10)
         seeded = self.seed(specs)
         reports = [
-            {"protocol": {"dokumentnummer": spec["document_number"]}, "validation_summary": {"xml_speech_count": 5, "withheld_rede_count": 0, **WHOLE}}
+            {"protocol": {"dokumentnummer": spec["document_number"]}, "validation_summary": {"xml_speech_count": 5, "withheld_unit_count": 0, "withheld_rede_count": 0, **WHOLE}}
             for spec in specs
         ]
         completeness = facts.completeness_from_reports(reports)
@@ -2012,7 +2052,7 @@ class CatalogCompletenessTests(StoreCase):
         reports = [
             {
                 "protocol": {"dokumentnummer": spec["document_number"]},
-                "validation_summary": {"xml_speech_count": 5, "withheld_rede_count": 0, "roll_call_scan_end": "date_passed", **WHOLE},
+                "validation_summary": {"xml_speech_count": 5, "withheld_unit_count": 0, "withheld_rede_count": 0, "roll_call_scan_end": "date_passed", **WHOLE},
                 "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": None if index == 4 else "2026-09-28T10:00:00Z"}},
             }
             for index, spec in enumerate(specs)

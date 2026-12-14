@@ -102,6 +102,29 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_rede_count"], 1)
         self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_word_count"], 3)
 
+    # Value: protects=a withheld unit counts as a withheld Rede only where it would be stored as one (would_be speech
+    #   or unreviewed), while completeness still counts every unit (owner decision 2026-12-14); fails_when=one count
+    #   serves both, so a unit read as a Beitrag reads as a withheld Rede, or a sitting whose withheld units are all
+    #   Beiträge reads complete; why_new=TODOS "Which withheld units count as withheld Reden outside erste-reden";
+    #   seam=contribution_summary
+    def test_the_summary_counts_withheld_units_and_withheld_reden_apart(self):
+        parsed = dip.parse_protocol_xml(sitting(rede("R1"), rede("R2", "Zwei"), rede("R3", "Drei")),
+                                        reviewed=[entry("R2"), {**entry("R3"), "reads_as": "erwiderung"}])
+        self.assertEqual([(w["rede_id"], w["would_be"]) for w in parsed["agenda_items"][0]["withheld"]],
+                         [("R2", "speech"), ("R3", "beitrag")])
+        summary = dip.contribution_summary(parsed["agenda_items"])
+        self.assertEqual((summary["withheld_unit_count"], summary["withheld_rede_count"]), (2, 1))
+        self.assertEqual(dip.WOULD_BE_REDE, ("speech", "unreviewed"))
+
+    # Value: protects=the Dossier calls withheld units Reden exactly where they count as withheld Reden (would_be speech
+    #   or unreviewed, owner decision 2026-12-14); fails_when=an undecided unit is called an Einheit while the counts take
+    #   it for a Rede; why_new=the noun read "speech" alone; seam=withheld_noun
+    def test_the_dossier_calls_withheld_units_reden_by_the_rede_rule(self):
+        for values, noun in ((["speech", "unreviewed"], "Reden"), (["speech", "own_words"], "Einheiten"),
+                             (["beitrag"], "Einheit"), (["unreviewed"], "Rede")):
+            with self.subTest(values):
+                self.assertEqual(html.withheld_noun([{"would_be": value} for value in values], len(values)), noun)
+
     # Value: protects=the refusal is caught by type, so a withheld Rede is never confused with a refused sitting;
     #   fails_when=either located site raises a plain ValueError; why_new=new type; seam=none
     def test_located_refusals_are_typed(self):
@@ -347,7 +370,8 @@ class ParserTests(unittest.TestCase):
                          {"speech", "beitrag", "zu_protokoll", "procedural", "unreviewed", "own_words"})
 
     # Value: protects=Codex's scenario for item 15: in a Befragung, a member's question withheld for an unresolved
-    #   speaker is a Beitrag, so the file prints one Rede, not two; withheld_rede_count still counts it (completeness);
+    #   speaker is a Beitrag, so the file prints one Rede, not two; withheld_unit_count still counts it (completeness),
+    #   withheld_rede_count does not (owner decision 2026-12-14);
     #   fails_when=the withheld question counts as a printed Rede and a cut file reads whole; why_new=item 15; seam=parser
     def test_a_withheld_befragung_question_is_no_printed_rede(self):
         member_with_unresolved = (f'<rede id="R2">{owner("R2", "Frager")}<p>Eine Frage an die Ministerin?</p>'
@@ -358,7 +382,8 @@ class ParserTests(unittest.TestCase):
         top = parsed["agenda_items"][0]
         self.assertEqual(([s["rede_id"] for s in top["speeches"]], [w["rede_id"] for w in top["withheld"]]), (["R1"], ["R2"]))
         self.assertEqual(protocol_cut.cut_summary(parsed, [])["printed_reden"], 1)
-        self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_rede_count"], 1)
+        summary = dip.contribution_summary(parsed["agenda_items"])
+        self.assertEqual((summary["withheld_unit_count"], summary["withheld_rede_count"]), (1, 0))
 
     # Value: protects=a withheld Rede reconciles as withheld, and a Rede left with no status still refuses the sitting;
     #   fails_when=withholding skips record_status or the reconciliation stops checking; why_new=PR 1 had no withheld status; seam=none
@@ -767,6 +792,34 @@ class StoreTests(unittest.TestCase):
         [row] = build._withheld_coverage(conn)["by_fraktion"]
         self.assertEqual((row["fraktion"], row["words_withheld"], row["words_stored"], row["share"]), ("Gruppe Die Linke", 3, 3, 0.5))
 
+    # Value: protects=N9 counts a withheld unit as a withheld Rede only where it would be stored as one (speech,
+    #   unreviewed), and its words where they are words of a Rede the share's denominator (speeches) also counts:
+    #   speech, unreviewed and own_words (the rest of a Rede counted where it begins); the manifest still lists every
+    #   unit (owner decision 2026-12-14); fails_when=a Beitrag, a procedural unit or a Rede zu Protokoll (stored in
+    #   contributions, not speeches) counts as a withheld Rede or adds words; why_new=TODOS "Which withheld units count
+    #   as withheld Reden outside erste-reden"; seam=_withheld_coverage
+    def test_withheld_coverage_counts_only_the_units_that_would_be_reden(self):
+        units = {"R2": "speech", "R3": "unreviewed", "R4": "own_words", "R5": "zu_protokoll", "R6": "beitrag",
+                 "R7": "procedural"}
+        xml = sitting(rede("R1"), *(rede(rid, f"Name{rid}") for rid in units))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        conn = store.connect(Path(tmp.name) / "store.sqlite")
+        self.addCleanup(conn.close)
+        store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=[entry(rid) for rid in units])))
+        conn.executemany("UPDATE withheld_units SET would_be = ? WHERE rede_id = ?", [(v, k) for k, v in units.items()])
+        coverage = build._withheld_coverage(conn)
+        [year] = coverage["by_year"]
+        # Each unit holds three words ("Rede von NameR2."); R1 is the stored Rede.
+        self.assertEqual((year["reden_stored"], year["words_stored"], year["reden_withheld"], year["words_withheld"]),
+                         (1, 3, 2, 9))
+        self.assertEqual([(r["fraktion"], r["reden_withheld"], r["words_withheld"]) for r in coverage["by_fraktion"]],
+                         [("SPD", 2, 9)])
+        self.assertEqual([(r["document_number"], r["reden_withheld"], r["words_withheld"]) for r in coverage["by_sitting"]],
+                         [("18/7", 2, 9)])
+        self.assertEqual(coverage["unit_count"], 6)
+        self.assertEqual([unit["rede_id"] for unit in coverage["units"]], list(units))
+
     # Value: protects=D5: the run summary names every withheld Rede the new store adds, and the ones it releases;
     #   fails_when=a new withheld Rede passes silently; why_new=D5; seam=none
     def test_the_run_summary_lists_newly_withheld_reden(self):
@@ -777,10 +830,10 @@ class StoreTests(unittest.TestCase):
                 store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=[])))
                 conn.close()
             lines = build.newly_withheld_lines(old, new)
-            self.assertIn("[summary] 1 newly withheld Rede(n)", lines[0])
+            self.assertIn("[summary] 1 newly withheld unit(s)", lines[0])
             self.assertIn("18/7 R2, Zwei (SPD): refused_nested_contribution", lines[1])
             released = build.newly_withheld_lines(new, old)
-            self.assertIn("[summary] 1 Rede(n) no longer in withheld_units", released[0])
+            self.assertIn("[summary] 1 unit(s) no longer in withheld_units", released[0])
             self.assertIn("18/7 R2, Zwei (SPD): was refused_nested_contribution: ", released[1])
             self.assertNotIn("--confirm-withheld", "\n".join(released))
             self.assertEqual(build.newly_withheld_lines(Path(tmp) / "missing.sqlite", old), [])
@@ -798,7 +851,7 @@ class StoreTests(unittest.TestCase):
                 store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=entries)))
                 conn.close()
             header, erased, refused, cap = build.newly_withheld_lines(old, new)
-            self.assertEqual(header, "[summary] 2 Rede(n) no longer in withheld_units:")
+            self.assertEqual(header, "[summary] 2 unit(s) no longer in withheld_units:")
             self.assertEqual(erased, f"  18/7 R1, Haupt (SPD): was erased: {te.REASON}")
             self.assertIn("18/7 R2, Zwei (SPD): was refused_nested_contribution: ", refused)
             # Only the erased R1 counts toward the cap (TODOS (q): one closing line, not a promise per section).
@@ -845,13 +898,13 @@ class RunSummaryErasureTests(unittest.TestCase):
         #   detail, besides the two erased Beiträge; fails_when=the summary counts the erased Rede toward the cap but
         #   lists no line for it, so the owner sees three units and two names; why_new=the asserts above counted it
         #   only; seam=none
-        self.assertIn("[summary] 1 newly withheld Rede(n), outside every count (ADR 0005):", added)
+        self.assertIn("[summary] 1 newly withheld unit(s), outside every count (ADR 0005):", added)
         self.assertIn(f"  18/30 ID1, Meier (SPD): erased: {te.REASON}", added)
         released = build.newly_withheld_lines(paths["mixed"], paths["plain"])
         self.assertIn("[summary] 2 erased Beiträge no longer in withheld_contributions:", released)
         self.assertIn(f"  18/30 N2, Wolf Biermann: was erased: {te.REASON}", released)
         changed = build.newly_withheld_lines(paths["withheld"], paths["mixed"])
-        self.assertIn("[summary] 1 withheld Rede(n) whose reason turned to or from erased:", changed)
+        self.assertIn("[summary] 1 withheld unit(s) whose reason turned to or from erased:", changed)
         self.assertIn(f"  18/30 ID1, Meier (SPD): was reviewed, now erased: {te.REASON}", changed)
         self.assertTrue(changed[-1].startswith("[summary] 3 of these count toward the withheld cap"), changed[-1])
         back = build.newly_withheld_lines(paths["mixed"], paths["withheld"])
@@ -888,7 +941,7 @@ class RunSummaryErasureTests(unittest.TestCase):
         conn.commit()
         conn.close()
         self.assertEqual(build.newly_withheld_lines(paths["withheld"], flipped), [
-            "[summary] 1 withheld Rede(n) whose would_be changed:",
+            "[summary] 1 withheld unit(s) whose would_be changed:",
             "  18/30 ID1, Meier (SPD): reviewed, would_be was speech, now beitrag: Test."])
         self.assertEqual(build.newly_withheld_lines(paths["withheld"], paths["withheld"]), [])
         # A schema 18 store this build replaces: no would_be column, so no would_be change, the reason changes as before.
@@ -917,7 +970,7 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertEqual("\n".join(to_beitrag).count("ID216604700"), 2)
         self.assertTrue(to_beitrag[-1].startswith("[summary] 1 of these counts toward the withheld cap"), to_beitrag[-1])
         to_rede = build.newly_withheld_lines(paths["beitrag"], paths["rede"])
-        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased Rede", to_rede)
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now an erased unit", to_rede)
         self.assertEqual("\n".join(to_rede).count("ID216604700"), 2)
         # Value: protects=TODOS (p), (t): an erased Beitrag whose erase entry was withdrawn while the rede Kind entry
         #   withholds the key as a Rede for another reason says that reason, and a reviewed Rede that becomes an erased
@@ -927,8 +980,8 @@ class RunSummaryErasureTests(unittest.TestCase):
         #   (test_erase.test_a_key_now_withheld_for_another_reason_is_named_for_the_read)
         paths.update(self.stores(xml, "21/66", reviewed=[te.KIND_REDE, te.withhold("ID216604700", "11004672", "21/66")]))
         lifted = build.newly_withheld_lines(paths["beitrag"], paths["reviewed"])
-        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now a withheld Rede (reviewed)", lifted)
-        self.assertNotIn("now an erased Rede", "\n".join(lifted))
+        self.assertIn(f"  21/66 ID216604700, {speaker}: was erased: {te.REASON}, now a withheld unit (reviewed)", lifted)
+        self.assertNotIn("now an erased unit", "\n".join(lifted))
         erased_now = build.newly_withheld_lines(paths["reviewed"], paths["beitrag"])
         self.assertIn(f"  21/66 ID216604700, {speaker}: was reviewed: Test., now an erased Beitrag", erased_now)
 

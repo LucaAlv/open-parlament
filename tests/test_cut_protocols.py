@@ -646,7 +646,7 @@ def judged(number="21/99", protocol_cut=None, header=None, **summary):
     report = {
         "protocol": {"dokumentnummer": number,
                      "xml_header": {"sitzung_start": "09:00", "sitzung_end": "01:07"} if header is None else header},
-        "validation_summary": {"xml_speech_count": 3, "withheld_rede_count": 0, "protocol_cut": protocol_cut,
+        "validation_summary": {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": protocol_cut,
                                "cut_rule_version": cut.CUT_RULE_VERSION, "roll_call_scan_end": "list_end", **summary},
         "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-10-09T10:00:00Z"}},
         "api_records": {"aktivitaeten": copy.deepcopy(ACTIVITIES)},
@@ -676,7 +676,7 @@ class CompletenessTests(unittest.TestCase):
         self.assertEqual(state["reasons"]["speeches"], facts.CUT_PROTOCOL_UNINDEXED)
 
     def test_a_cut_outranks_withheld_reden(self):
-        state = facts.completeness_from_reports([judged(protocol_cut=CUT, withheld_rede_count=2)])["21/99"]
+        state = facts.completeness_from_reports([judged(protocol_cut=CUT, withheld_unit_count=2, withheld_rede_count=2)])["21/99"]
         self.assertEqual(state["reasons"]["speeches"], facts.CUT_PROTOCOL)
 
     # Value: protects=a report cached before the rule never reads as whole; fails_when=an old report with no
@@ -979,19 +979,21 @@ class BackfillTests(unittest.TestCase):
                                                        vote_scan_pages=30))
         self.assertIn("1 sittings hold a Protokoll file that stops partway (E16): only a replaced file closes them, "
                       "not a backfill (21/99)", text)
-        self.assertIn("1 sittings hold withheld Reden", text)
+        self.assertIn("1 sittings hold withheld units", text)
         self.assertIn("Fix: none available now", text)
 
     def test_the_backfill_says_why_it_leaves_each_sitting(self):
         from test_backfill import report_for
         withheld = report_for(2)
-        withheld["validation_summary"]["withheld_rede_count"] = 1
+        # A withheld unit that would be a Beitrag holds its sitting back as a withheld Rede does
+        # (ADR 0005), so it is named for it, not for its times (owner decision 2026-12-14).
+        withheld["validation_summary"].update({"withheld_unit_count": 1, "withheld_rede_count": 0})
         no_times = report_for(3)
         entries = [self.cut_entry(1), {"report": withheld}, {"report": no_times}]
         lines = site.unacquirable_lines([self.catalog(n) for n in (1, 2, 3)], entries, {"21/4"}, [self.catalog(4)])
         self.assertEqual([line.split(":")[0] for line in lines], [
             "[backfill] leaving 1 sitting(s) whose Protokoll file stops partway (E16)",
-            "[backfill] leaving 1 sitting(s) held back only by withheld Reden (ADR 0005)",
+            "[backfill] leaving 1 sitting(s) held back only by withheld units (ADR 0005)",
             "[backfill] leaving 1 sitting(s) whose XML prints no start or end time",
             "[backfill] acquiring 1 cut sitting(s) again"])
 
@@ -1068,7 +1070,7 @@ class GateTests(unittest.TestCase):
         report = cut_report(protocol_cut)
         report["api_records"] = {"aktivitaeten": list(aktivitaeten)}
         report["validation_summary"]["xml_speech_count"] = 3
-        report["validation_summary"]["withheld_rede_count"] = 0
+        report["validation_summary"].update({"withheld_unit_count": 0, "withheld_rede_count": 0})
         report["validation_summary"]["printed_reden"] = 3
         return report
 
@@ -1282,7 +1284,7 @@ class GateTests(unittest.TestCase):
         # A withheld Rede is printed: DIP's 8 against the rule's 4 printed Reden (3 stored, 1 withheld) is 4 more,
         # below rule 3's 5 (item 2).
         report = self.gate_report(None, after)
-        report["validation_summary"].update({"withheld_rede_count": 1, "printed_reden": 4})
+        report["validation_summary"].update({"withheld_unit_count": 1, "withheld_rede_count": 1, "printed_reden": 4})
         output, database = self.output(xml, report)
         self.assertEqual(gate.cut_protocol_check(output, database)["rule3"], [])
         # A withheld unit that would be a Beitrag is no printed Rede: the rule's count stays 3, and the file looks cut

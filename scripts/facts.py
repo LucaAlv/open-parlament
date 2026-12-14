@@ -199,7 +199,7 @@ _SITZUNG_END = SITZUNG_END_SQL
 #: the rest of another Rede (``own_words``).
 #: tests/test_facts.py::test_a_withheld_unit_counts_as_a_first_rede_only_as_a_rede_or_undecided
 #: places each value on one side.
-ERSTE_REDEN_WITHHELD: tuple[str, ...] = (speech_kinds.REDE_STATUS[None], validate_dip_protocol.WOULD_BE_UNREVIEWED)
+ERSTE_REDEN_WITHHELD: tuple[str, ...] = validate_dip_protocol.WOULD_BE_REDE
 _ERSTE_REDEN_WITHHELD_SQL = ", ".join(f"'{value}'" for value in ERSTE_REDEN_WITHHELD)
 
 #: 0 for a sitting number of the form WP/number, else 1 (sorted after them).
@@ -1047,11 +1047,13 @@ def completeness_from_reports(reports: Iterable[Mapping[str, Any]]) -> dict[str,
     """document_number -> {"votes": bool, "speeches": bool, "reasons": {...}}.
 
     Speeches are complete when the XML was parsed (``xml_speech_count`` is
-    present) and the sitting withheld no Rede (ADR 0005 "Facts"). A sitting
-    that withheld some carries the reason code ``WITHHELD_REDEN`` and the
-    count under ``"withheld_reden"``; one whose report has no valid
-    ``withheld_rede_count`` is unknown, and unknown is incomplete, as for
-    votes. Votes are complete only with evidence: the report's vote
+    present) and the sitting withheld no unit (ADR 0005 "Facts"), whatever the
+    unit would be. A sitting that withheld some carries the reason code
+    ``WITHHELD_REDEN``, its units under ``"withheld_units"`` and, where the
+    report has a valid ``withheld_rede_count``, the withheld Reden among them
+    under ``"withheld_reden"`` (``validate_dip_protocol.WOULD_BE_REDE``), which
+    the gap note shows. One whose report has no valid ``withheld_unit_count``
+    is unknown, and unknown is incomplete, as for votes. Votes are complete only with evidence: the report's vote
     acquisition state is ``complete`` *and* carries ``acquired_at``. A report
     without an ``acquisition`` block (every report cached before the state was
     recorded) and votes reused from cache without ``acquired_at`` are unknown,
@@ -1068,14 +1070,16 @@ def completeness_from_reports(reports: Iterable[Mapping[str, Any]]) -> dict[str,
         summary = report.get("validation_summary") or {}
         speeches = summary.get("xml_speech_count") is not None
         speeches_reason: str | None = None if speeches else "XML speeches not parsed"
-        withheld = summary.get("withheld_rede_count")
+        withheld = summary.get("withheld_unit_count")
         withheld_count: int | None = None
+        rede_count: int | None = None
         if speeches:
-            if type(withheld) is not int or withheld < 0:
-                # bool is an int subclass; the parser always writes a plain int.
+            if not _count(withheld):
                 speeches, speeches_reason = False, "no withheld count (report predates it)"
             elif withheld > 0:
                 speeches, speeches_reason, withheld_count = False, WITHHELD_REDEN, withheld
+                reden = summary.get("withheld_rede_count")
+                rede_count = reden if _count(reden) and reden <= withheld else None
         if summary.get("xml_speech_count") is not None:
             if "protocol_cut" not in summary or summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
                 speeches, speeches_reason = False, "no cut check (report predates it)"
@@ -1125,8 +1129,16 @@ def completeness_from_reports(reports: Iterable[Mapping[str, Any]]) -> dict[str,
             "reasons": {"votes": votes_reason, "speeches": speeches_reason, "times": times_reason},
         }
         if withheld_count is not None:
-            result[str(number)]["withheld_reden"] = withheld_count
+            result[str(number)]["withheld_units"] = withheld_count
+        if rede_count is not None:
+            result[str(number)]["withheld_reden"] = rede_count
     return result
+
+
+def _count(value: Any) -> bool:
+    """A report count the parser writes: a plain int of at least 0 (bool is an
+    int subclass, and a malformed count is unknown, never a crash)."""
+    return type(value) is int and value >= 0
 
 
 def built_sources(conn: sqlite3.Connection) -> set[str]:
@@ -1281,7 +1293,7 @@ def period_gaps(
             reason = (state.get("reasons") or {}).get(domain) or f"{domain} incomplete"
             gap = {"document_number": number, "date": day, "reason": str(reason)}
             if reason == WITHHELD_REDEN:
-                gap["withheld_reden"] = str(state.get("withheld_reden"))
+                gap.update({key: str(state[key]) for key in ("withheld_units", "withheld_reden") if state.get(key) is not None})
             gaps.append(gap)
     return gaps
 
@@ -1393,13 +1405,17 @@ def gap_note(gaps: Sequence[Mapping[str, str]], domain: str, *, shown: int = 2) 
         elif reason == "date_changed":
             parts.append(f"Sitzung {number}: Datum laut DIP geändert")
         elif reason == WITHHELD_REDEN:
-            count = gap.get("withheld_reden")
-            if count is None or count == "":
-                # No count recorded: say that Reden are held back, not how many.
-                parts.append(f"Sitzung {number}: Reden zurückgehalten")
+            # The withheld Reden where there are some (owner decision 2026-12-14);
+            # where every withheld unit would be something else, how many units.
+            # A count not recorded is not guessed at.
+            units, reden = gap.get("withheld_units") or None, gap.get("withheld_reden") or None
+            if reden is not None and reden != "0":
+                parts.append(f"Sitzung {number}: {reden} {'Rede' if reden == '1' else 'Reden'} zurückgehalten")
+            elif units is not None:
+                noun = "Einheit" if units == "1" else "Einheiten"
+                parts.append(f"Sitzung {number}: {units} {noun} zurückgehalten" + (", keine Rede" if reden == "0" else ""))
             else:
-                noun = "Rede" if count == "1" else "Reden"
-                parts.append(f"Sitzung {number}: {count} {noun} zurückgehalten")
+                parts.append(f"Sitzung {number}: Einheiten zurückgehalten")
         elif reason in (CUT_PROTOCOL, CUT_PROTOCOL_UNINDEXED):
             parts.append(f"Sitzung {number}: Protokolldatei abgebrochen")
         elif reason == NO_SITTING_TIMES:

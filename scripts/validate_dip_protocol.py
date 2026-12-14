@@ -3022,6 +3022,14 @@ WITHHOLD_READING: dict[str, tuple[str, str | None]] = {
 #: ``withheld_units.would_be``, which ``erste-reden`` filters on.
 WOULD_BE_VALUES: tuple[str, ...] = (
     *dict.fromkeys(speech_kinds.REDE_STATUS.values()), "procedural", WOULD_BE_UNREVIEWED, WOULD_BE_OWN_WORDS)
+#: The ``would_be`` values of a withheld unit that counts as a withheld Rede: one
+#: that would be stored as a Rede, or one ADR 0004 says must be reviewed first,
+#: which may be one (owner decision 2026-12-14). A Beitrag, a Rede zu Protokoll
+#: (no Rede since v0.46.49.0), a procedural unit and the rest of a Rede counted
+#: where it begins (``own_words``) are none. ``erste-reden``, the report's
+#: ``withheld_rede_count`` and every page that says how many Reden are withheld
+#: read this set; completeness counts every unit (``withheld_unit_count``).
+WOULD_BE_REDE: tuple[str, ...] = (speech_kinds.REDE_STATUS[None], WOULD_BE_UNREVIEWED)
 
 
 def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Exception | None = None, *, unit: str = "") -> str:
@@ -5486,6 +5494,12 @@ def xml_top_fields(top: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def withheld_rede_count(agenda_items: list[dict[str, Any]]) -> int:
+    """The withheld Reden of parsed agenda items: each withheld unit that would be
+    a Rede (``WOULD_BE_REDE``)."""
+    return sum(unit["would_be"] in WOULD_BE_REDE for top in agenda_items for unit in top.get("withheld") or [])
+
+
 def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The ``validation_summary`` keys for Reden and Beiträge, over parsed
     agenda items."""
@@ -5496,8 +5510,11 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         "vote_inputs_version": vote_links.INPUTS_VERSION,
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
         "xml_contribution_counts": speech_kinds.kind_counts(contributions),
-        # Withheld Reden (ADR 0005): outside every count above, own words only.
-        "withheld_rede_count": sum(len(top.get("withheld") or []) for top in agenda_items),
+        # Withheld units (ADR 0005): outside every count above, own words only. Every
+        # unit makes its sitting incomplete for speeches and names the backfill cause;
+        # only those that would be Reden (WOULD_BE_REDE) are withheld Reden.
+        "withheld_unit_count": sum(len(top.get("withheld") or []) for top in agenda_items),
+        "withheld_rede_count": withheld_rede_count(agenda_items),
         "withheld_word_count": sum(w["word_count"] for top in agenda_items for w in top.get("withheld") or []),
         "fragestunde_questions_without_person": sum(
             1

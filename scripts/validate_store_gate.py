@@ -358,10 +358,12 @@ def withheld_also_counted(database_path: Path) -> list[str]:
 
 
 def withheld_without_redner_id(database_path: Path) -> list[str]:
-    """Up to five withheld Reden with no Redner-ID, other than an erased Rede with a
-    DIP identity. erste-reden binds a withheld Rede to its speaker by Redner-ID or
-    DIP Personenkennung (ADR 0005 "Facts", ADR 0007 D8); the owner reads one that
-    binds no one before the gate passes. Only an erased Rede passes on its DIP
+    """Up to five withheld units with no Redner-ID, other than an erased unit with a
+    DIP identity, whatever each would be. erste-reden binds a withheld Rede to its
+    speaker by Redner-ID or DIP Personenkennung (ADR 0005 "Facts", ADR 0007 D8),
+    and a unit read as a Beitrag binds no one there, yet the check stays on every
+    unit (owner decision 2026-12-14): a unit with no identity still needs the
+    owner's reading, whatever it would be, before the gate passes. Only an erased Rede passes on its DIP
     identity (D8): a refused or reviewed Rede of a speaker with no Redner-ID is
     read, since erste-reden binds a Personenkennung only through an ``mps`` row
     and a non-MdB has none. An erased Rede whose ``erase`` entry names no

@@ -28,6 +28,7 @@ from stable_ids import document_issuer, document_number as stable_document_numbe
 import person_registry as registry
 import publication_state as publication
 import speech_kinds
+import validate_dip_protocol
 import vote_links
 from features import (
     NAV_ITEMS,
@@ -2149,10 +2150,10 @@ def withheld_speaker_name(speaker: dict[str, Any] | None) -> str:
 
 def withheld_noun(rows: list[dict[str, Any]], count: int) -> str:
     """What the Dossier calls ``count`` of one agenda item's withheld units: Rede(n)
-    where each would be a Rede (``would_be`` "speech"), else Einheit(en), which is
-    true of a unit read as a Zwischenfrage, the Redner's own words or another
-    Beitrag kind as well."""
-    reden = all(row.get("would_be") == "speech" for row in rows)
+    where each counts as a withheld Rede (``validate_dip_protocol.WOULD_BE_REDE``),
+    else Einheit(en), which is true of a unit read as a Zwischenfrage, the
+    Redner's own words or another Beitrag kind as well."""
+    reden = all(row.get("would_be") in validate_dip_protocol.WOULD_BE_REDE for row in rows)
     if count == 1:
         return "Rede" if reden else "Einheit"
     return "Reden" if reden else "Einheiten"
