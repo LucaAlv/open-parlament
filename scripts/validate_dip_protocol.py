@@ -2809,7 +2809,8 @@ def word_count(paragraphs: list[str]) -> int:
 
 def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: dict[str, Any] | None,
                     page: dict[str, Any] | None, own: "SpeechText", nested: list[dict[str, Any]],
-                    would_be: str, kind: str | None) -> dict[str, Any]:
+                    would_be: str, kind: str | None,
+                    readings: tuple[dict[int, tuple[str, str | None]], list[dict[str, Any]]] = ({}, [])) -> dict[str, Any]:
     """A withheld Rede as it stands after pass 1: its speaker's own words
     (``text``, as a stored speech would hold them, with any text pass 1 merged
     into it) and, apart, the other speakers' turns pass 1 left in it, in marker
@@ -2819,20 +2820,80 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     Kind its label names (None for a Rede), which ``printed_kind_counts`` reads.
     For a unit its ``withhold`` or ``erase`` entry reads (``reads_as``), both come
     from that reading instead (``WITHHOLD_READING``).
-    The report keeps both; the store keeps ``would_be`` (``withheld_units.would_be``), not ``kind``."""
+    The report keeps both; the store keeps ``would_be`` (``withheld_units.would_be``), not ``kind``.
+    ``readings`` is what the entry's ``turns`` reads (``turn_readings``): each
+    nested turn carries its ``would_be`` and ``kind`` (both None where no entry
+    reads it), and ``own_turns`` lists the Beiträge the entry names in the unit's
+    own text, which ``printed_kind_counts`` counts."""
+    by_marker, own_turns = readings
     turns = []
     for segment in nested:
         text = protocol_text.join_paragraphs(segment["paragraphs"])
+        turn_would_be, turn_kind = by_marker.get(segment["marker"], (None, None))
         turns.append({"marker": segment["marker"], "speaker": segment["speaker"],
-                      "char_count": len(text), "word_count": word_count(segment["paragraphs"]), "text": text})
+                      "char_count": len(text), "word_count": word_count(segment["paragraphs"]), "text": text,
+                      "would_be": turn_would_be, "kind": turn_kind})
     return {
         "rede_id": rid, "sequence": sequence, "reason": reason, "reason_detail": detail,
         "speaker": speaker, "source_page": page,
         "paragraph_count": len(own.paragraphs), "char_count": len(own.text),
         "word_count": word_count(own.paragraphs), "text": own.text, "paragraphs": own.paragraphs,
         "nested_turns": turns, "nested_word_count": sum(turn["word_count"] for turn in turns),
-        "would_be": would_be, "kind": kind,
+        "own_turns": own_turns, "would_be": would_be, "kind": kind,
     }
+
+
+def turn_readings(entry: dict[str, Any], rede: ET.Element, nested: list[dict[str, Any]], *, sitting: str,
+                  rid: str) -> tuple[dict[int, tuple[str, str | None]], list[dict[str, Any]]]:
+    """What a withhold or erase entry's ``turns`` reads in its unit (owner decision
+    2026-12-14): the ``would_be`` and Kind of each nested turn, by marker, and the
+    Beiträge it names in the unit's own text (``own_turns``). Empty without
+    ``turns``. The entry must read every nested turn and may name a later marker
+    of the unit's own Redner only as a Beitrag Kind (an Erwiderung after a
+    Kurzintervention, 18/83 Mayer); a turn read as ``own_words`` goes on with the
+    turn read as a Rede nearest before it, which must be its speaker's (19/18
+    Dröge). Anything else stops the run: the entry is stale or misapplied."""
+    if reviewed_units.TURNS not in entry:
+        return {}, []
+    where = f"{sitting} {rid}"
+    if "reads_as" not in entry:
+        raise reviewed_units.ReviewedUnitsError(f"{where}: turns stands only beside reads_as, which says what the unit is")
+    reviewed_units.check_turns(entry[reviewed_units.TURNS], where)
+    readings = {int(marker): reading for marker, reading in entry[reviewed_units.TURNS].items()}
+    turns = {segment["marker"]: segment for segment in nested}
+
+    def name(segment: dict[str, Any]) -> str:
+        speaker = segment.get("speaker") or {}
+        return str(speaker.get("display_name") or speaker.get("last_name") or "an unnamed speaker")
+
+    for marker, segment in sorted(turns.items()):
+        if marker not in readings:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: turn {marker} ({name(segment)}) has no reading; turns reads every nested turn of its unit")
+    own_markers = {segment["marker"] for segment in speech_segments(rede, all_speakers=True)[1] if segment.get("own")}
+    own_turns = []
+    for marker, reading in sorted(readings.items()):
+        if marker in turns:
+            continue
+        if marker == 1:
+            raise reviewed_units.ReviewedUnitsError(f"{where}: marker 1 opens the unit; reads_as says what it is")
+        if marker not in own_markers:
+            raise reviewed_units.ReviewedUnitsError(f"{where}: marker {marker} is no turn of this unit")
+        turn_would_be, kind = WITHHOLD_READING[reading]
+        if turn_would_be != speech_kinds.REDE_STATUS[speech_kinds.KURZINTERVENTION] or kind == speech_kinds.ZWISCHENFRAGE:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: marker {marker} is the unit's own Redner's; only a Beitrag kind of theirs (erklaerung, "
+                f"erwiderung, kurzintervention) can be read there, not {reading}")
+        own_turns.append({"marker": marker, "would_be": turn_would_be, "kind": kind})
+    rede_speaker = None
+    for marker, segment in sorted(turns.items()):
+        speaker = unit_identity(segment.get("speaker"))
+        if readings[marker] == "own_words" and (rede_speaker is None or rede_speaker != speaker or not speaker):
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: turn {marker} is read as own_words, but the Rede before it in the unit is not {name(segment)}'s")
+        if readings[marker] == "rede":
+            rede_speaker = speaker
+    return {marker: WITHHOLD_READING[readings[marker]] for marker in turns}, own_turns
 
 
 def unit_identity(speaker: dict[str, Any] | None) -> str:
@@ -3022,6 +3083,14 @@ WITHHOLD_READING: dict[str, tuple[str, str | None]] = {
 #: ``withheld_units.would_be``, which ``erste-reden`` filters on.
 WOULD_BE_VALUES: tuple[str, ...] = (
     *dict.fromkeys(speech_kinds.REDE_STATUS.values()), "procedural", WOULD_BE_UNREVIEWED, WOULD_BE_OWN_WORDS)
+#: The ``would_be`` values of a withheld unit that counts as a withheld Rede: one
+#: that would be stored as a Rede, or one ADR 0004 says must be reviewed first,
+#: which may be one (owner decision 2026-12-14). A Beitrag, a Rede zu Protokoll
+#: (no Rede since v0.46.49.0), a procedural unit and the rest of a Rede counted
+#: where it begins (``own_words``) are none. ``erste-reden``, the report's
+#: ``withheld_rede_count`` and every page that says how many Reden are withheld
+#: read this set; completeness counts every unit (``withheld_unit_count``).
+WOULD_BE_REDE: tuple[str, ...] = (speech_kinds.REDE_STATUS[None], WOULD_BE_UNREVIEWED)
 
 
 def would_be(label: "speech_kinds.RedeLabel", procedural: bool, refusal: Exception | None = None, *, unit: str = "") -> str:
@@ -3458,6 +3527,9 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 # located refusal would withhold is erased in its place.
                 matched_erase.add(rid)
                 check_erase_entry(erase_entry, sitting, rid, redner, own_text.text)
+                if reviewed_units.TURNS in erase_entry and "reads_as" not in erase_entry:
+                    raise reviewed_units.ReviewedUnitsError(
+                        f"{sitting} {rid}: turns stands only beside reads_as, which says what the unit is")
                 if ("reads_as" not in erase_entry and label.kind in speech_kinds.CONTRIBUTION_KINDS
                         and rid not in procedural_reden):
                     # A Kurzintervention, Erwiderung or other Beitrag <rede> (D3). It is
@@ -3479,7 +3551,9 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     if "reads_as" in erase_entry:
                         readings[rid] = erase_entry["reads_as"]
                     withheld.append(withheld_record(rid, sequence, speech_kinds.ERASED, erase_entry["reason"], redner, page_ref,
-                                                    own_text, nested, unit_would_be, unit_kind))
+                                                    own_text, nested, unit_would_be, unit_kind,
+                                                    turn_readings(erase_entry, redes[sequence - 1], nested,
+                                                                  sitting=sitting, rid=rid)))
                     record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                     continue
             entry = reviewed_entries.get(rid or "")
@@ -3492,7 +3566,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 if "reads_as" in entry:
                     readings[rid] = entry["reads_as"]
                 withheld.append(withheld_record(rid, sequence, "reviewed", entry["reason"], redner, page_ref, own_text, nested,
-                                                unit_would_be, unit_kind))
+                                                unit_would_be, unit_kind,
+                                                turn_readings(entry, redes[sequence - 1], nested, sitting=sitting, rid=rid)))
                 record_status(statuses, rid, speech_kinds.WITHHELD_STATUS)
                 continue
             # Commit on finish (ADR 0005): the Rede's own units and diagnostics
@@ -5486,6 +5561,15 @@ def xml_top_fields(top: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def withheld_rede_count(agenda_items: list[dict[str, Any]]) -> int:
+    """The withheld Reden of parsed agenda items: each withheld unit that would be
+    a Rede (``WOULD_BE_REDE``), and each nested turn its entry reads as a whole
+    Rede of another speaker (``turn_readings``)."""
+    units = [unit for top in agenda_items for unit in top.get("withheld") or []]
+    return (sum(unit["would_be"] in WOULD_BE_REDE for unit in units)
+            + sum(turn.get("would_be") in WOULD_BE_REDE for unit in units for turn in unit.get("nested_turns") or []))
+
+
 def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The ``validation_summary`` keys for Reden and Beiträge, over parsed
     agenda items."""
@@ -5496,8 +5580,11 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         "vote_inputs_version": vote_links.INPUTS_VERSION,
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
         "xml_contribution_counts": speech_kinds.kind_counts(contributions),
-        # Withheld Reden (ADR 0005): outside every count above, own words only.
-        "withheld_rede_count": sum(len(top.get("withheld") or []) for top in agenda_items),
+        # Withheld units (ADR 0005): outside every count above, own words only. Every
+        # unit makes its sitting incomplete for speeches and names the backfill cause;
+        # only those that would be Reden (WOULD_BE_REDE) are withheld Reden.
+        "withheld_unit_count": sum(len(top.get("withheld") or []) for top in agenda_items),
+        "withheld_rede_count": withheld_rede_count(agenda_items),
         "withheld_word_count": sum(w["word_count"] for top in agenda_items for w in top.get("withheld") or []),
         "fragestunde_questions_without_person": sum(
             1
@@ -5516,12 +5603,17 @@ def printed_kind_counts(parsed_xml: dict[str, Any]) -> dict[str, int]:
     """Beiträge per Kind as the XML prints them, which the DIP comparison
     (``speech_kinds.dip_mismatches``) reads: the stored ones, the erased ones
     (ADR 0007) and the withheld Reden that would be a Beitrag (ADR 0005). An
-    erased or withheld Kurzintervention is still printed, and DIP lists it."""
+    erased or withheld Kurzintervention is still printed, and DIP lists it. So are
+    the Beiträge a withheld unit's entry reads among its turns or names in its own
+    text (``turn_readings``)."""
     tops = parsed_xml["agenda_items"]
     units = [c for top in tops for c in top["contributions"]] + list(parsed_xml.get("sitting_contributions") or [])
     units += [c for top in tops for c in top.get("withheld_contributions") or []]
     units += parsed_xml.get("sitting_withheld_contributions") or []
-    units += [w for top in tops for w in top.get("withheld") or [] if w["would_be"] == "beitrag"]
+    withheld = [w for top in tops for w in top.get("withheld") or []]
+    units += [w for w in withheld if w["would_be"] == "beitrag"]
+    units += [turn for w in withheld for turn in [*w.get("nested_turns", []), *w.get("own_turns", [])]
+              if turn.get("would_be") == "beitrag"]
     return speech_kinds.kind_counts(units)
 
 

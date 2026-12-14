@@ -286,7 +286,7 @@ class PersonMetricsTests(unittest.TestCase):
             try:
                 report = {
                     "validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
-            "protocol": {"id": "p1", "dokumentnummer": "21/1", "datum": "2026-01-01"},
+            "protocol": {"id": "p1", "dokumentnummer": "21/1", "datum": "2026-01-01"},  # pregate-literal: VERSION=21 the Wahlperiode of 21/1, not the speech rule
                     "agenda_items": [
                         {
                             "index": 1, "top_id": "T1", "heading": "TOP",
@@ -328,7 +328,7 @@ class DebutOrderTests(unittest.TestCase):
             try:
                 report = {
                     "validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
-            "protocol": {"id": "p1", "dokumentnummer": "21/1", "datum": "2026-01-01"},
+            "protocol": {"id": "p1", "dokumentnummer": "21/1", "datum": "2026-01-01"},  # pregate-literal: VERSION=21 the Wahlperiode of 21/1, not the speech rule
                     "agenda_items": [
                         {"index": 1, "top_id": "T1", "heading": "TOP 1", "xml_speakers": [speech("other-first-place", "Other Person"), speech("A-first-item-second-place")]},
                         {"index": 2, "top_id": "T2", "heading": "TOP 2", "xml_speakers": [speech("B-second-item-first-place")]},
@@ -346,7 +346,7 @@ class PersistTests(unittest.TestCase):
     def report(self, *speakers: dict) -> dict:
         return {
             "validation_summary": {"speech_kinds_version": pulse_store.speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
-            "protocol": {"id": "p1", "dokumentnummer": "21/1", "datum": "2026-01-01"},
+            "protocol": {"id": "p1", "dokumentnummer": "21/1", "datum": "2026-01-01"},  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
             "agenda_items": [
                 {
                     "index": 1,

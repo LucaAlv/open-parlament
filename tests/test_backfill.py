@@ -62,7 +62,7 @@ def report_for(n: int, *, acquisition: dict | None = None, day: str | None = Non
         for vote in item.get("votes") or []:
             vote["id"] = f"{n}{vote['id']}"
             vote["detail_url"] = f"{vote['detail_url']}{n}"
-    report["validation_summary"] = {"xml_speech_count": 3, "withheld_rede_count": 0, "speech_kinds_version": speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+    report["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "speech_kinds_version": speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
     _support.stamp_reviewed(report)
     if acquisition is not None:
         report["acquisition"] = {"votes": acquisition}
@@ -498,7 +498,7 @@ class BackfillSelectionTests(unittest.TestCase):
     # Value: protects=a backfill never re-acquires a sitting for its withheld Reden (ADR 0005 "Facts"); fails_when=_structural_vote_gap judges only votes-only gaps, so every sitting with a withheld Rede is selected on every run; why_new=P1 makes these sittings incomplete; seam=incomplete_sitting_protocols
     def test_a_sitting_held_back_only_by_withheld_reden_is_not_reacquired(self) -> None:
         def withheld(report: dict, count: int) -> dict:
-            report["validation_summary"]["withheld_rede_count"] = count
+            report["validation_summary"].update({"withheld_unit_count": count, "withheld_rede_count": count})
             return report
 
         entries = self.entries(
@@ -527,7 +527,7 @@ class BackfillSelectionTests(unittest.TestCase):
             for name in ("protocols", "data"):
                 (output_dir / name).mkdir(parents=True)
             report = report_for(1, acquisition=COMPLETE_VOTES)
-            report["validation_summary"]["withheld_rede_count"] = 2
+            report["validation_summary"].update({"withheld_unit_count": 2, "withheld_rede_count": 2})
             write_cached(output_dir, report)
             catalog = [catalog_protocol("21/1", "pp-1", "2026-06-11")]
             argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir),
@@ -545,7 +545,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 code = build.main()
         self.assertEqual(code, 0, stderr.getvalue())
         self.assertEqual(build_dossiers.call_args.args[0], [])
-        self.assertIn("leaving 1 sitting(s) held back only by withheld Reden (ADR 0005)", stderr.getvalue())
+        self.assertIn("leaving 1 sitting(s) held back only by withheld units (ADR 0005)", stderr.getvalue())
         self.assertNotIn("a rescan at these settings cannot fix", stderr.getvalue())
 
     def test_nothing_is_selected_when_every_sitting_is_complete(self) -> None:
@@ -1113,9 +1113,9 @@ class IncompleteReportTests(StoreCase):
         }
         catalog = [catalog_protocol(n, f"pp-{n}", gap["date"]) for n, gap in gaps.items()]
         text = "\n".join(self.lines({"incomplete_periods": [], "sitting_gaps": gaps}, catalog))
-        self.assertEqual(text.count("hold withheld Reden"), 1)
+        self.assertEqual(text.count("hold withheld units"), 1)
         self.assertIn(
-            "3 sittings hold withheld Reden (ADR 0005): a parser rule or the reviewed list releases them, "
+            "3 sittings hold withheld units (ADR 0005): a parser rule or the reviewed list releases them, "
             "not a backfill (18/3, 18/6, 18/7)",
             text,
         )
@@ -1223,7 +1223,7 @@ class IncompleteReportTests(StoreCase):
 
     def test_run_data_pipeline_prints_the_report_on_every_build(self) -> None:
         report, catalog_protocols = self.report_for_week()
-        entries = [{"report": {"protocol": {"dokumentnummer": n}, "validation_summary": {"xml_speech_count": 3, "withheld_rede_count": 0},
+        entries = [{"report": {"protocol": {"dokumentnummer": n}, "validation_summary": {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0},
                                "acquisition": {"votes": COMPLETE_VOTES}}} for n in self.seeded["completeness"]]
         args = SimpleNamespace(vote_scan_pages=None, data_base_url=None, data_manifest=None,
                                data_license=None, data_issues_url=None, force_export=False)

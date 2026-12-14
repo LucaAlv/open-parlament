@@ -317,11 +317,33 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("## Abdeckung nach Jahr und zurückgehaltene Reden", codebook)
         # A withheld Rede keeps its sitting incomplete; the codebook names no
         # weekly Fakt, since the site no longer publishes one (surface cuts).
-        self.assertIn("Sitzung mit zurückgehaltenen Reden ist für Reden nicht vollständig erfasst", codebook)
+        self.assertIn("Eine Sitzung mit einer zurückgehaltenen Einheit, gleich was sie wäre, ist für Reden nicht "
+                      "vollständig erfasst", codebook)
+        # N9 defines the unit and says how many would be Reden (owner decision 2026-12-14).
+        self.assertIn("**Zurückgehaltene Einheit:**", codebook)
+        self.assertIn("Dieser Datenbestand hält 1 Einheit zurück, davon 1 Rede.", codebook)
+        # A nested Rede is no unit of its own, so the headline counts it apart (the 2026-12-09 store: 99 units, 68 of
+        # them Reden, and 4 whole Reden nested in them), never as if 72 of the 99 units were Reden.
+        self.assertEqual((manifest["coverage"]["withheld"]["unit_count"], manifest["coverage"]["withheld"]["unit_rede_count"]), (1, 1))
+        def headline(units, unit_reden, reden):
+            text = "\n".join(b._codebook_withheld({"withheld": {
+                "unit_count": units, "unit_rede_count": unit_reden, "by_year": [{"year": "2013", "sittings": 1, "reden_stored": 5, "reden_withheld": reden, "words_stored": 50,
+                             "words_withheld": 5, "share": 0.1}],
+                "by_fraktion": [], "by_sitting": []}}))
+            return re.search(r"Dieser Datenbestand hält [^.]*\.", text).group(0)
+        self.assertEqual(headline(3, 2, 4),
+                         "Dieser Datenbestand hält 3 Einheiten zurück, davon 2 Reden, dazu 2 ganze Reden anderer Redner darin.")
+        self.assertEqual(headline(1, 1, 2),
+                         "Dieser Datenbestand hält 1 Einheit zurück, davon 1 Rede, dazu 1 ganze Rede eines anderen Redners darin.")
+        self.assertNotIn("**Zurückgehaltene Rede:** eine Rede", codebook)
         self.assertNotIn("Erste Reden", codebook)
         self.assertNotIn("sind keiner Person zugeordnet", codebook)
         self.assertIn("| 18/7 | 2015-04-23 | 1 | 3 |", codebook)
         self.assertIn("1 Rede zurückgehalten (3 Wörter,", b.render_daten_datenstand(manifest))
+        # A Rede nested in a withheld unit counts there too, and its text is in
+        # withheld_turns (owner decision 2026-12-14), so the line names both tables.
+        self.assertIn("nicht mitgezählt, Text in withheld_units und withheld_turns, soweit nicht auf Verlangen entfernt)",
+                      b.render_daten_datenstand(manifest))
         previous = {**manifest, "tag": "2026.11.01", "withheld_reden": []}
         changes = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest={**manifest, "tag": "2026.11.02"},  # pregate-literal: SCHEMA_VERSION=11 an unrelated number (date, count or id), not the constant
                                            previous_manifest=previous, authored={"summary": "Test."})
@@ -1583,7 +1605,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 37)
+        self.assertEqual(manifest["export_format"], 38)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.51.0] - 2026-12-14
+
+The count of withheld Reden now holds only units that would be a Rede, and a whole Rede that another speaker gives inside a withheld unit now counts. On the Daten page and in DATA.md, „99 Reden zurückgehalten“ becomes 72 (68 units that would be Reden, plus 4 nested Reden: Haßelmann and Korte in 18/2, Weinberg in 18/83, Dröge in 19/18). Withheld units stay 99 (68 Reden, 29 Beiträge, 2 rests of a Rede), and their words go from 76,938 to 76,895, still 0.18 % of Redewörter. In DATA.md, 2013 has 5 withheld Reden instead of 3, with 3.25 % of its words withheld instead of 2.31 %, 18/2 has 3 instead of 1, and 18/158 has 0 instead of 13 (its 1,475 words stay). Stored Reden go from 61,104 to 61,103, because Veit's 249-character turn in 18/191 is now a procedural step: SPD 13,093 → 13,092, Veit 21 → 20, 18/191 40 → 39 as DIP lists. Printed Reden go from 24 to 26 in 18/2, 51 to 52 in 18/83 and 56 to 57 in 19/18 (DIP 57). In the weekly Fakt „Die meisten ersten Reden der Woche“, 2013-W51 goes from 36 to 35, since Korte's first Rede is the one in 18/2. It is the only one of 1,944 Fakt values that moves; no winner changes. Sittings whose Rede kinds differ from DIP go from 32 to 31 (39 → 37 differences), and the release check that compares speech kinds with DIP no longer names Tauber's Rede in 18/54.
+
+### Changed
+
+- **A withheld unit counts as a withheld Rede only when it would be a Rede.** Before, every withheld unit counted as a Rede, Beiträge and the rest of a Rede included. A sitting with any withheld unit still counts as incomplete, and the release cap and the store gate still look at every unit.
+- **A Rede of another speaker inside a withheld unit now counts.** The reviewed list can read each speaker's turn inside a withheld unit. Such a Rede counts as a withheld Rede, as a printed Rede and as an earlier Rede in „erste Reden“, and a nested Beitrag counts in the comparison with DIP's kinds. Its text is in the `withheld_turns` table, which gets a `would_be` column (store schema 20, export format 38, speech rule 22).
+- **The sitting pages, the Daten line and DATA.md count withheld units and Reden apart.** 18/2's page says „(3 Reden)“ where it said „(1 Rede)“ and names the nested Reden. The Daten line says where their text is. A note on an incomplete week names the withheld Reden, or the units where none would be a Rede.
+
+### Fixed
+
+- **Veit's turn in 18/191 no longer counts as a Rede.** He only withdraws his precautionary request to speak, and DIP does not list the turn.
+- **Tauber's Rede in 18/54 no longer blocks a release.** DIP swaps his Rede and his Erwiderung. The reviewed list now names the Rede, and the source-errors page documents the swap as C10.
+
 ## [0.48.50.0] - 2026-12-13
 
 On the Puls page, the table under the Wochenpuls chart („Verlauf als Tabelle“) now fits a phone. Opened on a 320px screen, it used to push the whole page sideways, to 356px with the current data. Now the table scrolls inside its own box and the page keeps its width. A printed Puls page now shows the table's weeks and figures, and its last column is headed „Vorzeitig endende Protokolldateien“, since a week can hold more than one. No figure moves: only the layout, the print style and that one header change.

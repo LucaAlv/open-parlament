@@ -246,9 +246,12 @@ def printed_reden(parsed: dict[str, Any]) -> int:
     that would be a Beitrag, a procedural step or a Rede zu Protokoll is no
     Rede, and neither is one nobody has reviewed yet ("unreviewed") or the
     rest of a Rede the file prints as another unit ("own_words"), which counts
-    where that Rede begins."""
+    where that Rede begins. A whole Rede of another speaker nested in a withheld
+    unit, which the unit's entry reads as one (``turns``), is printed too."""
+    turns = [turn for top in parsed.get("agenda_items") or [] for unit in top.get("withheld") or []
+             for turn in unit.get("nested_turns") or [] if turn.get("would_be") == WOULD_BE_REDE]
     return (sum(len(top.get("speeches") or []) for top in parsed.get("agenda_items") or [])
-            + len(_withheld(parsed, WOULD_BE_REDE)))
+            + len(_withheld(parsed, WOULD_BE_REDE)) + len(turns))
 
 
 def _order(activity: dict[str, Any]) -> tuple[int, str, str]:

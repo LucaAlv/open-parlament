@@ -798,7 +798,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--changes", type=Path, help="Authored changes file (docs/data-changelog.md); required for every release but the first.")
     parser.add_argument(
         "--confirm-withheld", action="append", default=[], metavar="WP/NR:REDE_ID",
-        help=f"Confirm one capped unit (repeatable, e.g. 18/1:ID1800100100) after checking it: a newly withheld Rede, a "
+        help=f"Confirm one capped unit (repeatable, e.g. 18/1:ID1800100100) after checking it: a newly withheld unit, a "
              f"change to or from erased, or an erased unit added or released. A release with more than "
              f"{release_changes.WITHHELD_CAP} is refused unless every one of them is confirmed (ADR 0005, ADR 0007).",
     )

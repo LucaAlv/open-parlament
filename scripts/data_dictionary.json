@@ -1639,7 +1639,7 @@
       }
     },
     "withheld_turns": {
-      "meaning": "Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge. Getrennt von withheld_units.text, damit kein Wort unter falschem Namen steht. Abschnitte, die die Regeln als Sitzungsleitung oder Verfahren werten oder an eine andere Rede angehängt haben, fehlen.",
+      "meaning": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge. Getrennt von withheld_units.text, damit kein Wort unter falschem Namen steht. Abschnitte, die die Regeln als Sitzungsleitung oder Verfahren werten oder an eine andere Rede angehängt haben, fehlen.",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung aus Protokollkennung, Rede-ID und Marker.",
@@ -1682,6 +1682,12 @@
           "unit": "Text wie gedruckt oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
           "license": "dip"
+        },
+        "would_be": {
+          "meaning": "Was der Beitrag wäre, wo der Eintrag der geprüften Liste für seine Einheit ihn liest (turns): speech, eine ganze Rede dieses Redners, die als zurückgehaltene Rede zählt; beitrag, ein Beitrag (Zwischenfrage, Kurzintervention, Erwiderung oder Erklärung); own_words, der Rest der Rede dieses Redners davor in derselben Einheit; zu_protokoll, eine Rede zu Protokoll. NULL, wo kein Eintrag ihn liest.",
+          "unit": "Einer der Codes von withheld_units.would_be oder NULL.",
+          "source": "Eintrag der geprüften Liste mit turns (scripts/reviewed_units.json), geprüft in scripts/validate_dip_protocol.py (turn_readings).",
+          "license": "eigene-auswertung"
         },
         "char_count": {
           "meaning": "Zeichen des Beitrags.",
