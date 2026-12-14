@@ -246,7 +246,7 @@ class SittingWeekTests(StoreCase):
         )
         weeks = facts.sitting_weeks(facts.load_protocols(self.conn))
         self.assertEqual(len(weeks), 1)
-        self.assertEqual(weeks[0].key, (2026, 37))
+        self.assertEqual(weeks[0].key, (2026, 37))  # pregate-literal: EXPORT_FORMAT=37 an ISO week number, not the constant
         self.assertEqual(weeks[0].wahlperiode, 21)
         self.assertEqual(weeks[0].period_kind, "week")
         self.assertEqual(weeks[0].period_key, "2026-W37")

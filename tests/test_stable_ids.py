@@ -23,8 +23,8 @@ import vote_links
 
 
 def report(pid='s1', names=('Ada Example',)):
-    return {'protocol': {'id':pid,'dokumentnummer':f'21/{pid[-1]}','datum':'2026-06-10',
-                         'reviewed_digest':_support.reviewed_units.sitting_digest(f'21/{pid[-1]}')},
+    return {'protocol': {'id':pid,'dokumentnummer':f'21/{pid[-1]}','datum':'2026-06-10',  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
+                         'reviewed_digest':_support.reviewed_units.sitting_digest(f'21/{pid[-1]}')},  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
             'validation_summary':{'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None},
             'agenda_items':[{'index':1,'heading':'Debatte','xml_speakers':[
                 {'rede_id':f'{pid}-r{index}', 'speaker':{'display_name':name,'xml_redner_id':str(index+1),'fraktion':'SPD'},
@@ -268,7 +268,7 @@ class StableIDsTests(unittest.TestCase):
         try:
             speeches=[dict(row) for row in conn.execute('SELECT s.*,p.document_number FROM speeches s JOIN protocols p ON p.id=s.protocol_id ORDER BY s.id')]
             metric=facts.REGISTRY[0]
-            row=dict(metric_id=metric['id'],metric_version=1,period_kind='week',period_key='2026-W24',wahlperiode=21,complete=1,eligible=1,publishable=1,rank=1,
+            row=dict(metric_id=metric['id'],metric_version=1,period_kind='week',period_key='2026-W24',wahlperiode=21,complete=1,eligible=1,publishable=1,rank=1,  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
                      receipts=[facts._speech_receipt(speech,index) for index,speech in enumerate(speeches)])
             facts.write_snapshot(conn,facts.snapshot_from_rows([metric],[row]))
             first={r['source_entity_id']:r['id'] for r in conn.execute('SELECT * FROM fact_sources')}
@@ -295,13 +295,13 @@ class StableIDsTests(unittest.TestCase):
 
     def test_legacy_cli_requires_explicit_replay_then_builds_pages_facts_and_exports(self):
         site=self.root/'site';data=site/'data';data.mkdir(parents=True);db=data/'open-parlament.sqlite'
-        r=report();r['protocol']['reviewed_digest']=_support.shipped_digest('21/1')  # the CLI runs in a subprocess
-        (data/'plenarprotokoll-21-1.json').write_text(json.dumps(r))
+        r=report();r['protocol']['reviewed_digest']=_support.shipped_digest('21/1')  # the CLI runs in a subprocess  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
+        (data/'plenarprotokoll-21-1.json').write_text(json.dumps(r))  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
         with sqlite3.connect(db) as conn:
             conn.executescript('CREATE TABLE parties(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE mps(id INTEGER PRIMARY KEY,display_name TEXT); CREATE TABLE protocols(id TEXT PRIMARY KEY,document_number TEXT);')
             conn.execute('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT)')
             conn.execute("INSERT INTO schema_migrations VALUES (1, 'legacy fixture')")
-            conn.execute("INSERT INTO protocols VALUES ('s1','21/1')")
+            conn.execute("INSERT INTO protocols VALUES ('s1','21/1')")  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
         before=db.read_bytes();cmd=[sys.executable,str(_support.ROOT/'scripts/build_site.py'),'--offline','--output-dir',str(site)]
         plain=subprocess.run(cmd,capture_output=True,text=True);self.assertEqual(plain.returncode,1);self.assertIn(store.UPGRADE_INSTRUCTION,plain.stderr);self.assertEqual(db.read_bytes(),before)
         with self.assertRaisesRegex(RuntimeError,'--offline --repersist'):build.export_distribution_data(db,site/'exports')
@@ -491,7 +491,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
         conn = sqlite3.connect(':memory:'); conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys = ON'); store.initialize(conn)
         for pid, person_id in (('a', 7), ('b', '7')):
-            r = {'protocol': {'id': pid, 'dokumentnummer': {'a': '21/1', 'b': '21/2'}[pid], 'datum': '2026-06-10'},
+            r = {'protocol': {'id': pid, 'dokumentnummer': {'a': '21/1', 'b': '21/2'}[pid], 'datum': '2026-06-10'},  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
                  'validation_summary': {'speech_kinds_version': speech_kinds.VERSION, 'vote_inputs_version': vote_links.INPUTS_VERSION, 'cut_rule_version': protocol_cut.CUT_RULE_VERSION, 'protocol_cut': None}, 'agenda_items': [],
                  'sampled_people': [{'id': person_id, 'titel': 'Ada Example', 'fraktion': 'SPD'}]}
             store.persist_report(conn, r)
@@ -533,7 +533,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp); (out / 'data').mkdir()
             r = report()
-            protocols = [{'id': 's1', 'dokumentnummer': '21/1', 'datum': '2026-06-10'}]
+            protocols = [{'id': 's1', 'dokumentnummer': '21/1', 'datum': '2026-06-10'}]  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
             path = out / 'data' / 'plenarprotokoll-21-1.json'
             for items, ok in (([{'index': '1'}], True), ([{'index': 'x'}], False), ([{}], False),
                               ([{'index': 1}, {'index': '1'}], False)):

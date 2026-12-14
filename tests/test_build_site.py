@@ -216,7 +216,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                                     "period_kind": "week",
                                     "period_key": "2026-W37",
                                     "iso_year": 2026,
-                                    "iso_week": 37,
+                                    "iso_week": 37,  # pregate-literal: EXPORT_FORMAT=37 an ISO week number, not the constant
                                     "wahlperiode": 21,
                                     "complete": 1,
                                     "week_n": 2,

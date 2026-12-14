@@ -350,7 +350,7 @@ class VoteInputsStaleTests(unittest.TestCase):
         self.assertEqual(build.stale_causes(old), ("votes",))
         with self.assertRaises(build.CachedReportError) as caught:
             build.require_parsed_reports([{"report": old}])
-        self.assertIn(f"1 predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION}) (21/7)", str(caught.exception))
+        self.assertIn(f"1 predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION}) (21/7)", str(caught.exception))  # pregate-literal: VERSION=21 the Wahlperiode of 21/7, not the speech rule
         self.assertNotIn("speech-counting rule", str(caught.exception))
 
 

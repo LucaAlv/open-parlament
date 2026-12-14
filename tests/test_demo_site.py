@@ -294,7 +294,7 @@ class DemoSiteTests(unittest.TestCase):
             try:
                 self.assertEqual(
                     conn.execute("SELECT p.document_number, r.version FROM protocols p JOIN speech_rule_inputs r ON r.protocol_id = p.id").fetchall(),
-                    [("21/84", speech_kinds.VERSION)],
+                    [("21/84", speech_kinds.VERSION)],  # pregate-literal: VERSION=21 the Wahlperiode of 21/84, not the speech rule
                 )
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM speeches").fetchone()[0], 14)
                 self.assertEqual(
