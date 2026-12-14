@@ -222,7 +222,7 @@ A sitting keeps its period incomplete for one of these reasons:
 | `votes not_requested` | The sitting was built with `--no-votes`, `--vote-scan-pages 0` or a `-votes` config entry. |
 | `votes partial` / `votes failed` | The scan ran out of pages (`scan_budget_exhausted`: raise `--vote-scan-pages`), a request failed (`source_unavailable`) or the Bundestag markup changed (`source_changed`). |
 | `XML speeches not parsed` | The dossier has no parsed speeches. |
-| `withheld_reden` | The sitting withheld one or more Reden (ADR 0005), so its speeches are not complete. A backfill does not fix it: a parser rule or an entry of `scripts/reviewed_units.json` releases them, then `--offline --repersist`. The backfill leaves a sitting with no other gap alone. |
+| `withheld_reden` | The sitting withheld one or more units (ADR 0005), whatever each would be, so its speeches are not complete. A backfill does not fix it: a parser rule or an entry of `scripts/reviewed_units.json` releases them, then `--offline --repersist`. The backfill leaves a sitting with no other gap alone. |
 | `no withheld count (report predates it)` | The cached report records no withheld count, so its speeches are unknown; re-read it with `--offline --repersist`. |
 | `no scan-end evidence` | The votes were stamped complete by a build that did not record how the scan ended. |
 | `date_changed` | DIP now dates the sitting differently from the store; the backfill refreshes it. |
@@ -472,7 +472,7 @@ Note that `data/` ships alongside the pages and contains the cached DIP JSON and
 |---|---|
 | `error: DIP_API_KEY is not set.` | Online mode without a key. Put it in `.env.local`. A `DIP_API_KEY=... scripts/preview_site.sh update ...` prefix only works when `.env.local` does not define the key at all — an empty `DIP_API_KEY=` line overwrites it (§2). |
 | `error: No cached protocols found in .context/site/data.` | Offline build on an empty cache. Run one online update first (§2). |
-| The build warns that weeks or months are incomplete | Their sittings are missing, not fully acquired, or withheld Reden (ADR 0005). The build prints which, and for the first two the command that fixes it: see "Backfill incomplete sittings" in §4b. Withheld Reden come back only through a parser rule or `scripts/reviewed_units.json`, then `--offline --repersist`. |
+| The build warns that weeks or months are incomplete | Their sittings are missing, not fully acquired, or hold withheld units (ADR 0005). The build prints which, and for the first two the command that fixes it: see "Backfill incomplete sittings" in §4b. Withheld units come back only through a parser rule or `scripts/reviewed_units.json`, then `--offline --repersist`. |
 | Port already in use | `PORT=9000 scripts/preview_site.sh` |
 | Votes or profile links are unavailable | Check `sources.html#datenstand` for whether acquisition was skipped, partial, or failed. Votes are acquired by default, so `not_requested` means `--no-votes`, `--vote-scan-pages 0` or a `-votes` config entry was in effect: run an online update without it. `partial` or `failed` with `scan_budget_exhausted` means the roll-call scan ran out of pages before reaching the sitting's date: raise `--vote-scan-pages`. Profile links need `--enrich aw-profiles` (§5). |
 | `warning:` about roll-call votes | The Bundestag list markup or filterlist id changed. Pass `--roll-call-list-id NEW-ID` or set `BT_ROLL_CALL_LIST_ID`. |
@@ -510,7 +510,7 @@ A role no rule maps stops the persist step (`ERROR [sprechrolle]`), so a new tit
 - [Politikfelder fetch and replay hardening](docs/plans/politikfelder-hardening.md) — implementation scope and verification record.
 - [B4 vote lead and Bundestag report link](docs/plans/b4-vote-lead-and-article.md) — implementation scope; [source validation](docs/research/b4-vote-lead-validation.md) records the acquisition, replay, export, and browser checks.
 - [Quoted Antrag context fallback](docs/plans/b4-extractive-antrag.md) — implementation and open acceptance gate; its [research note](docs/research/b4-antrag-extraction.md) records coverage, quotation-fidelity findings, and reproduction details.
-- [ADR 0003 legal research note](docs/research/adr-0003-legal-questions-2026-11.md) — research, not legal advice, on the open licence and data-protection questions; [docs/legal/clinic-2026-11/](docs/legal/clinic-2026-11/README.md) holds the German draft packet for the Cyber Law Clinic (question 4), not yet sent.
+- [ADR 0003 legal research note](docs/research/adr-0003-legal-questions-2026-11.md) — research, not legal advice, on the open licence and data-protection questions; [docs/legal/clinic-2026-11/](docs/legal/clinic-2026-11/README.md) holds the German draft packet for the Cyber Law Clinic (question 4), never sent: the owner decided on 2026-12-14 not to send it (ADR 0003, amendment of that day).
 - [Runtime architecture diagram](docs/architecture.html) — generated overview of the build, data, and served-site flow.
 - [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) — product intent and the design system.
 - [docs/designs/](docs/designs/) — per-feature design docs from review sessions, e.g. [puls-wochenradar.md](docs/designs/puls-wochenradar.md) for the `puls.html` week radar or [fakt-der-woche.md](docs/designs/fakt-der-woche.md) for the Fakt der Woche pages (no longer built).
