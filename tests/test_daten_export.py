@@ -327,6 +327,10 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("sind keiner Person zugeordnet", codebook)
         self.assertIn("| 18/7 | 2015-04-23 | 1 | 3 |", codebook)
         self.assertIn("1 Rede zurückgehalten (3 Wörter,", b.render_daten_datenstand(manifest))
+        # A Rede nested in a withheld unit counts there too, and its text is in
+        # withheld_turns (owner decision 2026-12-14), so the line names both tables.
+        self.assertIn("nicht mitgezählt, Text in withheld_units und withheld_turns, soweit nicht auf Verlangen entfernt)",
+                      b.render_daten_datenstand(manifest))
         previous = {**manifest, "tag": "2026.11.01", "withheld_reden": []}
         changes = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest={**manifest, "tag": "2026.11.02"},  # pregate-literal: SCHEMA_VERSION=11 an unrelated number (date, count or id), not the constant
                                            previous_manifest=previous, authored={"summary": "Test."})

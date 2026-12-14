@@ -5262,7 +5262,7 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
              f"Dieser Datenbestand hält {unit_count} {'Einheit' if unit_count == 1 else 'Einheiten'} zurück, "
              f"darin {rede_count} {'Rede' if rede_count == 1 else 'Reden'}. Die Sitzung bleibt mit allen übrigen Reden, "
              "Tagesordnungspunkten und Abstimmungen erhalten; die Einheit steht mit Grund und Text in `withheld_units` "
-             "(die Beiträge anderer Redner darin in `withheld_turns`; zu entfernten Texten siehe unten) und in keiner "
+             "(die Reden und Beiträge anderer Redner darin in `withheld_turns`; zu entfernten Texten siehe unten) und in keiner "
              "Zählung, weder als Rede noch als Beitrag noch für eine Person oder Fraktion. Eine Sitzung mit einer "
              "zurückgehaltenen Einheit, gleich was sie wäre, ist für Reden nicht vollständig erfasst.", "",
              "**Auf Verlangen entfernt (ADR 0007):** Auf ein Lösch- oder Widerspruchsverlangen nach DSGVO ist der Text "
@@ -6169,7 +6169,7 @@ def render_daten_datenstand(manifest: dict[str, Any]) -> str:
         share = _share(held_words, stored_words) or 0
         coverage_line += (
             f" &middot; {pulse_html.format_int(held)} {'Rede' if held == 1 else 'Reden'} zurückgehalten ({pulse_html.format_int(held_words)} Wörter, "
-            f"{share * 100:.2f} % der Redewörter; nicht mitgezählt, Text in withheld_units, soweit nicht auf Verlangen entfernt)"
+            f"{share * 100:.2f} % der Redewörter; nicht mitgezählt, Text in withheld_units und withheld_turns, soweit nicht auf Verlangen entfernt)"
         )
     cut_sittings = (coverage.get("cut_protocols") or {}).get("by_sitting") or []
     if cut_sittings:
