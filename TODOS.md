@@ -340,6 +340,9 @@ A correctness fix (a wrong figure on the site), so before the first `--publish`.
 3. **Two `WOULD_BE_REDE`s.** `protocol_cut.WOULD_BE_REDE` is the string `speech`, `validate_dip_protocol.WOULD_BE_REDE` the pair (`speech`, `unreviewed`). The cut rule's count is right (a nested turn is never `unreviewed`), but one name with two meanings invites a wrong import; rename the cut rule's constant.
 4. **Wording:** `persist_store.withheld_reden_also_counted` and the gate key `no_withheld_rede_counted` say "withheld Reden" and check every unit, which the decision keeps; say "withheld units".
 5. **`docs/stable-ids.md` skips export formats 36 and 37** in its format history (predates this branch; README has both).
+6. **Store gate check 10 skips `withheld_turns.would_be`** (`validate_store_gate.withheld_would_be_check`): it compares each stored `withheld_units.would_be` with the report, not the turns' readings, which `erste-reden` reads. Persist copies the report's value, so nothing differs today; extend the check to turns keyed by sitting, Rede-ID and marker (code review of /land, 2026-12-14).
+7. **`compare_store_values.py` cannot see a turn reading or the Rede count:** its section „withheld Reden … per reason“ counts every unit, and it has no line for `withheld_turns.would_be` or for the units and turns `WOULD_BE_REDE` counts, so a replay that moves a `turns` reading reports nothing. Add both and say „withheld units“ (same review).
+8. **The Daten line is omitted when no withheld unit would be a Rede** (`build_site.render_daten_datenstand`, `if held:`), although N9 still counts `own_words` words then. No store has only such units today (the 2026-12-09 store holds 72 Reden); show the words or say why not (same review).
 
 **Effort:** S
 **Priority:** P4

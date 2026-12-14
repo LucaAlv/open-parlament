@@ -1712,6 +1712,11 @@ class CompletenessTests(StoreCase):
                                                                             withheld_rede_count=bad)])["18/3"]
                 self.assertEqual((state["speeches"], state["withheld_units"]), (False, 2))
                 self.assertNotIn("withheld_reden", state)
+        # Nested Reden count on top of their unit (owner decision 2026-12-14): 18/2
+        # withholds one unit that holds two more Reden, so 3 Reden in 1 unit.
+        state = facts.completeness_from_reports([self.parsed_report("18/2", withheld_unit_count=1,
+                                                                    withheld_rede_count=3)])["18/2"]
+        self.assertEqual((state["withheld_units"], state["withheld_reden"]), (1, 3))
         # Votes are judged as before.
         self.assertTrue(completeness["18/5"]["votes"])
 

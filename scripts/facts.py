@@ -1099,7 +1099,9 @@ def completeness_from_reports(reports: Iterable[Mapping[str, Any]]) -> dict[str,
             elif withheld > 0:
                 speeches, speeches_reason, withheld_count = False, WITHHELD_REDEN, withheld
                 reden = summary.get("withheld_rede_count")
-                rede_count = reden if _count(reden) and reden <= withheld else None
+                # Not bounded by the units: a Rede nested in a withheld unit counts
+                # on top of it (18/2: one unit, three Reden; owner decision 2026-12-14).
+                rede_count = reden if _count(reden) else None
         if summary.get("xml_speech_count") is not None:
             if "protocol_cut" not in summary or summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
                 speeches, speeches_reason = False, "no cut check (report predates it)"
