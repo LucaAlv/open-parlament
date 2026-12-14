@@ -1639,7 +1639,7 @@
       }
     },
     "withheld_turns": {
-      "meaning": "Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge. Getrennt von withheld_units.text, damit kein Wort unter falschem Namen steht. Abschnitte, die die Regeln als Sitzungsleitung oder Verfahren werten oder an eine andere Rede angehängt haben, fehlen.",
+      "meaning": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge. Getrennt von withheld_units.text, damit kein Wort unter falschem Namen steht. Abschnitte, die die Regeln als Sitzungsleitung oder Verfahren werten oder an eine andere Rede angehängt haben, fehlen.",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung aus Protokollkennung, Rede-ID und Marker.",

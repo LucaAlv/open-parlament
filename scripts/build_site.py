@@ -161,7 +161,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "withheld_units": "Zurückgehaltene Einheiten (ADR 0005), meist Reden, auch Beiträge: Einheiten, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder Einheiten auf der geprüften Liste, je mit Grund, was die Einheit wäre (would_be: Rede, Beitrag, Rede zu Protokoll, Verfahren, ungeprüft oder Rest einer anderen Rede), Redner wie gedruckt, Seite, eigenen Worten und Wortzahl; eine auf Verlangen entfernte Einheit (Grund erased, ADR 0007), Rede oder Beitrag, ohne Wortlaut. Sie stehen in keiner Zählung; die Redner-ID oder, ist der Text entfernt, die DIP-Personenkennung bindet sie an Personen (ADR 0005).",
     "withheld_contributions": "Beiträge, deren Text auf ein Lösch- oder Widerspruchsverlangen nach DSGVO entfernt ist (ADR 0007), je mit Art, Parserschlüssel, Redner wie gedruckt, Seite und Zahlen, ohne Wortlaut. Sie stehen in keiner Zählung und nie in contributions.",
     "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
-    "withheld_turns": "Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Einheit ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
+    "withheld_turns": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Einheit ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
     "contributions": "Beiträge, die keine Rede sind: Zwischenfrage, schriftlicher Beitrag (zu_protokoll), Kurzintervention, Erwiderung, mündliche Erklärung (erklaerung), Frage und Antwort der Befragung der Bundesregierung und der Fragestunde, Ansprache (ansprache) des Präsidiums oder eines Gastes, je mit kind, Redner, Textumfang und Volltext. Ohne Seitenangabe bei Fragestunde-Beiträgen; Ein vorgelesener Fragesteller erhält mp_id nur bei eindeutiger Quellevidenz.",
     "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine Drucksache der Abstimmung fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
     "agenda_item_votes": "Zuordnung von namentlichen Abstimmungen zu Tagesordnungspunkten, mit dem Grund jeder Verknüpfung (basis).",
@@ -5034,7 +5034,8 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         )) if has_erased else (),
         key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
     return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "units": units,
-            "unit_count": len(units), "beitraege": beitraege}
+            "unit_count": len(units), "unit_rede_count": sum(unit["would_be"] in dip.WOULD_BE_REDE for unit in units),
+            "beitraege": beitraege}
 
 
 def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -5250,6 +5251,12 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
     # A coverage without the count (no withheld_units table) holds no unit.
     unit_count = withheld.get("unit_count", 0)
     rede_count = sum(row["reden_withheld"] for row in withheld["by_year"])
+    # A whole Rede nested in a unit is no unit of its own: the headline counts the
+    # units that are Reden and the nested Reden apart (owner decision 2026-12-14).
+    unit_reden = withheld.get("unit_rede_count", 0)
+    nested_reden = rede_count - unit_reden
+    nested_text = (f", dazu {nested_reden} {'ganze Rede eines anderen Redners' if nested_reden == 1 else 'ganze Reden anderer Redner'} darin"
+                   if nested_reden else "")
     lines = ["", "## Abdeckung nach Jahr und zurückgehaltene Reden", "",
              "**Zurückgehaltene Einheit:** eine Einheit, meist eine Rede, auch ein Beitrag, die der Parser wegen eines "
              "Beitrags eines anderen Redners nicht eindeutig lesen kann, oder eine Einheit auf der geprüften Liste "
@@ -5260,7 +5267,7 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
              "`unreviewed`, dazu jede ganze Rede eines anderen Redners darin, die der Eintrag der geprüften Liste als "
              "solche liest (`withheld_turns.would_be` `speech`). "
              f"Dieser Datenbestand hält {unit_count} {'Einheit' if unit_count == 1 else 'Einheiten'} zurück, "
-             f"darin {rede_count} {'Rede' if rede_count == 1 else 'Reden'}. Die Sitzung bleibt mit allen übrigen Reden, "
+             f"davon {unit_reden} {'Rede' if unit_reden == 1 else 'Reden'}{nested_text}. Die Sitzung bleibt mit allen übrigen Reden, "
              "Tagesordnungspunkten und Abstimmungen erhalten; die Einheit steht mit Grund und Text in `withheld_units` "
              "(die Reden und Beiträge anderer Redner darin in `withheld_turns`; zu entfernten Texten siehe unten) und in keiner "
              "Zählung, weder als Rede noch als Beitrag noch für eine Person oder Fraktion. Eine Sitzung mit einer "

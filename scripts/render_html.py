@@ -2169,19 +2169,37 @@ def render_top_withheld(item: dict[str, Any], protocol: dict[str, Any]) -> str:
     if not rows:
         return ""
     parts = []
+    # A whole Rede of another speaker that a unit's entry reads in it (``turns``) is a
+    # withheld Rede too (owner decision 2026-12-14): it follows its unit on the line
+    # and in the count, as the gap note and DATA.md count it.
+    counted: list[dict[str, Any]] = []
     for row in rows:
         label = speech_kinds.WITHHELD_REASONS.get(row.get("reason"), (row.get("reason") or "", ""))[0]
         anchor = withheld_occurrence_id(protocol.get("id"), row.get("rede_id"))
         entry = f"{withheld_speaker_name(row.get('speaker'))}: {label}"
         parts.append(f'<span id="{esc(anchor)}">{esc(entry)}</span>')
-    noun = withheld_noun(rows, len(rows))
+        counted.append(row)
+        for turn in row.get("nested_turns") or []:
+            if turn.get("would_be") in validate_dip_protocol.WOULD_BE_REDE:
+                parts.append(f"<span>{esc(withheld_speaker_name(turn.get('speaker')) + ': ganze Rede in dieser Einheit')}</span>")
+                counted.append(turn)
+    nested = len(counted) - len(rows)
+    if nested and withheld_noun(rows, len(rows)) not in ("Rede", "Reden"):
+        # Beside a unit that is no Rede, the units and the nested Reden are counted
+        # apart: a nested Rede is no unit of its own (19/18).
+        count = (f"{format_int(len(rows))} {withheld_noun(rows, len(rows))} und {format_int(nested)} "
+                 f"{'ganze Rede' if nested == 1 else 'ganze Reden'} darin")
+    else:
+        count = f"{format_int(len(counted))} {withheld_noun(counted, len(counted))}"
     # An erased Rede keeps no text anywhere (ADR 0007): the pointer says so.
     erased = sum(row.get("reason") == speech_kinds.ERASED for row in rows)
     where = ("Grund in withheld_units." if erased == len(rows)
              else "Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist." if erased
              else "Text und Grund in withheld_units.")
+    if nested:
+        where = where[:-1] + ", die ganzen Reden anderer Redner darin in withheld_turns."
     return (
-        f'<p class="top-contributions top-withheld">Zurückgehalten, nicht mitgezählt ({format_int(len(rows))} {noun}): '
+        f'<p class="top-contributions top-withheld">Zurückgehalten, nicht mitgezählt ({count}): '
         f"{'; '.join(parts)}. {where}</p>"
     )
 

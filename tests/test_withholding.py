@@ -757,6 +757,33 @@ class NestedTurnReadingTests(unittest.TestCase):
         self.assertEqual((protocol_cut.printed_reden(plain), dip.printed_kind_counts(plain)), (2, {}))
         self.assertEqual(dip.contribution_summary(plain["agenda_items"])["withheld_rede_count"], 1)
 
+    # Value: protects=the Dossier counts and names a nested Rede the entry reads, as the gap note and DATA.md count it
+    #   (18/2: one unit, three Reden); fails_when=the line counts units only and says "(1 Rede)" while the sitting
+    #   withholds two; why_new=fresh-eyes review of /land, 2026-12-14; seam=render_top_withheld
+    def test_the_dossier_names_a_nested_rede_as_a_withheld_rede(self):
+        import render_html as html
+        parsed = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()),
+                                        reviewed=[read_turns({"2": "rede", "4": "kurzintervention", "5": "erwiderung"})])
+        line = re.sub(r"<[^>]+>", "", html.render_top_withheld(dip.xml_top_fields(parsed["agenda_items"][0]), {"id": "18/7"}))
+        self.assertRegex(line, r"^Zurückgehalten, nicht mitgezählt \(2 Reden\): Zwei \(SPD\): auf der geprüften Liste; "
+                               r"Gast \([^)]+\): ganze Rede in dieser Einheit\. ")
+        self.assertIn("Text und Grund in withheld_units, die ganzen Reden anderer Redner darin in withheld_turns.", line)
+        # The Kurzintervention read in the unit is no Rede and is not listed; without readings the line is as before.
+        self.assertNotIn("Dritt", line)
+        plain = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()), reviewed=[{**entry("R2"), "reads_as": "rede"}])
+        line = re.sub(r"<[^>]+>", "", html.render_top_withheld(dip.xml_top_fields(plain["agenda_items"][0]), {"id": "18/7"}))
+        self.assertEqual(line, "Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): auf der geprüften Liste. "
+                               "Text und Grund in withheld_units.")
+        # A TOP that also withholds a Beitrag counts its units and the nested Reden apart (19/18: three units, one of
+        # them a Beitrag, and Dröge's Rede nested in Ernst's): a nested Rede is no unit of its own.
+        speaker = {"display_name": "Gast", "fraktion": "Grüne"}
+        mixed = {"xml_withheld": [
+            {"reason": "reviewed", "rede_id": "R2", "would_be": "speech", "speaker": {"display_name": "Zwei", "fraktion": "SPD"},
+             "nested_turns": [{"marker": 2, "would_be": "speech", "speaker": speaker}]},
+            {"reason": "reviewed", "rede_id": "R3", "would_be": "beitrag", "speaker": speaker}]}
+        line = re.sub(r"<[^>]+>", "", html.render_top_withheld(mixed, {"id": "18/7"}))
+        self.assertIn("Zurückgehalten, nicht mitgezählt (2 Einheiten und 1 ganze Rede darin): ", line)
+
     # Value: protects=the rest of a nested Rede after the chair's remark counts as that Rede, not as a second one
     #   (19/18 Dröge); fails_when=own_words on a turn counts as a Rede, or is accepted after another speaker's Rede;
     #   why_new=nested turns counted nowhere; seam=parser

@@ -321,7 +321,20 @@ class ExportDistributionDataTests(unittest.TestCase):
                       "vollständig erfasst", codebook)
         # N9 defines the unit and says how many would be Reden (owner decision 2026-12-14).
         self.assertIn("**Zurückgehaltene Einheit:**", codebook)
-        self.assertIn("Dieser Datenbestand hält 1 Einheit zurück, darin 1 Rede.", codebook)
+        self.assertIn("Dieser Datenbestand hält 1 Einheit zurück, davon 1 Rede.", codebook)
+        # A nested Rede is no unit of its own, so the headline counts it apart (the 2026-12-09 store: 99 units, 68 of
+        # them Reden, and 4 whole Reden nested in them), never as if 72 of the 99 units were Reden.
+        self.assertEqual((manifest["coverage"]["withheld"]["unit_count"], manifest["coverage"]["withheld"]["unit_rede_count"]), (1, 1))
+        def headline(units, unit_reden, reden):
+            text = "\n".join(b._codebook_withheld({"withheld": {
+                "unit_count": units, "unit_rede_count": unit_reden, "by_year": [{"year": "2013", "sittings": 1, "reden_stored": 5, "reden_withheld": reden, "words_stored": 50,
+                             "words_withheld": 5, "share": 0.1}],
+                "by_fraktion": [], "by_sitting": []}}))
+            return re.search(r"Dieser Datenbestand hält [^.]*\.", text).group(0)
+        self.assertEqual(headline(3, 2, 4),
+                         "Dieser Datenbestand hält 3 Einheiten zurück, davon 2 Reden, dazu 2 ganze Reden anderer Redner darin.")
+        self.assertEqual(headline(1, 1, 2),
+                         "Dieser Datenbestand hält 1 Einheit zurück, davon 1 Rede, dazu 1 ganze Rede eines anderen Redners darin.")
         self.assertNotIn("**Zurückgehaltene Rede:** eine Rede", codebook)
         self.assertNotIn("Erste Reden", codebook)
         self.assertNotIn("sind keiner Person zugeordnet", codebook)
