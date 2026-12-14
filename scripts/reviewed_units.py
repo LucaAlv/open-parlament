@@ -11,7 +11,13 @@ entry with a ``kind``:
   ``WITHHOLD_READINGS``); without it the label stands. ``own_words`` there is
   the rest of a Rede the file prints as another unit, which counts as nothing
   of its own. Unlike an ``own_words`` entry, which joins the ``<rede>`` to the
-  Rede before it, a withheld unit read as ``own_words`` stays withheld.
+  Rede before it, a withheld unit read as ``own_words`` stays withheld. With
+  ``reads_as`` it may add ``turns`` (owner decision 2026-12-14): an object from
+  a marker number, as the parser counts markers in the unit, to what that turn
+  is (one of ``WITHHOLD_READINGS``). It reads every other speaker's turn the
+  unit holds, and may name a later marker of the unit's own Redner where their
+  own text holds a Beitrag (an Erwiderung after a Kurzintervention, 18/83
+  Mayer); ``validate_dip_protocol.turn_readings`` checks it against the unit.
 - ``ansprache``, ``sitzungsleitung``, ``procedural`` (ADR 0004): what a
   presidium, guest, oath or acceptance ``<rede>`` is. They name a whole source
   ``<rede>`` of the Sitzungsverlauf, read before any split.
@@ -179,6 +185,10 @@ ERASE = "erase"
 KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
 ENTRY_KEYS = frozenset({"sitting", "rede_id", "redner_id", "kind", "reason"})
 WITHHOLD_ENTRY_KEYS = ENTRY_KEYS | {"reads_as"}
+#: What each turn of a withheld unit is, by marker (see the module docstring); it
+#: stands only beside ``reads_as``, on a ``withhold`` or an ``erase`` entry.
+TURNS = "turns"
+TURN_MARKER_RE = re.compile(r"^[1-9]\d*$")
 NAME_ENTRY_KEYS = ENTRY_KEYS | {"name"}
 LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
@@ -235,6 +245,19 @@ class ReviewedUnitsError(Exception):
     Names the entry and ``scripts/reviewed_units.json``; stops the run."""
 
 
+def check_turns(turns: Any, label: str) -> None:
+    """The shape of an entry's ``turns``: a nonempty object from marker numbers
+    to readings (``WITHHOLD_READINGS``). Whether it fits its unit is the parser's
+    check (``validate_dip_protocol.turn_readings``)."""
+    if not isinstance(turns, dict) or not turns:
+        raise ReviewedUnitsError(f"{label}: turns must be an object from marker numbers to readings, and not empty")
+    for marker, reading in turns.items():
+        if not TURN_MARKER_RE.fullmatch(marker):
+            raise ReviewedUnitsError(f"{label}: turns: marker {marker!r} is not a marker number (1, 2, ...)")
+        if not isinstance(reading, str) or reading not in WITHHOLD_READINGS:
+            raise ReviewedUnitsError(f"{label}: turns: {reading!r} is not one of {', '.join(sorted(WITHHOLD_READINGS))}")
+
+
 def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
     where = f"{path.name}"
     if not isinstance(data, dict) or set(data) != {"entries"} or not isinstance(data["entries"], list):
@@ -261,13 +284,16 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             by_sitting.setdefault(entry["sitting"], []).append(dict(entry))
             continue
         read_withhold = isinstance(entry, dict) and entry.get("kind") == WITHHOLD and "reads_as" in entry
+        turned = read_withhold and TURNS in entry
         keys = (NAME_ENTRY_KEYS if name_kind else LOOSE_ENTRY_KEYS if loose_kind
                 else OWN_WORDS_ENTRY_KEYS if own_words else ANNEX_ENTRY_KEYS if annex_kind
                 else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind
-                else WITHHOLD_ENTRY_KEYS if read_withhold else ENTRY_KEYS)
+                else WITHHOLD_ENTRY_KEYS | ({TURNS} if turned else set()) if read_withhold else ENTRY_KEYS)
         if not isinstance(entry, dict) or set(entry) != keys:
             raise ReviewedUnitsError(f"{label} must have exactly the keys {', '.join(sorted(keys))}")
-        for key in keys:
+        if turned:
+            check_turns(entry[TURNS], label)
+        for key in keys - {TURNS}:
             if not isinstance(entry[key], str):
                 raise ReviewedUnitsError(f"{label}: {key} must be a string")
             if not entry[key].strip() and key != "page" and not (key == "redner_id" and entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER):
@@ -348,12 +374,14 @@ def _check_erase(entry: dict[str, Any], label: str) -> None:
     keys = ERASE_POSITIONAL_ENTRY_KEYS if positional else ENTRY_KEYS
     read = "reads_as" in entry
     if read:
-        keys = keys | {"reads_as"}
+        keys = keys | {"reads_as"} | ({TURNS} if TURNS in entry else set())
     if set(entry) != keys:
         extra = (" (a position-built key carries text_sha256, a <rede> id does not)"
                  if set(entry) ^ keys == {"text_sha256"} else "")
         raise ReviewedUnitsError(f"{label} must have exactly the keys {', '.join(sorted(keys))}{extra}")
-    for key in keys:
+    if TURNS in keys:
+        check_turns(entry[TURNS], label)
+    for key in keys - {TURNS}:
         if not isinstance(entry[key], str):
             raise ReviewedUnitsError(f"{label}: {key} must be a string")
     if not SITTING_RE.fullmatch(entry["sitting"]):

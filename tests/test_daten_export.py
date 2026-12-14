@@ -321,7 +321,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                       "vollständig erfasst", codebook)
         # N9 defines the unit and says how many would be Reden (owner decision 2026-12-14).
         self.assertIn("**Zurückgehaltene Einheit:**", codebook)
-        self.assertIn("Dieser Datenbestand hält 1 Einheit zurück, davon 1 Rede.", codebook)
+        self.assertIn("Dieser Datenbestand hält 1 Einheit zurück, darin 1 Rede.", codebook)
         self.assertNotIn("**Zurückgehaltene Rede:** eine Rede", codebook)
         self.assertNotIn("Erste Reden", codebook)
         self.assertNotIn("sind keiner Person zugeordnet", codebook)
@@ -1588,7 +1588,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 37)
+        self.assertEqual(manifest["export_format"], 38)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

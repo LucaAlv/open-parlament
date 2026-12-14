@@ -55,6 +55,10 @@
       "redner_id": "11004010",
       "kind": "withhold",
       "reads_as": "rede",
+      "turns": {
+        "2": "rede",
+        "3": "rede"
+      },
       "reason": "Holds two whole Reden counted as Zwischenfragen: Britta Haßelmann (4,209 chars) and Jan Korte (5,099), nested in Peter Beyer's Rede (a3-wp18-19-round2-result.md:109, N7)"
     },
     {
@@ -2529,6 +2533,9 @@
       "redner_id": "11004088",
       "kind": "withhold",
       "reads_as": "rede",
+      "turns": {
+        "2": "rede"
+      },
       "reason": "Holds Marcus Weinberg's whole Rede (11,401 chars) counted as a Zwischenfrage in Caren Lay's Rede (a3-wp18-19-round2-result.md:110, N7)"
     },
     {
@@ -2537,6 +2544,12 @@
       "redner_id": "11003589",
       "kind": "withhold",
       "reads_as": "rede",
+      "turns": {
+        "3": "zwischenfrage",
+        "6": "zwischenfrage",
+        "8": "kurzintervention",
+        "9": "erwiderung"
+      },
       "reason": "Frank Tempel's chair-granted Kurzintervention is merged into his Zwischenbemerkung in Stephan Mayer's Rede (a3-wp18-19-round2-result.md:80, N7)"
     },
     {
@@ -3782,6 +3795,14 @@
       "redner_id": "11003753",
       "kind": "withhold",
       "reads_as": "rede",
+      "turns": {
+        "3": "zwischenfrage",
+        "6": "zwischenfrage",
+        "8": "rede",
+        "9": "own_words",
+        "10": "own_words",
+        "11": "own_words"
+      },
       "reason": "Holds Katharina Dröge's whole Rede counted as one Zwischenfrage in Klaus Ernst's Rede: the chair's 'Als Nächstes für Bündnis 90/Die Grünen die Kollegin Katharina Dröge' is outside the split's floor forms (N8, the review of the restored sittings, 2026-11-15)"
     },
     {

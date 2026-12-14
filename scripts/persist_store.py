@@ -39,7 +39,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -118,6 +118,11 @@ def require_current_schema(conn):
     if withheld and "would_be" not in withheld:
         # Schema 18: no would_be on a withheld unit, so erste-reden counted a
         # withheld Beitrag as a first Rede; the cached reports are read again.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    turns = {row[1] for row in conn.execute("PRAGMA table_info(withheld_turns)")}
+    if turns and "would_be" not in turns:
+        # Schema 19: no reading of a nested turn, so erste-reden missed a whole
+        # Rede nested in a withheld unit (18/2 Korte); the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     documents = {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
     if documents and "herausgeber" not in documents:
@@ -491,6 +496,10 @@ def initialize(conn: sqlite3.Connection) -> None:
           xml_redner_id TEXT,
           speaker_name TEXT,
           fraktion TEXT,
+          -- what the turn would be where the unit's withhold or erase entry reads it
+          -- (turns, schema 20): one of validate_dip_protocol.WOULD_BE_VALUES; NULL
+          -- where no entry reads it. erste-reden counts a turn read as speech.
+          would_be TEXT CHECK (would_be IS NULL OR would_be IN (%(would_be_values)s)),
           char_count INTEGER NOT NULL DEFAULT 0,
           word_count INTEGER NOT NULL DEFAULT 0,
           text TEXT,
@@ -1707,15 +1716,16 @@ def persist_withheld(
             conn.execute(
                 """
                 INSERT INTO withheld_turns(
-                  id, withheld_unit_id, protocol_id, marker, xml_redner_id, speaker_name, fraktion,
+                  id, withheld_unit_id, protocol_id, marker, xml_redner_id, speaker_name, fraktion, would_be,
                   char_count, word_count, text, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     withheld_turn_id(protocol_id, rede_id, turn["marker"]), unit_id, protocol_id, int(turn["marker"]),
                     derive.first_redner_id(turn_speaker.get("xml_redner_id")),
                     clean(derive.undouble(turn_speaker.get("display_name"))), clean(turn_speaker.get("fraktion")),
+                    turn.get("would_be"),
                     int(turn["char_count"]), int(turn["word_count"]), clean_wording(turn.get("text")), now, now,
                 ),
             )

@@ -717,6 +717,116 @@ class ReviewedListTests(unittest.TestCase):
         self.assertEqual(fixture["protocol"]["reviewed_digest"], _support.shipped_digest("21/84"))
 
 
+THIRD = '<p klasse="redner"><redner id="C"><name><nachname>Dritt</nachname><fraktion>FDP</fraktion></name></redner></p>'
+
+
+def nested_unit(rid="R2"):
+    """A unit whose markers are 1 its Redner (Zwei), 2 Gast, 3 Zwei, 4 Dritt, 5 Zwei: two nested turns (2, 4) and
+    two own markers after its opening (3, 5)."""
+    return rede(rid, "Zwei", ASKER + '<p>Eine ganze Rede von Gast.</p>' + owner(rid, "Zwei") + '<p>Weiter.</p>'
+                + THIRD + '<p>Kurz dazu.</p>' + owner(rid, "Zwei") + '<p>Meine Antwort.</p>')
+
+
+def read_turns(turns, rid="R2"):
+    return {**entry(rid), "reads_as": "rede", "turns": turns}
+
+
+class NestedTurnReadingTests(unittest.TestCase):
+    """A reading per nested turn on a withhold entry (owner decision 2026-12-14, TODOS.md "A withheld unit's nested
+    Reden and Beiträge count nowhere")."""
+
+    # Value: protects=a nested whole Rede counts as a withheld Rede and as a printed Rede, a nested Beitrag and a Beitrag
+    #   in the unit's own text that the entry names count as printed Beiträge; fails_when=a turn's reading is dropped
+    #   on the way to the report, or an own marker's reading is lost; why_new=nested turns counted nowhere; seam=parser
+    def test_a_turn_reading_counts_the_turn_as_what_it_is(self):
+        parsed = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()),
+                                        reviewed=[read_turns({"2": "rede", "4": "kurzintervention", "5": "erwiderung"})])
+        [held] = parsed["agenda_items"][0]["withheld"]
+        self.assertEqual([(t["marker"], t["would_be"], t["kind"]) for t in held["nested_turns"]],
+                         [(2, "speech", None), (4, "beitrag", "kurzintervention")])
+        self.assertEqual(held["own_turns"], [{"marker": 5, "would_be": "beitrag", "kind": "erwiderung"}])
+        summary = dip.contribution_summary(parsed["agenda_items"])
+        self.assertEqual((summary["withheld_unit_count"], summary["withheld_rede_count"]), (1, 2))
+        self.assertEqual(protocol_cut.printed_reden(parsed), 3)
+        self.assertEqual(dip.printed_kind_counts(parsed), {"kurzintervention": 1, "erwiderung": 1})
+        # Without a turn reading the turns count nowhere, as before.
+        plain = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()), reviewed=[{**entry("R2"), "reads_as": "rede"}])
+        [held] = plain["agenda_items"][0]["withheld"]
+        self.assertEqual([(t["would_be"], t["kind"]) for t in held["nested_turns"]], [(None, None), (None, None)])
+        self.assertEqual(held["own_turns"], [])
+        self.assertEqual((protocol_cut.printed_reden(plain), dip.printed_kind_counts(plain)), (2, {}))
+        self.assertEqual(dip.contribution_summary(plain["agenda_items"])["withheld_rede_count"], 1)
+
+    # Value: protects=the rest of a nested Rede after the chair's remark counts as that Rede, not as a second one
+    #   (19/18 Dröge); fails_when=own_words on a turn counts as a Rede, or is accepted after another speaker's Rede;
+    #   why_new=nested turns counted nowhere; seam=parser
+    def test_a_turn_read_as_own_words_goes_on_with_its_speakers_rede(self):
+        twice = rede("R2", "Zwei", ASKER + '<p>Eine ganze Rede.</p>' + ASKER + '<p>Noch ein Satz.</p>')
+        parsed = dip.parse_protocol_xml(sitting(rede("R1"), twice), reviewed=[read_turns({"2": "rede", "3": "own_words"})])
+        [held] = parsed["agenda_items"][0]["withheld"]
+        self.assertEqual([(t["marker"], t["would_be"]) for t in held["nested_turns"]], [(2, "speech"), (3, "own_words")])
+        self.assertEqual(dip.contribution_summary(parsed["agenda_items"])["withheld_rede_count"], 2)
+        self.assertEqual(protocol_cut.printed_reden(parsed), 3)
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
+                                    "18/7 R2: turn 4 is read as own_words, but the Rede before it in the unit is not Dritt's"):
+            dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()), reviewed=[read_turns({"2": "rede", "4": "own_words"})])
+
+    # Value: protects=a turn reading that does not fit the unit stops the run with the entry named; fails_when=an unread
+    #   nested turn, a marker the unit lacks, the unit's opening, an own marker read as no Beitrag, or a malformed reading
+    #   in a handed list passes silently; why_new=turn readings are new; seam=parser
+    def test_a_turn_reading_that_does_not_fit_the_unit_refuses(self):
+        xml = sitting(rede("R1"), nested_unit())
+        cases = {
+            "unread turn": ({"2": "rede"}, "turn 4 \\(Dritt\\) has no reading"),
+            "no such marker": ({"2": "rede", "4": "kurzintervention", "9": "erwiderung"}, "marker 9 is no turn of this unit"),
+            "the opening": ({"1": "erwiderung", "2": "rede", "4": "kurzintervention"}, "marker 1 opens the unit"),
+            "own marker as a rede": ({"2": "rede", "4": "kurzintervention", "3": "rede"},
+                                     "marker 3 is the unit's own Redner's; only a Beitrag kind"),
+            "own marker as a zwischenfrage": ({"2": "rede", "4": "kurzintervention", "3": "zwischenfrage"},
+                                              "marker 3 is the unit's own Redner's; only a Beitrag kind"),
+            "unknown reading": ({"2": "gastrede", "4": "kurzintervention"}, "turns: 'gastrede' is not one of"),
+            "not an object": (["rede"], "turns must be an object"),
+            "empty": ({}, "turns must be an object"),
+            "bad marker": ({"02": "rede"}, "turns: marker '02' is not"),
+        }
+        for label, (turns, message) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, f"18/7 R2: {message}"):
+                dip.parse_protocol_xml(xml, reviewed=[read_turns(turns)])
+
+    # Value: protects=each nested turn's reading reaches the store (withheld_turns.would_be), NULL where no entry reads it;
+    #   fails_when=persist drops the reading, so erste-reden never sees a nested Rede; why_new=turn readings are new;
+    #   seam=persist_report
+    def test_a_turn_reading_is_stored(self):
+        for reviewed, expected in (([read_turns({"2": "rede", "4": "kurzintervention", "5": "erwiderung"})],
+                                    [(2, "speech"), (4, "beitrag")]),
+                                   ([{**entry("R2"), "reads_as": "rede"}], [(2, None), (4, None)])):
+            with self.subTest(expected), tempfile.TemporaryDirectory() as tmp:
+                conn = store.connect(Path(tmp) / "store.sqlite")
+                try:
+                    store.persist_report(conn, report(dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()),
+                                                                             reviewed=reviewed)))
+                    self.assertEqual([tuple(row) for row in conn.execute("SELECT marker, would_be FROM withheld_turns ORDER BY marker")],
+                                     expected)
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        conn.execute("UPDATE withheld_turns SET would_be = 'rede'")
+                finally:
+                    conn.close()
+
+    # Value: protects=the list file accepts turns on a withhold entry and refuses a malformed one before any sitting;
+    #   fails_when=turns is refused as an extra key, or a bad shape loads; why_new=turn readings are new; seam=path
+    def test_the_list_checks_turn_readings(self):
+        plain = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x"}
+        good = {**plain, "reads_as": "rede", "turns": {"2": "rede", "4": "own_words"}}
+        self.assertEqual(reviewed_units._check({"entries": [good]}, Path("list.json")), {"18/7": [good]})
+        for label, bad in {"unknown reading": {**good, "turns": {"2": "gastrede"}},
+                           "not an object": {**good, "turns": "2 rede"}, "empty": {**good, "turns": {}},
+                           "bad marker": {**good, "turns": {"x": "rede"}},
+                           "on another kind": {**plain, "kind": "procedural", "turns": {"2": "rede"}},
+                           "on an annex block": {**good, "rede_id": "A2"}}.items():
+            with self.subTest(label), self.assertRaises(reviewed_units.ReviewedUnitsError):
+                reviewed_units._check({"entries": [bad]}, Path("list.json"))
+
+
 class StoreTests(unittest.TestCase):
     def setUp(self):
         reviewed_units.use(None)
@@ -765,6 +875,16 @@ class StoreTests(unittest.TestCase):
             store.require_current_speech_rules(conn)
         conn.execute("UPDATE speech_rule_inputs SET reviewed_digest = ?", (reviewed_units.sitting_digest("18/2"),))
         store.require_current_speech_rules(conn)
+
+    # Value: protects=a schema 19 store (withheld_turns without would_be) is refused with the repersist instruction, so
+    #   erste-reden never reads a store that cannot hold a nested Rede; fails_when=require_current_schema stops checking
+    #   the column; why_new=schema 20 (turn readings); seam=require_current_schema
+    def test_a_schema_19_store_without_turn_readings_is_refused(self):
+        conn = self.persisted(sitting(rede("R1")), reviewed=[])
+        store.require_current_schema(conn)
+        conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
+        with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+            store.require_current_schema(conn)
 
     # Value: protects=a schema 11 store (speech_rule_inputs without reviewed_digest) is refused with the repersist instruction, never stamped 12 with no withheld Reden;  # pregate-literal: SCHEMA_VERSION=12 the schema that added reviewed_digest, on purpose
     #   fails_when=require_current_schema stops checking reviewed_digest; why_new=schema 12 is new; seam=none
@@ -819,6 +939,28 @@ class StoreTests(unittest.TestCase):
                          [("18/7", 2, 9)])
         self.assertEqual(coverage["unit_count"], 6)
         self.assertEqual([unit["rede_id"] for unit in coverage["units"]], list(units))
+
+    # Value: protects=a whole Rede of another speaker nested in a withheld unit, which its entry reads as one, counts in
+    #   N9 as a withheld Rede of its own Fraktion with its words, and so does the rest of it (own_words); a nested Beitrag
+    #   does not (owner decision 2026-12-14); fails_when=the codebook and the Daten page count fewer withheld Reden than
+    #   the report and the gap note; why_new=turn readings; seam=_withheld_coverage
+    def test_withheld_coverage_counts_a_nested_rede(self):
+        unit = rede("R2", "Zwei", ASKER + '<p>Eine ganze Rede von Gast.</p>' + THIRD + '<p>Kurz dazu.</p>' + ASKER
+                    + '<p>Und noch etwas.</p>')
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        conn = store.connect(Path(tmp.name) / "store.sqlite")
+        self.addCleanup(conn.close)
+        reviewed = [read_turns({"2": "rede", "3": "kurzintervention", "4": "own_words"})]
+        store.persist_report(conn, report(dip.parse_protocol_xml(sitting(rede("R1"), unit), reviewed=reviewed)))
+        coverage = build._withheld_coverage(conn)
+        [year] = coverage["by_year"]
+        # R2's own words (3) and Gast's two turns (5 + 3); Dritt's Kurzintervention (2) is no Rede.
+        self.assertEqual((year["reden_withheld"], year["words_withheld"]), (2, 11))
+        self.assertEqual([(r["fraktion"], r["reden_withheld"], r["words_withheld"]) for r in coverage["by_fraktion"]],
+                         [("BÜNDNIS 90/DIE GRÜNEN", 1, 8), ("SPD", 1, 3)])
+        self.assertEqual([(r["reden_withheld"], r["words_withheld"]) for r in coverage["by_sitting"]], [(2, 11)])
+        self.assertEqual(coverage["unit_count"], 1)
 
     # Value: protects=D5: the run summary names every withheld Rede the new store adds, and the ones it releases;
     #   fails_when=a new withheld Rede passes silently; why_new=D5; seam=none

@@ -3999,6 +3999,8 @@ _COLUMN_SOURCE_DERIVED = {
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.
     ("withheld_units", "would_be"),
+    # What a nested turn of a withheld unit would be: its entry's turns reading.
+    ("withheld_turns", "would_be"),
     # Why a unit is withheld, and the detail, are the project's codes and
     # messages (speech_kinds.WITHHELD_REASONS), not DIP fields.
     ("withheld_units", "reason"),
@@ -4040,7 +4042,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 37
+EXPORT_FORMAT = 38
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4953,8 +4955,10 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     ``withheld_units.word_count`` uses. A withheld unit counts as a withheld
     Rede only where it would be one (``dip.WOULD_BE_REDE``, owner decision
     2026-12-14), and its words only where ``N9_WORDS_WOULD_BE`` holds its
-    ``would_be``; the other speakers' words inside a withheld unit
-    (``withheld_turns``) are not in the share. ``units`` lists every withheld
+    ``would_be``. The other speakers' turns inside a withheld unit
+    (``withheld_turns``) count by the same rule where the unit's entry reads
+    them (``would_be`` not NULL): a nested whole Rede is a withheld Rede of its
+    own Fraktion; an unread turn is in no figure. ``units`` lists every withheld
     unit, whatever it would be, for the manifest and a release's cap;
     ``unit_count`` is their number."""
     sittings_by_year: dict[str, int] = {}
@@ -4974,12 +4978,23 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     sittings: dict[str, dict[str, Any]] = {}
     units = []
     has_table = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_units'").fetchone()
-    # require_current_schema (open_checked_store) has refused a store without withheld_units.would_be.
+    # require_current_schema (open_checked_store) has refused a store without withheld_units.would_be
+    # or withheld_turns.would_be.
+    counted = []
     for year, number, date_text, fraktion, words, rede_id, reason, would_be in conn.execute(
         "SELECT substr(p.date, 1, 4), p.document_number, p.date, w.fraktion, w.word_count, w.rede_id, w.reason, w.would_be "
         "FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id"
     ) if has_table else ():
         units.append({"document_number": number, "rede_id": rede_id, "reason": reason, "would_be": would_be})
+        counted.append((year, number, date_text, fraktion, words, would_be))
+    # A whole Rede of another speaker nested in a withheld unit, and the rest of it, where
+    # the unit's entry reads them so (withheld_turns.would_be): a withheld Rede of its own
+    # speaker and Fraktion, as the report's withheld_rede_count counts it.
+    counted += conn.execute(
+        "SELECT substr(p.date, 1, 4), p.document_number, p.date, t.fraktion, t.word_count, t.would_be "
+        "FROM withheld_turns t JOIN protocols p ON p.id = t.protocol_id WHERE t.would_be IS NOT NULL"
+    ).fetchall() if has_table else []
+    for year, number, date_text, fraktion, words, would_be in counted:
         if would_be not in N9_WORDS_WOULD_BE:
             continue
         rede = int(would_be in dip.WOULD_BE_REDE)
@@ -5242,8 +5257,10 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
              "ungeprüft und vielleicht eine Rede (`unreviewed`, ADR 0004), ein Beitrag (`beitrag`), eine Rede zu Protokoll "
              "(`zu_protokoll`), ein Verfahrensschritt (`procedural`) oder der Rest einer Rede, die an anderer Stelle "
              "beginnt und dort zählt (`own_words`). Als zurückgehaltene Rede zählt eine Einheit nur mit `speech` oder "
-             f"`unreviewed`. Dieser Datenbestand hält {unit_count} {'Einheit' if unit_count == 1 else 'Einheiten'} zurück, "
-             f"davon {rede_count} {'Rede' if rede_count == 1 else 'Reden'}. Die Sitzung bleibt mit allen übrigen Reden, "
+             "`unreviewed`, dazu jede ganze Rede eines anderen Redners darin, die der Eintrag der geprüften Liste als "
+             "solche liest (`withheld_turns.would_be` `speech`). "
+             f"Dieser Datenbestand hält {unit_count} {'Einheit' if unit_count == 1 else 'Einheiten'} zurück, "
+             f"darin {rede_count} {'Rede' if rede_count == 1 else 'Reden'}. Die Sitzung bleibt mit allen übrigen Reden, "
              "Tagesordnungspunkten und Abstimmungen erhalten; die Einheit steht mit Grund und Text in `withheld_units` "
              "(die Beiträge anderer Redner darin in `withheld_turns`; zu entfernten Texten siehe unten) und in keiner "
              "Zählung, weder als Rede noch als Beitrag noch für eine Person oder Fraktion. Eine Sitzung mit einer "
@@ -5256,8 +5273,10 @@ def _codebook_withheld(coverage: dict[str, Any]) -> list[str]:
              "Anteil = zurückgehaltene eigene Wörter / (eigene Wörter gespeicherter Reden + zurückgehaltene eigene "
              "Wörter); Wörter sind durch Leerraum getrennte Tokens. Zurückgehaltene Wörter sind die eigenen Wörter der "
              "Einheiten mit `speech`, `unreviewed` oder `own_words`, denn nur diese wären Wörter einer Rede in "
-             "`speeches`; eine Rede zu Protokoll steht in `contributions` und zählt in keinem Teil. Beiträge anderer "
-             "Redner in einer zurückgehaltenen Einheit zählen nicht mit. `speeches.sequence` ist die Stelle der Rede im "
+             "`speeches`; eine Rede zu Protokoll steht in `contributions` und zählt in keinem Teil. Eine ganze Rede "
+             "eines anderen Redners in einer zurückgehaltenen Einheit zählt mit ihren Wörtern für dessen Fraktion, wo "
+             "der Eintrag sie als Rede liest, samt ihrem Rest (`withheld_turns.would_be` `own_words`); andere Beiträge "
+             "darin zählen nicht mit. `speeches.sequence` ist die Stelle der Rede im "
              "Tagesordnungspunkt; eine zurückgehaltene Einheit hinterlässt dort eine Lücke.", ""]
     if withheld["by_year"]:
         lines += ["| Jahr | Sitzungen | Reden gespeichert | Reden zurückgehalten | Wörter gespeichert | Wörter zurückgehalten | Anteil |",

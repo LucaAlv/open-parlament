@@ -843,6 +843,21 @@ class ErsteRedenTests(StoreCase):
                 self.seed(weeks)
                 self.assertEqual(self.debut_values(), expected)
 
+    # Value: protects=v6: a whole Rede of another speaker nested in a withheld unit, which the unit's entry reads as one
+    #   (withheld_turns.would_be speech), counts as an earlier Rede of that speaker, so it drops a later false debut
+    #   (Korte, 18/2 ID1800202300 marker 3, 2013-W51); a turn read otherwise or not read leaves it (owner decision
+    #   2026-12-14); fails_when=erste-reden reads withheld_units alone; why_new=TODOS.md "A withheld unit's nested Reden
+    #   and Beiträge count nowhere"; seam=the metric SQL
+    def test_a_nested_rede_in_a_withheld_unit_counts_as_a_first_rede_of_its_speaker(self) -> None:
+        for would_be, expected in (("speech", [1, 1]), ("beitrag", [1, 2]), ("own_words", [1, 2]), (None, [1, 2])):
+            with self.subTest(would_be):
+                self.fresh_store()
+                weeks = self.withheld_people()
+                weeks[0]["withheld"] = [{"redner_id": "x-Karl Marx", "rede_id": "IDK0", "sequence": 5,
+                                         "turns": [{"redner_id": "x-Ada Lovelace", "marker": 2, "would_be": would_be}]}]
+                self.seed(weeks)
+                self.assertEqual(self.debut_values(), expected)
+
     # Value: protects=the values erste-reden counts as an earlier Rede name live would_be values, and a would-be Rede is
     #   one of them; fails_when=a Rede status is renamed in speech_kinds.REDE_STATUS while the tuple keeps the old string,
     #   so the filter matches nothing and a withheld Rede's speaker posts a false debut; why_new=erste-reden's withheld
@@ -901,8 +916,8 @@ class ErsteRedenTests(StoreCase):
         self.unprinted("21/1", "Nobody Known")
         self.assertEqual(self.debut_values(), [1, 2])
 
-    def test_erste_reden_is_at_version_5(self) -> None:
-        self.assertEqual(facts.REGISTRY_BY_ID[ERSTE]["version"], 5)
+    def test_erste_reden_is_at_version_6(self) -> None:
+        self.assertEqual(facts.REGISTRY_BY_ID[ERSTE]["version"], 6)
 
     # Value: protects=a withheld Rede binds only the person with its Redner-ID; fails_when=the union joins withheld rows to the wrong person or to none; why_new=cross-binding guard; seam=the metric SQL
     def test_another_persons_withheld_rede_leaves_a_debut_standing(self) -> None:

@@ -1683,6 +1683,12 @@
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
           "license": "dip"
         },
+        "would_be": {
+          "meaning": "Was der Beitrag wäre, wo der Eintrag der geprüften Liste für seine Einheit ihn liest (turns): speech, eine ganze Rede dieses Redners, die als zurückgehaltene Rede zählt; beitrag, ein Beitrag (Zwischenfrage, Kurzintervention, Erwiderung oder Erklärung); own_words, der Rest der Rede dieses Redners davor in derselben Einheit; zu_protokoll, eine Rede zu Protokoll. NULL, wo kein Eintrag ihn liest.",
+          "unit": "Einer der Codes von withheld_units.would_be oder NULL.",
+          "source": "Eintrag der geprüften Liste mit turns (scripts/reviewed_units.json), geprüft in scripts/validate_dip_protocol.py (turn_readings).",
+          "license": "eigene-auswertung"
+        },
         "char_count": {
           "meaning": "Zeichen des Beitrags.",
           "unit": "Anzahl Zeichen als Ganzzahl.",

@@ -44,7 +44,9 @@ Each spec is a dict:
                    withheld Rede before or after a stored one; "redner_id" may
                    be None. A sitting with one is incomplete for speeches
                    unless ``complete`` says otherwise, as facts.completeness_
-                   from_reports reads it
+                   from_reports reads it. An entry may add "turns", the other
+                   speakers' turns inside it (withheld_turns), each
+                   {"redner_id":..., "marker":..., "would_be":...}
   complete         optional {"votes": bool, "speeches": bool, "times": bool} overrides
 
 ``people`` names MPs the specs refer to by alias, so a test can seed two mps
@@ -361,6 +363,14 @@ def seed_weeks(
                             derive.first_redner_id(entry.get("redner_id")), entry.get("speaker_name"), now, now,
                         ),
                     )
+                    for turn in entry.get("turns") or []:
+                        conn.execute(
+                            "INSERT INTO withheld_turns(id, withheld_unit_id, protocol_id, marker, xml_redner_id, would_be, "
+                            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (stable_key("withheld-turn", protocol_id, rede_id, str(turn["marker"])),
+                             stable_key("withheld", protocol_id, rede_id), protocol_id, int(turn["marker"]),
+                             derive.first_redner_id(turn.get("redner_id")), turn.get("would_be"), now, now),
+                        )
 
                 # Complete by default, as the rest of the map; a test of the times
                 # basis passes "complete" (facts.completeness_from_reports reads the head).

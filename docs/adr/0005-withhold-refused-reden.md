@@ -69,6 +69,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 - **Speech rule 8, store schema 12, export format 17.**
 - **`erste-reden` version 3** (the "Facts" section): its SQL ranks withheld Reden beside stored ones.
 - **`erste-reden` version 5** (the "Facts" section, store schema 19): `withheld_units.would_be` says what each withheld unit would be, and only a would-be Rede or an unreviewed unit counts as a first Rede; the store refuses any other value (CHECK, 2026-12-07).
+- **`erste-reden` version 6** (store schema 20, owner decision 2026-12-14): a withhold entry can read each turn nested in its unit (`turns`), stored as `withheld_turns.would_be`; a nested turn read as a Rede counts as its speaker's first Rede.
 - **`audit_offline_turns.py` is retired (D10).** The parser now withholds by itself. The W1 preflight tool that used it is kept in git history at 36bfd08.
 - **The 85 Sitzungen stay on the exclusion record until T4** acquires their votes, Tagesordnungspunkte and links. At the W1 XML, 71 parse once their refused Reden are withheld (90 Reden), and 4 parse with their reviewed entries applied. Twelve wait on ADR 0004's kinds for presidium and guest Reden, and 18/20 is a source defect.
 - **ADR 0004's presidium kinds land after this decision** and extend it. Their refusal for an unreviewed presidium `<rede>` becomes a third located class. Their kinds join `reviewed_units.json`. Their statuses join the reconciliation.

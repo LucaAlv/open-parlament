@@ -404,7 +404,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "erste-reden",
-        "version": 5,
+        "version": 6,
         "title": "Die meisten ersten Reden der Woche",
         "unit": "Abgeordnete mit ihrer ersten Rede",
         "direction": "max",
@@ -450,6 +450,13 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         # weeks stay incomplete for speeches, since a withheld unit of any
         # would_be makes its sitting incomplete (ADR 0005), so no Fakt value
         # moved; see TODOS.md.
+        #
+        # v6 (schema 20): a whole Rede of another speaker nested in a withheld
+        # unit counts as an earlier Rede of its speaker where the unit's entry
+        # reads it as one (withheld_turns.would_be, the same set; owner decision
+        # 2026-12-14), at its unit's TOP position. It binds by Redner-ID alone.
+        # This drops Jan Korte's false debut in 2013-W51 (18/6 ID1800600100): his
+        # Rede nested in 18/2 ID1800202300 (marker 3, 2013-11-18) comes first.
         "sql": (
             "WITH speaker AS (\n"
             "  SELECT s.id AS speech_id, NULL AS withheld_id, 0 AS withheld,\n"
@@ -476,6 +483,19 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             "  JOIN protocols p ON p.id = w.protocol_id\n"
             "  JOIN agenda_items ai ON ai.id = w.agenda_item_id\n"
             f"  WHERE w.would_be IN ({_ERSTE_REDEN_WITHHELD_SQL})\n"
+            "  UNION ALL\n"
+            "  SELECT DISTINCT NULL, t.id, 1,\n"
+            "         p.date, p.document_number,\n"
+            f"         {_MALFORMED_NUMBER},\n"
+            "         ai.item_index, w.sequence,\n"
+            "         'p#' || mc.canonical_id\n"
+            "  FROM withheld_turns t\n"
+            "  JOIN withheld_units w ON w.id = t.withheld_unit_id\n"
+            "  JOIN mps m ON t.xml_redner_id <> '' AND m.xml_redner_id = t.xml_redner_id\n"
+            "  JOIN mp_canonical mc ON mc.mp_id = m.id\n"
+            "  JOIN protocols p ON p.id = w.protocol_id\n"
+            "  JOIN agenda_items ai ON ai.id = w.agenda_item_id\n"
+            f"  WHERE t.would_be IN ({_ERSTE_REDEN_WITHHELD_SQL})\n"
             "  UNION ALL\n"
             "  SELECT NULL, u.id, 1,\n"
             "         p.date, p.document_number,\n"
