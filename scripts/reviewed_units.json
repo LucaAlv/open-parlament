@@ -3302,6 +3302,13 @@
       "reason": "DIP lists Erwiderung (p. 18563B); read 2026-11-23"
     },
     {
+      "sitting": "18/191",
+      "rede_id": "ID1819102000",
+      "redner_id": "11003249",
+      "kind": "procedural",
+      "reason": "a Redner on the Rednerliste who, given the floor, only withdraws his precautionary Wortmeldung and gives up his Rede (p. 19052C, 249 characters): no argument and no motion; DIP lists no activity for it, his Rede in the debate is ID1819101400 (ADR 0004 amendment 2026-12-14, owner decision of that day after an adversarial review); chair 'Das ist ungewöhnlich, aber akzeptabel.'"
+    },
+    {
       "sitting": "18/193",
       "rede_id": "ID1819300700",
       "redner_id": "11001274",
