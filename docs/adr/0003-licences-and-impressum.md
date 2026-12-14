@@ -169,3 +169,22 @@ Tracked in `TODOS.md`:
 ## Amendment 2026-11-27: the Fakt der Woche tables leave the export (export format 29)
 
 Decision Q5 (`docs/plans/v1-scope-review.md`) takes `facts`, `fact_metrics` and `fact_sources` out of the release. The "Our own work" row above no longer covers them as export tables. The build store keeps them, and what the site shows from them stays under the same terms as our other figures.
+
+## Amendment 2026-12-14: the first release goes out without an outside answer
+
+**Decided by the owner 2026-12-14:** question 4 is not sent, and the first `--publish` does not wait for an answer to question 5. Condition 1 waits one month (owner, 2026-12-14; the draft said three). The clinic packet (`docs/legal/clinic-2026-11/`) was never sent (owner, 2026-12-14); the 2026-11-28 amendment of decision 7 in `TODOS.md`, which said it was, is corrected.
+
+The owner does not send question 4 to the Cyber Law Clinic and expects no answer to question 5 (parlamentsdokumentation@bundestag.de, sent 2026-11-21). Silence is not consent. The owner accepts the remaining risk and publishes without these answers, on the conditions below. This replaces the gate of the 2026-11-21 amendment ("Question 4, before the first `--publish`") and owner decision 7.
+
+**The risk accepted** (research note `docs/research/adr-0003-legal-questions-2026-11.md`, not legal advice):
+- **MP data (question 4):** low. Bases Art. 6 Abs. 1 lit. f and Art. 9 Abs. 2 lit. e DSGVO, stated in `datenschutz.html`.
+- **Third parties named in speech texts (question 4):** medium. Art. 9 and 10 data of persons who made nothing public. The project claims Art. 85 DSGVO with § 23 MStV for publishing the official record, which is untested for a data corpus. The Bundestag publishes the same text, and comparable corpora (CPP-BT, Open Discourse, GermaParl) carry the same data.
+- **Roll-call lists and MdB-Stammdaten (question 5):** low. The per-member results are also printed in the Plenarprotokoll (§ 5 UrhG). What remains is a database right in the source files and bundestag.de's default terms. If the Bundestag objects, the votes are re-sourced from the protocol XML or abgeordnetenwatch (CC0), and the seat tables leave the release ("Settle the roll-call source for redistribution", "Settle the MdB-Stammdaten redistribution terms").
+
+**Conditions:**
+1. **Main releases first, no DOI.** The first `--publish` releases are main releases only. The first stable release, with its Zenodo DOI, waits until one month has passed after the first `--publish` with no unresolved removal request or authority inquiry, or until question 4 is answered, whichever comes first. A Zenodo version cannot be changed, so this is the step that cannot be undone.
+2. **The takedown path works from the first release.** Text-free withholding (ADR 0007) can withhold a single unit on a justified request, and `datenschutz.html` says how to make one and that Art. 21 applies. A request is handled in the next main release and recorded in `docs/data-changelog.md`.
+3. **The compliance papers exist before the first `--publish`.** The record of processing (Art. 30) and the DPIA threshold check (Art. 35) are completed from `docs/legal/clinic-2026-11/02-*` and `03-*`, with their `OFFEN` lines cleared, and kept with the operator's papers.
+4. **Optional, not gating:** question 4 goes in writing to the Landesdatenschutzbeauftragte of the operator's Land. An answer is entered here, and a stricter answer is followed in the next main release.
+
+**What would reverse this:** an authority inquiry, a removal request the takedown path cannot meet, or an objection from the Bundestag stops new releases until the case is handled and recorded here.
