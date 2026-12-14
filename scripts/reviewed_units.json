@@ -2120,6 +2120,13 @@
     },
     {
       "sitting": "18/54",
+      "rede_id": "ID1805401600",
+      "redner_id": "11004174",
+      "kind": "rede",
+      "reason": "DIP lists Erwiderung (Aktivität 376657, p. 4911B) and gives his Rede (376655) the place of his Erwiderung ID1805401800 (p. 4915B): DIP swaps his two turns (docs/source-errors.md C10). Read twice 2026-11-23, both Rede, high; owner decision 2026-12-14: Chair 'Nächster Redner in der Debatte: Dr. Peter Tauber'; a full Rede of 13,213 characters, as the rules store it"
+    },
+    {
+      "sitting": "18/54",
       "rede_id": "ID1805401800",
       "redner_id": "11004174",
       "kind": "erwiderung",
