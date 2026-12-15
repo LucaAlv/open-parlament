@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.51.1] - 2026-12-15
+
+DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.
+
+### Fixed
+
+- **DATA.md's CPP-BT figures match the current store.** The section is dated 2026-12-14 and names speech rule 22. Its table of Rede-IDs only CPP-BT holds has a row for the withdrawn Wortmeldung in 18/191.
+- **DATA.md says why Veit's turn in 18/191 is not a Rede.** „Begriffe und Zählgrenzen“ names it next to the Geschäftsordnung motions: he only withdraws his precautionary Wortmeldung, and DIP does not list the turn.
+
 ## [0.48.51.0] - 2026-12-14
 
 The count of withheld Reden now holds only units that would be a Rede, and a whole Rede that another speaker gives inside a withheld unit now counts. On the Daten page and in DATA.md, „99 Reden zurückgehalten“ becomes 72 (68 units that would be Reden, plus 4 nested Reden: Haßelmann and Korte in 18/2, Weinberg in 18/83, Dröge in 19/18). Withheld units stay 99 (68 Reden, 29 Beiträge, 2 rests of a Rede), and their words go from 76,938 to 76,895, still 0.18 % of Redewörter. In DATA.md, 2013 has 5 withheld Reden instead of 3, with 3.25 % of its words withheld instead of 2.31 %, 18/2 has 3 instead of 1, and 18/158 has 0 instead of 13 (its 1,475 words stay). Stored Reden go from 61,104 to 61,103, because Veit's 249-character turn in 18/191 is now a procedural step: SPD 13,093 → 13,092, Veit 21 → 20, 18/191 40 → 39 as DIP lists. Printed Reden go from 24 to 26 in 18/2, 51 to 52 in 18/83 and 56 to 57 in 19/18 (DIP 57). In the weekly Fakt „Die meisten ersten Reden der Woche“, 2013-W51 goes from 36 to 35, since Korte's first Rede is the one in 18/2. It is the only one of 1,944 Fakt values that moves; no winner changes. Sittings whose Rede kinds differ from DIP go from 32 to 31 (39 → 37 differences), and the release check that compares speech kinds with DIP no longer names Tauber's Rede in 18/54.
