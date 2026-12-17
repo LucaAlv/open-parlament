@@ -2562,6 +2562,48 @@ Done when:
 **Priority:** P3
 **Depends on:** None
 
+### Page content compare: what the /land review of 2026-12-17 leaves open
+
+**What:** Points the /land review of `scripts/compare_page_content.py` and `tests/_page.py` (render plan step 1, L5) found and left. None of them is a figure or link the tool misses on a page the build makes today. It fixed two: a long inserted stretch no longer hides every later difference, and an empty path no longer reads as the current directory.
+- **Misses by design, which a later page could meet.**
+  - Labels (`title`, `data-tip`, …) and bar widths go by order only, as the plan decided. So `<td title="SPD: 12">a</td><td>b</td>` with the title moved to the `b` cell, or a titled bar moved to a row that had none, exits 0. Placing labels that sit on an element with text would catch this.
+  - Textless neighbours share one place. Swapped `data-*` values or icon-only links between two empty elements, and a marker such as `muted` moving between two empty spans, are not reported.
+- **Attributes never read:**
+  - `aria-pressed`, `aria-expanded`, `<details open>`, `selected`, `value`, `colspan` and `srcset`. In the 806-sitting build, `aria-pressed` is always "false", and there is no `details open` and no `colspan`.
+  - SVG shapes are skipped whole, not just their coordinates, so their `class` (Fraktion `f-*`), `data-*` and `id` go unread. Read those once the first chart lands.
+  - The empty-cell token covers only `td`/`th`: `<li>1</li><li>23</li>` → `<li>1 23</li><li></li>` exits 0.
+- **Correct restyles it reports (false positives).** The votes archive pilot will meet these first:
+  - A textless bar with a state that moves after its count (`state: open (40%) moved`).
+  - `<wbr>` or `&shy;` added.
+  - A `rel="preconnect"` link (missing from `ASSET_RELS`).
+  - `muted` moved from a row to its cells.
+  - A whole-card link, which is also worded "moved: at the start -> at the start".
+  - A changed width on a stateful bar is printed twice, under `style` and `state`.
+  - Until these are fixed, the docstring's "A pure restyle prints no difference" claims too much.
+- **Wording:**
+  - Removing one copy of a duplicated id is reported as "moved", with the wrong places.
+  - A label difference's context shows the preceding labels, not the text around it.
+- **Input:**
+  - Byte-identical pages that are not UTF-8 pass without the exit 2 the plan names.
+  - `main()` catches every `ValueError` as an unusable input, so an internal bug would read as exit 2. Catch it where pages are read instead.
+- **Tests that would pass with the behaviour broken:**
+  - The sign/decimal/fraction test needs a reorder case such as `21/84` → `84/21`.
+  - The whitespace test has no U+2009 thin space.
+  - `test_a_demo_build_against_itself…` parses no page, because all its pages are byte-identical; the whitespace-spread test is the one that parses.
+  - The gap-cap test renames no layout class.
+  - The bar-before-or-after-its-count test uses no stateful bar.
+  - The meaning-class CSS test matches by substring.
+- **Smaller points:**
+  - `_page.Element.data("id")` returns ids unstripped, while the tool strips them.
+  - `placed_differences` is quadratic: 2.3 s for 8,923 rewritten hrefs, acceptable today.
+  - `status-*` comes from `publication_state.PresentationState`, so the script imports a project module (still no third-party one).
+
+**Why:** The tool is the proof that a restyle moved no content. Every miss weakens that proof, and every false positive teaches its reader to skim the output.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** The votes archive pilot (render plan step 2), which shows which of these a real restyle meets.
+
 ## Publication
 
 ### Site hosting plan
