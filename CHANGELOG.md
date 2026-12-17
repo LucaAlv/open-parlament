@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.52.0] - 2026-12-17
+
+People named in the data can now ask for access, correction or erasure, or object, without writing in public. They can write an e-mail to info-open-parlament@proton.me or use a private form on GitHub. Until now the project's texts pointed to an Impressum that is not online yet. No figure moves.
+
+### Added
+
+- **DATA.md and every release's notes say where to send a confidential request.** The new section „Vertrauliche Anfragen“ names the e-mail address and the form.
+- **GitHub's private report form asks what the request is about.** `.github/VULNERABILITY_REPORT.yml` replaces GitHub's default form, which asks for a proof of concept. It takes data-protection requests, press enquiries and security reports.
+
+### Changed
+
+- **The issue chooser, both issue forms, the security policy, the conduct rules, CONTRIBUTING.md and the README name both routes.** The security policy also says that data-protection requests are answered within the GDPR's period, normally one month.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.
