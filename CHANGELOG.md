@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.53.0] - 2026-12-17
+
+The dataset now holds the speeches the protocol prints before the first agenda item. Until now they were missing without a trace: 61 Reden in 19 sittings of the 18th to 20th Wahlperiode, such as the debate on the day's agenda in 19/223. Stored Reden go from 61,103 to 61,164 and Redetext grows by 186,215 characters. By Fraktion: AfD +17, CDU/CSU +13, SPD +12, BÜNDNIS 90/DIE GRÜNEN +7, FDP +6, Die Linke +6; no Fraktion's share of the Reden moves at one decimal. Agenda items go from 8,225 to 8,244, because each of the 19 sittings gets one new first item. No Beitrag, vote or withheld speech changes, and none of the 1,944 Fakt values moves. In 46 of them the number of compared Reden or items grows. In the comparison with CPP-BT, Reden with an id of our own go from 4,107 to 4,168.
+
+### Fixed
+
+- **Debates before the first agenda item are in the data and on the sitting pages.** 60 Reden in 18 sittings are zur Geschäftsordnung, and the 61st is Wolfgang Schäuble's speech on his 50 years as a Member (20/76). They stand in an item of their own at the top of the sitting, each with the page that the protocol's table of contents and DIP name.
+- **Such a speech can no longer go missing unnoticed.** A speaker printed before the first agenda item needs an entry in the reviewed list, and a sitting with an unlisted one is refused. All 94 in the 806 held sittings are listed: 61 open a Rede, 30 continue one after a remark of the chair, one only moves a motion (Johannes Fechner, 20/48), and two are birthday wishes that are not stored (18/2, 19/177).
+
+### Changed
+
+- **Later items in the 19 sittings move up by one.** An anchor such as `#top-3` or an agenda item id from an earlier build names another item there. 360 Beiträge of the Fragestunde get a new id, because it holds the item's position. Votes stay with their items.
+- **DATA.md explains the new ids.** A Rede before the first agenda item has `B` and its position as `rede_id` (`B1`, `B2`, …), an id of this dataset and not one of the Bundestag. The speech rule is now version 23.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.

@@ -1555,6 +1555,10 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 5. **Orphan `person_bindings`.** An incremental repersist keeps the bindings of ids that no longer exist: the 360 shifted Fragestunde ids leave 360. No Beitrag changed its person in the replay.
 6. **Reviewed remarks leave no diagnostic.** `loose_remark` and `name_remark` turns (18/2, 19/177, 18/181, three in 19/114) are named only in `scripts/reviewed_units.json` and ADR 0004, while a `procedural` turn is kept in the report's diagnostics. A "remark" diagnostic for all of them would show a reader why Brinkhaus stands in the Inhaltsverzeichnis of 19/177 (22254A) and not in the data.
 7. **A second `<sitzungsverlauf>` is not checked.** `loose_marker_keys` reads only the first, so a speaker marker in a second one is neither read nor refused (Codex, with a made-up file). All 806 held sittings have one.
+8. **A heading read out inside an opening debate would name its item.** `adopt_opening_debate` moves the whole stretch, so a `T_NaS`, `T_fett`, `T_ohne_NaS` or `T_ZP_NaS` paragraph between two speakers becomes the heading of "Zur Geschäftsordnung", and an online build could then attach that heading's DIP positions. None of the 22 sittings prints one. Refuse it, or keep the heading of a `top_source="reviewed"` item empty.
+9. **A chair who also speaks in the opening debate.** The new item is placed after all of `<sitzungsbeginn>`, so `mark_presidium_markers_outside_reden` reads the chair label printed after the debate as the one before it. If a Vizepräsidentin speaks there and takes the chair afterwards, her Rede would be withheld as `unreviewed_presidium` (Codex, with a made-up file). No held sitting prints this. Keep the chair's label from before the debate.
+10. **A changed `item` label cannot be replayed offline.** `replay_top_map` recognises adopted items by label alone, so once a report holds the item, renaming or dropping it in the reviewed list stops the replay with "agenda item set changed; reacquire the sitting report", although the cached XML is enough. Pair them by `top_source` and Rede ids.
+11. **Two guards have no test of their own.** (a) The case 'other owner' in `test_opening_markers.py` (and its twin in `test_loose_markers.py`) is refused for its Redner-ID before it reaches the owner check: list `B3` as `loose_own_words` with its printed id 11000003 and expect "the Rede it joins is". (b) Nothing fails if an opening procedural turn is repeated in every item instead of the first: add a second TOP to the fixture.
 
 **Effort:** S each
 **Priority:** P3
@@ -1625,16 +1629,6 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **What:** Outside the annexes, `speech_segments(inline=False)` reads no text from a speaker marker of the Rede's own writer, so words the XML prints after that label are lost. Two held debate markers carry such words (measured 2026-11-30 on the 806 held files, leaving out 18/158's excluded § 31 annex): 18/222 `ID1822204600`, whose stored Erwiderung lacks "Ich glaube, ich habe auch nicht gesagt – –", and 19/30 `ID193001800`, whose stored Rede lacks the "Ja." of a resumption marker. Both are the source error of docs/source-errors.md C6 (spoken words that the XML also puts in `<fraktion>`). Older than the fix that reads a written Rede's whole marker paragraph (speech rule 21), which does not reach this path. Fix: read `marker_words` for the writer's own markers on both paths, test first, check the print, bump `speech_kinds.VERSION` and report the moved texts.
 
 **Why:** Stored text and word counts of two units are short.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
-### Docs still name speech rule 20 after the bump to 21
-
-**What:** `speech_kinds.VERSION` is 21 (a written Rede keeps its whole marker paragraph), but `README.md:311` ("Speech rules are version 20; since 15 …, since 16 …, since 20 …") and `docs/project-documentation.md:730` ("The speech rule is version 20") still name 20, and neither says what 21 changed. `docs/data-methods.md:159` also says "Zählregel 20", but that one labels the rule its CPP-BT figures were measured under and stays true until those are re-measured. Found in the review of the marker-paragraph change (077721e). Fix: set both statements to 21 and add "since 21 a written Rede's marker paragraph is read whole".
-
-**Why:** A reader or operator checking a store against the docs is told the wrong current rule.
 
 **Effort:** S
 **Priority:** P3
@@ -3745,7 +3739,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- Speeches before the first agenda item (`<sitzungsbeginn>`) were stored nowhere: 2026-12-17, branch `claude/reden-vor-der-tagesordnung`. 61 Reden in 19 sittings added, 94 markers reviewed, an unlisted one refuses its sitting (ADR 0004 amendment of that day).
+- Docs still name speech rule 20 after the bump to 21. **Completed:** v0.48.53.0 (2026-12-17): `README.md` names version 23 and what 21 and 23 changed, and `docs/project-documentation.md` says "Since speech rule 20".
+- Speeches before the first agenda item (`<sitzungsbeginn>`) were stored nowhere. **Completed:** v0.48.53.0 (2026-12-17), branch `claude/reden-vor-der-tagesordnung`. 61 Reden in 19 sittings added, 94 markers reviewed, an unlisted one refuses its sitting (ADR 0004 amendment of that day).
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.
