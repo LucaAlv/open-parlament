@@ -44,7 +44,8 @@ DEBATE = (CHAIR + '<p>Die Sitzung ist eröffnet. Das Wort zur Geschäftsordnung 
           + ANNEN + '<p>Ich komme zum Schluss.</p>'
           + CHAIR + '<p>Nächster Redner zur Geschäftsordnung ist der Kollege Beyer.</p>'
           + BEYER + '<p>Frau Präsidentin! Meine Damen und Herren! Die Gegenrede.</p>'
-          + CHAIR + '<p>Wir stimmen ab. Damit ist die Tagesordnung festgestellt.</p>')
+          + CHAIR + '<p>Wir stimmen ab. Damit ist die Tagesordnung festgestellt. Ich rufe auf:</p>'
+          + '<p klasse="T_NaS">Erste Beratung des Gesetzentwurfs</p>')
 DEBATE_ENTRIES = [opening('B1', '11000001', '28204B'), loose('B2', '11000001', 'loose_own_words', 'wrap'),
                   opening('B3', '11000003', '28205A')]
 
@@ -52,7 +53,7 @@ DEBATE_ENTRIES = [opening('B1', '11000001', '28204B'), loose('B2', '11000001', '
 class OpeningDebateTests(unittest.TestCase):
     # Value: protects=a debate printed in <sitzungsbeginn> becomes an item before the first TOP, one Rede per speaker, words
     #   after a chair remark joined, each with the page its entry gives; fails_when=the Reden stay unread (19/223, 20/109)
-    #   or the item takes a heading the chair read out earlier; why_new=new rule; seam=reviewed
+    #   or the item takes a heading the chair read out before or after it; why_new=new rule; seam=reviewed
     def test_the_debate_is_an_item_of_its_own_before_the_first_top(self):
         parsed = parse(DEBATE, DEBATE_ENTRIES)
         self.assertEqual([(i['index'], i['top_id'], i['heading']) for i in parsed['agenda_items']],
@@ -75,6 +76,19 @@ class OpeningDebateTests(unittest.TestCase):
 
 
 class ShortTurnTests(unittest.TestCase):
+    # Value: protects=a turn listed as going nowhere that stands inside the debate is in no Rede's words and is recorded once, in
+    #   the debate's own item; fails_when=its words join the Rede before it, or the motion is recorded a second time;
+    #   why_new=only turns outside a debate were tested; seam=reviewed; no_claim=no held sitting prints one
+    def test_a_turn_that_is_no_rede_inside_the_debate_is_recorded_once(self):
+        beginn = (CHAIR + '<p>Das Wort hat der Kollege Annen.</p>' + ANNEN + SPEECH
+                  + CHAIR + '<p>Herr Lindner.</p>' + LINDNER + '<p>Wir beantragen eine Unterbrechung.</p>'
+                  + CHAIR + '<p>Nächster Redner ist der Kollege Beyer.</p>' + BEYER + SPEECH)
+        parsed = parse(beginn, [opening('B1', '11000001', '28204B'), loose('B2', '11000004', 'loose_procedural', 'none'),
+                                opening('B3', '11000003', '28205A')])
+        self.assertEqual(speeches(parsed), [('B1', '11000001', SPEECH[3:-4]), ('B3', '11000003', SPEECH[3:-4])])
+        self.assertEqual([[d['text'] for d in item['xml_turn_diagnostics'] if d['treatment'] == 'procedural']
+                          for item in parsed['agenda_items']], [['Wir beantragen eine Unterbrechung.'], []])
+
     # Value: protects=a birthday wish is stored nowhere and a bare motion is a diagnostic of the first item, with no item made
     #   for either; fails_when=an empty item "Zur Geschäftsordnung" appears (18/2, 20/48) or the motion leaves no trace;
     #   why_new=new rule; seam=reviewed
@@ -114,6 +128,7 @@ class RefusalTests(unittest.TestCase):
             'other owner': DEBATE_ENTRIES[:1] + [loose('B2', '11000002', 'loose_own_words', 'wrap')] + DEBATE_ENTRIES[2:],
             'two items': DEBATE_ENTRIES[:2] + [opening('B3', '11000003', '28205A', 'Glückwünsche')],
             'no rede opens': [loose('B1', '11000001', 'loose_own_words', 'wrap')] + DEBATE_ENTRIES[1:],
+            'no rede at all': [loose(f'B{n}', rid, 'loose_own_words', 'wrap') for n, rid in ((1, '11000001'), (2, '11000001'), (3, '11000003'))],
         }
         for label, entries in cases.items():
             with self.subTest(label), self.assertRaises(reviewed_units.ReviewedUnitsError):
@@ -137,6 +152,24 @@ class RefusalTests(unittest.TestCase):
     def test_a_marker_in_a_second_opening_refuses_the_sitting(self):
         with self.assertRaisesRegex(ValueError, 'no rule reads it'):
             parse('', verlauf='<sitzungsbeginn>' + ANNEN + SPEECH + '</sitzungsbeginn>')
+
+
+class ReplayTests(unittest.TestCase):
+    # Value: protects=replaying a report cached before these Reden were read adds their item first, and the old item keeps its
+    #   DIP fields; fails_when=the new item is not marked top_source, so the replay refuses the sitting ("agenda item set changed",
+    #   19/121, 19/133); why_new=the replay tests cover only items adopt_reden_outside_tops makes; seam=reviewed;
+    #   no_claim=a real cached report (synthetic report of one item)
+    def test_replaying_an_older_report_adds_the_item(self):
+        # The parser before this change read nothing from <sitzungsbeginn>, as from an empty one.
+        [old] = parse('')['agenda_items']
+        report = {'protocol': {'dokumentnummer': '18/10'}, 'validation_summary': {'xml_top_count': 1},
+                  'agenda_items': [{'index': 1, **dip.xml_top_fields(old), 'api': {'positions': [{'id': 'P1'}]}, 'votes': [{'id': 'V1'}]}]}
+        parsed = parse(DEBATE, DEBATE_ENTRIES)
+        self.assertEqual([i['top_source'] for i in parsed['agenda_items']], ['reviewed', None])
+        dip.reparse_report_xml(report, parsed)
+        self.assertEqual([(i['index'], i['top_id'], [s['rede_id'] for s in i['xml_speakers']], i['api']['positions'], i['votes'])
+                          for i in report['agenda_items']],
+                         [(1, GO, ['B1', 'B3'], [], []), (2, 'Tagesordnungspunkt 1', ['ID1'], [{'id': 'P1'}], [{'id': 'V1'}])])
 
 
 class ReviewTableTests(unittest.TestCase):

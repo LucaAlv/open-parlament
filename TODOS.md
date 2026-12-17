@@ -1548,7 +1548,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 ### Speeches before the first agenda item: what the landing review left open (2026-12-17)
 
 **What:** None of these moves a figure today.
-1. **Three changes have no test that fails without them** (mutants that passed the whole suite): `"top_source": "reviewed"` in `adopt_opening_debate` (without it, replaying a report cached before this change is refused with "agenda item set changed"; seen on 19/121 and 19/133), `B` in `reviewed_units.XML_REDE_ID_RE` (an `erase` entry on `B1` would no longer need `text_sha256`), and `B` in `MADE_UP_REDE_ID_RE`.
+1. ~~**Three changes have no test that fails without them.**~~ **Done 2026-12-17:** `top_source` (`ReplayTests`), `B` in `reviewed_units.XML_REDE_ID_RE` (`test_erase.py`) and `B` in `MADE_UP_REDE_ID_RE` (`test_listed_units.py`) each have one.
 2. **Wrong advice for a marker no rule reads.** `loose_marker_keys` raises a plain `ValueError`, so an offline repersist calls the file "not the Plenarprotokoll XML" and advises fetching it again, which returns the same XML. Give it an error class and fix text like `UnlistedLooseMarkerError`. No held sitting reaches it.
 3. ~~**Seven entry reasons name the wrong subject.**~~ **Done 2026-12-17:** the reasons say only "zur Geschäftsordnung" now.
 4. **The week radar prints an item's index as its TOP number** (`build_site.py`, "Tagesordnungspunkt {row['index']}" and "TOP {item['index']}"). It predates this change, which shifts the index in 19 more sittings. The radar shows only the newest week, and none of the 19 is in it. Print `top_id` instead.
