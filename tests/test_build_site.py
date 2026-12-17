@@ -1395,24 +1395,228 @@ class PeriodOrderTests(unittest.TestCase):
             protocol["wahlperiode"] = wahlperiode
         return protocol
 
-    def test_period_sort_key_orders_numerically_with_fallback_last(self) -> None:
+    def test_period_sort_key_puts_the_newest_period_first_and_the_fallback_last(self) -> None:
         periods = ["9", "21", "1", "unbekannt", "10", "2"]
         self.assertEqual(
             sorted(periods, key=build_site.period_sort_key),
-            ["1", "2", "9", "10", "21", "unbekannt"],
+            ["21", "10", "9", "2", "1", "unbekannt"],
         )
 
-    def test_overview_page_orders_periods_lowest_first(self) -> None:
-        protocols = [
-            self._protocol(9, 1),
-            self._protocol(21, 2),
-            self._protocol(1, 3),
-            self._protocol(10, 4),
+
+class OverviewPageTests(unittest.TestCase):
+    """overview.html: the dossier cards by Wahlperiode, the filter and the excluded sittings."""
+
+    GROUP_RE = re.compile(r'<div class="session-period" data-wahlperiode="([^"]+)">\s*<h3>(.*?)</h3>(.*?)(?=<div class="session-period"|<footer>)', re.DOTALL)
+
+    @staticmethod
+    def _page(numbers: list[str], *, catalogue_only: tuple[str, ...] = (), excluded: Any = ()) -> str:
+        """overview.html with one dossier per number, in the given order."""
+        protocols = [CurrentPulseOrderTests._protocol(number, str(index), "2026-06-12") for index, number in enumerate(numbers)]
+        catalogue = protocols + [
+            CurrentPulseOrderTests._protocol(number, f"c{index}", "1990-01-01") for index, number in enumerate(catalogue_only)
         ]
+        entries = [CurrentPulseOrderTests._entry(Path("site"), protocol) for protocol in protocols]
+        kwargs = {"excluded_sittings": excluded} if excluded else {}
+        return build_site.render_overview(catalogue, entries, **kwargs)
 
-        markup = build_site.render_overview(protocols, [])
+    @staticmethod
+    def _cards(markup: str) -> list[str]:
+        return re.findall(r'<span class="eyebrow">BT-PlPr\. ([^<]*)</span>', markup)
 
-        self.assertEqual(re.findall(r'class="badge">WP ([^ ]+) ', markup), ["1", "9", "10", "21"])
+    # Value: protects=a reader finds every dossier once, under its own Wahlperiode, newest period first; fails_when=periods sort as text (9 above 21), a number without a Wahlperiode loses its card or leads the page, or grouping reorders the cards; why_new=TODOS.md "Split or filter overview.html by Wahlperiode"; seam=none
+    def test_cards_stand_once_each_under_their_wahlperiode_newest_first(self) -> None:
+        markup = self._page(["9/3", "21/84", "ohne Nummer", "21/83", "9/4", "21/85"])
+
+        groups = [(value, " ".join(re.sub(r"<[^>]+>", "", heading).split()), self._cards(body)) for value, heading, body in self.GROUP_RE.findall(markup)]
+        self.assertEqual(groups, [
+            ("21", "21. Wahlperiode 3 Sitzungen mit Dossier", ["21/84", "21/83", "21/85"]),
+            ("9", "9. Wahlperiode 2 Sitzungen mit Dossier", ["9/3", "9/4"]),
+            ("unbekannt", "Wahlperiode unbekannt 1 Sitzung mit Dossier", ["ohne Nummer"]),
+        ])
+        self.assertEqual(len(self._cards(markup)), 6)
+        self.assertEqual(markup.count("<h4>"), 6)
+
+    @staticmethod
+    def _buttons(markup: str) -> list[tuple[str, str, str, str]]:
+        """(value, aria-pressed, data-count, label) of every filter button, in page order."""
+        return re.findall(
+            r'<button type="button" data-wahlperiode-button="([^"]*)" aria-pressed="([^"]*)" data-count="([^"]*)">([^<]*)</button>', markup)
+
+    @staticmethod
+    def _count_line(markup: str) -> str:
+        found = re.findall(r'<p class="session-count" data-session-count aria-live="polite">(.*?)</p>', markup)
+        return re.sub(r"<[^>]+>", "", found[0]) if found else ""
+
+    # Value: protects=a filter button's number is the number of cards it leaves, not DIP's catalogue; fails_when=the counts come from the catalogue again, or a Wahlperiode without a Dossier gets a button; why_new=TODOS.md "Split or filter overview.html by Wahlperiode", the old badges counted the catalogue; seam=none; no_claim=what a click does, see tests/sittings_browser_check.js
+    def test_filter_buttons_count_the_dossiers_shown_not_the_catalogue(self) -> None:
+        markup = self._page(["21/2", "21/1", "20/7", "x"], catalogue_only=("21/3", "20/8", "17/1", "17/2"))
+
+        self.assertEqual(self._buttons(markup), [
+            ("", "true", "4", "Alle (4)"),
+            ("21", "false", "2", "WP 21 (2)"),
+            ("20", "false", "1", "WP 20 (1)"),
+            ("unbekannt", "false", "1", "Unbekannt (1)"),
+        ])
+        cards = {value: str(len(self._cards(body))) for value, _, body in self.GROUP_RE.findall(markup)}
+        self.assertEqual(cards, {value: count for value, _, count, _ in self._buttons(markup) if value})
+        self.assertEqual(self._count_line(markup), "4 Sitzungen mit Dossier")
+        self.assertRegex(markup, r'<section class="period-filter" role="group" aria-labelledby="([^"]+)">\s*<span [^>]*id="\1"[^>]*>Nach Wahlperiode</span>')
+        self.assertNotIn('class="badge"', markup)
+
+    # Value: protects=counts over 999 read "1.001" on the button, in the count line and in the data the script writes back; fails_when=one of them prints the bare number; why_new=the script copies data-count; seam=none
+    def test_counts_over_999_carry_the_german_thousands_separator(self) -> None:
+        markup = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
+        self.assertEqual([row[2:] for row in self._buttons(markup)], [("1.002", "Alle (1.002)"), ("1.001", "WP 21 (1.001)"), ("1", "WP 20 (1)")])
+        self.assertEqual(self._count_line(markup), "1.002 Sitzungen mit Dossier")
+
+    # Value: protects=a page with one Wahlperiode keeps its heading and count but offers no filter that cannot filter; fails_when=a lone button, its script or its hiding rules are written; why_new=demo and small local builds hold one Wahlperiode; seam=none
+    def test_one_wahlperiode_gets_a_heading_and_a_count_but_no_filter(self) -> None:
+        markup = self._page(["21/84"])
+        self.assertEqual([value for value, _, _ in self.GROUP_RE.findall(markup)], ["21"])
+        self.assertEqual(self._count_line(markup), "1 Sitzung mit Dossier")
+        for part in ("data-wahlperiode-button", "wahlperiodeFilter", "data-wahlperiode-filter", "<noscript"):
+            self.assertNotIn(part, markup)
+        self.assertNotIn("period-filter", markup.split("<body>")[1])
+
+    # Value: protects=a build without Dossiers says so once and shows no filter and no zero count; fails_when=it offers "Alle (0)" or "0 Sitzungen mit Dossier"; why_new=the count line is new; seam=none
+    def test_no_dossiers_keep_the_empty_text_without_filter_or_count(self) -> None:
+        markup = self._page([], catalogue_only=("21/84",))
+        self.assertIn("In diesem Build wurden keine Detaildossiers erzeugt.", markup)
+        self.assertEqual((self._buttons(markup), self._count_line(markup), self.GROUP_RE.findall(markup)), ([], "", []))
+        self.assertNotIn("0 Sitzungen", markup)
+
+    # Value: protects=the note names the two figures that count the whole DIP catalogue, and no longer the badges that are gone; fails_when=it names a mark the page does not show; why_new=the filter replaced the badges; seam=none
+    def test_the_note_names_the_two_catalogue_figures(self) -> None:
+        self.assertIn(
+            '<p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog '
+            "dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>",
+            self._page(["21/84"]),
+        )
+
+    # Value: protects=without JavaScript every card shows and no dead filter does, and paper gets no buttons; fails_when=a card or group is written hidden, or the noscript or print rule misses the filter section; why_new=the filter needs a script; seam=none; no_claim=the rendered result, see tests/sittings_browser_check.js
+    def test_nothing_is_hidden_in_the_markup_and_the_filter_goes_without_scripts_and_in_print(self) -> None:
+        markup = self._page(["21/84", "20/1"])
+        head, body = markup.split("<body>")
+        self.assertNotRegex(body, r"<[^>]*\s(hidden|style=)[^>]*>")
+        self.assertNotRegex(head, r"<html[^>]*data-wahlperiode-filter")
+        self.assertRegex(head, r"<noscript><style>\s*\.period-filter \{ display:none; \}\s*</style></noscript>")
+        self.assertRegex(head, r"@media print \{\s*\.period-filter \{ display:none; \}")
+
+    # Value: protects=a link with ?wahlperiode= never flashes the other cards, because the script runs before the first group is parsed; fails_when=the script moves below the groups or is deferred; why_new=800 cards take visible time to parse; seam=none
+    def test_the_filter_script_is_inline_between_the_count_line_and_the_first_group(self) -> None:
+        markup = self._page(["21/84", "20/1"])
+        script = re.search(r"<script([^>]*)>(?:(?!</script>).)*wahlperiodeFilter.*?</script>", markup, re.DOTALL)
+        self.assertIsNotNone(script)
+        self.assertEqual(script.group(1), "")
+        order = [markup.rindex("data-wahlperiode-button="), markup.index("data-session-count"), script.start(), markup.index('class="session-period"')]
+        self.assertEqual(order, sorted(order))
+
+    @staticmethod
+    def _exclusion(number: str, **values: Any) -> dict[str, Any]:
+        return {"document_number": number, "date": "2014-03-13", "reason": "source_defect", "reason_detail": f"Grund zu {number}.", **values}
+
+    @staticmethod
+    def _excluded(markup: str) -> tuple[str, str, list[str]]:
+        """(summary, text before the rows, one text per row) of the excluded list."""
+        def text(part: str) -> str:
+            return " ".join(re.sub(r"<[^>]+>", " ", part).split())
+
+        (inner,) = re.findall(r'<details class="excluded-sittings">(.*?)</details>', markup, re.DOTALL)
+        summary, rest = inner.split("</summary>")
+        intro, rows = rest.split("<ul", 1)
+        return text(summary), text(intro), [text(row) for row in re.findall(r"<li[^>]*>(.*?)</li>", rows, re.DOTALL)]
+
+    # Value: protects=a reader of the archive sees which sittings the record leaves out, when they were and why, as escaped text; fails_when=an entry, its reason or its detail is missing, or markup in a hand-edited record reaches the page; why_new=TODOS.md "Sitzungen lists its left-out sittings without the <details> DESIGN.md prescribes"; seam=none
+    def test_every_excluded_sitting_is_listed_with_number_date_and_reason_newest_first(self) -> None:
+        markup = self._page(["21/84"], excluded=[
+            self._exclusion("9/20", date="1981-02-03"),
+            self._exclusion(" 18/20 ", reason_detail="Kein <XML> & kein PDF."),
+            self._exclusion("18/3", reason="awaiting_rule"),
+        ])
+        self.assertEqual(self._excluded(markup), (
+            "3 ausgeschlossene Sitzungen (alle Wahlperioden): Nummer, Datum und Grund",
+            "Diese Sitzungen stehen nicht im Datenbestand. Andere Sitzungen ohne Dossier, etwa aus früheren Wahlperioden oder noch nicht "
+            "abgerufene, sind hier nicht aufgeführt.",
+            [
+                "13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Kein &lt;XML&gt; &amp; kein PDF.",
+                "13.03.2014 Sitzung 18/3 Wartet auf eine vom Eigentümer bestätigte Parserregel Grund zu 18/3.",
+                "03.02.1981 Sitzung 9/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 9/20.",
+            ],
+        ))
+        self.assertIn('<time datetime="2014-03-13">13.03.2014</time>', markup)
+
+    # Value: protects=the singular reads as German; fails_when=one entry reads "1 ausgeschlossene Sitzungen" or "Diese Sitzungen stehen"; why_new=the reference store holds exactly one; seam=none
+    def test_one_excluded_sitting_reads_in_the_singular(self) -> None:
+        summary, intro, rows = self._excluded(self._page(["21/84"], excluded=[self._exclusion("18/20")]))
+        self.assertEqual(summary, "1 ausgeschlossene Sitzung (alle Wahlperioden): Nummer, Datum und Grund")
+        self.assertTrue(intro.startswith("Diese Sitzung steht nicht im Datenbestand. Andere Sitzungen ohne Dossier"), intro)
+        self.assertEqual(len(rows), 1)
+
+    # Value: protects=a hand-edited date never ends the build or prints a day the record does not name; fails_when=a missing, impossible, padded or numeric date raises, is cut to a valid one, or gets a <time>; why_new=the loader does not check the date; seam=none
+    def test_an_excluded_sitting_without_a_usable_date_says_so(self) -> None:
+        missing = self._exclusion("18/20")
+        del missing["date"]
+        cases = [(missing, "Datum nicht angegeben")] + [
+            (self._exclusion("18/20", date=value), expected)
+            for value, expected in (
+                (None, "Datum nicht angegeben"), ("", "Datum nicht angegeben"),
+                ("2014-02-30", "Datum ungültig"), ("2014-03-13xyz", "Datum ungültig"), ("2014-03-13\n", "Datum ungültig"),
+                ("0000-01-01", "Datum ungültig"), ("٢٠١٤-٠٣-١٣", "Datum ungültig"), (20140313, "Datum ungültig"), (["2014-03-13"], "Datum ungültig"),
+            )
+        ]
+        for entry, expected in cases:
+            with self.subTest(date=entry.get("date", "missing")):
+                markup = self._page(["21/84"], excluded=[entry])
+                (row,) = self._excluded(markup)[2]
+                self.assertTrue(row.startswith(f"{expected} Sitzung 18/20 "), row)
+                self.assertNotIn("<time", markup)
+
+    # Value: protects=a page without exclusions claims nothing about completeness; fails_when=an empty list, its summary or a "nothing is missing" sentence is written; why_new=DIP sittings without a Dossier exist all the same; seam=none
+    def test_without_exclusions_the_page_is_silent_about_them(self) -> None:
+        body = self._page(["21/84"]).split("<body>")[1]
+        self.assertNotIn("excluded-sittings", body)
+        self.assertNotIn("ausgeschlossen", body)
+        self.assertNotIn("Datenbestand", body)
+
+    # Value: protects=the gaps are listed even where no Dossier is, and above the cards where there are some; fails_when=the list hangs on the cards or moves below 800 of them; why_new=new list; seam=none
+    def test_the_excluded_list_stands_above_the_groups_and_without_dossiers_too(self) -> None:
+        markup = self._page(["21/84", "20/1"], excluded=[self._exclusion("18/20")])
+        details = markup.index('<details class="excluded-sittings"')
+        self.assertLess(markup.index("wahlperiodeFilter = value"), details)
+        self.assertLess(details, markup.index('class="session-period"'))
+        empty = self._page([], excluded=[self._exclusion("18/20")])
+        self.assertEqual(len(self._excluded(empty)[2]), 1)
+        self.assertIn("In diesem Build wurden keine Detaildossiers erzeugt.", empty)
+
+    # Value: protects=the published page lists what data/coverage-exclusions.json records, and nothing when there is no record; fails_when=render_site stops handing the record to the page; why_new=render_overview alone cannot show the wiring; seam=none
+    def test_render_site_lists_the_exclusion_record_of_the_output_directory(self) -> None:
+        protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
+        for record, expected in (([self._exclusion("18/20")], ["13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 18/20."]), (None, None)):
+            with self.subTest(record=record), tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "stderr", new_callable=io.StringIO):
+                output_dir = CurrentPulseOrderTests._output_dir(tmp)
+                if record is not None:
+                    (output_dir / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": record}), encoding="utf-8")
+                build_site.render_site(
+                    output_dir=output_dir,
+                    database_path=output_dir / "data" / "open-parlament.sqlite",
+                    protocols=[protocol],
+                    entries=[CurrentPulseOrderTests._entry(output_dir, protocol)],
+                    abg_mps=[],
+                    mp_lookup={},
+                    today=date(2026, 9, 15),
+                )
+                markup = (output_dir / "overview.html").read_text(encoding="utf-8")
+                if expected is None:
+                    self.assertNotIn("<details class=\"excluded-sittings\"", markup)
+                else:
+                    self.assertEqual(self._excluded(markup)[2], expected)
+
+    # Value: protects=the list prints although its <details> is closed; fails_when=the print rule is missing or applies only with a filter on the page; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=none; no_claim=the printed result, see tests/sittings_browser_check.js
+    def test_the_excluded_list_opts_into_printing_open(self) -> None:
+        self.assertRegex(
+            self._page(["21/84"], excluded=[self._exclusion("18/20")]),
+            r"@media print \{[^@]*\.excluded-sittings::details-content \{ content-visibility:visible; display:block; \}",
+        )
 
 
 class FeatureArgumentCompatibilityTests(unittest.TestCase):

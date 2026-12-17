@@ -21,7 +21,7 @@ The browser checks require Node 22 or newer and Chrome or Chromium 131 or newer
 Node 24. They generate local fixtures and run in a temporary headless browser
 profile, checking repeated speech-link keyboard activation, recipe copy,
 responsive week-comparison layouts (including the Wochenpuls chart's table,
-„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, and bill-search matching and URL/history:
+„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the Sitzungen page's Wahlperiode filter and list of excluded sittings, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, and bill-search matching and URL/history:
 
 ```bash
 node tests/run_bills_browser_check.mjs python3.13
