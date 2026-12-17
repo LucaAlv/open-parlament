@@ -73,7 +73,7 @@ class OpeningDebateTests(unittest.TestCase):
 
 class ShortTurnTests(unittest.TestCase):
     # Value: protects=a birthday wish is stored nowhere and a bare motion is a diagnostic of the first item, with no item made
-    #   for either; fails_when=an empty item "Zur Geschäftsordnung" appears (19/184, 20/48) or the motion leaves no trace;
+    #   for either; fails_when=an empty item "Zur Geschäftsordnung" appears (18/2, 20/48) or the motion leaves no trace;
     #   why_new=new rule; seam=reviewed
     def test_turns_that_are_no_rede_make_no_item(self):
         beginn = (CHAIR + '<p>Dazu gibt es eine Wortmeldung.</p>' + BEYER + '<p>Herzlichen Glückwunsch!</p>'
@@ -87,7 +87,7 @@ class ShortTurnTests(unittest.TestCase):
 
 
 class RefusalTests(unittest.TestCase):
-    # Value: protects=an unlisted marker before the first TOP refuses its sitting; fails_when=60 Reden of 18 sittings can go
+    # Value: protects=an unlisted marker before the first TOP refuses its sitting; fails_when=61 Reden of 19 sittings can go
     #   missing again with no sign of it; why_new=the gap this closes; seam=none
     def test_an_unlisted_marker_refuses_the_sitting(self):
         for entries in ([], DEBATE_ENTRIES[:-1]):

@@ -1478,7 +1478,7 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 
 **What:** Offline replay gives the adopted items an empty `api`, because the cached report holds no match for them. A fresh online acquisition alone fixes only "Tagesordnungspunkt 1" of 18/49, the one adopted item with a heading (the T_ paragraphs it takes from `<sitzungsbeginn>`). `enrich_with_api` matches positions through `position_matches_top`, which with no Drucksache in the XML falls back to `title_matches(top["heading"], titel)`, and that is False for an empty heading. "Zur Geschäftsordnung" (18/44), "Allgemeine Finanzdebatte" and "Einzelplan 06" (18/49) have heading "" [measured on the fixtures, 2026-11-09], so they would get activities by page range but no position. DIP's positions are there: 18/49 "1. Beratung" 4459–4544 and "1. Beratung (Einzelpläne)" 4459–4485 and 4485–4507; 18/44 "Geschäftsordnungsantrag auf Absetzung von der TO" 3927–3931.
 
-The 18 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (2026-12-17, `top_source` `reviewed`, no heading) have the same gap: an empty `api` on offline replay and no title to match by.
+The 19 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (2026-12-17, `top_source` `reviewed`, no heading) have the same gap: an empty `api` on offline replay and no title to match by.
 
 Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay only through the `by_redner_id` fallback (profiles other cached reports resolved), since the old report held no item for them; a fresh build resolves them itself. Not measured how many go without.
 
@@ -1515,7 +1515,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 ### An agenda item with only a label renders an empty heading (2026-12-17)
 
-**What:** A sitting page prints `<h2></h2>` for an item whose `heading` is empty, such as "Zur Geschäftsordnung": the label stands in the eyebrow above it. 180 of the 806 sitting pages hold at least one (165 before the items from `<sitzungsbeginn>` were added).
+**What:** A sitting page prints `<h2></h2>` for an item whose `heading` is empty, such as "Zur Geschäftsordnung": the label stands in the eyebrow above it. 181 of the 806 sitting pages hold at least one (165 before the items from `<sitzungsbeginn>` were added).
 
 **Why:** Screen readers announce an empty heading or skip the item, and the item has no visible title. No figure is affected.
 
@@ -1545,26 +1545,16 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
-### Haßelmann's turn in 19/184: procedural or a Rede? (owner decision, 2026-12-17)
-
-**What:** Before the first item of 19/184 Britta Haßelmann (Grüne) is given the floor zur Geschäftsordnung, objects that no minister is present, and ends „verzichte ich auf einen förmlichen Antrag, bringe meine Meinung aber trotzdem zum Ausdruck“ (723 characters, 23133B). It is listed as `loose_procedural` (`B1`), but `procedural` is defined for turns that only move a motion (ADR 0004, amendment of 2026-11-23), and the amendment of 2026-12-14 on Veit's waiver says another one needs its own reading.
-
-**Why:** One Rede hangs on it. As a Rede: 61 instead of 60 new Reden in 19 instead of 18 sittings, Grüne +7 instead of +6, and an item "Zur Geschäftsordnung" for 19/184.
-
-**Context:** For a Rede: DIP lists the turn as „Zur Geschäftsordnung BT“, the Inhaltsverzeichnis lists it, and she argues a point. For procedural: it is short and nobody answers. To make it a Rede, drop 19/184 from `NOT_A_REDE` in `docs/plans/opening-debates/entries.py`, regenerate its entry and the TSV, replay, and correct the figures in ADR 0004 and `docs/data-methods.md`. To keep it, add a sentence to ADR 0004 that names the turn.
-
-**Effort:** S
-**Priority:** P2, before the first `--publish`
-**Depends on:** the owner
-
 ### Speeches before the first agenda item: what the landing review left open (2026-12-17)
 
 **What:** None of these moves a figure today.
 1. **Three changes have no test that fails without them** (mutants that passed the whole suite): `"top_source": "reviewed"` in `adopt_opening_debate` (without it, replaying a report cached before this change is refused with "agenda item set changed"; seen on 19/121 and 19/133), `B` in `reviewed_units.XML_REDE_ID_RE` (an `erase` entry on `B1` would no longer need `text_sha256`), and `B` in `MADE_UP_REDE_ID_RE`.
 2. **Wrong advice for a marker no rule reads.** `loose_marker_keys` raises a plain `ValueError`, so an offline repersist calls the file "not the Plenarprotokoll XML" and advises fetching it again, which returns the same XML. Give it an error class and fix text like `UnlistedLooseMarkerError`. No held sitting reaches it.
-3. **Seven entry reasons name the wrong subject.** All 59 say "on the day's agenda", but 20/1 `B1` to `B3` are about who is Alterspräsident, and 20/10 `B1` to `B3` and 20/27 `B1` about masks and the 2G-plus rule. Nothing prints these reasons. Correct them in `entries.py` and regenerate.
-4. **The week radar prints an item's index as its TOP number** (`build_site.py`, "Tagesordnungspunkt {row['index']}" and "TOP {item['index']}"). It predates this change, which shifts the index in 18 more sittings. The radar shows only the newest week, and none of the 18 is in it. Print `top_id` instead.
+3. ~~**Seven entry reasons name the wrong subject.**~~ **Done 2026-12-17:** the reasons say only "zur Geschäftsordnung" now.
+4. **The week radar prints an item's index as its TOP number** (`build_site.py`, "Tagesordnungspunkt {row['index']}" and "TOP {item['index']}"). It predates this change, which shifts the index in 19 more sittings. The radar shows only the newest week, and none of the 19 is in it. Print `top_id` instead.
 5. **Orphan `person_bindings`.** An incremental repersist keeps the bindings of ids that no longer exist: the 360 shifted Fragestunde ids leave 360. No Beitrag changed its person in the replay.
+6. **Reviewed remarks leave no diagnostic.** `loose_remark` and `name_remark` turns (18/2, 19/177, 18/181, three in 19/114) are named only in `scripts/reviewed_units.json` and ADR 0004, while a `procedural` turn is kept in the report's diagnostics. A "remark" diagnostic for all of them would show a reader why Brinkhaus stands in the Inhaltsverzeichnis of 19/177 (22254A) and not in the data.
+7. **A second `<sitzungsverlauf>` is not checked.** `loose_marker_keys` reads only the first, so a speaker marker in a second one is neither read nor refused (Codex, with a made-up file). All 806 held sittings have one.
 
 **Effort:** S each
 **Priority:** P3
@@ -3755,7 +3745,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- Speeches before the first agenda item (`<sitzungsbeginn>`) were stored nowhere: 2026-12-17, branch `claude/reden-vor-der-tagesordnung`. 60 Reden in 18 sittings added, 94 markers reviewed, an unlisted one refuses its sitting (ADR 0004 amendment of that day).
+- Speeches before the first agenda item (`<sitzungsbeginn>`) were stored nowhere: 2026-12-17, branch `claude/reden-vor-der-tagesordnung`. 61 Reden in 19 sittings added, 94 markers reviewed, an unlisted one refuses its sitting (ADR 0004 amendment of that day).
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.

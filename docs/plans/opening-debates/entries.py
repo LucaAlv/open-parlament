@@ -14,7 +14,6 @@ GO = "Zur Geschäftsordnung"
 NOT_A_REDE = {
     "18/2": ("loose_remark", "Gysi wishes Präsident Lammert a happy birthday"),
     "19/177": ("loose_remark", "Brinkhaus wishes Präsident Schäuble a happy birthday"),
-    "19/184": ("loose_procedural", "Haßelmann objects that no minister is present and waives a formal motion; kept as procedural until the owner decides (TODOS.md)"),
     "20/48": ("loose_procedural", "Fechner moves to extend the agenda, with no debate on it; a bare Geschäftsordnung motion"),
 }
 SCHAEUBLE = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"
@@ -60,7 +59,7 @@ def sitting_rows(path):
                        "remark of the chair (opening-debates.tsv)", attach="wrap")
         else:
             item = SCHAEUBLE if sitting == "20/76" else GO
-            about = "on his 50 years in the Bundestag" if sitting == "20/76" else "zur Geschäftsordnung, on the day's agenda"
+            about = "on his 50 years in the Bundestag" if sitting == "20/76" else "zur Geschäftsordnung"
             first_name = name.findtext("vorname").split()[0]
             label = " ".join((redner.tail or "").split()).strip(" :")
             page = toc.get(redner.get("id")) or toc.get(label)

@@ -7178,7 +7178,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "14871C"
@@ -7196,7 +7196,7 @@
       "rede_id": "B3",
       "redner_id": "11004023",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "14873A"
@@ -7206,7 +7206,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "16556B"
@@ -7216,7 +7216,7 @@
       "rede_id": "B2",
       "redner_id": "11003541",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "16557B"
@@ -7233,16 +7233,18 @@
       "sitting": "19/184",
       "rede_id": "B1",
       "redner_id": "11003764",
-      "kind": "loose_procedural",
-      "reason": "said before the first Tagesordnungspunkt: Haßelmann objects that no minister is present and waives a formal motion; kept as procedural until the owner decides (TODOS.md) (opening-debates.tsv)",
-      "attach": "none"
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "23133B"
     },
     {
       "sitting": "19/204",
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "25619D"
@@ -7252,7 +7254,7 @@
       "rede_id": "B2",
       "redner_id": "11003541",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "25620C"
@@ -7262,7 +7264,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "28204B"
@@ -7280,7 +7282,7 @@
       "rede_id": "B3",
       "redner_id": "11003597",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "28205A"
@@ -7298,7 +7300,7 @@
       "rede_id": "B5",
       "redner_id": "11004023",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "28206A"
@@ -7308,7 +7310,7 @@
       "rede_id": "B6",
       "redner_id": "11003218",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "28206D"
@@ -7318,7 +7320,7 @@
       "rede_id": "B7",
       "redner_id": "11003790",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "28207A"
@@ -7384,7 +7386,7 @@
       "rede_id": "B15",
       "redner_id": "11003764",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "28208B"
@@ -7394,7 +7396,7 @@
       "rede_id": "B1",
       "redner_id": "11004781",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "30251B"
@@ -7404,7 +7406,7 @@
       "rede_id": "B2",
       "redner_id": "11003218",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "30252B"
@@ -7414,7 +7416,7 @@
       "rede_id": "B1",
       "redner_id": "11003764",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31101D"
@@ -7424,7 +7426,7 @@
       "rede_id": "B2",
       "redner_id": "11004798",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31102C"
@@ -7434,7 +7436,7 @@
       "rede_id": "B3",
       "redner_id": "11003541",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31103B"
@@ -7444,7 +7446,7 @@
       "rede_id": "B4",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31104C"
@@ -7454,7 +7456,7 @@
       "rede_id": "B5",
       "redner_id": "11004876",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31105B"
@@ -7464,7 +7466,7 @@
       "rede_id": "B6",
       "redner_id": "11003790",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31106A"
@@ -7474,7 +7476,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1B"
@@ -7484,7 +7486,7 @@
       "rede_id": "B2",
       "redner_id": "11003218",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "2A"
@@ -7494,7 +7496,7 @@
       "rede_id": "B3",
       "redner_id": "11003541",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "3A"
@@ -7504,7 +7506,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "31D"
@@ -7514,7 +7516,7 @@
       "rede_id": "B2",
       "redner_id": "11004325",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "32D"
@@ -7524,7 +7526,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "474A"
@@ -7534,7 +7536,7 @@
       "rede_id": "B2",
       "redner_id": "11003804",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "474D"
@@ -7544,7 +7546,7 @@
       "rede_id": "B3",
       "redner_id": "11004276",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "475C"
@@ -7554,7 +7556,7 @@
       "rede_id": "B1",
       "redner_id": "11002735",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1498A"
@@ -7564,7 +7566,7 @@
       "rede_id": "B2",
       "redner_id": "11003804",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1498D"
@@ -7590,7 +7592,7 @@
       "rede_id": "B5",
       "redner_id": "11003790",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1499D"
@@ -7600,7 +7602,7 @@
       "rede_id": "B6",
       "redner_id": "11003764",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1500C"
@@ -7626,7 +7628,7 @@
       "rede_id": "B9",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1501C"
@@ -7636,7 +7638,7 @@
       "rede_id": "B10",
       "redner_id": "11004705",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "1501D"
@@ -7646,7 +7648,7 @@
       "rede_id": "B1",
       "redner_id": "11004678",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "2242D"
@@ -7656,7 +7658,7 @@
       "rede_id": "B1",
       "redner_id": "11003804",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4158A"
@@ -7682,7 +7684,7 @@
       "rede_id": "B4",
       "redner_id": "11003790",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4159A"
@@ -7692,7 +7694,7 @@
       "rede_id": "B5",
       "redner_id": "11004276",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4159D"
@@ -7702,7 +7704,7 @@
       "rede_id": "B6",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4160C"
@@ -7712,7 +7714,7 @@
       "rede_id": "B1",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4716D"
@@ -7754,7 +7756,7 @@
       "rede_id": "B6",
       "redner_id": "11004353",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4718B"
@@ -7764,7 +7766,7 @@
       "rede_id": "B7",
       "redner_id": "11004276",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "4719A"
@@ -7790,7 +7792,7 @@
       "rede_id": "B1",
       "redner_id": "11004678",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "5658B"
@@ -7800,7 +7802,7 @@
       "rede_id": "B2",
       "redner_id": "11004270",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "5659B"
@@ -7810,7 +7812,7 @@
       "rede_id": "B1",
       "redner_id": "11003804",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "7886C"
@@ -7820,7 +7822,7 @@
       "rede_id": "B2",
       "redner_id": "11004276",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "7887B"
@@ -7830,7 +7832,7 @@
       "rede_id": "B3",
       "redner_id": "11004353",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "7888C"
@@ -7840,7 +7842,7 @@
       "rede_id": "B4",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "7889B"
@@ -7890,7 +7892,7 @@
       "rede_id": "B10",
       "redner_id": "11004179",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "7890D"
@@ -7900,7 +7902,7 @@
       "rede_id": "B11",
       "redner_id": "11003858",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "7891B"
@@ -7910,7 +7912,7 @@
       "rede_id": "B1",
       "redner_id": "11003804",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "8289B"
@@ -7920,7 +7922,7 @@
       "rede_id": "B2",
       "redner_id": "11004678",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "8290A"
@@ -7938,7 +7940,7 @@
       "rede_id": "B4",
       "redner_id": "11004276",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "8291A"
@@ -7958,7 +7960,7 @@
       "rede_id": "B1",
       "redner_id": "11003804",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "13169D"
@@ -7968,7 +7970,7 @@
       "rede_id": "B2",
       "redner_id": "11004276",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "13170B"
@@ -8002,7 +8004,7 @@
       "rede_id": "B6",
       "redner_id": "11004353",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "13171C"
@@ -8012,7 +8014,7 @@
       "rede_id": "B7",
       "redner_id": "11004662",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "13172D"
@@ -8022,7 +8024,7 @@
       "rede_id": "B8",
       "redner_id": "11004179",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "13173C"
@@ -8032,7 +8034,7 @@
       "rede_id": "B9",
       "redner_id": "11003584",
       "kind": "loose_rede",
-      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung, on the day's agenda (opening-debates.tsv)",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
       "attach": "wrap",
       "item": "Zur Geschäftsordnung",
       "page": "13174B"
