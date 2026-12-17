@@ -368,7 +368,7 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
 
 # --------------------------------------------------------------------- the walk
 
-#: Where a walk looks for the place both sides agree again, and how many equal tokens that takes.
+#: How far a walk first looks for the place both sides agree again, and how many equal tokens that takes.
 RESYNC_WINDOW = 200
 RESYNC_RUN = 3
 
@@ -383,22 +383,22 @@ class Hunk:
     new_end: int
 
 
-def _resync(old: Sequence[str], new: Sequence[str], i: int, j: int) -> tuple[int, int] | None:
-    """The nearest (i2, j2) at or after (i, j) from which a few tokens agree again, or None."""
-    by_token: dict[str, list[int]] = {}
-    for position in range(j, min(len(new), j + RESYNC_WINDOW + 1)):
-        by_token.setdefault(new[position], []).append(position)
+def _resync(old: Sequence[str], new: Sequence[str], i: int, j: int, window: int) -> tuple[int, int] | None:
+    """The nearest (i2, j2) at or after (i, j), at most ``window`` ahead on each side, from which a few tokens agree again.
+
+    Runs are looked up whole, so one search costs ``window`` steps however often a token repeats.
+    """
+    by_run: dict[tuple[str, ...], int] = {}
+    for position in range(j, min(len(new), j + window + 1)):
+        by_run.setdefault(tuple(new[position:position + RESYNC_RUN]), position)
     best: tuple[int, int] | None = None
     best_distance = 0
-    for ni in range(i, min(len(old), i + RESYNC_WINDOW + 1)):
+    for ni in range(i, min(len(old), i + window + 1)):
         if best is not None and ni - i >= best_distance:
             break
-        for nj in by_token.get(old[ni], ()):
-            distance = (ni - i) + (nj - j)
-            if best is not None and distance >= best_distance:
-                continue
-            if old[ni:ni + RESYNC_RUN] == new[nj:nj + RESYNC_RUN]:
-                best, best_distance = (ni, nj), distance
+        nj = by_run.get(tuple(old[ni:ni + RESYNC_RUN]))
+        if nj is not None and (best is None or (ni - i) + (nj - j) < best_distance):
+            best, best_distance = (ni, nj), (ni - i) + (nj - j)
     return best
 
 
@@ -406,7 +406,9 @@ def walk(old: Sequence[str], new: Sequence[str]) -> list[Hunk]:
     """The stretches in which two token lists differ, in order; empty exactly when they are equal.
 
     A linear walk, not a diff: at a mismatch it looks for the nearest place both sides agree again and
-    reports what lies between. With none in reach, the rest is one difference.
+    reports what lies between. With none within ``RESYNC_WINDOW`` tokens it looks ten times as far, and so
+    on, so a long inserted stretch does not leave the rest of the page unaligned. With none at all, the
+    rest is one difference.
     """
     hunks: list[Hunk] = []
     i = j = 0
@@ -415,7 +417,11 @@ def walk(old: Sequence[str], new: Sequence[str]) -> list[Hunk]:
             i += 1
             j += 1
             continue
-        again = _resync(old, new, i, j)
+        window = RESYNC_WINDOW
+        again = _resync(old, new, i, j, window)
+        while again is None and window < max(len(old) - i, len(new) - j):
+            window *= 10
+            again = _resync(old, new, i, j, window)
         if again is None:
             hunks.append(Hunk(i, len(old), j, len(new)))
             return hunks

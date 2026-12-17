@@ -135,6 +135,19 @@ class WalkTests(unittest.TestCase):
         new = f"<p>neu eingefügte Zeile {body} 13</p>"
         self.assertEqual(kinds(old, new), ["text", "text"])
 
+    def test_after_a_long_inserted_or_deleted_stretch_the_rest_still_lines_up(self) -> None:
+        pills = (
+            '<div>Antrag A <span class="vote-result-accepted"></span></div>'
+            '<div>Antrag B <span class="vote-result-rejected"></span></div>'
+        )
+        swapped = pills.replace("accepted", "@").replace("rejected", "accepted").replace("@", "rejected")
+        for length in (500, 5000):
+            stretch = " ".join(f"neu{i}" for i in range(length))
+            with self.subTest(inserted=length):
+                self.assertEqual(kinds(f"<p>Kopf</p>{pills}", f"<p>Kopf {stretch}</p>{swapped}"), ["text", "state", "state"])
+            with self.subTest(deleted=length):
+                self.assertEqual(kinds(f"<p>Kopf {stretch}</p>{pills}", f"<p>Kopf</p>{swapped}"), ["text", "state", "state"])
+
     def test_texts_that_never_agree_again_are_one_difference(self) -> None:
         old = "<p>" + "alpha " * 500 + "</p>"
         new = "<p>" + "beta " * 500 + "</p>"
