@@ -2185,6 +2185,34 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** A3 (v1 coverage)
 
+### Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open
+
+**What:** Follow-ups from the branch `claude/sitzungen-filter-left-out-16357b`, which added the Wahlperiode filter and the list of excluded sittings to `overview.html`. None changes a figure today.
+- **Page weight.** The filter only hides cards. The page still sends every card: 1,603,030 bytes raw and 129,252 gzipped for 806 cards. Compact rows with a faster way to one sitting belong to the page's restyle (step 5 of `docs/plans/render-layer-and-order.md`).
+- **Seven options.** DESIGN.md (Controls, Filters) asks for a native `<select>` from seven options on. `render_overview` renders buttons, five today, with only a code comment and no guard. Dossiers in six Wahlperioden would need the switch.
+- **Duplicate entries.** `load_coverage_exclusions` accepts the same sitting twice in the hand-editable record (`"18/20"` and `" 18/20 "`). The page would then list two rows and say "2 ausgeschlossene Sitzungen". The Daten export behaves the same way.
+- **Non-ASCII digits.** `_document_number_order` and `period_sort_key` test `str.isdigit()`, which accepts digits such as "²", and then call `int()`, which fails on them. A record entry like "18/²0" would stop the render. `facts.wahlperiode` raises ValueError rather than FactsError on "²/1". No real number has such a digit.
+- **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white, and `.warn` keeps its light-mode `#8a4a00`.
+- **Test hygiene.** `test_without_exclusions_the_page_is_silent_about_them` only bans two words. Two CSS tests match the stylesheet with regexes, and the browser check's print step covers what they miss. `PeriodOrderTests._protocol` is no longer used.
+- **Wording.** In `docs/project-documentation.md`, the `overview.html` row says the filter appears with "more than one" Wahlperiode. One Wahlperiode plus "unbekannt" also gets it.
+- **Outline contrast.** The light-mode button outline (#85878C) is 3.38:1 on `--paper` #f7f8fa. DESIGN.md gives slip-edge 3.59:1, on its own paper colour.
+
+**Why:** These came up in the landing review, so they are written down here.
+
+**Effort:** S each
+**Priority:** P3
+**Depends on:** None
+
+### The dossier's „Von DIP genannt, nicht gedruckt“ list vanishes on paper
+
+**What:** The dossier's `<details class="cut-list">` (`render_html.py` 2020) has no print rule, so a closed list prints as its summary line alone. Give it the opt-in rule that the Puls sparkline table and the Sitzungen page's excluded list use (`::details-content { content-visibility:visible; display:block; }` in `@media print`). This was split out of "Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes", closed by branch `claude/sitzungen-filter-left-out-16357b`.
+
+**Why:** What the site lists on screen should not vanish on paper.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
+
 ### Say when a count covers only Sitzungen mit Dossier
 
 **Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier": the Methodik's "Erzeugtes JSON" bullet ("Jedes Dossier verlinkt …", was "Sitzungsseite"), the overview heading "Erzeugte Dossiers" (was "Sitzungsdossiers"), and the internal component label "Dossiers" (was "Protokoll-Dossiers"). A test keeps the avoided names off both pages.
