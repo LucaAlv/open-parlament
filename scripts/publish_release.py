@@ -272,9 +272,10 @@ def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
     counts too; DIP answers a Wahlperiode without sittings with none. Raises
     ReleaseError when DIP gives no complete list."""
     site = _site()
+    site.dip.load_local_env()
     api_key = os.environ.get("DIP_API_KEY")
     if not api_key:
-        raise ReleaseError("--publish asks DIP which sittings it lists now and needs DIP_API_KEY in the environment")
+        raise ReleaseError("--publish asks DIP which sittings it lists now and needs DIP_API_KEY, exported or in .env.local")
     wahlperioden = list(range(site.V1_FIRST_WAHLPERIODE, newest_wahlperiode + 2))
     try:
         return site._catalog_list(site.dip.ApiClient(api_key=api_key), {"f.zuordnung": "BT", "f.wahlperiode": wahlperioden})

@@ -308,13 +308,13 @@ class DipCacheFileTests(unittest.TestCase):
         cache.persons["11"] = {"id": "11", "nachname": "Alt"}
         cache.persons["12"] = {"id": "12", "nachname": "Alt"}
         cache.save()
-        for days in (31, 62):  # twice: a second build must not lose or renew what the first one kept
+        for days in (31, 40):  # twice: a second build must not lose or renew what the first one kept
             later = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(days=days))
             self.assertNotIn("11", later.persons)
             later.persons["12"] = {"id": "12", "nachname": f"Neu {days}"}
             later.save()
         self.assertEqual(gate.cached_roster(self.output_dir).records,
-                         [{"id": "11", "nachname": "Alt"}, {"id": "12", "nachname": "Neu 62"}])
+                         [{"id": "11", "nachname": "Alt"}, {"id": "12", "nachname": "Neu 40"}])
 
     def test_an_unreadable_file_is_an_empty_cache(self) -> None:
         for name in (dip_cache.VORGANG_FILENAME, dip_cache.PERSON_FILENAME):

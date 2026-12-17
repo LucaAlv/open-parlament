@@ -1270,14 +1270,36 @@ class MissingSittingTests(ReleaseTestCase):
         self.assert_refused(code, stderr, f"--publish refused: DIP's current list lacks 1 sitting the export holds ({self.stored[0][0]})")
         self.assertEqual(self.runner.gh("release", "create"), [])
 
-    def publish_through_dip(self, get_json, key="test-key"):
-        """--publish with the real DIP reader, only its HTTP call replaced."""
+    def publish_through_dip(self, get_json, key="test-key", local_env=None):
+        """--publish with the real DIP reader, only its HTTP call replaced. ``local_env``
+        stands for this machine's .env.local, so a real one never decides a test."""
         environ = {"DIP_API_KEY": key} if key else {}
         self.ask_dip = publish.dip_v1_protocols
-        with mock.patch.dict("os.environ", environ), mock.patch.object(b.dip.ApiClient, "get_json", autospec=True, side_effect=get_json):
+
+        def load_local_env():
+            for name, value in (local_env or {}).items():
+                publish.os.environ.setdefault(name, value)
+
+        with mock.patch.dict("os.environ", environ), mock.patch.object(b.dip.ApiClient, "get_json", autospec=True, side_effect=get_json), \
+                mock.patch.object(b.dip, "load_local_env", load_local_env):
             if not key:
                 publish.os.environ.pop("DIP_API_KEY", None)
             return self.run_script("--initial", "--publish")
+
+    # Value: protects=--publish finds the DIP key where the README says to put it, .env.local, and an exported key still wins; fails_when=only the environment is read, so a set-up clone is refused for a missing key, or .env.local overrides the exported key
+    def test_publish_reads_the_dip_key_from_env_local(self) -> None:
+        asked_with = []
+
+        def get_json(client, path, params):
+            asked_with.append(client.api_key)
+            raise b.dip.DipError("DIP API HTTP 503 for /plenarprotokoll: busy")
+
+        for key, expected in ((None, "key-from-file"), ("exported-key", "exported-key")):
+            with self.subTest(key=key):
+                asked_with.clear()
+                code, _, stderr = self.publish_through_dip(get_json, key, {"DIP_API_KEY": "key-from-file"})
+                self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
+                self.assertEqual(asked_with, [expected])
 
     # Value: protects=DIP is asked for every Wahlperiode from 18 to one past the newest known, over all pages, so the first sitting of a new Wahlperiode blocks the release; fails_when=the list stops at the saved catalog's newest Wahlperiode or at the first page; why_new=new request; seam=main with ApiClient.get_json replaced; no_claim=DIP's handling of the filter (817 sittings on 2026-12-17)
     def test_dip_is_asked_for_every_v1_wahlperiode_and_the_next(self) -> None:

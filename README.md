@@ -83,7 +83,7 @@ ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
 ```
 
-`.env.local` is gitignored. The preview script loads it, as do `build_site.py` and `validate_dip_protocol.py` (the two scripts that make API calls); `render_html.py` never reads it, nor does `persist_store.py`, which is a library whose script mode only refuses. Precedence differs by entry point: the preview script sources the file, so `.env.local` overrides an already-exported variable; the Python scripts skip keys that are already exported, so there the environment wins.
+`.env.local` is gitignored. The preview script loads it, as do the scripts that call DIP: `build_site.py`, `validate_dip_protocol.py` and `publish_release.py --publish`; `render_html.py` never reads it, nor does `persist_store.py`, which is a library whose script mode only refuses. Precedence differs by entry point: the preview script sources the file, so `.env.local` overrides an already-exported variable; the Python scripts skip keys that are already exported, so there the environment wins.
 
 That asymmetry has one sharp edge worth knowing before it bites you. `.env.example` ships `DIP_API_KEY=` with an empty value, so a copied-but-unedited `.env.local` will wipe a key you passed on the command line, and the preview script then aborts with `DIP_API_KEY is not set`. Either fill the key in `.env.local` or delete the empty line before passing one from the environment.
 

@@ -1476,13 +1476,17 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 
 ### Review of the 21/110 to 21/116 update: deferred findings
 
-From the fresh-eyes review of 2026-12-17. None moves a figure.
+From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figure.
 
 1. **A malformed DIP answer ends `--publish` in a traceback.** `build_site._catalog_list` reads `page.get(...)` without a shape check, so a 200 with `[]`, `null` or non-object documents raises `AttributeError`, which `publish_release.main` does not catch. Nothing is published. `ApiClient.list_all` has the check to copy. DIP has not sent such an answer so far.
 2. **`--enrich mp-roster` alone may not satisfy the store gate.** `ingest_mdb_roster` does not write `data/dip-person-cache.json`, from which the gate rebuilds the roster, so an MdB who has not spoken yet could be in the store and missing from the cache. Running `prefetch_dip_bulk.py --persons` for each Wahlperiode first covers it. Name it in the README row, or have the roster refresh write the cache.
 3. **Vote 1047 (21/111) is linked to Drucksache 21/906.** The Abstimmung page prints "21/7300, 21/9062 und 21/906", most likely for 21/9061, which the Protokoll prints under Einzelplan 04. The TOP link is right. Read the page again, then record it in `docs/source-errors.md`.
 4. **A person DIP deletes or merges stays in `dip-person-cache.json` for good,** since expired records are kept until a new answer (`dip_cache.py`, `expired_persons`). The gate could then list someone the roster no longer has. Until then: delete the file and fetch the persons again.
-5. **Two texts.** `tests/test_vote_links.py` calls 21/113 the first budget whose Begleitgesetz shares the third reading's section; 20/152 (TOP "III, IV") had that form before. The `DIP_API_KEY` row of `docs/project-documentation.md` does not name the release script.
+5. **Two texts.** `tests/test_vote_links.py` calls 21/113 the first budget whose Begleitgesetz shares the third reading's section; 20/152 (TOP "III, IV") had that form before.
+6. **DATA.md's sentence on later vote-link reviews is fixed text.** `build_site.vote_link_review_paragraph` writes "KI-Agenten (Claude Opus)" and "später hinzugekommene Sitzungen" for every review sheet after the first sample. Both are true of today's eight entries. Before the next sheet is added, record the reader in the entries or read it from the sheet.
+7. **"ein Fall" in `docs/data-methods.md` (Erwiderungen without a tag).** The text says that in the 806 sittings one case, 20/210 `ID2021004000`, has no "Erwiderung" tag. Leaving out one `erwiderung` entry at a time stops the run in 96 of 113 tries (92 of them in the 806 older sittings), so the entries cover many such cases; 20/210 was the one missing when the rule was built. The sentence dates from 2026-11-28 (1975ffb). Suggested: "beim Einbau der Regel am 28. November 2026 fehlte er in einem Fall, 20/210 …".
+8. **`docs/plans/vote-pr-c.md`, step 6,** still describes the rule without the joint heading of two items. Add a dated amendment.
+9. **Old figures in the legal drafts.** `docs/legal/clinic-2026-11/01-anschreiben.md` (61.600 Reden, 806 Sitzungen), `02-verzeichnis-verarbeitungstaetigkeiten.md` and `03-dsfa-schwellenwert.md` (6.430 Personenaufzeichnungen). Update them before the first `--publish`.
 
 ### Give the agenda items of 18/49 and 18/44 adopted from the Inhaltsverzeichnis their DIP links
 
