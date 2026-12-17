@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import copy
-from html.parser import HTMLParser
 import json
 import re
 import unittest
 
 import _support
+from _page import Page
 import render_html as pulse_html
 
 
@@ -23,19 +23,6 @@ class DossierLayoutTests(unittest.TestCase):
         return match.group(1)
 
     def test_ranking_anchors_resolve_to_top_cards(self) -> None:
-        class Anchors(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.targets = set()
-                self.links = []
-
-            def handle_starttag(self, tag, attrs):
-                attrs = dict(attrs)
-                if attrs.get("class") == "top-card":
-                    self.targets.add(attrs["id"])
-                if attrs.get("class") == "attention-row":
-                    self.links.append(attrs["href"][1:])
-
         # A source index written as 1, "1" or " 01 " is one item and one
         # anchor (stable_ids.source_index); a malformed one is refused rather
         # than printed into an id.
@@ -43,11 +30,12 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(index=index):
                 report = copy.deepcopy(self.report)
                 report["agenda_items"][0]["index"] = index
-                anchors = Anchors()
-                anchors.feed(pulse_html.render_html(report))
-                self.assertTrue(anchors.links)
-                self.assertTrue(set(anchors.links) <= anchors.targets)
-                self.assertIn("top-1", anchors.targets)
+                page = Page(pulse_html.render_html(report))
+                targets = {card.attrs["id"] for card in page.select(".top-card")}
+                links = [row.attrs["href"][1:] for row in page.select(".attention-row")]
+                self.assertTrue(links)
+                self.assertTrue(set(links) <= targets)
+                self.assertIn("top-1", targets)
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["index"] = '1"&<>'
         with self.assertRaises(ValueError):

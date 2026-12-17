@@ -11,9 +11,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from html.parser import HTMLParser
 
 import _support  # noqa: F401
+from _page import Page
 import build_site as build
 import render_html as html
 from stable_ids import speech_occurrence_id, synthetic_rede_id
@@ -137,25 +137,6 @@ def write_browser_fixture(directory: Path) -> None:
     protocols = directory.parent / "protocols"
     protocols.mkdir(exist_ok=True)
     (protocols / "plenarprotokoll-21-1.html").write_text(html.render_html(report), encoding="utf-8")
-
-
-class _Markup(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.nodes: list[tuple[str, dict[str, str | None]]] = []
-        self.text: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self.nodes.append((tag, dict(attrs)))
-
-    def handle_data(self, data: str) -> None:
-        self.text.append(data)
-
-
-def parsed(markup: str) -> list[tuple[str, dict[str, str | None]]]:
-    parser = _Markup()
-    parser.feed(markup)
-    return parser.nodes
 
 
 class PredicateTests(unittest.TestCase):
@@ -305,18 +286,16 @@ class CollectTests(unittest.TestCase):
     def test_search_metadata_folds_accents_and_sharp_s(self) -> None:
         bills = browser_fixture_bills()[:4]
         markup = build.render_bills_index(bills)
-        parser = _Markup()
-        parser.feed(markup)
-        rows = [attrs for _, attrs in parser.nodes if "data-bill-row" in attrs]
-        self.assertEqual([row["data-search"] for row in rows], [
+        rows = Page(markup).select("[data-bill-row]")
+        self.assertEqual([row.attrs["data-search"] for row in rows], [
             "gesetzesvorhaben 00 21/500 21/9876 21/cohort",
             "anderung des gesetzes 21/501 21/cohort",
             "anderung des gesetzes 21/502 21/cohort",
             "gesetz 03 fur strasse cafe ss 21/503 21/cohort",
         ])
         for row, bill in zip(rows, bills):
-            self.assertEqual(row["data-title"], bill["title"])
-            self.assertIn(bill["title"], parser.text)
+            self.assertEqual(row.attrs["data-title"], bill["title"])
+            self.assertIn(bill["title"], [heading.text() for heading in row.select("h2")])
 
     # Value: protects=a bill page's speaker occurrence key equals the key the store bound, also for a speech with no rede_id; fails_when=the collector hashes the missing rede_id instead of the synthetic <protocol>:<item>:<sequence> id the store uses; why_new=no test collected bill pages from a speech without a rede_id; seam=none
     def test_a_speaker_without_a_rede_id_gets_the_synthetic_occurrence_key(self) -> None:
@@ -475,39 +454,36 @@ class PageTests(unittest.TestCase):
 
     def test_generated_overview_is_readable_first_and_has_search_metadata(self) -> None:
         markup = build.render_bills_index(browser_fixture_bills())
-        nodes = parsed(markup)
-        attrs = [attrs for _, attrs in nodes]
-        controls = [a for a in attrs if "bill-controls" in (a.get("class") or "").split()]
+        page = Page(markup)
+        controls = page.select(".bill-controls")
         self.assertEqual(len(controls), 1)
-        self.assertEqual(controls[0].get("role"), "search")
-        self.assertEqual(controls[0].get("aria-label"), "Gesetzesvorhaben finden")
-        rows = [a for a in attrs if "data-bill-row" in a]
+        self.assertEqual(controls[0].attrs.get("role"), "search")
+        self.assertEqual(controls[0].attrs.get("aria-label"), "Gesetzesvorhaben finden")
+        rows = [row.attrs for row in page.select("[data-bill-row]")]
         self.assertEqual(len(rows), 41)
         self.assertTrue(all("hidden" not in row for row in rows), "server-rendered rows must remain visible before enhancement")
         self.assertEqual(len({r["data-id"] for r in rows}), 41)
         self.assertTrue(all(r.get("data-search") and r.get("data-title") is not None for r in rows))
         self.assertTrue(any(r.get("data-date") == "" for r in rows))
         self.assertTrue(any("21/9876" in (r.get("data-search") or "") for r in rows))
-        self.assertTrue(any("data-bills-index" in a for a in attrs))
-        self.assertEqual(sum(tag == "h2" for tag, _ in nodes), 41)
-        self.assertEqual(sum("data-bill-search" in a for a in attrs), 1)
-        self.assertEqual(sum("data-bill-year" in a for a in attrs), 1)
-        self.assertEqual(sum("data-bill-sort" in a for a in attrs), 1)
-        self.assertTrue(all("disabled" in a for a in attrs if any(k in a for k in ("data-bill-search", "data-bill-year", "data-bill-sort"))))
-        self.assertTrue(any("data-bill-summary" in a and a.get("tabindex") == "-1" for a in attrs))
-        self.assertTrue(any("data-bill-announcement" in a for a in attrs))
-        self.assertTrue(any("data-bill-criteria" in a for a in attrs))
-        self.assertTrue(any("data-bill-no-results" in a for a in attrs))
-        self.assertTrue(any("data-bill-unavailable" in a for a in attrs))
+        self.assertTrue(page.select("[data-bills-index]"))
+        self.assertEqual(len(page.select("h2")), 41)
+        for control in ("data-bill-search", "data-bill-year", "data-bill-sort"):
+            found = page.select(f"[{control}]")
+            self.assertEqual(len(found), 1, control)
+            self.assertIn("disabled", found[0].attrs, control)
+        self.assertTrue(any(e.attrs.get("tabindex") == "-1" for e in page.select("[data-bill-summary]")))
+        for marker in ("data-bill-announcement", "data-bill-criteria", "data-bill-no-results", "data-bill-unavailable"):
+            self.assertTrue(page.select(f"[{marker}]"), marker)
 
     def test_generated_empty_publication_offers_only_the_session_recovery(self) -> None:
         markup = build.render_bills_index([])
-        nodes = parsed(markup)
-        attrs = [attrs for _, attrs in nodes]
-        self.assertFalse(any("bill-controls" in (a.get("class") or "").split() for a in attrs))
-        self.assertFalse(any(any(k in a for k in ("data-bill-search", "data-bill-year", "data-bill-sort", "data-bill-reset", "data-bill-prev", "data-bill-next")) for a in attrs))
-        self.assertTrue(any(a.get("href") == "../overview.html" for a in attrs))
-        self.assertIn("Noch keine Gesetzesvorhaben verfügbar", " ".join(_MarkupText(markup).text))
+        page = Page(markup)
+        self.assertEqual(page.select(".bill-controls"), [])
+        for control in ("data-bill-search", "data-bill-year", "data-bill-sort", "data-bill-reset", "data-bill-prev", "data-bill-next"):
+            self.assertEqual(page.select(f"[{control}]"), [], control)
+        self.assertIn("../overview.html", page.links())
+        self.assertIn("Noch keine Gesetzesvorhaben verfügbar", page.text())
 
     def test_generated_detail_has_reading_order_and_expanded_speakers(self) -> None:
         bill = browser_fixture_bills()[0]
@@ -521,21 +497,20 @@ class PageTests(unittest.TestCase):
             {"dokumentnummer": "PlPr 21/1", "drucksachetyp": "Plenarprotokoll", "urheber": ["B"]},
         ]
         markup = build.render_bill_detail(bill, {})
-        nodes = parsed(markup)
-        ids = [a.get("id") for _, a in nodes if a.get("id")]
+        page = Page(markup)
+        ids = [i for i in page.data("id") if i]
         expected = ["verlauf", "plenarstellen", "redner", "abstimmungen", "dokumente", "quellen"]
         positions = [ids.index(anchor) for anchor in expected]
         self.assertEqual(positions, sorted(positions))
         # Native details keeps the remaining names available without a script.
-        self.assertGreaterEqual(sum(tag == "details" for tag, _ in nodes), 1)
-        self.assertIn("Weitere Rednerinnen und Redner", " ".join(_MarkupText(markup).text))
-        self.assertGreaterEqual(sum("bill-speaker-name" in (a.get("class") or "") for _, a in nodes), 15)
-        self.assertGreaterEqual(sum("bill-speaker-role" in (a.get("class") or "") for _, a in nodes), 15)
-        self.assertGreaterEqual(sum("bill-speaker-count" in (a.get("class") or "") for _, a in nodes), 15)
-        text = " ".join(_MarkupText(markup).text)
+        self.assertGreaterEqual(len(page.select("details")), 1)
+        text = page.text()
+        self.assertIn("Weitere Rednerinnen und Redner", text)
+        for speaker_class in (".bill-speaker-name", ".bill-speaker-role", ".bill-speaker-count"):
+            self.assertGreaterEqual(len(page.select(speaker_class)), 15, speaker_class)
         self.assertIn("Dokumente", text)
         self.assertIn("Urheber der verknüpften Dokumente", text)
-        self.assertFalse(any("data-follow-id" in a for _, a in nodes))
+        self.assertEqual(page.data("data-follow-id"), [])
 
     def test_plenary_labels_count_and_link_every_reference_including_without_speeches(self) -> None:
         refs = [
@@ -548,7 +523,7 @@ class PageTests(unittest.TestCase):
                 bill = browser_fixture_bills()[0]
                 bill["protocol_refs"] = refs[:count]
                 overview = build.render_bills_index([bill])
-                self.assertIn(f"{count} {label}", " ".join(_MarkupText(overview).text))
+                self.assertIn(f"{count} {label}", Page(overview).text())
                 detail = build.render_bill_detail(bill, {})
                 self.assertIn('<a href="#plenarstellen">Beratungen im Plenum</a>', detail)
                 self.assertIn('id="plenarstellen"><h2>Beratungen im Plenum</h2>', detail)
@@ -557,7 +532,7 @@ class PageTests(unittest.TestCase):
                 self.assertEqual(section.count("<li>"), count)
                 for ref in refs[:count]:
                     self.assertIn(f'<a href="{ref["href"]}">BT-PlPr. {ref["protocol_number"]}</a>', section)
-                text = " ".join(_MarkupText(section).text)
+                text = Page(section).text()
                 self.assertIn("einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede.", text)
                 self.assertIn("Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.", text)
                 self.assertNotIn('id="debatten"', detail)
@@ -566,7 +541,7 @@ class PageTests(unittest.TestCase):
     # Value: protects=every glossary link on bill pages lands on an id the sources page really renders; fails_when=a slug/prefix/alias drifts from the sources-page anchor; why_new=only the href string of single terms was asserted, never the target; seam=none; no_claim=tooltip JS and in-browser :target scrolling (static HTML only)
     def test_every_glossary_link_on_bill_pages_resolves_to_a_sources_page_anchor(self) -> None:
         sources = build.render_sources_page([], features=build.publication_selection())
-        source_ids = {a["id"] for _, a in parsed(sources) if a.get("id")}
+        source_ids = {i for i in Page(sources).data("id") if i}
         for term, entry in html.PARLIAMENTARY_GLOSSARY.items():
             self.assertIn(f"parlament-{entry['slug']}", source_ids, term)
         self.assertIn("parlamentarische-begriffe", source_ids)
@@ -585,12 +560,12 @@ class PageTests(unittest.TestCase):
         )
         linked = 0
         for markup in (build.render_bill_detail(bill, {}), build.render_bills_index([bill])):
-            for tag, attrs in parsed(markup):
-                if "data-bill-help" in attrs:
-                    fragment = attrs["href"].split("#", 1)[1]
-                    self.assertTrue(attrs["href"].startswith("../sources.html#"), attrs["href"])
-                    self.assertIn(fragment, source_ids, attrs["href"])
-                    linked += 1
+            for element in Page(markup).select("[data-bill-help]"):
+                href = element.attrs["href"]
+                fragment = href.split("#", 1)[1]
+                self.assertTrue(href.startswith("../sources.html#"), href)
+                self.assertIn(fragment, source_ids, href)
+                linked += 1
         self.assertGreaterEqual(linked, 8)
 
     # Value: protects=Bundesrat papers on a bill page are not presented as Bundestag Drucksachen, and the Sprechrolle citation says what it is; fails_when=the (B)/brd check is dropped and the Bundestag Drucksache tooltip is attached to Bundesrat documents, or the sources page calls our own term an official Bundestag explanation; why_new=document labels were tested with Bundestag papers only; seam=none; no_claim=completeness of DIP's (B)//brd/ marking (real data: all 2,047 Bundesrat documents carry it)
@@ -646,12 +621,12 @@ class PageTests(unittest.TestCase):
             votes=[{"title": "Abstimmung A", "date": "2026-06-01", "detail_url": "https://www.bundestag.de/abstimmung?id=100"}],
         )
         markup = build.render_bill_detail(bill, {})
-        nodes = parsed(markup)
+        page = Page(markup)
         self.assertIn('<ul class="bill-votes"><li><strong><a href="https://www.bundestag.de/abstimmung?id=100">Abstimmung A</a>', markup)
         self.assertIn(' · <a href="https://dip.bundestag.de/vorgang/100">Quelle öffnen</a>', markup)
-        ids = [a["id"] for _, a in nodes if a.get("id")]
+        ids = [i for i in page.data("id") if i]
         self.assertEqual(len(ids), len(set(ids)), "duplicate ids break aria-describedby and anchors")
-        helped = [a for _, a in nodes if "data-bill-help" in a]
+        helped = [e.attrs for e in page.select("[data-bill-help]")]
         self.assertGreaterEqual(len(helped), 8)
         for attrs in helped:
             self.assertEqual(attrs["aria-describedby"], attrs["data-bill-help"])
@@ -674,7 +649,7 @@ class PageTests(unittest.TestCase):
         # A TOP id reads "Tagesordnungspunkt N" once; Zusatzpunkte and Einzelplaene keep their own label.
         debates = markup.split('id="plenarstellen"')[1].split('id="redner"')[0]
         visible = re.sub(r'<span class="bill-tooltip".*?</span>', "", debates)
-        labels = [" ".join("".join(_MarkupText(row).text).split()) for row in re.findall(r"<li>(.*?)</li>", visible, flags=re.S)]
+        labels = [Page(row).text() for row in re.findall(r"<li>(.*?)</li>", visible, flags=re.S)]
         self.assertEqual([label.split(" · ", 1)[1] for label in labels], [
             "Tagesordnungspunkt 4", "Tagesordnungspunkt 7", "Zusatzpunkt 21", "Einzelplan 06",
             "Tagesordnungspunkt 9", "Tagesordnungspunkt nicht erfasst",
@@ -729,7 +704,7 @@ class PageTests(unittest.TestCase):
     def test_bare_bill_detail_and_empty_overview_degrade_to_readable_states(self) -> None:
         bare = {"id": "bare", "slug": "bill-bare"}
         markup = build.render_bill_detail(bare, {})
-        text = " ".join(_MarkupText(markup).text)
+        text = Page(markup).text()
         for message in (
             "Unbenanntes Gesetzesvorhaben", "Datum nicht erfasst", "Erfasster Vorgang",
             "Keine Verlaufseinträge in den erfassten Daten.", "Keine Beratungen im Plenum in den erfassten Daten verknüpft.",
@@ -788,16 +763,6 @@ class PageTests(unittest.TestCase):
             re.findall(r">([^<]+)</a>", labels),
             ["Rede 1 · 15.01.2026 · BT-PlPr. 21/5 · S. 7B", "Rede 2 · 15.01.2026 · BT-PlPr. 21/5"],
         )
-
-
-class _MarkupText(HTMLParser):
-    def __init__(self, markup: str) -> None:
-        super().__init__()
-        self.text: list[str] = []
-        self.feed(markup)
-
-    def handle_data(self, data: str) -> None:
-        self.text.append(data)
 
 
 if __name__ == "__main__":
