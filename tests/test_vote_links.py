@@ -209,6 +209,7 @@ class RuleStepTests(unittest.TestCase):
         vote_links.einzelplan_numbers("Einzelplan " * 50000 + "1")
         vote_links._third_reading("–" * 100000 + " x")
         vote_links._third_reading("I " * 50000 + "Dritte")
+        vote_links._third_reading("x " + "I" * 100000 + " Dritte")
         self.assertLess(time.perf_counter() - started, 2.0)  # gstack-timing-ok: a backtracking regex takes minutes here
 
     # Step 3 (A1). The Einzelplan.
@@ -286,6 +287,16 @@ class RuleStepTests(unittest.TestCase):
         self.assertEqual(self.link(items, full_vote("1", "Haushalt", "21/1"))[0], {1: "drucksache_vorgang"})
         items[1]["heading"] = "Zweite und dritte Beratung des Haushaltsgesetzes"
         self.assertEqual(self.link(items, full_vote("1", "Haushalt", "21/1"))[1], "match")
+
+    # Value: protects=a section the chair calls for two TOPs together ("II und III") is kept when the second one is the third reading; fails_when=only the start of the heading is read, so the Schlussabstimmung also links to the Einzelpläne DIP files under the same Vorgang (vote 1048, 21/113); why_new=the first budget whose Begleitgesetz shares the third reading's section; seam=top_links
+    def test_a_joint_section_whose_second_top_is_the_third_reading_is_kept(self) -> None:
+        items = [top(1, "hier: Einzelplan 11 Bundesministerium für Arbeit und Soziales", docs=[("21/1", "h")]),
+                 top(2, "II Zweite und dritte Beratung eines Haushaltsbegleitgesetzes 2027 III Dritte Beratung eines Gesetzes "
+                        "über die Feststellung des Bundeshaushaltsplans", docs=[("21/1", "h")])]
+        self.assertEqual(self.link(items, full_vote("1", "Haushaltsgesetz 2027", "21/1")), ({1: "drucksache_vorgang"}, "narrowed"))
+        # Without a TOP number before it, the words are part of another title.
+        items[1]["heading"] = "Antrag: Keine Dritte Beratung des Haushalts"
+        self.assertEqual(self.link(items, full_vote("1", "Haushaltsgesetz 2027", "21/1"))[1], "match")
 
     # Value: protects=every step looks only at the vote and its sitting, so the links do not depend on list order (checklist class 3); fails_when=a step reads the first match or the order of TOPs or votes; why_new=PR C adds five steps; seam=none
     def test_shuffled_votes_give_the_same_links_through_every_step(self) -> None:

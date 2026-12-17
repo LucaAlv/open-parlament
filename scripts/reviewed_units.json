@@ -7164,6 +7164,62 @@
       "redner_id": "11004678",
       "kind": "procedural",
       "reason": "a Geschäftsordnung motion printed as its own <rede>, with no more than its reason (p. 13745C; read twice blind, 2026-11-23, both readers high; owner decision of that day on the class): Herbeirufung of the Ministerin, with short reason."
+    },
+    {
+      "sitting": "21/110",
+      "rede_id": "ID2111004100",
+      "redner_id": "11004752",
+      "kind": "kurzintervention",
+      "reason": "DIP lists Kurzintervention (p. 13951B); read 2026-12-17"
+    },
+    {
+      "sitting": "21/110",
+      "rede_id": "ID2111004200",
+      "redner_id": "11004659",
+      "kind": "erwiderung",
+      "reason": "DIP lists Erwiderung (p. 13951C); read 2026-12-17"
+    },
+    {
+      "sitting": "21/112",
+      "rede_id": "ID2111206100",
+      "redner_id": "11005572",
+      "kind": "kurzintervention",
+      "reason": "DIP lists Kurzintervention (p. 14197C); read 2026-12-17"
+    },
+    {
+      "sitting": "21/112",
+      "rede_id": "ID2111206200",
+      "redner_id": "11004396",
+      "kind": "erwiderung",
+      "reason": "DIP lists Erwiderung (p. 14198A); read 2026-12-17"
+    },
+    {
+      "sitting": "21/113",
+      "rede_id": "ID2111301800",
+      "redner_id": "11005505",
+      "kind": "kurzintervention",
+      "reason": "DIP lists Kurzintervention (p. 14285B); read 2026-12-17"
+    },
+    {
+      "sitting": "21/113",
+      "rede_id": "ID2111301900",
+      "redner_id": "11004673",
+      "kind": "erwiderung",
+      "reason": "DIP lists Erwiderung (p. 14285C); read 2026-12-17"
+    },
+    {
+      "sitting": "21/115",
+      "rede_id": "ID2111506200",
+      "redner_id": "11005448",
+      "kind": "kurzintervention",
+      "reason": "DIP lists Kurzintervention (p. 14544B); read 2026-12-17"
+    },
+    {
+      "sitting": "21/115",
+      "rede_id": "ID2111506300",
+      "redner_id": "11005585",
+      "kind": "erwiderung",
+      "reason": "DIP lists Erwiderung (p. 14544C); read 2026-12-17"
     }
   ]
 }
