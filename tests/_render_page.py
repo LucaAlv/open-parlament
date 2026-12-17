@@ -59,9 +59,10 @@ class Element:
                 if isinstance(child, str):
                     parts.append(child)
                 elif hidden or (child.get("aria-hidden") != "true" and child.tag not in {"script", "style"}):
+                    space = "" if child.tag in {"a", "b", "span", "strong", "time", "i"} else " "
+                    parts.append(space)
                     collect(child)
-                    if child.tag not in {"a", "b", "span", "strong", "time", "i"}:
-                        parts.append(" ")
+                    parts.append(space)
 
         collect(self)
         return " ".join("".join(parts).split())

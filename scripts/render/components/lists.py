@@ -1,0 +1,157 @@
+"""Rows, names and the small text parts of a page."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Iterable, NamedTuple
+
+from render_html import format_date, format_int
+
+from ..common import fraktion_slug
+from ..markup import Html, Template, Url, attrs, join
+from .unsettled import UnsettledVoteState
+
+#: An official title longer than this is set at reading size, not as a heading.
+LONG_TITLE = 140
+
+
+# ---------------------------------------------------------------------------
+# Titles and rows
+# ---------------------------------------------------------------------------
+
+_TITLE = Template("state text", '<span {state} data-component="title">{text}</span>')
+_ROWS = Template("items", '<ul class="rows" data-component="rows">{items}</ul>')
+_ROW = Template("iso day title details", '<li class="vrow"><time datetime="{iso}">{day}</time><div class="vrow-body">{title}{details}</div></li>')
+_DETAILS = Template("details", "<div>{details}</div>")
+_ROW_LINK = Template("target title", '<a class="vrow-title" href="{target}">{title}</a>')
+_ROW_TITLE = Template("title", '<p class="vrow-title">{title}</p>')
+_PERIOD = Template("text", '<h2 class="period" data-component="period">{text}</h2>')
+
+
+def official_title(text: str, *, clamp: bool) -> Html:
+    """A title as the source words it. ``clamp`` cuts it to four lines, for lists
+    and tables; its own page always shows all of it."""
+    classes = ["official", *(["long"] if len(text) > LONG_TITLE else []), *(["clamp"] if clamp else [])]
+    return _TITLE.render(state=attrs({"class": " ".join(classes)}), text=text)
+
+
+class Row(NamedTuple):
+    """``date`` is ISO. ``details`` stands below the title, such as a strip."""
+
+    date: str
+    title: str
+    target: Url | None = None
+    details: Html | None = None
+
+
+def _row(row: Row) -> Html:
+    day = date.fromisoformat(row.date).isoformat()
+    title = official_title(row.title, clamp=True)
+    return _ROW.render(
+        iso=day,
+        day=format_date(day),
+        title=_ROW_TITLE.render(title=title) if row.target is None else _ROW_LINK.render(target=row.target, title=title),
+        details="" if row.details is None else _DETAILS.render(details=row.details),
+    )
+
+
+def rows(items: Iterable[Row]) -> Html:
+    """A list in the order given, newest first by convention, date first. Over
+    about 50 rows, call it once per period under a ``period_heading``."""
+    return _ROWS.render(items=join(_row(item) for item in items))
+
+
+def period_heading(text: str) -> Html:
+    return _PERIOD.render(text=text)
+
+
+# ---------------------------------------------------------------------------
+# Fraktionen: name, tally, share
+# ---------------------------------------------------------------------------
+
+_FRAKTION = Template("state name", '<span {state} data-component="fraktion"><i class="fbar" aria-hidden="true"></i>{name}</span>')
+_TALLY = Template(
+    "fraktion name ticks count scale",
+    '<div class="who {fraktion}" data-component="tally">{name}{ticks}<p class="who-count">{count}</p>{scale}</div>',
+)
+_TICKS = Template("ticks", '<div class="ticks" aria-hidden="true">{ticks}</div>')
+_TICK = Template("", "<i></i>")
+_SCALE = Template("scale noun", '<p class="who-scale">ein Strich je angefangene {scale} {noun}</p>')
+_SHARE = Template(
+    "state name text value of",
+    '<div {state} data-component="share">{name}<p class="share-text">{text}</p>'
+    '<div class="share-line" aria-hidden="true"><i style="--n:{value};--of:{of}"></i></div></div>',
+)
+_SHARE_NAME = Template("name", '<p class="share-name">{name}</p>')
+
+
+def fraktion_name(name: str, *, large: bool = False) -> Html:
+    """A Fraktion's colour as a bar, always beside its name."""
+    return _FRAKTION.render(state=attrs({"class": f"frak {'frak-large ' if large else ''}f-{fraktion_slug(name)}"}), name=name)
+
+
+def tally(fraktion: str, count: int, singular: str, plural: str, *, scale: int = 1) -> Html:
+    """One tick per ``scale`` started, gathered in fives, then the count in words.
+    A scale other than 1 is printed in the row."""
+    number = f"{format_int(count)} {singular if count == 1 else plural}"
+    if isinstance(count, bool) or count < 0 or scale < 1:
+        raise ValueError(f"a tally counts from 0 up, not {count!r} at a scale of {scale!r}")
+    ticks = -(-count // scale)
+    return _TALLY.render(
+        fraktion=f"f-{fraktion_slug(fraktion)}",
+        name=fraktion_name(fraktion),
+        ticks=_TICKS.render(ticks=join(_TICK.render() for _ in range(ticks))) if ticks else "",
+        count=number,
+        scale="" if scale == 1 else _SCALE.render(scale=scale, noun=plural),
+    )
+
+
+def share_line(name: str, value: int, of: int, text: str, *, fraktion: bool = False) -> Html:
+    """A line as long as ``value`` is of ``of``, with the share in words beside
+    it. ``fraktion`` draws it in that Fraktion's colour; any other is neutral."""
+    if not 0 <= value <= of or of == 0:
+        raise ValueError(f"{value} is no share of {of}")
+    return _SHARE.render(
+        state=attrs({"class": f"share f-{fraktion_slug(name)}" if fraktion else "share neutral"}),
+        name=fraktion_name(name) if fraktion else _SHARE_NAME.render(name=name),
+        text=text,
+        value=value,
+        of=of,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Text parts
+# ---------------------------------------------------------------------------
+
+_OUTCOME = Template("words", '<b class="outcome" data-component="outcome">{words}</b>')
+_TAGS = Template("label tags", '<p class="tags" data-component="tags">{label}: {tags}</p>')
+_RESULTS = Template("text", '<p class="result-count" data-component="result-count" aria-live="polite">{text}</p>')
+_FACTS = Template("items", '<dl class="facts" data-component="facts">{items}</dl>')
+_FACT = Template("term value", "<div><dt>{term}</dt><dd>{value}</dd></div>")
+_PROSE = Template("paragraphs", '<div class="prose" data-component="prose">{paragraphs}</div>')
+_PARAGRAPH = Template("text", "<p>{text}</p>")
+
+
+def outcome_word(words: str | None) -> Html:
+    """A vote's outcome, worded by the caller: ``derive.vote_outcome`` returns a
+    code, and on an inverted vote the words must name the Antrag."""
+    if words is None:
+        raise UnsettledVoteState("e", "the vote has no established outcome")
+    return _OUTCOME.render(words=words)
+
+
+def tag_list(label: str, tags: Iterable[str]) -> Html:
+    return _TAGS.render(label=label, tags=join(tags, ", "))
+
+
+def result_count(count: int, singular: str, plural: str) -> Html:
+    """How many entries a filter leaves. Announced when the script changes it."""
+    return _RESULTS.render(text=f"{format_int(count)} {singular if count == 1 else plural}")
+
+
+def fact_list(facts: Iterable[tuple[str, str | int | Html]]) -> Html:
+    return _FACTS.render(items=join(_FACT.render(term=term, value=value) for term, value in facts))
+
+
+def prose(paragraphs: Iterable[str | Html]) -> Html:
+    return _PROSE.render(paragraphs=join(_PARAGRAPH.render(text=paragraph) for paragraph in paragraphs))

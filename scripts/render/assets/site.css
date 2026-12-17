@@ -227,7 +227,7 @@ a:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 }
 main { padding-block: var(--s6) var(--section); }
 main:focus { outline: none; }
-main > section + section { margin-top: var(--section); }
+main > * + section { margin-top: var(--section); }
 
 .skip {
   position: absolute;
@@ -300,9 +300,9 @@ main > section + section { margin-top: var(--section); }
   text-underline-offset: 0.4em;
 }
 @media (max-width: 760px) {
-  .site-nav { column-gap: var(--s1); font-size: 0.9375rem; letter-spacing: -0.01em; }
-  .site-nav a { padding-inline: var(--s1); }
-  .site-nav { margin-inline: calc(-1 * var(--s1)); }
+  /* Tight, so that seven links take two rows on a 360px phone. */
+  .site-nav { column-gap: var(--s1); margin-inline: -1px; font-size: 0.9375rem; letter-spacing: -0.01em; }
+  .site-nav a { padding-inline: 1px; }
 }
 
 /* Page head */
@@ -327,3 +327,209 @@ main > section + section { margin-top: var(--section); }
 .foot-nav { display: flex; flex-wrap: wrap; column-gap: var(--s5); }
 .foot-nav a { display: inline-flex; align-items: center; min-height: var(--target); }
 .foot-nav a[aria-current] { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
+
+/* Provenance: slip, origin line, source line, Beleg, gap. --surface is the
+   colour under an element, for a sticky header that must cover it. */
+:root { --surface: var(--ground); }
+.slip {
+  --surface: var(--slip);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--s5);
+  border-radius: var(--r-slip);
+  background: var(--slip);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.slip.tight { padding: var(--s2) var(--s3); }
+.slip-part + .slip-part { margin-top: var(--s5); padding-top: var(--s5); border-top: 1px solid var(--hair); }
+.slip-part > * + * { margin-top: var(--s4); }
+.ref {
+  font: var(--t-reference);
+  letter-spacing: var(--ls-reference);
+  overflow-wrap: anywhere;
+}
+/* A link alone on its line is a full target; the margin gives the height back. */
+a.ref { display: inline-block; padding-block: 12px; margin-block: -12px; }
+.origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
+.lab { font: var(--t-note); letter-spacing: var(--ls-note); font-weight: 600; }
+.faden { width: 1px; height: 24px; margin-left: var(--s5); background: var(--edge); }
+summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
+summary:hover { text-decoration: underline; text-decoration-color: var(--ink); text-underline-offset: 0.2em; }
+.beleg > summary { font: var(--t-note); letter-spacing: var(--ls-note); overflow-wrap: anywhere; }
+/* The one authored motion: a source slip unfolding in place. */
+@media (prefers-reduced-motion: no-preference) {
+  .beleg[open] > .sourced { animation: unfold 150ms ease-out; }
+}
+@keyframes unfold { from { clip-path: inset(-2px -2px 100% -2px); } to { clip-path: inset(-2px); } }
+.gap {
+  display: grid;
+  gap: var(--s1);
+  max-width: var(--measure);
+  padding: var(--s4) var(--s5);
+  border: 1px dashed var(--edge);
+}
+.gap-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
+.gap-back a { display: inline-flex; align-items: center; min-height: var(--target); }
+.gap.thin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); padding: var(--s2) var(--s3); font: var(--t-note); letter-spacing: var(--ls-note); }
+.gap.thin .gap-title { font: inherit; letter-spacing: inherit; font-weight: 600; }
+.sourced + .gap, .slip + .gap { margin-top: var(--s5); }
+
+/* Votes. A mark's class sets its fill as --v; cards, strip and key share it. */
+.v-ja { --v: var(--v-ja); }
+.v-nein { --v: var(--v-nein); }
+.v-enth { --v: var(--v-enth-fill); }
+.v-abs { --v: var(--v-abs); }
+.cards i, .strip i, .swatch { display: block; background: var(--v); }
+.cards i, .swatch { border-radius: var(--r-card); }
+.cards .v-enth, .swatch.v-enth { box-shadow: inset 0 0 0 var(--enth-w) var(--v-enth-line); }
+
+.vote-strip { display: grid; gap: var(--s2); }
+.strip {
+  display: flex;
+  align-items: flex-end;
+  height: var(--strip-h);
+  background: var(--slip);
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.strip i { flex: var(--n) 0 0; min-width: 3px; height: 100%; }
+.strip .v-enth { box-shadow: inset 0 0 0 1px var(--v-enth-line); }
+.strip .v-abs { height: 35%; }
+.vrow-count { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+.inverted { font: var(--t-note); letter-spacing: var(--ls-note); font-weight: 600; }
+
+.swatch { flex: none; width: 10px; height: 18px; }
+.swatch.v-abs { height: 7px; }
+.totals { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); }
+.totals li { display: flex; align-items: baseline; gap: var(--s2); }
+.totals b { font: var(--t-figure-row); letter-spacing: var(--ls-figure-row); }
+.totals span { font: var(--t-note); letter-spacing: var(--ls-note); }
+
+.key { display: grid; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--hair); font: var(--t-note); letter-spacing: var(--ls-note); }
+.key.open { padding-top: 0; border-top: 0; }
+.key ul { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); }
+.key li { display: flex; align-items: center; gap: var(--s2); }
+.key p { max-width: var(--measure); }
+
+.wall { border-top: 1px solid var(--hair); }
+.wall-row { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: var(--s2) var(--s5); padding-block: var(--s4); }
+.wall-row + .wall-row { border-top: 1px solid var(--hair); }
+.wall-head { display: grid; gap: var(--s1); align-content: start; }
+.refiled { font: var(--t-note); letter-spacing: var(--ls-note); }
+.cards { display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start; gap: var(--cg); }
+.cards i { width: var(--cw); height: var(--ch); }
+.cards .v-abs { height: var(--ch-abs); }
+.plain > summary { font: var(--t-note); letter-spacing: var(--ls-note); }
+.text-lists { display: grid; }
+.names { display: grid; gap: var(--s4); padding-bottom: var(--s4); font: var(--t-note); letter-spacing: var(--ls-note); }
+.names > div { columns: 3 200px; }
+.names dt { column-span: all; font-weight: 600; }
+
+/* Lists */
+.vrow { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s1) var(--s5); padding-block: var(--s4); border-top: 1px solid var(--hair); }
+.rows > .vrow:last-child { border-bottom: 1px solid var(--hair); }
+.vrow > time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.vrow-body { display: grid; gap: var(--s3); }
+.vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--s6); }
+.vrow-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
+a.vrow-title { padding-block: 12px; margin-block: -12px; }
+.official { display: block; overflow-wrap: anywhere; hyphens: auto; }
+.official.long { max-width: var(--measure); font: var(--t-body); letter-spacing: var(--ls-body); }
+.official.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.period { margin-block: var(--s7) var(--s3); }
+
+.frak { font: var(--t-name); letter-spacing: var(--ls-name); }
+.frak-large { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
+.fbar { display: inline-block; width: 4px; height: 0.78em; margin-right: 0.4em; background: var(--c); }
+.who { display: grid; grid-template-columns: 15rem minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--s4); padding-block: var(--s2); }
+.ticks { display: flex; flex-wrap: wrap; gap: 3px; }
+.ticks i { width: 2px; height: 18px; background: var(--c); }
+.ticks i:nth-child(5n) { margin-right: 5px; }
+.who-count { grid-column: 3; font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.who-scale { grid-column: 2 / -1; font: var(--t-note); letter-spacing: var(--ls-note); color: var(--ink-2); }
+.share { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s4); padding-block: var(--s2); }
+.share-name { overflow-wrap: anywhere; }
+.share-text { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); text-align: right; }
+.share-line { grid-column: 1 / -1; }
+.share-line i { display: block; width: calc(var(--n) / var(--of) * 100%); height: 4px; background: var(--c); }
+.share.neutral { --c: var(--ink-2); }
+.share.neutral .share-line i { height: 2px; }
+
+.outcome { font-weight: 600; }
+.tags, .result-count { font: var(--t-note); letter-spacing: var(--ls-note); }
+.facts > div { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0 var(--s5); padding-block: var(--s2); }
+.facts > div + div { border-top: 1px solid var(--hair); }
+.facts dt { color: var(--ink-2); font: var(--t-note); letter-spacing: var(--ls-note); }
+.prose { max-width: var(--measure); hyphens: auto; }
+.prose p + p { margin-top: var(--s3); }
+
+/* Tables */
+.data { width: 100%; border-collapse: separate; border-spacing: 0; font: var(--t-note); letter-spacing: var(--ls-note); }
+.data caption { padding-bottom: var(--s2); text-align: left; font-weight: 600; }
+.data th, .data td { padding: var(--s2) var(--s4) var(--s2) 0; text-align: left; vertical-align: top; }
+.data tr > :last-child { padding-right: 0; }
+.data th { font-weight: 600; }
+.data thead th { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--ink-2); vertical-align: bottom; }
+.data tbody tr:not(:last-child) > * { border-bottom: 1px solid var(--hair); }
+.data tbody th { min-width: 12ch; }
+.data .num { text-align: right; white-space: nowrap; }
+.data td.num { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.tablewrap { overflow-x: auto; }
+.tablewrap .data { width: max-content; min-width: 100%; }
+.tablewrap .official { width: min(44ch, 70vw); }
+
+/* Controls */
+.ctl {
+  min-height: var(--target);
+  padding: var(--s1) var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--ink);
+  font: var(--t-note);
+  letter-spacing: var(--ls-note);
+  cursor: pointer;
+}
+.ctl:hover { border-color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
+.ctl[aria-pressed="true"], .ctl.primary { border-color: var(--ink); background: var(--ink); color: var(--ground); }
+.ctl:active { background: var(--ink); color: var(--ground); }
+.ctl:disabled { border: 1px dashed var(--edge); background: none; color: var(--ink-2); text-decoration: none; cursor: not-allowed; }
+.btn-row { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.btn-row legend, .field > span { padding: 0 0 var(--s1); font: var(--t-note); letter-spacing: var(--ls-note); }
+.field { display: inline-grid; max-width: 100%; }
+.field select, .field input {
+  min-height: var(--target);
+  max-width: 100%;
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--ink);
+  font: var(--t-body);
+  letter-spacing: var(--ls-body);
+}
+.field select:hover, .field input:hover { border-color: var(--ink); }
+
+/* The specimen page only */
+.example { margin-top: var(--s6); }
+.example > h3 { margin-bottom: var(--s3); }
+
+@media (max-width: 760px) {
+  .slip { padding: var(--s3); }
+  .gap { padding-inline: var(--s3); }
+  .wall-row, .who { grid-template-columns: minmax(0, 1fr); }
+  .who-count, .who-scale { grid-column: 1; }
+  .vrow, .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr); }
+  .totals { gap: var(--s2) var(--s5); }
+  .facts > div { grid-template-columns: minmax(0, 1fr); }
+  .period { margin-top: var(--s6); }
+}
+
+/* Marks carry data in their fill, so neither forced colours nor a printer's ink
+   saving may drop it. A slip's edge is a shadow, which forced colours remove. */
+.cards i, .strip, .strip i, .swatch, .ticks i, .fbar, .share-line i { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+@media (forced-colors: active) {
+  .slip { outline: 1px solid CanvasText; }
+  .faden { forced-color-adjust: none; background: CanvasText; }
+  .ctl[aria-pressed="true"], .ctl.primary { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; color: Canvas; }
+}
