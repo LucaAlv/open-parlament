@@ -444,6 +444,46 @@ class SharedRuleTests(unittest.TestCase):
                 parse(markup)
 
 
+class SpecimenPageTests(unittest.TestCase):
+    """dev/komponenten.html, which the owner judges the look on."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        from render import specimen
+
+        cls.markup = specimen.page()
+        cls.root = parse(cls.markup)
+
+    def test_it_shows_every_component(self) -> None:
+        shown = {element.get("data-component") for element in self.root.walk()} - {None}
+        built = {element.get("data-component") for markup in examples().values() for element in parse(markup).walk()} - {None}
+        self.assertEqual(built - shown, set())
+
+    def test_it_is_marked_as_invented_and_names_no_real_source(self) -> None:
+        self.assertIn("Beispieldaten", self.root.one("main").text())
+        for origin in self.root.all(data_component="origin"):
+            self.assertIn("Beispiel", origin.text())
+        for link in self.root.all("a"):
+            self.assertNotRegex(link["href"], r"^https?:")
+
+    def test_it_holds_the_hard_cases(self) -> None:
+        text = self.root.one("main").text()
+        walls = [sum(len(row.all("i")) for row in wall.all(class_="cards")) for wall in self.root.all(data_component="wall")]
+        self.assertIn(736, walls)  # the largest vote in the store
+        self.assertIn(0, walls)  # incomplete member rows
+        self.assertIn("Ja (hier: gegen den Antrag)", text)
+        self.assertIn("Nach den MdB-Stammdaten gezählt.", text)
+        # The longest official title, in a list and in a table.
+        for place in (self.root.one(data_component="rows"), self.root.one(data_component="table-region")):
+            self.assertIn(1114, [len(title.text()) for title in place.all(data_component="title")])
+        self.assertTrue(self.root.all("button", disabled=""))
+        self.assertTrue(self.root.all("button", aria_pressed="true"))
+
+    def test_ids_are_unique(self) -> None:
+        ids = [element["id"] for element in self.root.walk() if element.get("id")]
+        self.assertEqual(len(ids), len(set(ids)))
+
+
 class WordingTests(unittest.TestCase):
     BANNED = re.compile(r"\b(?:heute|gerade|jetzt|läuft|bisher)\b", re.I)
 
@@ -462,5 +502,15 @@ class WordingTests(unittest.TestCase):
         self.assertNotRegex((RENDER / "assets" / "site.js").read_text(encoding="utf-8"), self.BANNED)
 
 
+def write_browser_fixture(directory: Path) -> None:
+    from render import specimen, static
+
+    static.write(directory)
+    specimen.write(directory)
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--browser-fixture":
+        write_browser_fixture(Path(sys.argv[2]))
+    else:
+        unittest.main()

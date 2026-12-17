@@ -126,6 +126,22 @@ class PageStyleTests(unittest.TestCase):
             self.assertGreater(pages, 20)
 
 
+class SpecimenTests(unittest.TestCase):
+    def test_the_specimen_exists_only_with_the_dev_view_and_never_passes_publication(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            page = out / "dev" / "komponenten.html"
+            demo.build_demo(out, include_dev_view=True)
+            specimen = page.read_bytes()
+            demo.build_demo(out)
+            self.assertFalse(page.parent.exists())
+            publication.validate_publication_directory(out)
+            page.parent.mkdir()
+            page.write_bytes(specimen)
+            findings = publication.validate_public_output(out)
+            self.assertEqual([finding.split(": ")[1] for finding in findings], ["developer-feature"])
+
+
 class ValidatorTests(unittest.TestCase):
     def test_a_denied_string_in_css_or_js_is_a_finding(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

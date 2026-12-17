@@ -138,6 +138,7 @@ from features import (
 )
 from features import loader as feature_loader
 from features import votes as votes_feature
+from render import specimen as render_specimen
 from render import static as render_static
 
 
@@ -12872,6 +12873,8 @@ def render_site(
         render_datenschutz_page(operator, data_base_url=data_base_url if manifest is not None else None, features=features),
         encoding="utf-8",
     )
+    if include_dev_view:
+        render_specimen.write(output_dir)
     render_static.prune(output_dir)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
