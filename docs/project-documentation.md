@@ -623,7 +623,7 @@ python3 scripts/abgeordnetenwatch.py \
 | `GOOGLE_API_KEY` | validation | Optional Gemini fallback | Alternative Gemini key name |
 | `BT_ROLL_CALL_LIST_ID` | build/validation | No | Bundestag roll-call vote filterlist id override; `--roll-call-list-id` wins when both are set |
 | `BT_NAMENSLISTEN_LIST_ID` | build/validation | No | Bundestag Namenslisten (XLSX export) list id override; no CLI flag equivalent |
-| `DIP_REQUEST_LOG` | build/validation/prefetch | No | A file path: every DIP API, XML and bundestag.de request attempt appends one tab-separated line (UTC time, `dip` or the host, path and query, attempt, status or error, seconds); the API key is never written |
+| `DIP_REQUEST_LOG` | build/validation/prefetch, `publish_release --publish` | No | A file path: every DIP API, XML and bundestag.de request attempt appends one tab-separated line (UTC time, `dip` or the host, path and query, attempt, status or error, seconds); the API key is never written |
 | `SOURCE_DATE_EPOCH` | build | No | Integer Unix timestamp read as UTC; pins the build clock for puls.html (`--today` wins when both are set) |
 | `PORT` | preview script | No | HTTP server port |
 | `PREVIEW_BIND` | preview script | No | HTTP server bind host; defaults to localhost-only |
