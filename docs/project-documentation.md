@@ -617,7 +617,7 @@ python3 scripts/abgeordnetenwatch.py \
 
 | Variable | Used by | Required? | Purpose |
 |---|---|---:|---|
-| `DIP_API_KEY` | preview/build/validation, `publish_release --publish` | Online fetches, publishing a release | DIP API key |
+| `DIP_API_KEY` | preview/build/validation, `prefetch_dip_bulk`, `publish_release --publish` | Online fetches, publishing a release | DIP API key |
 | `ANTHROPIC_API_KEY` | build/validation | Only Anthropic summaries | Anthropic summary generation |
 | `GEMINI_API_KEY` | build/validation | Only Gemini summaries | Gemini summary generation |
 | `GOOGLE_API_KEY` | validation | Optional Gemini fallback | Alternative Gemini key name |
