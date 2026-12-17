@@ -2388,6 +2388,23 @@ Done when:
 **Priority:** P3
 **Depends on:** None
 
+### Abgeordnete list on phones and its search: what /land of 2026-12-17 leaves open
+
+**What:** Findings of the review of `claude/abgeordnete-phone-dark-search-60ce07` (the phone layout of `abgeordnete/index.html`, dark Personenseiten, and the list search folding ß). None is a correctness defect; each was checked on the render of the 806-sitting store.
+1. **The layout check does not test where the Fraktion stands.** `tests/abgeordnete_browser_check.js` says the Fraktion stands under the name up to 760px and in its column from 761px, but it only counts that it is shown once in the row. A breakpoint of 700px is caught only through the fixture row without a Fraktion. Fix: require the shown element inside the first cell up to 760px and in the Fraktion cell above.
+2. **Invisible characters in the check.** Its search cases hold a raw combining accent (lines 38, 40) and its word pattern a raw soft hyphen (lines 150 to 166). An editor that drops one leaves a case that tests nothing. Fix: write `\u0301` and `\u00AD`.
+3. **Rules no test needs.** `hyphens:auto; overflow-wrap:anywhere` on the middle cells of `.mp-table` below 760px and the soft hyphens in "Wahl&shy;perioden" and "Wahlkreis / Bundes&shy;land" change nothing on the fixture or the real list: removed one by one, the list still fits at 320px and 375px. The vote-row comment beside them rejects `hyphens:auto` for titles. Either add a fixture row that needs them (a real Wahlkreis, once the store has one) or drop them.
+4. **No automated check for the dark Personenseite and the vote-row grid.** Both are CSS only and were measured by hand (contrast 6.49 and 13.4 for the Wahlperioden box, 7.51 for both buttons; the vote-title column went from 57px to 286px). The restyle replaces both rules.
+5. **A wrong comment.** The comment above the dark rule in `abgeordnete_styles` says the bill pages keep the white `.local-nav a`; they paint it `var(--panel)` (`.bill-page .local-nav a`), and the votes archive uses none of the three classes. The Personenseite buttons (`--surface-2`) are therefore a slightly different dark shade from the bill pages' (`--panel`).
+6. **Left out by the owner on 2026-12-17:** the query is matched as one piece, so first name plus surname misses 69 of 1,605 people ("Tobias Peterka" for Tobias Matthias Peterka) and surname first misses all; the current and former tables show no "Keine Treffer" note when a search matches none of their rows.
+7. **Seen, not changed:** the Wahlkreis / Bundesland column is empty for every person in the store while the search field promises both; typing opens the former section again after the reader closed it by hand; on a phone the search field starts about 1,010px down, below the metric cards; the vote list keeps the browser's 40px list indent; `tests/run_bills_browser_check.mjs` fails with an unclear `TypeError` under Python 3.9; at 320px `p-000300` scrolls to 355px and `p-000650` to 345px (speech headings; on main too); roster links are under 44px tall.
+
+**Why:** Items 1 to 3 let a later change break the phone layout or the search check without a red test. Item 6 misses people a reader types the usual way.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Government-office DIP records: a second person without a page
 
 **What:** DIP issued five MdBs a new person record for a government office and keeps the old MdB record on the roster: Linnemann 1173 → 8250, Otte 615 → 8226, Steiniger 1624 → 8255, Castellucci 1537 → 8247, Bilger 1013 → 8251 (2026-11-12 store). The new record is a person of its own with no Reden, no Stimmen and no page; the MdB page is complete. They are not in `dip_successors`, because there the old record would lose `is_mdb` and the page its biography.
