@@ -787,7 +787,7 @@
   "warnings": [],
   "validation_summary": {
     "xml_top_count": 1,
-    "speech_kinds_version": 22,
+    "speech_kinds_version": 23,
     "vote_inputs_version": 1,
     "xml_speech_count": 14,
     "xml_contribution_counts": {
@@ -795,7 +795,8 @@
       "kurzintervention": 1,
       "zwischenfrage": 1
     },
-    "withheld_unit_count": 0, "withheld_rede_count": 0,
+    "withheld_unit_count": 0,
+    "withheld_rede_count": 0,
     "withheld_word_count": 0,
     "fragestunde_questions_without_person": 0,
     "fragestunde_unplaced_turns": 0,

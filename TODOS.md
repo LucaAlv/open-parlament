@@ -1478,6 +1478,8 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 
 **What:** Offline replay gives the adopted items an empty `api`, because the cached report holds no match for them. A fresh online acquisition alone fixes only "Tagesordnungspunkt 1" of 18/49, the one adopted item with a heading (the T_ paragraphs it takes from `<sitzungsbeginn>`). `enrich_with_api` matches positions through `position_matches_top`, which with no Drucksache in the XML falls back to `title_matches(top["heading"], titel)`, and that is False for an empty heading. "Zur Geschäftsordnung" (18/44), "Allgemeine Finanzdebatte" and "Einzelplan 06" (18/49) have heading "" [measured on the fixtures, 2026-11-09], so they would get activities by page range but no position. DIP's positions are there: 18/49 "1. Beratung" 4459–4544 and "1. Beratung (Einzelpläne)" 4459–4485 and 4485–4507; 18/44 "Geschäftsordnungsantrag auf Absetzung von der TO" 3927–3931.
 
+The 18 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (2026-12-17, `top_source` `reviewed`, no heading) have the same gap: an empty `api` on offline replay and no title to match by.
+
 Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay only through the `by_redner_id` fallback (profiles other cached reports resolved), since the old report held no item for them; a fresh build resolves them itself. Not measured how many go without.
 
 **Why:** Until then these items show no Vorgang or Drucksache link. Reden are counted; only the links are missing.
@@ -1511,13 +1513,25 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### An agenda item with only a label renders an empty heading (2026-12-17)
+
+**What:** A sitting page prints `<h2></h2>` for an item whose `heading` is empty, such as "Zur Geschäftsordnung": the label stands in the eyebrow above it. 180 of the 806 sitting pages hold at least one (165 before the items from `<sitzungsbeginn>` were added).
+
+**Why:** Screen readers announce an empty heading or skip the item, and the item has no visible title. No figure is affected.
+
+**Context:** `scripts/render_html.py`, the item card with `class="eyebrow"` and `item.get('top_id')`. Put the label in the `<h2>` when the heading is empty. See DESIGN.md first.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Speaker markers outside any `<rede>`: what the code review left open (2026-11-22)
 
 **What:** Findings of the 2026-11-22 code review of the loose-marker build (`mark_loose_markers`, ADR 0004 amendment of 2026-11-22 on markers outside any `<rede>`). No current input reaches items 1 to 3 or 5; item 4 predates the build.
 1. **The owner checks compare the raw Redner-ID.** `owner_id()`, the `printed` check and the `wrap` owner in `mark_loose_markers` read `redner.get("id")` as printed; `mark_name_speakers` compares through `redner_key`. A marker printing its id with spaces or several ids would stop the run on a correct entry ("listed as own words, but …", "a moved run must open with the owner's words"). Compare through `redner_key` / `derive.first_redner_id`.
-2. **Loose ordinals are keyed by `id()`** (`loose_marker_ordinals`), read before `exclude_annex_reden_in_verlauf`, `adopt_reden_outside_tops`, `mark_name_speakers` and the other tree edits. No pass frees a TOP-level marker today; if one ever does, a new `<p klasse="redner">` can reuse the address and be placed by another marker's entry. Store the ordinal on the element (an attribute, as `top_source` is).
+2. **Loose keys are held by `id()`** (`loose_marker_keys`), read before `exclude_annex_reden_in_verlauf`, `adopt_reden_outside_tops`, `mark_name_speakers` and the other tree edits. No pass frees a TOP-level marker today; if one ever does, a new `<p klasse="redner">` can reuse the address and be placed by another marker's entry. Store the ordinal on the element (an attribute, as `top_source` is).
 3. **A loose marker with no Redner-ID can never be listed.** Loose kinds must pass the digits-only `REDNER_ID_RE`, but `mark_loose_markers` compares the entry with `printed or ""`, so such a marker refuses its sitting and `UNLISTED_LOOSE_MARKER_FIX` asks for an entry `_check` rejects. Allow an empty `redner_id` for `loose_sitzungsleitung` and `loose_remark` (as `NAME_KINDS_WITHOUT_SPEAKER` does), or say in the refusal that a code change is needed.
-4. **The guard covers only markers standing directly in a source TOP.** A marker directly in `<sitzungsverlauf>` or `<sitzungsbeginn>`, or one `mark_name_speakers` creates directly in a TOP, is not in `loose_ordinals`: nothing reads it and nothing refuses it. Refuse (or count) any `p[@klasse='redner']` left outside a `<rede>` in a non-Fragestunde container after placement. Census the 806-sitting store first.
+4. **A marker `mark_name_speakers` creates directly in a TOP has no key** (`loose_marker_keys` reads the source XML before it runs), so a later pass that left one unplaced would drop its words with no refusal. Refuse any `p[@klasse='redner']` left outside a `<rede>` in a non-Fragestunde container after placement. ~~Markers directly in `<sitzungsbeginn>` or `<sitzungsverlauf>`.~~ **Completed:** 2026-12-17 (ADR 0004 amendment of that day); the census found 94 in `<sitzungsbeginn>`, none in `<sitzungsverlauf>`.
 5. **`marker_ordinal` holds three kinds of number:** the sitting-wide M ordinal (loose procedural diagnostics), the N ordinal (name diagnostics), and the marker's place in its `<rede>`. Loose and name diagnostics both carry `source_rede_id: None`, so M3 and N3 of one TOP look alike. Nothing reads the field today. Emit `M3`/`N3` or add a field naming the ordinal's space.
 6. **A `next` run puts its first marker in front of the host's owner marker** (ship review, Codex, 2026-11-22). Classification and the speaker read the Rede's first marker, so a loose marker printed with other metadata than the owner's (a Fraktion-only label before a minister's Rede, say) would set the Rede's speaker and role. All 23 `next` runs on the 806-sitting store open with `<name>` metadata identical to the host owner's (checked 2026-11-22), so nothing moves today. Insert the run after the owner marker, or refuse a run whose first marker's `<name>` differs from the owner's.
 7. **A `next` run moves turns without the chair text between them** (same review). Two separately granted Zwischenfragen of one asker in one `next` run would merge into one Beitrag, since segmentation never sees the second grant. No `next` run on the store holds a Zwischenfrage (checked 2026-11-22). Refuse a `next` run with a Beitrag kind after its first turn, or keep the chair's grant text with each turn.
@@ -1525,10 +1539,10 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **Why:** Items 1 and 3 would stop a run or refuse a sitting on a correct entry; items 2 and 4 are places where words could go uncounted with no refusal; item 5 misleads anyone joining diagnostics to markers; items 6 and 7 would store a turn under the wrong role or merge two Beiträge on an entry the store does not hold yet.
 
-**Context:** `scripts/validate_dip_protocol.py` `loose_marker_ordinals`, `mark_loose_markers`, `parse_protocol_xml`; `scripts/reviewed_units.py` `_check`; tests in `tests/test_loose_markers.py`.
+**Context:** `scripts/validate_dip_protocol.py` `loose_marker_keys`, `mark_loose_markers`, `adopt_opening_debate`, `parse_protocol_xml`; `scripts/reviewed_units.py` `_check`; tests in `tests/test_loose_markers.py`.
 
-**Effort:** S each (item 4: M with the census; items 6 and 7: S, with a test each)
-**Priority:** P3 (item 4: P2, before the first `--publish`, if the census finds such markers)
+**Effort:** S each (items 6 and 7: with a test each)
+**Priority:** P3
 **Depends on:** None
 
 ### Rede reconciliation (coverage gate PR 1): what it leaves open
@@ -3716,6 +3730,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Speeches before the first agenda item (`<sitzungsbeginn>`) were stored nowhere: 2026-12-17, branch `claude/reden-vor-der-tagesordnung`. 60 Reden in 18 sittings added, 94 markers reviewed, an unlisted one refuses its sitting (ADR 0004 amendment of that day).
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.
