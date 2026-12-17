@@ -1,6 +1,7 @@
 """Guards for repository files that keep operator data and shipped bytes right."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -87,6 +88,20 @@ class RepoHygieneTests(unittest.TestCase):
         bullet = next(line for line in notice.split("\n") if line.startswith("- `votes.inversion_excerpt`"))
         self.assertIn("300 characters", bullet)
         self.assertIn("…", bullet)
+
+    # Value: protects=a German translation is never left describing terms its English original no longer states; fails_when=LICENSE-DATA.md or SECURITY.md changes and the hash in its .de.md is not renewed, or the German licence carries another attribution string; why_new=the licence text changes often and nothing tied the translation to it; seam=the two files' text; no_claim=that the translation is right, only that someone looked at it for this English text
+    def test_german_translations_name_the_english_text_they_translate(self) -> None:
+        for name in ("LICENSE-DATA", "SECURITY"):
+            with self.subTest(name=name):
+                digest = hashlib.sha256((ROOT / f"{name}.md").read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+                german = (ROOT / f"{name}.de.md").read_text(encoding="utf-8")
+                # assertTrue, not assertIn: a failure should name the fix, not print the whole licence.
+                self.assertTrue(
+                    f"<!-- Übersetzt aus {name}.md, SHA-256: {digest} -->" in german,
+                    f"{name}.md changed: update the translation in {name}.de.md, then put SHA-256 {digest} in its comment",
+                )
+        german = (ROOT / "LICENSE-DATA.de.md").read_text(encoding="utf-8")
+        self.assertIn(f"\n> {b.default_license_text()}\n", german)
 
     # Value: protects=no live tracked file names the project, a module, test, doc, env var, output directory, build store, export asset, sessionStorage key or User-Agent by a pre-rename name, so a reader meets one name (open-parlament) and an agent who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces poliwatch, Bundestag-Puls/Pulse or a bundestag-pulse key, or the rename missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A narrow, PR B widened per review D2 with the D10 allowlist); seam=git grep over tracked files; no_claim=the machine names the plan keeps: the laptop folder and gstack slug as literal path prefixes, the Raspberry Pi's hostname and paths in docs/pi.md (D8)
     def test_no_live_file_carries_a_pre_rename_name(self) -> None:

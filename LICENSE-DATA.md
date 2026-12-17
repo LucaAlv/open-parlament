@@ -1,5 +1,7 @@
 # Data licence and attribution
 
+**Deutsch:** [Deutsche Übersetzung dieser Datei](https://github.com/LucaAlv/open-parlament/blob/main/LICENSE-DATA.de.md). The English version is authoritative.
+
 This file states the terms for the data of open-parlament: the SQLite file, the CSV tables, the recipe results and `DATA.md` of every data export, and the figures the site shows. The project's code is under the MIT licence (`LICENSE` in the repository); that licence does not cover the data.
 
 Every data export carries this file as `LICENSE-DATA.md` next to its `DATA.md`, which also quotes it from „Short string" on. The decision behind it is ADR 0003 in the project repository (`docs/adr/0003-licences-and-impressum.md`), which also lists the questions still open for a lawyer.

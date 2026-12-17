@@ -1,6 +1,6 @@
 # Security policy
 
-**Deutsch:** Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern über die private Meldefunktion von GitHub („Report a vulnerability" im Reiter Security). Falsche Zahlen oder Zuordnungen sind keine Sicherheitslücken, sondern Datenfehler: dafür gibt es das Formular „Datenfehler".
+**Deutsch:** Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern über die private Meldefunktion von GitHub („Report a vulnerability" im Reiter Security). Falsche Zahlen oder Zuordnungen sind keine Sicherheitslücken, sondern Datenfehler: dafür gibt es das Formular „Datenfehler". [Vollständige deutsche Übersetzung](SECURITY.de.md); the English version is authoritative.
 
 ## Reporting
 
