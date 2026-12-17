@@ -10,7 +10,7 @@ import re
 import sqlite3
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -1536,9 +1536,9 @@ class PulsWeekSentenceTests(unittest.TestCase):
         entries[0]["report"]["api_records"] = {"aktivitaeten": [{"id": "z"}]}
         with mock.patch("sys.stderr", new_callable=io.StringIO):
             html = site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
-        self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt in der Rangfolge "
-                      "dieser Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der "
-                      "Rangfolge dieser Woche.", html)
+        self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt in den Zahlen und "
+                      "in der Rangfolge dieser Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, "
+                      "sind nicht mitgezählt.", html)
         entries[0]["report"]["validation_summary"]["protocol_cut"]["unplaced_reden"] = 1
         with mock.patch("sys.stderr", new_callable=io.StringIO):
             html = site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
@@ -1558,19 +1558,34 @@ class PulsWeekSentenceTests(unittest.TestCase):
         card = html[start:html.index("</article>", start)]
         self.assertIn('<p class="week-note week-cut">In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut '
                       "DIP fehlt in den Werten aus KW 24/2026. Tagesordnungspunkte, die erst nach dem Abbruch "
-                      "aufgerufen wurden, fehlen in den Werten aus KW 24/2026.</p>", card)
+                      "aufgerufen wurden, sind nicht mitgezählt.</p>", card)
 
 
-def week_entry(datum, number, party="SPD", *, protocol_cut=None, indexed=True, positions=None):
+def week_entry(datum, number, party="SPD", *, protocol_cut=None, indexed=True, positions=None, dip_positions=None):
     """A sitting of the Puls week fixtures with one Rede; ``protocol_cut`` marks it cut, ``positions`` are its
-    Tagesordnungspunkt's DIP positions."""
+    Tagesordnungspunkt's DIP positions, and ``dip_positions`` DIP's list of the sitting's Vorgangspositionen
+    (``api_records.vorgangspositionen``, page and quadrant included; see ``dip_position``)."""
     from test_build_site import SittingWeekComparisonTests as W
     entry = W._entry(datum, number, [W._item(1, [(party, 100)], positions)])
     entry["report"]["validation_summary"].update(
         {"xml_top_count": 1, "xml_speech_count": 1, "protocol_cut": copy.deepcopy(protocol_cut)})
     if protocol_cut:
         entry["report"]["api_records"] = {"aktivitaeten": [{"id": "z"}] if indexed else []}
+    if dip_positions is not None:
+        entry["report"].setdefault("api_records", {})["vorgangspositionen"] = copy.deepcopy(dip_positions)
     return entry
+
+
+def stored_position(vorgang_id, vorgangsposition, typ="Gesetzgebung"):
+    """A position on a stored Tagesordnungspunkt (``api.positions``)."""
+    return {"vorgang_id": vorgang_id, "titel": f"Vorgang {vorgang_id}", "vorgangsposition": vorgangsposition,
+            "vorgangstyp": typ}
+
+
+def dip_position(vorgang_id, vorgangsposition, page, quadrant="A", titel=None, typ="Gesetzgebung"):
+    """One of DIP's Vorgangspositionen of a sitting as the report keeps it, at a page and quadrant."""
+    return {"vorgang_id": vorgang_id, "titel": titel or f"Vorgang {vorgang_id}", "vorgangsposition": vorgangsposition,
+            "vorgangstyp": typ, "fundstelle": {"anfangsseite": page, "anfangsquadrant": quadrant}}
 
 
 def front_page(entries, week):
@@ -1587,9 +1602,9 @@ class PulsWeekFloorTests(unittest.TestCase):
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut=CUT),
                            week_entry("2026-06-12", "21/84", protocol_cut=unindexed, indexed=False)], (2026, 24))
         self.assertIn("In 2 Sitzungen dieser Woche (21/83, 21/84) endet die Protokolldatei vorzeitig; mindestens 1 Rede "
-                      "laut DIP fehlt in der Rangfolge dieser Woche, und 21/84 hat DIP noch nicht erfasst. "
-                      "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der Rangfolge "
-                      "dieser Woche.", html)
+                      "laut DIP fehlt in den Zahlen und in der Rangfolge dieser Woche, und 21/84 hat DIP noch nicht "
+                      "erfasst. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, sind nicht "
+                      "mitgezählt.", html)
 
 
     # Value: protects=a week holding a cut sitting with Reden DIP lists but cannot place gives its count as a floor;
@@ -1599,53 +1614,109 @@ class PulsWeekFloorTests(unittest.TestCase):
     def test_unplaced_reden_make_the_weeks_count_a_floor(self):
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut={**CUT, "unplaced_reden": 2})], (2026, 24))
         self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; mindestens 1 Rede laut DIP fehlt in "
-                      "der Rangfolge dieser Woche. Tagesordnungspunkte", html)
+                      "den Zahlen und in der Rangfolge dieser Woche. Tagesordnungspunkte", html)
 
 
 class WeekCutNoteBranchTests(unittest.TestCase):
-    """The Wochenpuls card's note and the compared week's note after every branch of cut_gap_sentence."""
+    """Every branch of cut_gap_sentence, read off the rendered page in the three notes that say Tagesordnungspunkte
+    stop at the cut too: the page head (the Zahlen of the facts line and the Rangfolge), the Wochenpuls card (KW 24)
+    and the compared week's note (KW 23). Both weeks hold the same sittings on the same weekdays, so whole weeks are
+    compared."""
 
+    HEAD = "in den Zahlen und in der Rangfolge dieser Woche"
     CARD = "in den Werten aus KW 24/2026"
     COMPARED = "in den Vergleichswerten aus KW 23/2026"
+    COUNTED = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, sind nicht mitgezählt."
+    MISSING = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen {where}."
     ZU_PROTOKOLL_ONLY = {**CUT, "entries": [CUT["entries"][1]]}
     UNINDEXED = {**CUT, "unplaced_reden": None, "entries": []}
 
-    def notes(self, entries):
-        return [site.week_cut_note(entries, where, "dieser Woche", tail=site.WEEK_TOP_TAIL.format(where=where))
-                for where in (self.CARD, self.COMPARED)]
+    @staticmethod
+    def notes(html):
+        """The page head's note, the Wochenpuls card's and the compared week's, each the whole paragraph."""
+        def note(part):
+            found = re.findall(r'<p class="week-note week-cut">(.*?)</p>', part)
+            return found[0] if found else None
+        compare = html[html.index('id="wochenvergleich"'):]
+        return (note(html[:html.index('class="radar"')]),
+                note(WeekComparisonCutTests.card(compare, "Wochenpuls")),
+                note(compare[:compare.index('<div class="week-grid">')]))
 
-    def assert_reads(self, entries, first):
-        """Each note is ``first`` (with ``{where}``) and the Tagesordnungspunkte sentence, with its own place."""
-        for note, where in zip(self.notes(entries), (self.CARD, self.COMPARED)):
-            self.assertEqual(f'<p class="week-note week-cut">{first.format(where=where)} Tagesordnungspunkte, die erst '
-                             f"nach dem Abbruch aufgerufen wurden, fehlen {where}.</p>", note)
-            self.assertNotRegex(note, r"\b(auch|dort)\b")
+    def page(self, sittings):
+        """KW 23 and KW 24, each holding ``sittings``: (weekday offset, number in KW 23, number in KW 24, cut)."""
+        entries = []
+        for monday, column in (("2026-06-01", 1), ("2026-06-08", 2)):
+            for offset, *numbers, protocol_cut in sittings:
+                datum = (date.fromisoformat(monday) + timedelta(days=offset)).isoformat()
+                entries.append(week_entry(datum, numbers[column - 1], protocol_cut=protocol_cut,
+                                          indexed=protocol_cut is not self.UNINDEXED))
+        return front_page(entries, (2026, 24))
 
-    # Value: protects=every branch of the cut sentence is followed by a Tagesordnungspunkte sentence that names its own
-    #   place, so none reads „auch“ after „keine Rede“ or „dort“ with no place before it, and the card's place is its
-    #   own week, not the compared week's figures beside it; fails_when=a tail leans on the sentence before it;
-    #   why_new=TODOS "Wording of the Puls cut notes' Tagesordnungspunkte sentence" items 1 and 3; seam=week_cut_note
+    def assert_reads(self, sittings, first, *, every_unindexed=False):
+        """Each note is ``first`` (with ``{where}``, ``{scope}`` and the week's sitting numbers as ``{a}``, ``{b}``),
+        then the Tagesordnungspunkte sentence: „nicht mitgezählt“, or where DIP has indexed no cut sitting, with the
+        note's own place."""
+        head, card, compared = self.notes(self.page(sittings))
+        numbers = {"a": sittings[0][2], "b": sittings[-1][2]}
+        earlier = {"a": sittings[0][1], "b": sittings[-1][1]}
+        for note, where, scope, names in ((head, self.HEAD, "dieser Woche", numbers),
+                                          (card, self.CARD, "dieser Woche", numbers),
+                                          (compared, self.COMPARED, "der Vergleichswoche", earlier)):
+            second = self.MISSING.format(where=where) if every_unindexed else self.COUNTED
+            self.assertEqual(note, f"{first.format(where=where, scope=scope, **names)} {second}")
+
+    # Value: protects=every branch of the cut sentence is followed by the Tagesordnungspunkte sentence in the form that
+    #   is true for it, read where it renders; the page head names the facts line's Zahlen with the Rangfolge, and
+    #   states its place once; fails_when=a note claims Tagesordnungspunkte are missing from a place it does not name,
+    #   or names a place twice; why_new=TODOS "The Puls facts line counts a cut week's Reden and Tagesordnungspunkte
+    #   without a note" and the 2026-12-13 review (a, b, d); seam=render_front_page
     def test_reden_missing(self):
-        self.assert_reads([week_entry("2026-06-11", "21/83", protocol_cut=CUT)],
-                          "In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt {where}.")
+        self.assert_reads([(2, "21/80", "21/83", CUT)],
+                          "In Sitzung {a} endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt {where}.")
 
     def test_only_reden_zu_protokoll_after_the_cut(self):
-        self.assert_reads([week_entry("2026-06-11", "21/83", protocol_cut=self.ZU_PROTOKOLL_ONLY)],
-                          "In Sitzung 21/83 endet die Protokolldatei vorzeitig; keine Rede laut DIP fehlt {where}.")
+        self.assert_reads([(2, "21/80", "21/83", self.ZU_PROTOKOLL_ONLY)],
+                          "In Sitzung {a} endet die Protokolldatei vorzeitig; keine Rede laut DIP fehlt {where}.")
 
     def test_an_open_floor(self):
-        self.assert_reads([week_entry("2026-06-11", "21/83", protocol_cut={**self.ZU_PROTOKOLL_ONLY, "unplaced_reden": 1})],
-                          "In Sitzung 21/83 endet die Protokolldatei vorzeitig; wie viele Reden {where} fehlen, ist offen.")
+        self.assert_reads([(2, "21/80", "21/83", {**self.ZU_PROTOKOLL_ONLY, "unplaced_reden": 1})],
+                          "In Sitzung {a} endet die Protokolldatei vorzeitig; wie viele Reden {where} fehlen, ist offen.")
 
     def test_one_of_two_sittings_unindexed(self):
-        self.assert_reads([week_entry("2026-06-11", "21/83", protocol_cut=CUT),
-                           week_entry("2026-06-12", "21/84", protocol_cut=self.UNINDEXED, indexed=False)],
-                          "In 2 Sitzungen dieser Woche (21/83, 21/84) endet die Protokolldatei vorzeitig; mindestens 1 "
-                          "Rede laut DIP fehlt {where}, und 21/84 hat DIP noch nicht erfasst.")
+        self.assert_reads([(2, "21/80", "21/83", CUT), (3, "21/81", "21/84", self.UNINDEXED)],
+                          "In 2 Sitzungen {scope} ({a}, {b}) endet die Protokolldatei vorzeitig; mindestens 1 Rede laut "
+                          "DIP fehlt {where}, und {b} hat DIP noch nicht erfasst.")
 
     def test_every_cut_sitting_unindexed(self):
-        self.assert_reads([week_entry("2026-06-11", "21/83", protocol_cut=self.UNINDEXED, indexed=False)],
-                          "In Sitzung 21/83 endet die Protokolldatei vorzeitig; was fehlt, hat DIP noch nicht erfasst.")
+        self.assert_reads([(2, "21/80", "21/83", self.UNINDEXED)],
+                          "In Sitzung {a} endet die Protokolldatei vorzeitig; was fehlt, hat DIP noch nicht erfasst.",
+                          every_unindexed=True)
+
+    # Value: protects=two reports of one sitting, one unindexed, read as one unindexed sitting in both sentences, as
+    #   cut_gap_sentence counts distinct sittings; fails_when=the second sentence counts reports and reads „nicht
+    #   mitgezählt“ after „was fehlt, hat DIP noch nicht erfasst“; why_new=plan test 7; seam=render_front_page
+    def test_two_reports_of_one_sitting_one_unindexed(self):
+        self.assert_reads([(2, "21/80", "21/83", CUT), (2, "21/80", "21/83", self.UNINDEXED)],
+                          "In Sitzung {a} endet die Protokolldatei vorzeitig; was fehlt, hat DIP noch nicht erfasst.",
+                          every_unindexed=True)
+
+    # Value: protects=on a week whose radar ranks no row (no Rede extracted) the page head names the Zahlen only, in
+    #   both forms of the second sentence; fails_when=it names a Rangfolge the page does not show; why_new=the
+    #   2026-12-13 review (c); seam=render_front_page
+    def test_a_week_with_no_rangfolge(self):
+        from test_build_site import SittingWeekComparisonTests as W
+        for protocol_cut, first, second in (
+                (CUT, "1 Rede laut DIP fehlt in den Zahlen dieser Woche.", self.COUNTED),
+                (self.UNINDEXED, "was fehlt, hat DIP noch nicht erfasst.",
+                 self.MISSING.format(where="in den Zahlen dieser Woche"))):
+            with self.subTest(first):
+                entry = week_entry("2026-06-10", "21/83", protocol_cut=protocol_cut,
+                                   indexed=protocol_cut is not self.UNINDEXED)
+                entry["report"]["agenda_items"] = [W._item(1, [])]
+                html = front_page([entry], (2026, 24))
+                self.assertIn('<p class="week-note week-cut">In Sitzung 21/83 endet die Protokolldatei vorzeitig; '
+                              f"{first} {second}</p>", html[:html.index('class="radar"')])
+                self.assertNotIn('<ul class="radar-list">', html)
 
 
 class WeekComparisonCutTests(unittest.TestCase):
@@ -1666,14 +1737,14 @@ class WeekComparisonCutTests(unittest.TestCase):
     def note(number):
         return (f'<p class="week-note week-cut">In Sitzung {number} endet die Protokolldatei vorzeitig; 1 Rede laut DIP '
                 "fehlt in den Vergleichswerten aus KW 23/2026. Tagesordnungspunkte, die erst nach dem Abbruch "
-                "aufgerufen wurden, fehlen in den Vergleichswerten aus KW 23/2026.</p>")
+                "aufgerufen wurden, sind nicht mitgezählt.</p>")
 
     @staticmethod
     def card_note(sentence):
         """The Wochenpuls card's note of the shown week's cut sittings, whose first sentence is ``sentence``: it
         names the shown week, KW 24/2026, never the compared week whose figures stand beside its values."""
         return (f'<p class="week-note week-cut">{sentence} in den Werten aus KW 24/2026. Tagesordnungspunkte, die erst '
-                "nach dem Abbruch aufgerufen wurden, fehlen in den Werten aus KW 24/2026.</p>")
+                "nach dem Abbruch aufgerufen wurden, sind nicht mitgezählt.</p>")
 
     # Value: protects=a Wochenvergleich against a week holding a cut sitting names it; fails_when=Redeanteil deltas
     #   shift with no word of it; why_new=TODOS cut review item 11; seam=render_front_page
@@ -1751,7 +1822,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     @staticmethod
     def page_head(entries):
-        """The page above the radar: the head and its note, which speaks for the Rangfolge."""
+        """The page above the radar: the head and its note, which speaks for the Zahlen and the Rangfolge."""
         html = front_page(entries, (2026, 24))
         return html[:html.index('class="radar"')]
 
@@ -1778,9 +1849,9 @@ class WeekComparisonCutTests(unittest.TestCase):
         self.assertLess(card.index("Anteil an allen Reden der verglichenen Sitzungstage"), card.index(note))
         head = self.page_head(entries)
         self.assertIn('<p class="week-note week-cut">In 3 Sitzungen dieser Woche (21/82, 21/83, 21/84) endet die '
-                      "Protokolldatei vorzeitig; 3 Reden laut DIP fehlen in der Rangfolge dieser Woche. "
-                      "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen in der Rangfolge "
-                      "dieser Woche.</p>", head)
+                      "Protokolldatei vorzeitig; 3 Reden laut DIP fehlen in den Zahlen und in der Rangfolge dieser "
+                      "Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, sind nicht "
+                      "mitgezählt.</p>", head)
         self.assertNotIn("Redeanteil", head.split('week-cut">')[1].split("</p>")[0])
 
     # Value: protects=comparing whole weeks, or with no shared weekday, the Redeanteil card's shares are the whole
@@ -1818,6 +1889,31 @@ class WeekComparisonCutTests(unittest.TestCase):
         whole = front_page([week_entry("2026-06-11", "21/83"), week_entry("2026-06-12", "21/84")], (2026, 24))
         self.assertNotIn("Protokolldatei", whole)
 
+    # Value: protects=when an older week is shown, the Wochenpuls and Redeanteil cards leave out a later week's cut
+    #   sitting, with a comparison week and without one; fails_when=a card names a sitting its figures do not hold;
+    #   why_new=the 2026-12-13 review (a), plan test 8; seam=render_front_page
+    def test_the_cards_leave_out_a_later_weeks_cut_sitting(self):
+        later = week_entry("2026-06-18", "21/85", protocol_cut=CUT)
+        compared = self.comparison([week_entry("2026-06-04", "21/81"), week_entry("2026-06-11", "21/83"), later])
+        single = front_page([week_entry("2026-06-11", "21/83"), later], (2026, 24))
+        for name, page in (("compared", compared), ("single", single)):
+            for title in ("Wochenpuls", "Redeanteil der Fraktionen und Gruppen"):
+                with self.subTest(name, card=title):
+                    self.assertNotIn("Protokolldatei", self.card(page, title))
+
+    # Value: protects=two cut sittings on one weekday are both named on the Wochenpuls and Redeanteil cards, on a
+    #   weekday basis; fails_when=one of them drops out of a card's note; why_new=the 2026-12-13 review (a), plan
+    #   test 9; seam=render_front_page
+    def test_two_cut_sittings_on_one_weekday_are_both_named(self):
+        section = self.comparison([week_entry("2026-06-03", "21/80"), week_entry("2026-06-04", "21/81"),
+                                   week_entry("2026-06-10", "21/82", protocol_cut=CUT),
+                                   week_entry("2026-06-10", "21/83", protocol_cut=CUT),
+                                   week_entry("2026-06-11", "21/84")])
+        sentence = ("In 2 Sitzungen der verglichenen Sitzungstage (21/82, 21/83) endet die Protokolldatei vorzeitig; "
+                    "2 Reden laut DIP fehlen")
+        self.assertIn(self.card_note(sentence), self.card(section, "Wochenpuls"))
+        self.assertIn(self.share_note(sentence), self.card(section, "Redeanteil der Fraktionen und Gruppen"))
+
     # Value: protects=the page head, the radar's note, names only the shown week's cut sittings; fails_when=a cut
     #   sitting of an earlier or later week is named for this week's Rangfolge; why_new=TODOS "The Puls page-head cut
     #   note names the whole week …"; seam=render_front_page
@@ -1833,9 +1929,9 @@ class WeekComparisonCutTests(unittest.TestCase):
                 "vorgangstyp": "Gesetzgebung"}
 
     def returning_card(self, *, earlier_cut=None, compared_cut=None, shown_cut=CUT, second_shown_cut=None, later_cut=None,
-                       returns=True):
+                       returns=True, extra=()):
         """The returning card of KW 24/2026 against KW 23/2026: KW 22 (21/78) holds V and R, KW 24 holds R (when
-        ``returns``) in 21/83 and nothing in 21/84, and KW 25 (21/85) holds R again."""
+        ``returns``) in 21/83 and nothing in 21/84, and KW 25 (21/85) holds R again; ``extra`` sittings are added."""
         entries = [week_entry("2026-05-28", "21/78", protocol_cut=earlier_cut,
                               positions=[self.position("V", "1. Beratung"), self.position("R", "1. Beratung")]),
                    week_entry("2026-06-04", "21/81", protocol_cut=compared_cut),
@@ -1843,13 +1939,13 @@ class WeekComparisonCutTests(unittest.TestCase):
                               positions=[self.position("R" if returns else "N", "2. Beratung")]),
                    week_entry("2026-06-11", "21/84", protocol_cut=second_shown_cut),
                    week_entry("2026-06-18", "21/85", protocol_cut=later_cut,
-                              positions=[self.position("R", "3. Beratung")])]
+                              positions=[self.position("R", "3. Beratung")]), *extra]
         return self.card(self.comparison(entries), "Wieder auf der Tagesordnung")
 
     @staticmethod
     def returning_note(head):
         return (f'<p class="week-note week-cut">{head} endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst '
-                "danach aufgerufen wurden, fehlen in dieser Zählung.</p>")
+                "danach aufgerufen wurden, fehlen in diesen Angaben.</p>")
 
     # Value: protects=the „Wieder auf der Tagesordnung“ card, which reads the stored Tagesordnungspunkte of the shown
     #   and earlier weeks, names their cut sittings, with no count, and its count stays as it was; fails_when=a
@@ -1890,6 +1986,23 @@ class WeekComparisonCutTests(unittest.TestCase):
         none = self.returning_card(returns=False)
         self.assertIn("Kein Vorgang dieser Woche stand zuvor schon einmal auf der Tagesordnung", none)
         self.assertIn(self.returning_note("In Sitzung 21/83 dieser Woche"), none)
+
+    # Value: protects=the returning card names several earlier cut sittings of one week with that week, alone and
+    #   after the shown week's, and counts two reports of one sitting once, shown or earlier; fails_when=one week reads
+    #   „früherer Wochen“, or a sitting is counted twice and the shown one drops „dieser Woche“; why_new=the
+    #   2026-12-13 review (b, d), plan test 10; seam=render_front_page
+    def test_the_returning_card_counts_distinct_sittings_and_names_one_earlier_week(self):
+        friday = week_entry("2026-06-05", "21/82", protocol_cut=CUT)
+        self.assertIn(self.returning_note("In 2 Sitzungen aus KW 23/2026 (21/81, 21/82)"),
+                      self.returning_card(shown_cut=None, compared_cut=CUT, extra=[friday]))
+        self.assertIn(self.returning_note("In Sitzung 21/83 dieser Woche und in 2 Sitzungen aus KW 23/2026 (21/81, "
+                                          "21/82)"),
+                      self.returning_card(compared_cut=CUT, extra=[friday]))
+        self.assertIn(self.returning_note("In Sitzung 21/78 (KW 22/2026)"),
+                      self.returning_card(earlier_cut=CUT, shown_cut=None,
+                                          extra=[week_entry("2026-05-28", "21/78", protocol_cut=CUT)]))
+        self.assertIn(self.returning_note("In Sitzung 21/83 dieser Woche"),
+                      self.returning_card(extra=[week_entry("2026-06-10", "21/83", protocol_cut=CUT)]))
 
     # Value: protects=the Wochenpuls sparkline names the cut sittings of every week it plots, an older one included;
     #   fails_when=a week's bar reads low with no word that the file stops early; why_new=TODOS "The Puls sparkline
@@ -2066,6 +2179,156 @@ class WeekComparisonCutTests(unittest.TestCase):
         self.assertIn("(3 Wochen mit Sitzung)", table)
         self.assertEqual(table.count('<th scope="row">'), 3)
         self.assertNotIn("<details class=\"spark-table\" open", card)
+
+class RadarCutTraceTests(unittest.TestCase):
+    """The Wochenradar's „Fortgesetzt“ trace where a Vorgang's first call stood after an earlier week's cut (CUT
+    stops at page 103 B). KW 24/2026 is shown; its TOP continues Vorgang V."""
+
+    @staticmethod
+    def trace(html):
+        """The radar rows' trace lines."""
+        return re.findall(r'<p class="radar-trace">(.*?)</p>', html)
+
+    AFTER_CUT = ('Fortgesetzt: 1. Beratung in KW 22/2026 (laut DIP, <a href="protocols/plenarprotokoll-21-78.html'
+                 '#cut-gap-title">nach dem Abbruch der Protokolldatei von Sitzung 21/78</a>) &rarr; 2. Beratung diese '
+                 "Woche")
+
+    # Value: protects=a radar row whose Vorgang was first called after an earlier week's cut names that call from
+    #   DIP's record, the cut sitting and its dossier's cut section, and the returning card's count stays as it was;
+    #   fails_when=the row reads as new, or links a Tagesordnungspunkt the dossier does not hold; why_new=TODOS "The
+    #   Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed" (KW 46/2025, KW 50/2019);
+    #   seam=render_front_page
+    def test_a_first_call_after_an_earlier_weeks_cut_is_named(self):
+        html = front_page([week_entry("2026-05-28", "21/78", protocol_cut=CUT,
+                                      dip_positions=[dip_position("V", "1. Beratung", 105)]),
+                           week_entry("2026-06-04", "21/81"),
+                           week_entry("2026-06-10", "21/83", positions=[stored_position("V", "2. Beratung")])],
+                          (2026, 24))
+        self.assertEqual(self.trace(html), [self.AFTER_CUT])
+        card = WeekComparisonCutTests.card(html, "Wieder auf der Tagesordnung")
+        self.assertIn("Kein Vorgang dieser Woche stand zuvor schon einmal auf der Tagesordnung", card)
+
+    def shown(self, earlier, **shown_week):
+        """The traces of KW 24/2026 after ``earlier`` sittings, its TOP continuing V (2. Beratung)."""
+        shown_week.setdefault("positions", [stored_position("V", "2. Beratung")])
+        return self.trace(front_page([*earlier, week_entry("2026-06-10", "21/83", **shown_week)], (2026, 24)))
+
+    # Value: protects=the trace follows the row's lead Vorgang to its first call after an earlier cut, though another
+    #   Vorgang of the same TOP has an older stored call (KW 46/2025, 21/40 TOP 3); fails_when=the row's trace names
+    #   the other Vorgang's call; why_new=plan test 2; seam=render_front_page
+    def test_the_trace_follows_the_lead_vorgang(self):
+        traces = self.shown([week_entry("2026-05-13", "21/75", positions=[stored_position("O", "Beratung", "Antrag")]),
+                             week_entry("2026-05-28", "21/78", protocol_cut=CUT,
+                                        dip_positions=[dip_position("V", "1. Beratung", 105)])],
+                            positions=[stored_position("V", "2. Beratung"), stored_position("O", "Beratung", "Antrag")])
+        self.assertEqual(traces, [self.AFTER_CUT])
+
+    # Value: protects=a DIP position before the cut, or in the cut's own quadrant, is not credited to the cut;
+    #   fails_when=a position no stored TOP carries reads as called after the cut; why_new=plan test 3 (mutation:
+    #   drop the after_cut filter); seam=render_front_page
+    def test_a_position_before_the_cut_is_not_credited_to_it(self):
+        for page, quadrant in ((102, "D"), (103, "B")):
+            with self.subTest(page=page, quadrant=quadrant):
+                self.assertEqual(self.shown([week_entry("2026-05-28", "21/78", protocol_cut=CUT, dip_positions=[
+                    dip_position("V", "1. Beratung", page, quadrant)])]), [])
+
+    # Value: protects=a call after the shown week's own cut makes no trace: the trace names an earlier week only;
+    #   fails_when=the row continues itself; why_new=plan test 4 (mutation: <= for < in topic_row);
+    #   seam=render_front_page
+    def test_a_call_after_the_shown_weeks_own_cut_makes_no_trace(self):
+        self.assertEqual(self.shown([week_entry("2026-06-04", "21/81")], protocol_cut=CUT,
+                                    dip_positions=[dip_position("V", "3. Beratung", 105)]), [])
+
+    # Value: protects=a Vorgang stored before an earlier cut and listed again after it keeps the link to its stored
+    #   Tagesordnungspunkt; fails_when=the trace names the cut where the dossier holds the call;
+    #   why_new=plan test 12 (mutation: put the after-cut positions first); seam=render_front_page
+    def test_a_stored_call_before_the_cut_keeps_its_link(self):
+        traces = self.shown([week_entry("2026-05-28", "21/78", protocol_cut=CUT,
+                                        positions=[stored_position("V", "1. Beratung")],
+                                        dip_positions=[dip_position("V", "1. Beratung", 106)])])
+        self.assertEqual(traces, ['Fortgesetzt: <a href="protocols/plenarprotokoll-21-78.html#top-1">1. Beratung in '
+                                  "KW 22/2026</a> &rarr; 2. Beratung diese Woche"])
+
+    # Value: protects=a position whose title names a Tagesordnungspunkt the file prints after the one holding its
+    #   last Rede is not called „nach dem Abbruch“ (19/55, TOP 16), while a matching heading before that one changes
+    #   nothing; fails_when=the trace says a call the file prints came after its cut; why_new=plan test 13;
+    #   seam=render_front_page
+    def test_a_position_named_by_a_later_printed_top_is_not_after_the_cut(self):
+        from test_build_site import SittingWeekComparisonTests as W
+        bees = "Erste Beratung des Entwurfs eines Gesetzes zur Förderung der Bienen"
+
+        def cut_sitting(before):
+            entry = week_entry("2026-05-28", "21/78", protocol_cut=CUT, dip_positions=[
+                dip_position("V", "1. Beratung", 105, titel="Gesetz zur Förderung der Bienen")])
+            items = entry["report"]["agenda_items"]
+            items[0]["xml_speakers"][0]["rede_id"] = CUT["last_rede_id"]
+            printed = {**W._item(0 if before else 2, []), "heading": bees}
+            items.insert(0 if before else 1, printed)
+            return entry
+
+        self.assertEqual(self.shown([cut_sitting(before=False)]), [])
+        self.assertEqual(self.shown([cut_sitting(before=True)]), [self.AFTER_CUT])
+
+
+class RadarCutNoteTests(unittest.TestCase):
+    """The radar's note of the earlier cut sittings whose part after the cut DIP has not recorded, so its „Fortgesetzt“
+    lines can lack a call."""
+
+    TAIL = (" endet die Protokolldatei vorzeitig; was danach aufgerufen wurde, ist bei DIP noch nicht vollständig "
+            "erfasst und kann in den Angaben „Fortgesetzt“ fehlen.</p>")
+    RECORDED = [dip_position("Q", "Beratung", 99)]
+
+    @classmethod
+    def radar(cls, earlier, *, shown_parties=(("SPD", 100),), **shown):
+        """The radar section of KW 24/2026 after ``earlier`` sittings."""
+        from test_build_site import SittingWeekComparisonTests as W
+        entry = week_entry("2026-06-10", "21/83", **shown)
+        entry["report"]["agenda_items"] = [W._item(1, list(shown_parties))]
+        html = front_page([*earlier, entry], (2026, 24))
+        start = html.index('<section class="radar"')
+        return html[start:html.index("</section>", start)]
+
+    def cut(self, datum, number, *, indexed=True, recorded=True):
+        return week_entry(datum, number, protocol_cut=CUT if indexed else {**CUT, "unplaced_reden": None, "entries": []},
+                          indexed=indexed, dip_positions=self.RECORDED if recorded else [])
+
+    # Value: protects=where DIP's record of an earlier cut sitting is missing (no Aktivitäten, or no
+    #   Vorgangspositionen), the radar says its „Fortgesetzt“ lines can lack a call, naming the sitting with its week,
+    #   several with their own week or as earlier weeks', right under the method text; fails_when=a row reads as new
+    #   with no word of it, or the note names a recorded, shown or later sitting; why_new=plan test 5;
+    #   seam=render_front_page
+    def test_an_earlier_cut_sitting_without_dips_record_is_named(self):
+        one = self.radar([self.cut("2026-05-28", "21/78", indexed=False)])
+        note = '<p class="week-note week-cut">In Sitzung 21/78 (KW 22/2026)' + self.TAIL
+        self.assertIn(note, one)
+        self.assertLess(one.index('radar-method'), one.index(note))
+        self.assertLess(one.index(note), one.index('<ul class="radar-list">'))
+        self.assertIn(note, self.radar([self.cut("2026-05-28", "21/78", recorded=False)]))
+        self.assertIn('<p class="week-note week-cut">In 2 Sitzungen früherer Wochen (21/75, 21/78)' + self.TAIL,
+                      self.radar([self.cut("2026-05-13", "21/75", recorded=False),
+                                  self.cut("2026-05-28", "21/78", indexed=False)]))
+        self.assertIn('<p class="week-note week-cut">In 2 Sitzungen aus KW 22/2026 (21/77, 21/78)' + self.TAIL,
+                      self.radar([self.cut("2026-05-27", "21/77", recorded=False),
+                                  self.cut("2026-05-28", "21/78", indexed=False)]))
+        # Two reports of one sitting are one sitting.
+        self.assertIn('<p class="week-note week-cut">In Sitzung 21/78 (KW 22/2026)' + self.TAIL,
+                      self.radar([self.cut("2026-05-28", "21/78", indexed=False),
+                                  self.cut("2026-05-28", "21/78", recorded=False)]))
+
+    # Value: protects=no note where every earlier cut sitting has DIP's record, for the shown week's or a later week's
+    #   cut sittings, or with no row shown; fails_when=the note stands where no „Fortgesetzt“ line can lack a call;
+    #   why_new=plan test 5; seam=render_front_page
+    def test_no_note_where_no_trace_can_lack_a_call(self):
+        for name, earlier, shown, parties in (
+                ("recorded", [self.cut("2026-05-28", "21/78")], {}, (("SPD", 100),)),
+                ("shown week", [], {"protocol_cut": CUT, "dip_positions": []}, (("SPD", 100),)),
+                ("no rows", [self.cut("2026-05-28", "21/78", indexed=False)], {}, ())):
+            with self.subTest(name):
+                self.assertNotIn("Fortgesetzt“ fehlen", self.radar(earlier, shown_parties=parties, **shown))
+        later = front_page([week_entry("2026-06-10", "21/83"), self.cut("2026-06-17", "21/85", indexed=False)],
+                           (2026, 24))
+        self.assertNotIn("Fortgesetzt“ fehlen", later)
+
 
 class PersonPageTests(unittest.TestCase):
     # Value: protects=a person page names the Reden and Reden zu Protokoll DIP lists for that person in cut files,
