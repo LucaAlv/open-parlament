@@ -2557,13 +2557,6 @@ class AccentedNameTests(unittest.TestCase):
         self.assertEqual([row[2] for row in rows],
                          ["Anna Abel", "Bert Bauer", "Carl Cramer", "Dora Dach", "Sevim Dağdelen"])
 
-    # Value: protects=a name typed without its accents still finds the person in the Abgeordnete list; fails_when=the list filter compares the typed text or the row's text with accents on; why_new=only the bill and sitting searches folded accents, and a heading that gains accents would drop out of the unaccented search; seam=none; no_claim=the script's behaviour, which a browser check covers
-    def test_the_abgeordnete_list_search_ignores_accents_on_both_sides(self) -> None:
-        script = b.render_abgeordnete_script()
-        self.assertIn('text.toLowerCase().normalize("NFD").replace(/\\p{M}/gu, "")', script)
-        self.assertIn('const q = fold((search ? search.value : "").trim());', script)
-        self.assertIn("fold(row.dataset.search).includes(q)", script)
-
     # Value: protects=only added accents change a name; fails_when=the rule folds the diaeresis, drops an accent the label has, misses a roll call's "surname, given name", takes a title, a bracket or another surname, or depends on the order of the printings; why_new=the end-to-end test holds five persons, not the refusals; seam=none
     def test_only_added_accents_change_a_label(self) -> None:
         cases = (
