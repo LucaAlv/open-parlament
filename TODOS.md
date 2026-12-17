@@ -1545,6 +1545,31 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### Haßelmann's turn in 19/184: procedural or a Rede? (owner decision, 2026-12-17)
+
+**What:** Before the first item of 19/184 Britta Haßelmann (Grüne) is given the floor zur Geschäftsordnung, objects that no minister is present, and ends „verzichte ich auf einen förmlichen Antrag, bringe meine Meinung aber trotzdem zum Ausdruck“ (723 characters, 23133B). It is listed as `loose_procedural` (`B1`), but `procedural` is defined for turns that only move a motion (ADR 0004, amendment of 2026-11-23), and the amendment of 2026-12-14 on Veit's waiver says another one needs its own reading.
+
+**Why:** One Rede hangs on it. As a Rede: 61 instead of 60 new Reden in 19 instead of 18 sittings, Grüne +7 instead of +6, and an item "Zur Geschäftsordnung" for 19/184.
+
+**Context:** For a Rede: DIP lists the turn as „Zur Geschäftsordnung BT“, the Inhaltsverzeichnis lists it, and she argues a point. For procedural: it is short and nobody answers. To make it a Rede, drop 19/184 from `NOT_A_REDE` in `docs/plans/opening-debates/entries.py`, regenerate its entry and the TSV, replay, and correct the figures in ADR 0004 and `docs/data-methods.md`. To keep it, add a sentence to ADR 0004 that names the turn.
+
+**Effort:** S
+**Priority:** P2, before the first `--publish`
+**Depends on:** the owner
+
+### Speeches before the first agenda item: what the landing review left open (2026-12-17)
+
+**What:** None of these moves a figure today.
+1. **Three changes have no test that fails without them** (mutants that passed the whole suite): `"top_source": "reviewed"` in `adopt_opening_debate` (without it, replaying a report cached before this change is refused with "agenda item set changed"; seen on 19/121 and 19/133), `B` in `reviewed_units.XML_REDE_ID_RE` (an `erase` entry on `B1` would no longer need `text_sha256`), and `B` in `MADE_UP_REDE_ID_RE`.
+2. **Wrong advice for a marker no rule reads.** `loose_marker_keys` raises a plain `ValueError`, so an offline repersist calls the file "not the Plenarprotokoll XML" and advises fetching it again, which returns the same XML. Give it an error class and fix text like `UnlistedLooseMarkerError`. No held sitting reaches it.
+3. **Seven entry reasons name the wrong subject.** All 59 say "on the day's agenda", but 20/1 `B1` to `B3` are about who is Alterspräsident, and 20/10 `B1` to `B3` and 20/27 `B1` about masks and the 2G-plus rule. Nothing prints these reasons. Correct them in `entries.py` and regenerate.
+4. **The week radar prints an item's index as its TOP number** (`build_site.py`, "Tagesordnungspunkt {row['index']}" and "TOP {item['index']}"). It predates this change, which shifts the index in 18 more sittings. The radar shows only the newest week, and none of the 18 is in it. Print `top_id` instead.
+5. **Orphan `person_bindings`.** An incremental repersist keeps the bindings of ids that no longer exist: the 360 shifted Fragestunde ids leave 360. No Beitrag changed its person in the replay.
+
+**Effort:** S each
+**Priority:** P3
+**Depends on:** None
+
 ### Rede reconciliation (coverage gate PR 1): what it leaves open
 
 **What:** The reconciliation in `parse_protocol_xml` (plan `docs/plans/coverage-gate-w1-w2.md`) leaves these, all predating it:

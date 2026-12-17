@@ -14,7 +14,7 @@ GO = "Zur Geschäftsordnung"
 NOT_A_REDE = {
     "18/2": ("loose_remark", "Gysi wishes Präsident Lammert a happy birthday"),
     "19/177": ("loose_remark", "Brinkhaus wishes Präsident Schäuble a happy birthday"),
-    "19/184": ("loose_procedural", "Haßelmann asks that ministers attend, with no debate on it; a bare Geschäftsordnung motion"),
+    "19/184": ("loose_procedural", "Haßelmann objects that no minister is present and waives a formal motion; kept as procedural until the owner decides (TODOS.md)"),
     "20/48": ("loose_procedural", "Fechner moves to extend the agenda, with no debate on it; a bare Geschäftsordnung motion"),
 }
 SCHAEUBLE = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"
