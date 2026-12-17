@@ -62,7 +62,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterator, Sequence
+from typing import Iterator, Sequence, TextIO
 
 import publication_state
 
@@ -430,7 +430,7 @@ KIND_LIMIT = 25
 #: Most tokens of one side a difference line prints.
 SHOWN_TOKENS = 12
 CONTEXT_TOKENS = 4
-KIND_ORDER = ("text", "label", "link", "data", "state", "id", "style")
+KIND_ORDER = ("text", "label", "link", "data", "state", "id", "style", "number")
 
 
 @dataclass(frozen=True)
@@ -583,13 +583,43 @@ def compare_content(old: Content, new: Content) -> list[Difference]:
     return found
 
 
+NUMERIC_TOKEN = re.compile(r"^[+\-\u2212\u00b1]?\d")
+MULTISET_KINDS = ("number", "link", "data")
+MULTISET_NOTE = (
+    "Compared as multisets: numeric tokens (text and labels), link targets and data-* values. "
+    "Not compared: wording, order, place, bar widths and states."
+)
+
+
+def multiset_differences(old: Content, new: Content) -> list[Difference]:
+    """The fallback for copy and structure that change together: what is there, not where or in what words."""
+
+    def counts(content: Content) -> dict[str, Counter]:
+        numbers: Counter = Counter(token for token in content.tokens if NUMERIC_TOKEN.match(token))
+        for label in content.labels:
+            numbers.update(token for token in tokenize(label) if NUMERIC_TOKEN.match(token))
+        return {
+            "number": numbers,
+            "link": Counter(entry.value for entry in content.links),
+            "data": Counter(entry.value for entry in content.data),
+        }
+
+    before, after = counts(old), counts(new)
+    return [
+        Difference(kind, f"{value} (old {before[kind][value]}, new {after[kind][value]})")
+        for kind in MULTISET_KINDS
+        for value in sorted(set(before[kind]) | set(after[kind]))
+        if before[kind][value] != after[kind][value]
+    ]
+
+
 @dataclass
 class PageResult:
     path: str
     differences: list[Difference]
 
 
-def print_page(result: PageResult, out) -> None:
+def print_page(result: PageResult, out: TextIO) -> None:
     print(result.path, file=out)
     for kind in KIND_ORDER:
         shown = [d for d in result.differences if d.kind == kind]
@@ -610,11 +640,106 @@ class CompareError(Exception):
     """An input that cannot be compared (exit code 2)."""
 
 
-def read_page(path: Path) -> str:
+def decode(path: Path, raw: bytes) -> str:
     try:
-        return path.read_bytes().decode("utf-8")
+        return raw.decode("utf-8")
     except UnicodeDecodeError as error:
         raise CompareError(f"{path}: not UTF-8 ({error})") from error
+
+
+def find_pages(root: Path) -> dict[str, Path]:
+    pages = {path.relative_to(root).as_posix(): path for path in sorted(root.rglob("*.html")) if path.is_file()}
+    if not pages:
+        raise CompareError(f"{root}: no pages (*.html) below it")
+    return pages
+
+
+@dataclass
+class Totals:
+    compared: int = 0
+    identical: int = 0
+    differing: int = 0
+    differences: int = 0
+    only_old: list[str] = field(default_factory=list)
+    only_new: list[str] = field(default_factory=list)
+    skips_old: Counter = field(default_factory=Counter)
+    skips_new: Counter = field(default_factory=Counter)
+
+    @property
+    def parsed(self) -> int:
+        return self.compared - self.identical
+
+    @property
+    def clean(self) -> bool:
+        return not (self.differences or self.only_old or self.only_new)
+
+
+def compare_pair(old_text: str, new_text: str, *, multiset: bool) -> tuple[list[Difference], Counter, Counter]:
+    old = extract(old_text)
+    new = extract(new_text, fraktion=old.has_fraktion)
+    found = multiset_differences(old, new) if multiset else compare_content(old, new)
+    return found, old.skips, new.skips
+
+
+def compare_inputs(old: Path, new: Path, *, multiset: bool, out: TextIO) -> Totals:
+    """Compare two page files or two build directories, printing each differing page as it is found."""
+    for path in (old, new):
+        if not path.exists():
+            raise CompareError(f"{path}: no such file or directory")
+    if old.is_file() != new.is_file():
+        raise CompareError(f"{old} and {new}: one is a page, the other a directory")
+    if old.is_file():
+        pairs = [(new.name, old, new)]
+        only_old: list[str] = []
+        only_new: list[str] = []
+    else:
+        old_pages, new_pages = find_pages(old), find_pages(new)
+        pairs = [(name, old_pages[name], new_pages[name]) for name in sorted(old_pages.keys() & new_pages.keys())]
+        only_old, only_new = sorted(old_pages.keys() - new_pages.keys()), sorted(new_pages.keys() - old_pages.keys())
+    totals = Totals(only_old=only_old, only_new=only_new)
+    if multiset:
+        print(MULTISET_NOTE, file=out)
+    for name, old_path, new_path in pairs:
+        totals.compared += 1
+        old_raw, new_raw = old_path.read_bytes(), new_path.read_bytes()
+        if old_raw == new_raw:
+            totals.identical += 1
+            continue
+        found, old_skips, new_skips = compare_pair(decode(old_path, old_raw), decode(new_path, new_raw), multiset=multiset)
+        totals.skips_old.update(old_skips)
+        totals.skips_new.update(new_skips)
+        if found:
+            totals.differing += 1
+            totals.differences += len(found)
+            print_page(PageResult(name, found), out)
+    return totals
+
+
+def print_summary(totals: Totals, out: TextIO) -> None:
+    for label, names in (("old", totals.only_old), ("new", totals.only_new)):
+        for name in names[:KIND_LIMIT]:
+            print(f"Only in {label}: {name}", file=out)
+        if len(names) > KIND_LIMIT:
+            print(f"Only in {label}: ... {len(names) - KIND_LIMIT} more not shown", file=out)
+    if not totals.parsed:
+        print("Skipped: no page was parsed", file=out)
+    else:
+        counted = [
+            f"{name} {totals.skips_old[name]} / {totals.skips_new[name]}"
+            for name in SKIP_ORDER if totals.skips_old[name] or totals.skips_new[name]
+        ]
+        print(f"Skipped (old / new): {', '.join(counted)}" if counted else "Skipped: nothing", file=out)
+    pages = _plural(totals.compared, "page")
+    identical = f" ({totals.identical} byte-identical, not parsed)" if totals.identical else ""
+    if totals.clean:
+        print(f"No difference in {pages}{identical}.", file=out)
+        return
+    one_sided = f", {len(totals.only_old)} only in old, {len(totals.only_new)} only in new" if totals.only_old or totals.only_new else ""
+    print(
+        f"{pages} compared{identical}, {totals.differing} with differences, "
+        f"{_plural(totals.differences, 'difference')}{one_sided}",
+        file=out,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -622,39 +747,33 @@ def build_parser() -> argparse.ArgumentParser:
         prog="compare_page_content.py",
         description=(
             "Report the content differences between two builds' pages (figures, labels, links, data-* values, "
-            "bar widths, meaning-carrying classes), and none for a pure restyle. "
-            "Exit codes: 0 no difference, 1 a difference, 2 an input that cannot be compared."
+            "bar widths, meaning-carrying classes), and none for a pure restyle. Read-only. "
+            "Exit codes: 0 no difference, 1 a difference (a page on one side only counts), "
+            "2 an input that cannot be compared."
         ),
     )
     parser.add_argument("old", type=Path, help="baseline build directory or page")
     parser.add_argument("new", type=Path, help="build directory or page after the change")
+    parser.add_argument(
+        "--multiset",
+        action="store_true",
+        help=(
+            "for copy and structure that change together: compare only the multisets of numeric tokens, "
+            "link targets and data-* values, ignoring words, order, place, bar widths and states"
+        ),
+    )
     return parser
-
-
-def print_skips(old: Counter, new: Counter, out) -> None:
-    counted = [f"{name} {old[name]} / {new[name]}" for name in SKIP_ORDER if old[name] or new[name]]
-    print(f"Skipped (old / new): {', '.join(counted)}" if counted else "Skipped: nothing", file=out)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        old_text, new_text = read_page(args.old), read_page(args.new)
+        totals = compare_inputs(args.old, args.new, multiset=args.multiset, out=sys.stdout)
     except (OSError, ValueError, CompareError) as error:
         print(f"ERROR [compare]: {error}", file=sys.stderr)
         return 2
-    old = extract(old_text)
-    new = extract(new_text, fraktion=old.has_fraktion)
-    result = PageResult(args.new.name, compare_content(old, new))
-    if result.differences:
-        print_page(result, sys.stdout)
-    print_skips(old.skips, new.skips, sys.stdout)
-    if result.differences:
-        total = len(result.differences)
-        print(f"{_plural(1, 'page')} compared, 1 with differences, {_plural(total, 'difference')}")
-        return 1
-    print(f"No difference in {_plural(1, 'page')}.")
-    return 0
+    print_summary(totals, sys.stdout)
+    return 0 if totals.clean else 1
 
 
 if __name__ == "__main__":

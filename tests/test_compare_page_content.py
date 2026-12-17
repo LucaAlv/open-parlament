@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import random
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 import _support  # noqa: F401
+import build_demo_site as demo
 import compare_page_content as compare
 
-KINDS = r"text|label|link|data|state|id|style"
+KINDS = r"text|label|link|data|state|id|style|number"
 
 
 def run_cli(*args: str) -> tuple[int, str, str]:
@@ -364,13 +367,224 @@ class SkippedTests(unittest.TestCase):
             self.assertIn(counted, out)
 
     def test_nothing_skipped_says_so(self) -> None:
-        _, out, _ = compare_pages("<p>a</p>", "<p>a</p>")
+        _, out, _ = compare_pages("<p>a</p>", "<p>a</p>\n")
         self.assertIn("Skipped: nothing", out)
 
     def test_svg_shape_coordinates_are_not_compared_but_text_in_a_chart_is(self) -> None:
         shape = lambda d, label: f'<svg><path d="{d}" data-x="{d}"/><text>{label}</text></svg>'  # noqa: E731
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M5 5", "12")), [])
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M0 0", "13")), ["text"])
+
+
+NOT_COMPARED = "Not compared: wording, order, place, bar widths and states"
+
+
+def numbers(old: str, new: str) -> list[str]:
+    return kinds(old, new, "--multiset")
+
+
+class MultisetTests(unittest.TestCase):
+    def test_it_says_what_it_compares_and_what_not(self) -> None:
+        _, out, _ = compare_pages("<p>a 1</p>", "<p>b 1</p>", "--multiset")
+        self.assertIn(NOT_COMPARED, out)
+        self.assertIn("numeric tokens (text and labels), link targets and data-* values", out)
+
+    def test_reordered_and_reworded_copy_passes(self) -> None:
+        old = '<p>SPD hat 12 Reden und die Union 41 Reden.</p><a href="#a">mehr</a><li data-id="7">x</li>'
+        new = '<section><h2>Union: 41</h2><p>Dazu kommen 12 Reden der Sozialdemokraten</p></section><li data-id="7">y</li><a href="#a">Details</a>'
+        self.assertEqual(numbers(old, new), [])
+
+    def test_a_changed_number_is_reported(self) -> None:
+        self.assertEqual(numbers("<p>12 Reden</p>", "<p>13 Reden</p>"), ["number", "number"])
+        # Without --multiset the wording decides; with it only the figure does.
+        self.assertEqual(kinds("<p>12 Reden</p>", "<p>12 Beiträge</p>"), ["text"])
+        self.assertEqual(numbers("<p>12 Reden</p>", "<p>12 Beiträge</p>"), [])
+
+    def test_a_changed_sign_decimal_fraction_or_date_is_reported(self) -> None:
+        for old, new in (
+            ("+3 Abweichler", "-3 Abweichler"), ("−3 Sitze", "3 Sitze"), ("1.234 Wörter", "1.243 Wörter"),
+            ("12,5 Prozent", "12,6 Prozent"), ("21/84 Stimmen", "21/48 Stimmen"), ("am 14.12.2026", "am 15.12.2026"),
+        ):
+            with self.subTest(old=old):
+                self.assertNotEqual(numbers(f"<p>{old}</p>", f"<p>{new}</p>"), [])
+
+    def test_numbers_in_labels_count(self) -> None:
+        self.assertNotEqual(numbers('<span title="3 von 41 Reden">x</span>', '<span title="4 von 41 Reden">x</span>'), [])
+        self.assertNotEqual(numbers('<time datetime="2026-12-14">x</time>', '<time datetime="2026-12-15">x</time>'), [])
+        self.assertEqual(numbers('<span title="3 von 41">x</span>', '<span data-tip="3 von 41">x</span>'), [])
+
+    def test_a_lost_duplicate_is_reported(self) -> None:
+        self.assertNotEqual(numbers("<p>12</p><p>12</p>", "<p>12</p>"), [])
+        self.assertNotEqual(numbers('<a href="#a">1</a><a href="#a">2</a>', '<a href="#a">1</a>'), [])
+        self.assertNotEqual(numbers('<i data-x="1"></i><i data-x="1"></i>', '<i data-x="1"></i>'), [])
+
+    def test_a_changed_link_target_or_data_value_is_reported(self) -> None:
+        self.assertEqual(numbers('<a href="a">x</a>', '<a href="b">x</a>'), ["link", "link"])
+        self.assertEqual(numbers('<i data-x="1">x</i>', '<i data-x="2">x</i>'), ["data", "data"])
+
+    def test_widths_states_and_order_are_not_compared(self) -> None:
+        self.assertEqual(numbers('<i style="width:34%"></i><p class="muted">1 2</p>', '<i style="width:50%"></i><p>2 1</p>'), [])
+        self.assertEqual(numbers('<a href="a">1</a><a href="b">2</a>', '<a href="b">2</a><a href="a">1</a>'), [])
+
+
+def write_tree(root: Path, pages: dict[str, str | bytes]) -> Path:
+    for name, content in pages.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    return root
+
+
+def tree_hash(root: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(root.rglob("*")):
+        digest.update(path.relative_to(root).as_posix().encode())
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+class DirectoryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def trees(self, old: dict[str, str | bytes], new: dict[str, str | bytes]) -> tuple[Path, Path]:
+        return write_tree(self.root / "old", old), write_tree(self.root / "new", new)
+
+    def test_pages_are_matched_by_relative_path_and_only_differing_ones_print(self) -> None:
+        old, new = self.trees(
+            {"index.html": "<p>a 1</p>", "protocols/p1.html": "<p>b 2</p>", "protocols/p2.html": "<p>c 3</p>"},
+            {"index.html": "<p>a 1</p>", "protocols/p1.html": "<p>b 9</p>", "protocols/p2.html": "<p>c 3</p>"},
+        )
+        code, out, err = run_cli(old, new)
+        self.assertEqual((code, err), (1, ""))
+        self.assertIn("protocols/p1.html\n  text:", out)
+        self.assertNotIn("index.html", out)
+        self.assertNotIn("protocols/p2.html", out)
+        self.assertIn("3 pages compared (2 byte-identical, not parsed), 1 with differences, 1 difference", out)
+
+    def test_identical_trees_report_no_difference_and_exit_0(self) -> None:
+        old, new = self.trees({"a.html": "<p>1</p>", "d/b.html": "<p>2</p>"}, {"a.html": "<p>1</p>", "d/b.html": "<p>2</p>"})
+        code, out, _ = run_cli(old, new)
+        self.assertEqual(code, 0)
+        self.assertIn("No difference in 2 pages (2 byte-identical, not parsed)", out)
+
+    def test_a_page_on_one_side_only_is_named_and_is_a_difference(self) -> None:
+        old, new = self.trees({"a.html": "<p>1</p>", "gone.html": "<p>x</p>"}, {"a.html": "<p>1</p>", "d/new.html": "<p>y</p>"})
+        code, out, _ = run_cli(old, new)
+        self.assertEqual(code, 1)
+        self.assertIn("Only in old: gone.html", out)
+        self.assertIn("Only in new: d/new.html", out)
+        self.assertIn("1 only in old, 1 only in new", out)
+
+    def test_files_other_than_pages_are_ignored(self) -> None:
+        old, new = self.trees({"a.html": "<p>1</p>", "data/x.csv": "1"}, {"a.html": "<p>1</p>", "data/x.csv": "2", "style.css": "p{}"})
+        self.assertEqual(run_cli(old, new)[0], 0)
+
+    def test_skipped_counts_add_up_over_the_pages(self) -> None:
+        page = lambda n: f"<script>{n}</script><p>a</p>"  # noqa: E731
+        old, new = self.trees({"a.html": page(1), "b.html": page(2)}, {"a.html": page(3), "b.html": page(4) + "<style></style>"})
+        code, out, _ = run_cli(old, new)
+        self.assertEqual(code, 0)
+        self.assertIn("script 2 / 2", out)
+        self.assertIn("style 0 / 1", out)
+
+    def test_two_page_files_are_compared_whatever_their_names(self) -> None:
+        code, out, _ = compare_pages("<p>1</p>", "<p>2</p>")
+        self.assertEqual(code, 1)
+        self.assertIn("new.html", out)
+
+    def test_the_inputs_stay_unchanged(self) -> None:
+        old, new = self.trees({"a.html": "<p>1</p><script>x</script>"}, {"a.html": "<div><p>2</p></div>", "b.html": "<p>b</p>"})
+        before = (tree_hash(old), tree_hash(new))
+        run_cli(old, new)
+        run_cli(old, new, "--multiset")
+        self.assertEqual((tree_hash(old), tree_hash(new)), before)
+
+    def test_unusable_input_exits_2_and_says_why(self) -> None:
+        old, new = self.trees({"a.html": "<p>1</p>"}, {"a.html": "<p>1</p>"})
+        empty = self.root / "empty"
+        empty.mkdir()
+        (empty / "notes.txt").write_text("no page", encoding="utf-8")
+        cases = {
+            "missing path": (old, self.root / "missing"),
+            "missing old": (self.root / "missing", new),
+            "empty directory": (old, empty),
+            "empty old directory": (empty, new),
+            "file against directory": (old / "a.html", new),
+            "directory against file": (old, new / "a.html"),
+        }
+        for name, (first, second) in cases.items():
+            with self.subTest(name):
+                code, out, err = run_cli(first, second)
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith("ERROR [compare]: "), err)
+                self.assertNotIn("No difference", out)
+
+    def test_a_page_that_is_not_utf8_exits_2_and_names_the_page(self) -> None:
+        old, new = self.trees({"a.html": b"<p>caf\xe9</p>"}, {"a.html": "<p>caf\u00e9</p>"})
+        code, _, err = run_cli(old, new)
+        self.assertEqual(code, 2)
+        self.assertIn("a.html", err)
+        self.assertIn("UTF-8", err)
+        code, _, err = run_cli(new, old)
+        self.assertEqual(code, 2)
+
+
+class MeaningClassTests(unittest.TestCase):
+    def test_every_meaning_class_has_a_css_rule_in_the_scripts(self) -> None:
+        css = "\n".join(path.read_text(encoding="utf-8") for path in sorted(_support.SCRIPTS.glob("*.py")) if path.name != "compare_page_content.py")
+        missing = [selector for selector in compare.MEANING_SELECTORS if f".{selector}" not in css]
+        self.assertEqual(missing, [], "a class the compare reads as a meaning, with no rule in any renderer: renamed or removed?")
+
+
+class DemoBuildTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls._tmp.name)
+        cls.build = cls.root / "build"
+        with contextlib.redirect_stdout(io.StringIO()):
+            demo.build_demo(cls.build)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp.cleanup()
+
+    def copy(self, name: str, spread: bool = False) -> Path:
+        target = self.root / name
+        shutil.copytree(self.build, target)
+        if spread:
+            # The same pages with a line break between every two tags: parsed, not skipped as identical.
+            for path in target.rglob("*.html"):
+                path.write_text(path.read_text(encoding="utf-8").replace("><", ">\n<"), encoding="utf-8")
+        return target
+
+    def test_a_demo_build_against_itself_reports_no_difference(self) -> None:
+        code, out, err = run_cli(self.build, self.copy("same"))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("No difference in", out)
+        self.assertIn("byte-identical", out)
+
+    def test_the_same_pages_with_other_whitespace_report_no_difference_after_parsing(self) -> None:
+        code, out, err = run_cli(self.build, self.copy("spread", spread=True))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("byte-identical", out)
+
+    def test_one_edited_figure_is_exactly_one_difference(self) -> None:
+        edited = self.copy("edited")
+        page = edited / "overview.html"
+        markup = page.read_text(encoding="utf-8")
+        match = re.search(r"<strong>(\d+)</strong>", markup) or re.search(r">(\d+)<", markup)
+        self.assertIsNotNone(match, "the demo overview holds no figure to edit")
+        page.write_text(markup[:match.start(1)] + str(int(match[1]) + 1) + markup[match.end(1):], encoding="utf-8")
+        code, out, _ = run_cli(self.build, edited)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(differences(out)), 1, out)
+        self.assertIn("overview.html", out)
+        self.assertIn(f'"{match[1]}" -> "{int(match[1]) + 1}"', out)
 
 
 if __name__ == "__main__":
