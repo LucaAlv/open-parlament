@@ -52,7 +52,7 @@ SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Fo
 ### Lizenz
 
 - **Code:** MIT, siehe [LICENSE](LICENSE). Die MIT-Lizenz gilt nur für den Code.
-- **Daten:** [LICENSE-DATA.md](LICENSE-DATA.md), geschichtet nach Quelle (ADR 0003). Jeder Export legt die Datei neben `DATA.md`; ihr Kurzstring ist der voreingestellte `--data-license`.
+- **Daten:** [LICENSE-DATA.md](LICENSE-DATA.md) ([deutsche Übersetzung](LICENSE-DATA.de.md)), geschichtet nach Quelle (ADR 0003). Jeder Export legt die Datei neben `DATA.md`; ihr Kurzstring ist der voreingestellte `--data-license`.
 - **Impressum und Datenschutz:** `impressum.html` und `datenschutz.html` entstehen bei jedem Build. Name, Anschrift, E-Mail, Hoster und Aufsichtsbehörde kommen aus einer lokalen Datei außerhalb von git (`--operator-file`, siehe [docs/project-documentation.md](docs/project-documentation.md)); ohne sie zeigen beide Seiten markierte Platzhalter („Angabe folgt.“).
 
 ## 1. Prerequisites
