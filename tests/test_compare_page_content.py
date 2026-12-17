@@ -9,6 +9,7 @@ import random
 import re
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -166,6 +167,24 @@ class WalkTests(unittest.TestCase):
             self.assertEqual(code, 0 if old == new else 1, (old, new, out))
 
 
+class HostileInputTests(unittest.TestCase):
+    def test_long_runs_in_text_and_attributes_take_linear_time(self) -> None:
+        digits = "1" * 100_000
+        hostile = (
+            f'<p style="width:{digits}">{digits} {"1." * 50_000} {"-" * 100_000} {"&amp;" * 50_000}</p>'
+            f'<a href="{"a" * 100_000}" title="{digits}" data-x="{digits}">{"a " * 50_000}</a>'
+            f'<meta http-equiv="refresh" content="url={"=" * 100_000}">'
+        )
+        started = time.monotonic()
+        code, _, _ = compare_pages(hostile, hostile + " ")
+        self.assertEqual(code, 0)
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_deeply_nested_page_is_compared(self) -> None:
+        deep = "<div>" * 20_000 + "12"
+        self.assertEqual(kinds(deep, deep.replace("12", "13")), ["text"])
+
+
 class ReportTests(unittest.TestCase):
     def test_more_than_25_differences_of_a_kind_say_how_many_are_left_out(self) -> None:
         sep = " ".join(f"s{i}" for i in range(5))
@@ -269,6 +288,11 @@ class StyleTests(unittest.TestCase):
     def test_a_bar_before_or_after_its_count_is_the_same_content(self) -> None:
         bar = '<span class="bar" style="width:34%" title="SPD: 12"></span>'
         self.assertEqual(kinds(f"{bar}<b>12</b>", f"<b>12</b>{bar}"), [])
+
+    def test_a_width_written_without_a_leading_zero_or_with_a_sign_is_read_whole(self) -> None:
+        self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:0.5%"></i>'), [])
+        self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:5%"></i>'), ["style"])
+        self.assertEqual(kinds('<i style="left:-2%"></i>', '<i style="left:2%"></i>'), ["style"])
 
     def test_colours_and_pixel_values_are_not_compared(self) -> None:
         self.assertEqual(kinds('<span style="color:#b91c1c;margin:4px">x</span>', '<span class="tone">x</span>'), [])

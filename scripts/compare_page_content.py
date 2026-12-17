@@ -42,9 +42,11 @@ inline values: DESIGN.md moves them into classes.
 compares the multisets of numeric tokens, link targets and ``data-*`` values and
 says that wording, order, place, bar widths and states were not compared.
 
-Byte-identical pages are counted and not parsed. Run on two separate builds of
-the same data, the front page differs by its build clock; see "Build clock" in
-``docs/plans``-adjacent notes of the PR that added this tool.
+Byte-identical pages are counted and not parsed, so the skipped counts cover the
+parsed pages only. Two separate demo builds of the same data differ in one page,
+``sources.html``, by its build clock ("Veröffentlicht: 2026-12-17T21:45:42Z",
+once as text and once as ``datetime``): expect those two differences when you
+compare two builds of one commit.
 """
 
 from __future__ import annotations
@@ -152,7 +154,8 @@ def events(root: Node) -> Iterator[tuple[str, Node | str]]:
 EMPTY_CELL = "(empty cell)"
 #: Words, numbers (sign kept; ``1.234``, ``12,5``, ``21/84``, ``14.12.2026`` whole) and single marks.
 TOKEN = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
-PERCENT = re.compile(r"(-?\d+(?:\.\d+)?)%")
+#: A run of digits is read from its first digit only (the lookbehind), so a long run without a ``%`` costs one pass.
+PERCENT = re.compile(r"(?<!\d)(-?(?:\d+(?:\.\d+)?|\.\d+))%")
 META_REFRESH_TARGET = re.compile(r"url\s*=\s*['\"]?([^'\";]+)", re.I)
 CELL_TAGS = frozenset({"td", "th"})
 SKIP_TAGS = frozenset({"script", "style"})
