@@ -38,6 +38,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- facts.py
     |-- dip_cache.py                 # cross-run DIP caches (Vorgang Drucksachen, /person records)
     |-- prefetch_dip_bulk.py         # fills those caches for a closed Wahlperiode from a few bulk DIP lists
+    |-- update_store.py              # fetch new sittings into a clone, check it, put it in the store's place; schedule sets up the daily job (README 4b)
     |-- validate_store_gate.py       # the merged-store gate: replay (keeps the input store's persons and pages, groups like a fresh build), integrity, order independence, links, export (run on a clone)
     |-- build_revision.py            # the build revision an export cites; the release gate
     |-- publish_release.sh    # wrapper for publish_release.py: versioned data release (dry run by default)

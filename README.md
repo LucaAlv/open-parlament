@@ -197,6 +197,39 @@ scripts/preview_site.sh update --limit 5
 
 To iterate on one dossier without touching the rest of a site, build it into its own directory: `scripts/build_site.py --output-dir .context/scratch --document-number 21/90`.
 
+### Keep the store up to date automatically
+
+`scripts/update_store.py` does a whole update in one command and only replaces the store when every check passes:
+
+1. It asks DIP which sittings the store lacks. If there are none, it stops after about 10 seconds.
+2. It clones `.context/site` and fetches the missing sittings into the clone (`--backfill-incomplete`), together with DIP's current lists of persons and MdBs, then replays every cached report.
+3. It checks the clone: no figure of a sitting the store already held has moved (counts, characters, speakers, votes, dates; not the wording of a text), the store gate passes (`scripts/validate_store_gate.py`), and a release dry run goes through. Once a data release exists, the dry run is left out, because the next one needs a changes file a person writes.
+4. If all of that holds, the clone becomes the store. The store before it stays in `.context/store-update/previous`.
+
+It never publishes. `.context/store-update/report.md` says what the last run fetched, how the counts changed and what is left to do before publishing, such as vote links that need a review.
+
+```bash
+python3 scripts/update_store.py run
+```
+
+**When a check fails,** the store stays as it is, a notification says so, and the report lists what to decide. A speech whose kind differs from DIP's, for example, needs an entry in `scripts/reviewed_units.json`. Commit it (for the daily job, merge it to `main`), and the next run goes on with the held copy, so the sittings in it are not fetched a second time. A held update is also checked again when DIP has a further sitting, and once a day while DIP has not indexed one of its sittings. Otherwise the runs do nothing and send no further notification. If the store or a cached file beside it changed in the meantime, the next run starts over from the store. To put the held copy in place as it is, for example after a replaced protocol file moved figures it should move:
+
+```bash
+python3 scripts/update_store.py accept
+```
+
+`run --fresh` throws the held copy away and starts again from the store.
+
+A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again after a week. What it gains goes in and is named in the report. A value that changed or disappeared holds the update.
+
+**The daily job (macOS).** This sets up a `launchd` job that runs the update every day at 04:00, or when the Mac next wakes:
+
+```bash
+python3 scripts/update_store.py schedule
+```
+
+`--at 05:30` picks another time, and `unschedule` removes the job. The job runs the code of `origin/main` from its own checkout in `.context/store-update/code`, so edits and branches in your working checkout never reach the store. It reads only `DIP_API_KEY` from `.env.local`. Its log is `.context/store-update/job.log`, and the log of each step is in `.context/store-update/logs/`. A failed update sends a notification and writes the reason to `.context/store-update/failure.md`. If DIP cannot be reached for the daily check, the notification comes only after three days without a successful check. If DIP fails later, during the fetch, it comes at once, and the next run goes on where that one stopped.
+
 ### Backfill incomplete sittings
 
 Every build that ran the facts engine prints what is incomplete, for example:

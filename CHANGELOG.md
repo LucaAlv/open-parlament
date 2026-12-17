@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.54.0] - 2026-12-17
+
+One command now brings new sittings into the store, and a daily job on a Mac can run it unattended. No figure moves: this release adds the tool, and the store itself is updated separately. In a trial on a copy of the store, the command fetched the seven sittings 21/110 to 21/116, which takes the store from 806 to 813 sittings and from 61,103 to 61,725 Reden, and no compared figure of an older sitting changed.
+
+### Added
+
+- **New sittings can reach the store by themselves.** `scripts/update_store.py run` asks DIP what the store lacks, fetches it into a copy, checks the copy and then puts it in the store's place. The checks are a comparison with the old store, the store gate and a release dry run. The store before it is kept. Nothing is published.
+- **An update that needs a decision waits for one.** When a check fails, the store stays as it is and a report lists what to decide, with the speaker and page of each speech DIP types differently. After the fix is committed, the next run goes on with the copy it has. `accept` puts the copy in place as it is.
+- **A daily job for macOS.** `schedule` sets it up and `unschedule` removes it. It runs the code of `main` from a checkout of its own, sends a notification when something needs attention, and reads no key but the one for DIP.
+- **The store comparison can name every older sitting that changed.** `shared_moves` in `scripts/compare_store_values.py` compares counts, characters, speakers, dates and votes of the sittings two stores share.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.
