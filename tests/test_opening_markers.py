@@ -2,9 +2,12 @@
 amendment of 2026-12-17): the reviewed list gives their Reden an item of their own,
 and an unlisted marker refuses its sitting."""
 
+import csv
+import importlib.util
+import json
 import unittest
 
-import _support  # noqa: F401  (puts scripts/ on the path)
+import _support
 
 import reviewed_units
 import validate_dip_protocol as dip
@@ -134,6 +137,24 @@ class RefusalTests(unittest.TestCase):
     def test_a_marker_in_a_second_opening_refuses_the_sitting(self):
         with self.assertRaisesRegex(ValueError, 'no rule reads it'):
             parse('', verlauf='<sitzungsbeginn>' + ANNEN + SPEECH + '</sitzungsbeginn>')
+
+
+class ReviewTableTests(unittest.TestCase):
+    # Value: protects=the review script, its table and the reviewed list name the same kind, item and page for every marker;
+    #   fails_when=one of the three is edited alone (19/184 changed in all three); why_new=three copies of one review; seam=none
+    def test_the_list_is_the_review_table(self):
+        folder = _support.ROOT / 'docs/plans/opening-debates'
+        spec = importlib.util.spec_from_file_location('opening_entries', folder / 'entries.py')
+        entries = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(entries)
+        with (folder / 'opening-debates.tsv').open(encoding='utf-8', newline='') as handle:
+            table = [(r['sitting'], r['marker'], r['redner_id'], r['kind'], r['item'], r['page'])
+                     for r in csv.DictReader(handle, delimiter='\t')]
+        listed = json.loads((_support.ROOT / 'scripts/reviewed_units.json').read_text(encoding='utf-8'))['entries']
+        self.assertEqual(table, [(e['sitting'], e['rede_id'], e['redner_id'], e['kind'], e.get('item', ''), e.get('page', ''))
+                                 for e in listed if e['kind'].startswith('loose_') and e['rede_id'].startswith('B')])
+        self.assertEqual({sitting: kind for sitting, _, _, kind, _, _ in table if kind in ('loose_remark', 'loose_procedural')},
+                         {sitting: kind for sitting, (kind, _) in entries.NOT_A_REDE.items()})
 
 
 if __name__ == '__main__':
