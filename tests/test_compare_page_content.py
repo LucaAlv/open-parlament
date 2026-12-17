@@ -552,6 +552,8 @@ class DirectoryTests(unittest.TestCase):
             "empty old directory": (empty, new),
             "file against directory": (old / "a.html", new),
             "directory against file": (old, new / "a.html"),
+            "empty old path": ("", new),
+            "empty new path": (old, ""),
         }
         for name, (first, second) in cases.items():
             with self.subTest(name):

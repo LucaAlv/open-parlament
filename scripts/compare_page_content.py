@@ -761,8 +761,9 @@ def build_parser() -> argparse.ArgumentParser:
             "2 an input that cannot be compared."
         ),
     )
-    parser.add_argument("old", type=Path, help="baseline build directory or page")
-    parser.add_argument("new", type=Path, help="build directory or page after the change")
+    # Strings, not Path: Path("") is the current directory, and an empty argument must be refused.
+    parser.add_argument("old", help="baseline build directory or page")
+    parser.add_argument("new", help="build directory or page after the change")
     parser.add_argument(
         "--multiset",
         action="store_true",
@@ -777,7 +778,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        totals = compare_inputs(args.old, args.new, multiset=args.multiset, out=sys.stdout)
+        if not (args.old.strip() and args.new.strip()):
+            raise CompareError("an empty path: name a build directory or page on each side")
+        totals = compare_inputs(Path(args.old), Path(args.new), multiset=args.multiset, out=sys.stdout)
     except (OSError, ValueError, CompareError) as error:
         print(f"ERROR [compare]: {error}", file=sys.stderr)
         return 2
