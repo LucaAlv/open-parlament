@@ -518,3 +518,9 @@ A role no rule maps stops the persist step (`ERROR [sprechrolle]`), so a new tit
 - [docs/data-changelog.md](docs/data-changelog.md) — format of the public per-release data changelog (`CHANGES.md`, `changes.json`) that `scripts/publish_release.sh` writes. [CITATION.cff](CITATION.cff) — citation metadata (author with ORCID, repository; no DOI or version yet).
 - [CHANGELOG.md](CHANGELOG.md) — release history. [TODOS.md](TODOS.md) — tracked follow-up work.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development checks and how to report errors; [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — rules for issues and pull requests; [SECURITY.md](SECURITY.md) — how to report a vulnerability privately.
+
+## Why is this project mostly in English?
+
+The website is in German, but the code and most of the documentation are in English. The reason is mostly habit: I am German, but I do most of my work in English. When I started using AI more heavily for my projects, I also felt that English gave better results. That was only a feeling and may not have been true, but the habit stuck.
+
+A welcome side effect is that people outside the German-speaking world, for example elsewhere in the EU, can evaluate the project too.
