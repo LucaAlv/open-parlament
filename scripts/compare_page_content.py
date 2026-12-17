@@ -54,8 +54,17 @@ if __name__ == "__main__":
 
     require_supported_python()
 
+import argparse
+import re
+import sys
+from bisect import bisect_left, bisect_right
+from collections import Counter
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Iterator
+from pathlib import Path
+from typing import Iterator, Sequence
+
+import publication_state
 
 #: Elements that take no children and have no end tag.
 VOID_TAGS = frozenset({
@@ -135,3 +144,518 @@ def events(root: Node) -> Iterator[tuple[str, Node | str]]:
         else:
             stack.pop()
             yield EXIT, node
+
+
+# ------------------------------------------------------------------- extraction
+
+#: Shown in place of the token an empty table cell yields.
+EMPTY_CELL = "(empty cell)"
+#: Words, numbers (sign kept; ``1.234``, ``12,5``, ``21/84``, ``14.12.2026`` whole) and single marks.
+TOKEN = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
+PERCENT = re.compile(r"(-?\d+(?:\.\d+)?)%")
+META_REFRESH_TARGET = re.compile(r"url\s*=\s*['\"]?([^'\";]+)", re.I)
+CELL_TAGS = frozenset({"td", "th"})
+SKIP_TAGS = frozenset({"script", "style"})
+DEV_ONLY_CLASS = "dev-only"
+#: SVG shapes: their coordinates are not compared, so their attributes are not read.
+SVG_SHAPES = frozenset({"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"})
+LABEL_ATTRS = ("data-tip", "title", "aria-label", "alt", "placeholder", "datetime")
+LINK_ATTRS = ("href", "src", "action")
+#: A link of one of these relations loads the page's look, not its content.
+ASSET_RELS = frozenset({
+    "stylesheet", "icon", "shortcut", "preload", "modulepreload", "prefetch", "apple-touch-icon", "manifest",
+})
+#: The skipped things a report counts, in the order it prints them.
+SKIP_ORDER = (
+    "script", "style", DEV_ONLY_CLASS, "data-component", "inline value", "Fraktion class", "SVG shape", "asset link",
+)
+
+#: Class tokens whose meaning the data decides and the reader sees as colour or shape (D2). A restyle
+#: that renames a class adds one line here and still diffs empty.
+MEANING_CLASSES = {
+    "vote-result-accepted": "result accepted",
+    "vote-result-rejected": "result rejected",
+    "vote-result-derived": "result derived",
+    "vote-yes": "Stimme yes",
+    "vote-no": "Stimme no",
+    "vote-abstain": "Stimme abstain",
+    "vote-absent": "Stimme absent",
+    "vote-split": "Stimme split",
+    "muted": "muted",
+    "is-active": "active",
+    "spark-gap": "spark gap",
+}
+#: Classes that carry a meaning only next to a class of their own: ``vote-badge yes``, ``week-delta up``.
+BADGE_STIMMEN = ("yes", "no", "abstain", "absent")
+WEEK_DELTAS = ("up", "down", "flat")
+#: ``status-`` plus each PresentationState value.
+STATUS_CLASSES = tuple(f"status-{state.value}" for state in publication_state.PresentationState)
+#: Fraktion classes (``f-spd``): compared once the old page has them (D7).
+FRAKTION_CLASS = re.compile(r"^f-[a-z][a-z0-9-]*$")
+#: Every selector the meaning classes above need a CSS rule for (the tests look each one up).
+MEANING_SELECTORS = (
+    tuple(MEANING_CLASSES)
+    + tuple(f"vote-badge.{stimme}" for stimme in BADGE_STIMMEN)
+    + tuple(f"week-delta.{delta}" for delta in WEEK_DELTAS)
+    + ("spark-bar.open",)
+    + STATUS_CLASSES
+)
+
+
+def class_meanings(classes: list[str]) -> list[str]:
+    """The meanings the class tokens of one element carry, in a fixed order."""
+    found = [MEANING_CLASSES[name] for name in classes if name in MEANING_CLASSES]
+    found += [f"Stimme {name}" for name in BADGE_STIMMEN if "vote-badge" in classes and name in classes]
+    found += [f"week-delta {name}" for name in WEEK_DELTAS if "week-delta" in classes and name in classes]
+    if "spark-bar" in classes and "open" in classes:
+        found.append("open")
+    found += [f"status {name[len('status-'):]}" for name in STATUS_CLASSES if name in classes]
+    return found
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One thing a page holds at a place: ``start`` / ``end`` count the text tokens before it / its content."""
+
+    value: str
+    start: int
+    end: int
+    #: What a changed value is paired within: the attribute name of a ``data-*`` value.
+    family: str = ""
+
+
+@dataclass
+class Content:
+    """What one page yields, ready to be compared."""
+
+    tokens: list[str] = field(default_factory=list)
+    labels: list[str] = field(default_factory=list)
+    percents: list[str] = field(default_factory=list)
+    links: list[Entry] = field(default_factory=list)
+    data: list[Entry] = field(default_factory=list)
+    states: list[Entry] = field(default_factory=list)
+    ids: list[Entry] = field(default_factory=list)
+    skips: Counter = field(default_factory=Counter)
+    #: A Fraktion class was read (and kept) on this page.
+    has_fraktion: bool = False
+
+
+@dataclass
+class _Frame:
+    """What one open element collects until its end tag."""
+
+    start: int
+    links: list[str] = field(default_factory=list)
+    data: list[tuple[str, str]] = field(default_factory=list)
+    ids: list[str] = field(default_factory=list)
+    states: list[str] = field(default_factory=list)
+    percents: list[str] = field(default_factory=list)
+    labels: list[str] = field(default_factory=list)
+    fraktion: list[str] = field(default_factory=list)
+
+
+def tokenize(text: str) -> list[str]:
+    return TOKEN.findall(text)
+
+
+def squash(text: str) -> str:
+    """Whitespace, line breaks, ``&nbsp;`` and thin spaces collapse to one space."""
+    return " ".join(text.split())
+
+
+def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool) -> None:
+    attrs = node.attrs
+    for attr in LABEL_ATTRS:
+        label = squash(attrs.get(attr, ""))
+        if label:
+            frame.labels.append(label)
+            content.labels.append(label)
+    for attr in LINK_ATTRS:
+        target = attrs.get(attr, "").strip()
+        if target:
+            frame.links.append(target)
+    if node.tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
+        target = META_REFRESH_TARGET.search(attrs.get("content", ""))
+        if target:
+            frame.links.append(target[1].strip())
+    for attr, value in attrs.items():
+        if attr == "data-component":
+            content.skips["data-component"] += 1
+        elif attr.startswith("data-") and attr != "data-tip":
+            frame.data.append((attr, squash(value)))
+    if attrs.get("id", "").strip():
+        frame.ids.append(attrs["id"].strip())
+    for declaration in attrs.get("style", "").split(";"):
+        if not declaration.strip():
+            continue
+        figures = PERCENT.findall(declaration)
+        if not figures:
+            content.skips["inline value"] += 1
+        for figure in figures:
+            frame.percents.append(f"{float(figure):g}%")
+            content.percents.append(frame.percents[-1])
+    if attrs.get("aria-current", "false") not in ("", "false"):
+        frame.states.append(f"aria-current={attrs['aria-current']}")
+    if "hidden" in attrs:
+        frame.states.append("hidden")
+    classes = attrs.get("class", "").split()
+    frame.states += class_meanings(classes)
+    for name in classes:
+        if FRAKTION_CLASS.match(name):
+            if fraktion:
+                frame.fraktion.append(f"Fraktion {name}")
+                content.has_fraktion = True
+            else:
+                content.skips["Fraktion class"] += 1
+
+
+def _bundle(states: list[str], frame: _Frame) -> str:
+    """The state of an element without text, with the figures that tell it from its neighbours."""
+    figures = frame.percents + [f'"{label}"' for label in frame.labels]
+    return " + ".join(states) + (f" ({', '.join(figures)})" if figures else "")
+
+
+def extract(markup: str, *, fraktion: bool = True) -> Content:
+    """What the page holds. ``fraktion=False`` leaves Fraktion classes out and counts them (D7)."""
+    content = Content()
+    tokens = content.tokens
+    skipping: Node | None = None
+    frames: list[_Frame] = []
+    for kind, item in events(read_tree(markup)):
+        if skipping is not None:
+            if kind == EXIT and item is skipping:
+                skipping = None
+            continue
+        if kind == TEXT:
+            tokens.extend(tokenize(item))  # type: ignore[arg-type]
+            continue
+        node: Node = item  # type: ignore[assignment]
+        if kind == ENTER:
+            if node.tag in SKIP_TAGS:
+                content.skips[node.tag] += 1
+                skipping = node
+                continue
+            if DEV_ONLY_CLASS in node.attrs.get("class", "").split():
+                content.skips[DEV_ONLY_CLASS] += 1
+                skipping = node
+                continue
+            frame = _Frame(len(tokens))
+            frames.append(frame)
+            if node.tag in SVG_SHAPES:
+                content.skips["SVG shape"] += 1
+            elif node.tag == "link" and ASSET_RELS & set(node.attrs.get("rel", "").lower().split()):
+                content.skips["asset link"] += 1
+            else:
+                _read_attributes(node, frame, content, fraktion)
+            continue
+        frame = frames.pop()
+        textless = len(tokens) == frame.start
+        content.links += [Entry(target, frame.start, len(tokens)) for target in frame.links]
+        content.data += [Entry(f'{attr}="{value}"', frame.start, frame.start, attr) for attr, value in frame.data]
+        content.ids += [Entry(name, frame.start, frame.start) for name in frame.ids]
+        states = frame.states + frame.fraktion
+        if states and textless:
+            content.states.append(Entry(_bundle(states, frame), frame.start, frame.start))
+        else:
+            content.states += [Entry(state, frame.start, frame.start) for state in states]
+        if textless and node.tag in CELL_TAGS:
+            tokens.append(EMPTY_CELL)
+    return content
+
+
+# --------------------------------------------------------------------- the walk
+
+#: Where a walk looks for the place both sides agree again, and how many equal tokens that takes.
+RESYNC_WINDOW = 200
+RESYNC_RUN = 3
+
+
+@dataclass(frozen=True)
+class Hunk:
+    """``old[old_start:old_end]`` became ``new[new_start:new_end]``."""
+
+    old_start: int
+    old_end: int
+    new_start: int
+    new_end: int
+
+
+def _resync(old: Sequence[str], new: Sequence[str], i: int, j: int) -> tuple[int, int] | None:
+    """The nearest (i2, j2) at or after (i, j) from which a few tokens agree again, or None."""
+    by_token: dict[str, list[int]] = {}
+    for position in range(j, min(len(new), j + RESYNC_WINDOW + 1)):
+        by_token.setdefault(new[position], []).append(position)
+    best: tuple[int, int] | None = None
+    best_distance = 0
+    for ni in range(i, min(len(old), i + RESYNC_WINDOW + 1)):
+        if best is not None and ni - i >= best_distance:
+            break
+        for nj in by_token.get(old[ni], ()):
+            distance = (ni - i) + (nj - j)
+            if best is not None and distance >= best_distance:
+                continue
+            if old[ni:ni + RESYNC_RUN] == new[nj:nj + RESYNC_RUN]:
+                best, best_distance = (ni, nj), distance
+    return best
+
+
+def walk(old: Sequence[str], new: Sequence[str]) -> list[Hunk]:
+    """The stretches in which two token lists differ, in order; empty exactly when they are equal.
+
+    A linear walk, not a diff: at a mismatch it looks for the nearest place both sides agree again and
+    reports what lies between. With none in reach, the rest is one difference.
+    """
+    hunks: list[Hunk] = []
+    i = j = 0
+    while i < len(old) and j < len(new):
+        if old[i] == new[j]:
+            i += 1
+            j += 1
+            continue
+        again = _resync(old, new, i, j)
+        if again is None:
+            hunks.append(Hunk(i, len(old), j, len(new)))
+            return hunks
+        hunks.append(Hunk(i, again[0], j, again[1]))
+        i, j = again
+    if i < len(old) or j < len(new):
+        hunks.append(Hunk(i, len(old), j, len(new)))
+    return hunks
+
+
+# ----------------------------------------------------------------------- report
+
+#: Most differences of one kind a page prints.
+KIND_LIMIT = 25
+#: Most tokens of one side a difference line prints.
+SHOWN_TOKENS = 12
+CONTEXT_TOKENS = 4
+KIND_ORDER = ("text", "label", "link", "data", "state", "id", "style")
+
+
+@dataclass(frozen=True)
+class Difference:
+    kind: str
+    detail: str
+
+
+def _shown(tokens: Sequence[str]) -> str:
+    if not tokens:
+        return "(nothing)"
+    head = " ".join(tokens[:SHOWN_TOKENS])
+    if len(tokens) <= SHOWN_TOKENS:
+        return f'"{head}"'
+    return f'"{head} ..." ({len(tokens)} words)'
+
+
+def _after(tokens: Sequence[str], position: int) -> str:
+    before = tokens[max(0, position - CONTEXT_TOKENS):position]
+    return f" (after \"{' '.join(before)}\")" if before else " (at the start)"
+
+
+def sequence_differences(kind: str, old: Sequence[str], new: Sequence[str]) -> list[Difference]:
+    return [
+        Difference(kind, f"{_shown(old[h.old_start:h.old_end])} -> {_shown(new[h.new_start:h.new_end])}{_after(old, h.old_start)}")
+        for h in walk(old, new)
+    ]
+
+
+class PlaceMap:
+    """Where the places of the old text lie in the new one, from the stretches in which the texts differ."""
+
+    def __init__(self, hunks: Sequence[Hunk]) -> None:
+        self.hunks = hunks
+        self._starts = [hunk.old_start for hunk in hunks]
+
+    def allowed(self, place: int) -> tuple[int, int]:
+        """The places in the new text that an old place may have moved to.
+
+        Inside a stretch that changed, any place of the stretch that replaced it; elsewhere the old place
+        moved by the lengths the changes before it added or removed.
+        """
+        index = bisect_right(self._starts, place) - 1
+        if index < 0:
+            return place, place
+        hunk = self.hunks[index]
+        if place <= hunk.old_end:
+            return hunk.new_start, hunk.new_end
+        shifted = place + hunk.new_end - hunk.old_end
+        return shifted, shifted
+
+
+def _where(tokens: Sequence[str], place: int) -> str:
+    before = tokens[max(0, place - CONTEXT_TOKENS):place]
+    return f'after "{" ".join(before)}"' if before else "at the start"
+
+
+def placed_differences(
+    kind: str, old: Sequence[Entry], new: Sequence[Entry], places: PlaceMap,
+    old_tokens: Sequence[str], new_tokens: Sequence[str],
+) -> list[Difference]:
+    """Entries kept at a place: each old one must find an equal new one where its text went."""
+    by_value: dict[str, tuple[list[int], list[int]]] = {}
+    for index, entry in sorted(enumerate(new), key=lambda pair: pair[1].start):
+        starts, indexes = by_value.setdefault(entry.value, ([], []))
+        starts.append(entry.start)
+        indexes.append(index)
+    taken: set[int] = set()
+    unmatched: list[Entry] = []
+    for entry in old:
+        low, high = places.allowed(entry.start)
+        end_low, end_high = places.allowed(entry.end)
+        starts, indexes = by_value.get(entry.value, ([], []))
+        found = None
+        for position in range(bisect_left(starts, low), len(starts)):
+            if starts[position] > high:
+                break
+            candidate = indexes[position]
+            if candidate not in taken and end_low <= new[candidate].end <= end_high:
+                found = candidate
+                break
+        if found is None:
+            unmatched.append(entry)
+        else:
+            taken.add(found)
+    left = [(index, entry) for index, entry in enumerate(new) if index not in taken]
+    found: list[tuple[int, Difference]] = []
+    # The same value somewhere else: it moved.
+    still_old: list[Entry] = []
+    for entry in unmatched:
+        same = next((pair for pair in left if pair[1].value == entry.value), None)
+        if same is None:
+            still_old.append(entry)
+            continue
+        left.remove(same)
+        found.append((entry.start, Difference(
+            kind, f"{entry.value} moved: {_where(old_tokens, entry.start)} -> {_where(new_tokens, same[1].start)}")))
+    # A different value at the same place: it changed.
+    lost: list[Entry] = []
+    for entry in still_old:
+        low, high = places.allowed(entry.start)
+        end_low, end_high = places.allowed(entry.end)
+        same = next((pair for pair in left if pair[1].family == entry.family
+                     and low <= pair[1].start <= high and end_low <= pair[1].end <= end_high), None)
+        if same is None:
+            lost.append(entry)
+            continue
+        left.remove(same)
+        found.append((entry.start, Difference(
+            kind, f"{entry.value} -> {same[1].value} ({_where(old_tokens, entry.start)})")))
+    found += [(entry.start, Difference(kind, f"{entry.value} lost ({_where(old_tokens, entry.start)})")) for entry in lost]
+    found += [(entry.start, Difference(kind, f"{entry.value} added ({_where(new_tokens, entry.start)})")) for _, entry in left]
+    return [difference for _, difference in sorted(found, key=lambda pair: pair[0])]
+
+
+def id_differences(
+    old: Sequence[Entry], new: Sequence[Entry], places: PlaceMap, old_tokens: Sequence[str], new_tokens: Sequence[str],
+) -> list[Difference]:
+    """Every id of the old page: lost, moved to other content, or now there more often. Added ids are fine."""
+    new_places: dict[str, list[int]] = {}
+    for entry in new:
+        new_places.setdefault(entry.value, []).append(entry.start)
+    old_count = Counter(entry.value for entry in old)
+    found: list[Difference] = []
+    repeated: set[str] = set()
+    for entry in old:
+        there = new_places.get(entry.value, [])
+        if not there:
+            found.append(Difference("id", f'"{entry.value}" lost ({_where(old_tokens, entry.start)})'))
+            continue
+        if len(there) > old_count[entry.value] and entry.value not in repeated:
+            repeated.add(entry.value)
+            found.append(Difference("id", f'"{entry.value}" now stands {len(there)} times (was {old_count[entry.value]})'))
+        low, high = places.allowed(entry.start)
+        if not any(low <= place <= high for place in there):
+            found.append(Difference(
+                "id", f'"{entry.value}" moved: {_where(old_tokens, entry.start)} -> {_where(new_tokens, there[0])}'))
+    return found
+
+
+def compare_content(old: Content, new: Content) -> list[Difference]:
+    hunks = walk(old.tokens, new.tokens)
+    places = PlaceMap(hunks)
+    found = sequence_differences("text", old.tokens, new.tokens)
+    found += sequence_differences("label", old.labels, new.labels)
+    for kind, before, after in (("link", old.links, new.links), ("data", old.data, new.data), ("state", old.states, new.states)):
+        found += placed_differences(kind, before, after, places, old.tokens, new.tokens)
+    found += id_differences(old.ids, new.ids, places, old.tokens, new.tokens)
+    found += sequence_differences("style", old.percents, new.percents)
+    return found
+
+
+@dataclass
+class PageResult:
+    path: str
+    differences: list[Difference]
+
+
+def print_page(result: PageResult, out) -> None:
+    print(result.path, file=out)
+    for kind in KIND_ORDER:
+        shown = [d for d in result.differences if d.kind == kind]
+        for difference in shown[:KIND_LIMIT]:
+            print(f"  {kind}: {difference.detail}", file=out)
+        if len(shown) > KIND_LIMIT:
+            print(f"  ... {len(shown) - KIND_LIMIT} more {kind} differences not shown", file=out)
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+# -------------------------------------------------------------------------- cli
+
+
+class CompareError(Exception):
+    """An input that cannot be compared (exit code 2)."""
+
+
+def read_page(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise CompareError(f"{path}: not UTF-8 ({error})") from error
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="compare_page_content.py",
+        description=(
+            "Report the content differences between two builds' pages (figures, labels, links, data-* values, "
+            "bar widths, meaning-carrying classes), and none for a pure restyle. "
+            "Exit codes: 0 no difference, 1 a difference, 2 an input that cannot be compared."
+        ),
+    )
+    parser.add_argument("old", type=Path, help="baseline build directory or page")
+    parser.add_argument("new", type=Path, help="build directory or page after the change")
+    return parser
+
+
+def print_skips(old: Counter, new: Counter, out) -> None:
+    counted = [f"{name} {old[name]} / {new[name]}" for name in SKIP_ORDER if old[name] or new[name]]
+    print(f"Skipped (old / new): {', '.join(counted)}" if counted else "Skipped: nothing", file=out)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        old_text, new_text = read_page(args.old), read_page(args.new)
+    except (OSError, ValueError, CompareError) as error:
+        print(f"ERROR [compare]: {error}", file=sys.stderr)
+        return 2
+    old = extract(old_text)
+    new = extract(new_text, fraktion=old.has_fraktion)
+    result = PageResult(args.new.name, compare_content(old, new))
+    if result.differences:
+        print_page(result, sys.stdout)
+    print_skips(old.skips, new.skips, sys.stdout)
+    if result.differences:
+        total = len(result.differences)
+        print(f"{_plural(1, 'page')} compared, 1 with differences, {_plural(total, 'difference')}")
+        return 1
+    print(f"No difference in {_plural(1, 'page')}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

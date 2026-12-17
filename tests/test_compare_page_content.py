@@ -1,0 +1,377 @@
+"""scripts/compare_page_content.py reports what a restyle must not move, through main() with captured output."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import random
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+import _support  # noqa: F401
+import compare_page_content as compare
+
+KINDS = r"text|label|link|data|state|id|style"
+
+
+def run_cli(*args: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = compare.main([str(arg) for arg in args])
+    return code, out.getvalue(), err.getvalue()
+
+
+def compare_pages(old: str, new: str, *flags: str) -> tuple[int, str, str]:
+    """Two page files holding ``old`` and ``new`` markup, compared."""
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "old.html").write_text(old, encoding="utf-8")
+        (Path(tmp) / "new.html").write_text(new, encoding="utf-8")
+        return run_cli(Path(tmp) / "old.html", Path(tmp) / "new.html", *flags)
+
+
+def differences(output: str) -> list[tuple[str, str]]:
+    """The (kind, detail) of every difference line of a report."""
+    return [(m[1], m[2]) for m in re.finditer(rf"^  ({KINDS}): (.*)$", output, re.M)]
+
+
+def kinds(old: str, new: str, *flags: str) -> list[str]:
+    code, out, err = compare_pages(old, new, *flags)
+    found = [kind for kind, _ in differences(out)]
+    if found and code != 1:
+        raise AssertionError(f"differences with exit code {code}: {out}{err}")
+    if not found and code != 0:
+        raise AssertionError(f"no difference but exit code {code}: {out}{err}")
+    return found
+
+
+class TextTests(unittest.TestCase):
+    def test_the_same_page_reports_nothing_and_exits_0(self) -> None:
+        code, out, err = compare_pages("<p>SPD 12</p>", "<p>SPD 12</p>")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("No difference", out)
+        self.assertEqual(differences(out), [])
+
+    def test_a_changed_figure_is_one_difference_naming_old_and_new(self) -> None:
+        code, out, _ = compare_pages("<p>SPD: <b>12</b> Reden</p>", "<p>SPD: <b>13</b> Reden</p>")
+        self.assertEqual(code, 1)
+        [(kind, detail)] = differences(out)
+        self.assertEqual(kind, "text")
+        self.assertIn("12", detail)
+        self.assertIn("13", detail)
+        self.assertIn("SPD", detail)  # a few words of context
+
+    def test_a_changed_label_word_is_reported(self) -> None:
+        self.assertEqual(kinds("<p>Ergebnis: angenommen</p>", "<p>Ergebnis: abgelehnt</p>"), ["text"])
+
+    def test_added_and_removed_words_are_differences(self) -> None:
+        self.assertEqual(kinds("<p>a b c d e f</p>", "<p>a b c d e f g h</p>"), ["text"])
+        self.assertEqual(kinds("<p>a b c d e f g h</p>", "<p>a b c d e f</p>"), ["text"])
+
+    def test_whitespace_nbsp_thin_spaces_and_line_breaks_are_normalised(self) -> None:
+        old = "<p>12 Reden in dieser Sitzung</p><p>SPD : 3</p>"
+        new = "<p>12&nbsp;Reden   in\n\t dieser\nSitzung</p>\n\n<p>SPD :&#8239;3</p>"
+        self.assertEqual(kinds(old, new), [])
+
+    def test_a_wrapper_element_a_layout_class_and_a_stylesheet_are_not_content(self) -> None:
+        old = (
+            '<html><head><title>T</title><link rel="stylesheet" href="a.css"><style>p{color:red}</style></head>'
+            '<body><p class="card">SPD 12</p></body></html>'
+        )
+        new = (
+            '<html><head><title>T</title><link rel="stylesheet" href="b/other.css"><style>.x{--c:blue}</style></head>'
+            '<body><div class="page"><section class="grid wide"><p class="panel">SPD 12</p></section></div></body></html>'
+        )
+        self.assertEqual(kinds(old, new), [])
+
+    def test_text_after_the_last_tag_counts(self) -> None:
+        self.assertEqual(kinds("<p>a</p>Ende 1", "<p>a</p>Ende 2"), ["text"])
+
+    def test_title_and_details_text_count(self) -> None:
+        self.assertEqual(kinds("<title>Sitzung 1</title>", "<title>Sitzung 2</title>"), ["text"])
+        self.assertEqual(
+            kinds("<details><summary>Mehr</summary>versteckt 5</details>", "<details><summary>Mehr</summary>versteckt 6</details>"),
+            ["text"],
+        )
+
+    def test_a_word_split_by_a_tag_stays_two_words(self) -> None:
+        # An element boundary ends a token: "Carolin" <em>nein</em> is not one word.
+        self.assertEqual(kinds("<p>Carolin<em>nein</em></p>", "<p>Carolin <em>nein</em></p>"), [])
+        self.assertEqual(kinds("<p>Carolin<em>nein</em></p>", "<p>Carolinnein</p>"), ["text"])
+
+    def test_table_cells_are_not_run_together(self) -> None:
+        cells = lambda *values: "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"  # noqa: E731
+        self.assertEqual(kinds(cells("1", "23"), cells("12", "3")), ["text"])
+        self.assertEqual(kinds(cells("1", "23"), cells("1 23", "")), ["text"])
+        self.assertEqual(kinds(cells("1", "23"), cells("1", "23")), [])
+
+    def test_an_empty_cell_is_content(self) -> None:
+        cells = lambda *values: "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"  # noqa: E731
+        self.assertEqual(kinds(cells("a", "b", "c"), cells("a", "", "c")), ["text"])
+        self.assertEqual(kinds(cells("a", "", "c"), cells("a", "<span></span>", "c")), [])
+
+    def test_script_style_and_dev_only_text_is_not_compared(self) -> None:
+        old = '<p>a</p><script>var n = 1;</script><div class="dev-only">API 12</div><style>p{}</style>'
+        new = '<p>a</p><script>var n = 2;</script><div class="x dev-only">API 99</div><style>q{}</style>'
+        self.assertEqual(kinds(old, new), [])
+
+
+class WalkTests(unittest.TestCase):
+    def test_two_edits_far_apart_are_two_differences(self) -> None:
+        body = " ".join(f"w{i}" for i in range(40))
+        old = f"<p>12 {body} 7</p>"
+        new = f"<p>13 {body} 8</p>"
+        code, out, _ = compare_pages(old, new)
+        self.assertEqual((code, [kind for kind, _ in differences(out)]), (1, ["text", "text"]))
+
+    def test_an_inserted_stretch_is_one_difference_and_the_rest_still_lines_up(self) -> None:
+        body = " ".join(f"w{i}" for i in range(30))
+        old = f"<p>{body} 12</p>"
+        new = f"<p>neu eingefügte Zeile {body} 13</p>"
+        self.assertEqual(kinds(old, new), ["text", "text"])
+
+    def test_texts_that_never_agree_again_are_one_difference(self) -> None:
+        old = "<p>" + "alpha " * 500 + "</p>"
+        new = "<p>" + "beta " * 500 + "</p>"
+        code, out, _ = compare_pages(old, new)
+        self.assertEqual(code, 1)
+        [(kind, detail)] = differences(out)
+        self.assertEqual(kind, "text")
+        self.assertIn("alpha", detail)
+        self.assertIn("beta", detail)
+        self.assertIn("500 words", detail)
+
+    def test_every_difference_is_found_in_a_long_page(self) -> None:
+        words = [f"w{i}" for i in range(20000)]
+        edited = list(words)
+        for index in (10, 5000, 12000, 19999):
+            edited[index] = "X" + edited[index]
+        code, out, _ = compare_pages(f"<p>{' '.join(words)}</p>", f"<p>{' '.join(edited)}</p>")
+        self.assertEqual((code, len(differences(out))), (1, 4))
+
+
+    def test_a_difference_is_reported_exactly_when_the_words_differ(self) -> None:
+        rng = random.Random(20261217)
+        for _ in range(120):
+            old = [rng.choice("abcde") for _ in range(rng.randint(0, 25))]
+            new = list(old)
+            for _ in range(rng.randint(0, 3)):
+                where = rng.randint(0, len(new))
+                new[where:where + rng.randint(0, 3)] = [rng.choice("abcdex") for _ in range(rng.randint(0, 3))]
+            code, out, _ = compare_pages(f"<p>{' '.join(old)}</p>", f"<p>{' '.join(new)}</p>")
+            self.assertEqual(code, 0 if old == new else 1, (old, new, out))
+
+
+class ReportTests(unittest.TestCase):
+    def test_more_than_25_differences_of_a_kind_say_how_many_are_left_out(self) -> None:
+        sep = " ".join(f"s{i}" for i in range(5))
+        old = "".join(f"<p>{sep} {i}</p>" for i in range(40))
+        new = "".join(f"<p>{sep} {i}x</p>" for i in range(40))
+        code, out, _ = compare_pages(old, new)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(differences(out)), 25)
+        self.assertIn("15 more text differences not shown", out)
+        self.assertIn("40 differences", out)
+
+    def test_the_summary_counts_pages_and_differences(self) -> None:
+        _, out, _ = compare_pages("<p>a 1</p>", "<p>a 2</p>")
+        self.assertIn("1 page compared, 1 with differences, 1 difference", out)
+
+
+class LabelTests(unittest.TestCase):
+    def test_a_changed_title_figure_or_hover_text_or_date_is_reported(self) -> None:
+        for attr, old, new in (
+            ("title", "SPD: 12", "SPD: 13"),
+            ("data-tip", "3 von 41 Reden in dieser Sitzung", "4 von 41 Reden in dieser Sitzung"),
+            ("aria-label", "Sitzung 12", "Sitzung 13"),
+            ("alt", "Diagramm A", "Diagramm B"),
+            ("placeholder", "Suche", "Finden"),
+        ):
+            with self.subTest(attr=attr):
+                self.assertEqual(kinds(f'<span {attr}="{old}">x</span>', f'<span {attr}="{new}">x</span>'), ["label"])
+        self.assertEqual(kinds('<time datetime="2026-12-14">14.12.</time>', '<time datetime="2026-12-15">14.12.</time>'), ["label"])
+
+    def test_which_attribute_holds_a_label_does_not_matter(self) -> None:
+        self.assertEqual(kinds('<span title="SPD: 12">x</span>', '<span data-tip="SPD: 12">x</span>'), [])
+        self.assertEqual(kinds('<span title="SPD:  12">x</span>', '<span aria-label="SPD:&nbsp;12">x</span>'), [])
+
+    def test_a_lost_label_is_reported(self) -> None:
+        self.assertEqual(kinds('<span title="SPD: 12">x</span>', "<span>x</span>"), ["label"])
+
+
+class LinkTests(unittest.TestCase):
+    def test_a_changed_link_target_is_reported_alone(self) -> None:
+        self.assertEqual(kinds('<a href="a.html">mehr</a>', '<a href="b.html">mehr</a>'), ["link"])
+        self.assertEqual(kinds('<img src="a.png">', '<img src="b.png">'), ["link"])
+        self.assertEqual(kinds('<form action="/a"></form>', '<form action="/b"></form>'), ["link"])
+
+    def test_a_meta_refresh_target_is_a_link(self) -> None:
+        refresh = lambda target: f'<meta http-equiv="refresh" content="0; url={target}">'  # noqa: E731
+        self.assertEqual(kinds(refresh("a.html"), refresh("b.html")), ["link"])
+        self.assertEqual(kinds(refresh("a.html"), refresh("a.html")), [])
+
+    def test_a_link_that_moves_to_another_row_is_reported(self) -> None:
+        rows = lambda a, b: f'<ul><li>Alpha <a href="{a}">mehr</a></li><li>Beta <a href="{b}">mehr</a></li></ul>'  # noqa: E731
+        found = kinds(rows("#a", "#b"), rows("#b", "#a"))
+        self.assertEqual(set(found), {"link"})
+        self.assertEqual(kinds(rows("#a", "#b"), rows("#a", "#b")), [])
+
+    def test_an_edited_figure_inside_a_link_is_one_difference(self) -> None:
+        self.assertEqual(kinds('<p>Seite <a href="#x">12 Reden</a> hier</p>', '<p>Seite <a href="#x">13 Reden</a> hier</p>'), ["text"])
+
+    def test_a_lost_and_an_added_link_are_reported(self) -> None:
+        self.assertEqual(kinds('<p>Quelle <a href="#x">DIP</a></p>', "<p>Quelle DIP</p>"), ["link"])
+        self.assertEqual(kinds("<p>Quelle DIP</p>", '<p>Quelle <a href="#x">DIP</a></p>'), ["link"])
+
+    def test_a_wrapper_that_moves_a_link_with_its_text_is_not_a_difference(self) -> None:
+        self.assertEqual(kinds('<p>a <a href="#x">b</a> c</p>', '<div><p>a</p><section><a href="#x">b</a></section><p>c</p></div>'), [])
+
+    def test_stylesheet_icon_and_preload_links_are_not_content(self) -> None:
+        old = '<link rel="stylesheet" href="a.css"><link rel="icon" href="a.ico"><link rel="preload" href="a.woff" as="font">'
+        new = '<link rel="stylesheet" href="s/b.css"><link rel="shortcut icon" href="b.ico"><link rel="modulepreload" href="b.js">'
+        self.assertEqual(kinds(old, new), [])
+        self.assertEqual(kinds('<link rel="canonical" href="a">', '<link rel="canonical" href="b">'), ["link"])
+
+
+class DataTests(unittest.TestCase):
+    def test_a_changed_data_value_is_reported_with_its_attribute(self) -> None:
+        code, out, _ = compare_pages('<li data-id="1">a</li>', '<li data-id="2">a</li>')
+        self.assertEqual(code, 1)
+        [(kind, detail)] = differences(out)
+        self.assertEqual(kind, "data")
+        self.assertIn("data-id", detail)
+
+    def test_a_lost_added_or_moved_data_attribute_is_reported(self) -> None:
+        self.assertEqual(kinds('<li data-id="1">a</li>', "<li>a</li>"), ["data"])
+        self.assertEqual(kinds("<li>a</li>", '<li data-id="1">a</li>'), ["data"])
+        rows = lambda first, second: f"<ul><li {first}>a</li><li {second}>b</li></ul>"  # noqa: E731
+        self.assertEqual(set(kinds(rows('data-x="7"', ""), rows("", 'data-x="7"'))), {"data"})
+
+    def test_data_component_is_skipped_and_data_tip_is_a_label(self) -> None:
+        self.assertEqual(kinds("<p>a</p>", '<p data-component="vote-strip">a</p>'), [])
+        self.assertEqual(kinds('<p data-component="a">a</p>', '<p data-component="b">a</p>'), [])
+        self.assertEqual(kinds('<p data-tip="12">a</p>', '<p data-tip="13">a</p>'), ["label"])
+
+
+class StyleTests(unittest.TestCase):
+    def test_a_changed_bar_width_is_reported(self) -> None:
+        self.assertEqual(kinds('<span style="width:34%"></span>', '<span style="width:35%"></span>'), ["style"])
+        self.assertEqual(kinds('<span style="width:34%"></span>', "<span></span>"), ["style"])
+
+    def test_the_property_name_does_not_matter(self) -> None:
+        self.assertEqual(kinds('<span style="width:34%"></span>', '<span style="--share:34.0%"></span>'), [])
+        self.assertEqual(kinds('<span style="width: 34%; height:2px"></span>', '<span style="height:9px;--w:34%"></span>'), [])
+
+    def test_a_bar_before_or_after_its_count_is_the_same_content(self) -> None:
+        bar = '<span class="bar" style="width:34%" title="SPD: 12"></span>'
+        self.assertEqual(kinds(f"{bar}<b>12</b>", f"<b>12</b>{bar}"), [])
+
+    def test_colours_and_pixel_values_are_not_compared(self) -> None:
+        self.assertEqual(kinds('<span style="color:#b91c1c;margin:4px">x</span>', '<span class="tone">x</span>'), [])
+        self.assertEqual(kinds('<span style="height:12px">x</span>', '<span style="height:14px">x</span>'), [])
+
+
+class StateTests(unittest.TestCase):
+    def test_a_changed_result_pill_is_reported(self) -> None:
+        pill = lambda name: f'<span class="vote-result-{name} pill">angenommen</span>'  # noqa: E731
+        self.assertEqual(kinds(pill("accepted"), pill("rejected")), ["state"])
+        self.assertEqual(kinds(pill("accepted"), pill("accepted")), [])
+
+    def test_stimme_classes_and_their_badge_form_mean_the_same(self) -> None:
+        self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="vote-no">Ja</span>'), ["state"])
+        self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="badge vote-badge yes">Ja</span>'), [])
+        self.assertEqual(kinds('<span class="badge vote-badge yes">Ja</span>', '<span class="badge vote-badge no">Ja</span>'), ["state"])
+
+    def test_muted_is_gained_and_lost(self) -> None:
+        self.assertEqual(kinds("<p>a</p>", '<p class="muted">a</p>'), ["state"])
+        self.assertEqual(kinds('<p class="muted">a</p>', '<p class="note">a</p>'), ["state"])
+        self.assertEqual(kinds('<p class="muted">a</p>', '<div class="note muted">a</div>'), [])
+
+    def test_week_figures_and_source_status(self) -> None:
+        self.assertEqual(kinds('<span class="week-delta up">+3</span>', '<span class="week-delta down">+3</span>'), ["state"])
+        self.assertEqual(kinds('<li class="status-row status-ready">a</li>', '<li class="status-row status-partial">a</li>'), ["state"])
+        self.assertEqual(kinds('<li class="status-row status-ready">a</li>', '<li class="row status-ready">a</li>'), [])
+
+    def test_aria_current_moves_with_its_item(self) -> None:
+        nav = lambda first, second: f'<nav><a href="#a" {first}>Eins</a><a href="#b" {second}>Zwei</a></nav>'  # noqa: E731
+        self.assertEqual(kinds(nav('aria-current="page"', ""), nav("", 'aria-current="page"')), ["state"])
+        self.assertEqual(kinds(nav('aria-current="page"', ""), nav('aria-current="page"', "")), [])
+
+    def test_hidden_is_lost_or_gained(self) -> None:
+        self.assertEqual(kinds("<p hidden>a</p>", "<p>a</p>"), ["state"])
+        self.assertEqual(kinds("<p>a</p>", "<p hidden>a</p>"), ["state"])
+
+    def test_open_moves_between_two_textless_bars(self) -> None:
+        bars = lambda first, second: (  # noqa: E731
+            f'<span class="spark-bar{first}" style="height:30%" title="W1"></span>'
+            f'<span class="spark-bar{second}" style="height:55%" title="W2"></span>'
+        )
+        found = kinds(bars(" open", ""), bars("", " open"))
+        self.assertEqual(found, ["state"])  # "open" with the first bar's figures became "open" with the second's
+        self.assertEqual(kinds(bars(" open", ""), bars(" open", "")), [])
+
+    def test_a_gap_cap_and_a_class_only_layout_rename_are_not_confused(self) -> None:
+        self.assertEqual(kinds('<span class="spark-gap"></span>', '<span class="spark-gap"></span>'), [])
+        self.assertEqual(kinds('<span class="spark-gap"></span>', "<span></span>"), ["state"])
+
+    def test_fraktion_classes_are_compared_once_the_old_page_has_them(self) -> None:
+        old = '<li class="f-spd">SPD</li><li class="f-cdu">CDU</li>'
+        self.assertEqual(kinds(old, '<li class="f-spd">SPD</li><li>CDU</li>'), ["state"])
+        self.assertEqual(kinds(old, '<li class="x f-spd">SPD</li><li class="f-cdu y">CDU</li>'), [])
+
+    def test_fraktion_classes_only_the_new_page_has_are_skipped_and_counted(self) -> None:
+        code, out, _ = compare_pages("<li>SPD</li><li>CDU</li>", '<li class="f-spd">SPD</li><li class="f-cdu">CDU</li>')
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertRegex(out, r"Fraktion class 0 / 2")
+
+
+class IdTests(unittest.TestCase):
+    def test_a_lost_id_is_reported(self) -> None:
+        self.assertEqual(kinds('<h2 id="top-1">Eins</h2>', "<h2>Eins</h2>"), ["id"])
+
+    def test_an_added_id_is_not_reported(self) -> None:
+        self.assertEqual(kinds("<h2>Eins</h2>", '<h2 id="top-1">Eins</h2>'), [])
+
+    def test_two_swapped_ids_are_reported(self) -> None:
+        both = lambda a, b: f'<h2 id="{a}">Eins</h2><p>Text</p><h2 id="{b}">Zwei</h2>'  # noqa: E731
+        self.assertEqual(set(kinds(both("top-1", "top-2"), both("top-2", "top-1"))), {"id"})
+
+    def test_an_id_that_moves_to_other_content_is_reported(self) -> None:
+        self.assertEqual(kinds('<h2 id="a">Eins</h2><h2>Zwei</h2>', '<h2>Eins</h2><h2 id="a">Zwei</h2>'), ["id"])
+
+    def test_an_id_that_now_stands_twice_is_reported(self) -> None:
+        self.assertEqual(kinds('<h2 id="a">Eins</h2><h2>Zwei</h2>', '<h2 id="a">Eins</h2><h2 id="a">Zwei</h2>'), ["id"])
+
+    def test_a_renamed_wrapper_around_an_id_is_not_a_difference(self) -> None:
+        self.assertEqual(kinds('<h2 id="a">Eins</h2>', '<section><div id="a"><h2>Eins</h2></div></section>'), [])
+
+
+class SkippedTests(unittest.TestCase):
+    def test_what_was_skipped_is_counted_per_side(self) -> None:
+        old = '<script>1</script><style>a{}</style><div class="dev-only">x</div><p style="color:red;margin:2px">a</p>'
+        new = (
+            '<script>1</script><script>2</script><style>a{}</style><div class="dev-only">x</div>'
+            '<p data-component="c" style="color:blue">a</p><svg><path d="M0 0L1 1"/><circle cx="1"/></svg>'
+            '<link rel="stylesheet" href="x.css">'
+        )
+        code, out, _ = compare_pages(old, new)
+        self.assertEqual((code, differences(out)), (0, []))
+        for counted in (
+            "script 1 / 2", "style 1 / 1", "dev-only 1 / 1", "data-component 0 / 1",
+            "inline value 2 / 1", "SVG shape 0 / 2", "asset link 0 / 1",
+        ):
+            self.assertIn(counted, out)
+
+    def test_nothing_skipped_says_so(self) -> None:
+        _, out, _ = compare_pages("<p>a</p>", "<p>a</p>")
+        self.assertIn("Skipped: nothing", out)
+
+    def test_svg_shape_coordinates_are_not_compared_but_text_in_a_chart_is(self) -> None:
+        shape = lambda d, label: f'<svg><path d="{d}" data-x="{d}"/><text>{label}</text></svg>'  # noqa: E731
+        self.assertEqual(kinds(shape("M0 0", "12"), shape("M5 5", "12")), [])
+        self.assertEqual(kinds(shape("M0 0", "12"), shape("M0 0", "13")), ["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()
