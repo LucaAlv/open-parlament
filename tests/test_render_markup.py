@@ -232,7 +232,9 @@ class HrefTests(unittest.TestCase):
 
 #: Every trusted() call in scripts/render/: (file, function, reason). A new row is
 #: a hole in the escaping, so a reviewer checks that the markup holds no data.
-TRUSTED_CALLS: set[tuple[str, str, str]] = set()
+TRUSTED_CALLS: set[tuple[str, str, str]] = {
+    ("shell.py", "page", "fixed script, holds no data"),
+}
 
 
 def render_sources() -> list[tuple[str, ast.Module]]:

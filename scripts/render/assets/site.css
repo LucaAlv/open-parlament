@@ -216,3 +216,114 @@ a {
 a:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 ::selection { background: var(--ink); color: var(--ground); }
+
+/* Page. Every band keeps the same width and gutter. */
+:root { --gutter: var(--s5); --section: var(--s8); }
+@media (max-width: 760px) { :root { --gutter: var(--s4); --section: var(--s6); } }
+.site, main, .site-foot {
+  max-width: calc(var(--page) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+main { padding-block: var(--s6) var(--section); }
+main:focus { outline: none; }
+main > section + section { margin-top: var(--section); }
+
+.skip {
+  position: absolute;
+  left: var(--gutter);
+  top: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding-inline: var(--s4);
+  background: var(--ink);
+  color: var(--ground);
+}
+.skip:not(:focus) { clip-path: inset(50%); height: 1px; min-height: 0; width: 1px; overflow: hidden; white-space: nowrap; }
+
+/* Header */
+.site {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding-top: var(--s3);
+}
+.brand, .theme { display: inline-flex; align-items: center; min-height: var(--target); }
+.brand {
+  justify-self: start;
+  font: var(--t-heading-3);
+  letter-spacing: var(--ls-heading-3);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.brand:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.theme {
+  /* Shown by the script, which alone makes it work; its place is kept. */
+  visibility: hidden;
+  justify-content: flex-end;
+  min-width: 4.5em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--t-note);
+  letter-spacing: var(--ls-note);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.theme[data-ready] { visibility: visible; }
+.theme:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
+
+/* Navigation: wraps, hides nothing. */
+.site-nav {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s5);
+  font: var(--t-nav);
+  letter-spacing: var(--ls-nav);
+}
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  text-decoration: none;
+}
+.site-nav a:hover, .site-nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--ink);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.4em;
+}
+@media (max-width: 760px) {
+  .site-nav { column-gap: var(--s1); font-size: 0.9375rem; letter-spacing: -0.01em; }
+  .site-nav a { padding-inline: var(--s1); }
+  .site-nav { margin-inline: calc(-1 * var(--s1)); }
+}
+
+/* Page head */
+.page-head { display: grid; gap: var(--s3); justify-items: start; margin-bottom: var(--s7); }
+.page-head h1 { overflow-wrap: anywhere; hyphens: manual; }
+.back { font: var(--t-note); letter-spacing: var(--ls-note); }
+.back a { display: inline-flex; align-items: center; min-height: var(--target); }
+.stand { font: var(--t-note); letter-spacing: var(--ls-note); color: var(--ink-2); }
+@media (max-width: 760px) { .page-head { margin-bottom: var(--s6); } }
+
+/* Footer */
+.site-foot {
+  display: grid;
+  gap: var(--s4);
+  padding-block: var(--s5) var(--s7);
+  font: var(--t-note);
+  letter-spacing: var(--ls-note);
+}
+.site-foot::before { content: ""; border-top: 1px solid var(--hair); }
+.prov, .data-note { max-width: var(--measure); }
+.prov b { font-weight: 600; }
+.foot-nav { display: flex; flex-wrap: wrap; column-gap: var(--s5); }
+.foot-nav a { display: inline-flex; align-items: center; min-height: var(--target); }
+.foot-nav a[aria-current] { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
