@@ -4,12 +4,12 @@ How data releases are cut, which of them count as stable, and what may change be
 
 ## Before the first publication
 
-Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#amendment-2026-12-14-the-first-release-goes-out-without-an-outside-answer), keep the [processing record and DPIA assessment](legal/clinic-2026-11/README.md) with the operator’s private papers. The project address in `SECURITY.md`, the form `.github/VULNERABILITY_REPORT.yml` and the „Vertrauliche Anfragen“ section of `DATA.md` and `CHANGES.md` come with [PR #299](https://github.com/LucaAlv/open-parlament/pull/299); merge it before the first `--publish`. Then check that a test e-mail to the address in `SECURITY.md` arrives and that the confidential form (`SECURITY.md`, „Vertrauliche Anfragen“ in `DATA.md` and `CHANGES.md`) opens from a GitHub account other than the owner’s and shows the project’s own fields. GitHub shows its default form when it cannot read `.github/VULNERABILITY_REPORT.yml`, and shows the owner a different page. Keep the operator’s private details out of Git.
+Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#amendment-2026-12-14-the-first-release-goes-out-without-an-outside-answer), keep the [processing record and DPIA assessment](legal/clinic-2026-11/README.md) with the operator’s private papers. Check that a test e-mail to the address in `SECURITY.md` arrives and that the confidential form (`SECURITY.md`, „Vertrauliche Anfragen“ in `DATA.md` and `CHANGES.md`) opens from a GitHub account other than the owner’s and shows the project’s own fields. GitHub shows its default form when it cannot read `.github/VULNERABILITY_REPORT.yml`, and shows the owner a different page. Keep the operator’s private details out of Git.
 
 ## Two kinds of release
 
 **Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `CHANGES.md`, `changes.json` and `SHA256SUMS`, and `--publish` creates one GitHub release for it.
-- It is published only if every check of the release script passes.
+- It is published only if every check of the release script passes. One of them asks DIP, at that moment, which sittings it lists: a release waits until every sitting from Wahlperiode 18 on with XML is in the export or on its exclusion record.
 - Every main release is kept, with its date and checksums.
 - Until "Scheduled data-release workflow" (TODOS.md) is built, each main release is cut by hand. After that, one is cut for each completed Sitzungswoche.
 

@@ -1699,6 +1699,8 @@ def week_comparison(current: dict[str, Any], previous: dict[str, Any] | None) ->
 def vorgang_occurrences(
     weeks: dict[tuple[int, int], list[dict[str, Any]]],
     current_week: tuple[int, int],
+    *,
+    after_cut: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
     """Every appearance of every procedure id up to and including `current_week`.
 
@@ -1707,38 +1709,53 @@ def vorgang_occurrences(
     and vorgangsposition), with no dedup: the radar trace and the returning card
     each apply their own rules on top of this. Occurrences are in week order, and
     in agenda order within a week.
+
+    ``after_cut`` adds, after each cut sitting's stored Tagesordnungspunkte, the
+    Vorgangspositionen DIP lists after its cut (``positions_after_cut``), twins
+    included, with ``index`` None, ``after_cut`` True and the sitting's number
+    (``sitting``). They follow the stored ones, so a Vorgang stored before the cut
+    and listed again after it is first found where its Tagesordnungspunkt is.
     """
     occurrences: dict[str, list[dict[str, Any]]] = {}
+
+    def add(records: list[tuple[str, dict[str, Any], bool]], base: dict[str, Any]) -> None:
+        seen_here: set[str] = set()
+        for vorgang_id, record, is_twin in records:
+            if not vorgang_id or vorgang_id in seen_here:
+                continue
+            seen_here.add(vorgang_id)
+            occurrences.setdefault(vorgang_id, []).append(
+                {
+                    **base,
+                    "vorgangsposition": record.get("vorgangsposition"),
+                    "titel": record.get("titel"),
+                    "vorgangstyp": record.get("vorgangstyp"),
+                    "twin": is_twin,
+                }
+            )
+
+    def with_twins(positions: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any], bool]]:
+        records = [(str(p.get("vorgang_id") or ""), p, False) for p in positions]
+        for position in positions:
+            for twin in position.get("mitberaten") or []:
+                records.append((str(twin.get("id") or ""), twin, True))
+        return records
+
     for week in sorted(weeks):
         if week > current_week:
             continue
         for entry in weeks[week]:
             report = entry.get("report") or {}
             protocol = _entry_protocol(entry)
+            base = {"week": week, "label": week_label(week), "dokumentnummer": protocol.get("dokumentnummer"),
+                    "page_path": entry.get("page_path")}
             for item in report.get("agenda_items") or []:
-                positions = (item.get("api") or {}).get("positions") or []
-                records = [(str(p.get("vorgang_id") or ""), p, False) for p in positions]
-                for position in positions:
-                    for twin in position.get("mitberaten") or []:
-                        records.append((str(twin.get("id") or ""), twin, True))
-                seen_here: set[str] = set()
-                for vorgang_id, record, is_twin in records:
-                    if not vorgang_id or vorgang_id in seen_here:
-                        continue
-                    seen_here.add(vorgang_id)
-                    occurrences.setdefault(vorgang_id, []).append(
-                        {
-                            "week": week,
-                            "label": week_label(week),
-                            "dokumentnummer": protocol.get("dokumentnummer"),
-                            "page_path": entry.get("page_path"),
-                            "index": source_index(item.get("index")),
-                            "vorgangsposition": record.get("vorgangsposition"),
-                            "titel": record.get("titel"),
-                            "vorgangstyp": record.get("vorgangstyp"),
-                            "twin": is_twin,
-                        }
-                    )
+                add(with_twins((item.get("api") or {}).get("positions") or []),
+                    {**base, "index": source_index(item.get("index"))})
+            if after_cut:
+                for position in positions_after_cut(report):
+                    add(with_twins([position]), {**base, "index": None, "after_cut": True,
+                                                 "sitting": sitting_number(entry)})
     return occurrences
 
 
@@ -1963,6 +1980,36 @@ def report_cut(report: dict[str, Any]) -> dict[str, Any] | None:
         "zu_protokoll": sum(1 for entry in entries if entry.get("kind") == "zu_protokoll"),
         "indexed": protocol_cut.dip_indexed(report),
     }
+
+
+#: The keys of a stored Tagesordnungspunkt that hold its ``<rede>`` units, each by ``rede_id``.
+_REDE_KEYS = ("xml_speakers", "xml_contributions", "xml_withheld", "xml_withheld_contributions")
+
+
+def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Vorgangspositionen DIP lists for a cut sitting (``api_records.vorgangspositionen``)
+    that lie after its cut (``protocol_cut.after_cut``), in page order: what was
+    called in the part the file does not print. [] for a whole sitting and a cut
+    without a page.
+
+    The cut is the last ``<rede>``, but a file can still print a Tagesordnungspunkt
+    after the one that holds it, without a Rede (19/55). A position whose title
+    matches (``vote_links.title_matches``) the heading of such a later stored
+    Tagesordnungspunkt is left out: it was called in the printed part. Only those
+    later ones are compared, since the title rule also matches wrong ones."""
+    cut = (report.get("validation_summary") or {}).get("protocol_cut")
+    if not cut or cut.get("page") is None:
+        return []
+    cut_at = (int(cut["page"]), cut.get("quadrant") or "")
+    items = report.get("agenda_items") or []
+    holding = [n for n, item in enumerate(items)
+               if any(isinstance(unit, dict) and unit.get("rede_id") == cut.get("last_rede_id")
+                      for key in _REDE_KEYS for unit in item.get(key) or [])]
+    later = [str(item.get("heading") or "") for item in items[holding[-1] + 1:]] if holding else []
+    positions = [p for p in (report.get("api_records") or {}).get("vorgangspositionen") or [] if isinstance(p, dict)]
+    after = [p for p in positions if protocol_cut.after_cut(protocol_cut._place(p), cut_at)
+             and not any(vote_links.title_matches(heading, p.get("titel")) for heading in later)]
+    return sorted(after, key=lambda p: protocol_cut._place(p) or (0, ""))
 
 
 def pdf_page_href(protocol: dict[str, Any], page: Any) -> str | None:

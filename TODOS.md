@@ -14,7 +14,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 - E4 roll-call re-filing (v0.34.0.0), shared Redner-IDs (v0.35.0.0), coverage gate PR 1 and PR 2 (v0.37.0.0, v0.39.0.0, ADR 0005), ADR 0004 kinds (v0.40.0.0), the registry fix (v0.41.0.0). A fresh reference store of 718 sittings (2026-11-12).
 
 **Stage 1: the data release.** Needs no redesign, no site host and no A4 slice.
-1. "Coverage gate before the first data release". Today 806 sittings (2026-11-21): WP 18 244 of 245, WP 19 all 239, WP 20 214, WP 21 109. Only 18/20 stays out. 18/62 and 18/90 came back on 2026-11-20 and 21/107 to 21/109 on 2026-11-21. Owed on this store before the release: the store gate (step 8) and the CPP-BT figures. Both redone on 2026-11-30 after the replay on v0.48.1.0 (7970644, speech rule 20, Reden 61,637 → 61,104, Beiträge 45,991 → 46,510, withheld 100 → 99, each move the one the CHANGELOG names for #213, #214, #217, #223 and #231; no vote moved). Gate: all 21 checks pass, 35 contested votes, 0 release refusals, 33 cut sittings (receipt `.context/gate-2026-11-30-receipt.json`). CPP-BT: every figure in `docs/data-methods.md` confirmed by measurement (81,397 shared ids, 0 only ours, 2,362 only theirs, all classified or known; 1,700 ratio rows, down from 1,862). Rollback copy `.context/site.pre-v0.48.1` (+ `.site.pre-v0.48.1.private`). **Redone 2026-12-14 on v0.48.51.0** (a173981, speech rule 22): the `--offline --repersist` of `.context/site` moved only Reden 61,104 → 61,103 (18/191 Veit, #295); Beiträge 46,510, withheld units 99, withheld turns 166, votes 736 and vote links 676 stay. Gate: all 22 checks pass, among them `no_unlisted_dip_typed_rede` (the 18/54 block is gone) and `withheld_would_be_matches_reports` (receipt `.context/gate-2026-12-14-receipt.json`, 1,601 s). CPP-BT 2026-09-19 (zip SHA-256 `d40cd969…5b186dee`): 81,396 shared ids, 0 only ours, 2,363 only theirs, all classified or known, 1,699 ratio rows; the moved figures are restated in `docs/data-methods.md` (v0.48.51.1). A release dry run with `--initial` of version 2026.12.14 (export format 38) passes. Logs in `.context/run-2026-12-14/`; rollback copy `.context/site.pre-v0.48.51` (+ `.site.pre-v0.48.51.private`). A store rebuilt on a later main owes both again.
+1. "Coverage gate before the first data release". Today 813 sittings (2026-12-17): WP 18 244 of 245, WP 19 all 239, WP 20 214, WP 21 116. Only 18/20 stays out. 18/62 and 18/90 came back on 2026-11-20 and 21/107 to 21/109 on 2026-11-21. Owed on this store before the release: the store gate (step 8) and the CPP-BT figures. Both redone on 2026-11-30 after the replay on v0.48.1.0 (7970644, speech rule 20, Reden 61,637 → 61,104, Beiträge 45,991 → 46,510, withheld 100 → 99, each move the one the CHANGELOG names for #213, #214, #217, #223 and #231; no vote moved). Gate: all 21 checks pass, 35 contested votes, 0 release refusals, 33 cut sittings (receipt `.context/gate-2026-11-30-receipt.json`). CPP-BT: every figure in `docs/data-methods.md` confirmed by measurement (81,397 shared ids, 0 only ours, 2,362 only theirs, all classified or known; 1,700 ratio rows, down from 1,862). Rollback copy `.context/site.pre-v0.48.1` (+ `.site.pre-v0.48.1.private`). **Redone 2026-12-14 on v0.48.51.0** (a173981, speech rule 22): the `--offline --repersist` of `.context/site` moved only Reden 61,104 → 61,103 (18/191 Veit, #295); Beiträge 46,510, withheld units 99, withheld turns 166, votes 736 and vote links 676 stay. Gate: all 22 checks pass, among them `no_unlisted_dip_typed_rede` (the 18/54 block is gone) and `withheld_would_be_matches_reports` (receipt `.context/gate-2026-12-14-receipt.json`, 1,601 s). CPP-BT 2026-09-19 (zip SHA-256 `d40cd969…5b186dee`): 81,396 shared ids, 0 only ours, 2,363 only theirs, all classified or known, 1,699 ratio rows; the moved figures are restated in `docs/data-methods.md` (v0.48.51.1). A release dry run with `--initial` of version 2026.12.14 (export format 38) passes. Logs in `.context/run-2026-12-14/`; rollback copy `.context/site.pre-v0.48.51` (+ `.site.pre-v0.48.51.private`). **Redone 2026-12-17 on the updated copy with 21/110 to 21/116** (figures under "Coverage gate before the first data release"): all 22 gate checks pass, 37 contested votes, 0 release refusals, 34 cut sittings. CPP-BT 2026-09-19 gives the same figures as on 2026-12-14 for the 791 sittings both hold; the sittings it does not hold rise from 15 to 22, and two counts of our own store that DATA.md names in that section rise with the new sittings: `nested:` rows 4,064 → 4,102, rows without a `rede_id` 19,899 → 19,983. The copy and its receipt (`.context/run-2026-12-17/gate-receipt.json`) are in the worktree `sittings-21-110`; the main checkout's `.context/site` still holds 806 sittings until the copy replaces it. A store rebuilt on a later main owes both again.
 2. Correctness P1s:
    - ~~"Correct the WP 19/20 roll-call group misattributions (E4)", merged as #138; the repersist is owed.~~ **Done 2026-11-12:** the owner rebuilt the store online from 28799ac instead of repersisting it. The new reference store, `.context/site`, holds the E4 correction exactly as recorded: 100 Stimmen, 55 roll-calls, the six MdBs and the committed TSV byte for byte (`docs/plans/e4-repersist.md`, "Outcome").
    - ~~"The carried-forward registry diverges from a fresh build after A3", part 2, with "Registry `ever_mdb` evidence still marks 151 Bundesrat members as former MdBs".~~ **Done 2026-11-13** (see Completed). Follow-ups: ~~"Roster MdB records that never join their speaker"~~ (v0.46.53.0), "Government-office DIP records: a second person without a page", "Registry fix review: deferred findings".
@@ -24,14 +24,14 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~Before T4: facts must treat a sitting with withheld Reden as partial (P1 under "Found by PR 2's ship review" in the coverage gate entry).~~ **Built in PR A of `docs/plans/withheld-before-t4.md`** (2026-11-14, ADR 0005 "Facts").
 3. "Main and stable releases": ~~the review checklist~~ (done 2026-11-15) and ~~the policy text~~ (`docs/release-policy.md`, 2026-11-20). Left for the first release: the swap of the `CLAUDE.md` section on the day of the first `--publish`, ~~the owner's sign-off of the thresholds~~ (signed off 2026-11-21), and the first review record.
 4. ~~"Rename the project to open-parlament".~~ Done 2026-11-30 (PR A #235 and PR B). ~~"Comparison and joinable ids in DATA.md"~~ is written (2026-11-20, see Completed); "Vergleich section in DATA.md: what it leaves open" holds the rest.
-5. **Before the first `--publish`** keep the [processing record and DPIA assessment](docs/legal/clinic-2026-11/README.md) with the operator's private details and decision (ADR 0003, amendment 2026-12-14, condition 3). The public texts were revised 2026-12-15. The confidential request channel works without the website since 2026-12-17 (condition 2: GitHub private reporting is on and the address is live), but the repository texts that name it (`SECURITY.md`, `.github/VULNERABILITY_REPORT.yml`, „Vertrauliche Anfragen“ in `DATA.md` and `CHANGES.md`) wait for PR #299 to merge; left after that is the owner check of the rendered form ("Contribution governance: the half that needs the domain"). The clinic packet was never sent. Neither external answer gates publication. The MdB-Stammdaten notice is written (export format 39). Zenodo account and trademark check done 2026-11-21.
+5. **Before the first `--publish`** keep the [processing record and DPIA assessment](docs/legal/clinic-2026-11/README.md) with the operator's private details and decision (ADR 0003, amendment 2026-12-14, condition 3). The public texts were revised 2026-12-15. The confidential request channel works without the website since 2026-12-17 (condition 2); left is the owner check of the rendered form ("Contribution governance: the half that needs the domain"). The clinic packet was never sent. Neither external answer gates publication. The MdB-Stammdaten notice is written (export format 39). Zenodo account and trademark check done 2026-11-21.
 6. The first release: the first real `--publish` of "Write the release script", "A DOI per release and a citation file" (DOI on stable releases only). By condition 1 of ADR 0003's amendment of 2026-12-14, the first releases are main releases only; the first stable release and its DOI wait. Items 1–5 of "Release pipeline: deferred /ship review findings", which had to come first, are done (2026-11-17).
 7. "Public repository: follow-ups": the two GitHub settings are on (2026-11-21); the test-excerpt question rides on the e-mail of item 5. On the day of the first `--publish`: open the `data-quality` issues, the roadmap milestones and a few contributor issues (decided 2026-11-26).
 
 **Stage 2: the public site.** Daily view plus one analysis.
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
    - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
-   - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17); `scripts/compare_page_content.py` and `tests/_page.py` land separately;
+   - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17), ~~`scripts/compare_page_content.py` and `tests/_page.py`~~ (v0.49.8.0);
    - step 2, the pilot restyle of `votes/index.html`;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
@@ -131,7 +131,7 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 **Priority:** P3
 **Depends on:** None
 
-### Protokoll XML files that stop mid-sitting (33 sittings)
+### Protokoll XML files that stop mid-sitting (33 sittings on 2026-11-23, 34 since 21/115)
 
 **What:** The check of 2026-11-23 found that 429 of the 435 missing Reden zu Protokoll, and 1,189 spoken Reden DIP lists (WP 19 41, WP 20 389, WP 21 759), are in the part of 33 sittings the Protokoll XML does not print: it is the first edition, and dserver never replaced it (`docs/source-errors.md` E16, `docs/plans/zu-protokoll-gap.md`). DATA.md names it. Left: (1) build `docs/plans/cut-protocols.md` (D1, D2 and D3 decided; step 0 done 2026-11-24): mark the 33 sittings incomplete: detect the notice at parse time, compare with DIP's Reden after the last `<rede>`, make Period completeness false, show it in the dossier, export it. Moves Fakten. (2) E16 goes to the Bundestag: the owner sends it themselves (contact in `docs/source-errors.md`); set E16 to sent when they say so. (3) After the first release, if the XML stays: read the rest from the PDF, pilot on 20/147, 20/178, 21/40, 21/83 and 21/99. (4) Not read: the other 28 PDFs beyond their closing line, the 11 votes without a TOP in these sittings.
 
@@ -852,23 +852,17 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### Daten's `.table-scroll` regions lack `tabindex="0"`
+### Daten's scroll regions: what the landing review left open
 
-**What:** The Daten page wraps its wide tables in `<div class="table-scroll">` (`build_site.py` 6241, 6388, 6418, 6425; CSS at 6581), but DESIGN.md (Accessibility) says scrolling regions take `tabindex="0"`, so a keyboard reader cannot scroll them. The Puls sparkline table's `.spark-table-scroll` (`render_html.render_sparkline_table`) shows the form: `tabindex="0" role="region"` with an `aria-label`, and a `:focus-visible` ring.
+**What:** Findings of the fresh-eyes review of the change that made Daten's `.table-scroll` regions focusable (2026-12-18, v0.49.7.1). None is a wrong figure.
+1. The three code blocks under „Drei Wege zu den Daten“ (`.loslegen pre` in `build_site._daten_page_styles`) scroll sideways too (548 to 846px wide in a 331px box at 375px) and have no `tabindex="0"`, which DESIGN.md (Accessibility) asks of scrolling regions.
+2. The collapsed list of relationships opens under „Alle 52 Beziehungen“ but holds rows 9 to 52; the first 8 stand in the table above (`build_site.render_daten_schema`). The region's `aria-label` says „Weitere Beziehungen (44)“; the visible summary could say the same.
+3. Each recipe's result region has the same name as the `<section>` around it, so a screen reader's landmark list shows every title twice. „Ergebnis: …“ would tell them apart (`build_site.render_daten_recipes`).
+4. `tests/test_daten_page.py`: `test_every_table_scroll_region_is_focusable_and_named` skips a region whose `class` is not its first attribute.
 
-**Why:** A table wider than the screen must be reachable without a mouse.
+**Why:** The same keyboard and screen-reader readers meet items 1 to 3 on the same page.
 
 **Effort:** XS
-**Priority:** P4
-**Depends on:** None
-
-### Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes
-
-**What:** DESIGN.md (Lists) says Sitzungen lists the Sitzungen left out of the record „inside a `<details>`“, but `build_site.render_overview` builds none. When it gets one, it may opt into the print rule the Puls sparkline table uses (`.spark-table::details-content` in the Puls `@media print` block), so the list prints. The dossier's `<details class="cut-list">` (`render_html.py` 2019, „Von DIP genannt, nicht gedruckt“) also prints closed and is the other candidate. A rule for every `<details>` was rejected (speech texts, the nav menu, vote-wall lists).
-
-**Why:** What the site lists on screen should not vanish on paper.
-
-**Effort:** S
 **Priority:** P4
 **Depends on:** None
 
@@ -941,39 +935,29 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### The Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed
+### What the landing review of the Puls radar cut notes left (2026-12-17)
 
-**What:** The radar's trace of a Vorgang's first call (`render_html.vorgang_occurrences`, read for the radar rows) reads every earlier week's `agenda_items`, which stop at the cut for a cut Protokoll file (ADR 0006). A Vorgang first called after an earlier week's cut shows a later first call, or none, and the page-head note names only the shown week's cut sittings. The „Wieder auf der Tagesordnung“ card names earlier weeks' cut sittings since 2026-12-13 (`build_site.returning_cut_note`); the radar could name them the same way, under its method note. Found while planning the Puls cut-notes branch (2026-12-12).
+**What:** None of these moves a figure or is reached by the reference store, unless it says so. (1) **Returning card from DIP's record (owner decision):** „Wieder auf der Tagesordnung“ still counts stored Tagesordnungspunkte only (`returning_vorgaenge` reads the plain `vorgang_occurrences`); reading DIP's Vorgangspositionen after a cut, as the radar now does, would correct it but move its count. (2) **Spacing:** the radar's cut note stands flush under the method text, because `.week-note` sets no margin; it needs a CSS rule in the restyle. No page shows the note today. (3) **First calls missing for other reasons:** against DIP's full list, 46 of 1,478 radar rows still have a wrong or missing first call, because some Vorgangspositionen match no stored Tagesordnungspunkt: 43 in whole sittings, 3 in cut ones before the cut (21/14, 21/37, 21/102). Examples: 20/188, 20/85, 21/14. (4) **Latent gaps in `render_html.positions_after_cut`:** a cut without `page` gives no after-cut positions, and `protocol_cut.after_cut` credits nothing on the cut's page when the cut has no quadrant; `build_site.radar_cut_note` names neither, so such a first call would be missing without a note (0 of 33 cuts have no page). `int(cut["page"])` would raise on a non-numeric page, and a cut without `last_rede_id` would match units that lack a `rede_id`; the writer always sets both. (5) **`radar_cut_note` wording and duplicates:** it judges each report on its own, so of two reports of one sitting a copy without records names the sitting though the other's positions are read; and „bei DIP noch nicht vollständig erfasst“ blames DIP where only our report lacks `vorgangspositionen` (an acquisition gap). (6) **ADR 0006 „Readers“** says a note under the radar's method text names such a sitting; it shows only where the radar ranks a row. (7) **Feed:** `week-radar.json` carries no cut note at all (predates the branch), and `first_href` can now end in `#cut-gap-title` within `schema_version` 1, told apart by `first_after_cut`. (8) **Tests:** no test pins that puls.html's figures stay the same across a cut; only the replay of 2026-12-17 shows it. `docs/plans/todo-batch-7-puls-outward.md` shows the old trace key set (a historical plan).
 
-**Why:** A radar row can read as new in a week when its first call stood after an earlier cut.
+**Why:** Each cut note should name every figure and link a cut shortens, and say so where the store cannot tell.
 
 **Effort:** S
 **Priority:** P4
 **Depends on:** None
 
-### The Puls facts line counts a cut week's Reden and Tagesordnungspunkte without a note
+### What the ship review of the Puls radar cut notes left (2026-12-18)
 
-**What:** The page head's facts line „N Reden in M Tagesordnungspunkten“ (`render_front_page`) is a whole-week figure a cut sitting shortens too, but the note under it speaks only for the Rangfolge („… fehlen in der Rangfolge dieser Woche“). Widening its place to „in den Zahlen und der Rangfolge dieser Woche“ would cover both. Found while planning the Puls cut-notes branch (2026-12-12).
+**What:** Found by `/gstack-ship`'s review of PR #303 (v0.49.5.0). None moves a figure, and none is reached by the reference store. (1) **The title filter can drop a valid after-cut first call (Codex, Medium, Blocks: yes):** `render_html.positions_after_cut` leaves out any DIP Vorgangsposition whose title `vote_links.title_matches` a TOP printed after the cut's last Rede. That match is fuzzy and checks neither the Vorgang nor the page, so a distinct after-cut call whose title resembles a printed TOP (Codex's pair: a printed TOP on page 104 amending the Einkommensteuergesetz and the Umsatzsteuergesetz, and an after-cut call on page 105 amending only the Einkommensteuergesetz) loses its „Fortgesetzt“ trace and the feed's `first_after_cut` with no note. Measured on the reference store on 2026-12-18: of 33 cut sittings with a page, 521 after-cut positions are kept and 1 is dropped by the title filter: 19/55, Vorgang 239068 at 6038D, whose TOP is printed after the last Rede. That is the intended exclusion. Fix: require corroborating identity before excluding, such as a Drucksache shared between the position and the heading's `xml_drucksachen` or `called_drucksachen`, or the heading's `page_range`, and add Codex's pair as a regression test. (2) **No title filter when the cut's `last_rede_id` sits in no agenda item** (adversarial pass): `holding` is empty, so every printed TOP's position after the cut page counts as after the cut. Every cut in the store finds its Rede. (3) **The title match is a substring match** (adversarial pass): the same root as (1). (4) **`radar_cut_note` keys on `dip_indexed`** (adversarial pass): a cut that DIP indexed but that has no page credits no call yet is still named as traced. Cuts without a page are all unindexed in the store. (5) **`radar_cut_note` names every cut sitting in the window without a cap** (adversarial pass): wording only. (6) **`vorgang_occurrences` runs twice per front page**, once plain and once with `after_cut=True` (adversarial pass): efficiency only.
 
-**Why:** The note should name every figure the cut shortens.
-
-**Effort:** XS
-**Priority:** P4
-**Depends on:** None
-
-### What the landing review of the Puls cut-notes branch left (2026-12-13)
-
-**What:** None of these moves a figure or names a wrong sitting. (a) **Tests:** no test checks that the Wochenpuls and Redeanteil cards leave out a later week's cut sitting when an older week is shown (only the page head and the returning card have that test), or that two sittings on one weekday are both named; the code handles both (red-team reproduction). `WeekCutNoteBranchTests` passes its own `where` strings to `week_cut_note`, so it pins the template, and the render wiring of the tails is pinned only for the Reden-missing branch. (b) **Wording:** two earlier cut sittings in one week read „2 Sitzungen früherer Wochen“, plural for one week; each Wochenpuls and compared-week note states its place twice („… fehlt in den Werten aus KW 24/2026. Tagesordnungspunkte … fehlen in den Werten aus KW 24/2026.“), which the all-unindexed branch needs but the others read as heavy. (c) **Predates the branch:** on a shown week with no extracted Rede the radar shows no Rangfolge, yet a cut sitting's page-head note says Reden „fehlen in der Rangfolge dieser Woche“ (the old „in Redeanteil und Rangfolge“ had the same gap). (d) **From /gstack-ship's review (2026-12-13), none reached by the reference store:** the page-head note appends the Tagesordnungspunkte sentence unconditionally (`render_front_page`, `ranking_where`). On a cut sitting where DIP lists no Rede after the cut, only Reden zu Protokoll, it would read „keine Rede … fehlt in der Rangfolge dieser Woche. Tagesordnungspunkte … fehlen in der Rangfolge dieser Woche.“ The second sentence would then be false, because the Rangfolge never ranks an item without Reden. None of the 33 cut sittings has 0 Reden after the cut, so no page shows it today. Fix: add the tail only when the sum of `reden` is above 0, or the count is a floor or unindexed. `returning_cut_note` counts entries, not distinct `sitting_label`s, so two reports of one sitting would drop „dieser Woche“ and overcount the earlier ones; the store has no duplicate Dokumentnummer. Its docstring says „33 in the reference store“ where 33 is the total, so up to 32 earlier ones. On the comparison Redeanteil card the deltas also hold the compared week's cut sittings, which only the section head's „Vergleichswerte“ note names (predates the branch). „in dieser Zählung“ on the returning card covers its count but not the first-call links of each row, and it stands under an empty card too, with no count shown.
-
-**Why:** Each note should be pinned where it renders and read right in every branch.
+**Why:** (1) is the radar's one silent loss path: a first call that DIP records after a cut would vanish without the note that names the cut.
 
 **Effort:** S
-**Priority:** P4
+**Priority:** P3
 **Depends on:** None
 
 ### Coverage gate before the first data release
 
-**What:** The reference store holds 806 sittings since 2026-11-21 (718 before T4, 801 after it on 2026-11-17, 803 with 18/62 and 18/90 on 2026-11-20); only 18/20 stays on the record. The 2026-11-21 online update (`--backfill-incomplete --protocol-wahlperiode 21 --sleep 2`, on main 08d1e72) added 21/107 to 21/109 and re-fetched 21/104 and 21/105, whose Reden, Beiträge and TOP counts did not change: Reden 61,308 → 61,559, Beiträge 45,669 → 45,928, votes 727 → 736 (the 9 entries the roll-call list held for 21/108 and 21/109), vote links 701 → 710, withheld Reden 102 → 102. The store before it is `.context/dip-pulse-site.pre-21-update`. Decision N1 (2026-11-07) replaces the whole-sitting rule of 2026-10-22: one refused unit no longer keeps out a sitting. Before the first release:
+**What:** The reference store holds 806 sittings since 2026-11-21 (718 before T4, 801 after it on 2026-11-17, 803 with 18/62 and 18/90 on 2026-11-20); only 18/20 stays on the record. The 2026-11-21 online update (`--backfill-incomplete --protocol-wahlperiode 21 --sleep 2`, on main 08d1e72) added 21/107 to 21/109 and re-fetched 21/104 and 21/105, whose Reden, Beiträge and TOP counts did not change: Reden 61,308 → 61,559, Beiträge 45,669 → 45,928, votes 727 → 736 (the 9 entries the roll-call list held for 21/108 and 21/109), vote links 701 → 710, withheld Reden 102 → 102. The store before it is `.context/dip-pulse-site.pre-21-update`. The 2026-12-17 online update (same command; then `prefetch_dip_bulk.py --persons` for WP 18 to 21 and the command once more with `--enrich mp-roster`; on f3bd54b plus the branch that adds it) added 21/110 to 21/116, which makes 813 sittings; 21/117 to 21/119 were listed without XML. No count, Rede, Beitrag, vote or vote link of the 806 older sittings moved. DIP and the Bundestag had refreshed some texts they use: 10 `documents` rows (21/7403, 21/7819, 21/7984, 21/8918, 21/8925 and 21/9134 had no title, type or date and now do; 21/8867, 585/26, zu585/26 and 585/1/26 have DIP's longer title), 3 `proceedings.abstract` (338317, 338361, 340168, each longer), and one name in the roll calls, "Moosdorf, Matthias" → "Moosdorf, Prof. Matthias". Reden 61,103 → 61,725, Beiträge 46,510 → 46,742, votes 736 → 742, vote links 676 → 682, withheld units 99 → 99, cut sittings 33 → 34 (21/115), persons 6,430 → 6,436. The roster refresh moved two records only, the MdB flag of Felix Winter and Sieghard Knodel, whom the first run had stored without it. Decision N1 (2026-11-07) replaces the whole-sitting rule of 2026-10-22: one refused unit no longer keeps out a sitting. Before the first release:
 1. Keep each sitting and its TOPs, Drucksache links and votes. Withhold only refused `<rede>` units, flagged with a reason, text kept, outside all Reden counts. Record this in an ADR. **Built in coverage gate PR 2 (2026-11-13, ADR 0005, `docs/plans/coverage-gate-pr2.md`):** located refusals and reviewed entries are withheld into `withheld_units`/`withheld_turns`; speech rule 8, schema 12, export format 17.
 2. Account for every unit: each `<rede>` id in a sitting's XML ends up stored, withheld with a reason, or excluded by a named rule such as §31. The build refuses a sitting that does not add up. This would have caught "Reden the parser drops without refusing". **Reconciliation done in v0.37.0.0 (2026-11-12, coverage gate PR 1):** every `<rede>` now ends stored, procedural or excluded by a named rule, or the sitting is refused; "withheld with a reason" arrives with PR 2.
 3. Counts name the units they omit as well as the sittings. Coverage is published per year, by sittings and by units, and the withheld share by words per sitting, year and Fraktion (N9). **Built in PR 2:** DATA.md "Abdeckung nach Jahr und zurückgehaltene Reden" and the Daten page; the share is own words over own words of all Reden.
@@ -1077,7 +1061,7 @@ Found by the review of `todo/facts-citations`. None moves a figure or a page; fi
 
 ### Refuse a release while a v1 sitting is neither stored nor excluded
 
-**Done 2026-11-17 (branch `claude/release-script-batch-45ef0a`, owner decision 6 of `docs/plans/t4-acquire.md`):** `publish_release.unreleased_sittings_problem` reads the DIP catalog the build leaves next to the exports directory (`plenarprotokoll-catalog.json`, or `--catalog`). `--publish` refuses, naming them, while a sitting from WP 18 on that the catalog lists with an XML URL is neither in the export's `protocols` table nor on `coverage.excluded`; the dry run says the same and still builds. A sitting DIP lists without XML (`incomplete_sitting_protocols`' `waiting`) is not refused. Every run refuses a catalog it cannot read or that is not `"authoritative": true`, and `--publish` refuses a catalog that lacks a stored v1 sitting (older than the export). On the reference export of 2026-11-16 it names one sitting, 21/107 (dated 2026-11-11: XML listed, not stored, not excluded). Tests: `MissingSittingTests` in `tests/test_publish_release.py`. Not done: having `--include-document-number` drop from the record only the sittings the run stored (the refusal now catches what it leaves). Limit (adversarial review, 2026-11-17): the check trusts the catalog the build left; nothing binds that file to the export, so a catalog older than DIP's current list cannot show sittings DIP listed since, and a leftover file from an earlier build passes as long as it lists every stored sitting. Record the catalog's `fetched_at` (or hash) in the manifest at export and compare it at release; that is an export-format change, so it waits for the next format bump.
+**Done 2026-11-17 (branch `claude/release-script-batch-45ef0a`, owner decision 6 of `docs/plans/t4-acquire.md`):** `publish_release.unreleased_sittings_problem` reads the DIP catalog the build leaves next to the exports directory (`plenarprotokoll-catalog.json`, or `--catalog`). `--publish` refuses, naming them, while a sitting from WP 18 on that the catalog lists with an XML URL is neither in the export's `protocols` table nor on `coverage.excluded`; the dry run says the same and still builds. A sitting DIP lists without XML (`incomplete_sitting_protocols`' `waiting`) is not refused. Every run refuses a catalog it cannot read or that is not `"authoritative": true`, and `--publish` refuses a catalog that lacks a stored v1 sitting (older than the export). On the reference export of 2026-11-16 it names one sitting, 21/107 (dated 2026-11-11: XML listed, not stored, not excluded). Tests: `MissingSittingTests` in `tests/test_publish_release.py`. Not done: having `--include-document-number` drop from the record only the sittings the run stored (the refusal now catches what it leaves). Limit (adversarial review, 2026-11-17): the check trusts the catalog the build left; nothing binds that file to the export, so a catalog older than DIP's current list cannot show sittings DIP listed since, and a leftover file from an earlier build passes as long as it lists every stored sitting. Record the catalog's `fetched_at` (or hash) in the manifest at export and compare it at release; that is an export-format change, so it waits for the next format bump. **Closed 2026-12-17 another way:** `--publish` asks DIP itself for the v1 sittings (`publish_release.dip_v1_protocols`) and refuses on one with XML that the export lacks, so neither an old nor a leftover catalog can hide one; a dry run prints when its saved list was fetched. The store of 2026-11-21 was the case: seven sittings missing, and the saved catalog agreed with it.
 
 ### A dry run prints a gh command that skips every --publish gate
 
@@ -1272,7 +1256,7 @@ Measured on the A3 store, 2026-11-07: 590 links, 556 votes, 0 across protocols. 
 31. ~~**The branch's pregate policy cannot be read before it lands.**~~ **Done before the C1 ship (2026-11-21):** the plan's experiment scripts `docs/plans/vote-pr-c/harness.py` and `rules.py` left the tree (superseded by `scripts/vote_links.py` and `tests/test_vote_link_oracle.py`; in history at 76cb71d) and the `strays.allow` line went with them, so the branch's `.gstack/pregate.json` only adds test lanes.
 
 **Deferred from the C1 ship (v0.46.38.0, 2026-11-21: Codex and the coverage audit; the red team found nothing), none a wrong link or figure on the 806-sitting store:**
-32. **Contested links the sheet never shows.** `vote_link_review.py` draws S1–S4 only (`:318-323`), so a vote placed by `einzelplan` or `drucksache_call` that is the only vote under its TOP, or a `narrowed` link the random draw misses, never reaches the sheet, while the release gate refuses it until an entry exists. The gate fails safe; the sheet-to-entries workflow cannot clear such a vote. Add every contested link to the sheet as its own stratum, independent of the sample (Codex P2). Codex's P1 on the same file (a sheet row bound by occurrence alone, `:433-439`) is item 23; its headingless-entry P2 (`reviewed_vote_links.py:299-303`) is item 20.
+32. **Contested links the sheet never shows.** `vote_link_review.py` draws S1–S4 only (`:318-323`), so a vote placed by `einzelplan` or `drucksache_call` that is the only vote under its TOP, or a `narrowed` link the random draw misses, never reaches the sheet, while the release gate refuses it until an entry exists. The gate fails safe; the sheet-to-entries workflow cannot clear such a vote. Vote 1047 (21/111, Einzelplan 04) was the first, on 2026-12-17: its row in `docs/plans/vote-links-review-2026-12.tsv` was added by hand. Add every contested link to the sheet as its own stratum, independent of the sample (Codex P2). Codex's P1 on the same file (a sheet row bound by occurrence alone, `:433-439`) is item 23; its headingless-entry P2 (`reviewed_vote_links.py:299-303`) is item 20.
 33. **The title fallback still reads procedural motions' `mitberaten` titles.** Step B removes the Drucksachen of a Vorgang a Geschäftsordnungsantrag only names, but `vote_links._position_titles` still offers that Vorgang's title to the title match (`:150-156`), so a vote whose only number match was such a Vorgang can come back on the same TOP as a `title` link, which is not contested. Apply the step-B exclusion to the titles too (Codex P2). No stored vote takes this path: the replay equals `expected-links.tsv`.
 34. **Test gaps in new error branches** (coverage audit): `build_demo_site`'s `votes` stale reason has no test; `publish_release.vote_link_review_refusals` has none for a commit without (or with a broken) `scripts/reviewed_vote_links.json`, for missing or damaged vote-link CSV tables, or for an `agenda_item_votes` row naming an unknown item; `vote_link_review_paragraph`'s branches (`ruled` below `wrong`, no added links) and `_methods_with_vote_link_review`'s marker-count refusal are untested; nothing asserts that `enrich_with_api` runs the rule once.
 
@@ -1421,16 +1405,6 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 **Priority:** P2
 **Depends on:** Fits with A4 slices 2 and 7 and "Apply DESIGN.md to the site"
 
-### Overview metric tiles are unreadable in dark mode
-
-**What:** On `overview.html` in dark mode, the four metric tiles of each dossier card (TOPs, Reden, Drucksachen, Personen) keep a light background while their numbers turn near-white, so the figures barely show. Seen at 375px on the 806-sitting render, 2026-11-30, during the Stage 2 step 0 browser check; the step did not touch these tiles.
-
-**Why:** A reader in dark mode cannot read a sitting's counts on the archive page.
-
-**Effort:** S (or fold into the `overview.html` restyle, step 5 of `docs/plans/render-layer-and-order.md`)
-**Priority:** P3
-**Depends on:** None
-
 ### Public repository: follow-ups
 
 **Done 2026-11-14** (`docs/plans/release-readiness.md`, item 1): `SECURITY.md` no longer says the repository is not public; `CITATION.cff` has `repository-code` (its test asserts the line). `url` stays out until the site has a host (owner decision).
@@ -1474,9 +1448,26 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 
 ## Daten
 
+### Review of the 21/110 to 21/116 update: deferred findings
+
+From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figure.
+
+1. **A malformed DIP answer ends `--publish` in a traceback.** `build_site._catalog_list` reads `page.get(...)` without a shape check, so a 200 with `[]`, `null` or non-object documents raises `AttributeError`, which `publish_release.main` does not catch. Nothing is published. `ApiClient.list_all` has the check to copy. DIP has not sent such an answer so far.
+2. **`--enrich mp-roster` alone may not satisfy the store gate.** `ingest_mdb_roster` does not write `data/dip-person-cache.json`, from which the gate rebuilds the roster, so an MdB who has not spoken yet could be in the store and missing from the cache. Running `prefetch_dip_bulk.py --persons` for each Wahlperiode first covers it. Name it in the README row, or have the roster refresh write the cache.
+3. **Vote 1047 (21/111) is linked to Drucksache 21/906.** The Abstimmung page prints "21/7300, 21/9062 und 21/906", most likely for 21/9061, which the Protokoll prints under Einzelplan 04. The TOP link is right. Read the page again, then record it in `docs/source-errors.md`.
+4. **A person DIP deletes or merges stays in `dip-person-cache.json` for good,** since expired records are kept until a new answer (`dip_cache.py`, `expired_persons`). The gate could then list someone the roster no longer has. Until then: delete the file and fetch the persons again.
+5. **A test comment.** `tests/test_vote_links.py` calls 21/113 the first budget whose Begleitgesetz shares the third reading's section; 20/152 (TOP "III, IV") had that form before.
+6. **DATA.md's sentence on later vote-link reviews is fixed text.** `build_site.vote_link_review_paragraph` writes "KI-Agenten (Claude Opus)" and "später hinzugekommene Sitzungen" for every review sheet after the first sample. Both are true of today's eight entries. Each entry already names its reader (`reviewer`), so build the sentence from that field before the next sheet is added.
+7. **"ein Fall" in `docs/data-methods.md` (Erwiderungen without a tag).** The text says that in the 806 sittings one case, 20/210 `ID2021004000`, has no "Erwiderung" tag. Leaving out one `erwiderung` entry at a time stops the run in 96 of 113 tries (92 of them in the 806 older sittings), so the entries cover many such cases; 20/210 was the one missing when the rule was built. The sentence dates from 2026-11-28 (1975ffb). Suggested: "beim Einbau der Regel am 28. November 2026 fehlte er in einem Fall, 20/210 …".
+8. **`docs/plans/vote-pr-c.md`, step 6,** still describes the rule without the joint heading of two items. Add a dated amendment.
+9. **Old figures in the legal drafts.** `docs/legal/clinic-2026-11/01-anschreiben.md` (61.600 Reden, 806 Sitzungen), `02-verzeichnis-verarbeitungstaetigkeiten.md` and `03-dsfa-schwellenwert.md` (6.430 Personenaufzeichnungen). Update them before the first `--publish`.
+10. **Loading `.env.local` in `--publish`.** `test_publish_reads_the_dip_key_from_env_local` replaces the loader with a stub, so nothing tests the real `load_local_env`: that an exported key wins, or which file it reads. Point the real loader at a temporary file instead. Every variable in the file also reaches the `gh` and `git` children (a `GH_REPO` line would redirect `gh`; `.env.example` has none), and a file that is not UTF-8 ends in a traceback. Nothing is published then.
+
 ### Give the agenda items of 18/49 and 18/44 adopted from the Inhaltsverzeichnis their DIP links
 
 **What:** Offline replay gives the adopted items an empty `api`, because the cached report holds no match for them. A fresh online acquisition alone fixes only "Tagesordnungspunkt 1" of 18/49, the one adopted item with a heading (the T_ paragraphs it takes from `<sitzungsbeginn>`). `enrich_with_api` matches positions through `position_matches_top`, which with no Drucksache in the XML falls back to `title_matches(top["heading"], titel)`, and that is False for an empty heading. "Zur Geschäftsordnung" (18/44), "Allgemeine Finanzdebatte" and "Einzelplan 06" (18/49) have heading "" [measured on the fixtures, 2026-11-09], so they would get activities by page range but no position. DIP's positions are there: 18/49 "1. Beratung" 4459–4544 and "1. Beratung (Einzelpläne)" 4459–4485 and 4485–4507; 18/44 "Geschäftsordnungsantrag auf Absetzung von der TO" 3927–3931.
+
+The 19 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (2026-12-17, `top_source` `reviewed`, no heading) have the same gap: an empty `api` on offline replay and no title to match by.
 
 Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay only through the `by_redner_id` fallback (profiles other cached reports resolved), since the old report held no item for them; a fresh build resolves them itself. Not measured how many go without.
 
@@ -1511,13 +1502,25 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### An agenda item with only a label renders an empty heading (2026-12-17)
+
+**What:** A sitting page prints `<h2></h2>` for an item whose `heading` is empty, such as "Zur Geschäftsordnung": the label stands in the eyebrow above it. 181 of the 806 sitting pages hold at least one (165 before the items from `<sitzungsbeginn>` were added).
+
+**Why:** Screen readers announce an empty heading or skip the item, and the item has no visible title. No figure is affected.
+
+**Context:** `scripts/render_html.py`, the item card with `class="eyebrow"` and `item.get('top_id')`. Put the label in the `<h2>` when the heading is empty. See DESIGN.md first.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Speaker markers outside any `<rede>`: what the code review left open (2026-11-22)
 
 **What:** Findings of the 2026-11-22 code review of the loose-marker build (`mark_loose_markers`, ADR 0004 amendment of 2026-11-22 on markers outside any `<rede>`). No current input reaches items 1 to 3 or 5; item 4 predates the build.
 1. **The owner checks compare the raw Redner-ID.** `owner_id()`, the `printed` check and the `wrap` owner in `mark_loose_markers` read `redner.get("id")` as printed; `mark_name_speakers` compares through `redner_key`. A marker printing its id with spaces or several ids would stop the run on a correct entry ("listed as own words, but …", "a moved run must open with the owner's words"). Compare through `redner_key` / `derive.first_redner_id`.
-2. **Loose ordinals are keyed by `id()`** (`loose_marker_ordinals`), read before `exclude_annex_reden_in_verlauf`, `adopt_reden_outside_tops`, `mark_name_speakers` and the other tree edits. No pass frees a TOP-level marker today; if one ever does, a new `<p klasse="redner">` can reuse the address and be placed by another marker's entry. Store the ordinal on the element (an attribute, as `top_source` is).
+2. **Loose keys are held by `id()`** (`loose_marker_keys`), read before `exclude_annex_reden_in_verlauf`, `adopt_reden_outside_tops`, `mark_name_speakers` and the other tree edits. No pass frees a TOP-level marker today; if one ever does, a new `<p klasse="redner">` can reuse the address and be placed by another marker's entry. Store the ordinal on the element (an attribute, as `top_source` is).
 3. **A loose marker with no Redner-ID can never be listed.** Loose kinds must pass the digits-only `REDNER_ID_RE`, but `mark_loose_markers` compares the entry with `printed or ""`, so such a marker refuses its sitting and `UNLISTED_LOOSE_MARKER_FIX` asks for an entry `_check` rejects. Allow an empty `redner_id` for `loose_sitzungsleitung` and `loose_remark` (as `NAME_KINDS_WITHOUT_SPEAKER` does), or say in the refusal that a code change is needed.
-4. **The guard covers only markers standing directly in a source TOP.** A marker directly in `<sitzungsverlauf>` or `<sitzungsbeginn>`, or one `mark_name_speakers` creates directly in a TOP, is not in `loose_ordinals`: nothing reads it and nothing refuses it. Refuse (or count) any `p[@klasse='redner']` left outside a `<rede>` in a non-Fragestunde container after placement. Census the 806-sitting store first.
+4. **A marker `mark_name_speakers` creates directly in a TOP has no key** (`loose_marker_keys` reads the source XML before it runs), so a later pass that left one unplaced would drop its words with no refusal. Refuse any `p[@klasse='redner']` left outside a `<rede>` in a non-Fragestunde container after placement. ~~Markers directly in `<sitzungsbeginn>` or `<sitzungsverlauf>`.~~ **Completed:** 2026-12-17 (ADR 0004 amendment of that day); the census found 94 in `<sitzungsbeginn>`, none in `<sitzungsverlauf>`.
 5. **`marker_ordinal` holds three kinds of number:** the sitting-wide M ordinal (loose procedural diagnostics), the N ordinal (name diagnostics), and the marker's place in its `<rede>`. Loose and name diagnostics both carry `source_rede_id: None`, so M3 and N3 of one TOP look alike. Nothing reads the field today. Emit `M3`/`N3` or add a field naming the ordinal's space.
 6. **A `next` run puts its first marker in front of the host's owner marker** (ship review, Codex, 2026-11-22). Classification and the speaker read the Rede's first marker, so a loose marker printed with other metadata than the owner's (a Fraktion-only label before a minister's Rede, say) would set the Rede's speaker and role. All 23 `next` runs on the 806-sitting store open with `<name>` metadata identical to the host owner's (checked 2026-11-22), so nothing moves today. Insert the run after the owner marker, or refuse a run whose first marker's `<name>` differs from the owner's.
 7. **A `next` run moves turns without the chair text between them** (same review). Two separately granted Zwischenfragen of one asker in one `next` run would merge into one Beitrag, since segmentation never sees the second grant. No `next` run on the store holds a Zwischenfrage (checked 2026-11-22). Refuse a `next` run with a Beitrag kind after its first turn, or keep the chair's grant text with each turn.
@@ -1525,10 +1528,29 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **Why:** Items 1 and 3 would stop a run or refuse a sitting on a correct entry; items 2 and 4 are places where words could go uncounted with no refusal; item 5 misleads anyone joining diagnostics to markers; items 6 and 7 would store a turn under the wrong role or merge two Beiträge on an entry the store does not hold yet.
 
-**Context:** `scripts/validate_dip_protocol.py` `loose_marker_ordinals`, `mark_loose_markers`, `parse_protocol_xml`; `scripts/reviewed_units.py` `_check`; tests in `tests/test_loose_markers.py`.
+**Context:** `scripts/validate_dip_protocol.py` `loose_marker_keys`, `mark_loose_markers`, `adopt_opening_debate`, `parse_protocol_xml`; `scripts/reviewed_units.py` `_check`; tests in `tests/test_loose_markers.py`.
 
-**Effort:** S each (item 4: M with the census; items 6 and 7: S, with a test each)
-**Priority:** P3 (item 4: P2, before the first `--publish`, if the census finds such markers)
+**Effort:** S each (items 6 and 7: with a test each)
+**Priority:** P3
+**Depends on:** None
+
+### Speeches before the first agenda item: what the landing review left open (2026-12-17)
+
+**What:** None of these moves a figure today.
+1. ~~**Three changes have no test that fails without them.**~~ **Done 2026-12-17:** `top_source` (`ReplayTests`), `B` in `reviewed_units.XML_REDE_ID_RE` (`test_erase.py`) and `B` in `MADE_UP_REDE_ID_RE` (`test_listed_units.py`) each have one.
+2. **Wrong advice for a marker no rule reads.** `loose_marker_keys` raises a plain `ValueError`, so an offline repersist calls the file "not the Plenarprotokoll XML" and advises fetching it again, which returns the same XML. Give it an error class and fix text like `UnlistedLooseMarkerError`. No held sitting reaches it.
+3. ~~**Seven entry reasons name the wrong subject.**~~ **Done 2026-12-17:** the reasons say only "zur Geschäftsordnung" now.
+4. **The week radar prints an item's index as its TOP number** (`build_site.py`, "Tagesordnungspunkt {row['index']}" and "TOP {item['index']}"). It predates this change, which shifts the index in 19 more sittings. The radar shows only the newest week, and none of the 19 is in it. Print `top_id` instead.
+5. **Orphan `person_bindings`.** An incremental repersist keeps the bindings of ids that no longer exist: the 360 shifted Fragestunde ids leave 360. No Beitrag changed its person in the replay.
+6. **Reviewed remarks leave no diagnostic.** `loose_remark` and `name_remark` turns (18/2, 19/177, 18/181, three in 19/114) are named only in `scripts/reviewed_units.json` and ADR 0004, while a `procedural` turn is kept in the report's diagnostics. A "remark" diagnostic for all of them would show a reader why Brinkhaus stands in the Inhaltsverzeichnis of 19/177 (22254A) and not in the data.
+7. **A second `<sitzungsverlauf>` is not checked.** `loose_marker_keys` reads only the first, so a speaker marker in a second one is neither read nor refused (Codex, with a made-up file). All 806 held sittings have one.
+8. **A heading read out inside an opening debate would name its item.** `adopt_opening_debate` moves the whole stretch, so a `T_NaS`, `T_fett`, `T_ohne_NaS` or `T_ZP_NaS` paragraph between two speakers becomes the heading of "Zur Geschäftsordnung", and an online build could then attach that heading's DIP positions. None of the 22 sittings prints one. Refuse it, or keep the heading of a `top_source="reviewed"` item empty.
+9. **A chair who also speaks in the opening debate.** The new item is placed after all of `<sitzungsbeginn>`, so `mark_presidium_markers_outside_reden` reads the chair label printed after the debate as the one before it. If a Vizepräsidentin speaks there and takes the chair afterwards, her Rede would be withheld as `unreviewed_presidium` (Codex, with a made-up file). No held sitting prints this. Keep the chair's label from before the debate.
+10. **A changed `item` label cannot be replayed offline.** `replay_top_map` recognises adopted items by label alone, so once a report holds the item, renaming or dropping it in the reviewed list stops the replay with "agenda item set changed; reacquire the sitting report", although the cached XML is enough. Pair them by `top_source` and Rede ids.
+11. **Two guards have no test of their own.** (a) The case 'other owner' in `test_opening_markers.py` (and its twin in `test_loose_markers.py`) is refused for its Redner-ID before it reaches the owner check: list `B3` as `loose_own_words` with its printed id 11000003 and expect "the Rede it joins is". (b) Nothing fails if an opening procedural turn is repeated in every item instead of the first: add a second TOP to the fixture.
+
+**Effort:** S each
+**Priority:** P3
 **Depends on:** None
 
 ### Rede reconciliation (coverage gate PR 1): what it leaves open
@@ -1596,16 +1618,6 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **What:** Outside the annexes, `speech_segments(inline=False)` reads no text from a speaker marker of the Rede's own writer, so words the XML prints after that label are lost. Two held debate markers carry such words (measured 2026-11-30 on the 806 held files, leaving out 18/158's excluded § 31 annex): 18/222 `ID1822204600`, whose stored Erwiderung lacks "Ich glaube, ich habe auch nicht gesagt – –", and 19/30 `ID193001800`, whose stored Rede lacks the "Ja." of a resumption marker. Both are the source error of docs/source-errors.md C6 (spoken words that the XML also puts in `<fraktion>`). Older than the fix that reads a written Rede's whole marker paragraph (speech rule 21), which does not reach this path. Fix: read `marker_words` for the writer's own markers on both paths, test first, check the print, bump `speech_kinds.VERSION` and report the moved texts.
 
 **Why:** Stored text and word counts of two units are short.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
-### Docs still name speech rule 20 after the bump to 21
-
-**What:** `speech_kinds.VERSION` is 21 (a written Rede keeps its whole marker paragraph), but `README.md:311` ("Speech rules are version 20; since 15 …, since 16 …, since 20 …") and `docs/project-documentation.md:730` ("The speech rule is version 20") still name 20, and neither says what 21 changed. `docs/data-methods.md:159` also says "Zählregel 20", but that one labels the rule its CPP-BT figures were measured under and stays true until those are re-measured. Found in the review of the marker-paragraph change (077721e). Fix: set both statements to 21 and add "since 21 a written Rede's marker paragraph is read whole".
-
-**Why:** A reader or operator checking a store against the docs is told the wrong current rule.
 
 **Effort:** S
 **Priority:** P3
@@ -2173,17 +2185,35 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ## Protokoll-Dossier
 
-### Split or filter overview.html by Wahlperiode
+### Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open
 
-**What:** Split or filter `overview.html` by Wahlperiode instead of one page with every card.
+**What:** Follow-ups from the branch `claude/sitzungen-filter-left-out-16357b`, which added the Wahlperiode filter and the list of excluded sittings to `overview.html`. None changes a figure today.
+- **Page weight.** The filter only hides cards. The page still sends every card: 1,603,030 bytes raw and 129,252 gzipped for 806 cards. Compact rows with a faster way to one sitting belong to the page's restyle (step 5 of `docs/plans/render-layer-and-order.md`).
+- **Seven options.** DESIGN.md (Controls, Filters) asks for a native `<select>` from seven options on. `render_overview` renders buttons, five today, with only a code comment and no guard. Dossiers in six Wahlperioden would need the switch.
+- **Duplicate entries.** `load_coverage_exclusions` accepts the same sitting twice in the hand-editable record (`"18/20"` and `" 18/20 "`). The page would then list two rows and say "2 ausgeschlossene Sitzungen". The Daten export behaves the same way.
+- **Non-ASCII digits.** `_document_number_order` and `period_sort_key` test `str.isdigit()`, which accepts digits such as "²", and then call `int()`, which fails on them. A record entry like "18/²0" would stop the render. `facts.wahlperiode` raises ValueError rather than FactsError on "²/1". No real number has such a digit.
+- **Print while filtered.** A page printed with one Wahlperiode chosen prints only that group, and only the count line („214 von 806 Sitzungen mit Dossier“) says so on paper. The print rule hides the buttons but keeps the filter's hiding rules. Decide whether print shows every group or names the chosen Wahlperiode (ship review of 2026-12-18).
+- **Demo builder and a malformed record.** `render_site` now loads the exclusion record itself. `scripts/build_demo_site.py` calls it without `coverage_exclusions_readable`, and `CoverageExclusionsError` is not in `PIPELINE_ERRORS`, so a malformed `data/coverage-exclusions.json` in a demo output directory ends in a traceback rather than the named error. The demo output holds no record today. Load the record once in the caller and pass it in, or catch the error in the demo builder (ship review of 2026-12-18).
+- **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white, and `.warn` keeps its light-mode `#8a4a00`.
+- **Test hygiene.** `test_without_exclusions_the_page_is_silent_about_them` only bans two words. Two CSS tests match the stylesheet with regexes, and the browser check's print step covers what they miss. `PeriodOrderTests._protocol` is no longer used.
+- **Wording.** In `docs/project-documentation.md`, the `overview.html` row says the filter appears with "more than one" Wahlperiode. One Wahlperiode plus "unbekannt" also gets it.
+- **Outline contrast.** The light-mode button outline (#85878C) is 3.38:1 on `--paper` #f7f8fa. DESIGN.md gives slip-edge 3.59:1, on its own paper colour.
 
-**Why:** A3 (v1 coverage) took the page from about 290 to 718 cards (A3 review D8, 2026-10-19; the fresh store of 2026-11-12). Page weight after A3: measured in the A3 Phase 4 check.
+**Why:** These came up in the landing review, so they are written down here.
 
-**Context:** `render_overview` (`scripts/build_site.py:11044`) renders one card per generated dossier.
-
-**Effort:** S
+**Effort:** S each
 **Priority:** P3
-**Depends on:** A3 (v1 coverage)
+**Depends on:** None
+
+### The dossier's „Von DIP genannt, nicht gedruckt“ list vanishes on paper
+
+**What:** The dossier's `<details class="cut-list">` (`render_html.py` 2020) has no print rule, so a closed list prints as its summary line alone. Give it the opt-in rule that the Puls sparkline table and the Sitzungen page's excluded list use (`::details-content { content-visibility:visible; display:block; }` in `@media print`). This was split out of "Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes", closed by branch `claude/sitzungen-filter-left-out-16357b`.
+
+**Why:** What the site lists on screen should not vanish on paper.
+
+**Effort:** XS
+**Priority:** P4
+**Depends on:** None
 
 ### Say when a count covers only Sitzungen mit Dossier
 
@@ -2344,18 +2374,6 @@ Done when:
 **Priority:** P2
 **Depends on:** None
 
-### The Abgeordnete index scrolls sideways at 375px
-
-**What:** At 375px the table on `abgeordnete/index.html` (`table.mp-table`, columns Name, Fraktion, Wahlkreis / Bundesland, Reden) is 404px wide, so the page scrolls horizontally and the Reden column sits past the edge. Found in the /ship browser check of 0.41.0.0 (2026-11-13, dark mode, store of 718 sittings); that release touches no rendering code, so this predates it. The Personenseiten themselves do not overflow.
-
-**Why:** On a phone the Reden count is cut off unless the reader scrolls the whole page sideways.
-
-**Context:** Fix with a scroll container around the table or by folding Wahlkreis / Bundesland under the name below a breakpoint, then check at 375px and in dark mode (DESIGN.md).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### Roster duplicates: what the build and its code review leave open
 
 **What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24. No current input reaches items 1, 2 and 5.
@@ -2366,7 +2384,7 @@ Done when:
 5. **Input edges:** the guard skips its check when the two sides print one (name, party) pair alike in another bucket, as any exact pair always joined; a voter of other Wahlperioden printed with another accent or mark vetoes the whole folded bucket, so a valid voter beside it stays unjoined (none of the 806 sittings); two `same_person` ids with two different trusted abgeordnetenwatch ids would pull the record of the second in (no record holds a trusted id on an offline store); `xml:0001` is accepted in `same_person`, matches nothing and passes the partition check (`_validate_same_person`); a name of combining marks only folds to "" (`_bucket_name`), which `name_party_keys` no longer drops; a `wahlperiode` text such as "2021-03" would add 2021 and 3 (`_wahlperioden`).
 6. **A plain `--offline` render of a store from before the change.** `mp_keys` gives both records of a `same_person` entry the entry's first id, so `collect_abgeordnete` sees two owners for it and drops it from the link lookup (`xml:11004962` Dahmen, `xml:11003550` Heller) until the store is repersisted. Links go through the occurrence bindings, which are there; Codex found no broken one.
 7. **A listed id that matches no record is silently inert** (a typo such as `xml:98` for `xml:99`); a count of entries with fewer than two ids in the store would show it. Removing an entry keeps the merge as an alias until a fresh build (docs/stable-ids.md says so; its sentence "an incremental replay and a fresh replay ... group records identically" holds for unchanged corrections).
-8. **Dark mode, predates v0.46.53.0:** on a Personenseite the box "Wahlperioden" (`.field`) prints pale text on white (seen on `p-000650`, 2026-11-25; computed colours rgb(230, 237, 243) on rgb(255, 255, 255)); the buttons "Alle Abgeordnete" and "Bundestag-Profil" are white too. Also predates, seen 2026-11-26 on `p-000300` at 1280px, light and dark: in "Namentliche Abstimmungen" the first titles wrap in a column about 60px wide and break mid-word ("Änderun / g des").
+8. ~~**Dark mode, predates v0.46.53.0:** on a Personenseite the box "Wahlperioden" (`.field`) prints pale text on white (seen on `p-000650`, 2026-11-25; computed colours rgb(230, 237, 243) on rgb(255, 255, 255)); the buttons "Alle Abgeordnete" and "Bundestag-Profil" are white too. Also predates, seen 2026-11-26 on `p-000300` at 1280px, light and dark: in "Namentliche Abstimmungen" the first titles wrap in a column about 60px wide and break mid-word ("Änderun / g des").~~ **Done v0.49.6.0** (2026-12-18): the three elements take the dark surface on Abgeordnete pages, and vote titles get the full row width.
 9. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
 
 **Why:** Items 1 and 2 are the two ways the new rules could merge two people if a source ever prints such input.
@@ -2379,10 +2397,27 @@ Done when:
 
 **What:** Non-correctness findings of the `code-review high` of `claude/accent-headings-67b4b7`.
 1. **A pre-format-27 baseline shows no r3 row count.** `compare_store_values._recipe_rows` runs this tree's recipe SQL on each store's own Verteilkopie. `REPRESENTATIVE_SQL` now reads `mp_canonical.accented_name`, so on a copy exported before format 27 the SQL fails and the old side prints "unavailable" (`.context/site`, format 22: main's tool gives 1,432 r3 rows, this branch's none; both give 1,432 on a copy exported by this branch, then format 26). A baseline rebuilt on format 27 shows it again. Otherwise have the tool say that the copy is older than the recipe.
-2. **Search test and comment.** `test_the_abgeordnete_list_search_ignores_accents_on_both_sides` only looks for three strings in the script, so a filter that hides every row would pass it. (The accent searches worked when the script ran in Node on the 1,605 rows of the replayed list page on 2026-11-26; the page was not opened in a browser.) The comment beside `fold` in `render_abgeordnete_script` says "as in the bill search", but the bill search also folds ß to ss and the list search does not. Codex at ship: `fold` runs after `trim`, so a query that starts with a pasted combining mark and a space ("\u0301 Sevim") folds to " sevim" and misses rows, and a query of a combining mark alone folds to empty and clears the filter; trim after folding.
+2. ~~**Search test and comment.** `test_the_abgeordnete_list_search_ignores_accents_on_both_sides` only looks for three strings in the script, so a filter that hides every row would pass it. (The accent searches worked when the script ran in Node on the 1,605 rows of the replayed list page on 2026-11-26; the page was not opened in a browser.) The comment beside `fold` in `render_abgeordnete_script` says "as in the bill search", but the bill search also folds ß to ss and the list search does not. Codex at ship: `fold` runs after `trim`, so a query that starts with a pasted combining mark and a space ("\u0301 Sevim") folds to " sevim" and misses rows, and a query of a combining mark alone folds to empty and clears the filter; trim after folding.~~ **Done v0.49.6.0** (2026-12-18): the fold maps ß to ss and trims afterwards, and a Chrome check types 12 queries against the list in place of the string test.
 3. **Fact receipts keep the source spelling.** The red team at ship: Fakt receipts name the person from `mps.display_name` (`facts.py` queries near lines 342, 482 and 538; the receipt name in `build_site.py` near line 11058) and link to the Personenseite, so a receipt can read "Sevim Dagdelen" under a heading "Sevim Dağdelen". Vote member lists and Rede pages print the source spelling by design. Either resolve the receipt name through `mp_canonical.accented_name`, or say in DATA.md which labels keep the source spelling.
 
 **Why:** Item 1 weakens the before-and-after comparison of a data correction once, until the baseline is rebuilt. Item 2 leaves the search without a behaviour test. Item 3 shows one person under two spellings on linked pages.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Abgeordnete list on phones and its search: what /land of 2026-12-17 leaves open
+
+**What:** Findings of the review of `claude/abgeordnete-phone-dark-search-60ce07` (the phone layout of `abgeordnete/index.html`, dark Personenseiten, and the list search folding ß). None is a correctness defect; each was checked on the render of the 806-sitting store.
+1. **The layout check does not test where the Fraktion stands.** `tests/abgeordnete_browser_check.js` says the Fraktion stands under the name up to 760px and in its column from 761px, but it only counts that it is shown once in the row. A breakpoint of 700px is caught only through the fixture row without a Fraktion. Fix: require the shown element inside the first cell up to 760px and in the Fraktion cell above.
+2. **Invisible characters in the check.** Its search cases hold a raw combining accent (lines 38, 40) and its word pattern a raw soft hyphen (lines 150 to 166). An editor that drops one leaves a case that tests nothing. Fix: write `\u0301` and `\u00AD`.
+3. **Rules no test needs.** `hyphens:auto; overflow-wrap:anywhere` on the middle cells of `.mp-table` below 760px and the soft hyphens in "Wahl&shy;perioden" and "Wahlkreis / Bundes&shy;land" change nothing on the fixture or the real list: removed one by one, the list still fits at 320px and 375px. The wrap rule also reaches the Redner table on the same page, which is a `.mp-table` too, so a long value there can break mid-word without a hyphen (ship review, 2026-12-18). The vote-row comment beside them rejects `hyphens:auto` for titles. Either add a fixture row that needs them (a real Wahlkreis, once the store has one) or drop them.
+4. **No automated check for the dark Personenseite and the vote-row grid.** Both are CSS only and were measured by hand (contrast 6.49 and 13.4 for the Wahlperioden box, 7.51 for both buttons; the vote-title column went from 57px to 286px). The restyle replaces both rules.
+5. **A wrong comment.** The comment above the dark rule in `abgeordnete_styles` says the bill pages keep the white `.local-nav a`; they paint it `var(--panel)` (`.bill-page .local-nav a`), and the votes archive uses none of the three classes. The Personenseite buttons (`--surface-2`) are therefore a slightly different dark shade from the bill pages' (`--panel`).
+6. **Left out by the owner on 2026-12-17:** the query is matched as one piece, so first name plus surname misses 69 of 1,605 people ("Tobias Peterka" for Tobias Matthias Peterka) and surname first misses all; the current and former tables show no "Keine Treffer" note when a search matches none of their rows.
+7. **Seen, not changed:** the Wahlkreis / Bundesland column is empty for every person in the store while the search field promises both; typing opens the former section again after the reader closed it by hand; on a phone the search field starts about 1,010px down, below the metric cards; the vote list keeps the browser's 40px list indent; `tests/run_bills_browser_check.mjs` fails with an unclear `TypeError` under Python 3.9; at 320px `p-000300` scrolls to 355px and `p-000650` to 345px (speech headings; on main too); roster links are under 44px tall.
+
+**Why:** Items 1 to 3 let a later change break the phone layout or the search check without a red test. Item 6 misses people a reader types the usual way.
 
 **Effort:** S
 **Priority:** P3
@@ -2472,21 +2507,19 @@ Done when:
 
 ## Design
 
-### Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1)
+### Fold `tests/_render_page.py` into `tests/_page.py`
 
-**What:** the content oracle and the shared page parser that step 1 of `docs/plans/render-layer-and-order.md` lists beside the shared layer. Deferred from plan: docs/plans/render-layer-and-order.md.
+**What:** `tests/test_render_shell.py` and `tests/test_render_components.py` still read pages through the small helper `tests/_render_page.py`. Move them to the shared page reader `tests/_page.py` and delete the helper, with its lane in `.gstack/pregate.json`.
 
-**Why:** the pilot restyle (step 2) and every restyle after it are checked by the content oracle: a restyle may change markup but no figure or text, and only `compare_page_content.py` checks that. No restyle PR can land without it.
+**Why:** two page readers in the tests can drift apart. The shared layer shipped in 0.49.0.0 before `tests/_page.py` was on main, so it brought its own.
 
-**Context:** the shared layer shipped without them in 0.49.0.0 (owner decision, 2026-12-18, `/gstack-ship` of `claude/shared-render-layer-b9b4da`). The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py` when it lands.
-
-**Effort:** M
-**Priority:** P1
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is not closed: `scripts/compare_page_content.py` and `tests/_page.py` land separately. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
@@ -2494,7 +2527,7 @@ Done when:
 
 **What the next steps need (recorded 2026-12-17):**
 - **Before the pilot (step 2):**
-  - `scripts/compare_page_content.py` and `tests/_page.py` on main. The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py`.
+  - ~~`scripts/compare_page_content.py` and `tests/_page.py` on main.~~ Done in v0.49.8.0. The Fraktion colour and label misses under "Page content compare" come before the pilot relies on an empty compare.
   - A decision on the filters. `DESIGN.md` asks for a native `<select>` from seven options, which would drop today's multi-select (14 Politikfelder, 9 Fraktionen, OR within a group).
   - A route for nav names, footer and Stand line. The render plan says both that a copy change gets its own PR first (L5) and that these come with the shell (L2).
   - A check that every `assets/` file a built page links exists.
@@ -2554,7 +2587,7 @@ Done when:
 
 **Effort:** L
 **Priority:** P2
-**Depends on:** `scripts/compare_page_content.py` and `tests/_page.py`, the rest of step 1 of `docs/plans/render-layer-and-order.md`
+**Depends on:** None
 
 ### Persist or prove the vote outcome and Abweichler count
 
@@ -2600,6 +2633,74 @@ Done when:
 **Priority:** P3
 **Depends on:** None
 
+### Page content compare: what the /land review of 2026-12-17 and the ship and pre-ship reviews of 2026-12-18 leave open
+
+**What:** Points the /land review and the ship review (red team, Claude adversarial, Codex adversarial and structured) of `scripts/compare_page_content.py` and `tests/_page.py` (render plan step 1, L5) found and left. Some concern markup the build makes today (the dossier's mini-bar titles, Fraktion colours); the rest need markup a restyle may bring. /land fixed two: a long inserted stretch no longer hides every later difference, and an empty path no longer reads as the current directory. After the ship review, the branch also places table cells, bars and the states, `data-*` values and widths of an element by the text they cover, reads link targets only on elements that link, and names the two `mini-bars` by their metric. The pre-ship review (Claude, Codex edge-case and structured, 2026-12-18) found four more, fixed on this branch: rows were not compared, so a figure regrouped into the next `<tr>` exited 0; an element without text stood in for its owner and lost its week, so `hidden` moved onto an empty child, `data-bill-search` moved off the search input, or a sparkline cap or `open` moved to another week exited 0; `data-*` values were whitespace-squashed, though the bill search matches them with `includes(q)`; and a wrapper around a mini-bar, or around a bar and its count, was reported as a change.
+- **Misses by design, which a later page could meet.**
+  - Labels (`title`, `data-tip`, …) go by order only, as the plan decided. So `<td title="SPD: 12">a</td><td>b</td>` with the title moved to the `b` cell exits 0, and so does the dossier's "2 von 3 Reden" title moved from the Redeanteil bar to the Textumfang one. Placing labels the way widths are placed would catch this.
+  - Which Fraktion a bar or dot belongs to. Inline style values without a percentage (`background:#d71920` from `render_html.PARTY_COLORS`) and Fraktion classes only the new page has are skipped. So two bars with swapped colours, or `background:#d71920` turned into `class="f-cdu"` on the wrong bar, exit 0 (ship red team, 2026-12-18). That move from inline colour to class is the one DESIGN.md asks for, so close this before the first restyle makes it: record a background as state by place, and map `PARTY_COLORS` values and `f-*` classes to one Fraktion name.
+  - An id records only where its element starts, so an id moved from a section onto its heading is not reported. That is mostly right for an anchor, but an id that now covers less text goes unnoticed.
+  - Elements without text are numbered among those that hold an entry, so a marker such as `muted` moving onto an empty span that holds nothing else is not reported. Icon-only links are placed by their own empty place, so two swapped between two empty elements are not reported either.
+  - An element without text matches any new owner that shares text with its old one. So a bar moved out of its row into the list around it, or from `main` into its first row, is not reported.
+  - Only `tr` among the row-like elements is placed: a figure moved between two `li`, or a body row moved into `thead`, keeps every cell and exits 0.
+- **Found by the /review of 2026-12-18 (Codex edge-case and structured passes), not met by today's 8,483 pages.** The same review's four small parser misses are fixed on this branch: text split by a comment, a width in exponent notation (`1e2%`), a meta refresh target with a `;`, and an empty or no-break-space-padded link target.
+  - No implied end tags: the tree builder nests `<p>A<p>B` where a browser closes the first `<p>`, so `<p hidden>A<p>B` against `<div hidden><p>A</p><p>B</p></div>` exits 0 although B is newly hidden. The build closes every `p`, `li`, `td`, `th`, `tr`, `dt`, `dd` and `option` explicitly; a restyle that drops optional end tags would meet it.
+  - Only the innermost group of an element without text is kept: with two week spans that each hold two-bar spans, a bar pair moved from week 1 to week 2 keeps every number and innermost group and exits 0. Today's sparkline nests one level (`spark-week` around cap and bar). Keep each nonredundant enclosing group in the slot.
+  - Percentages are read number by number: `calc(50% + 10%)` against `calc(50% - 10%)` exits 0, and so do `width:10%;width:20%` and its reverse (the last declaration wins). No inline style in the build uses `calc(`.
+  - A tag is never compared, so `<input data-bill-search>` turned into `<span data-bill-search>` exits 0 although the bill search needs a control.
+  - `class_meanings` gives `vote-yes` plus `vote-badge yes` "Stimme yes" twice, so a restyle that adds the badge classes reports a state added. Deduplicate the meanings.
+  - Groups waiting for an outer owner are rescanned and rebuilt at every later text owner (`_place`, the `groups` filter in `extract`): 0.5 s at 4,000 two-bar spans followed by 4,000 paragraphs, 2.1 s at 8,000. Keep the pending groups per owner.
+- **Attributes never read:**
+  - `aria-pressed`, `aria-expanded`, `<details open>`, `selected`, `value`, `disabled`, `colspan` and `srcset`. A sort `<option>` whose `value` goes from `date-desc` to `date-asc` exits 0. In the 806-sitting build, `aria-pressed` is always "false", and there is no `details open` and no `colspan`.
+  - Hiding other than `hidden`: `aria-hidden="true"`, `inert`, and inline `display:none` or `visibility:hidden` on an element that holds figures all exit 0. Today the build puts `aria-hidden` only on decoration and keeps `display:none` in `<style>` blocks.
+  - SVG shapes are skipped whole, not just their coordinates, so their `class` (Fraktion `f-*`), `data-*` and `id` go unread. Read those once the first chart lands.
+  - The empty-cell token covers only `td`/`th`: `<li>1</li><li>23</li>` → `<li>1 23</li><li></li>` exits 0.
+  - A duplicated attribute is read as its last value, while browsers use the first: `<span class="vote-no" class="vote-yes">` reads as `vote-yes`. The build writes no duplicates.
+  - `href` on an element that does not link (`<use href>`, `xlink:href`, `poster`, `formaction`) is dropped without being counted under "Skipped", which the docstring promises.
+- **Correct restyles it reports (false positives).** The votes archive pilot will meet these first:
+  - `<wbr>` or `&shy;` added.
+  - Reordered classes on a textless element: `vote-yes muted` against `muted vote-yes` is a state difference. Sort the meanings before bundling them.
+  - A `rel="preconnect"` link (missing from `ASSET_RELS`).
+  - `muted` moved from a row to its cells.
+  - A whole-card link ("#a now covers …"). A table a restyle turns into cards also reports every cell.
+  - A changed width on a stateful bar is printed twice, under `style` and `state`.
+  - Until these are fixed, the docstring's "A pure restyle prints no difference" claims too much.
+- **Wording:**
+  - Removing one copy of a duplicated id is reported as "moved", with the wrong places.
+  - A label difference's context shows the preceding labels, not the text around it.
+  - A swap that leaves the context alike is worded "moved: after X -> after X", so the line does not say what changed (two result pills with swapped classes).
+- **Input:**
+  - Byte-identical pages that are not UTF-8 pass without the exit 2 the plan names.
+  - Unreadable subdirectories on both sides are skipped without a word (`rglob` ignores `PermissionError`), so their pages read as no difference. Walk with an `onerror` that raises and exit 2.
+  - A UTF-8 byte order mark on one side is a text difference (`"\ufeff" -> (nothing)`). Decode with `utf-8-sig`.
+  - `main()` catches every `ValueError` as an unusable input, so an internal bug would read as exit 2. Catch it where pages are read instead.
+- **Tests that would pass with the behaviour broken:**
+  - The sign/decimal/fraction test needs a reorder case such as `21/84` → `84/21`.
+  - The whitespace test has no U+2009 thin space.
+  - `test_a_demo_build_against_itself…` parses no page, because all its pages are byte-identical; the whitespace-spread test is the one that parses.
+  - The gap-cap test renames no layout class.
+  - The meaning-class CSS test matches by substring.
+  - No test asserts the summary's "… N more not shown" line past 25 one-sided pages, or its "Skipped: no page was parsed" line.
+  - `_page.Page.text()` keeps text inside `hidden`, so a readability assertion still passes when its paragraph gets `hidden`.
+- **Test gaps found by the coverage audit of 2026-12-18** (line and branch coverage is 99%; these are single edits to the script that no test notices; today's code gets each case right):
+  - The meaning tables. Deleting `vote-result-derived`, `vote-no`, `vote-abstain`, `vote-absent`, `vote-split` or `is-active` from `MEANING_CLASSES`, any one of `no`, `abstain`, `absent` from `BADGE_STIMMEN`, or any one of `WEEK_DELTAS` fails nothing, and a swap between two dropped classes would then exit 0. The CSS test cannot see it, because it loops over `MEANING_SELECTORS`, which is built from the same tables. Add one table-driven test with the expected meanings written out.
+  - A page on one side only is tested with both sides at once. If `Totals.clean` ignored `only_old`, a build that lost a page would exit 0. Test each side alone.
+  - No test runs the script as a process, so `sys.exit(main())` could turn into `main()` and every run would exit 0.
+  - An element without text that stands before an inner owner with such elements of its own: `_place` runs with `base` above 0 only there, and no test asserts a place in that case.
+  - Two equal bars whose rows are merged while one bar is lost (the `taken` check for elements without text), and `dev-only` around nested elements.
+- **Smaller points:**
+  - `_page.Element.data("id")` returns ids unstripped, while the tool strips them.
+  - Percentages are kept to six significant digits (`:g`), so `33.33330%` equals `33.33331%`. The build writes two decimals, so nothing it makes is lost.
+  - `placed_differences` is quadratic: 2.3 s for 8,923 rewritten hrefs, acceptable today.
+  - `status-*` comes from `publication_state.PresentationState`, so the script imports a project module (still no third-party one).
+  - No how-to for a restyle author: README "Validate a data correction" explains `compare_store_values.py`, but the build-twice-and-compare steps for this script stand only in its docstring and render plan L5. Add a short recipe with the pilot, once it has shown the steps that work.
+
+**Why:** The tool is the proof that a restyle moved no content. Every miss weakens that proof, and every false positive teaches its reader to skim the output.
+
+**Effort:** M
+**Priority:** P2 (the Fraktion colour and label misses can hide a wrong Fraktion or a hover text on the wrong bar in the pilot's own restyle, so close them before the pilot relies on an empty compare)
+**Depends on:** None; the votes archive pilot (render plan step 2) waits on the misses, and shows which false positives a real restyle meets.
+
 ## Publication
 
 ### Site hosting plan
@@ -2623,6 +2724,11 @@ Done when:
 ### Scheduled data-release workflow
 
 **What:** A GitHub Actions workflow on a schedule: online build → export → immutable dated release tag → upload assets → `--offline` rebuild with the release's `--data-base-url` → deploy.
+
+**The update half is built (v0.49.4.0, 2026-12-17):** `scripts/update_store.py` checks DIP daily, updates a clone of the store, runs the comparison, the store gate and a release dry run, and replaces the store only when all pass (README, "Keep the store up to date automatically"). It runs on the owner's Mac through `launchd`, not on GitHub Actions: the job needs several GB of cached data between runs, and that cache holds withheld text, which must not reach a public repository's workflow. Left:
+- publishing, and the site's rebuild and deploy after it;
+- from the second release on, a dry run with `--previous-manifest` and a drafted changes file. Until then `update_store.py` leaves the dry run out once a release exists, and its report says so;
+- refreshing the MdB-Stammdaten (`--enrich mdb-stammdaten`), which can move figures of old sittings and so needs a decision each time.
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 
@@ -2649,17 +2755,18 @@ Done when:
 **What:** The parts of ADR 0003 D5 that need no domain shipped in v0.28.0.0 (2026-11-01): `SECURITY.md`, `CODE_OF_CONDUCT.md` (linked from `CONTRIBUTING.md`), the „Datenfehler" and „Fehler auf der Seite" issue forms with triage labels, `config.yml` with `blank_issues_enabled: false` and a security contact link, and the documented `issues_url` that pre-fills the page in the Datenfehler form. Left:
 - ~~Switch on GitHub private vulnerability reporting when the repository goes public.~~ Done 2026-11-06 (owner); the repository is public. SECURITY.md said it was not until 2026-11-14.
 - `/.well-known/security.txt` on the site.
-- A `config.yml` contact link to the Impressum e-mail for private matters (GDPR, corrections from the people concerned, press).
+- ~~A `config.yml` contact link to the Impressum e-mail for private matters (GDPR, corrections from the people concerned, press).~~ **Done 2026-12-17:** the chooser names the private report form (`.github/VULNERABILITY_REPORT.yml`) and the dedicated address, as do `SECURITY.md`, the conduct rules, both issue forms, `DATA.md` and every release's notes.
+- **Owner check once the form is on main, before the first `--publish`:** open `https://github.com/LucaAlv/open-parlament/security/advisories/new` from a GitHub account other than the owner's. It must show „Worum geht es?“, not GitHub's default "proof of concept" form, which appears when GitHub cannot read the file. Send one test report and one test e-mail, check that both arrive, and close the report.
 
-Done when `security.txt` is served by the preview and the private-matters contact link is in the chooser.
+Done when `security.txt` is served by the preview and the owner check has passed.
 
 **Why:** Private requests need a non-public channel; vulnerability reports need the GitHub channel SECURITY.md names.
 
-**Context:** Decided 2026-09-29 ([ADR 0003](docs/adr/0003-licences-and-impressum.md), D5, amended 2026-11-01). `security.txt` and the contact link need the final domain and the dedicated e-mail address, both also needed by the Impressum item.
+**Context:** Decided 2026-09-29 ([ADR 0003](docs/adr/0003-licences-and-impressum.md), D5, amended 2026-11-01). `security.txt` needs the final domain. The dedicated e-mail address exists since 2026-12-17.
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** Domain and contact address (Impressum item)
+**Depends on:** Domain (Impressum item)
 
 ### Contribution governance (batch 8): deferred review findings
 
@@ -3758,6 +3865,17 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1 of `docs/plans/render-layer-and-order.md`): v0.49.8.0, 2026-12-18, branch `claude/compare-page-content-01fa17`. What the reviews leave open is under "Page content compare".
+- Daten's `.table-scroll` regions lack `tabindex="0"`: v0.49.7.1, 2026-12-18, branch `pilot/1-daten-scroll`. All four kinds of region are focusable and named, with a focus ring. What it leaves open is under "Daten's scroll regions: what the landing review left open".
+- Split or filter overview.html by Wahlperiode: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The cards stand in groups by Wahlperiode, newest first, under filter buttons that keep the choice in `?wahlperiode=`. The page still sends every card: "Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open".
+- Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. A `<details>` lists each excluded sitting with number, date and reason and prints while closed. The dossier's cut-list print rule has an entry of its own.
+- Overview metric tiles are unreadable in dark mode: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The tiles take the dark surface, 1.15:1 → 13.4:1.
+- The Abgeordnete index scrolls sideways at 375px: v0.49.6.0, 2026-12-18, branch `claude/abgeordnete-phone-dark-search-60ce07`. Up to 760px the Fraktion stands under the name and its column is hidden; a Chrome check measures the list at 320, 375, 760, 761 and 1440px. What it leaves open: "Abgeordnete list on phones and its search: what /land of 2026-12-17 leaves open".
+- The Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed: v0.49.5.0, 2026-12-17, branch `claude/puls-radar-cut-notes-2ed280`. A first call DIP lists after an earlier week's cut is shown from DIP's Vorgangspositionen, „laut DIP, nach dem Abbruch der Protokolldatei von Sitzung N“, linking the dossier's cut section; two traces change (KW 50/2019, KW 46/2025). What it leaves open is under "What the landing review of the Puls radar cut notes left (2026-12-17)".
+- The Puls facts line counts a cut week's Reden and Tagesordnungspunkte without a note: v0.49.5.0, 2026-12-17, branch `claude/puls-radar-cut-notes-2ed280`. The page-head note names „die Zahlen“ and, where the radar ranks a row, „die Rangfolge dieser Woche“.
+- What the landing review of the Puls cut-notes branch left (2026-12-13): v0.49.5.0, 2026-12-17, branch `claude/puls-radar-cut-notes-2ed280`. The missing tests are written, each note states its place once, „aus KW …“ names earlier sittings of one week, and the returning card counts distinct sittings „in diesen Angaben“.
+- Docs still name speech rule 20 after the bump to 21. **Completed:** v0.49.2.0 (2026-12-17): `README.md` names version 23 and what 21 and 23 changed, and `docs/project-documentation.md` says "Since speech rule 20".
+- Speeches before the first agenda item (`<sitzungsbeginn>`) were stored nowhere. **Completed:** v0.49.2.0 (2026-12-17), branch `claude/reden-vor-der-tagesordnung`. 61 Reden in 19 sittings added, 94 markers reviewed, an unlisted one refuses its sitting (ADR 0004 amendment of that day).
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.

@@ -36,7 +36,8 @@ it (``called_drucksachen``, read by the parser with ``chair_numbers``).
    come only through DIP positions that touch it on a single page while the same
    position covers another TOP on more pages.
 6. **The third reading.** Of two or more left, if exactly one heading begins
-   with "Dritte Beratung" (after a list mark), keep that one.
+   with "Dritte Beratung" (after a list mark), or names a further TOP that does
+   ("II Zweite und dritte Beratung … III Dritte Beratung …"), keep that one.
 
 ``top_links`` returns, per vote, the TOPs and the step that decided them:
 ``match`` when the TOPs are step 1's, else ``call``, ``einzelplan`` or
@@ -108,6 +109,9 @@ def title_matches(heading: str | None, title: str | None) -> bool:
 _PROCEDURAL_MOTION_RE = re.compile(r"(?:Geschäftsordnungsantrag|Antrag zur Geschäftsordnung)")
 _EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b")
 _THIRD_READING_RE = re.compile(r"(?:[IVX]+ |[a-z]\) ?)?[–-]? ?Dritte Beratung")
+#: A section called for several TOPs prints their numbers inside its heading
+#: ("II Zweite und dritte Beratung … III Dritte Beratung …", 21/113).
+_JOINT_THIRD_READING_RE = re.compile(r"\s[IVX]{1,5} (?:[–-] ?)?Dritte Beratung")
 _LEADING_MARKS_RE = re.compile(r"\W+")
 _CHAIR_CALL_RE = re.compile(r"\bDrucksachen? ((?:\d{2}/\d+\b(?: ?(?:,|und|sowie) ?)?)+)")
 _CHAIR_NUMBER_RE = re.compile(r"\d{2}/\d+")
@@ -215,10 +219,11 @@ def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
 
 
 def _third_reading(heading: str | None) -> bool:
-    """Whether a heading begins, after a list mark, with "Dritte Beratung"."""
+    """Whether a heading, or a further TOP numbered inside it, begins, after a
+    list mark, with "Dritte Beratung"."""
     text = derive.clean_text(heading)
     marks = _LEADING_MARKS_RE.match(text)
-    return bool(_THIRD_READING_RE.match(text[marks.end():] if marks else text))
+    return bool(_THIRD_READING_RE.match(text[marks.end():] if marks else text) or _JOINT_THIRD_READING_RE.search(text))
 
 
 def top_links(items: list[Mapping[str, Any]], votes: Iterable[Mapping[str, Any]]) -> dict[str, TopLink]:

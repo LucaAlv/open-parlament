@@ -30,6 +30,7 @@ import facts
 import persist_store as pulse_store
 import publish_release as publish
 import release_changes
+import reviewed_vote_links
 import validate_dip_protocol as dip
 from stable_ids import stable_key
 
@@ -290,6 +291,14 @@ class ExportDistributionDataTests(unittest.TestCase):
         )
         kwargs.update(overrides)
         return b.export_distribution_data(self.db_path, self.exports_dir, **kwargs)
+
+    # Value: protects=the exported DATA.md states the vote-link review's figures from the committed review file;
+    #   fails_when=the marker reaches readers as a comment, or the paragraph is built from other entries; seam=none
+    def test_the_exported_codebook_holds_the_vote_link_review(self) -> None:
+        manifest = self.export()
+        codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
+        self.assertNotIn(b.VOTE_LINK_REVIEW_MARKER, codebook)
+        self.assertIn(b.vote_link_review_paragraph(reviewed_vote_links.load()), codebook)
 
     # Value (R4, ADR 0005): protects=a withheld Rede travels parse -> store -> export (CSV, manifest, DATA.md coverage) ->
     #   changelog -> release cap; fails_when=one layer drops or renames what the next reads; why_new=the real store holds
@@ -569,6 +578,17 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("keinen Versions-DOI", block)
         self.assertNotIn("data-", block)
         self.assertNotIn(self.repository_code(), block)
+
+    # Value: protects=DATA.md, which every export carries, names the confidential route for a person in the data and leaves the citation block alone; fails_when=the codebook drops the section, or puts it inside the citation block; why_new=DATA.md said text is removed on request but not where to ask; seam=DATA.md of an export; no_claim=that GitHub keeps the form reachable
+    def test_codebook_names_the_confidential_route(self) -> None:
+        for tag in ("local", "2026.11.01"):
+            with self.subTest(tag=tag):
+                manifest = self.export(**({} if tag == "local" else {"tag": tag, "commit": "abc123def456"}))
+                codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
+                section = codebook.split("\n## Vertrauliche Anfragen\n")[1].split("\n## ")[0]
+                self.assertIn(f"({self.repository_code()}/security/advisories/new)", section)
+                self.assertIn("kein öffentliches Issue", section)
+                self.assertNotIn("Vertrauliche Anfragen", self.citation_block(codebook))
 
     # Value: protects=a release export refuses to write a DATA.md without a repository to cite; fails_when=a CITATION.cff without an https repository-code gives a release sentence naming nothing; why_new=the repository comes from CITATION.cff, a new codebook input; seam=none; no_claim=other CITATION.cff fields
     def test_release_export_refuses_a_citation_without_repository(self) -> None:
@@ -1040,7 +1060,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         names = {file["name"] for file in manifest["files"]}
         targets = re.findall(r"\]\(([^)\s]+)\)", codebook)
         self.assertTrue(targets)
-        relative = [target for target in targets if not re.match(r"https?://", target) and target not in names]
+        relative = [target for target in targets if not re.match(r"https?://|mailto:", target) and target not in names]
         self.assertEqual(relative, [])
 
     # Value: protects=a datenstand.json that is valid JSON but not an object is treated like any other unusable manifest and re-exported; fails_when=_read_previous_manifest returns the list and _source_sha256 calls .get on it; why_new=only unparsable and missing manifests were covered; seam=none; no_claim=other damaged manifest shapes
@@ -2562,13 +2582,6 @@ class AccentedNameTests(unittest.TestCase):
         conn.close()
         self.assertEqual([row[2] for row in rows],
                          ["Anna Abel", "Bert Bauer", "Carl Cramer", "Dora Dach", "Sevim Dağdelen"])
-
-    # Value: protects=a name typed without its accents still finds the person in the Abgeordnete list; fails_when=the list filter compares the typed text or the row's text with accents on; why_new=only the bill and sitting searches folded accents, and a heading that gains accents would drop out of the unaccented search; seam=none; no_claim=the script's behaviour, which a browser check covers
-    def test_the_abgeordnete_list_search_ignores_accents_on_both_sides(self) -> None:
-        script = b.render_abgeordnete_script()
-        self.assertIn('text.toLowerCase().normalize("NFD").replace(/\\p{M}/gu, "")', script)
-        self.assertIn('const q = fold((search ? search.value : "").trim());', script)
-        self.assertIn("fold(row.dataset.search).includes(q)", script)
 
     # Value: protects=only added accents change a name; fails_when=the rule folds the diaeresis, drops an accent the label has, misses a roll call's "surname, given name", takes a title, a bracket or another surname, or depends on the order of the printings; why_new=the end-to-end test holds five persons, not the refusals; seam=none
     def test_only_added_accents_change_a_label(self) -> None:

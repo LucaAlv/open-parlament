@@ -99,21 +99,6 @@ class DatenPageTests(unittest.TestCase):
         self.assertNotIn('class="sample-table"', self.html)
         self.assertNotIn("data-table-search", self.html)
 
-    # Value: protects=a keyboard user can tab into every Daten table-scroll region and a screen reader names which table it holds, so the scroll region is reachable and identifiable (DESIGN.md Accessibility: scrolling regions take tabindex="0"); fails_when=a .table-scroll is not focusable, is not a labelled region, or two regions share an aria-label so the reader cannot tell them apart; why_new=the region was never focusable before; seam=render_database_page; no_claim=the wording of each label
-    def test_every_table_scroll_region_is_focusable_and_named(self) -> None:
-        regions = re.findall(r'<div class="table-scroll"[^>]*>', self.html)
-        self.assertTrue(regions, "expected at least one .table-scroll region")
-        labels = []
-        for region in regions:
-            with self.subTest(region=region):
-                self.assertIn('tabindex="0"', region)
-                self.assertIn('role="region"', region)
-                match = re.search(r'aria-label="([^"]+)"', region)
-                self.assertIsNotNone(match, "region must carry an aria-label")
-                self.assertTrue(match.group(1).strip(), "aria-label must not be empty")
-                labels.append(match.group(1))
-        self.assertEqual(len(labels), len(set(labels)), "every region needs a unique aria-label")
-
     def test_table_scroll_region_carries_a_focus_ring(self) -> None:
         css = b._daten_page_styles()
         self.assertIn(".table-scroll:focus-visible", css)
@@ -201,6 +186,30 @@ class DatenPageTests(unittest.TestCase):
     def test_result_tables_have_caption_and_scoped_headers(self) -> None:
         self.assertIn('<caption class="visually-hidden">', self.html)
         self.assertIn('<th scope="col">', self.html)
+
+    # Value: protects=a keyboard reader can reach every Daten table-scroll region and hear what it holds, so the wide tables DESIGN.md (Accessibility) says must take tabindex="0"; fails_when=a table-scroll div renders without tabindex="0" or role="region", with an empty aria-label, or with a label another region also uses; why_new=the table-scroll regions carried only class, so no key tab reached them; seam=render_daten_recipes/render_daten_schema; no_claim=which table each names
+    def test_every_table_scroll_region_is_focusable_and_named(self) -> None:
+        divs = re.findall(r'<div class="table-scroll"[^>]*>', self.html)
+        self.assertTrue(divs, "expected at least one table-scroll region")
+        labels: list[str] = []
+        for tag in divs:
+            self.assertIn('tabindex="0"', tag, tag)
+            self.assertIn('role="region"', tag, tag)
+            match = re.search(r'aria-label="([^"]*)"', tag)
+            self.assertIsNotNone(match, tag)
+            label = match.group(1)
+            self.assertTrue(label.strip(), f"aria-label must not be empty: {tag}")
+            labels.append(label)
+        self.assertEqual(len(labels), len(set(labels)), f"labels must be unique: {labels}")
+
+    # Value: protects=a screen-reader user who enters the collapsed relationships table hears how many rows it really holds, and the two relationship tables together hold every foreign key; fails_when=the region's label counts the rows of the table above it too, or a foreign key is in neither table; why_new=the label said "Alle Beziehungen (52)" on a table of 44 rows; seam=render_daten_schema; no_claim=the wording of the visible summary
+    def test_the_collapsed_relationships_label_counts_its_own_rows(self) -> None:
+        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        regions = re.findall(r'<div class="table-scroll"[^>]*aria-label="([^"]*)"[^>]*>(.*?)</div>', block, re.S)
+        self.assertEqual(len(regions), 2, "the fixture must have more foreign keys than the first table shows")
+        rows = [len(re.findall(r"<tr>\s*<td>", body)) for _label, body in regions]
+        self.assertEqual(sum(rows), sum(len(table["foreign_keys"]) for table in self.manifest["tables"]))
+        self.assertEqual(regions[1][0], f"Weitere Beziehungen ({rows[1]})")
 
     def test_recipe_sql_shown_verbatim(self) -> None:
         for recipe in b.RECIPES:

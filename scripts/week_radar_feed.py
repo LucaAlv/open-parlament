@@ -90,13 +90,17 @@ def _row_payload(row: dict[str, Any]) -> dict[str, Any]:
     if row["trace"]:
         first = row["trace"]["first"]
         first_href = None
+        after_cut = bool(first.get("after_cut"))
         if first.get("page_path"):
-            first_href = f"protocols/{Path(first['page_path']).name}#top-{first['index']}"
+            # A first call after a cut (ADR 0006) has no Tagesordnungspunkt in the dossier: its cut section instead.
+            anchor = "cut-gap-title" if after_cut else f"top-{first['index']}"
+            first_href = f"protocols/{Path(first['page_path']).name}#{anchor}"
         trace = {
             "vorgang_id": row["trace"]["vorgang_id"],
             "first_week": week_id(first["week"]),
             "first_position": first.get("vorgangsposition") or None,
             "first_href": first_href,
+            "first_after_cut": after_cut,
             "current_position": row["trace"]["current_position"] or None,
         }
     return {
@@ -212,7 +216,8 @@ def build_payload(
         return payload
     # One occurrence index for every week: topic_row keeps only occurrences of an
     # earlier week, so an older week's trace is the same as with its own index.
-    occurrences = pulse_html.vorgang_occurrences(weeks, selected)
+    # It reads DIP's Vorgangspositionen after earlier cuts, as puls.html does.
+    occurrences = pulse_html.vorgang_occurrences(weeks, selected, after_cut=True)
     shown = [key for key in sorted(weeks) if key <= selected][-weeks_back:]
     payload["weeks"] = [
         _week_payload(
