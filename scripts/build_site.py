@@ -7448,7 +7448,7 @@ def render_week_comparison_section(
         <article class="week-card">
           <h3>Wochenpuls</h3>
           <div class="week-metrics">{"".join(metric_cells)}</div>
-          {week_cut_note(weeks[current_week], figures_where, "dieser Woche", tail=WEEK_TOP_TAIL.format(where=figures_where))}
+          {week_cut_note(weeks[current_week], figures_where, "dieser Woche", tops=True)}
           <p class="week-note">Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung.</p>
         </article>
         <article class="week-card">
@@ -7578,13 +7578,12 @@ def render_week_comparison_section(
     # Each note names its own week, so the card's never reaches the compared
     # week's figures shown beside its values.
     now_where = f"in den Werten aus {current['label']}"
-    now_cut_note = week_cut_note(now_entries, now_where, now_scope, tail=WEEK_TOP_TAIL.format(where=now_where))
+    now_cut_note = week_cut_note(now_entries, now_where, now_scope, tops=True)
     # The Redeanteil card's shares hold the same sittings as the Wochenpuls
     # figures; they count Reden only, so no Tagesordnungspunkte sentence.
     share_cut_note = week_cut_note(now_entries, f"in den Anteilen aus {current['label']}", now_scope)
     before_where = f"in den Vergleichswerten aus {previous['label']}"
-    before_cut_note = week_cut_note(
-        before_entries, before_where, "der Vergleichswoche", tail=WEEK_TOP_TAIL.format(where=before_where))
+    before_cut_note = week_cut_note(before_entries, before_where, "der Vergleichswoche", tops=True)
     # Every plotted week's cut sittings, taken from the points the sparkline draws
     # (one span rule), with a legend for the marks it draws on them.
     spark_cut_note = week_cut_note(
@@ -7984,7 +7983,16 @@ def render_radar_row(
     if row["trace"]:
         first = row["trace"]["first"]
         earlier = f"{first['vorgangsposition']} in {first['label']}" if first.get("vorgangsposition") else first["label"]
-        if first.get("page_path"):
+        if first.get("after_cut"):
+            # Called after an earlier sitting's cut (ADR 0006): DIP's record names it, and the dossier holds no
+            # Tagesordnungspunkt for it, so the link stands on the cut and goes to its section.
+            cut = f"nach dem Abbruch der Protokolldatei von Sitzung {first['sitting']}"
+            if first.get("page_path"):
+                cut = f'<a href="protocols/{esc(Path(first["page_path"]).name)}#cut-gap-title">{esc(cut)}</a>'
+            else:
+                cut = esc(cut)
+            earlier = f"{esc(earlier)} (laut DIP, {cut})"
+        elif first.get("page_path"):
             first_href = f"protocols/{esc(Path(first['page_path']).name)}#top-{esc(first['index'])}"
             earlier = f'<a href="{first_href}">{esc(earlier)}</a>'
         else:
@@ -8139,8 +8147,10 @@ def render_radar_section(
     stats: dict[str, Any],
     features: Selection,
     pdf_urls: dict[Any, Any] | None = None,
+    cut_note: str = "",
 ) -> str:
-    """"Themen der Woche": the ranked rows, the method note, the Außerdem line."""
+    """"Themen der Woche": the ranked rows, the method note, the Außerdem line.
+    ``cut_note`` (HTML, radar_cut_note) follows the method note where rows are shown."""
     esc = pulse_html.esc
     total = int(stats["speech_count"])
     head = (
@@ -8179,6 +8189,7 @@ def render_radar_section(
         )
         body = f'<p class="week-note radar-method">{esc(method)}</p>'
         if rows_html:
+            body += cut_note
             body += render_radar_filter(rows)
             body += f'<ul class="radar-list">{rows_html}\n      </ul>'
             body += '<p class="week-note" data-radar-empty hidden>Kein Thema der Woche in diesem Politikfeld.</p>'
@@ -8192,29 +8203,38 @@ def render_radar_section(
 """
 
 
-def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str, tail: str = "") -> str:
+def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str, tail: str = "", *, tops: bool = False) -> str:
     """The note of a week's sittings whose Protokoll file stops partway (E16):
     their Reden after the cut are missing ``where``. As in DATA.md and on the
     Daten page, the count is a floor where DIP lists Reden a cut cannot place
-    or has not indexed one of the sittings. ``tail`` (plain text) follows the
-    sentence in the same paragraph. Empty without a cut sitting."""
+    or has not indexed one of the sittings. ``tops``: the figures count
+    Tagesordnungspunkte too, so WEEK_TOP_TAIL follows. ``tail`` (plain text)
+    follows in the same paragraph. Empty without a cut sitting."""
     cuts = [(sitting_label(entry), pulse_html.report_cut(entry.get("report") or {})) for entry in entries]
     cuts = [(number, cut) for number, cut in cuts if cut]
     if not cuts:
         return ""
+    numbers = [number for number, _cut in cuts]
     unindexed = [number for number, cut in cuts if not cut["indexed"]]
     sentence = pulse_html.cut_gap_sentence(
-        [number for number, _cut in cuts], sum(cut["reden"] for _number, cut in cuts), None, where, scope=scope,
+        numbers, sum(cut["reden"] for _number, cut in cuts), None, where, scope=scope,
         unindexed=unindexed, floor=bool(unindexed) or any(cut["unplaced_reden"] for _number, cut in cuts))
+    if tops:
+        # The branch cut_gap_sentence takes: where DIP has indexed no cut sitting (distinct sittings, as it
+        # compares them), the first sentence names no place, so this one does.
+        every_unindexed = set(unindexed) == set(numbers)
+        sentence += " " + WEEK_TOP_TAIL.format(missing=f"fehlen {where}" if every_unindexed else "sind nicht mitgezählt")
     tail = f" {pulse_html.esc(tail)}" if tail else ""
     return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}{tail}</p>'
 
 
 #: The sentence after a week's cut note for the Tagesordnungspunkte its figures
 #: count, which also stop at the cut (ADR 0006); no count, for the reason
-#: week_cut_top_note gives. ``where`` is the note's own place, so the sentence
-#: reads right after every branch of cut_gap_sentence.
-WEEK_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, fehlen {where}."
+#: week_cut_top_note gives. ``missing`` is "sind nicht mitgezählt" after a
+#: sentence that names the note's place, and "fehlen {where}" after one that
+#: names none. Every stored Tagesordnungspunkt is counted (``top_count``), so
+#: "nicht mitgezählt" holds even where no Rede is missing.
+WEEK_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, {missing}."
 
 
 def _on_weekdays(entries: list[dict[str, Any]], weekdays: list[int]) -> list[dict[str, Any]]:
@@ -8242,26 +8262,69 @@ def week_cut_top_note(entries: list[dict[str, Any]], scope: str, where: str = "i
 def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
     """The „Wieder auf der Tagesordnung“ card's note of the cut sittings it
     reads: those of ``current_week`` and every earlier week, the weeks
-    returning_vorgaenge reads, never a later one. The shown week's are named;
-    earlier ones run back years (33 in the reference store, owner 2026-12-13),
-    so they are counted, and a single one is named with its week. Empty without
-    a cut sitting."""
+    returning_vorgaenge reads, never a later one. Sittings are distinct by
+    number, so two reports of one count once. The shown week's are named;
+    earlier ones can run back years (owner 2026-12-13), so they are counted,
+    and named with their week where they all lie in one. Empty without a cut
+    sitting."""
     def cut(week: tuple[int, int]) -> list[dict[str, Any]]:
         return [entry for entry in weeks.get(week, []) if pulse_html.report_cut(entry.get("report") or {})]
-    now = cut(current_week)
-    earlier = [(week, entry) for week in sorted(weeks) if week < current_week for entry in cut(week)]
+    read = [entry for week in sorted(weeks) if week <= current_week for entry in cut(week)]
+    now = list(dict.fromkeys(sitting_label(entry) for entry in cut(current_week)))
+    earlier: dict[str, tuple[int, int]] = {}
+    for week in sorted(weeks):
+        if week < current_week:
+            for entry in cut(week):
+                earlier.setdefault(sitting_label(entry), week)
     parts = []
     if len(now) == 1:
-        parts.append(f"Sitzung {sitting_label(now[0])} dieser Woche")
+        parts.append(f"Sitzung {now[0]} dieser Woche")
     elif now:
-        parts.append(pulse_html.cut_sittings_head([sitting_label(entry) for entry in now], "dieser Woche").removeprefix("In "))
+        parts.append(pulse_html.cut_sittings_head(now, "dieser Woche").removeprefix("In "))
+    earlier_weeks = set(earlier.values())
     if len(earlier) == 1:
-        week, entry = earlier[0]
-        parts.append(f"Sitzung {sitting_label(entry)} ({pulse_html.week_label(week)})")
+        (number, week), = earlier.items()
+        parts.append(f"Sitzung {number} ({pulse_html.week_label(week)})")
+    elif len(earlier_weeks) == 1:
+        week_text = pulse_html.week_label(next(iter(earlier_weeks)))
+        parts.append(pulse_html.cut_sittings_head(list(earlier), f"aus {week_text}").removeprefix("In "))
     elif earlier:
         parts.append(f"{len(earlier)} Sitzungen früherer Wochen")
     head = "In " + " und in ".join(parts) if parts else None
-    return week_cut_top_note(now + [entry for _week, entry in earlier], "", "in dieser Zählung", head)
+    return week_cut_top_note(read, "", "in diesen Angaben", head)
+
+
+def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
+    """The radar's note of the cut sittings of weeks before ``current_week``
+    whose part after the cut DIP has not recorded: the report holds no
+    Aktivitäten or no Vorgangspositionen, so a first call there can be missing
+    from the „Fortgesetzt“ lines, which read DIP's Vorgangspositionen after a
+    cut (render_html.positions_after_cut). A single sitting is named with its
+    week, several of one week with that week. Empty when there is none."""
+    missing: dict[str, tuple[int, int]] = {}
+    for week in sorted(weeks):
+        if week >= current_week:
+            continue
+        for entry in weeks[week]:
+            report = entry.get("report") or {}
+            if not pulse_html.report_cut(report):
+                continue
+            positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
+            if not protocol_cut.dip_indexed(report) or not any(isinstance(p, dict) for p in positions):
+                missing.setdefault(sitting_label(entry), week)
+    if not missing:
+        return ""
+    found_in = set(missing.values())
+    if len(missing) == 1:
+        (number, week), = missing.items()
+        head = f"In Sitzung {number} ({pulse_html.week_label(week)})"
+    elif len(found_in) == 1:
+        head = pulse_html.cut_sittings_head(list(missing), f"aus {pulse_html.week_label(next(iter(found_in)))}")
+    else:
+        head = pulse_html.cut_sittings_head(list(missing), "früherer Wochen")
+    sentence = (f"{head} endet die Protokolldatei vorzeitig; was danach aufgerufen wurde, ist bei DIP noch nicht "
+                "vollständig erfasst und kann in den Angaben „Fortgesetzt“ fehlen.")
+    return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}</p>'
 
 
 def render_front_page(
@@ -8294,14 +8357,15 @@ def render_front_page(
         print(f"warning: [puls] {len(undated)} Sitzungen ohne Datum ausgeschlossen ({skipped})", file=sys.stderr)
 
     # The week's data: one denominator (week_stats' speech count) for the header
-    # sentence, the method note and every row share; one occurrence index for the
-    # row traces and the returning card.
+    # sentence, the method note and every row share. The row traces read DIP's
+    # Vorgangspositionen after earlier cuts too (ADR 0006); the returning card
+    # counts stored Tagesordnungspunkte only, so its count does not move.
     week_entries = weeks[selected_week]
     stats = pulse_html.week_stats(selected_week, week_entries)
-    occurrences = pulse_html.vorgang_occurrences(weeks, selected_week)
-    returning = pulse_html.returning_vorgaenge(weeks, selected_week, occurrences)
+    returning = pulse_html.returning_vorgaenge(weeks, selected_week, pulse_html.vorgang_occurrences(weeks, selected_week))
     radar = pulse_html.week_topic_rows(
-        week_entries, occurrences, total=stats["speech_count"], dossier_href_for=dossier_href,
+        week_entries, pulse_html.vorgang_occurrences(weeks, selected_week, after_cut=True),
+        total=stats["speech_count"], dossier_href_for=dossier_href,
         vorgang_cache=vorgang_cache,
     )
     pdf_urls = {entry.get("page_path"): entry_protocol(entry).get("pdf_url") for entry in week_entries}
@@ -8347,11 +8411,11 @@ def render_front_page(
             f'<p class="week-note">{pulse_html.format_count(len(undated), "neuere Sitzung", "neuere Sitzungen")} '
             "ohne Datum nicht ber&uuml;cksichtigt</p>"
         )
-    # The radar's note: its Rangfolge counts the whole week's Reden and
-    # Tagesordnungspunkte. The Redeanteil card names its own sittings.
-    ranking_where = "in der Rangfolge dieser Woche"
-    undated_note += week_cut_note(week_entries, ranking_where, "dieser Woche",
-                                  tail=WEEK_TOP_TAIL.format(where=ranking_where))
+    # The page head's note: the facts line counts the whole week's Reden and
+    # Tagesordnungspunkte, and so does the radar's Rangfolge where it ranks a row.
+    # The Redeanteil card names its own sittings.
+    head_where = "in den Zahlen und in der Rangfolge dieser Woche" if radar["rows"] else "in den Zahlen dieser Woche"
+    undated_note += week_cut_note(week_entries, head_where, "dieser Woche", tops=True)
     # The planned Sitzungswochen (data/sitzungskalender.json). Without a cache, or with
     # no planned week from the shown week on, the line, its style and its script are
     # all empty strings and the page is byte-identical to one built without them.
@@ -8360,7 +8424,7 @@ def render_front_page(
     )
     next_sitting_css = sitzungskalender.NEXT_SITTING_STYLE if next_sitting_html else ""
     next_sitting_script = sitzungskalender.NEXT_SITTING_SCRIPT if next_sitting_html else ""
-    radar_html = render_radar_section(radar, stats, features, pdf_urls)
+    radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week))
     week_compare_html = render_week_comparison_section(
         comparison, weeks, selected_week, current_stats=stats, features=features, returning=returning
     )

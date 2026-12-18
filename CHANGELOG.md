@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.5.0] - 2026-12-18
+
+Some Protokoll files stop in the middle of a sitting. On the Puls page, the Wochenradar's „Fortgesetzt“ line now also reads the calls DIP lists after such a cut, so a continued law no longer looks new. With the data of 806 sittings, up to 21/109, two traces change. In KW 46/2025, the row for 21/40 TOP 3 now traces its law to the 1. Beratung in KW 41/2025 (21/31, after its cut), where it named a call for another Vorgang in KW 21/2025. In KW 50/2019, the row for 19/134 TOP 1 had no trace and now names a Beratung in KW 41/2018 (19/55). No figure moves: apart from those two traces, only the notes about cut files change, on 173 of 276 weeks.
+
+### Added
+
+- **The radar names a first call that DIP lists after a cut.** In KW 46/2025, row 21/40 TOP 3 now ends „(laut DIP, nach dem Abbruch der Protokolldatei von Sitzung 21/31)“ and links that sitting's section on the cut. `week-radar.json` gives the same call and marks it with `first_after_cut`.
+- **A note under the radar's method text names earlier cut sittings without DIP records.** No week shows it with the current data.
+
+### Changed
+
+- **The note at the top of a cut week covers the facts line too.** It names what the cut shortens „in den Zahlen und in der Rangfolge dieser Woche“, or „in den Zahlen dieser Woche“ when no row is ranked. Its second sentence fits either case.
+
+### Fixed
+
+- **The note on „Wieder auf der Tagesordnung“ counts each cut sitting once.** Two reports of one sitting counted twice. Several earlier cut sittings of one week are now named together with that week.
+
 ## [0.49.4.0] - 2026-12-17
 
 One command now brings new sittings into the store, and a daily job on a Mac can run it unattended. No figure moves: this release adds the tool, and the store itself is updated separately. In a trial on a copy of the store, the command fetched the seven sittings 21/110 to 21/116, which takes the store from 806 to 813 sittings and from 61,103 to 61,725 Reden, and no compared figure of an older sitting changed.

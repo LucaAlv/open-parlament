@@ -46,7 +46,7 @@ SCHEMA_KEYS = {
     },
     "procedure": {"vorgang_id", "titel", "vorgangstyp", "vorgangsposition"},
     "group": {"fraktion", "sprechrolle", "speech_count"},
-    "trace": {"vorgang_id", "first_week", "first_position", "first_href", "current_position"},
+    "trace": {"vorgang_id", "first_week", "first_position", "first_href", "first_after_cut", "current_position"},
     "format": {"heading", "speech_count", "share_percent", "href"},
     "unranked": {"dokumentnummer", "href", "count"},
 }
@@ -122,6 +122,8 @@ class PayloadTests(unittest.TestCase):
             if row["trace"]:
                 traced += 1
                 self.assertEqual(set(row["trace"]), SCHEMA_KEYS["trace"])
+                self.assertIs(row["trace"]["first_after_cut"], False)
+                self.assertRegex(row["trace"]["first_href"], r"#top-\d+$")
         self.assertEqual(traced, 1)  # the four-Antrag group returning from KW 21
         for fmt in week["question_formats"]:
             self.assertEqual(set(fmt), SCHEMA_KEYS["format"])
@@ -171,6 +173,22 @@ class PayloadTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(entries, week=(2030, 1))
 
+    # Value: protects=the feed's trace of a Vorgang first called after an earlier week's cut gives the week puls.html
+    #   names, links the dossier's cut section, not a Tagesordnungspunkt it does not hold, and says which kind of
+    #   link it is; fails_when=the feed and the page disagree on the row's first call, or its link ends "#top-None";
+    #   why_new=TODOS "The Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed" (plan test 11);
+    #   seam=build_payload
+    def test_a_first_call_after_an_earlier_cut_is_traced_to_the_cut(self) -> None:
+        from test_cut_protocols import CUT, dip_position, stored_position, week_entry
+        entries = [week_entry("2026-05-28", "21/78", protocol_cut=CUT,
+                              dip_positions=[dip_position("V", "1. Beratung", 105)]),
+                   week_entry("2026-06-10", "21/83", positions=[stored_position("V", "2. Beratung")])]
+        week = build(entries, week=(2026, 24))["weeks"][0]
+        self.assertEqual(week["rows"][0]["trace"], {
+            "vorgang_id": "V", "first_week": "2026-W22", "first_position": "1. Beratung",
+            "first_href": "protocols/plenarprotokoll-21-78.html#cut-gap-title", "first_after_cut": True,
+            "current_position": "2. Beratung"})
+
     # Value: protects=one occurrence index for all weeks gives each week the trace it would get with its own index; fails_when=an older week's trace changes when the index is built once for the selected week; why_new=the feed computes the index once to avoid 12 passes (eng review P1); seam=build_payload; no_claim=timing
     def test_one_occurrence_index_equals_each_weeks_own(self) -> None:
         entries = long_archive(14)
@@ -181,7 +199,7 @@ class PayloadTests(unittest.TestCase):
             year, number = week_payload["week"].split("-W")
             week = (int(year), int(number))
             own = pulse_html.week_topic_rows(
-                weeks[week], pulse_html.vorgang_occurrences(weeks, week),
+                weeks[week], pulse_html.vorgang_occurrences(weeks, week, after_cut=True),
                 total=pulse_html.week_stats(week, weeks[week])["speech_count"], dossier_href_for=site.dossier_href,
             )
             for row, expected in zip(week_payload["rows"], own["rows"]):
