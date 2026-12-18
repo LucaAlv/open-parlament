@@ -753,6 +753,136 @@ def compare(
     _fact_value_rows(report, old, new)
 
 
+@dataclass(frozen=True)
+class Move:
+    """A sitting or vote both stores hold (or the new one lost) whose values differ."""
+
+    where: str
+    names: tuple[str, ...]
+    #: Whether every old value still stands and the new store only holds more.
+    only_adds: bool
+
+    def __str__(self) -> str:
+        return f"{self.where}: {', '.join(self.names)}"
+
+
+def _grouped(rows: Iterable[tuple[Any, Any, Any]]) -> dict[str, dict[str, Any]]:
+    """(key, label, value) rows as key -> {label: value}."""
+    grouped: dict[str, dict[str, Any]] = {}
+    for key, label, value in rows:
+        grouped.setdefault(str(key), {})[str(label)] = value
+    return grouped
+
+
+def _counted(rows: Iterable[tuple[Any, Any]]) -> dict[str, Counter[Any]]:
+    """(key, value) rows as key -> how often each value occurs."""
+    counted: dict[str, Counter[Any]] = {}
+    for key, value in rows:
+        counted.setdefault(str(key), Counter())[value] += 1
+    return counted
+
+
+def _sitting_quantities(store: Store, measured: Measured) -> dict[str, dict[str, Any]]:
+    """Quantity -> document number -> value; a quantity the store cannot tell is left out."""
+    quantities: dict[str, dict[str, Any]] = {}
+    for name, mapping in (
+        ("unattributed characters", {(number, ""): value for number, value in (measured.unattributed_by_protocol or {}).items()} or None),
+        ("Reden per Zusammenschluss", measured.reden_by_group),
+        ("Reden per Sprechrolle", measured.reden_by_sprechrolle),
+        ("Reden with no Zusammenschluss", measured.reden_without_fraktion),
+        ("Beiträge per kind", measured.contributions_by_kind),
+        ("withheld Reden", measured.withheld_units),
+        ("erased Beiträge", measured.withheld_contributions),
+    ):
+        if mapping is not None:
+            quantities[name] = _grouped((number, label, value) for (number, label), value in mapping.items())
+    if measured.votes is not None:
+        quantities["votes"] = _counted((number, vote_id) for number, _date, vote_id in measured.votes if number is not None)
+    if measured.leading is not None:
+        quantities["leading votes"] = _counted((number, leading) for number, leading in measured.leading if number is not None)
+    if measured.reden_by_group is not None and store.has("speeches", "char_count", "rede_id") and store.has("mps", "xml_redner_id", "person_id"):
+        quantities["characters per Zusammenschluss"] = _grouped(store.conn.execute(
+            f"SELECT p.document_number, COALESCE({_redeanteil_group_sql(store)}, ''), SUM(s.char_count) FROM speeches s "
+            "JOIN protocols p ON p.id = s.protocol_id LEFT JOIN mps m ON m.id = s.mp_id "
+            "LEFT JOIN parties pa ON pa.id = m.party_id GROUP BY p.document_number, 2"))
+        # By the Bundestag's Redner-ID, so that two person records merged into one move nothing.
+        quantities["speaker of each Rede"] = _grouped(store.conn.execute(
+            "SELECT p.document_number, s.rede_id, COALESCE(m.xml_redner_id, m.person_id) FROM speeches s "
+            "JOIN protocols p ON p.id = s.protocol_id LEFT JOIN mps m ON m.id = s.mp_id"))
+    if store.has("protocols", "date", "xml_header_json", "sitting_end_corrected"):
+        quantities["date and times"] = {
+            str(number): (day, header.get("sitzung_start"), end or header.get("sitzung_end"))
+            for number, day, text, end in store.conn.execute("SELECT document_number, date, xml_header_json, sitting_end_corrected FROM protocols")
+            for header in (json.loads(text),)
+        }
+    if store.has("protocols", "xml_cut", "xml_cut_unplaced_reden") and store.has("unprinted_contributions", "kind"):
+        missing = {str(number): {"unplaced": unplaced} for number, unplaced in store.conn.execute(
+            "SELECT document_number, xml_cut_unplaced_reden FROM protocols WHERE xml_cut = 1")}
+        for number, kind, count in store.conn.execute(
+            "SELECT p.document_number, u.kind, COUNT(*) FROM unprinted_contributions u JOIN protocols p ON p.id = u.protocol_id GROUP BY 1, 2"
+        ):
+            missing.setdefault(str(number), {})[kind] = count
+        quantities["Reden missing from a cut file"] = missing
+    return quantities
+
+
+def _vote_quantities(store: Store, measured: Measured) -> dict[str, dict[str, Any]]:
+    """Quantity -> vote id -> value. Members count by group, and one by one only
+    where they deviate, by person: a new title in a name moves no figure."""
+    quantities: dict[str, dict[str, Any]] = {}
+    if measured.vote_totals is not None:
+        quantities["totals"] = {vote_id: totals for vote_id, (_numbers, totals) in measured.vote_totals.items()}
+    if measured.vote_figures is not None:
+        quantities["outcome or number of Abweichler"] = {vote_id: figures[1:] for vote_id, figures in measured.vote_figures.items()}
+    if measured.vote_group_counts is not None:
+        quantities["counts per Zusammenschluss"] = dict(measured.vote_group_counts)
+    if measured.vote_member_groups is not None:
+        quantities["members per Zusammenschluss"] = _counted(
+            (vote_id, member[1:]) for vote_id, members in measured.vote_member_groups.items() for member in members.values())
+    if store.has("vote_members", "abweichung") and store.has("mps", "person_id"):
+        quantities["Abweichler"] = _counted(store.conn.execute(
+            "SELECT vm.vote_id, m.person_id FROM vote_members vm JOIN mps m ON m.id = vm.mp_id WHERE vm.abweichung = 1"))
+    return quantities
+
+
+def _only_adds(old: Any, new: Any) -> bool:
+    if old is None:
+        return True
+    if isinstance(old, Counter) and isinstance(new, Counter):
+        return old <= new
+    if isinstance(old, dict) and isinstance(new, dict):
+        return all(label in new and new[label] == value for label, value in old.items())
+    return old == new
+
+
+def shared_moves(old_dir: Path, new_dir: Path) -> list[Move]:
+    """What differs in the sittings and votes both stores hold, and what the new
+    store lost. Empty when the new store only holds further sittings and votes."""
+    sides = []
+    for directory in (old_dir, new_dir):
+        store = open_store(directory)
+        try:
+            measured = measure(store, recipes=False)
+            sides.append((measured, _sitting_quantities(store, measured), _vote_quantities(store, measured)))
+        finally:
+            store.close()
+    (old, old_sittings, old_votes), (new, new_sittings, new_votes) = sides
+    moves = []
+    for prefix, before, after, held, kept in (
+        ("", old_sittings, new_sittings, old.protocols, new.protocols),
+        ("vote ", old_votes, new_votes, {row[2] for row in old.votes or []}, {row[2] for row in new.votes or []}),
+    ):
+        for key in sorted(held, key=lambda text: ([int(part) for part in re.findall(r"[0-9]+", text)], text)):
+            if key not in kept:
+                moves.append(Move(f"{prefix}{key}", ("no longer in the store",), False))
+                continue
+            pairs = {name: (before[name].get(key), after[name].get(key)) for name in sorted(before.keys() & after.keys())}
+            differing = {name: pair for name, pair in pairs.items() if pair[0] != pair[1]}
+            if differing:
+                moves.append(Move(f"{prefix}{key}", tuple(differing), all(_only_adds(*pair) for pair in differing.values())))
+    return moves
+
+
 def _withheld_differs(was: tuple[str, int, str | None] | None, now: tuple[str, int, str | None] | None) -> bool:
     """Whether one side lacks the unit, or its reason or words differ, or both
     sides carry a would_be and it differs (a store before schema 19 has none)."""

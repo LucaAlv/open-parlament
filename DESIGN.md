@@ -259,7 +259,7 @@ These limits are why the rules under Do's and Don'ts are binding, not advice.
 
 **Atkinson Hyperlegible Mono** sets figures and source references at reading size, in full ink. Its slashed zero keeps numbers unambiguous. It is not used for small tracked labels. A figure in a column of figures stays mono, so digits line up. A single lead figure takes `figure-lead` or `figure-row` in D-DIN, because the mono at display size reads as a typewriter and its slashed zero turns into a blot.
 
-**Loading:** self-hosted WOFF2 with `font-display: swap`, about 95 KB for all five files. Nothing loads from another host, which is what the Datenschutz page promises. All three families are under the SIL Open Font License 1.1; ship the licence texts with the files. D-DIN has Reserved Font Names, so serve Datto's files unmodified and do not subset them under that name. Sources: Datto's D-DIN WOFF2 files and the `@fontsource-variable/atkinson-hyperlegible-next` and `@fontsource/atkinson-hyperlegible-mono` packages.
+**Loading:** self-hosted WOFF2 with `font-display: swap`, about 84 KB for all four files: D-DIN Condensed Bold, Atkinson Next as a variable font in two subsets (latin and latin-ext), and Atkinson Mono 400. Nothing loads from another host, which is what the Datenschutz page promises. All three families are under the SIL Open Font License 1.1; ship the licence texts with the files. D-DIN has Reserved Font Names, so serve Datto's files unmodified and do not subset them under that name. The two Atkinson licences reserve no name, so their subsets may be shipped. Sources: Datto's D-DIN WOFF2 files and the `@fontsource-variable/atkinson-hyperlegible-next` and `@fontsource/atkinson-hyperlegible-mono` packages.
 
 The `display` size is for the single verdict of a detail page. It stops at 4.5rem so the evidence below it still starts on the first screen.
 
@@ -298,14 +298,14 @@ Age alone never says "Nicht aktuell", since a summer recess is not a fault.
 - "In stable" never stands alone, because a reader takes it to mean the same figure. "Unverändert" may only be printed where the build compared the record with the stable release. A page of counts over many Sitzungen gets no yes or no, only how far each release reaches.
 - The line is written at build time, and marking a release as stable changes it. So marking a release as stable rebuilds the pages, which under principle 6 keeps their release.
 
-**Below 760px** the layout changes rather than stacks:
+**Up to 760px** the layout changes rather than stacks:
 - Navigation wraps to two rows (see Navigation).
-- Vote rows stack with the name above the cards, and cards shrink to 5 by 10 px, so a 630-member vote stays on a phone screen. The largest vote in the store has 736 members (WP 20) and has not been measured; check it when applying.
+- Vote rows stack with the name above the cards, and cards shrink to 5 by 10 px, so a 630-member vote stays on a phone screen. The largest vote in the store has 736 members (WP 20); its wall, with names and counts, is 1,066 px high at 375 px on the specimen page.
 - List rows put the strip below the title, at full width.
 - A table with a column it can spare moves it under the row's name (Fraktion on the roster), and a table that cannot spare one scrolls inside its own focusable region.
 - A figure and its label share a line.
 
-Between 760 and 1000px, small multiples take two columns.
+From 761 to 1000px, small multiples take two columns.
 
 ## Elevation & Depth
 
@@ -319,7 +319,7 @@ Nearly square, like paper and cards: 1px on cards and slips, 2px on controls. Pi
 
 **Header.** The product name, `open-parlament`, as plain text in `heading-3` on the left, linked to the home page, the theme control as plain text on the right, and the navigation below, with space and no rule beneath. The name is always lower case, also at the start of a sentence, and never breaks at its hyphen: `white-space: nowrap` on a span, not a non-breaking hyphen character, which would break search and copied citations. No logo yet. The header does not stick. A skip link is the first focusable element on every page.
 
-**Navigation.** Seven text links in `nav`, in this order at every width: Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen, Daten. Analysen appears once the first analysis exists. Each link is a full target; the current page has a 2px ink underline. No pills or boxes. Nothing is hidden behind a menu, because Analysen is one of the two equal angles and hidden destinations are what today's nav gets wrong. The row simply wraps. Below 760px the links take `0.9375rem` with -0.01em tracking and a 4px gap, which measures two rows at 375 and 360 px and three at 320 px, with no overflow. From 761 px they fit one row. No hamburger, no "Mehr".
+**Navigation.** Seven text links in `nav`, in this order at every width: Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen, Daten. Analysen appears once the first analysis exists. Each link is a full target; the current page has a 2px ink underline. No pills or boxes. Nothing is hidden behind a menu, because Analysen is one of the two equal angles and hidden destinations are what today's nav gets wrong. The row simply wraps. Up to 760px the links take `0.9375rem` with -0.01em tracking and a 4px gap, which measures two rows at 375 and 360 px and three at 320 px, with no overflow. From 761 px they take a 16px gap and fit one row, even where a classic scrollbar takes 17px of the page. No hamburger, no "Mehr".
 
 **Footer.** A hairline, the provenance key in words ("Blatt mit Rand: steht so in der Quelle, die das Blatt oben nennt. Offene Fläche: von dieser Website berechnet oder zusammengestellt."), then the data note and four links, each a full target: Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz.
 
@@ -332,12 +332,12 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Verdict.** On a vote's page: `display` for the outcome word, then the official title, the date and Sitzung, and a note saying the outcome is computed where it is. All of this is ground. The source line leads from here to the slip, which opens with its origin line, then the totals in `figure-row`. On an inverted vote the verdict names the Antrag ("Antrag abgelehnt", from `derive.vote_outcome`), never the bare result of the recommendation.
 
-**Vote wall.** One card per member, grouped into rows by Fraktion, sorted within a row by Ja, Nein, Enthaltung, nicht abgegeben. Beside each row are the Fraktion's name and the counts the source prints. The stored counts (`vote_fractions`, and `vote_members.party_id` for the cards) are the ones after re-filing, which differ from the page on 87 roll-calls (E4, measured 2026-11-26), so a row must not present them as printed without checking. Where a Stimme moved into or out of the row (`vote_members.listed_party_id` is set), the row follows the rule under Surfaces: the stored count is the corrected number. The printed one is, per vote type, the stored count minus the Stimmen moved into the row (`party_id` is the row's group and `listed_party_id` is set) plus those moved out of it (`listed_party_id` is the row's group). Member rows alone can't rebuild it, because they can be incomplete. A group left with nobody has no stored row, although the page printed one. A key is always visible, with the ballot-card explanation. Detail pages only; lists use the strip. If member rows are incomplete, say so and show the counts, never a partial wall presented as whole.
+**Vote wall.** One card per member, grouped into rows by Fraktion, sorted within a row by Ja, Nein, Enthaltung, nicht abgegeben. Beside each row are the Fraktion's name and the counts the source prints. The stored counts (`vote_fractions`, and `vote_members.party_id` for the cards) are the ones after re-filing, which differ from the page on 87 roll-calls (E4, measured 2026-11-26), so a row must not present them as printed without checking. Where a Stimme moved into or out of the row (`vote_members.listed_party_id` is set), the row follows the rule under Surfaces: the stored count is the corrected number. The printed one is, per vote type, the stored count minus the Stimmen moved into the row (`party_id` is the row's group and `listed_party_id` is set) plus those moved out of it (`listed_party_id` is the row's group). Member rows alone can't rebuild it, because they can be incomplete. A group left with nobody has no stored row, although the page printed one. A key is always visible, with the ballot sentence: "Eine Karte steht für ein Mitglied. Blau, Rot und Weiß sind die Farben der Stimmkarten im Bundestag." Detail pages only; lists use the strip. If member rows are incomplete, say so and show the counts, never a partial wall presented as whole.
 - **As text.** Cards are `aria-hidden` and have no `title`, which neither touch nor screen readers receive reliably. Below the key, each Fraktion has a `<details>` ("CDU/CSU: alle 208 Stimmen als Text") listing its members under Ja, Nein, Enthaltung and nicht abgegeben, with counts. Browser search finds a name.
 - **Inverted vote.** On the ground, directly under the title, a sentence states what was voted on and "Ja heißt hier: gegen den Antrag", and one line names who was for and against. On the slip, the sentence the reading rests on comes first, verbatim (`inversion_excerpt`), under its own origin line ("Quelle dieses Satzes:", from `inversion_source`); where that is only the title on the roll-call page, it says so. The counts follow under theirs. The key reads "Ja (hier: gegen den Antrag)". The source's counts and colours do not change. An inverted vote belongs in the tests.
 - **One person's votes.** The same cards in one row per person, one card per vote, oldest first, with the same key and a table as text.
 
-**Strip.** The list form of a vote: a small white bar with a 1px `slip-edge` line, 14px high, directly on the page with no box around it, holding one segment per vote kind in proportion, in the same fills as the cards, with "nicht abgegeben" as a lower stub. Its counts follow in `figure-small`, in words. On an inverted vote a bold line below says "Ja heißt hier: gegen den Antrag." A key opens the list once, also without a box. The strip is `aria-hidden`; the counts carry it.
+**Strip.** The list form of a vote: a small white bar with a 1px `slip-edge` line, 14px high, directly on the page with no box around it, holding one segment per vote kind in proportion, in the same fills as the cards, with "nicht abgegeben" as a lower stub. One exception to the proportion: a kind with at least one vote is at least 3px wide, because one vote of 736 would otherwise vanish. A kind with no vote draws no segment. Its counts follow in `figure-small`, in words. On an inverted vote a bold line below says "Ja heißt hier: gegen den Antrag." A key opens the list once, also without a box and with only the second half of the ballot sentence ("Blau, Rot und Weiß sind die Farben der Stimmkarten im Bundestag."), because a segment is not a member. The strip is `aria-hidden`; the counts carry it.
 
 **Vote lead.** The newest vote where a visitor arrives, on Home and Aktuell, on the ground: the label and date ("Letzte namentliche Abstimmung: 12.06.2026"), the verdict in D-DIN at `figure-row` size, the official title as a 44px link to the vote's page, clamped to two lines, then the strip and its counts. The date always stands first, because the newest vote can be months older than the last Sitzungswoche. The verdict comes from `derive.vote_outcome`, so an inverted vote reads "Antrag abgelehnt", with the strip's bold line below it. If no vote exists, a Gap takes its place.
 
@@ -407,7 +407,7 @@ Landmarks on every page (`header`, `nav` with a label, `main`, `footer`) and a s
 - Don't draw a vote as anything but a card, or a Fraktion as a card.
 - Don't change a card's colour for what the vote means.
 - Don't put a vote colour on a light ground darker than about #F1F1ED without a slip under it.
-- Don't overlay several Fraktion lines in one plot, or use donuts or stacked bars where colour alone tells the segments apart. The strip is proportional but its segments differ in shape and carry printed counts.
+- Don't overlay several Fraktion lines in one plot, or use donuts or stacked bars where colour alone tells the segments apart. The strip is proportional (apart from its 3px minimum) but its segments differ in shape and carry printed counts.
 - Don't colour text with a Fraktion or vote colour; marks carry colour, text stays ink.
 - Don't put computed figures or generated text on a slip. A count the source prints is not computed. A re-filed count is the one exception, and it says so in its row.
 - Don't use photos, icon tiles, kickers above headings, pills, nested boxes or a brand accent colour.
@@ -438,72 +438,46 @@ Below about #F1F1ED the strip needs its slip back, and below about #EBEBE6 `slip
 
 ## Component Inventory
 
-For the one shared stylesheet. Values come from the front matter; the classes are the ones the preview uses (`~/.gstack/projects/LucaAlv-poliwatch/designs/design-system-20261104/build_preview_v2.py`, which holds the working CSS).
-
-```css
-:root {
-  color-scheme: light;
-  --ground: #FFFFFF; --slip: #FFFFFF; --edge: #85878C;
-  --ink: #1C1E22; --ink-2: #4A4C52; --hair: #1C1E2226; --ghost: #1C1E2226;
-  --v-ja: #2456BE; --v-nein: #E5604D; --v-enth-fill: #FFFFFF; --v-enth-line: #6E7074; --v-abs: #6E7074;
-  --f-cdu: #222222; --f-afd: #0B6FA3; --f-spd: #B5121E; --f-gruene: #087A58;
-  --f-linke: #A81A86; --f-fdp: #866A00; --f-bsw: #6F3BB0; --f-none: var(--ink-2);
-  --display: "D-DIN Condensed", "Arial Narrow", sans-serif;
-  --body: "Atkinson Next", Verdana, sans-serif;
-  --mono: "Atkinson Mono", ui-monospace, monospace;
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px;
-  --target: 44px;
-  --cw: 7px; --ch: 13px; --cg: 2px; --enth-w: 1.5px;
-}
-/* The same block under both selectors: the first serves readers without script. */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { /* dark values */ } }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --ground: #232427; --slip: #3A3C40; --edge: #85878C;
-  --ink: #F0F0EA; --ink-2: #C8C9C3; --hair: #F0F0EA40; --ghost: #F0F0EA2E;
-  --v-ja: #6A8FEC; --v-nein: #E25D4A; --v-enth-fill: #F0F0EA; --v-enth-line: #F0F0EA; --v-abs: #C8C9C3;
-  --f-cdu: #C3CAD3; --f-afd: #2A9FD6; --f-spd: #EE5560; --f-gruene: #2FAE74;
-  --f-linke: #DE5CC0; --f-fdp: #B09A00; --f-bsw: #A77CF0;
-}
-@media (max-width: 760px) { :root { --cw: 5px; --ch: 10px; --cg: 1.5px; --enth-w: 1px; } }
-.f-cdu { --c: var(--f-cdu); } /* one per Fraktion; .f-none { --c: var(--f-none); } */
-```
+The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponenten.html` (dev view only) shows every built component in its states.
+- **Tokens.** `scripts/render/tokens.py` generates the stylesheet's token blocks from this file's front matter and holds the mapping from token to CSS variable (`vote-yes` is `--v-ja`, `xs` is `--s1`). After a change to the front matter, run `uv run --python 3.13.18 python scripts/render/tokens.py`; a test fails while the stylesheet is out of date.
+- **By hand.** Sizes the front matter does not hold, such as the phone card size, stand in the block below the generated one.
+- **"Not built yet"** marks a row `site.css` has no rules for. It comes with the first page that needs it, and its class names are the preview's, so they may change.
 
 | Component | Class | Surface | Tokens | Notes |
 |-----------|-------|---------|--------|-------|
 | Header | `.site`, `.brand`, `.skip` | ground | `heading-3`, no rule | Not sticky; skip link first |
-| Navigation | `.site-nav` | ground | `nav`, `--target`, 2px current underline | Wraps; `0.9375rem`, -0.01em and 4px gap below 760px |
+| Navigation | `.site-nav` | ground | `nav`, `--target`, 2px current underline | Wraps; 16px gap; `0.9375rem`, -0.01em and 4px gap up to 760px |
 | Footer | `.site-foot`, `.prov`, `.foot-nav` | ground | `note`, `--target`, `--hair` | Carries the provenance key |
-| Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `name`, `--hair` | Home only; one column below 760px |
-| Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small` | 3 columns at every width; name and value as text |
-| Vote lead | `.vote-lead`, `.vote-lead-verdict`, `.vote-lead-title`, `.vote-lead-count` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | Home and Aktuell; max 44rem |
-| Slip | `.slip`, `.slip.tight` | slip | `--slip`, `--edge`, `--s5`; tight `--s2 --s3`; `--s3` below 760px | `box-shadow: 0 0 0 1px var(--edge)` |
-| Source line | `.faden`, `details.beleg` | ground to slip | 1px by `--s5`, `--edge` | Summary keeps a marker |
+| Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `name`, `--hair` | **Not built yet.** Home only; one column up to 760px |
+| Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small` | **Not built yet.** 3 columns at every width; name and value as text |
+| Vote lead | `.vote-lead`, `.vote-lead-verdict`, `.vote-lead-title`, `.vote-lead-count` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | **Not built yet.** Home and Aktuell; max 44rem |
+| Slip | `.slip`, `.slip.tight` | slip | `--slip`, `--edge`, `--s5`; tight `--s2 --s3`; `--s3` up to 760px | `box-shadow: 0 0 0 1px var(--edge)` |
+| Source line | `.faden`, `.sourced`, `details.beleg` | ground to slip | 1px by `--s5`, `--edge` | Summary keeps a marker |
 | Origin line | `.origin`, `.lab` | slip | `note`, `reference`, `--ink`, `--target` | First in the slip; one per source |
-| Verdict | `.verdict`, `.what`, `.meaning` | ground | `display`, `title`, `body` | Then `.faden` and the slip |
+| Verdict | `.verdict`, `.what`, `.meaning` | ground | `display`, `title`, `body` | **Not built yet.** Then `.faden` and the slip |
 | Totals | `.totals`, `.swatch` | slip | `figure-row`, `--v-*` | Swatch 10 by 18 px, stub 10 by 7 px |
-| Vote wall | `.wall-row`, `.cards i` | slip | `name-large`, `figure-small`, `--cw`, `--ch`, `--cg`, `--enth-w`, `--v-*` | Stub 5px, 4px below 760px; `aria-hidden` |
+| Vote wall | `.wall-row`, `.cards i` | slip | `name-large`, `figure-small`, `--cw`, `--ch`, `--cg`, `--enth-w`, `--v-*` | Stub 5px, 4px up to 760px; `aria-hidden` |
 | Wall as text | `.text-lists`, `.names`, `details.plain` | slip | `note`, `--target` | Columns 3, at least 200px |
 | Key | `.key` | slip | `note`, hairline above | Always with the ballot sentence |
-| Strip | `.strip`, `.vrow-count` | ground | 14px, `--slip`, 1px `--edge`, `--v-*` | Stub 35% height; no box |
+| Strip | `.vote-strip`, `.strip`, `.vrow-count` | ground | 14px, `--slip`, 1px `--edge`, `--v-*` | Stub 35% height; no box |
 | Tally | `.who`, `.ticks` | ground | 2px by 18px, `--c`, `name`, `figure` | Gap 5px between fives |
-| Share line | `.share`, `.shares` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
-| List row | `.vrow`, `.brow`, `.rrow` | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; radar rows set their title at 1.5rem to 1.875rem |
-| Lead figure | `.huge`, `.figs .big` | ground | `figure-lead`, `figure-row` | Label on the same line below 760px |
-| Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; age and overdue come from script |
-| Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | Under the Stand line; on a vote's page under the slip |
-| Sitzung row | `.srow` | ground | mono `figure`, `--target`, `--hair` | Date on its own line below 760px |
-| Release | `.releases`, `.release`, `.rel-id`, `.rel-kind`, `.why` | ground | `heading-2`, mono, `--target` | Stable first and primary |
-| CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | Keeps a marker; opens the file list |
-| Citation | `.code.cite-text` | ground | mono `note`, `--hair` | Wraps, never scrolls |
-| Changes | `.relog` | ground | mono `figure`, `--hair` | Date first |
+| Share line | `.share-line`, `.share` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
+| List row | `.vrow`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; radar rows set their title at 1.5rem to 1.875rem |
+| Lead figure | `.huge`, `.figs .big` | ground | `figure-lead`, `figure-row` | **Not built yet.** Label on the same line up to 760px |
+| Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; the age comes from script, the overdue state is not built yet |
+| Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | **Not built yet.** Under the Stand line; on a vote's page under the slip. The page shell has the slot |
+| Sitzung row | `.srow` | ground | mono `figure`, `--target`, `--hair` | **Not built yet.** Date on its own line up to 760px |
+| Release | `.releases`, `.release`, `.rel-id`, `.rel-kind`, `.why` | ground | `heading-2`, mono, `--target` | **Not built yet.** Stable first and primary |
+| CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | **Not built yet.** Keeps a marker; opens the file list |
+| Citation | `.code.cite-text` | ground | mono `note`, `--hair` | **Not built yet.** Wraps, never scrolls |
+| Changes | `.relog` | ground | mono `figure`, `--hair` | **Not built yet.** Date first |
 | Gap | `.gap`, `.gap.thin` | ground | 1px dashed `--edge`, `heading-3` | Thin form in the page head |
 | Control | `.ctl`, `.ctl.primary`, `.btn-row` | ground | `--target`, 1px `--edge`, 2px radius | `aria-pressed`, `:disabled` dashed |
-| Field | `.field`, `.filters` | ground | `--target`, 1px `--edge`, `note` label | No fill |
+| Field | `.field` | ground | `--target`, 1px `--edge`, `note` label | No fill |
 | Table | `table.data`, `.tablewrap` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour |
-| Code | `.code` | ground | mono `note`, `--hair` | Scrolls, `tabindex="0"` |
-| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, 68ch | Needs paragraphs as structure: `speeches.text` has none (`docs/plans/a4-site-from-release.md`) |
-| Small multiples | `.panels`, `.panel` | ground | 2px `--c`, 1px `--ghost` | 3 columns, 2 below 1000px, 1 below 760px |
+| Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
+| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, 68ch | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
+| Small multiples | `.panels`, `.panel` | ground | 2px `--c`, 1px `--ghost` | **Not built yet.** 3 columns, 2 from 761 to 1000px, 1 up to 760px |
 | Fraktion bar | `.fbar` | either | 4px by 0.78em, `--c` | Always beside the name |
 
 Name to slug: CDU/CSU `cdu`; AfD `afd`; SPD `spd`; BÜNDNIS 90/DIE GRÜNEN `gruene`; Die Linke and Gruppe Die Linke `linke`; FDP `fdp`; BSW and Gruppe BSW `bsw`; everything else `none`.
@@ -561,3 +535,9 @@ Name to slug: CDU/CSU `cdu`; AfD `afd`; SPD `spd`; BÜNDNIS 90/DIE GRÜNEN `grue
 | 2026-11-07 | The Analysen door shows six small panels | Weighting the angles equally rules out a vote on one door and a line of text on the other. A panel for one Fraktion would pick a side on the home page, and the rule against overlaying rules out one chart |
 | 2026-11-07 | The second door's heading must reach the first screen, not its end. Replaces "both doors end on the first screen" | The vote does not fit otherwise: the second door ended at 620 px and now ends at 960 px at 375 by 667. Shortening the first door's sentence and label brought the heading up to 631 to 675 px. At 360 by 640 px only its hairline shows. Judgement by the design session, since the critique's fix and the earlier rule cannot both hold; a reader test can reverse it |
 | 2026-11-07 | Door links carry the normal underline | Critique, P1: without it they read as headings. No exception to the link rule is left there |
+| 2026-12-17 | The stylesheet is rebuilt from this file, and its token blocks are generated from the front matter. Owner decision | The preview's generator (`build_preview_v2.py`) is lost. A generated block cannot drift from the values here |
+| 2026-12-17 | Four font files, not five: no Atkinson Mono 700. Owner decision | Nothing in the type scale uses it. About 84 KB instead of 95 |
+| 2026-12-17 | Exactly 760px is the phone layout: "up to 760px" and "761 to 1000px". Owner decision | "Below 760px" and `max-width: 760px` disagreed at that one width |
+| 2026-12-17 | The shared layer ships in one PR, without the verdict, Vote lead, code block, release blocks and small multiples. Owner decision | Each comes with the first page that needs it, so a real page shapes it. The inventory marks these rows |
+| 2026-12-17 | In a strip, a kind with at least one vote is at least 3px wide. Owner decision | One vote of 736 would be under half a pixel on a phone. The printed counts stay exact |
+| 2026-12-17 | The ballot sentence in the key has fixed wording, and above a list of strips only its second half stands. Owner decision | This file asked for the sentence and gave none. A strip's segment is not one member |

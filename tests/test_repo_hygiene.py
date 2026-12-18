@@ -27,6 +27,17 @@ class RepoHygieneTests(unittest.TestCase):
                 self.assertEqual(0, result.returncode, result.stderr)
                 self.assertTrue(result.stdout.strip().endswith(": eol: lf"), result.stdout)
 
+    # Value: protects=the shared stylesheet, script and font files hold the same bytes in every checkout, so the hash in an asset's name and the pinned font hashes do not depend on the machine; fails_when=a file under scripts/render/assets loses its attribute in .gitattributes, or a file of a new kind arrives there without one; why_new=the asset names carry a hash of the bytes; seam=git check-attr
+    def test_the_shared_assets_have_the_same_bytes_in_every_checkout(self) -> None:
+        paths = [path for path in sorted((ROOT / "scripts" / "render" / "assets").rglob("*")) if path.is_file() and not path.name.startswith(".")]
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(path=path.name):
+                attribute, value = ("text", "unset") if path.suffix == ".woff2" else ("eol", "lf")
+                result = _git("check-attr", attribute, "--", path.relative_to(ROOT).as_posix())
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertTrue(result.stdout.strip().endswith(f": {attribute}: {value}"), result.stdout)
+
     # Value: protects=the conventional operator-file names stay out of git, so a name and postal address in a local operator.json is never committed by "git add ."; fails_when=.gitignore loses the operator.json entry; why_new=nothing kept the operator file out of git (TODOS "Impressum/licence branch: deferred /gstack-review findings" item 6); seam=git check-ignore; no_claim=an operator file under another name or a path inside the work tree is still the owner's care
     def test_the_conventional_operator_file_names_are_ignored(self) -> None:
         for name in ("operator.json", "operator.local.json", "site/operator.json"):
