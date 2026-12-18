@@ -369,7 +369,7 @@ class PersistTests(unittest.TestCase):
                     self.report(
                         {"xml_redner_id": "11", "display_name": "Peter Müller", "fraktion": "SPD",
                          "abgeordnetenwatch": {"id": 99, "match": "name", "url": "https://www.abgeordnetenwatch.de/profile/pm"}},
-                        {"xml_redner_id": "22", "display_name": "Peter Müller", "fraktion": "SPD",
+                        {"xml_redner_id": "22", "display_name": "Peter Müller", "fraktion": "SPD",  # pregate-literal: VERSION=22 a made-up Redner-ID, not the speech rule
                          "abgeordnetenwatch": {"id": 99, "match": "name", "url": "https://www.abgeordnetenwatch.de/profile/pm"}},
                         {"xml_redner_id": "33", "display_name": "Eva Ext", "fraktion": "SPD",
                          "abgeordnetenwatch": {"id": 7, "match": "ext_id", "url": "https://www.abgeordnetenwatch.de/profile/ee"}},

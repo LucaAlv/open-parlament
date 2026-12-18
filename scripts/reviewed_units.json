@@ -7164,6 +7164,880 @@
       "redner_id": "11004678",
       "kind": "procedural",
       "reason": "a Geschäftsordnung motion printed as its own <rede>, with no more than its reason (p. 13745C; read twice blind, 2026-11-23, both readers high; owner decision of that day on the class): Herbeirufung of the Ministerin, with short reason."
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "B1",
+      "redner_id": "11000756",
+      "kind": "loose_remark",
+      "reason": "said before the first Tagesordnungspunkt: Gysi wishes Präsident Lammert a happy birthday (opening-debates.tsv)",
+      "attach": "none"
+    },
+    {
+      "sitting": "19/121",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "14871C"
+    },
+    {
+      "sitting": "19/121",
+      "rede_id": "B2",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/121",
+      "rede_id": "B3",
+      "redner_id": "11004023",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "14873A"
+    },
+    {
+      "sitting": "19/133",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "16556B"
+    },
+    {
+      "sitting": "19/133",
+      "rede_id": "B2",
+      "redner_id": "11003541",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "16557B"
+    },
+    {
+      "sitting": "19/177",
+      "rede_id": "B1",
+      "redner_id": "11004021",
+      "kind": "loose_remark",
+      "reason": "said before the first Tagesordnungspunkt: Brinkhaus wishes Präsident Schäuble a happy birthday (opening-debates.tsv)",
+      "attach": "none"
+    },
+    {
+      "sitting": "19/184",
+      "rede_id": "B1",
+      "redner_id": "11003764",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "23133B"
+    },
+    {
+      "sitting": "19/204",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "25619D"
+    },
+    {
+      "sitting": "19/204",
+      "rede_id": "B2",
+      "redner_id": "11003541",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "25620C"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "28204B"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B2",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B3",
+      "redner_id": "11003597",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "28205A"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B4",
+      "redner_id": "11003597",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B5",
+      "redner_id": "11004023",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "28206A"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B6",
+      "redner_id": "11003218",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "28206D"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B7",
+      "redner_id": "11003790",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "28207A"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B8",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B9",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B10",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B11",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B12",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B13",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B14",
+      "redner_id": "11003790",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "19/223",
+      "rede_id": "B15",
+      "redner_id": "11003764",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "28208B"
+    },
+    {
+      "sitting": "19/234",
+      "rede_id": "B1",
+      "redner_id": "11004781",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "30251B"
+    },
+    {
+      "sitting": "19/234",
+      "rede_id": "B2",
+      "redner_id": "11003218",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "30252B"
+    },
+    {
+      "sitting": "19/239",
+      "rede_id": "B1",
+      "redner_id": "11003764",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31101D"
+    },
+    {
+      "sitting": "19/239",
+      "rede_id": "B2",
+      "redner_id": "11004798",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31102C"
+    },
+    {
+      "sitting": "19/239",
+      "rede_id": "B3",
+      "redner_id": "11003541",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31103B"
+    },
+    {
+      "sitting": "19/239",
+      "rede_id": "B4",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31104C"
+    },
+    {
+      "sitting": "19/239",
+      "rede_id": "B5",
+      "redner_id": "11004876",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31105B"
+    },
+    {
+      "sitting": "19/239",
+      "rede_id": "B6",
+      "redner_id": "11003790",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31106A"
+    },
+    {
+      "sitting": "20/1",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1B"
+    },
+    {
+      "sitting": "20/1",
+      "rede_id": "B2",
+      "redner_id": "11003218",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "2A"
+    },
+    {
+      "sitting": "20/1",
+      "rede_id": "B3",
+      "redner_id": "11003541",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "3A"
+    },
+    {
+      "sitting": "20/2",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "31D"
+    },
+    {
+      "sitting": "20/2",
+      "rede_id": "B2",
+      "redner_id": "11004325",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "32D"
+    },
+    {
+      "sitting": "20/10",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "474A"
+    },
+    {
+      "sitting": "20/10",
+      "rede_id": "B2",
+      "redner_id": "11003804",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "474D"
+    },
+    {
+      "sitting": "20/10",
+      "rede_id": "B3",
+      "redner_id": "11004276",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "475C"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B1",
+      "redner_id": "11002735",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1498A"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B2",
+      "redner_id": "11003804",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1498D"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B3",
+      "redner_id": "11003804",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B4",
+      "redner_id": "11003804",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B5",
+      "redner_id": "11003790",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1499D"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B6",
+      "redner_id": "11003764",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1500C"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B7",
+      "redner_id": "11003764",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B8",
+      "redner_id": "11003764",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B9",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1501C"
+    },
+    {
+      "sitting": "20/21",
+      "rede_id": "B10",
+      "redner_id": "11004705",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "1501D"
+    },
+    {
+      "sitting": "20/27",
+      "rede_id": "B1",
+      "redner_id": "11004678",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "2242D"
+    },
+    {
+      "sitting": "20/42",
+      "rede_id": "B1",
+      "redner_id": "11003804",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4158A"
+    },
+    {
+      "sitting": "20/42",
+      "rede_id": "B2",
+      "redner_id": "11003804",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/42",
+      "rede_id": "B3",
+      "redner_id": "11003804",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/42",
+      "rede_id": "B4",
+      "redner_id": "11003790",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4159A"
+    },
+    {
+      "sitting": "20/42",
+      "rede_id": "B5",
+      "redner_id": "11004276",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4159D"
+    },
+    {
+      "sitting": "20/42",
+      "rede_id": "B6",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4160C"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B1",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4716D"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B2",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B3",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B4",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B5",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B6",
+      "redner_id": "11004353",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4718B"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B7",
+      "redner_id": "11004276",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "4719A"
+    },
+    {
+      "sitting": "20/46",
+      "rede_id": "B8",
+      "redner_id": "11004276",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/48",
+      "rede_id": "B1",
+      "redner_id": "11004270",
+      "kind": "loose_procedural",
+      "reason": "said before the first Tagesordnungspunkt: Fechner moves to extend the agenda, with no debate on it; a bare Geschäftsordnung motion (opening-debates.tsv)",
+      "attach": "none"
+    },
+    {
+      "sitting": "20/53",
+      "rede_id": "B1",
+      "redner_id": "11004678",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "5658B"
+    },
+    {
+      "sitting": "20/53",
+      "rede_id": "B2",
+      "redner_id": "11004270",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "5659B"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B1",
+      "redner_id": "11003804",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "7886C"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B2",
+      "redner_id": "11004276",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "7887B"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B3",
+      "redner_id": "11004353",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "7888C"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B4",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "7889B"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B5",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B6",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B7",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B8",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B9",
+      "redner_id": "11004662",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B10",
+      "redner_id": "11004179",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "7890D"
+    },
+    {
+      "sitting": "20/68",
+      "rede_id": "B11",
+      "redner_id": "11003858",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "7891B"
+    },
+    {
+      "sitting": "20/71",
+      "rede_id": "B1",
+      "redner_id": "11003804",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "8289B"
+    },
+    {
+      "sitting": "20/71",
+      "rede_id": "B2",
+      "redner_id": "11004678",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "8290A"
+    },
+    {
+      "sitting": "20/71",
+      "rede_id": "B3",
+      "redner_id": "11004678",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/71",
+      "rede_id": "B4",
+      "redner_id": "11004276",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "8291A"
+    },
+    {
+      "sitting": "20/76",
+      "rede_id": "B1",
+      "redner_id": "11001938",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, on his 50 years in the Bundestag (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag",
+      "page": "8987A"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B1",
+      "redner_id": "11003804",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "13169D"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B2",
+      "redner_id": "11004276",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "13170B"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B3",
+      "redner_id": "11004276",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B4",
+      "redner_id": "11004276",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B5",
+      "redner_id": "11004276",
+      "kind": "loose_own_words",
+      "reason": "goes on with their Rede before the first Tagesordnungspunkt after a remark of the chair (opening-debates.tsv)",
+      "attach": "wrap"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B6",
+      "redner_id": "11004353",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "13171C"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B7",
+      "redner_id": "11004662",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "13172D"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B8",
+      "redner_id": "11004179",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "13173C"
+    },
+    {
+      "sitting": "20/109",
+      "rede_id": "B9",
+      "redner_id": "11003584",
+      "kind": "loose_rede",
+      "reason": "a whole Rede before the first Tagesordnungspunkt, zur Geschäftsordnung (opening-debates.tsv)",
+      "attach": "wrap",
+      "item": "Zur Geschäftsordnung",
+      "page": "13174B"
     }
   ]
 }

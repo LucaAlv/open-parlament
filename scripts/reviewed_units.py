@@ -40,17 +40,23 @@ entry with a ``kind``:
   (``docs/plans/loose-speaker-markers.md``). ``rede_id`` is
   ``M<ordinal>``: the marker's 1-based position among all speaker markers
   standing directly in the sitting's TOPs, Fragestunde TOPs included, in the
-  source XML (``validate_dip_protocol.loose_marker_ordinals``). ``redner_id``
+  source XML (``validate_dip_protocol.loose_marker_keys``). ``redner_id``
   is the marker's printed Redner-ID. The entry adds ``attach``: ``wrap`` (into
   the Rede a ``loose_rede`` marker of the same run opens), ``prev`` or
   ``next`` (into the ``<rede>`` just before or after the run), or ``none``.
+  A marker in ``<sitzungsbeginn>``, before the first Tagesordnungspunkt
+  (amendment of 2026-12-17), is ``B<ordinal>``, its 1-based position among the
+  markers there, and goes to ``wrap`` or ``none``. Its ``loose_rede`` entry adds
+  ``item``, the label of the item ``validate_dip_protocol.adopt_opening_debate``
+  puts the Reden under, and ``page``, where the Inhaltsverzeichnis and DIP say
+  the Rede begins (``28204B``); one sitting's entries name one ``item``.
 - ``rede``, ``kurzintervention``, ``erwiderung``, ``erklaerung``,
   ``zu_protokoll`` (ADR 0002, amendment 2026-11-23): what a whole unit is,
   where the wording rules of ``speech_kinds.classify_reden`` would read it as
   something else (``docs/plans/beitraege-as-reden.md``). Like ``withhold`` it
   names a unit as the parser emits it: a ``<rede>`` id, a split part
-  ``<id>:<marker>``, or the ``N<ordinal>`` or ``M<ordinal>`` a ``name_rede`` or
-  ``loose_rede`` entry makes a Rede of. ``rede`` says that a unit DIP types as
+  ``<id>:<marker>``, or the ``N<ordinal>``, ``M<ordinal>`` or ``B<ordinal>`` a
+  ``name_rede`` or ``loose_rede`` entry makes a Rede of. ``rede`` says that a unit DIP types as
   one of the others is a Rede after all.
 - ``own_words`` (ADR 0004, amendment 2026-11-23 on split Reden): a ``<rede>`` that goes on with
   the Rede just before it in the same TOP. The XML ended that Rede at a remark of
@@ -100,7 +106,7 @@ entry with a ``kind``:
   or ``dip:<n>``, and empty exactly when the unit has none. ``reason`` is the
   fixed formula ``ERASE_REASON_RE`` with a register number and nothing else: the
   file is public, and no name may slip into it. An entry whose key can name a Rede
-  of a TOP (a ``<rede>`` id, a split part, an ``N<n>`` or ``M<n>`` Rede) may add
+  of a TOP (a ``<rede>`` id, a split part, an ``N<n>``, ``M<n>`` or ``B<n>`` Rede) may add
   the ``reads_as`` of the ``withhold`` entry it replaces, so the erased unit keeps
   that reading; on a Beitrag's key it refuses (``apply_erasures``).
 
@@ -191,6 +197,9 @@ TURNS = "turns"
 TURN_MARKER_RE = re.compile(r"^[1-9]\d*$")
 NAME_ENTRY_KEYS = ENTRY_KEYS | {"name"}
 LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
+#: A Rede before the first Tagesordnungspunkt (``B<n>``) has no item and no
+#: Inhaltsverzeichnis entry by id, so its entry names both.
+OPENING_REDE_ENTRY_KEYS = LOOSE_ENTRY_KEYS | {"item", "page"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
 ANNEX_ENTRY_KEYS = ENTRY_KEYS | {"name", "label"}
 ANNEX_PARAGRAPHS_ENTRY_KEYS = ENTRY_KEYS | {"first", "last", "after"}
@@ -201,7 +210,7 @@ WHOLE_REDE_ID_RE = re.compile(r"^[A-Za-z0-9]+$")
 REDNER_ID_RE = re.compile(r"^\d+$")
 NAME_REDNER_ID_RE = re.compile(r"^(?:\d+|dip:[1-9]\d*)$")
 NAME_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+|N[1-9]\d*)$")
-LOOSE_REDE_ID_RE = re.compile(r"^M[1-9]\d*$")
+LOOSE_REDE_ID_RE = re.compile(r"^[MB][1-9]\d*$")
 ANNEX_REDE_ID_RE = re.compile(r"^(?:A[1-9]\d*|(?!A\d+$)[A-Za-z0-9]+)$")
 ANNEX_HOST_ID_RE = re.compile(r"^(?!A\d+$)[A-Za-z0-9]+$")
 PAGE_RE = re.compile(r"^([1-9]\d{0,5})([A-D])$")
@@ -209,14 +218,14 @@ PAGE_RE = re.compile(r"^([1-9]\d{0,5})([A-D])$")
 ERASE_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+(?::\d+)*|nested:[A-Za-z0-9]+(?::\d+)*:\d+"
                               r"|annex:[1-9]\d*:[1-9]\d*|fragestunde:[1-9]\d*:[1-9]\d*)$")
 #: The keys that can name a Rede of a TOP (a ``<rede>`` id, a split part, or the
-#: ``N<n>``/``M<n>`` a ``name_rede`` or ``loose_rede`` entry makes a Rede of): only
+#: ``N<n>``/``M<n>``/``B<n>`` a ``name_rede`` or ``loose_rede`` entry makes a Rede of): only
 #: these may carry ``reads_as``, on a ``withhold`` entry (``_check``) and an ``erase``
 #: entry (``_check_erase``) alike. An ``A<n>`` key, or a part ``A<n>:<m>`` of one,
 #: names an annex block, never a Rede of a TOP.
 READ_REDE_ID_RE = re.compile(r"^(?!(?:nested|annex|fragestunde):|A[1-9]\d*(?::\d+)*$)[A-Za-z0-9]+(?::\d+)*$")
 #: A key taken from the XML as printed, a ``<rede>`` id: the speaker check alone
 #: guards it. Every other key is built from positions and needs ``text_sha256``.
-XML_REDE_ID_RE = re.compile(r"^(?![NMA][1-9]\d*$)[A-Za-z0-9]+$")
+XML_REDE_ID_RE = re.compile(r"^(?![NMBA][1-9]\d*$)[A-Za-z0-9]+$")
 ERASE_REDNER_ID_RE = re.compile(r"^(?:\d+|dip:[1-9]\d*)?$")
 TEXT_SHA256_RE = re.compile(r"^[0-9a-f]{16}$")
 #: The only reason an erase entry may give: the file is public in git and the
@@ -270,6 +279,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         label = f"{where} entry {position}"
         name_kind = isinstance(entry, dict) and entry.get("kind") in NAME_KINDS
         loose_kind = isinstance(entry, dict) and entry.get("kind") in LOOSE_KINDS
+        opening = loose_kind and str(entry.get("rede_id")).startswith("B")
         own_words = isinstance(entry, dict) and entry.get("kind") == OWN_WORDS
         annex_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_REDE
         paragraphs_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_PARAGRAPHS
@@ -285,7 +295,9 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             continue
         read_withhold = isinstance(entry, dict) and entry.get("kind") == WITHHOLD and "reads_as" in entry
         turned = read_withhold and TURNS in entry
-        keys = (NAME_ENTRY_KEYS if name_kind else LOOSE_ENTRY_KEYS if loose_kind
+        keys = (NAME_ENTRY_KEYS if name_kind
+                else OPENING_REDE_ENTRY_KEYS if opening and entry["kind"] == "loose_rede"
+                else LOOSE_ENTRY_KEYS if loose_kind
                 else OWN_WORDS_ENTRY_KEYS if own_words else ANNEX_ENTRY_KEYS if annex_kind
                 else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind
                 else WITHHOLD_ENTRY_KEYS | ({TURNS} if turned else set()) if read_withhold else ENTRY_KEYS)
@@ -306,10 +318,17 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             raise ReviewedUnitsError(f"{label}: reads_as {entry['reads_as']!r} is not one of {', '.join(sorted(WITHHOLD_READINGS))}")
         if loose_kind:
             if not LOOSE_REDE_ID_RE.fullmatch(entry["rede_id"]):
-                raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a marker as M<ordinal>, not {entry['rede_id']!r}")
+                raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a marker as M<ordinal> or B<ordinal>, not {entry['rede_id']!r}")
             if entry["attach"] not in LOOSE_ATTACH[entry["kind"]]:
                 raise ReviewedUnitsError(f"{label}: {entry['attach']!r} is no place for a {entry['kind']} entry; "
                                          f"its attach must be one of {', '.join(sorted(LOOSE_ATTACH[entry['kind']]))}")
+            if opening and entry["attach"] not in ("wrap", "none"):
+                raise ReviewedUnitsError(f"{label}: a marker before the first Tagesordnungspunkt has no <rede> beside it; "
+                                         f"its attach is wrap or none, not {entry['attach']!r}")
+            if "item" in keys and entry["item"] != entry["item"].strip(" :"):
+                raise ReviewedUnitsError(f"{label}: item {entry['item']!r} is a label without a colon or outer spaces")
+            if "page" in keys and not PAGE_RE.fullmatch(entry["page"]):
+                raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant, e.g. 28204B")
         elif annex_kind:
             if not ANNEX_REDE_ID_RE.fullmatch(entry["rede_id"]):
                 raise ReviewedUnitsError(f"{label}: an annex_rede entry names an annex <rede> or A<block>, not {entry['rede_id']!r}")
@@ -346,7 +365,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         # One source <rede> can hold several speakers printed as <name>, and
         # carry a reviewed kind or a withhold entry of its own besides. A loose
         # marker's entry says where it goes; what the Rede it opens is, or that
-        # it is withheld, is a second entry under the same M<ordinal>.
+        # it is withheld, is a second entry under the same key.
         # A zu-Protokoll place can hold several written Reden, one per label.
         key = ((entry["sitting"], entry["rede_id"], entry["name"]) if name_kind
                else (entry["sitting"], entry["rede_id"], "loose marker") if loose_kind

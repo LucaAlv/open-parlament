@@ -1,5 +1,7 @@
 # Speaker markers outside any `<rede>`
 
+Markers in `<sitzungsbeginn>`, before the first Tagesordnungspunkt, are not in this census. They were found and built on 2026-12-17: ADR 0004, amendment of that day, and [opening-debates.tsv](opening-debates/opening-debates.tsv).
+
 Prepares the owner decision on a parser gap found on 2026-11-22. It came up while recounting the sentence in `docs/data-methods.md`, "Begriffe und Zählgrenzen" (TODOS.md "Vergleich section in DATA.md", item 5, first bullet). That sentence says markers outside a `<rede>` hold "meist kurze Antworten wie „Ja, gerne.“, im Median 8 Wörter, zusammen rund 1.750 Wörter". The figure was wrong when it was written. The population is 74 markers holding 19,686 words, including 23 whole Reden.
 
 Measured on 2026-11-22 against main v0.46.43.0 (d9d2f12), read-only on the reference store `.context/dip-pulse-site` (806 sittings, replayed on v0.46.42.0). Nothing is built here.

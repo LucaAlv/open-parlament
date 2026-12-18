@@ -202,7 +202,8 @@ A list of places where an official source file says something wrong or files con
 - **What is wrong:** outside a Fragestunde, a speaker's words stand in a `<rede>`. These markers open a Rede, a reply or a Zwischenfrage with no `<rede>` around it.
 - **What it should be:** a `<rede>` of its own for a Rede, and the turn inside the `<rede>` it belongs to for a reply.
 - **Scale:** 74 markers, 19,686 words, in 31 sittings: 23 whole Reden in 11 WP 18 sittings, and short turns next to a `<rede>` in WP 18 to 21 (19/114 holds 18 markers). Counted 2026-11-22 over the 806 held files.
-- **Our side:** each marker is listed in `scripts/reviewed_units.json` (kinds `loose_*`) and placed by `mark_loose_markers` in `scripts/validate_dip_protocol.py` (ADR 0004, amendment of 2026-11-22 on markers outside any `<rede>`). Before the rule, the words were stored nowhere.
+- **Also before the first agenda item:** 94 more markers, 27,771 words, stand directly in `<sitzungsbeginn>` in 22 sittings of WP 18 to 20, mostly debates zur Geschäftsordnung. Counted 2026-12-17 over the same files ([opening-debates.tsv](plans/opening-debates/opening-debates.tsv)). In 19/223, after "Das Wort hat der Abgeordnete Dr. Baumann.", the source prints `<p klasse="redner"><redner id="11004662">…</redner>Dr. Bernd Baumann (AfD):</p>` and his Rede there. Other sittings print such debates as `<rede>` elements in a `<tagesordnungspunkt>`.
+- **Our side:** each marker is listed in `scripts/reviewed_units.json` (kinds `loose_*`) and placed by `mark_loose_markers` in `scripts/validate_dip_protocol.py` (ADR 0004, amendment of 2026-11-22 on markers outside any `<rede>`). Those in `<sitzungsbeginn>` are listed since 2026-12-17 and moved into a first agenda item of their own by `adopt_opening_debate` (amendment of that day). Before the rules, the words were stored nowhere.
 
 ### E15. WP 19 and 20: an MdB who joined mid-period is printed under a provisional Redner-ID first
 
