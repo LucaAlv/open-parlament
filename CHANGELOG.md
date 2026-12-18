@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.0.0] - 2026-12-18
+
+The site gets the groundwork for its new look from `DESIGN.md`, but no page uses it yet, so every page reads as before. No figure moves: a full build of the 806-sitting store gives the same pages as before, and the only new files are the stylesheet, the script and the fonts under `assets/`. A development build also shows every new building block on one page, `dev/komponenten.html`.
+
+### Added
+
+- **One stylesheet and one script for every page, with the design's fonts.** Each build writes `assets/site.<hash>.css`, `assets/site.<hash>.js` and the D-DIN Condensed and Atkinson Hyperlegible fonts with their licence texts. The name changes whenever the file's content does, so a browser never keeps an old copy, and a rebuild deletes the copies it no longer links. The stylesheet's colours, type sizes and spacing are generated from `DESIGN.md`, and a check fails when they drift apart.
+- **The building blocks of the new pages.** A page frame with skip link, navigation, theme switch and the „Stand“ line, the vote wall and strip with their tallies, the source and origin lines, lists, tables and controls. Each refuses an input it cannot show truthfully, such as a vote without a count, instead of drawing a guess.
+- **Pages built from these blocks escape every value they print.** Text from the data can no longer turn into markup, a link can only point to a web or mail address or to the site itself, and a template that puts a value where escaping cannot protect it fails when the code loads.
+
+### Changed
+
+- **The publication check also reads the stylesheet and the script.** A build is refused when either file holds what a page may not: a development-only feature, a local file path or a `file://` link.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.
