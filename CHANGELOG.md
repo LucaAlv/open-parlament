@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.10.0] - 2026-12-19
+
+The daily update of the data store now checks older sittings more closely before it replaces the store, and it no longer gets stuck after the store's layout changes. No figure moves.
+
+### Changed
+
+- **Opposite changes can no longer hide each other.** The update used to add up the characters per Fraktion and count the Beiträge of a sitting. It now compares each Rede, each Beitrag and each member's vote, and the date of every vote. If one speech got shorter and another of the same Fraktion got longer by as much, the old check saw nothing.
+
+### Fixed
+
+- **An update works after the store's layout changes.** The step that fetches new sittings refuses a store written by older code. The update now rebuilds its copy from the cached reports first.
+- **Joining two records of one person no longer stops an update.** Every vote in which that member had voted against the Fraktion was reported as changed, although no figure was. Between two real stores, 35 votes were reported this way.
+
 ## [0.49.9.0] - 2026-12-18
 
 The licence notice in every export now names the Bundestag's file of members, the MdB-Stammdaten, as a source, and says what is not settled about reusing it. The seat counts and group memberships come from that file, but the notice and the attribution line mentioned only the recorded votes. No figure moves. The export format goes from 38 to 39, because the attribution line in the manifest changed.

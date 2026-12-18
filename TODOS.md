@@ -2729,13 +2729,16 @@ Done when:
 - publishing, and the site's rebuild and deploy after it;
 - from the second release on, a dry run with `--previous-manifest` and a drafted changes file. Until then `update_store.py` leaves the dry run out once a release exists, and its report says so;
 - refreshing the MdB-Stammdaten (`--enrich mdb-stammdaten`), which can move figures of old sittings and so needs a decision each time;
-- from the review of PR 301 (2026-12-17), none met so far:
-  - `Update.swap`: a build that starts between the second and the fourth rename creates `.site.private` anew, so the last rename fails, the run still reports success and the private directory (with `mdb-stammdaten.zip`) stays behind as `.candidate.private`. The writer lock lies in a directory the swap moves; it needs a place that stays, and `repair_swap` should notice a private directory that holds nothing but a lock;
+- from the review of PR 301 (2026-12-17), found by reading the code, not in a run:
+  - `Update.swap`: a build that starts while the four renames run creates the site directory or `.site.private` anew. Between the third and the fourth rename, the last rename fails, the run still reports success and the private directory (with `mdb-stammdaten.zip`) stays behind as `.candidate.private`. Between the first and the third, the third fails with exit 2 and "The store is unchanged", but the site directory holds no store: it lies in `previous`, and the next run says there is no store, because `repair_swap` acts only when the site directory is missing. The writer lock lies in a directory the swap moves; it needs a place that stays, and `repair_swap` should notice a site or private directory that holds nothing but what a starting build made;
   - one old incomplete sitting whose refetch keeps failing makes `build_site.py` exit 1, which stops the update of the new sittings too;
   - `Tools.missing_sittings` reads the cached reports, not the store: a sitting whose report was written but never persisted counts as present (`build_site.store_coverage_gap` would find it);
   - `fingerprint` leaves out the private directory, so a changed `mdb-stammdaten.zip` alone does not restart a held update;
   - `Tools.notify` ignores the exit code of `osascript`, so a held update whose notification failed is not announced again;
-  - `accept` that fails after the swap (say, `report.md` is gone) prints the error without saying that the store was replaced.
+  - `accept` that fails after the swap (say, `report.md` is gone) prints the error without saying that the store was replaced;
+- from the review of those fixes (2026-12-18), both about a store of an older schema, which the current store (schema 20) is not:
+  - `compare_store_values._sitting_quantities` compares `withheld_units` with `would_be`, which a store of schema 18 or older lacks, so each withheld Rede reads as a move and holds the update (71 sittings named between `.context/site.pre-v0.48.51` and the current store, 6 really differ). `_withheld_differs` already knows the case;
+  - `update_store.counts` reads `withheld_units` from the old store, so a store from before schema 12 runs every step and then stops with "no such table".
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 
