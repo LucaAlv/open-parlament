@@ -116,6 +116,9 @@ class TextTests(unittest.TestCase):
             return "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"
         self.assertEqual(kinds(cells("a", "b", "c"), cells("a", "", "c")), ["text"])
         self.assertEqual(kinds(cells("a", "", "c"), cells("a", "<span></span>", "c")), [])
+        # Value: protects=an empty header cell is a token too, so a header that moves to another column is a difference; fails_when=th is dropped from the cell tags and only td yields the empty-cell token; why_new=the rows above use td only; seam=none; no_claim=none beyond protects
+        header = "<table><tr><th></th><th>Ja</th></tr></table>"
+        self.assertEqual(kinds(header, header.replace("<th></th><th>Ja</th>", "<th>Ja</th><th></th>")), ["text"])
 
     def test_script_style_and_dev_only_text_is_not_compared(self) -> None:
         old = '<p>a</p><script>var n = 1;</script><div class="dev-only">API 12</div><style>p{}</style>'
@@ -149,6 +152,13 @@ class WalkTests(unittest.TestCase):
                 self.assertEqual(kinds(f"<p>Kopf</p>{pills}", f"<p>Kopf {stretch}</p>{swapped}"), ["text", "state", "state"])
             with self.subTest(deleted=length):
                 self.assertEqual(kinds(f"<p>Kopf {stretch}</p>{pills}", f"<p>Kopf</p>{swapped}"), ["text", "state", "state"])
+
+    # Value: protects=a link, data value, state and id after inserted or deleted text keep their place: only the text is reported; fails_when=PlaceMap stops shifting places after a change by the length it added or removed; why_new=every placed test either changes no token count before the entry or swaps the entries anyway; seam=none; no_claim=none beyond protects
+    def test_entries_after_inserted_or_deleted_text_keep_their_place(self) -> None:
+        row = '<p>vor <a href="#x" data-id="7" id="r1" class="muted">mehr</a> Ende</p>'
+        short, longer = f"<p>Kopf</p>{row}", f"<p>Kopf neu eingefügt hier</p>{row}"
+        self.assertEqual(kinds(short, longer), ["text"])
+        self.assertEqual(kinds(longer, short), ["text"])
 
     def test_texts_that_never_agree_again_are_one_difference(self) -> None:
         old = "<p>" + "alpha " * 500 + "</p>"
@@ -257,6 +267,11 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(set(found), {"link"})
         self.assertEqual(kinds(rows("#a", "#b"), rows("#a", "#b")), [])
 
+    # Value: protects=a link is placed by its end too, so a link that now also covers the next figure is a difference; fails_when=the end check is dropped and a link matches on its start alone; why_new=no link test changes what text a link covers; seam=none; no_claim=none beyond protects
+    def test_a_link_that_now_covers_other_text_is_reported(self) -> None:
+        self.assertEqual(kinds('<p><a href="#a">SPD</a> 12 CDU 7</p>', '<p><a href="#a">SPD 12</a> CDU 7</p>'), ["link"])
+        self.assertEqual(kinds('<p><a href="#a">SPD 12</a> CDU 7</p>', '<p><a href="#a">SPD</a> 12 CDU 7</p>'), ["link"])
+
     def test_an_edited_figure_inside_a_link_is_one_difference(self) -> None:
         self.assertEqual(kinds('<p>Seite <a href="#x">12 Reden</a> hier</p>', '<p>Seite <a href="#x">13 Reden</a> hier</p>'), ["text"])
 
@@ -281,6 +296,13 @@ class DataTests(unittest.TestCase):
         [(kind, detail)] = differences(out)
         self.assertEqual(kind, "data")
         self.assertIn("data-id", detail)
+        # Value: protects=a changed data-* value is paired with the old value of the same attribute, whatever the attribute order; fails_when=the family check is dropped and data-id="1" is shown as becoming data-date="..."; why_new=the case above has one attribute only; seam=none; no_claim=none beyond protects
+        code, out, _ = compare_pages('<li data-id="1" data-date="2026-12-14">a</li>', '<li data-date="2026-12-15" data-id="2">a</li>')
+        self.assertEqual(code, 1)
+        pairs = [detail.split(" (")[0].split(" -> ") for kind, detail in differences(out) if kind == "data"]
+        self.assertEqual(len(pairs), 2, out)
+        for before, after in pairs:
+            self.assertEqual(before.split("=")[0], after.split("=")[0], out)
 
     def test_a_lost_added_or_moved_data_attribute_is_reported(self) -> None:
         self.assertEqual(kinds('<li data-id="1">a</li>', "<li>a</li>"), ["data"])
