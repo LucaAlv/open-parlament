@@ -2472,6 +2472,18 @@ Done when:
 
 ## Design
 
+### Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1)
+
+**What:** the content oracle and the shared page parser that step 1 of `docs/plans/render-layer-and-order.md` lists beside the shared layer. Deferred from plan: docs/plans/render-layer-and-order.md.
+
+**Why:** the pilot restyle (step 2) and every restyle after it are checked by the content oracle: a restyle may change markup but no figure or text, and only `compare_page_content.py` checks that. No restyle PR can land without it.
+
+**Context:** the shared layer shipped without them in 0.49.0.0 (owner decision, 2026-12-18, `/gstack-ship` of `claude/shared-render-layer-b9b4da`). The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py` when it lands.
+
+**Effort:** M
+**Priority:** P1
+**Depends on:** None
+
 ### Apply DESIGN.md to the site
 
 **What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is not closed: `scripts/compare_page_content.py` and `tests/_page.py` land separately. Left:
@@ -2496,6 +2508,15 @@ Done when:
   - **`static._hashed` is cached per process.** A process that rewrites `site.css` (tokens.py, a test) and then calls `static.write` writes the old bytes under the old name. Drop the cache or key it on the file's bytes.
   - **`style="--a:{x};"` is refused** for its trailing semicolon. Cosmetic.
   - **The Analysen link** on the specimen points at `analysen/index.html`, which does not exist yet. Only dev builds show it, and the link audit never sees a dev build.
+- **Deferred from the `/gstack-ship` review of the shared layer (2026-12-18).** None of these is reached by a page today:
+  - **The template scanner takes more characters as whitespace than HTML does.** `_Scanner` in `scripts/render/markup.py` (lines 243, 257, 282, 292, 299, 311) ends tag names, attribute names and unquoted values on `str.isspace()`, which also counts NBSP, `\v` and U+001C to U+001F. HTML counts only tab, LF, FF, CR and space. A literal such as `<a class=y\u00a0title="{x}">` (an NBSP typed with Option+Space) is accepted with `{x}` read as a quoted value, while a browser reads it as part of the unquoted `class` value, so a field value with a space adds attributes (`z onmouseover=…`). No template holds such a character. Fix: test `token in "\t\n\f\r "` and add a test with an NBSP literal. Fix before the pilot.
+  - **`shell.stand_line` takes a `datetime` as a `date`.** `datetime` subclasses `date`, so `isoformat()` adds a time, site.js's `^\d{4}-\d{2}-\d{2}$` check then drops the data age without a word, and `format_date` gets a timestamp. The only caller passes a date string. Refuse `datetime` or call `.date()`.
+  - **`data_table` formats every whole number with a thousands separator.** `cell()` in `scripts/render/components/tables.py` (around line 38) runs `format_int` on any `int`, in the row head and in columns not marked `numeric`, so a year passed as an int prints „2.025“. No caller passes one. Format only numeric columns, or refuse ints elsewhere.
+  - **Two builds into one output directory can collide on the assets.** `static.write` gives every writer the same `.site.<hash>.css.tmp` name, so a second build can rename or replace the first one's temporary file and abort it with `FileNotFoundError`; the published bytes stay right, since the same name means the same content. `static.prune` also deletes every older hashed copy, which a page this build did not rewrite may still link. The export and facts steps already refuse a second build, the render does not. Settle with the move to the shell: one lock for the whole build, or per-process temporary names plus a prune that keeps what a live build writes.
+  - **Fonts keep stable names while `site.css` and `site.js` are hashed.** If the host caches all of `assets/` for good, a font changed under the same name does not reach returning readers. Decide with the hosting cache rules: hash font names too, or cache `assets/fonts/` briefly.
+  - **`DESIGN.md` is not pinned to LF.** `tokens.front_matter` matches `---` lines exactly, so a CRLF checkout (Windows with `autocrlf`) makes `tokens.py --check` fail. Add `DESIGN.md text eol=lf` to `.gitattributes`, or strip `\r` when reading.
+  - **`tokens.py --check` does not compare the component values it ignores.** The 16 `components.*` entries in `IGNORED` name the variable their CSS rule uses, but nothing checks that the value in `DESIGN.md` still equals that variable's token. All 16 match today. Check each one against its variable's generated value.
+  - **The interrupted-write test cuts only the first write.** `test_a_write_that_stops_part_way_leaves_no_cut_file_under_a_linked_name` in `tests/test_render_static.py` makes the first `write_bytes` fail, which is the stylesheet, so a script or font written in place would still pass, though its Value card says it would fail. Cut the write at each position of `static._files()` in turn, or narrow the card to the stylesheet.
 
 **Why:** the owner finds the site unattractive, and the design system does nothing until pages use it. Every page has to carry the token blocks and the font stack today.
 
