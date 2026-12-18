@@ -42,6 +42,27 @@ OPERATOR_KEYS = set(COMPLETE_OPERATOR)
 LEGAL_SPAN_RE = re.compile(r'<span class="legal-links">.*?</span>', re.S)
 
 
+def storage_keys(script: str) -> set[str]:
+    """The sessionStorage keys one script file uses. Raises for a key that cannot
+    be read off the source: each argument of getItem, setItem and removeItem is a
+    string literal or a constant bound to one, and storage is used no other way."""
+    if len(re.findall(r"\w+Storage\b", script)) != len(re.findall(r"\bsessionStorage\.(?:getItem|setItem|removeItem)\(", script)):
+        raise ValueError("storage is used in a form whose key cannot be read")
+    keys = set()
+    for call, argument in re.findall(r"\.(getItem|setItem|removeItem)\(\s*([^,)]*)", script):
+        literal = re.fullmatch(r"""(["'])([^"'`$\\]+)\1""", argument.strip())
+        if literal:
+            keys.add(literal.group(2))
+            continue
+        name = argument.strip()
+        bound = re.findall(rf"""\bconst {re.escape(name)} = (["'])([^"'`$\\]+)\1;""", script) if name.isidentifier() else []
+        others = len(re.findall(rf"\b(?:let|var|const|function) {re.escape(name)}\b", script))
+        if len(bound) != 1 or others != 1:
+            raise ValueError(f"{call}({argument}): the key is neither a literal nor one constant")
+        keys.add(bound[0][1])
+    return keys
+
+
 def _site_pages(output: Path) -> dict[str, str]:
     """Every generated page but the meta-refresh alias redirects, by relative path."""
     pages = {}
@@ -235,7 +256,32 @@ class LegalPagesTests(unittest.TestCase):
             for url in urls:
                 if re.match(r"(?:https?:)?//", url):
                     loaded.add(re.sub(r"^(?:https?:)?//", "", url).split("/")[0])
+        # The shared stylesheet and script: every address in them, whatever it is for.
+        shared_files = [path for path in sorted(self.output.rglob("*")) if path.suffix in {".css", ".js"}]
+        self.assertEqual({path.suffix for path in shared_files}, {".css", ".js"})
+        for path in shared_files:
+            source = path.read_text(encoding="utf-8")
+            loaded |= set(re.findall(r"//([\w-]+(?:\.[\w-]+)+)", source))
+            self.assertNotIn("@import", source)
+            for word in ("localStorage", "indexedDB", "document.cookie"):
+                self.assertNotIn(word, source)
+            if path.suffix == ".js":
+                self.assertLessEqual(storage_keys(source), named)
         self.assertEqual(loaded, set(site.DATENSCHUTZ_LOADED_HOSTS))
+
+    def test_a_storage_key_that_cannot_be_read_fails(self) -> None:
+        self.assertEqual(
+            storage_keys("""const key = "a"; window.sessionStorage.getItem(key); sessionStorage.setItem('b', x); sessionStorage.removeItem( key );"""),
+            {"a", "b"},
+        )
+        for script in (
+            "sessionStorage.getItem(prefix + 'a')", "sessionStorage.getItem(`a${b}`)", "sessionStorage.setItem(key, 1)",
+            "let key = 'a'; sessionStorage.getItem(key)", "const key = 'a'; { const key = 'b'; sessionStorage.getItem(key); }",
+            "const key = f(); sessionStorage.getItem(key)", "sessionStorage[key] = 1", "sessionStorage.theme = 1",
+            "const s = window.sessionStorage; s.setItem('a', 1)", "localStorage.getItem('a')",
+        ):
+            with self.subTest(script), self.assertRaises(ValueError):
+                storage_keys(script)
 
     # Value: protects=the footer change added the legal span and nothing else on any page, and the database-unavailable page gained a footer with the links; fails_when=a footer link or sentence is lost, moved or altered while appending the span; why_new=eng review D5 A, 17 of 18 footers had no coverage; seam=build_demo rendered with render_legal_links patched to ""; no_claim=pages the demo does not build
     def test_the_legal_span_is_the_only_footer_change(self) -> None:

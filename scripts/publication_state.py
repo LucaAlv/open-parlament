@@ -378,7 +378,7 @@ DENYLIST = {
 
 def validate_public_output(root: Path) -> list[str]:
     """Return presentation-surface findings for a completed ordinary build: the
-    HTML, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
+    HTML, the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -396,7 +396,7 @@ def validate_public_output(root: Path) -> list[str]:
         is_export_document = relative == "data/exports/datenstand.json" or (
             relative.startswith("data/exports/") and path.name == "DATA.md"
         )
-        if path.suffix.lower() != ".html" and not is_presentation_json and not is_export_document:
+        if path.suffix.lower() not in {".html", ".css", ".js"} and not is_presentation_json and not is_export_document:
             continue
         try:
             text = path.read_text(encoding="utf-8")
