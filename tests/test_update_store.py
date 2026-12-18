@@ -141,6 +141,14 @@ class RunTests(UpdateStoreTestCase):
         (update,) = [command for command in self.tools.commands if command[0] == "update"]
         self.assertEqual(update[update.index("--enrich") + 1], "mp-roster")
 
+    # Value: protects=the first update after a schema change goes through; fails_when=the online build meets the old schema, which it refuses, so every run fails until someone replays the store by hand; why_new=the build refused a copy of the reference store with an older schema (review of PR 301, 2026-12-17); seam=main over a store that lacks the newest column; no_claim=that the replay upgrades it (build_site.py --repersist)
+    def test_a_store_of_an_older_schema_is_replayed_before_the_fetch(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.site / "data/open-parlament.sqlite")) as conn, conn:
+            conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.tools.steps(), ["replay", "update", "replay", "gate", "export", "release"])
+
     # Value: protects=a day without new sittings costs one check and disturbs nobody; fails_when=it copies, builds or notifies; why_new=the job runs daily, sittings come in about 20 weeks a year; seam=main
     def test_a_day_without_new_sittings_stops_after_the_check(self) -> None:
         self.tools.missing = update_store.Missing([], [], ["21/112"])
@@ -175,7 +183,7 @@ class HeldTests(UpdateStoreTestCase):
     def test_a_moved_figure_of_an_old_sitting_holds_the_update(self) -> None:
         shutil.rmtree(self.tools.fetched)
         make_output(self.tools.fetched, protocols={**NEW, "21/108": [("R1", "SPD", 90, None)]}, sprechrolle=True)
-        self.assert_held("21/108: characters per Zusammenschluss")
+        self.assert_held("21/108: characters and Zusammenschluss of each Rede")
 
     # Value: protects=a failed gate holds the store and the report names the check and each speech to decide on; fails_when=the gate's exit code is ignored, or the reader must open the receipt to learn what to decide; why_new=on 2026-12-17 eight units of four sittings needed this; seam=main with a receipt of the gate's shape
     def test_a_failed_gate_holds_the_update_and_names_the_speeches(self) -> None:

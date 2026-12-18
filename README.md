@@ -203,8 +203,8 @@ To iterate on one dossier without touching the rest of a site, build it into its
 `scripts/update_store.py` does a whole update in one command and only replaces the store when every check passes:
 
 1. It asks DIP which sittings the store lacks. If there are none, it stops after about 10 seconds.
-2. It clones `.context/site` and fetches the missing sittings into the clone (`--backfill-incomplete`), together with DIP's current lists of persons and MdBs, then replays every cached report.
-3. It checks the clone: no figure of a sitting the store already held has moved (counts, characters, speakers, votes, dates; not the wording of a text), the store gate passes (`scripts/validate_store_gate.py`), and a release dry run goes through. Once a data release exists, the dry run is left out, because the next one needs a changes file a person writes.
+2. It clones `.context/site` and fetches the missing sittings into the clone (`--backfill-incomplete`), together with DIP's current lists of persons and MdBs, then replays every cached report. A clone an older schema wrote is replayed once before the fetch too, because the online build refuses it.
+3. It checks the clone: no figure of a sitting the store already held has moved (counts; the characters, speaker and Fraktion of each Rede and Beitrag; the date, totals and each Stimme of a vote; the date and times of the sitting; not the wording of a text), the store gate passes (`scripts/validate_store_gate.py`), and a release dry run goes through. Once a data release exists, the dry run is left out, because the next one needs a changes file a person writes.
 4. If all of that holds, the clone becomes the store. The store before it stays in `.context/store-update/previous`.
 
 It never publishes. `.context/store-update/report.md` says what the last run fetched, how the counts changed and what is left to do before publishing, such as vote links that need a review.

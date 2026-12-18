@@ -2728,7 +2728,14 @@ Done when:
 **The update half is built (v0.49.4.0, 2026-12-17):** `scripts/update_store.py` checks DIP daily, updates a clone of the store, runs the comparison, the store gate and a release dry run, and replaces the store only when all pass (README, "Keep the store up to date automatically"). It runs on the owner's Mac through `launchd`, not on GitHub Actions: the job needs several GB of cached data between runs, and that cache holds withheld text, which must not reach a public repository's workflow. Left:
 - publishing, and the site's rebuild and deploy after it;
 - from the second release on, a dry run with `--previous-manifest` and a drafted changes file. Until then `update_store.py` leaves the dry run out once a release exists, and its report says so;
-- refreshing the MdB-Stammdaten (`--enrich mdb-stammdaten`), which can move figures of old sittings and so needs a decision each time.
+- refreshing the MdB-Stammdaten (`--enrich mdb-stammdaten`), which can move figures of old sittings and so needs a decision each time;
+- from the review of PR 301 (2026-12-17), none met so far:
+  - `Update.swap`: a build that starts between the second and the fourth rename creates `.site.private` anew, so the last rename fails, the run still reports success and the private directory (with `mdb-stammdaten.zip`) stays behind as `.candidate.private`. The writer lock lies in a directory the swap moves; it needs a place that stays, and `repair_swap` should notice a private directory that holds nothing but a lock;
+  - one old incomplete sitting whose refetch keeps failing makes `build_site.py` exit 1, which stops the update of the new sittings too;
+  - `Tools.missing_sittings` reads the cached reports, not the store: a sitting whose report was written but never persisted counts as present (`build_site.store_coverage_gap` would find it);
+  - `fingerprint` leaves out the private directory, so a changed `mdb-stammdaten.zip` alone does not restart a held update;
+  - `Tools.notify` ignores the exit code of `osascript`, so a held update whose notification failed is not announced again;
+  - `accept` that fails after the swap (say, `report.md` is gone) prints the error without saying that the store was replaced.
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 
