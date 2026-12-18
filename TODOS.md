@@ -2575,6 +2575,7 @@ Done when:
   - Textless neighbours share one place. Swapped `data-*` values or icon-only links between two empty elements, and a marker such as `muted` moving between two empty spans, are not reported.
 - **Attributes never read:**
   - `aria-pressed`, `aria-expanded`, `<details open>`, `selected`, `value`, `disabled`, `colspan` and `srcset`. A sort `<option>` whose `value` goes from `date-desc` to `date-asc` exits 0. In the 806-sitting build, `aria-pressed` is always "false", and there is no `details open` and no `colspan`.
+  - Hiding other than `hidden`: `aria-hidden="true"`, `inert`, and inline `display:none` or `visibility:hidden` on an element that holds figures all exit 0. Today the build puts `aria-hidden` only on decoration and keeps `display:none` in `<style>` blocks.
   - SVG shapes are skipped whole, not just their coordinates, so their `class` (Fraktion `f-*`), `data-*` and `id` go unread. Read those once the first chart lands.
   - The empty-cell token covers only `td`/`th`: `<li>1</li><li>23</li>` → `<li>1 23</li><li></li>` exits 0.
 - **Correct restyles it reports (false positives).** The votes archive pilot will meet these first:
@@ -2589,6 +2590,7 @@ Done when:
 - **Wording:**
   - Removing one copy of a duplicated id is reported as "moved", with the wrong places.
   - A label difference's context shows the preceding labels, not the text around it.
+  - The `--multiset` note lists what it did not compare but leaves out ids, labels that are not numbers and Fraktion classes, so a lost anchor id passes there without a word.
   - A swap that leaves the context alike is worded "moved: after X -> after X", so the line does not say what changed (two result pills with swapped classes; a link that now covers other text, "#a moved: at the start -> at the start").
 - **Input:**
   - Byte-identical pages that are not UTF-8 pass without the exit 2 the plan names.
@@ -2602,6 +2604,7 @@ Done when:
   - The gap-cap test renames no layout class.
   - The bar-before-or-after-its-count test uses no stateful bar.
   - The meaning-class CSS test matches by substring.
+  - No test asserts the summary's "… N more not shown" line past 25 one-sided pages, or its "Skipped: no page was parsed" line.
   - `_page.Page.text()` keeps text inside `hidden`, so a readability assertion still passes when its paragraph gets `hidden`.
 - **Smaller points:**
   - `_page.Element.data("id")` returns ids unstripped, while the tool strips them.
