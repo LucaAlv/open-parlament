@@ -2971,6 +2971,7 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 3. No test pins the roll-call caveat on `sources.html#lizenz` ("Die Weiterverbreitung der Listen ist ungeklärt", `render_sources_page`). The demo test covers only the Stammdaten row. Add an assertion beside the one in `tests/test_demo_site.py` (`LegalPagesTests`).
 4. The other half of item 7 of "Impressum/licence build: deferred polish" is still open: the sources-page layer rows are written in `render_sources_page` beside `LICENSE-DATA.md`, with no drift test. Likewise, no test ties `LICENSE-DATA.md`'s Stammdaten column list (`mdb_zugehoerigkeiten.mdb_id`, `name`, `wahlperiode`, `mdb_stammdaten_stand.stand`) to the dictionary's `bundestag-stammdaten` columns. They match today.
 5. ADR 0003's heading "2026-12-15 implementation of D1 and the 2026-12-14 amendment" breaks the "Amendment YYYY-MM-DD: …" pattern of its other dated sections. Cosmetic.
+6. `tests/test_daten_page.py`, `test_table_scroll_region_carries_a_focus_ring` asserts only that the selector `.table-scroll:focus-visible` is in the CSS, so a rule with `outline:none` would pass. Assert the visible outline too (`outline:2px solid var(--blue)` in `_daten_page_styles`). Found by the `/review` of 2026-12-18; the ring itself is correct today.
 
 **Why:** Deferred under the CLAUDE.md fix-now-or-defer rule: none makes a current statement false.
 
