@@ -13,13 +13,15 @@ what was skipped, are named. Exit codes: 0 no difference, 1 a difference
 What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
 
 * ``text``: every text node, ``<title>`` and ``<details>`` included, cut into
-  words, numbers and punctuation marks. An element boundary always ends a token.
+  words, numbers and punctuation marks. An element boundary always ends a token;
+  a comment does not (``1<!-- -->2`` reads ``12``, as a browser shows it).
   An empty table cell is one token of its own, so ``1|23`` is not ``12|3``.
 * ``label``: hover texts and dates (``data-tip``, ``title``, ``aria-label``,
   ``alt``, ``placeholder``, ``datetime``), by order: which attribute holds a
   text does not matter.
 * ``link``: ``href``, ``src`` and ``action`` on an element that follows or loads
-  them (``LINK_ATTRS``: ``<span href>`` links nowhere) and a meta refresh target, by place.
+  them (``LINK_ATTRS``: ``<span href>`` links nowhere), an empty one included, and a meta refresh
+  target, by place.
 * ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place, whitespace inside
   them included: a page's script reads them as written.
 * ``state``: ``aria-current``, ``hidden`` and the meaning of each class in
@@ -129,7 +131,12 @@ class _TreeBuilder(HTMLParser):
                 return
 
     def handle_data(self, data: str) -> None:
-        self.open[-1].children.append(data)
+        # Text a comment splits, or that the parser hands over in pieces, is one run, as a browser shows it.
+        children = self.open[-1].children
+        if children and isinstance(children[-1], str):
+            children[-1] += data
+        else:
+            children.append(data)
 
 
 def read_tree(markup: str) -> Node:
@@ -168,9 +175,15 @@ def events(root: Node) -> Iterator[tuple[str, Node | str]]:
 EMPTY_CELL = "(empty cell)"
 #: Words, numbers (sign kept; ``1.234``, ``12,5``, ``21/84``, ``14.12.2026`` whole) and single marks.
 WORD_OR_NUMBER = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
-#: A run of digits is read from its first digit only (the lookbehind), so a long run without a ``%`` costs one pass.
-PERCENT = re.compile(r"(?<!\d)(-?(?:\d+(?:\.\d+)?|\.\d+))%")
-META_REFRESH_TARGET = re.compile(r"url\s*=\s*['\"]?([^'\";]+)", re.I)
+#: A CSS number with its exponent (``1e2%`` is 100%). A number is read from its first character only (the
+#: lookbehind), so a long run without a ``%`` costs one pass.
+PERCENT = re.compile(r"(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%")
+#: Where a refresh target begins; it runs to the end of the content, or to its closing quote.
+META_REFRESH_URL = re.compile(r"url\s*=\s*", re.I)
+#: The whitespace URL parsing trims from a target: ASCII only, so a no-break space stays part of it.
+URL_WHITESPACE = " \t\n\r\f"
+#: The value of a link whose target is empty: a link to the page itself.
+EMPTY_TARGET = '""'
 CELL_TAGS = frozenset({"td", "th"})
 SKIP_TAGS = frozenset({"script", "style"})
 DEV_ONLY_CLASS = "dev-only"
@@ -299,6 +312,20 @@ def tokenize(text: str) -> list[str]:
     return WORD_OR_NUMBER.findall(text)
 
 
+def refresh_target(content: str) -> str:
+    """The target of a meta refresh ``content`` such as ``0; url=a.html``, or "" without ``url=``.
+
+    A ``;`` belongs to the target; a quoted target ends at its closing quote.
+    """
+    found = META_REFRESH_URL.search(content)
+    if found is None:
+        return ""
+    target = content[found.end():].strip(URL_WHITESPACE)
+    if target[:1] in ("'", '"'):
+        target = target[1:].split(target[0], 1)[0]
+    return target.strip(URL_WHITESPACE)
+
+
 def squash(text: str) -> str:
     """Whitespace, line breaks, ``&nbsp;`` and thin spaces collapse to one space."""
     return " ".join(text.split())
@@ -320,13 +347,13 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
             frame.labels.append(label)
             content.labels.append(label)
     for attr, tags in LINK_ATTRS.items():
-        target = attrs.get(attr, "").strip()
-        if target and node.tag in tags:
-            frame.links.append(target)
+        if attr in attrs and node.tag in tags:
+            # An empty target still links, to the page itself.
+            frame.links.append(attrs[attr].strip(URL_WHITESPACE) or EMPTY_TARGET)
     if node.tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
-        target = META_REFRESH_TARGET.search(attrs.get("content", ""))
+        target = refresh_target(attrs.get("content", ""))
         if target:
-            frame.links.append(target[1].strip())
+            frame.links.append(target)
     for attr, value in attrs.items():
         if attr == "data-component":
             content.skips["data-component"] += 1

@@ -104,6 +104,11 @@ class TextTests(unittest.TestCase):
         self.assertEqual(kinds("<p>Carolin<em>nein</em></p>", "<p>Carolin <em>nein</em></p>"), [])
         self.assertEqual(kinds("<p>Carolin<em>nein</em></p>", "<p>Carolinnein</p>"), ["text"])
 
+    # Value: protects=text a comment splits reads as the one run a browser shows; fails_when=each text piece around a comment is cut into tokens on its own, so "1<!-- -->2" (shown "12") equals "1 2"; why_new=no test put a comment inside text; seam=none; no_claim=none beyond protects
+    def test_text_split_by_a_comment_is_one_run(self) -> None:
+        self.assertEqual(kinds("<p>1<!-- note -->2</p>", "<p>12</p>"), [])
+        self.assertEqual(kinds("<p>1<!-- note -->2</p>", "<p>1 2</p>"), ["text"])
+
     def test_table_cells_are_not_run_together(self) -> None:
         def cells(*values) -> str:
             return "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"
@@ -289,6 +294,21 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(kinds(refresh("a.html"), refresh("b.html")), ["link"])
         self.assertEqual(kinds(refresh("a.html"), refresh("a.html")), [])
 
+    # Value: protects=a refresh target is read whole, semicolons and quotes as the browser reads them; fails_when=the target is cut at its first ";"; why_new=no refresh target held a ";"; seam=none; no_claim=a refresh without "url="
+    def test_a_meta_refresh_target_is_read_whole(self) -> None:
+        def refresh(content) -> str:
+            return f'<meta http-equiv="refresh" content="{content}">'
+        self.assertEqual(kinds(refresh("0; url=/view;id=1"), refresh("0; url=/view;id=2")), ["link"])
+        self.assertEqual(kinds(refresh("0; url='a.html'"), refresh("0;URL = a.html")), [])
+        self.assertEqual(kinds(refresh("0; url='a;b.html'"), refresh("0; url=a;b.html")), [])
+
+    # Value: protects=an empty href is a link (to the page itself) and only ASCII whitespace is trimmed from a target, as URL parsing does; fails_when=a target is dropped when empty or trimmed with str.strip(); why_new=no test had an empty or space-padded target; seam=none; no_claim=none beyond protects
+    def test_an_empty_target_is_a_link_and_only_ascii_whitespace_is_trimmed(self) -> None:
+        self.assertEqual(kinds('<a href="">Neu laden</a>', "<a>Neu laden</a>"), ["link"])
+        self.assertEqual(kinds('<a href="">Neu laden</a>', '<a href="">Neu laden</a>'), [])
+        self.assertEqual(kinds('<a href="/report&#160;">mehr</a>', '<a href="/report">mehr</a>'), ["link"])
+        self.assertEqual(kinds('<a href=" /report\n">mehr</a>', '<a href="/report">mehr</a>'), [])
+
     def test_a_link_that_moves_to_another_row_is_reported(self) -> None:
         def rows(a, b) -> str:
             return f'<ul><li>Alpha <a href="{a}">mehr</a></li><li>Beta <a href="{b}">mehr</a></li></ul>'
@@ -414,6 +434,12 @@ class StyleTests(unittest.TestCase):
         self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:0.5%"></i>'), [])
         self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:5%"></i>'), ["style"])
         self.assertEqual(kinds('<i style="left:-2%"></i>', '<i style="left:2%"></i>'), ["style"])
+
+    # Value: protects=a width in exponent notation is read as its whole number; fails_when=the percentage pattern starts at the exponent, so 1e2% reads 2%; why_new=no width had an exponent; seam=none; no_claim=calc() and declaration order
+    def test_a_width_in_exponent_notation_is_read_whole(self) -> None:
+        self.assertEqual(kinds('<i style="width:1e2%"></i>', '<i style="width:100%"></i>'), [])
+        self.assertEqual(kinds('<i style="width:1e2%"></i>', '<i style="width:9e2%"></i>'), ["style"])
+        self.assertEqual(kinds('<i style="width:2.5E-1%"></i>', '<i style="width:.25%"></i>'), [])
 
     def test_colours_and_pixel_values_are_not_compared(self) -> None:
         self.assertEqual(kinds('<span style="color:#b91c1c;margin:4px">x</span>', '<span class="tone">x</span>'), [])
