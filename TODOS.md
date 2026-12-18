@@ -951,6 +951,16 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
+### What the ship review of the Puls radar cut notes left (2026-12-18)
+
+**What:** Found by `/gstack-ship`'s review of PR #303 (v0.48.52.0). None moves a figure, and none is reached by the reference store. (1) **The title filter can drop a valid after-cut first call (Codex, Medium, Blocks: yes):** `render_html.positions_after_cut` leaves out any DIP Vorgangsposition whose title `vote_links.title_matches` a TOP printed after the cut's last Rede. That match is fuzzy and checks neither the Vorgang nor the page, so a distinct after-cut call whose title resembles a printed TOP (Codex's pair: a printed TOP on page 104 amending the Einkommensteuergesetz and the Umsatzsteuergesetz, and an after-cut call on page 105 amending only the Einkommensteuergesetz) loses its „Fortgesetzt“ trace and the feed's `first_after_cut` with no note. Measured on the reference store on 2026-12-18: of 33 cut sittings with a page, 521 after-cut positions are kept and 1 is dropped by the title filter: 19/55, Vorgang 239068 at 6038D, whose TOP is printed after the last Rede. That is the intended exclusion. Fix: require corroborating identity before excluding, such as a Drucksache shared between the position and the heading's `xml_drucksachen` or `called_drucksachen`, or the heading's `page_range`, and add Codex's pair as a regression test. (2) **No title filter when the cut's `last_rede_id` sits in no agenda item** (adversarial pass): `holding` is empty, so every printed TOP's position after the cut page counts as after the cut. Every cut in the store finds its Rede. (3) **The title match is a substring match** (adversarial pass): the same root as (1). (4) **`radar_cut_note` keys on `dip_indexed`** (adversarial pass): a cut that DIP indexed but that has no page credits no call yet is still named as traced. Cuts without a page are all unindexed in the store. (5) **`radar_cut_note` names every cut sitting in the window without a cap** (adversarial pass): wording only. (6) **`vorgang_occurrences` runs twice per front page**, once plain and once with `after_cut=True` (adversarial pass): efficiency only.
+
+**Why:** (1) is the radar's one silent loss path: a first call that DIP records after a cut would vanish without the note that names the cut.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Coverage gate before the first data release
 
 **What:** The reference store holds 806 sittings since 2026-11-21 (718 before T4, 801 after it on 2026-11-17, 803 with 18/62 and 18/90 on 2026-11-20); only 18/20 stays on the record. The 2026-11-21 online update (`--backfill-incomplete --protocol-wahlperiode 21 --sleep 2`, on main 08d1e72) added 21/107 to 21/109 and re-fetched 21/104 and 21/105, whose Reden, Beiträge and TOP counts did not change: Reden 61,308 → 61,559, Beiträge 45,669 → 45,928, votes 727 → 736 (the 9 entries the roll-call list held for 21/108 and 21/109), vote links 701 → 710, withheld Reden 102 → 102. The store before it is `.context/dip-pulse-site.pre-21-update`. Decision N1 (2026-11-07) replaces the whole-sitting rule of 2026-10-22: one refused unit no longer keeps out a sitting. Before the first release:
