@@ -17,6 +17,9 @@ IDEAS.md
 # personal skill guide
 docs/agents/skill-guidance.md
 
+# local implementer pilot notes
+docs/agents/local-implementer-pilot.md
+
 # graphify knowledge graph (local, rebuilt by git hooks)
 graphify-out/
 # Playwright CLI output (may contain credentials)
