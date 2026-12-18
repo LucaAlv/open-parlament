@@ -2856,6 +2856,21 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 **Priority:** P3
 **Depends on:** None
 
+### MdB-Stammdaten notice (export format 39): deferred review findings (2026-12-18)
+
+**What:** Non-correctness findings from the `/land` review of the branch `claude/stammdaten-licence-notice`:
+1. `CITATION.cff` `abstract` lists the licence layers (DIP terms, roll-call data "follows the Bundestag", abgeordnetenwatch CC0, own work CC BY) without the MdB-Stammdaten. Incomplete rather than false, and the gap predates the branch. Name them there too.
+2. The "Bundestag source files" notice in `LICENSE-DATA.md` (and its German twin) says the Bundestag offers "the lists" on its Open Data page. The project reads per-member votes from the HTML Namensliste and fraction totals from the vote page, and only links the XLSX (dictionary `vote_members.*`: "HTML-Liste, nicht die XLSX-Datei"). Reword so it names the vote pages as the source. Change both files together, because `tests/test_repo_hygiene.py` pins the translation's SHA-256 header.
+3. No test pins the roll-call caveat on `sources.html#lizenz` ("Die Weiterverbreitung der Listen ist ungeklärt", `render_sources_page`). The demo test covers only the Stammdaten row. Add an assertion beside the one in `tests/test_demo_site.py` (`LegalPagesTests`).
+4. The other half of item 7 of "Impressum/licence build: deferred polish" is still open: the sources-page layer rows are written in `render_sources_page` beside `LICENSE-DATA.md`, with no drift test. Likewise, no test ties `LICENSE-DATA.md`'s Stammdaten column list (`mdb_zugehoerigkeiten.mdb_id`, `name`, `wahlperiode`, `mdb_stammdaten_stand.stand`) to the dictionary's `bundestag-stammdaten` columns. They match today.
+5. ADR 0003's heading "2026-12-15 implementation of D1 and the 2026-12-14 amendment" breaks the "Amendment YYYY-MM-DD: …" pattern of its other dated sections. Cosmetic.
+
+**Why:** Deferred under the CLAUDE.md fix-now-or-defer rule: none makes a current statement false.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Impressum/licence branch: deferred /gstack-review findings (2026-11-01)
 
 **What:** Non-correctness findings from the pre-landing review of `claude/pre-public-items-plan-e8d01d` (specialists, Claude adversarial, red team; Codex found nothing):
