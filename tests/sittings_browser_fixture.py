@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path, as every tests/_*_fixture.py does
 import build_site as build
 
 #: WP 21: 3, WP 20: 2, unknown: 1. The check repeats these counts as literals.
