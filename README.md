@@ -416,7 +416,7 @@ For durable operator defaults, use the gitignored `features.local.json` next to 
 
 `OPEN_PARLAMENT_ENRICHMENTS=aw-profiles,-votes` is the environment-variable equivalent. The example adds profile links and vetoes the vote scan; drop `-votes` to keep the default. The old `--features`, `--enable`, `--disable`, `--list-features`, and `OPEN_PARLAMENT_FEATURES` inputs remain accepted with a warning throughout `0.5.x`; they no longer remove published UI and are scheduled for removal in `0.6.0`.
 
-Developer payloads are separate from presentation and enrichment. Use `--include-dev-view` only with a dedicated output directory such as `.context/site-dev`; the builder rejects attempts to mix it into the ordinary public output.
+Developer payloads are separate from presentation and enrichment. Use `--include-dev-view` only with a dedicated output directory such as `.context/site-dev`; the builder rejects attempts to mix it into the ordinary public output. A dev-view build also writes `dev/komponenten.html`, which shows every component of the shared render layer (`scripts/render/`) in its states on invented data; every other build deletes an older copy.
 
 ## 6. Server settings
 
@@ -460,6 +460,8 @@ rsync -a .context/site/ user@host:/var/www/open-parlament/
 Calling the builder directly instead of the preview script keeps the deploy build from starting a local server.
 
 Note that `data/` ships alongside the pages and contains the cached DIP JSON and the SQLite store — that is intentional (the database explorer and dev views read them), but it means the whole cache becomes public.
+
+`assets/` ships beside the pages too: the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. No public page links them yet; only the dev view's `dev/komponenten.html` does.
 
 `feeds/` ships beside the pages as well and is the stable place for machine-readable output of the week radar:
 
