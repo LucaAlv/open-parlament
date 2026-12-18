@@ -319,7 +319,7 @@ Nearly square, like paper and cards: 1px on cards and slips, 2px on controls. Pi
 
 **Header.** The product name, `open-parlament`, as plain text in `heading-3` on the left, linked to the home page, the theme control as plain text on the right, and the navigation below, with space and no rule beneath. The name is always lower case, also at the start of a sentence, and never breaks at its hyphen: `white-space: nowrap` on a span, not a non-breaking hyphen character, which would break search and copied citations. No logo yet. The header does not stick. A skip link is the first focusable element on every page.
 
-**Navigation.** Seven text links in `nav`, in this order at every width: Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen, Daten. Analysen appears once the first analysis exists. Each link is a full target; the current page has a 2px ink underline. No pills or boxes. Nothing is hidden behind a menu, because Analysen is one of the two equal angles and hidden destinations are what today's nav gets wrong. The row simply wraps. Up to 760px the links take `0.9375rem` with -0.01em tracking and a 4px gap, which measures two rows at 375 and 360 px and three at 320 px, with no overflow. From 761 px they fit one row. No hamburger, no "Mehr".
+**Navigation.** Seven text links in `nav`, in this order at every width: Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen, Daten. Analysen appears once the first analysis exists. Each link is a full target; the current page has a 2px ink underline. No pills or boxes. Nothing is hidden behind a menu, because Analysen is one of the two equal angles and hidden destinations are what today's nav gets wrong. The row simply wraps. Up to 760px the links take `0.9375rem` with -0.01em tracking and a 4px gap, which measures two rows at 375 and 360 px and three at 320 px, with no overflow. From 761 px they take a 16px gap and fit one row, even where a classic scrollbar takes 17px of the page. No hamburger, no "Mehr".
 
 **Footer.** A hairline, the provenance key in words ("Blatt mit Rand: steht so in der Quelle, die das Blatt oben nennt. Offene Fläche: von dieser Website berechnet oder zusammengestellt."), then the data note and four links, each a full target: Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz.
 
@@ -446,7 +446,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Component | Class | Surface | Tokens | Notes |
 |-----------|-------|---------|--------|-------|
 | Header | `.site`, `.brand`, `.skip` | ground | `heading-3`, no rule | Not sticky; skip link first |
-| Navigation | `.site-nav` | ground | `nav`, `--target`, 2px current underline | Wraps; `0.9375rem`, -0.01em and 4px gap up to 760px |
+| Navigation | `.site-nav` | ground | `nav`, `--target`, 2px current underline | Wraps; 16px gap; `0.9375rem`, -0.01em and 4px gap up to 760px |
 | Footer | `.site-foot`, `.prov`, `.foot-nav` | ground | `note`, `--target`, `--hair` | Carries the provenance key |
 | Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `name`, `--hair` | **Not built yet.** Home only; one column up to 760px |
 | Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small` | **Not built yet.** 3 columns at every width; name and value as text |

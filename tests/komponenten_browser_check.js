@@ -38,6 +38,14 @@ async (expected = {}) => {
   const nav = [...document.querySelectorAll('.site-nav a')];
   result.navRows = rows(nav);
   if (expected.navRows && result.navRows !== expected.navRows) fail(`seven links take ${result.navRows} rows, not ${expected.navRows}`);
+  // Windows takes 17px of the page for a scrollbar and Linux 15px, where macOS lays it over the content. A row that
+  // must be one row also fits with what this browser's scrollbar leaves of those 17px taken away.
+  if (expected.navRows === 1) {
+    const allowance = 17 - (innerWidth - document.documentElement.clientWidth);
+    const row = nav.at(-1).getBoundingClientRect().right - nav[0].getBoundingClientRect().left;
+    result.navSpare = Math.floor(document.querySelector('.site-nav').getBoundingClientRect().width - row - allowance);
+    if (result.navSpare < 0) fail(`seven links need ${-result.navSpare}px more than one row has beside a 17px scrollbar`);
+  }
   const analysen = nav.find(link => link.textContent === 'Analysen');
   analysen.style.display = 'none';
   result.navRowsWithSix = rows(nav.filter(link => link !== analysen));

@@ -283,7 +283,7 @@ main > * + section { margin-top: var(--section); }
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--s5);
+  column-gap: var(--s4);
   font: var(--t-nav);
   letter-spacing: var(--ls-nav);
 }
