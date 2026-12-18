@@ -99,6 +99,25 @@ class DatenPageTests(unittest.TestCase):
         self.assertNotIn('class="sample-table"', self.html)
         self.assertNotIn("data-table-search", self.html)
 
+    # Value: protects=a keyboard user can tab into every Daten table-scroll region and a screen reader names which table it holds, so the scroll region is reachable and identifiable (DESIGN.md Accessibility: scrolling regions take tabindex="0"); fails_when=a .table-scroll is not focusable, is not a labelled region, or two regions share an aria-label so the reader cannot tell them apart; why_new=the region was never focusable before; seam=render_database_page; no_claim=the wording of each label
+    def test_every_table_scroll_region_is_focusable_and_named(self) -> None:
+        regions = re.findall(r'<div class="table-scroll"[^>]*>', self.html)
+        self.assertTrue(regions, "expected at least one .table-scroll region")
+        labels = []
+        for region in regions:
+            with self.subTest(region=region):
+                self.assertIn('tabindex="0"', region)
+                self.assertIn('role="region"', region)
+                match = re.search(r'aria-label="([^"]+)"', region)
+                self.assertIsNotNone(match, "region must carry an aria-label")
+                self.assertTrue(match.group(1).strip(), "aria-label must not be empty")
+                labels.append(match.group(1))
+        self.assertEqual(len(labels), len(set(labels)), "every region needs a unique aria-label")
+
+    def test_table_scroll_region_carries_a_focus_ring(self) -> None:
+        css = b._daten_page_styles()
+        self.assertIn(".table-scroll:focus-visible", css)
+
     def test_every_recipe_title_present(self) -> None:
         for recipe in b.RECIPES:
             with self.subTest(recipe=recipe["id"]):
