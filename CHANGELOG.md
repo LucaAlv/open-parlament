@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.57.0] - 2026-12-18
+
+Some Protokoll files stop in the middle of a sitting. On the Puls page, the Wochenradar's „Fortgesetzt“ line now also reads the calls DIP lists after such a cut, so a continued law no longer looks new. With the current data two traces change. In KW 46/2025, the row for 21/40 TOP 3 now traces its law to the 1. Beratung in KW 41/2025 (21/31, after its cut), where it named a call for another Vorgang in KW 21/2025. In KW 50/2019, the row for 19/134 TOP 1 had no trace and now names a Beratung in KW 41/2018 (19/55). No figure moves: apart from those two traces, only the notes about cut files change, on 173 of 276 weeks.
+
+### Added
+
+- **The radar names a first call that DIP lists after a cut.** In KW 46/2025, row 21/40 TOP 3 now ends „(laut DIP, nach dem Abbruch der Protokolldatei von Sitzung 21/31)“ and links that sitting's section on the cut. `week-radar.json` gives the same call and marks it with `first_after_cut`.
+- **A note under the radar's method text names earlier cut sittings without DIP records.** No week shows it with the current data.
+
+### Changed
+
+- **The note at the top of a cut week covers the facts line too.** It names what the cut shortens „in den Zahlen und in der Rangfolge dieser Woche“, or „in den Zahlen dieser Woche“ when no row is ranked. Its second sentence fits either case.
+
+### Fixed
+
+- **The note on „Wieder auf der Tagesordnung“ counts each cut sitting once.** Two reports of one sitting counted twice. Several earlier cut sittings of one week are now named together with that week.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.
