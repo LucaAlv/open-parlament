@@ -47,6 +47,7 @@ from typing import Any, Iterator, Sequence
 import build_revision
 import build_site
 import compare_store_values
+import persist_store
 import person_registry
 import publish_release
 import release_version
@@ -256,6 +257,16 @@ def counts(site: Path) -> dict[str, int]:
                                     ("Votes", "votes"), ("Withheld Reden", "withheld_units"))}
 
 
+def old_schema(site: Path) -> bool:
+    """Whether the store was written by code of an older schema."""
+    with closing(sqlite_open.open_readonly(store_path(site))) as conn:
+        try:
+            persist_store.require_current_schema(conn)
+        except RuntimeError:
+            return True
+    return False
+
+
 class Update:
     """One run over one site directory."""
 
@@ -423,11 +434,14 @@ class Update:
         newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
         for wahlperiode in range(build_site.V1_FIRST_WAHLPERIODE, newest + 1):
             self.require(f"persons-{wahlperiode}", "prefetch_dip_bulk.py", "--output-dir", str(self.candidate), "--wahlperiode", str(wahlperiode), "--persons")
+        replay = ("build_site.py", "--output-dir", str(self.candidate), "--offline", "--repersist")
+        if old_schema(self.candidate):  # the online build refuses one; only a replay upgrades it
+            self.require("upgrade", *replay)
         again = [flag for number in sorted(self.unindexed_in(self.candidate)) for flag in ("--dossier-document-number", number)]
         self.require("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)
         # The fetch reads only the new files. The replay reads every cached one with
         # today's rules and reviewed lists, so the store comes from one version of the code.
-        self.require("replay", "build_site.py", "--output-dir", str(self.candidate), "--offline", "--repersist")
+        self.require("replay", *replay)
 
     def check(self, missing: Missing) -> None:
         held = sittings(self.candidate)
