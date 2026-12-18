@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.1.0] - 2026-12-18
+
+A new check compares two builds of the site and lists what changed in their content, so a redesign of a page can be tested for moved or lost figures. No figure moves and no page changes. Only a developer script and tests are new.
+
+### Added
+
+- **A check that a redesign did not move any content.** `scripts/compare_page_content.py OLD NEW` compares two builds, or two single pages, and lists each difference per page: text, hover texts, links, table cells, bar widths, and marks such as „angenommen“ or „abgelehnt“. It names pages that only one side has. It does not yet notice two Fraktion colours that swap places or a hover text that moves to the neighbouring bar; `TODOS.md` lists these and the other known gaps.
+
+### Changed
+
+- **The tests read pages through one shared helper.** `tests/_page.py` replaces the separate page readers in the tests of the Gesetzesvorhaben pages and the sitting pages.
+
 ## [0.49.0.0] - 2026-12-18
 
 The site gets the groundwork for its new look from `DESIGN.md`, but no page uses it yet, so every page reads as before. No figure moves: a full build of the 806-sitting store gives the same pages as before, and the only new files are the stylesheet, the script and the fonts under `assets/`. A development build also shows every new building block on one page, `dev/komponenten.html`.

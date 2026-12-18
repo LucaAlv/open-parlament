@@ -31,7 +31,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 **Stage 2: the public site.** Daily view plus one analysis.
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
    - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
-   - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17); `scripts/compare_page_content.py` and `tests/_page.py` land separately;
+   - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17), ~~`scripts/compare_page_content.py` and `tests/_page.py`~~ (v0.49.1.0);
    - step 2, the pilot restyle of `votes/index.html`;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
@@ -2472,21 +2472,19 @@ Done when:
 
 ## Design
 
-### Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1)
+### Fold `tests/_render_page.py` into `tests/_page.py`
 
-**What:** the content oracle and the shared page parser that step 1 of `docs/plans/render-layer-and-order.md` lists beside the shared layer. Deferred from plan: docs/plans/render-layer-and-order.md.
+**What:** `tests/test_render_shell.py` and `tests/test_render_components.py` still read pages through the small helper `tests/_render_page.py`. Move them to the shared page reader `tests/_page.py` and delete the helper, with its lane in `.gstack/pregate.json`.
 
-**Why:** the pilot restyle (step 2) and every restyle after it are checked by the content oracle: a restyle may change markup but no figure or text, and only `compare_page_content.py` checks that. No restyle PR can land without it.
+**Why:** two page readers in the tests can drift apart. The shared layer shipped in 0.49.0.0 before `tests/_page.py` was on main, so it brought its own.
 
-**Context:** the shared layer shipped without them in 0.49.0.0 (owner decision, 2026-12-18, `/gstack-ship` of `claude/shared-render-layer-b9b4da`). The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py` when it lands.
-
-**Effort:** M
-**Priority:** P1
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is not closed: `scripts/compare_page_content.py` and `tests/_page.py` land separately. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.1.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
@@ -2494,7 +2492,7 @@ Done when:
 
 **What the next steps need (recorded 2026-12-17):**
 - **Before the pilot (step 2):**
-  - `scripts/compare_page_content.py` and `tests/_page.py` on main. The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py`.
+  - ~~`scripts/compare_page_content.py` and `tests/_page.py` on main.~~ Done in v0.49.1.0. The Fraktion colour and label misses under "Page content compare" come before the pilot relies on an empty compare.
   - A decision on the filters. `DESIGN.md` asks for a native `<select>` from seven options, which would drop today's multi-select (14 Politikfelder, 9 Fraktionen, OR within a group).
   - A route for nav names, footer and Stand line. The render plan says both that a copy change gets its own PR first (L5) and that these come with the shell (L2).
   - A check that every `assets/` file a built page links exists.
@@ -2554,7 +2552,7 @@ Done when:
 
 **Effort:** L
 **Priority:** P2
-**Depends on:** `scripts/compare_page_content.py` and `tests/_page.py`, the rest of step 1 of `docs/plans/render-layer-and-order.md`
+**Depends on:** None
 
 ### Persist or prove the vote outcome and Abweichler count
 
@@ -3816,6 +3814,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1 of `docs/plans/render-layer-and-order.md`): v0.49.1.0, 2026-12-18, branch `claude/compare-page-content-01fa17`. What the reviews leave open is under "Page content compare".
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.
