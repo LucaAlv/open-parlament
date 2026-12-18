@@ -30,6 +30,7 @@ import facts
 import persist_store as pulse_store
 import publish_release as publish
 import release_changes
+import reviewed_vote_links
 import validate_dip_protocol as dip
 from stable_ids import stable_key
 
@@ -290,6 +291,14 @@ class ExportDistributionDataTests(unittest.TestCase):
         )
         kwargs.update(overrides)
         return b.export_distribution_data(self.db_path, self.exports_dir, **kwargs)
+
+    # Value: protects=the exported DATA.md states the vote-link review's figures from the committed review file;
+    #   fails_when=the marker reaches readers as a comment, or the paragraph is built from other entries; seam=none
+    def test_the_exported_codebook_holds_the_vote_link_review(self) -> None:
+        manifest = self.export()
+        codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
+        self.assertNotIn(b.VOTE_LINK_REVIEW_MARKER, codebook)
+        self.assertIn(b.vote_link_review_paragraph(reviewed_vote_links.load()), codebook)
 
     # Value (R4, ADR 0005): protects=a withheld Rede travels parse -> store -> export (CSV, manifest, DATA.md coverage) ->
     #   changelog -> release cap; fails_when=one layer drops or renames what the next reads; why_new=the real store holds

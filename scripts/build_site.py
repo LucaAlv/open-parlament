@@ -5408,11 +5408,17 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
 VOTE_LINK_REVIEW_MARKER = "<!-- vote-link-review: generated at export from scripts/reviewed_vote_links.json -->"
 
 
+#: The source of the sample the review drew; a later sheet holds links of sittings added since.
+VOTE_LINK_SAMPLE_SOURCE = "sheet 2026-11-21"
+
+
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
-    reviewed from the sheet, its verdicts, the patterns the rule handles, and
-    the links the rule change added, all counted from the entries."""
-    sheet = [entry for entry in entries if entry.source.startswith("sheet ")]
+    reviewed from the sheet, its verdicts, the patterns the rule handles, the
+    links the rule change added and those reviewed for sittings added later, all
+    counted from the entries."""
+    sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
+    later = [entry for entry in entries if entry.source.startswith("sheet ") and entry.source != VOTE_LINK_SAMPLE_SOURCE]
     right = sum(1 for entry in sheet if entry.verdict == "right")
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
@@ -5429,6 +5435,12 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     if added:
         text += (f" Die Regeländerung band {added} Verknüpfungen neu, die nicht als Zeile in der Stichprobe standen; "
                  "jede wurde im Protokoll gelesen und ist als richtig geprüft.")
+    if later:
+        later_right = sum(1 for entry in later if entry.verdict == "right")
+        text += (f" Für später hinzugekommene Sitzungen wurden {len(later)} Verknüpfungen ebenso geprüft, gelesen von einem "
+                 f"KI-Agenten (Claude Opus): {later_right} richtig, {len(later) - later_right} falsch")
+        unmade = sum(1 for entry in later if entry.action == "rule")
+        text += f"; die Regel stellt {unmade} davon nicht mehr her." if unmade else "."
     dropped = sum(1 for entry in entries if entry.action == "drop")
     flagged = sum(1 for entry in entries if entry.action == "flag")
     if dropped or flagged:

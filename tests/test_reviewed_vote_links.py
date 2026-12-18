@@ -105,10 +105,10 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 428)
+        self.assertEqual(len(entries), 436)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 376, ("wrong", "A"): 43, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "plan vote-pr-c": 20})
+                         {("right", "-"): 382, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "plan vote-pr-c": 20})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -307,10 +307,25 @@ class ReviewParagraphTests(unittest.TestCase):
 
         entries = reviewed.load()
         # The sheet's verdicts were read by agents (vote-links-review-summary.md, "Outcome of passes 1 and 2").
-        self.assertTrue(all("Sonnet" in entry.reviewer for entry in entries if entry.source.startswith("sheet ")))
+        self.assertTrue(all("Sonnet" in entry.reviewer for entry in entries if entry.source == "sheet 2026-11-21"))
         text = b.vote_link_review_paragraph(entries)
         self.assertNotIn("von Hand", text)
         self.assertIn("KI-Agenten", text)
+
+    # Value: protects=DATA.md states the sample's size, verdicts and reader as they were and the links reviewed for later sittings apart; fails_when=a later batch is counted into the Sonnet sample; why_new=the 2026-12-17 batch made it say 416 sampled links; seam=none
+    def test_the_paragraph_keeps_later_sittings_out_of_the_sample(self) -> None:
+        import build_site as b
+
+        later = [entry for entry in reviewed.load() if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c")]
+        self.assertTrue(all(entry.reviewer.startswith("Claude Opus") for entry in later))
+        text = b.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("408 Verknüpfungen einer Stichprobe", text)
+        self.assertIn("gelesen von KI-Agenten (Claude Sonnet): 356 richtig, 52 falsch.", text)
+        self.assertIn("(A 43, B 2, C 2, D 5;", text)
+        self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen ebenso geprüft, gelesen von einem KI-Agenten "
+                      "(Claude Opus): 6 richtig, 2 falsch; die Regel stellt 2 davon nicht mehr her.", text)
+        sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
+        self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
 
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:

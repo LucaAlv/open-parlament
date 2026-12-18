@@ -7,8 +7,11 @@ earlier run fetched.
   kept only for a Vorgang met in a sitting of a closed Wahlperiode (one before
   the catalog's newest), with no expiry. A current-Wahlperiode Vorgang is still
   extended by DIP, so it is cached within one build only.
-- ``data/dip-person-cache.json``: a /person record, kept for PERSON_MAX_AGE_DAYS
-  from its fetch. Only successful fetches are cached (D5).
+- ``data/dip-person-cache.json``: a /person record, served to a build for
+  PERSON_MAX_AGE_DAYS from its fetch, then fetched again when a build needs it.
+  An expired record stays in the file until a new answer replaces it: the store
+  gate rebuilds the MdB roster from this file (``validate_store_gate.cached_roster``).
+  Only successful fetches are cached (D5).
 
 Both files are saved after every sitting, so a run stopped part-way keeps what
 it fetched. An unreadable file is an empty cache, never an error.
@@ -53,6 +56,8 @@ class DipCache:
     #: DIP person id -> /person record, the ``person_cache`` of enrich_with_api.
     persons: dict[str, dict[str, Any]] = field(default_factory=dict)
     person_fetched_at: dict[str, str] = field(default_factory=dict)
+    #: The file's entries past PERSON_MAX_AGE_DAYS: never served, only written back.
+    expired_persons: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
     def load(cls, output_dir: Path, *, newest_wahlperiode: int | None, now: datetime | None = None) -> "DipCache":
@@ -68,7 +73,11 @@ class DipCache:
                 fetched = datetime.strptime(entry["fetched_at"], _STAMP).replace(tzinfo=timezone.utc)
             except (KeyError, TypeError, ValueError):
                 continue
-            if isinstance(entry.get("record"), dict) and cache.now - fetched <= timedelta(days=PERSON_MAX_AGE_DAYS):
+            if not isinstance(entry.get("record"), dict):
+                continue
+            if cache.now - fetched > timedelta(days=PERSON_MAX_AGE_DAYS):
+                cache.expired_persons[str(person_id)] = {"fetched_at": entry["fetched_at"], "record": entry["record"]}
+            else:
                 cache.persons[str(person_id)] = entry["record"]
                 cache.person_fetched_at[str(person_id)] = entry["fetched_at"]
         return cache
@@ -95,7 +104,7 @@ class DipCache:
             },
             PERSON_FILENAME: {
                 "version": 1,
-                "persons": {
+                "persons": self.expired_persons | {
                     person_id: {"fetched_at": self.person_fetched_at[person_id], "record": record}
                     for person_id, record in self.persons.items()
                 },

@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.3.0] - 2026-12-17
+
+The dataset now reaches the sitting of 11 December 2026 (21/116): the seven sittings 21/110 to 21/116 are in, and a release can no longer leave out a sitting the Bundestag has already published. Sittings go from 806 to 813, Reden from 61,164 to 61,786, Beiträge from 46,510 to 46,742, roll-call votes from 736 to 742, votes linked to their agenda item from 676 to 682, and persons from 6,430 to 6,436. Protocol files that stop early go from 33 to 34, because the file of 21/115 ends before its last 30 units (27 Reden and 3 Reden zu Protokoll). In DATA.md, Beiträge whose speaker tag stands inside another speaker's turn go from 4,064 to 4,102, and those without a `rede_id` from 19,899 to 19,983. All of it comes from the seven new sittings: no count, Rede, vote or vote link of the 806 older ones moves. DIP and the Bundestag had meanwhile refreshed 10 document entries, 3 abstracts and one name.
+
+### Added
+
+- **The seven sittings from 21/110 to 21/116, read and checked.** Eight contributions whose kind the rules cannot read are listed by hand: four Kurzinterventionen and four Erwiderungen. All eight links the old rule made between their votes and agenda items were read in the protocol. Six are right, and the two wrong ones led to the first fix below.
+- **Publishing a release first asks DIP which sittings it lists now.** It stops when a sitting from Wahlperiode 18 on has a protocol file at DIP and is neither in the export nor on its exclusion record, or when DIP gives no complete list. Before, it compared the export only with a list as old as the data. This needs the DIP key, exported or in `.env.local`. A trial run asks DIP nothing and prints the age of its list.
+
+### Fixed
+
+- **The final vote on the 2027 budget is linked to the right agenda item.** In 21/113 the chair calls it together with another item under one heading, and the rule had tied the vote to Einzelplan 11 and 12 instead. It now also reads an item number printed inside such a heading. Of the 742 votes, only this one changes.
+- **An update no longer makes the check of the finished database fail over missing members.** Records of persons older than 30 days were deleted from the local cache, although the check rebuilds the list of members from it. They now stay until DIP gives a new answer, and are still never used for a build.
+- **21/115 is documented as a protocol file that stops early.** Its PDF prints all 30 missing units and the same end time, and the Bundestag still serves the file cut.
+
 ## [0.49.2.0] - 2026-12-17
 
 The dataset now holds the speeches the protocol prints before the first agenda item. Until now they were missing without a trace: 61 Reden in 19 sittings of the 18th to 20th Wahlperiode, such as the debate on the day's agenda in 19/223. Stored Reden go from 61,103 to 61,164 and Redetext grows by 186,215 characters. By Fraktion: AfD +17, CDU/CSU +13, SPD +12, BÜNDNIS 90/DIE GRÜNEN +7, FDP +6, Die Linke +6; no Fraktion's share of the Reden moves at one decimal. Agenda items go from 8,225 to 8,244, because each of the 19 sittings gets one new first item. No Beitrag, vote or withheld speech changes, and none of the 1,944 Fakt values moves. In 46 of them the number of compared Reden or items grows. In the comparison with CPP-BT, Reden with an id of our own go from 4,107 to 4,168.
