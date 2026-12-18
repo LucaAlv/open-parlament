@@ -2662,6 +2662,11 @@ Done when:
 
 **What:** A GitHub Actions workflow on a schedule: online build → export → immutable dated release tag → upload assets → `--offline` rebuild with the release's `--data-base-url` → deploy.
 
+**The update half is built (v0.49.4.0, 2026-12-17):** `scripts/update_store.py` checks DIP daily, updates a clone of the store, runs the comparison, the store gate and a release dry run, and replaces the store only when all pass (README, "Keep the store up to date automatically"). It runs on the owner's Mac through `launchd`, not on GitHub Actions: the job needs several GB of cached data between runs, and that cache holds withheld text, which must not reach a public repository's workflow. Left:
+- publishing, and the site's rebuild and deploy after it;
+- from the second release on, a dry run with `--previous-manifest` and a drafted changes file. Until then `update_store.py` leaves the dry run out once a release exists, and its report says so;
+- refreshing the MdB-Stammdaten (`--enrich mdb-stammdaten`), which can move figures of old sittings and so needs a decision each time.
+
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 
 **Effort:** M

@@ -1025,6 +1025,72 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "... 1 more members", section), "... 1 more members")
         self.assertEqual(body.count("... 1 more votes"), 2)
 
+    def moves(self, old: Path, new: Path) -> list[str]:
+        return [str(move) for move in compare.shared_moves(old, new)]
+
+    def edited(self, old: Path, name: str, *statements: str) -> Path:
+        """A copy of ``old`` whose store the statements changed."""
+        new = self.tmp / name
+        shutil.copytree(old, new)
+        with contextlib.closing(sqlite3.connect(new / "data" / "open-parlament.sqlite")) as conn, conn:
+            for statement in statements:
+                conn.execute(statement)
+        return new
+
+    # Value: protects=the unattended update stops when a sitting both stores hold changed, and only then; fails_when=a new sitting reads as a move, or a moved Rede, Beitrag, vote or a lost sitting goes unnamed; why_new=main prints figures and exits 0 whatever moved; seam=shared_moves on two real stores; no_claim=text edits that keep every count
+    def test_shared_moves_name_what_changed_in_sittings_both_stores_hold(self) -> None:
+        before = {"21/1": [("R1", "SPD", 100, None)], "21/2": [("R2", "SPD", 50, None)]}
+        vote = ("v1", "2026-03-04", "21/1", "yes", "SPD")
+        old = make_output(self.tmp / "old", protocols=before, votes=[vote], sprechrolle=True)
+        grown = make_output(self.tmp / "grown", protocols={**before, "21/3": [("R3", "SPD", 70, None)]},
+                            votes=[vote, ("v2", "2026-03-05", "21/3", "no", "SPD")], contributions=[("21/3", "zwischenfrage")], sprechrolle=True)
+        self.assertEqual(self.moves(old, grown), [])
+        moved = make_output(self.tmp / "moved", protocols={"21/1": [("R1", "SPD", 90, None)]},
+                            votes=[("v1", "2026-03-04", "21/1", "no", "SPD")], contributions=[("21/1", "zwischenfrage")], sprechrolle=True)
+        self.assertEqual(self.moves(old, moved), [
+            "21/1: Beiträge per kind, characters per Zusammenschluss, leading votes",
+            "21/2: no longer in the store",
+        ])
+
+    # Value: protects=figures that move while every count of the sitting stays are named too; fails_when=characters between groups, a Rede's speaker, the date, the times or the missing Reden of a cut file change unseen; why_new=the first version compared sitting totals only (review, 2026-12-17); seam=shared_moves on a store and an edited copy
+    def test_shared_moves_name_moves_that_keep_the_counts(self) -> None:
+        old = make_output(self.tmp / "old", protocols={"21/1": [("R1", "SPD", 100, None), ("R2", "CDU/CSU", 100, None), ("R3", "SPD", 10, None)]}, sprechrolle=True)
+        for name, expected, *statements in (
+            ("characters", "characters per Zusammenschluss", "UPDATE speeches SET char_count = 50 WHERE rede_id = 'R1'", "UPDATE speeches SET char_count = 150 WHERE rede_id = 'R2'"),
+            ("speaker", "speaker of each Rede", "UPDATE speeches SET mp_id = (SELECT mp_id FROM speeches WHERE rede_id = 'R1') WHERE rede_id = 'R3'"),
+            ("date", "date and times", "UPDATE protocols SET date = '2026-03-11'"),
+            ("end", "date and times", "UPDATE protocols SET sitting_end_corrected = '23:12'"),
+            ("cut", "Reden missing from a cut file", "UPDATE protocols SET xml_cut = 1, xml_cut_unplaced_reden = 2"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.moves(old, self.edited(old, name, *statements)), [f"21/1: {expected}"])
+
+    # Value: protects=a changed total, outcome, group or Abweichler of a vote both stores hold is named, also when no TOP claims the vote; fails_when=such a vote is skipped because it hangs off no sitting, or another MdB deviates while the count stays; why_new=48 sittings hold votes no TOP claims; seam=shared_moves; no_claim=a member's changed name, which moves no figure
+    def test_shared_moves_name_votes_that_no_top_claims(self) -> None:
+        base = make_output(self.tmp / "base", protocols={"21/1": [("R1", "SPD", 100, None), ("R2", "SPD", 100, None)]}, sprechrolle=True)
+        old = self.edited(
+            base, "old", f"INSERT INTO votes(id, date, top_link_step, yes_count, created_at, updated_at) VALUES ('1004', '2026-03-04', 'none', 300, '{NOW}', '{NOW}')",
+            "INSERT INTO vote_members(vote_id, mp_id, party_id, vote, abweichung) SELECT '1004', id, party_id, 'yes', display_name = 'MdB R1' FROM mps")
+        self.assertEqual(self.moves(old, self.edited(old, "total", "UPDATE votes SET yes_count = 301")), ["vote 1004: totals"])
+        self.assertEqual(self.moves(old, self.edited(old, "other", "UPDATE vote_members SET abweichung = 1 - abweichung")), ["vote 1004: Abweichler"])
+        self.assertEqual(self.moves(old, self.edited(old, "title", "UPDATE mps SET display_name = 'Prof. ' || display_name")), [])
+
+    # Value: protects=a vote that reaches an old sitting late is told apart from a changed figure; fails_when=a lost or changed value reads as an addition; why_new=a sitting fetched again because its vote list lagged is meant to gain votes; seam=shared_moves
+    def test_shared_moves_tell_an_addition_from_a_change(self) -> None:
+        before = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "old", protocols=before, votes=[("v1", "2026-03-04", "21/1", "yes", "SPD")], sprechrolle=True)
+        late = make_output(self.tmp / "late", protocols=before, votes=[("v1", "2026-03-04", "21/1", "yes", "SPD"), ("v9", "2026-03-04", "21/1", "no", "SPD")], sprechrolle=True)
+        for first, second, only_adds in ((old, late, True), (late, old, False)):
+            (move, *rest) = compare.shared_moves(first, second)
+            self.assertEqual((move.where, move.only_adds), ("21/1", only_adds))
+        self.assertEqual(str(compare.shared_moves(old, late)[0]), "21/1: leading votes, votes")
+
+    # Value: protects=a store of an older schema is compared on what both hold; fails_when=a column the older store lacks reads as a move in every sitting; why_new=the job runs new code over the store older code wrote; seam=shared_moves
+    def test_shared_moves_skip_what_one_store_cannot_tell(self) -> None:
+        before = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "old", protocols=before, contributions=None)
+        self.assertEqual(self.moves(old, make_output(self.tmp / "new", protocols=before, sprechrolle=True)), [])
+
     def test_it_only_reads(self) -> None:
         old, new = self.stores()
         paths = [old / "data" / "open-parlament.sqlite", new / "data" / "open-parlament.sqlite"]

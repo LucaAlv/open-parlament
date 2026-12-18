@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.4.0] - 2026-12-17
+
+One command now brings new sittings into the store, and a daily job on a Mac can run it unattended. No figure moves: this release adds the tool, and the store itself is updated separately. In a trial on a copy of the store, the command fetched the seven sittings 21/110 to 21/116, which takes the store from 806 to 813 sittings and from 61,103 to 61,725 Reden, and no compared figure of an older sitting changed.
+
+### Added
+
+- **New sittings can reach the store by themselves.** `scripts/update_store.py run` asks DIP what the store lacks, fetches it into a copy, checks the copy and then puts it in the store's place. The checks are a comparison with the old store, the store gate and a release dry run. The store before it is kept. Nothing is published.
+- **An update that needs a decision waits for one.** When a check fails, the store stays as it is and a report lists what to decide, with the speaker and page of each speech DIP types differently. After the fix is committed, the next run goes on with the copy it has. `accept` puts the copy in place as it is.
+- **A daily job for macOS.** `schedule` sets it up and `unschedule` removes it. It runs the code of `main` from a checkout of its own, sends a notification when something needs attention, and reads no key but the one for DIP.
+- **The store comparison can name every older sitting that changed.** `shared_moves` in `scripts/compare_store_values.py` compares counts, characters, speakers, dates and votes of the sittings two stores share.
+
 ## [0.49.3.0] - 2026-12-17
 
 The dataset now reaches the sitting of 11 December 2026 (21/116): the seven sittings 21/110 to 21/116 are in, and a release can no longer leave out a sitting the Bundestag has already published. Sittings go from 806 to 813, Reden from 61,164 to 61,786, Beiträge from 46,510 to 46,742, roll-call votes from 736 to 742, votes linked to their agenda item from 676 to 682, and persons from 6,430 to 6,436. Protocol files that stop early go from 33 to 34, because the file of 21/115 ends before its last 30 units (27 Reden and 3 Reden zu Protokoll). In DATA.md, Beiträge whose speaker tag stands inside another speaker's turn go from 4,064 to 4,102, and those without a `rede_id` from 19,899 to 19,983. All of it comes from the seven new sittings: no count, Rede, vote or vote link of the 806 older ones moves. DIP and the Bundestag had meanwhile refreshed 10 document entries, 3 abstracts and one name.
