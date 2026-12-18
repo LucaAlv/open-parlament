@@ -1,6 +1,6 @@
 # Release review checklist
 
-A main release becomes stable when the owner has run every step below on it and the record `docs/release-reviews/<version>.md` says "stable". Run it about every three months (plan decision Q3, `docs/plans/release-readiness.md`). The first release is reviewed in full and is the first stable. What main and stable releases are, and what may change between releases, is in `docs/release-policy.md`; the record starts from `docs/release-reviews/TEMPLATE.md`.
+A main release becomes stable when the owner has run every step below on it and the record `docs/release-reviews/<version>.md` says "stable". Run it about every three months (plan decision Q3, `docs/plans/release-readiness.md`). Review the first release in full. It remains main only while the waiting period in [the release policy](release-policy.md#two-kinds-of-release) applies. What main and stable releases are, and what may change between releases, is in `docs/release-policy.md`; the record starts from `docs/release-reviews/TEMPLATE.md`.
 
 **Inputs.**
 - The candidate's release directory `data-<version>/`, checked with `shasum -a 256 -c SHA256SUMS`. Its SQLite is the asset `open-parlament-<version>.sqlite.gz`.
@@ -45,6 +45,6 @@ CPP-BT is automatic too and does not check deeply. Agreement is no proof both ar
 - The figures under "Verknüpfung über die Kennungen des Bundestages" are a dated measurement. Compare them with step 4's summary block for the candidate. If the candidate holds other sittings or CPP-BT has a newer version, replace the figures and their date in the next main release; the candidate's DATA.md stays as it is, since its date says which state it measured. The Redner-ID agreement is step 4's `redner_id_agree` of `redner_id_compared` and `redner_id_differ` (with `redner_id_differ_theirs_10000`); copy those, do not recount by hand.
 - Check that the licence section still names the open roll-call question, or its answer.
 
-**6. Verdict.** Write the record's part 6: the findings with their fix release (a table, empty if none) and the verdict, stable or not and why. The inputs and digests and each step's result are parts "Inputs" and 1 to 5 of the record. Then tag `stable-<version>` on the commit of `data-<version>`, and archive the release on Zenodo once that exists.
+**6. Verdict.** Write the record's part 6: the findings with their fix release (a table, empty if none) and the verdict, stable or not and why. The inputs and digests and each step's result are parts "Inputs" and 1 to 5 of the record. Only after the verdict is stable and ADR 0003 permits promotion, tag `stable-<version>` on the commit of `data-<version>` and archive the release on Zenodo.
 
 **A bug found in review.** The candidate is not patched and does not become stable. The fix goes into a new main release. Replay the fix on a copy of the store (README, "Validate a data correction") and check that only the figures it should move moved. That release's `changes.json` names the correction, and steps 2 and 4 run again on the new release, limited to what the fix touches. The new release then becomes stable. Until then the last stable stays the stable one.

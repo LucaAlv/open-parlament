@@ -35,6 +35,7 @@ DIP clause 5 and the duties to name the source and mark changes are conditions w
 |---|---|---|
 | DIP and Plenarprotokoll extraction | every column tagged `dip` | Nutzungsbedingungen DIP; source line „Deutscher Bundestag/Bundesrat – DIP"; protocol citations as „BT-PlPr. 21/84" |
 | Roll-call votes | `votes`, `vote_fractions`, `vote_members`, `vote_documents`, `agenda_item_votes` (`bundestag.de`) | Source „Deutscher Bundestag". The Ja/Nein/Enthalten lists are also printed in the Plenarprotokoll (amtliches Werk, § 5 Abs. 2 UrhG), which is the basis we rely on. Non-voters and `xlsx_url` depend on the open follow-up (question 5) |
+| MdB-Stammdaten | `mdb_zugehoerigkeiten.mdb_id`, `name`, `wahlperiode` and `mdb_stammdaten_stand.stand` (layer `bundestag-stammdaten`, tag `bundestag.de`) | Source „Deutscher Bundestag – MdB-Stammdaten“. See the 2026-12-15 notice below. |
 | abgeordnetenwatch | `mps.aw_politician_id`, `profile_url`, `birth_year`, `gender`, `profession`, `wahlkreis`, `bundesland` | CC0 1.0 |
 | Our own work | everything tagged `derived` (`facts`, `fact_metrics`, `fact_sources`, `mp_canonical`, `datenstand`, `votes.inverted`/`inversion_source`/`inversion_excerpt`, `votes.result_raw`/`result_source`/`result_scope`/`procedure_type`, `mps.person_id`/`aw_match`) | CC BY 4.0; DIP's source duty still applies to what they are computed from |
 
@@ -52,7 +53,7 @@ The site's LLM summaries are not in the export. On the site they must be labelle
 **Clause 5** is passed on as a notice ("Die Nutzungsbedingungen des DIP, insbesondere Nr. 5, gelten für Weiterverwendungen fort"). We don't restate it as our own licence term.
 
 **Short string** for `--data-license` and the manifest:
-> Quelldaten: Deutscher Bundestag/Bundesrat – DIP (Nutzungsbedingungen DIP) und Deutscher Bundestag (namentliche Abstimmungen); Profildaten: abgeordnetenwatch.de (CC0 1.0); eigene Auswertungen: CC BY 4.0 (Namensnennung: open-parlament, Adrian Luca Veh). Aufbereitet und verändert; Details in LICENSE-DATA.md.
+> Quelldaten: Deutscher Bundestag/Bundesrat – DIP (Nutzungsbedingungen DIP) und Deutscher Bundestag (namentliche Abstimmungen und MdB-Stammdaten); Profildaten: abgeordnetenwatch.de (CC0 1.0); eigene Auswertungen: CC BY 4.0 (Namensnennung: open-parlament, Adrian Luca Veh). Aufbereitet und verändert; Details in LICENSE-DATA.md.
 
 **Amended 2026-11-30 (export format 32, the open-parlament rename).** The attribution names the project open-parlament and the person „Adrian Luca Veh“ (owner answer of 2026-11-29, matching `CITATION.cff` and the Zenodo creator record); until then it read „Namensnennung: Bundestag-Puls, Luca Veh“. `LICENSE-DATA.md`, the CC BY layers of `scripts/data_dictionary.json` and the Quellen page carry the same string, and a test keeps them equal.
 
@@ -188,3 +189,9 @@ The owner does not send question 4 to the Cyber Law Clinic and expects no answer
 4. **Optional, not gating:** question 4 goes in writing to the Landesdatenschutzbeauftragte of the operator's Land. An answer is entered here, and a stricter answer is followed in the next main release.
 
 **What would reverse this:** an authority inquiry, a removal request the takedown path cannot meet, or an objection from the Bundestag stops new releases until the case is handled and recorded here.
+
+## 2026-12-15 implementation of D1 and the 2026-12-14 amendment (export format 39)
+
+The [Open Data page](https://www.bundestag.de/services/opendata) offers machine processing of the MdB-Stammdaten but states no redistribution licence. The [general terms](https://www.bundestag.de/services/impressum) reserve uses beyond private use unless otherwise provided. The project will publish the processed records under the risk decision above. Neither the protocol basis for recorded votes nor the project's CC BY grant supplies permission for the Stammdaten. The short string and `LICENSE-DATA.md` identify both Bundestag sources.
+
+The source ZIP stays private. The checksum and group keys are project metadata. The calculated intervals and seat counts are project work, with source rights reserved. If the Bundestag objects, stop new releases as above. When replacing the vote source and removing the seat tables, also check the corrections to `vote_members.party_id` and `vote_fractions` that depend on the Stammdaten. Removing only the tables would leave those corrections in place.

@@ -646,7 +646,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Aliasauflösung: entfällt", codebook)
         self.assertIn("Sitzung mit Dossier", codebook)
         self.assertIn("docs/adr/0001-count-speeches-by-sprechrolle.md", codebook)
-        self.assertIn("Weiterverbreitung", codebook)
+        self.assertIn("keine Lizenz zur Weiterverbreitung", payload["licenses"]["bundestag-stammdaten"])
+        self.assertNotIn("werden vor einer Veröffentlichung geklärt", codebook)
         self.assertEqual(re.findall(r"^# .*", codebook, flags=re.MULTILINE), ["# DATA — Datenwörterbuch dieses Exports"])
         self.assertIn("## Datenstand und Auswertungsmethoden", codebook)
         self.assertIn("### Short string", codebook)
@@ -840,11 +841,15 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
 
-    # Value: protects=DATA.md names the MdB-Stammdaten, as well as the roll-call data, as redistribution terms still open; fails_when=_codebook_sources_and_citation drops "der MdB-Stammdaten" from the open-question sentence; why_new=only the roll-call data was named although the seat tables and Stammdaten-derived rows ship; seam=none; no_claim=the wording of the rest of the paragraph
-    def test_codebook_names_the_mdb_stammdaten_as_an_open_redistribution_question(self) -> None:
+    # Value: protects=DATA.md names both Bundestag sources for which explicit redistribution permission is missing; fails_when=_codebook_sources_and_citation drops either source from the notice; why_new=only the roll-call data was named although the seat tables and Stammdaten-derived rows ship; seam=none; no_claim=the wording of the rest of the paragraph
+    def test_codebook_names_both_bundestag_sources_without_explicit_permission(self) -> None:
         manifest = self.export()
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
-        self.assertIn("keine Veröffentlichungserlaubnis; die Weiterverbreitung der namentlichen Abstimmungsdaten (ADR 0003) und der MdB-Stammdaten bleibt eine offene Frage.", codebook)
+        self.assertIn("layer `bundestag-stammdaten`", codebook)
+        self.assertIn(
+            "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten "
+            "liegt keine ausdrückliche Erlaubnis des Bundestages vor", codebook,
+        )
 
     # Value: protects=a published datenstand.json the validator now rejects is rebuilt, not reused; fails_when=_manifest_reusable stops calling validate_manifest; why_new=the truncated-asset test covers only file sizes; seam=none; no_claim=which validator rule fired
     def test_cached_manifest_with_invalid_inventory_is_regenerated(self) -> None:
@@ -1605,7 +1610,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 38)
+        self.assertEqual(manifest["export_format"], 39)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2277,6 +2282,7 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual("open-parlament", b.ATTRIBUTION_NAME)
         self.assertTrue(attribution.startswith(f"{b.ATTRIBUTION_NAME}, "))
         self.assertIn(f"(Namensnennung: {attribution})", b.default_license_text())
+        self.assertIn("Deutscher Bundestag (namentliche Abstimmungen und MdB-Stammdaten)", b.default_license_text())
         licences = json.loads(authored("dictionary").read_text(encoding="utf-8"))["licenses"]
         cc_by = {key: text for key, text in licences.items() if "CC BY" in text}
         self.assertEqual(4, len(cc_by), cc_by)
