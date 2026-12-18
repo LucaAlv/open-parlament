@@ -2269,6 +2269,35 @@ class RadarCutTraceTests(unittest.TestCase):
         self.assertEqual(self.shown([cut_sitting(before=False)]), [])
         self.assertEqual(self.shown([cut_sitting(before=True)]), [self.AFTER_CUT])
 
+    # Value: protects=of one Vorgang's several calls after a cut the trace names the earliest by page, whatever order
+    #   DIP lists them in; fails_when=positions_after_cut drops its page sort and the trace names a later call;
+    #   why_new=every other fixture lists one after-cut position; seam=none; no_claim=DIP's own list order
+    def test_the_trace_names_the_earliest_call_after_the_cut(self):
+        traces = self.shown([week_entry("2026-05-28", "21/78", protocol_cut=CUT, dip_positions=[
+            dip_position("V", "2. Beratung", 107), dip_position("V", "1. Beratung", 105)])])
+        self.assertEqual(traces, [self.AFTER_CUT])
+
+    # Value: protects=a Vorgang DIP lists after a cut only as a mitberaten twin is traced to that cut, as a stored
+    #   twin is to its TOP; fails_when=the after-cut path reads positions without their twins and the row reads as new;
+    #   why_new=no fixture gives an after-cut position a twin; seam=none; no_claim=the twin's own Vorgangsposition
+    def test_a_twin_called_after_the_cut_is_traced_to_it(self):
+        position = {**dip_position("O", "1. Beratung", 105),
+                    "mitberaten": [{"id": "V", "titel": "Vorgang V", "vorgangstyp": "Gesetzgebung"}]}
+        traces = self.shown([week_entry("2026-05-28", "21/78", protocol_cut=CUT, dip_positions=[position])])
+        self.assertEqual(traces, [self.AFTER_CUT.replace("1. Beratung in KW 22/2026", "KW 22/2026")])
+
+    # Value: protects=an earlier cut with no page (20/210 shape, DIP not indexed) builds Puls, credits no call to the
+    #   cut and is named by the radar's note; fails_when=positions_after_cut reads a None page
+    #   and the build crashes; why_new=every fixture cut has a page; seam=none; no_claim=where such a cut lies
+    def test_a_cut_without_a_page_credits_no_call(self):
+        pageless = {**CUT, "page": None, "quadrant": None, "unplaced_reden": None, "entries": []}
+        html = front_page([week_entry("2026-05-28", "21/78", protocol_cut=pageless, indexed=False,
+                                      dip_positions=[dip_position("V", "1. Beratung", 105)]),
+                           week_entry("2026-06-10", "21/83", positions=[stored_position("V", "2. Beratung")])],
+                          (2026, 24))
+        self.assertEqual(self.trace(html), [])
+        self.assertIn('<p class="week-note week-cut">In Sitzung 21/78 (KW 22/2026)' + RadarCutNoteTests.TAIL, html)
+
 
 class RadarCutNoteTests(unittest.TestCase):
     """The radar's note of the earlier cut sittings whose part after the cut DIP has not recorded, so its „Fortgesetzt“
