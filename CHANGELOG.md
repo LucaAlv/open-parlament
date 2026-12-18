@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.7.1] - 2026-12-18
+
+The wide tables on the Daten page can now be scrolled with the keyboard. Before, the page itself gave a keyboard reader no way into a table wider than the window, and only some browsers add one of their own. Now Tab reaches each table, a ring shows where you are, and the arrow keys scroll it. A screen reader announces which table you are in. No figure moves.
+
+### Fixed
+
+- **Every scrolling table on the Daten page takes keyboard focus and has a name.** This covers the query results, the column lists of the tables and both lists of relationships between tables. The second of those lists is announced as „Weitere Beziehungen (44)“, the number of rows it holds, because the first 8 of the 52 stand in the list above it.
+
 ## [0.49.7.0] - 2026-12-18
 
 The Sitzungen page can now be narrowed to one Wahlperiode, names the sitting the record leaves out, and its card figures can be read in dark mode. Its sitting cards stand in groups by Wahlperiode, newest first, under a row of buttons. With the data of 806 sittings, up to 21/109, these read: „Alle (806)“, „WP 21 (109)“, „WP 20 (214)“, „WP 19 (239)“ and „WP 18 (244)“. These numbers count the cards on the page. The badges they replace counted the DIP catalogue, so WP 18 goes from 245 to 244: the catalogue counts 18/20, and the record leaves it out. WP 19, 20 and 21 keep their numbers. The badges for WP 1 to 17 (282, 227, 168, 198, 247, 199, 259, 230, 144, 260, 241, 244, 252, 255, 187, 233 and 253) are gone, because the record holds no dossier for those Wahlperioden. No figure on a card moves: all 3,224 are the same as before.
