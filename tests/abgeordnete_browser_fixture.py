@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: side-effect import that puts scripts/ on sys.path, as in the other fixtures
 import build_site as build
 
 
