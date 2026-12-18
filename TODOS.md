@@ -2644,15 +2644,21 @@ Done when:
   - The whitespace test has no U+2009 thin space.
   - `test_a_demo_build_against_itself…` parses no page, because all its pages are byte-identical; the whitespace-spread test is the one that parses.
   - The gap-cap test renames no layout class.
-  - The bar-before-or-after-its-count test uses no stateful bar.
   - The meaning-class CSS test matches by substring.
   - No test asserts the summary's "… N more not shown" line past 25 one-sided pages, or its "Skipped: no page was parsed" line.
   - `_page.Page.text()` keeps text inside `hidden`, so a readability assertion still passes when its paragraph gets `hidden`.
+- **Test gaps found by the coverage audit of 2026-12-18** (line and branch coverage is 99%; these are single edits to the script that no test notices; today's code gets each case right):
+  - The meaning tables. Deleting `vote-result-derived`, `vote-no`, `vote-abstain`, `vote-absent`, `vote-split` or `is-active` from `MEANING_CLASSES`, any one of `no`, `abstain`, `absent` from `BADGE_STIMMEN`, or any one of `WEEK_DELTAS` fails nothing, and a swap between two dropped classes would then exit 0. The CSS test cannot see it, because it loops over `MEANING_SELECTORS`, which is built from the same tables. Add one table-driven test with the expected meanings written out.
+  - A page on one side only is tested with both sides at once. If `Totals.clean` ignored `only_old`, a build that lost a page would exit 0. Test each side alone.
+  - No test runs the script as a process, so `sys.exit(main())` could turn into `main()` and every run would exit 0.
+  - An element without text that stands before an inner owner with such elements of its own: `_place` runs with `base` above 0 only there, and no test asserts a place in that case.
+  - Two equal bars whose rows are merged while one bar is lost (the `taken` check for elements without text), and `dev-only` around nested elements.
 - **Smaller points:**
   - `_page.Element.data("id")` returns ids unstripped, while the tool strips them.
   - Percentages are kept to six significant digits (`:g`), so `33.33330%` equals `33.33331%`. The build writes two decimals, so nothing it makes is lost.
   - `placed_differences` is quadratic: 2.3 s for 8,923 rewritten hrefs, acceptable today.
   - `status-*` comes from `publication_state.PresentationState`, so the script imports a project module (still no third-party one).
+  - No how-to for a restyle author: README "Validate a data correction" explains `compare_store_values.py`, but the build-twice-and-compare steps for this script stand only in its docstring and render plan L5. Add a short recipe with the pilot, once it has shown the steps that work.
 
 **Why:** The tool is the proof that a restyle moved no content. Every miss weakens that proof, and every false positive teaches its reader to skim the output.
 
