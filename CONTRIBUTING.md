@@ -2,7 +2,7 @@
 
 ## Fehler melden und Regeln
 
-Fehler und Datenfehler werden als Issue gemeldet, über eines der [beiden Formulare](https://github.com/LucaAlv/open-parlament/issues/new/choose); dafür ist ein kostenloses GitHub-Konto nötig. Für Beiträge gelten die [Regeln für Beiträge](CODE_OF_CONDUCT.md). Sicherheitslücken gehören nicht in ein öffentliches Issue: siehe [SECURITY.md](SECURITY.md).
+Fehler und Datenfehler werden als Issue gemeldet, über eines der [beiden Formulare](https://github.com/LucaAlv/open-parlament/issues/new/choose); dafür ist ein kostenloses GitHub-Konto nötig. Für Beiträge gelten die [Regeln für Beiträge](CODE_OF_CONDUCT.md). Sicherheitslücken gehören nicht in ein öffentliches Issue: siehe [SECURITY.md](SECURITY.md). Datenschutzanfragen und andere vertrauliche Anliegen nehmen das [vertrauliche Formular](https://github.com/LucaAlv/open-parlament/security/advisories/new) und [info-open-parlament@proton.me](mailto:info-open-parlament@proton.me) an.
 
 ## Development
 
@@ -21,7 +21,7 @@ The browser checks require Node 22 or newer and Chrome or Chromium 131 or newer
 Node 24. They generate local fixtures and run in a temporary headless browser
 profile, checking repeated speech-link keyboard activation, recipe copy,
 responsive week-comparison layouts (including the Wochenpuls chart's table,
-„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the search and the phone layout of the Abgeordnete list, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, and bill-search matching and URL/history:
+„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the search and the phone layout of the Abgeordnete list, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, bill-search matching and URL/history, and the shared render layer's components on `dev/komponenten.html` (widths from 320px to 1280px, both themes and the theme switch, the data age, keyboard focus, forced colours, print and reduced motion):
 
 ```bash
 node tests/run_bills_browser_check.mjs python3.13

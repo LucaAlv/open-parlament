@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""Bring the store up to date with the Bundestag, checked on a copy first.
+
+    python3 scripts/update_store.py run         # what the daily job calls
+    python3 scripts/update_store.py accept      # put a held copy in place after all
+    python3 scripts/update_store.py schedule    # set up the daily job (macOS)
+
+``run`` asks DIP which sittings the store lacks and stops there when it lacks
+none. Otherwise it clones the site directory, fetches into the clone, and checks
+the clone: no figure of a sitting the store already held may have moved
+(``compare_store_values.shared_moves``), the store gate must pass, and a release
+dry run must go through. Only then does the clone take the store's place; the
+store before it stays in ``store-update/previous``.
+
+It never publishes. Everything it writes lies in ``store-update/`` beside the
+site directory, and ``store-update/report.md`` says what the last run did.
+
+Exit codes: 0 up to date, updated, or still waiting for a decision; 2 the run
+could not finish; 3 a check failed and the copy waits for a decision.
+"""
+
+from __future__ import annotations
+
+if __name__ == "__main__":
+    from python_version_guard import require_supported_python
+
+    require_supported_python()
+
+import argparse
+import fcntl
+import hashlib
+import itertools
+import json
+import os
+import plistlib
+import shlex
+import shutil
+import subprocess
+import sys
+import traceback
+from contextlib import closing, contextmanager, suppress
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterator, Sequence
+
+import build_revision
+import build_site
+import compare_store_values
+import person_registry
+import publish_release
+import release_version
+import sqlite_open
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+#: Exit code of a run that left a copy for a person to decide on. Not 1, which
+#: Python gives for a crash the job's shell has to report.
+HELD = 3
+#: What an update is checked with. A commit to one of these runs a held update again.
+CHECKED_INPUTS = ("scripts", "docs/data-methods.md", "LICENSE-DATA.md", "CITATION.cff")
+HELD_LINE = "**Held: the store is unchanged.**"
+LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
+JOB_LABEL = "org.open-parlament.store-update"
+#: Shows its one argument as a macOS notification.
+NOTIFY = ("osascript", "-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "open-parlament"', "-e", "end run")
+#: A sitting the last fetch left open is fetched again this long after it.
+RETRY_AFTER = timedelta(days=7)
+#: An update held by a sitting DIP has not indexed is tried again this long after
+#: it: once a day, with room for a run that starts earlier than the last one.
+REINDEX_AFTER = timedelta(hours=20)
+#: A DIP nobody could ask is worth an alert once no check got through for this long.
+ALERT_AFTER = timedelta(days=3)
+
+
+class UpdateError(RuntimeError):
+    """Why a run could not finish. The store is as it was."""
+
+    def __init__(self, message: str, *, quiet: bool = False) -> None:
+        super().__init__(message)
+        #: True where nobody needs an alert: the next daily run will most likely get through.
+        self.quiet = quiet
+
+
+class DipUnreachable(UpdateError):
+    """DIP gave no answer, which a later run mostly cures by itself."""
+
+
+@dataclass(frozen=True)
+class Missing:
+    """What DIP has and the store lacks: ``new`` sittings (or cut ones whose file
+    the Bundestag replaced), sittings to fetch ``again`` because the last fetch
+    left something open, and those ``waiting`` for DIP to give their XML."""
+
+    new: list[str]
+    again: list[str]
+    waiting: list[str]
+
+
+@dataclass(frozen=True)
+class Code:
+    """The commit this code is, and the git objects of what the checks read:
+    scripts/ and the texts a release carries."""
+
+    commit: str
+    inputs: str
+
+
+class Tools:
+    """What a run asks of the world outside its own directory."""
+
+    def __init__(self, env_file: Path | None = None) -> None:
+        self.env_file = env_file
+
+    def system(self, *command: str) -> tuple[int, str]:
+        """Exit code and output of a system command."""
+        result = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=build_revision.clean_env())
+        return result.returncode, (result.stdout or result.stderr).strip()
+
+    def load_key(self) -> None:
+        """Take DIP_API_KEY from the env file and nothing else: an unattended job
+        holds no key it does not need, such as one for paid summaries."""
+        given = dict(os.environ)
+        build_site.dip.load_local_env(self.env_file)
+        for name in os.environ.keys() - given.keys() - {"DIP_API_KEY"}:
+            del os.environ[name]
+        if not os.environ.get("DIP_API_KEY"):
+            raise UpdateError(f"DIP_API_KEY is not set, neither in the environment nor in {self.env_file or 'an env file (--env-file)'}")
+
+    def use_system_certificates(self, cache: Path) -> None:
+        """uv's Python reads /etc/ssl/cert.pem, which lacks the root of
+        bundestag.de's chain (docs/plans/coverage-gate-w1-w2.md), so on macOS it
+        gets the system's own roots. Checks stay on."""
+        if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE"):
+            return
+        code, roots = self.system("security", "find-certificate", "-a", "-p", "/System/Library/Keychains/SystemRootCertificates.keychain")
+        if code or "BEGIN CERTIFICATE" not in roots:
+            raise UpdateError(f"could not read the system's root certificates: {roots[:200]}")
+        path = cache / "system-roots.pem"
+        path.write_text(roots + "\n", encoding="utf-8")
+        os.environ["SSL_CERT_FILE"] = str(path)
+
+    def missing_sittings(self, site: Path, cache: Path) -> Missing:
+        """What ``build_site.py --backfill-incomplete`` would fetch now. The catalog
+        is kept in ``cache``, not in the site, so the weekly full fetch of it
+        (48 requests) is not repeated daily while no sitting comes in."""
+        self.load_key()
+        (cache / "data").mkdir(parents=True, exist_ok=True)
+        self.use_system_certificates(cache)
+        client = build_site.dip.ApiClient(api_key=os.environ["DIP_API_KEY"])
+        try:
+            catalog, full_fetched_at = build_site.fetch_catalog(client, cache)
+        except (build_site.dip.DipError, OSError) as exc:
+            if getattr(exc.__cause__, "code", None) in (401, 403):
+                raise UpdateError(f"DIP refuses DIP_API_KEY; get a new key (README.md, section 2): {exc}") from exc
+            raise DipUnreachable(f"cannot ask DIP which sittings it lists: {exc}") from exc
+        (cache / "data" / build_site.facts.CATALOG_FILENAME).write_text(
+            json.dumps(build_site.catalog_payload(catalog, full_fetched_at=full_fetched_at), ensure_ascii=False), encoding="utf-8")
+        number_of = build_site.normalized_document_number
+        excluded = build_site.recorded_exclusions(site)
+        kept = [protocol for protocol in catalog if number_of(protocol.get("dokumentnummer")) not in excluded]
+        try:
+            entries = build_site.load_existing_detail_entries(site, kept, excluded=excluded)
+            replaced, _deferred = build_site.replaced_cut_files(site, entries, kept)
+        except build_site.CachedReportError as exc:
+            raise UpdateError(f"a cached report cannot be read: {exc}") from exc
+        acquirable, waiting, *_held = build_site.incomplete_sitting_protocols(
+            entries, kept, scan_pages=build_site.BACKFILL_VOTE_SCAN_PAGES, replaced=replaced)
+        stored = {number_of(entry["report"]["protocol"]["dokumentnummer"]) for entry in entries} - replaced
+        numbers = [number_of(protocol["dokumentnummer"]) for protocol in acquirable]
+        return Missing(new=[number for number in numbers if number not in stored],
+                       again=[number for number in numbers if number in stored],
+                       waiting=[number_of(protocol["dokumentnummer"]) for protocol in waiting])
+
+    def code(self) -> Code:
+        commit = build_revision.resolve_commit(REPO_ROOT)
+        if commit is None or not build_revision.is_release_revision(commit):
+            raise UpdateError(f"{REPO_ROOT} has uncommitted changes (revision {commit}); a store is only built from committed code")
+        failed, objects = self.system("git", "-C", str(REPO_ROOT), "rev-parse", *(f"HEAD:{path}" for path in CHECKED_INPUTS))
+        if failed:
+            raise UpdateError(f"git cannot name what the checks read: {objects}")
+        return Code(commit, objects)
+
+    def release_version(self, today: date) -> str | None:
+        """The version of a release made today, or None once one is published."""
+        try:
+            if publish_release.origin_versions(REPO_ROOT, subprocess.run):
+                return None
+            return release_version.next_version(today, publish_release.local_versions(REPO_ROOT, subprocess.run))
+        except publish_release.ReleaseError as exc:
+            raise UpdateError(str(exc)) from exc
+
+    def run(self, command: Sequence[str], log: Path) -> int:
+        """Run a script of scripts/ and return its exit code; ``log`` gets its output."""
+        with log.open("w", encoding="utf-8") as out:
+            return subprocess.run(
+                [sys.executable, "-u", str(REPO_ROOT / "scripts" / command[0]), *command[1:]],
+                cwd=REPO_ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+            ).returncode
+
+    def notify(self, text: str) -> None:
+        self.system(*NOTIFY, text)
+
+
+def store_path(site: Path) -> Path:
+    return site / sqlite_open.STORE_RELATIVE
+
+
+def private_dir(site: Path) -> Path:
+    return person_registry.private_dir(store_path(site))
+
+
+def fingerprint(site: Path) -> str:
+    """One hash over the store and every cached file beside it, so a cache
+    someone filled counts as a change too. The exports are made from them."""
+    digest = hashlib.sha256()
+    data = site / "data"
+    for path in sorted(data.rglob("*")):
+        name = path.relative_to(data)
+        if name.parts[0] == "exports" or path.name.endswith(("-wal", "-shm")) or not path.is_file():
+            continue
+        with path.open("rb") as file:
+            digest.update(f"{name}\0{hashlib.file_digest(file, 'sha256').hexdigest()}\n".encode())
+    return digest.hexdigest()
+
+
+def remove_site(site: Path) -> None:
+    shutil.rmtree(site, ignore_errors=True)
+    shutil.rmtree(private_dir(site), ignore_errors=True)
+
+
+def clone_site(source: Path, target: Path) -> None:
+    """Copy a site directory and its private directory, sharing blocks where the
+    file system can, so a copy of several GB costs little."""
+    flags = ["-cR"] if sys.platform == "darwin" else ["-R", "--reflink=auto"]
+    remove_site(target)
+    if target.exists() or private_dir(target).exists():
+        raise UpdateError(f"could not remove the old copy {target}; delete it by hand")
+    for old, new in ((private_dir(source), private_dir(target)), (source, target)):
+        if old.exists():
+            result = subprocess.run(["cp", *flags, str(old), str(new)], capture_output=True, text=True)
+            if result.returncode:
+                raise UpdateError(f"could not copy {old}: {result.stderr.strip()}")
+
+
+def sittings(site: Path) -> set[str]:
+    with closing(sqlite_open.open_readonly(store_path(site))) as conn:
+        return {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+
+
+def counts(site: Path) -> dict[str, int]:
+    with closing(sqlite_open.open_readonly(store_path(site))) as conn:
+        return {name: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for name, table in (("Sittings", "protocols"), ("Reden", "speeches"), ("Beiträge", "contributions"),
+                                    ("Votes", "votes"), ("Withheld Reden", "withheld_units"))}
+
+
+class Update:
+    """One run over one site directory."""
+
+    def __init__(self, site: Path, tools: Tools, now: datetime) -> None:
+        self.site, self.tools, self.now = site, tools, now
+        self.root = site.parent / "store-update"
+        self.candidate = self.root / "candidate"
+        self.previous = self.root / "previous"
+        self.logs = self.root / "logs"
+        self.failure = self.root / "failure.md"
+        self.state_path = self.root / "state.json"
+        self.state: dict[str, Any] = {}
+        #: What needs a decision before the candidate may become the store.
+        self.problems: list[str] = []
+        #: What --publish would refuse, or what this run left out. It holds nothing.
+        self.notes: list[str] = []
+        #: What sittings fetched again gained, every older value standing.
+        self.gained: list[str] = []
+        #: Whether this run's copy is in the store's place.
+        self.swapped = False
+
+    def load_state(self) -> None:
+        try:
+            state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            state = {}
+        self.state = state if isinstance(state, dict) else {}
+
+    def save_state(self, **changes: Any) -> None:
+        self.state.update(changes)
+        partial = self.state_path.with_suffix(".tmp")
+        partial.write_text(json.dumps(self.state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        partial.replace(self.state_path)
+
+    def since(self, stamp: Any) -> timedelta | None:
+        """How long ago a time of the state was, or None when there is none."""
+        try:
+            return self.now - datetime.fromisoformat(stamp)
+        except (TypeError, ValueError):
+            return None
+
+    def step(self, name: str, *command: str) -> int:
+        print(f"[update-store] {name} …", flush=True)
+        return self.tools.run(command, self.logs / f"{name}.log")
+
+    def last_lines(self, name: str, count: int = 3) -> str:
+        """The end of a step's log, without the warnings every replay prints."""
+        lines = (self.logs / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join([line for line in lines if line.strip() and "[redner-id]" not in line][-count:])
+
+    def require(self, name: str, *command: str) -> None:
+        code = self.step(name, *command)
+        if code:
+            raise UpdateError(f"the step {name} stopped (exit {code}):\n{self.last_lines(name)}\nLog: {self.logs / f'{name}.log'}")
+
+    @contextmanager
+    def locked(self) -> Iterator[None]:
+        """No other run is at work on the site. The kernel frees the lock when a run dies."""
+        self.logs.mkdir(parents=True, exist_ok=True)
+        with (self.root / "run.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise UpdateError(f"another run is at work in {self.root}; wait until it ends", quiet=True) from None
+            yield
+
+    @contextmanager
+    def alone(self) -> Iterator[None]:
+        """The only run over the site; a swap that a crash stopped is repaired first."""
+        with self.locked():
+            self.repair_swap()
+            self.load_state()
+            if not store_path(self.site).is_file():
+                raise UpdateError(f"there is no store at {store_path(self.site)}; build one first (README.md, section 2)")
+            yield
+
+    def run(self, *, fresh: bool = False) -> int:
+        code = self.tools.code()
+        missing = self.check_dip()
+        if not self.due(missing):
+            print(f"[update-store] nothing to fetch; DIP lists without XML yet: {', '.join(missing.waiting) or 'none'}")
+            return 0
+        base = fingerprint(self.site)
+        question = {"new": missing.new, "again": missing.again, "inputs": code.inputs, "base": base}
+        held = self.state.get("held") or {}
+        same = held.get("question") == question
+        if same and not fresh and not self.reindex_due(held):
+            print(f"[update-store] the update of {held['at'][:10]} still waits for a decision: {self.root / 'report.md'}")
+            return 0
+        self.prepare_candidate(base, fresh)
+        self.fetch(missing)
+        self.check(missing)
+        if self.tools.code().inputs != code.inputs:
+            raise UpdateError("scripts/ changed while this run was working, so its result was not put in place. The next run checks it again.")
+        fetched = ", ".join([*missing.new, *missing.again])
+        before, after = counts(self.site), counts(self.candidate)
+        if self.problems:
+            self.write_report(HELD_LINE, missing, before, after)
+            # Before the state: a crash in between alerts twice rather than never.
+            if not same or held.get("problems") != self.problems:
+                self.tools.notify(f"The store update ({fetched}) needs a decision. The store is unchanged. See {self.root / 'report.md'}")
+            self.save_state(held={"question": question, "candidate": fingerprint(self.candidate), "at": self.now.isoformat(), "problems": self.problems})
+            print(f"[update-store] held, the store is unchanged: {self.root / 'report.md'}")
+            return HELD
+        self.swap(base)
+        self.write_report("**Done: the store was replaced.**", missing, before, after)
+        if missing.new or self.gained:
+            self.tools.notify(f"Store updated: {fetched}." + (" Something is left to do before publishing; see the report." if self.notes else ""))
+        return 0
+
+    def accept(self) -> int:
+        held = self.state.get("held")
+        if not held or not self.candidate.exists():
+            raise UpdateError("no update waits for a decision")
+        if fingerprint(self.candidate) != held["candidate"]:
+            raise UpdateError(f"{self.candidate} changed since it was checked; run the update again")
+        self.swap(held["question"]["base"])
+        report = self.root / "report.md"
+        report.write_text(report.read_text(encoding="utf-8").replace(HELD_LINE, "**Accepted: the store was replaced.**"), encoding="utf-8")
+        self.failure.unlink(missing_ok=True)
+        print(f"[update-store] the update of {held['at'][:10]} is in place; the store before it is in {self.previous}")
+        return 0
+
+    def prepare_candidate(self, base: str, fresh: bool) -> None:
+        """The copy to work on: the one an earlier run left, when it was made from
+        this very store, so nothing is fetched twice; else a new one."""
+        if not fresh and self.state.get("candidate_base") == base and store_path(self.candidate).is_file():
+            print(f"[update-store] going on with {self.candidate}")
+        else:
+            self.save_state(candidate_base=None)
+            with person_registry.writer_lock(store_path(self.site)):
+                clone_site(self.site, self.candidate)
+            self.save_state(candidate_base=base)
+        self.save_state(held=None)
+
+    def check_dip(self) -> Missing:
+        try:
+            missing = self.tools.missing_sittings(self.site, self.root / "check")
+        except DipUnreachable as exc:
+            silent_for = self.since(self.state.get("last_checked"))
+            exc.quiet = silent_for is not None and silent_for < ALERT_AFTER
+            raise
+        self.save_state(last_checked=self.now.isoformat())
+        # The backfill does not see a stored sitting DIP had not indexed: its report is complete as fetched.
+        unindexed = self.unindexed_in(self.site) - {*missing.new, *missing.again}
+        return replace(missing, again=[*missing.again, *sorted(unindexed)])
+
+    def unindexed_in(self, site: Path) -> set[str]:
+        """The sittings the last gate found DIP had not indexed, as far as ``site`` holds them."""
+        unindexed = set(self.state.get("unindexed") or [])
+        return unindexed & sittings(site) if unindexed else unindexed
+
+    def reindex_due(self, held: dict[str, Any]) -> bool:
+        """Whether a held update is worth another try although nothing here changed."""
+        waited = self.since(held.get("at"))
+        return bool(self.state.get("unindexed")) and (waited is None or waited >= REINDEX_AFTER)
+
+    def due(self, missing: Missing) -> bool:
+        last = self.since(self.state.get("last_update"))
+        return bool(missing.new) or bool(missing.again) and (last is None or last >= RETRY_AFTER)
+
+    def fetch(self, missing: Missing) -> None:
+        # The build drops cached person records after dip_cache.PERSON_MAX_AGE_DAYS, and the
+        # gate rebuilds the list of persons from them. The lists also spare a request per person.
+        newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
+        for wahlperiode in range(build_site.V1_FIRST_WAHLPERIODE, newest + 1):
+            self.require(f"persons-{wahlperiode}", "prefetch_dip_bulk.py", "--output-dir", str(self.candidate), "--wahlperiode", str(wahlperiode), "--persons")
+        again = [flag for number in sorted(self.unindexed_in(self.candidate)) for flag in ("--dossier-document-number", number)]
+        self.require("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)
+        # The fetch reads only the new files. The replay reads every cached one with
+        # today's rules and reviewed lists, so the store comes from one version of the code.
+        self.require("replay", "build_site.py", "--output-dir", str(self.candidate), "--offline", "--repersist")
+
+    def check(self, missing: Missing) -> None:
+        held = sittings(self.candidate)
+        self.problems += [f"{number} was not fetched although DIP lists its XML (log: update)" for number in missing.new if number not in held]
+        for move in compare_store_values.shared_moves(self.site, self.candidate):
+            if move.only_adds and move.where in missing.again:
+                self.gained.append(str(move))
+            else:
+                self.problems.append(f"moved in a sitting the store already held: {move}")
+        unindexed: list[str] = []
+        receipt = self.root / "gate.json"
+        receipt.unlink(missing_ok=True)
+        if self.step("gate", "validate_store_gate.py", str(self.candidate), "--receipt", str(receipt),
+                     "--scratch", str(self.root / "gate-scratch"), "--today", self.now.date().isoformat()):
+            unindexed = self.gate_problems(receipt)
+        self.save_state(unindexed=unindexed)
+        shutil.rmtree(self.root / "gate-scratch", ignore_errors=True)
+        if not self.problems:
+            self.rehearse_release()
+
+    def gate_problems(self, receipt: Path) -> list[str]:
+        """Add what the failed gate found to the problems; return the sittings DIP has not indexed."""
+        try:
+            result = json.loads(receipt.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise UpdateError(f"the store gate stopped without a receipt:\n{self.last_lines('gate')}") from None
+        self.problems += [f"the store gate check {name} failed ({receipt})" for name, passed in result["checks"].items()
+                          if not passed and name != "all_passed"]
+        unindexed = []
+        for row in (result.get("dip_typed_reden") or {}).get("rows", []):
+            if row["rede_id"] is None:
+                unindexed.append(row["document_number"])
+                self.problems.append(f"{row['document_number']}: DIP has not indexed this sitting yet. The daily job fetches it again each day until it has.")
+                continue
+            self.problems.append(
+                f"{row['document_number']} {row['rede_id']}, {row['speaker']}, p. {row['page']}: stored as {row['stored']}, "
+                f"DIP says {', '.join(row['dip'] or ['nothing yet'])}. Read it and {row['remedy']} (scripts/reviewed_units.json)")
+        return unindexed
+
+    def rehearse_release(self) -> None:
+        version = self.tools.release_version(self.now.date())
+        if version is None:
+            self.notes.append("No release dry run: a data release exists, so the next one needs a changes file a person writes (docs/data-changelog.md).")
+            return
+        trial, directory = self.root / "release-check", self.root / "release-dry-run"
+        shutil.rmtree(directory, ignore_errors=True)
+        clone_site(self.candidate, trial)
+        for name, command in (
+            ("export", ("build_site.py", "--output-dir", str(trial), "--offline", "--data-tag", version)),
+            ("release", ("publish_release.py", "--exports-dir", str(trial / "data/exports"), "--output-dir", str(directory), "--initial")),
+        ):
+            if self.step(name, *command):
+                self.problems.append(f"the release {name} was refused: {self.last_lines(name)}")
+                break
+        else:
+            log = (self.logs / "release.log").read_text(encoding="utf-8").splitlines()
+            for index, line in enumerate(log):
+                if line.startswith("--publish would refuse"):
+                    details = itertools.takewhile(lambda text: text.startswith("  "), log[index + 1:])
+                    self.notes.append("\n".join([line, *details]))
+        remove_site(trial)
+        shutil.rmtree(directory, ignore_errors=True)
+
+    def swap(self, base: str) -> None:
+        """Put the candidate in the store's place, keeping the store as ``previous``."""
+        with person_registry.writer_lock(store_path(self.site)):
+            if fingerprint(self.site) != base:
+                raise UpdateError("the store changed while this run was working, so its result was not put in place. The next run starts from the new store.")
+            remove_site(self.previous)
+            try:
+                self.site.rename(self.previous)
+                private_dir(self.site).rename(private_dir(self.previous))
+                self.candidate.rename(self.site)
+                private_dir(self.candidate).rename(private_dir(self.site))
+            except OSError:
+                self.repair_swap()
+                if self.candidate.exists():
+                    raise
+        self.swapped = True
+        self.save_state(last_update=self.now.isoformat(), held=None, candidate_base=None)
+
+    def repair_swap(self) -> None:
+        """Finish or undo a swap that stopped between two of its four renames. The
+        private directory goes first, so that a repair that stops is repaired too."""
+        if not self.site.exists() and self.previous.exists():
+            if not private_dir(self.site).exists():
+                private_dir(self.previous).rename(private_dir(self.site))
+            self.previous.rename(self.site)
+        elif not private_dir(self.site).exists() and private_dir(self.candidate).exists() and not self.candidate.exists():
+            private_dir(self.candidate).rename(private_dir(self.site))
+
+    @property
+    def outcome(self) -> str:
+        return "The store was replaced, but the run did not finish." if self.swapped else "The store is unchanged."
+
+    def report_failure(self, error: Exception) -> None:
+        """In a file of its own: report.md may hold what a held update waits for."""
+        self.failure.write_text(f"# Store update {self.now:%Y-%m-%d %H:%M} UTC\n\n**Failed. {self.outcome}**\n\n{error}\n", encoding="utf-8")
+
+    def write_report(self, outcome: str, missing: Missing, before: dict[str, int], after: dict[str, int]) -> None:
+        self.failure.unlink(missing_ok=True)
+        lines = [f"# Store update {self.now:%Y-%m-%d %H:%M} UTC", "",
+                 outcome, "",
+                 f"Fetched: {', '.join([*missing.new, *missing.again])}"]
+        if missing.waiting:
+            lines += ["", f"DIP lists without XML yet: {', '.join(missing.waiting)}"]
+        for heading, entries in (("To decide", self.problems), ("Added to sittings the store already held", self.gained), ("Before publishing", self.notes)):
+            if entries:
+                lines += ["", f"## {heading}", "", *("- " + entry.replace("\n", "\n  ") for entry in entries)]
+        lines += ["", "## Counts", "", "| | before | after |", "|---|---|---|"]
+        lines += [f"| {name} | {before[name]} | {after[name]} |" for name in before]
+        (self.root / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def schedule(site: Path, env_file: Path, at: str, tools: Tools) -> int:
+    """Set up the daily job. It runs the code of origin/main from a checkout of
+    its own, so neither a branch nor an edit in a working checkout reaches the store."""
+    root = site.parent / "store-update"
+    root.mkdir(parents=True, exist_ok=True)
+    checkout = root / "code"
+    repo = ("git", "-C", str(REPO_ROOT))
+    steps = [(*repo, "fetch", "--quiet", "origin", "main"), (*repo, "cat-file", "-e", "origin/main:scripts/update_store.py")]
+    if not (checkout / ".git").exists():
+        steps.append((*repo, "worktree", "add", "--detach", str(checkout), "origin/main"))
+    for command in steps:
+        failed, output = tools.system(*command)
+        if failed:
+            raise UpdateError(f"{shlex.join(command)} failed: {output or 'origin/main does not hold this script yet'}")
+    job = shlex.join(["/usr/bin/caffeinate", "-i", sys.executable, f"{checkout}/scripts/update_store.py", "run",
+                      "--output-dir", str(site), "--env-file", str(env_file)])
+    fetched = root / "last-fetch"
+    fetched.touch()
+    stale = shlex.join([*NOTIFY, f"The store update could not fetch origin/main for {ALERT_AFTER.days} days and runs older code. See {root / 'job.log'}"])
+    # Without network the fetch fails and the job runs the code it has.
+    script = f"""cd {shlex.quote(str(checkout))} && {{
+  if git fetch --quiet origin main; then touch {shlex.quote(str(fetched))}
+  elif [ -z "$(find {shlex.quote(str(fetched))} -mtime -{ALERT_AFTER.days})" ]; then {stale}
+  fi
+  git checkout --quiet --detach origin/main && {job}
+}}
+case $? in
+  0|2|{HELD}) ;;
+  *) {shlex.join([*NOTIFY, f"The store update could not start. See {root / 'job.log'}"])} ;;
+esac"""
+    hour, minute = map(int, at.split(":"))
+    plist = LAUNCH_AGENTS / f"{JOB_LABEL}.plist"
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    plist.write_bytes(plistlib.dumps({
+        "Label": JOB_LABEL, "ProgramArguments": ["/bin/sh", "-c", script],
+        "StartCalendarInterval": {"Hour": hour, "Minute": minute},
+        "StandardOutPath": str(root / "job.log"), "StandardErrorPath": str(root / "job.log"),
+    }))
+    tools.system("launchctl", "bootout", f"gui/{os.getuid()}/{JOB_LABEL}")  # fails when no job is loaded yet
+    failed, output = tools.system("launchctl", "bootstrap", f"gui/{os.getuid()}", str(plist))
+    if failed:
+        raise UpdateError(f"launchd did not take the job {plist}: {output}")
+    print(f"[update-store] {site} is checked daily at {at}, or when the Mac next wakes. Log: {root / 'job.log'}")
+    return 0
+
+
+def unschedule(tools: Tools) -> int:
+    tools.system("launchctl", "bootout", f"gui/{os.getuid()}/{JOB_LABEL}")
+    (LAUNCH_AGENTS / f"{JOB_LABEL}.plist").unlink(missing_ok=True)
+    print("[update-store] the daily job is removed; the store and its copies stay")
+    return 0
+
+
+def main_checkout() -> Path:
+    """The repository's main checkout, whose .context/ holds the reference store."""
+    result = subprocess.run(["git", "-C", str(REPO_ROOT), "worktree", "list", "--porcelain"], capture_output=True, text=True, env=build_revision.clean_env())
+    first = result.stdout.partition("\n")[0]
+    return Path(first.removeprefix("worktree ")) if first.startswith("worktree ") else REPO_ROOT
+
+
+def time_of_day(text: str) -> str:
+    try:
+        return datetime.strptime(text, "%H:%M").strftime("%H:%M")
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a time like 04:00") from None
+
+
+def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="update_store.py", description=(__doc__ or "").split("\n", 1)[0])
+    parser.add_argument("command", choices=("run", "accept", "schedule", "unschedule"),
+                        help="run: fetch, check, replace; accept: put the copy a run held back in place; "
+                             "schedule, unschedule: set up or remove the daily job (macOS)")
+    parser.add_argument("--output-dir", type=Path, help="the site directory whose store is kept up to date (default: .context/site of the main checkout)")
+    parser.add_argument("--env-file", type=Path, help="where DIP_API_KEY is read from (default: .env.local of the main checkout)")
+    parser.add_argument("--at", type=time_of_day, default="04:00", metavar="HH:MM", help="schedule: the local time of the daily run (default 04:00)")
+    parser.add_argument("--fresh", action="store_true", help="run: throw away the copy an earlier run left and start from the store")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None, *, tools: Tools | None = None, now: datetime | None = None) -> int:
+    args = parse_args(argv)
+    site = (args.output_dir or main_checkout() / ".context" / "site").resolve()
+    env_file = (args.env_file or main_checkout() / ".env.local").resolve()
+    tools = tools or Tools(env_file)
+    update = Update(site, tools, now or datetime.now(timezone.utc))
+    try:
+        if args.command == "schedule":
+            with update.locked():  # setting the job up again would stop a run
+                return schedule(site, env_file, args.at, tools)
+        if args.command == "unschedule":
+            return unschedule(tools)
+        with update.alone():
+            return update.accept() if args.command == "accept" else update.run(fresh=args.fresh)
+    except Exception as exc:  # unattended: whatever stopped the run must reach a person
+        if not isinstance(exc, (UpdateError, person_registry.RegistryError, compare_store_values.CompareError, OSError)):
+            traceback.print_exc()
+        print(f"error: {exc}", file=sys.stderr)
+        if args.command == "run" and not getattr(exc, "quiet", False):
+            tools.notify(f"The store update failed. {update.outcome} {exc}")
+            with suppress(OSError):  # a full disk; the notification is out
+                update.report_failure(exc)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

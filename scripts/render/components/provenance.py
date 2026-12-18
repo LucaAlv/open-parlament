@@ -1,0 +1,89 @@
+"""Where a figure comes from: slip, origin line, source line, Beleg and gap."""
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from ..markup import Html, Template, Url, attrs, join
+
+
+class Reference(NamedTuple):
+    """A named place in a source, linked where it has an address. An external
+    ``target`` has passed ``render_html.source_url`` before ``href()``."""
+
+    text: str
+    target: Url | None = None
+
+
+class Part(NamedTuple):
+    """What one source supplied to a slip."""
+
+    origin: Reference
+    body: Html
+
+
+_LINKED = Template("target text", '<a class="ref" href="{target}">{text}</a>')
+_PLAIN = Template("text", '<span class="ref">{text}</span>')
+_ORIGIN = Template("label reference", '<p class="origin" data-component="origin"><b class="lab">{label}:</b> {reference}</p>')
+_SLIP = Template("parts", '<div class="slip" data-component="slip">{parts}</div>')
+_PART = Template("origin body", '<div class="slip-part">{origin}{body}</div>')
+_REFERENCE_SLIP = Template("reference", '<div class="slip tight" data-component="slip">{reference}</div>')
+_FADEN = Template("slip", '<div class="sourced" data-component="source-line"><div class="faden" aria-hidden="true"></div>{slip}</div>')
+_BELEG = Template("summary slip", '<details class="beleg" data-component="beleg"><summary>{summary}</summary>{slip}</details>')
+_GAP = Template(
+    "state title reason way_back",
+    '<div {state} data-component="gap"><p class="gap-title">{title}</p><p>{reason}</p>{way_back}</div>',
+)
+_WAY_BACK = Template("target label", '<p class="gap-back"><a href="{target}">{label}</a></p>')
+
+
+def _reference(reference: Reference) -> Html:
+    if not isinstance(reference, Reference):
+        raise TypeError(f"an origin is a Reference, not {type(reference).__name__}")
+    if not reference.text.strip():
+        raise ValueError("a reference names its source")
+    if reference.target is None:
+        return _PLAIN.render(text=reference.text)
+    return _LINKED.render(target=reference.target, text=reference.text)
+
+
+def origin_line(reference: Reference, *, label: str = "Quelle") -> Html:
+    """The first line inside a slip. It names the source the rows were actually
+    read from, never a default."""
+    return _ORIGIN.render(label=label, reference=_reference(reference))
+
+
+def slip(*parts: Part) -> Html:
+    """A sheet of what the source prints. Each part opens with its own origin
+    line, so a sheet from two sources names both. Nothing this site worked out
+    belongs on it, except a re-filed count that says so in its row."""
+    if not parts:
+        raise ValueError("a slip needs a part with its origin; reference_slip() holds a reference alone")
+    return _SLIP.render(parts=join(_PART.render(origin=origin_line(part.origin), body=part.body) for part in parts))
+
+
+def reference_slip(reference: Reference) -> Html:
+    """A sheet holding only its reference, which is already the origin line."""
+    return _REFERENCE_SLIP.render(reference=_reference(reference))
+
+
+def source_line(sheet: Html) -> Html:
+    """The short line that runs from the figure above to its ``sheet``."""
+    return _FADEN.render(slip=sheet)
+
+
+def beleg(summary: str | Html, sheet: Html) -> Html:
+    """A source line folded up, for lists. ``summary`` names the source."""
+    return _BELEG.render(summary=summary, slip=source_line(sheet))
+
+
+def gap(title: str, reason: str | Html, *, way_back: tuple[str, Url] | None = None, thin: bool = False) -> Html:
+    """An empty place in the file: what is missing and why, with a way back
+    (label, target) where there is one. ``thin`` is the form in the page head."""
+    if not title.strip() or not reason.strip():
+        raise ValueError("a gap says what is missing and why")
+    return _GAP.render(
+        state=attrs({"class": "gap thin" if thin else "gap"}),
+        title=title,
+        reason=reason,
+        way_back=join(()) if way_back is None else _WAY_BACK.render(label=way_back[0], target=way_back[1]),
+    )
