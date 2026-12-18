@@ -1086,11 +1086,24 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(self.moves(old, self.edited(old, "total", "UPDATE votes SET yes_count = 301")), ["vote 1004: totals"])
         self.assertEqual(self.moves(old, self.edited(old, "other", "UPDATE vote_members SET abweichung = 1 - abweichung")), ["vote 1004: Abweichler"])
         self.assertEqual(self.moves(old, self.edited(old, "date", "UPDATE votes SET date = '2026-03-05'")), ["vote 1004: date"])
+        self.assertEqual(self.moves(old, self.edited(old, "group", "UPDATE vote_members SET party_id = NULL WHERE abweichung = 1")),
+                         ["vote 1004: Stimme and Zusammenschluss of each member"])
         # Two members swap their Stimmen: every total and every Abweichung stays.
         both = self.edited(old, "both", "UPDATE vote_members SET abweichung = 1, vote = CASE (SELECT display_name FROM mps WHERE id = mp_id) WHEN 'MdB R1' THEN 'no' ELSE 'abstain' END")
         self.assertEqual(self.moves(both, self.edited(both, "swap", "UPDATE vote_members SET vote = CASE vote WHEN 'no' THEN 'abstain' ELSE 'no' END")),
                          ["vote 1004: Stimme and Zusammenschluss of each member"])
         self.assertEqual(self.moves(old, self.edited(old, "title", "UPDATE mps SET display_name = 'Prof. ' || display_name")), [])
+
+    # Value: protects=two records of one MdB joined into one person move nothing, also without a Redner-ID; fails_when=a Stimme, Rede or Beitrag is compared by the person its record belongs to, so each vote with an Abweichung holds the update; why_new=35 votes read as moved between two real stores in which no Abweichung differs (2026-12-18); seam=shared_moves on a store and an edited copy; no_claim=which records the registry joins
+    def test_shared_moves_ignore_two_person_records_joined_into_one(self) -> None:
+        base = make_output(self.tmp / "base", protocols={"21/1": [("R1", "SPD", 100, None), ("R2", "SPD", 100, None)]},
+                           contributions=[("21/1", "zwischenfrage")], sprechrolle=True)
+        old = self.edited(
+            base, "old", f"INSERT INTO votes(id, date, top_link_step, created_at, updated_at) VALUES ('1004', '2026-03-04', 'none', '{NOW}', '{NOW}')",
+            "INSERT INTO vote_members(vote_id, mp_id, party_id, vote, abweichung) SELECT '1004', id, party_id, 'no', 1 FROM mps",
+            "UPDATE contributions SET mp_id = (SELECT mp_id FROM speeches WHERE rede_id = 'R1')",
+            "UPDATE mps SET person_id = 'person of ' || id, xml_redner_id = NULL")
+        self.assertEqual(self.moves(old, self.edited(old, "joined", "UPDATE mps SET person_id = 'one person'")), [])
 
     # Value: protects=a vote that reaches an old sitting late is told apart from a changed figure; fails_when=a lost or changed value reads as an addition; why_new=a sitting fetched again because its vote list lagged is meant to gain votes; seam=shared_moves
     def test_shared_moves_tell_an_addition_from_a_change(self) -> None:

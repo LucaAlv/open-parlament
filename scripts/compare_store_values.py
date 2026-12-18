@@ -800,22 +800,23 @@ def _sitting_quantities(store: Store, measured: Measured) -> dict[str, dict[str,
         quantities["votes"] = _counted((number, vote_id) for number, _date, vote_id in measured.votes if number is not None)
     if measured.leading is not None:
         quantities["leading votes"] = _counted((number, leading) for number, leading in measured.leading if number is not None)
-    if measured.reden_by_group is not None and store.has("speeches", "char_count", "rede_id") and store.has("mps", "xml_redner_id", "person_id"):
+    if measured.reden_by_group is not None and store.has("speeches", "char_count", "rede_id") and store.has("mps", "id", "xml_redner_id"):
         # Per Rede, not summed: two Reden of one group can move against each other.
         quantities["characters and Zusammenschluss of each Rede"] = _grouped(
             (number, rede_id, (group, chars)) for number, rede_id, group, chars in store.conn.execute(
                 f"SELECT p.document_number, s.rede_id, {_redeanteil_group_sql(store)}, s.char_count FROM speeches s "
                 "JOIN protocols p ON p.id = s.protocol_id LEFT JOIN mps m ON m.id = s.mp_id "
                 "LEFT JOIN parties pa ON pa.id = m.party_id"))
-        # By the Bundestag's Redner-ID, so that two person records merged into one move nothing.
+        # By the Bundestag's Redner-ID, else by the source's own record (mps.id): never by
+        # person_id, which changes when two records are joined into one person.
         quantities["speaker of each Rede"] = _grouped(store.conn.execute(
-            "SELECT p.document_number, s.rede_id, COALESCE(m.xml_redner_id, m.person_id) FROM speeches s "
+            "SELECT p.document_number, s.rede_id, COALESCE(m.xml_redner_id, m.id) FROM speeches s "
             "JOIN protocols p ON p.id = s.protocol_id LEFT JOIN mps m ON m.id = s.mp_id"))
-    if store.has("contributions", "kind", "mp_id", "speaker_name", "fraktion", "sprechrolle", "char_count") and store.has("mps", "xml_redner_id", "person_id"):
+    if store.has("contributions", "kind", "mp_id", "speaker_name", "fraktion", "sprechrolle", "char_count") and store.has("mps", "id", "xml_redner_id"):
         # Counted, not keyed: a turn of a Fragestunde has no Rede-ID.
         quantities["speaker and characters of each Beitrag"] = _counted(
             (number, tuple(values)) for number, *values in store.conn.execute(
-                "SELECT p.document_number, c.kind, COALESCE(m.xml_redner_id, m.person_id, c.speaker_name), c.fraktion, c.sprechrolle, c.char_count "
+                "SELECT p.document_number, c.kind, COALESCE(m.xml_redner_id, m.id, c.speaker_name), c.fraktion, c.sprechrolle, c.char_count "
                 "FROM contributions c JOIN protocols p ON p.id = c.protocol_id LEFT JOIN mps m ON m.id = c.mp_id"))
     if store.has("protocols", "date", "xml_header_json", "sitting_end_corrected"):
         quantities["date and times"] = {
@@ -852,9 +853,9 @@ def _vote_quantities(store: Store, measured: Measured) -> dict[str, dict[str, An
             (vote_id, member, tuple(values)) for vote_id, member, *values in store.conn.execute(
                 "SELECT vm.vote_id, vm.mp_id, vm.vote, pa.name, lp.name FROM vote_members vm "
                 "LEFT JOIN parties pa ON pa.id = vm.party_id LEFT JOIN parties lp ON lp.id = vm.listed_party_id"))
-    if store.has("vote_members", "abweichung") and store.has("mps", "person_id"):
+    if store.has("vote_members", "mp_id", "abweichung"):
         quantities["Abweichler"] = _counted(store.conn.execute(
-            "SELECT vm.vote_id, m.person_id FROM vote_members vm JOIN mps m ON m.id = vm.mp_id WHERE vm.abweichung = 1"))
+            "SELECT vote_id, mp_id FROM vote_members WHERE abweichung = 1"))
     return quantities
 
 
