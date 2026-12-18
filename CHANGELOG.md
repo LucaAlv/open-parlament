@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.56.0] - 2026-12-18
+
+The Abgeordnete list now fits a phone, Personenseiten can be read in the dark theme, and the list search finds names with ß or a pasted accent. At 375px the list used to be 422px wide, so each MdB's Reden count sat past the right edge. In the dark theme a Personenseite showed the Wahlperioden box and the buttons „Alle Abgeordnete“ and „Bundestag-Profil“ almost white, at a contrast of 1.18 to 2.44. „Drossmann“ found nobody, and neither did a name with an accent pasted before it. No figure moves: the store is the same, every list row holds the same cells, and the Personenseiten differ only in their styles.
+
+### Fixed
+
+- **The Abgeordnete list fits a phone screen.** Up to 760px wide, the Fraktion stands under the name and its column is hidden, so the Reden count stays on screen at 320 and 375px.
+- **Personenseiten are readable in the dark theme.** The Wahlperioden box and the two buttons take the dark surface, at a contrast of 6.49 or more.
+- **Vote titles on a Personenseite no longer break inside words.** Under „Namentliche Abstimmungen“, the date and the verdict share one line and the title gets the full width below. Before, titles got 57px and split words like „Änderun / g“.
+- **The list search finds names written with ß or ss.** „Drossmann“ now finds Falko Droßmann, the same way the bill search works.
+- **The list search ignores an accent pasted before a name.** Spaces are trimmed after accents are removed, so „́ Sevim“ finds Sevim Dağdelen.
+
+### Added
+
+- **A browser check covers the list on phones and its search.** It types 12 queries into the list and measures the tables at five widths from 320 to 1440px. It replaces a test that only looked for strings in the page source.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.
