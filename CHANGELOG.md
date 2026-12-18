@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.57.0] - 2026-12-18
+
+The Sitzungen page can now be narrowed to one Wahlperiode, names the sitting the record leaves out, and its card figures can be read in dark mode. Its 806 sitting cards stand in groups by Wahlperiode, newest first, under a row of buttons: „Alle (806)“, „WP 21 (109)“, „WP 20 (214)“, „WP 19 (239)“ and „WP 18 (244)“. These numbers count the cards on the page. The badges they replace counted the DIP catalogue, so WP 18 goes from 245 to 244: the catalogue counts 18/20, and the record leaves it out. WP 19, 20 and 21 keep their numbers. The badges for WP 1 to 17 (282, 227, 168, 198, 247, 199, 259, 230, 144, 260, 241, 244, 252, 255, 187, 233 and 253) are gone, because the record holds no dossier for those Wahlperioden. No figure on a card moves: all 3,224 are the same as before.
+
+### Added
+
+- **Filter the Sitzungen page by Wahlperiode.** A button shows only that Wahlperiode's cards, and the count line says how many of the 806 are shown. The address keeps the choice as `?wahlperiode=`, so a link or a reload opens the same view. Without JavaScript every card shows and the buttons are hidden. A printed page leaves out the buttons and prints the cards on screen.
+- **The page lists the sittings the record leaves out.** A closed section under the summary gives each one's number, date and reason; today that is 18/20 of 13.03.2014. A printed page shows the list even when it is closed, and the section is absent when no sitting is left out.
+
+### Fixed
+
+- **The four figures on each card are readable in dark mode.** They stood on a near-white tile at a contrast of 1.15:1, and now stand on the dark surface at 13.4:1.
+
 ## [0.48.51.1] - 2026-12-15
 
 DATA.md's comparison with CPP-BT now gives the figures of the current store. Since Rüdiger Veit's withdrawn Wortmeldung in 18/191 stopped counting as a Rede (0.48.51.0), CPP-BT holds one Rede-ID this dataset does not. Rede-IDs on both sides go from 81,397 to 81,396 and those only CPP-BT holds from 2,362 to 2,363. Compared surnames go from 81,391 to 81,390, compared Fraktionen from 71,300 to 71,299, and agreeing Redner-IDs from 81,323 of 81,381 to 81,322 of 81,380. The data itself does not change.

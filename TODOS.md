@@ -862,16 +862,6 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes
-
-**What:** DESIGN.md (Lists) says Sitzungen lists the Sitzungen left out of the record „inside a `<details>`“, but `build_site.render_overview` builds none. When it gets one, it may opt into the print rule the Puls sparkline table uses (`.spark-table::details-content` in the Puls `@media print` block), so the list prints. The dossier's `<details class="cut-list">` (`render_html.py` 2019, „Von DIP genannt, nicht gedruckt“) also prints closed and is the other candidate. A rule for every `<details>` was rejected (speech texts, the nav menu, vote-wall lists).
-
-**Why:** What the site lists on screen should not vanish on paper.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** None
-
 ### ~~The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days~~
 
 **What:** `render_front_page`'s note „… fehlen in Redeanteil und Rangfolge dieser Woche“ names every cut sitting of the shown week, but on a weekday basis the Redeanteil card shows only the shared weekdays (`week_comparison`'s `compared_current`), so a cut sitting on another weekday is named for a card figure it is not in. Whether the Redeanteil part of that note should move onto the Redeanteil card, filtered as the Wochenpuls card's note is (`build_site._on_weekdays`), is open. Found while planning "The shown week's Wochenpuls figures lose a cut sitting's part unnamed" (2026-12-09).
@@ -1420,16 +1410,6 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 **Effort:** M
 **Priority:** P2
 **Depends on:** Fits with A4 slices 2 and 7 and "Apply DESIGN.md to the site"
-
-### Overview metric tiles are unreadable in dark mode
-
-**What:** On `overview.html` in dark mode, the four metric tiles of each dossier card (TOPs, Reden, Drucksachen, Personen) keep a light background while their numbers turn near-white, so the figures barely show. Seen at 375px on the 806-sitting render, 2026-11-30, during the Stage 2 step 0 browser check; the step did not touch these tiles.
-
-**Why:** A reader in dark mode cannot read a sitting's counts on the archive page.
-
-**Effort:** S (or fold into the `overview.html` restyle, step 5 of `docs/plans/render-layer-and-order.md`)
-**Priority:** P3
-**Depends on:** None
 
 ### Public repository: follow-ups
 
@@ -2173,18 +2153,6 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ## Protokoll-Dossier
 
-### Split or filter overview.html by Wahlperiode
-
-**What:** Split or filter `overview.html` by Wahlperiode instead of one page with every card.
-
-**Why:** A3 (v1 coverage) took the page from about 290 to 718 cards (A3 review D8, 2026-10-19; the fresh store of 2026-11-12). Page weight after A3: measured in the A3 Phase 4 check.
-
-**Context:** `render_overview` (`scripts/build_site.py:11044`) renders one card per generated dossier.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** A3 (v1 coverage)
-
 ### Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open
 
 **What:** Follow-ups from the branch `claude/sitzungen-filter-left-out-16357b`, which added the Wahlperiode filter and the list of excluded sittings to `overview.html`. None changes a figure today.
@@ -2192,6 +2160,8 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - **Seven options.** DESIGN.md (Controls, Filters) asks for a native `<select>` from seven options on. `render_overview` renders buttons, five today, with only a code comment and no guard. Dossiers in six Wahlperioden would need the switch.
 - **Duplicate entries.** `load_coverage_exclusions` accepts the same sitting twice in the hand-editable record (`"18/20"` and `" 18/20 "`). The page would then list two rows and say "2 ausgeschlossene Sitzungen". The Daten export behaves the same way.
 - **Non-ASCII digits.** `_document_number_order` and `period_sort_key` test `str.isdigit()`, which accepts digits such as "²", and then call `int()`, which fails on them. A record entry like "18/²0" would stop the render. `facts.wahlperiode` raises ValueError rather than FactsError on "²/1". No real number has such a digit.
+- **Print while filtered.** A page printed with one Wahlperiode chosen prints only that group, and only the count line („214 von 806 Sitzungen mit Dossier“) says so on paper. The print rule hides the buttons but keeps the filter's hiding rules. Decide whether print shows every group or names the chosen Wahlperiode (ship review of 2026-12-18).
+- **Demo builder and a malformed record.** `render_site` now loads the exclusion record itself. `scripts/build_demo_site.py` calls it without `coverage_exclusions_readable`, and `CoverageExclusionsError` is not in `PIPELINE_ERRORS`, so a malformed `data/coverage-exclusions.json` in a demo output directory ends in a traceback rather than the named error. The demo output holds no record today. Load the record once in the caller and pass it in, or catch the error in the demo builder (ship review of 2026-12-18).
 - **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white, and `.warn` keeps its light-mode `#8a4a00`.
 - **Test hygiene.** `test_without_exclusions_the_page_is_silent_about_them` only bans two words. Two CSS tests match the stylesheet with regexes, and the browser check's print step covers what they miss. `PeriodOrderTests._protocol` is no longer used.
 - **Wording.** In `docs/project-documentation.md`, the `overview.html` row says the filter appears with "more than one" Wahlperiode. One Wahlperiode plus "unbekannt" also gets it.
@@ -3744,6 +3714,9 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Split or filter overview.html by Wahlperiode: v0.48.57.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The cards stand in groups by Wahlperiode, newest first, under filter buttons that keep the choice in `?wahlperiode=`. The page still sends every card: "Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open".
+- Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes: v0.48.57.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. A `<details>` lists each excluded sitting with number, date and reason and prints while closed. The dossier's cut-list print rule has an entry of its own.
+- Overview metric tiles are unreadable in dark mode: v0.48.57.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The tiles take the dark surface, 1.15:1 → 13.4:1.
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.
