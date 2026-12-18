@@ -13,7 +13,7 @@ import time
 import unittest
 from pathlib import Path
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_demo_site as demo
 import compare_page_content as compare
 
@@ -105,13 +105,15 @@ class TextTests(unittest.TestCase):
         self.assertEqual(kinds("<p>Carolin<em>nein</em></p>", "<p>Carolinnein</p>"), ["text"])
 
     def test_table_cells_are_not_run_together(self) -> None:
-        cells = lambda *values: "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"  # noqa: E731
+        def cells(*values) -> str:
+            return "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"
         self.assertEqual(kinds(cells("1", "23"), cells("12", "3")), ["text"])
         self.assertEqual(kinds(cells("1", "23"), cells("1 23", "")), ["text"])
         self.assertEqual(kinds(cells("1", "23"), cells("1", "23")), [])
 
     def test_an_empty_cell_is_content(self) -> None:
-        cells = lambda *values: "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"  # noqa: E731
+        def cells(*values) -> str:
+            return "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"
         self.assertEqual(kinds(cells("a", "b", "c"), cells("a", "", "c")), ["text"])
         self.assertEqual(kinds(cells("a", "", "c"), cells("a", "<span></span>", "c")), [])
 
@@ -191,6 +193,7 @@ class HostileInputTests(unittest.TestCase):
         started = time.monotonic()
         code, _, _ = compare_pages(hostile, hostile + " ")
         self.assertEqual(code, 0)
+        # gstack-timing-ok: the bound is the contract, a backtracking regex takes minutes on this page
         self.assertLess(time.monotonic() - started, 10)
 
     def test_a_deeply_nested_page_is_compared(self) -> None:
@@ -242,12 +245,14 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(kinds('<form action="/a"></form>', '<form action="/b"></form>'), ["link"])
 
     def test_a_meta_refresh_target_is_a_link(self) -> None:
-        refresh = lambda target: f'<meta http-equiv="refresh" content="0; url={target}">'  # noqa: E731
+        def refresh(target) -> str:
+            return f'<meta http-equiv="refresh" content="0; url={target}">'
         self.assertEqual(kinds(refresh("a.html"), refresh("b.html")), ["link"])
         self.assertEqual(kinds(refresh("a.html"), refresh("a.html")), [])
 
     def test_a_link_that_moves_to_another_row_is_reported(self) -> None:
-        rows = lambda a, b: f'<ul><li>Alpha <a href="{a}">mehr</a></li><li>Beta <a href="{b}">mehr</a></li></ul>'  # noqa: E731
+        def rows(a, b) -> str:
+            return f'<ul><li>Alpha <a href="{a}">mehr</a></li><li>Beta <a href="{b}">mehr</a></li></ul>'
         found = kinds(rows("#a", "#b"), rows("#b", "#a"))
         self.assertEqual(set(found), {"link"})
         self.assertEqual(kinds(rows("#a", "#b"), rows("#a", "#b")), [])
@@ -280,7 +285,8 @@ class DataTests(unittest.TestCase):
     def test_a_lost_added_or_moved_data_attribute_is_reported(self) -> None:
         self.assertEqual(kinds('<li data-id="1">a</li>', "<li>a</li>"), ["data"])
         self.assertEqual(kinds("<li>a</li>", '<li data-id="1">a</li>'), ["data"])
-        rows = lambda first, second: f"<ul><li {first}>a</li><li {second}>b</li></ul>"  # noqa: E731
+        def rows(first, second) -> str:
+            return f"<ul><li {first}>a</li><li {second}>b</li></ul>"
         self.assertEqual(set(kinds(rows('data-x="7"', ""), rows("", 'data-x="7"'))), {"data"})
 
     def test_data_component_is_skipped_and_data_tip_is_a_label(self) -> None:
@@ -314,7 +320,8 @@ class StyleTests(unittest.TestCase):
 
 class StateTests(unittest.TestCase):
     def test_a_changed_result_pill_is_reported(self) -> None:
-        pill = lambda name: f'<span class="vote-result-{name} pill">angenommen</span>'  # noqa: E731
+        def pill(name) -> str:
+            return f'<span class="vote-result-{name} pill">angenommen</span>'
         self.assertEqual(kinds(pill("accepted"), pill("rejected")), ["state"])
         self.assertEqual(kinds(pill("accepted"), pill("accepted")), [])
 
@@ -334,7 +341,8 @@ class StateTests(unittest.TestCase):
         self.assertEqual(kinds('<li class="status-row status-ready">a</li>', '<li class="row status-ready">a</li>'), [])
 
     def test_aria_current_moves_with_its_item(self) -> None:
-        nav = lambda first, second: f'<nav><a href="#a" {first}>Eins</a><a href="#b" {second}>Zwei</a></nav>'  # noqa: E731
+        def nav(first, second) -> str:
+            return f'<nav><a href="#a" {first}>Eins</a><a href="#b" {second}>Zwei</a></nav>'
         self.assertEqual(kinds(nav('aria-current="page"', ""), nav("", 'aria-current="page"')), ["state"])
         self.assertEqual(kinds(nav('aria-current="page"', ""), nav('aria-current="page"', "")), [])
 
@@ -343,10 +351,11 @@ class StateTests(unittest.TestCase):
         self.assertEqual(kinds("<p>a</p>", "<p hidden>a</p>"), ["state"])
 
     def test_open_moves_between_two_textless_bars(self) -> None:
-        bars = lambda first, second: (  # noqa: E731
-            f'<span class="spark-bar{first}" style="height:30%" title="W1"></span>'
-            f'<span class="spark-bar{second}" style="height:55%" title="W2"></span>'
-        )
+        def bars(first, second) -> str:
+            return (
+                f'<span class="spark-bar{first}" style="height:30%" title="W1"></span>'
+                f'<span class="spark-bar{second}" style="height:55%" title="W2"></span>'
+            )
         found = kinds(bars(" open", ""), bars("", " open"))
         self.assertEqual(found, ["state"])  # "open" with the first bar's figures became "open" with the second's
         self.assertEqual(kinds(bars(" open", ""), bars(" open", "")), [])
@@ -374,7 +383,8 @@ class IdTests(unittest.TestCase):
         self.assertEqual(kinds("<h2>Eins</h2>", '<h2 id="top-1">Eins</h2>'), [])
 
     def test_two_swapped_ids_are_reported(self) -> None:
-        both = lambda a, b: f'<h2 id="{a}">Eins</h2><p>Text</p><h2 id="{b}">Zwei</h2>'  # noqa: E731
+        def both(a, b) -> str:
+            return f'<h2 id="{a}">Eins</h2><p>Text</p><h2 id="{b}">Zwei</h2>'
         self.assertEqual(set(kinds(both("top-1", "top-2"), both("top-2", "top-1"))), {"id"})
 
     def test_an_id_that_moves_to_other_content_is_reported(self) -> None:
@@ -408,7 +418,8 @@ class SkippedTests(unittest.TestCase):
         self.assertIn("Skipped: nothing", out)
 
     def test_svg_shape_coordinates_are_not_compared_but_text_in_a_chart_is(self) -> None:
-        shape = lambda d, label: f'<svg><path d="{d}" data-x="{d}"/><text>{label}</text></svg>'  # noqa: E731
+        def shape(d, label) -> str:
+            return f'<svg><path d="{d}" data-x="{d}"/><text>{label}</text></svg>'
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M5 5", "12")), [])
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M0 0", "13")), ["text"])
 
@@ -521,7 +532,8 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(run_cli(old, new)[0], 0)
 
     def test_skipped_counts_add_up_over_the_pages(self) -> None:
-        page = lambda n: f"<script>{n}</script><p>a</p>"  # noqa: E731
+        def page(n) -> str:
+            return f"<script>{n}</script><p>a</p>"
         old, new = self.trees({"a.html": page(1), "b.html": page(2)}, {"a.html": page(3), "b.html": page(4) + "<style></style>"})
         code, out, _ = run_cli(old, new)
         self.assertEqual(code, 0)

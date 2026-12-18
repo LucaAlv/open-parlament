@@ -16,8 +16,8 @@ from __future__ import annotations
 import re
 from typing import Iterator
 
-import _support  # noqa: F401
-from compare_page_content import ENTER, EXIT, TEXT, Node, events, read_tree
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+from compare_page_content import ENTER, Node, events, read_tree
 
 #: Elements a browser breaks the line around: their text never joins its neighbours'.
 BLOCK_TAGS = frozenset({
@@ -68,12 +68,12 @@ class _Selector:
 def _elements(node: Node, *, own: bool) -> Iterator[Node]:
     """The elements below ``node`` in document order, and ``node`` itself first when ``own``."""
     entered = events(node)
-    first = next(entered)[1]
+    next(entered)  # node itself
     if own:
-        yield first  # type: ignore[misc]
+        yield node
     for kind, item in entered:
-        if kind == ENTER:
-            yield item  # type: ignore[misc]
+        if kind == ENTER and isinstance(item, Node):
+            yield item
 
 
 class Element:
@@ -95,11 +95,11 @@ class Element:
         parts: list[str] = []
         hidden = 0
         for kind, item in events(self._node):
-            if kind == TEXT:
+            if isinstance(item, str):
                 if not hidden:
-                    parts.append(item)  # type: ignore[arg-type]
+                    parts.append(item)
                 continue
-            tag = item.tag  # type: ignore[union-attr]
+            tag = item.tag
             if tag in CODE_TAGS:
                 hidden += 1 if kind == ENTER else -1
             elif tag in BLOCK_TAGS:

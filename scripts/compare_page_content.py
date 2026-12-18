@@ -153,7 +153,7 @@ def events(root: Node) -> Iterator[tuple[str, Node | str]]:
 #: Shown in place of the token an empty table cell yields.
 EMPTY_CELL = "(empty cell)"
 #: Words, numbers (sign kept; ``1.234``, ``12,5``, ``21/84``, ``14.12.2026`` whole) and single marks.
-TOKEN = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
+WORD_OR_NUMBER = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
 #: A run of digits is read from its first digit only (the lookbehind), so a long run without a ``%`` costs one pass.
 PERCENT = re.compile(r"(?<!\d)(-?(?:\d+(?:\.\d+)?|\.\d+))%")
 META_REFRESH_TARGET = re.compile(r"url\s*=\s*['\"]?([^'\";]+)", re.I)
@@ -258,7 +258,7 @@ class _Frame:
 
 
 def tokenize(text: str) -> list[str]:
-    return TOKEN.findall(text)
+    return WORD_OR_NUMBER.findall(text)
 
 
 def squash(text: str) -> str:
@@ -329,10 +329,10 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             if kind == EXIT and item is skipping:
                 skipping = None
             continue
-        if kind == TEXT:
-            tokens.extend(tokenize(item))  # type: ignore[arg-type]
+        if isinstance(item, str):
+            tokens.extend(tokenize(item))
             continue
-        node: Node = item  # type: ignore[assignment]
+        node = item
         if kind == ENTER:
             if node.tag in SKIP_TAGS:
                 content.skips[node.tag] += 1
@@ -592,7 +592,7 @@ def compare_content(old: Content, new: Content) -> list[Difference]:
     return found
 
 
-NUMERIC_TOKEN = re.compile(r"^[+\-\u2212\u00b1]?\d")
+STARTS_WITH_NUMBER = re.compile(r"^[+\-\u2212\u00b1]?\d")
 MULTISET_KINDS = ("number", "link", "data")
 MULTISET_NOTE = (
     "Compared as multisets: numeric tokens (text and labels), link targets and data-* values. "
@@ -604,9 +604,9 @@ def multiset_differences(old: Content, new: Content) -> list[Difference]:
     """The fallback for copy and structure that change together: what is there, not where or in what words."""
 
     def counts(content: Content) -> dict[str, Counter]:
-        numbers: Counter = Counter(token for token in content.tokens if NUMERIC_TOKEN.match(token))
+        numbers: Counter = Counter(token for token in content.tokens if STARTS_WITH_NUMBER.match(token))
         for label in content.labels:
-            numbers.update(token for token in tokenize(label) if NUMERIC_TOKEN.match(token))
+            numbers.update(token for token in tokenize(label) if STARTS_WITH_NUMBER.match(token))
         return {
             "number": numbers,
             "link": Counter(entry.value for entry in content.links),
