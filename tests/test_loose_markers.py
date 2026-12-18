@@ -83,7 +83,7 @@ class WrapTests(unittest.TestCase):
         root = ET.fromstring(document(OPENING))
         topelement = root.find('./sitzungsverlauf/tagesordnungspunkt')
         created = set()
-        dip.mark_loose_markers(topelement, frozenset(), dip.loose_marker_ordinals(root),
+        dip.mark_loose_markers(topelement, frozenset(), dip.loose_marker_keys(root),
                                {e['rede_id']: e for e in OPENING_ENTRIES}, set(), '18/10', created)
         self.assertEqual(created, {'M1', 'M5'})
         self.assertEqual([child.tag for child in topelement][-3:], ['name', 'p', 'rede'])
@@ -213,9 +213,9 @@ class PlacementEdgeTests(unittest.TestCase):
                + CHAIR + '<p>Danke.</p>' + BEYER + '<p>Ein Nachtrag.</p></tagesordnungspunkt>'
                '</sitzungsverlauf></dbtplenarprotokoll>')
         root = ET.fromstring(xml)
-        self.assertEqual(sorted(dip.loose_marker_ordinals(root).values()), [1, 2])
+        self.assertEqual(sorted(dip.loose_marker_keys(root).values()), ['M1', 'M2'])
         top1, top2 = root.findall('./sitzungsverlauf/tagesordnungspunkt')
-        ordinals = dip.loose_marker_ordinals(root)
+        ordinals = dip.loose_marker_keys(root)
         formats = frozenset({dip.speech_kinds.FRAGESTUNDE})
         self.assertEqual(dip.mark_loose_markers(top1, formats, ordinals, {}, set(), '18/10', set()), [])
         matched = set()

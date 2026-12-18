@@ -1084,8 +1084,9 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
 
 
 #: The id of a Rede the parser makes from a speaker marker: ``N<n>`` from a speaker
-#: printed as ``<name>``, ``M<n>`` from a marker outside any ``<rede>``.
-MADE_UP_REDE_ID_RE = re.compile(r"[NM][1-9]\d*")
+#: printed as ``<name>``, ``M<n>`` from a marker outside any ``<rede>``, ``B<n>`` from
+#: one before the first TOP.
+MADE_UP_REDE_ID_RE = re.compile(r"[NMB][1-9]\d*")
 
 
 def join_own_words(top: ET.Element, entries: dict[str, dict[str, str]], matched: set[str],
@@ -1536,6 +1537,8 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
     return diagnostics, list(ansprachen.values())
 
 
+#: A speaker marker standing directly in its parent.
+SPEAKER_MARKER = f"p[@klasse='{protocol_text.KLASSE_REDNER}']"
 #: The Beitrag kinds a listed loose marker must be given by the rules.
 LOOSE_KIND_CONTRIBUTION = {
     "loose_zwischenfrage": speech_kinds.ZWISCHENFRAGE,
@@ -1545,25 +1548,131 @@ LOOSE_KIND_CONTRIBUTION = {
 #: What to do when a sitting is refused for an unlisted loose marker: a re-fetch
 #: returns the same XML.
 UNLISTED_LOOSE_MARKER_FIX = ("list the marker in scripts/reviewed_units.json with a loose_* kind, rede_id M<ordinal> "
+                             "in a TOP or B<ordinal> in <sitzungsbeginn> "
                              "(ADR 0004, docs/plans/loose-speaker-markers.md), then re-run")
 
 
 class UnlistedLooseMarkerError(ValueError):
-    """A speaker marker standing directly in a TOP that is not a Fragestunde,
-    outside any ``<rede>``, with no reviewed entry: no rule reads it and there is
+    """A speaker marker standing directly in a TOP that is not a Fragestunde or
+    in ``<sitzungsbeginn>``, outside any ``<rede>``, with no reviewed entry: no rule reads it and there is
     no unit to withhold, so the sitting is refused (``UNLISTED_LOOSE_MARKER_FIX``)."""
 
 
-def loose_marker_ordinals(root: ET.Element) -> dict[int, int]:
-    """Every speaker marker standing directly in a TOP of the source XML, by
-    ``id()`` of the element: its 1-based position among them, Fragestunde TOPs
-    included. Read before any tree edit; an entry names one as ``M<ordinal>``."""
-    markers = (child for top in root.findall("./sitzungsverlauf/tagesordnungspunkt") for child in top
-               if child.tag == "p" and child.get("klasse") == protocol_text.KLASSE_REDNER)
-    return {id(marker): ordinal for ordinal, marker in enumerate(markers, 1)}
+def loose_marker_keys(root: ET.Element) -> dict[int, str]:
+    """The key a reviewed entry names each speaker marker outside any ``<rede>``
+    by, by ``id()`` of the element. ``M<ordinal>``: its 1-based position among
+    the markers standing directly in the sitting's TOPs, Fragestunde TOPs
+    included. ``B<ordinal>``: among those standing directly in the first
+    ``<sitzungsbeginn>``, the one ``adopt_opening_debate`` reads, counted apart so neither renumbers the other. Read
+    before any tree edit. A marker of the Sitzungsverlauf outside these and
+    outside any ``<rede>`` is a shape no source has shown: refused
+    (``ValueError``), never dropped."""
+    keys: dict[int, str] = {}
+    tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
+    for letter, parents in (("M", tops), ("B", root.findall("./sitzungsverlauf/sitzungsbeginn")[:1])):
+        markers = (marker for parent in parents for marker in parent.findall(SPEAKER_MARKER))
+        keys.update((id(marker), f"{letter}{ordinal}") for ordinal, marker in enumerate(markers, 1))
+    verlauf = root.find("sitzungsverlauf")
+    if verlauf is not None:
+        read = {id(marker) for rede in verlauf.iter("rede") for marker in rede.iter("p")}
+        for marker in verlauf.iter("p"):
+            if marker.get("klasse") == protocol_text.KLASSE_REDNER and id(marker) not in keys and id(marker) not in read:
+                raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: the speaker marker "
+                                 f"{clean_text(elem_text(marker))!r} stands outside any <rede>, TOP and first <sitzungsbeginn>; "
+                                 "no rule reads it")
+    return keys
 
 
-def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[int, int],
+def adopt_opening_debate(root: ET.Element, keys: dict[int, str], listed: dict[str, dict[str, str]],
+                         matched: set[str], rid_pages: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """ADR 0004 (amendment of 2026-12-17): WP 18 to 20 print what Abgeordnete say
+    before the first Tagesordnungspunkt, mostly a debate zur Geschäftsordnung on
+    the day's agenda, in ``<sitzungsbeginn>`` with no ``<rede>`` around it.
+
+    The stretch from the first to the last turn listed with ``attach`` ``wrap``
+    moves into a TOP of its own right after ``<sitzungsbeginn>``, under the
+    ``item`` its ``loose_rede`` entries name and marked ``top_source``;
+    ``mark_loose_markers`` then places the turns in it as in any TOP. The chair's
+    words before and after stay, so no heading read out there becomes the item's.
+    Each Rede's page goes into ``rid_pages``. A marker listed as going nowhere
+    stays in ``<sitzungsbeginn>``, unless it stands inside that stretch.
+
+    Runs after ``mark_name_speakers``, whose ordinals count in document order.
+    An unlisted marker refuses the sitting (``UnlistedLooseMarkerError``). Returns
+    the diagnostics of the procedural turns that stay.
+    """
+    beginn = root.find("./sitzungsverlauf/sitzungsbeginn")
+    found = [marker for marker in beginn.findall(SPEAKER_MARKER) if id(marker) in keys] if beginn is not None else []
+    if not found:
+        return []
+    sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
+    children = list(beginn)
+    entries = [(marker, loose_marker_entry(marker, keys[id(marker)], listed, f"{sitting} <sitzungsbeginn>")) for marker in found]
+    wrapped = [children.index(marker) for marker, entry in entries if entry["attach"] != "none"]
+    stretch = children[wrapped[0]:loose_turn_end(children, wrapped[-1])] if wrapped else []
+    if stretch:
+        items = {entry["item"] for _, entry in entries if entry["kind"] == "loose_rede"}
+        if len(items) != 1:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting}: the Reden before the first Tagesordnungspunkt go under one item, "
+                f"not {', '.join(sorted(items)) or 'none'}")
+        top = ET.Element("tagesordnungspunkt", {"top-id": items.pop(), "top_source": "reviewed"})
+        for element in stretch:
+            beginn.remove(element)
+            top.append(element)
+        verlauf = root.find("sitzungsverlauf")
+        verlauf.insert(list(verlauf).index(beginn) + 1, top)
+    diagnostics: list[dict[str, Any]] = []
+    moved = {id(element) for element in stretch}
+    for marker, entry in entries:
+        if entry["kind"] == "loose_rede":
+            page = reviewed_units.PAGE_RE.fullmatch(entry["page"])
+            rid_pages[entry["rede_id"]] = {"page": int(page.group(1)), "quadrant": page.group(2)}
+        if id(marker) in moved:
+            continue
+        matched.add(entry["rede_id"])
+        if entry["kind"] == "loose_procedural":
+            diagnostics.append(loose_procedural_diagnostic(children, marker, entry))
+    return diagnostics
+
+
+def loose_turn_end(children: list[ET.Element], index: int) -> int:
+    """Where the turn of the speaker marker at ``index`` ends: at the next
+    ``<name>``, ``<rede>`` or speaker marker."""
+    end = index + 1
+    while end < len(children) and not (
+            children[end].tag in ("name", "rede")
+            or (children[end].tag == "p" and children[end].get("klasse") == protocol_text.KLASSE_REDNER)):
+        end += 1
+    return end
+
+
+def loose_marker_entry(marker: ET.Element, rid: str, listed: dict[str, dict[str, str]], where: str) -> dict[str, str]:
+    """The reviewed entry of a speaker marker outside any ``<rede>``, whose
+    Redner-ID must be the printed one."""
+    entry = listed.get(rid)
+    where = f"{where} {rid} {clean_text(elem_text(marker))!r}"
+    if entry is None:
+        raise UnlistedLooseMarkerError(f"{where}: a speaker marker outside any <rede> has no entry in "
+                                       "scripts/reviewed_units.json (ADR 0004)")
+    printed = (marker.find("redner").get("id") if marker.find("redner") is not None else None) or ""
+    if entry["redner_id"] != printed:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {where}: listed with Redner-ID {entry['redner_id']}, but the marker prints "
+            f"{printed or 'none'}; the entry is stale or misapplied")
+    return entry
+
+
+def loose_procedural_diagnostic(children: list[ET.Element], marker: ET.Element, entry: dict[str, str]) -> dict[str, Any]:
+    index = children.index(marker)
+    paragraphs = [elem_text(c) for c in children[index + 1:loose_turn_end(children, index)] if c.tag == "p" and elem_text(c)]
+    return {"source_rede_id": None, "marker_ordinal": int(entry["rede_id"][1:]),
+            "speaker": parse_redner(marker.find("redner")), "text": clean_text(" ".join(paragraphs)),
+            "evidence": "procedural (reviewed marker outside any <rede>): " + entry["reason"],
+            "treatment": "procedural"}
+
+
+def mark_loose_markers(top: ET.Element, formats: frozenset[str], keys: dict[int, str],
                        listed: dict[str, dict[str, str]], matched: set[str], sitting: str,
                        created: set[str]) -> list[dict[str, Any]]:
     """ADR 0004 (amendment of 2026-11-22 on markers outside any ``<rede>``):
@@ -1573,7 +1682,7 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[
 
     Markers between two ``<rede>`` elements form a run, and a run's turns go
     to one place. ``wrap``: each ``loose_rede`` marker opens ``<rede
-    id="M<ordinal>">``, which holds everything up to the next ``loose_rede``
+    id="M<ordinal>">`` (``B<ordinal>`` in an item ``adopt_opening_debate`` made), which holds everything up to the next ``loose_rede``
     marker; the last ends after the run's last turn, so the chair text that
     follows stays in the TOP. ``prev``: the run up to its last turn moves to
     the end of the ``<rede>`` before it, with the chair text in it. ``next``:
@@ -1593,19 +1702,13 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[
     if speech_kinds.FRAGESTUNDE in formats:
         return []
     children = list(top)
-    found = [(index, child) for index, child in enumerate(children) if id(child) in ordinals]
+    found = [(index, child) for index, child in enumerate(children) if id(child) in keys]
     if not found:
         return []
     diagnostics: list[dict[str, Any]] = []
 
-    def is_marker(element: ET.Element) -> bool:
-        return element.tag == "p" and element.get("klasse") == protocol_text.KLASSE_REDNER
-
     def turn_end(index: int) -> int:
-        end = index + 1
-        while end < len(children) and not (children[end].tag in ("name", "rede") or is_marker(children[end])):
-            end += 1
-        return end
+        return loose_turn_end(children, index)
 
     def owner_id(rede: ET.Element) -> str | None:
         first = rede.find("./p[@klasse='redner']/redner")
@@ -1614,17 +1717,8 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[
     runs: list[list[tuple[int, ET.Element, dict[str, str]]]] = []
     previous_rede = -1
     for index, marker in found:
-        rid = f"M{ordinals[id(marker)]}"
-        entry = listed.get(rid)
-        where = f"{sitting} {top.get('top-id')} {rid} {clean_text(elem_text(marker))!r}"
-        if entry is None:
-            raise UnlistedLooseMarkerError(f"{where}: a speaker marker outside any <rede> has no entry in "
-                                           "scripts/reviewed_units.json (ADR 0004)")
-        printed = (marker.find("redner").get("id") if marker.find("redner") is not None else None) or ""
-        if entry["redner_id"] != printed:
-            raise reviewed_units.ReviewedUnitsError(
-                f"scripts/reviewed_units.json: {where}: listed with Redner-ID {entry['redner_id']}, but the marker prints "
-                f"{printed or 'none'}; the entry is stale or misapplied")
+        rid = keys[id(marker)]
+        entry = loose_marker_entry(marker, rid, listed, f"{sitting} {top.get('top-id')}")
         matched.add(rid)
         last_rede = max((i for i in range(index) if children[i].tag == "rede"), default=-1)
         if not runs or last_rede != previous_rede:
@@ -1639,12 +1733,7 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[
             index = children.index(marker)
             staying.update(id(element) for element in children[index:turn_end(index)])
             if entry["kind"] == "loose_procedural":
-                paragraphs = [elem_text(c) for c in children[index + 1:turn_end(index)] if c.tag == "p" and elem_text(c)]
-                diagnostics.append({
-                    "source_rede_id": None, "marker_ordinal": ordinals[id(marker)],
-                    "speaker": parse_redner(marker.find("redner")), "text": clean_text(" ".join(paragraphs)),
-                    "evidence": "procedural (reviewed marker outside any <rede>): " + entry["reason"],
-                    "treatment": "procedural"})
+                diagnostics.append(loose_procedural_diagnostic(children, marker, entry))
     for run in (r for r in ([item for item in run if item[2]["attach"] != "none"] for run in runs) if r):
         attaches = {entry["attach"] for _, _, entry in run}
         where = f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {', '.join(e['rede_id'] for _, _, e in run)}"
@@ -1666,7 +1755,7 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], ordinals: dict[
                     if start <= index < end and entry["kind"] == "loose_own_words" and entry["redner_id"] != owner:
                         raise reviewed_units.ReviewedUnitsError(
                             f"{where}: {entry['rede_id']} is listed as own words, but the Rede it joins is {owner}'s")
-                moves.append((children[start:end], None, f"M{ordinals[id(children[start])]}"))
+                moves.append((children[start:end], None, keys[id(children[start])]))
         elif attach == "prev":
             host = children[first - 1] if first and children[first - 1].tag == "rede" else None
             start = max((i for i in range(first) if children[i].tag == "rede"), default=-1) + 1
@@ -3241,7 +3330,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     of this sitting; by default those of ``scripts/reviewed_units.json``."""
     root = ET.fromstring(xml_text)
     unwrap_quotes(root)
-    loose_ordinals = loose_marker_ordinals(root)
+    loose_keys = loose_marker_keys(root)
     mark_stage_direction_names(root)
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     # Read before any rule moves a <rede>: the notice of a first edition and the file's last Rede (E16).
@@ -3296,6 +3385,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     seen_formats: dict[str, frozenset[str]] = {}
     mark_reviewed_units(root, presidium_entries)
     name_diagnostics, name_ansprachen = mark_name_speakers(root, name_entries, split_parts)
+    opening_diagnostics = adopt_opening_debate(root, loose_keys, loose_entries, matched_loose, rid_pages)
     mark_presidium_fraktionsreden(root)
     mark_presidium_markers_outside_reden(root)
     try:
@@ -3326,8 +3416,10 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         # (20/143, 20/159) and no T_NaS/T_fett one: it is the heading then.
         heading = clean_text(" ".join(heading_lines or zusatz_lines))
         top_format = speech_kinds.top_format(heading, top.attrib.get("top-id"), seen_formats)
-        loose_diagnostics = mark_loose_markers(top, top_format.formats, loose_ordinals, loose_entries, matched_loose,
+        loose_diagnostics = mark_loose_markers(top, top_format.formats, loose_keys, loose_entries, matched_loose,
                                                sitting, split_parts)
+        if index == 1 and opening_diagnostics:  # said before any item: filed with the first
+            loose_diagnostics = opening_diagnostics + loose_diagnostics
         if loose_diagnostics:
             name_diagnostics.setdefault(id(top), []).extend(loose_diagnostics)
         split_nested_reden(top, split_parts)
@@ -3723,11 +3815,11 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "
             "this sitting's XML (an annex Rede or a Fragestunde turn cannot be listed); the entry is stale or misapplied")
-    stale_loose = sorted(set(loose_entries) - matched_loose, key=lambda rid: int(rid[1:]))
+    stale_loose = sorted(set(loose_entries) - matched_loose, key=lambda rid: (rid[0], int(rid[1:])))
     if stale_loose:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(stale_loose)}, which names no speaker marker "
-            "outside a <rede> in a TOP that is not a Fragestunde; the entry is stale or misapplied")
+            "outside a <rede> in <sitzungsbeginn> or a TOP that is not a Fragestunde; the entry is stale or misapplied")
     if any(name_diagnostics.values()):
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting}: a name_procedural entry outside any TOP; it has nowhere to be recorded")

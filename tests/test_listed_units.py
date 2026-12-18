@@ -136,11 +136,11 @@ class OwnWordsTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "ADR 0004's kinds"):
             parse(rede('ID1', chair, MAIN + self.ASKED) + rede('ID2', chair, self.REST), [own_words('ID2', '11000009')])
 
-    # Value: protects=a first part whose id the parser made from a speaker marker (N<n>, M<n>) is refused, not kept in place of a
+    # Value: protects=a first part whose id the parser made from a speaker marker (N<n>, M<n>, B<n>) is refused, not kept in place of a
     #   Bundestag id; fails_when=a joined Rede is stored under a made-up id no other dataset has (TODOS item 11); why_new=code
     #   review 2026-11-24; seam=reviewed
     def test_a_made_up_first_part_is_refused(self):
-        for made_up in ('M1', 'N3'):
+        for made_up in ('M1', 'N3', 'B1'):
             with self.subTest(made_up), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'made from a speaker marker'):
                 parse(rede(made_up, NEXT, MAIN + self.ASKED) + rede('ID2', NEXT, self.REST), [self.ENTRY])
 

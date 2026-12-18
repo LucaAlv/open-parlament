@@ -832,11 +832,17 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual([e["document_number"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]],
                              ["21/3"], stderr)
 
-    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None):
+    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, rendered=None):
         """main() with the store rebuild mocked; returns the exit code, stderr and what the
-        rebuild saw of the record at the moment it ran (None when the record did not exist)."""
+        rebuild saw of the record at the moment it ran (None when the record did not exist).
+        ``rendered``, when given, collects what the record held each time render_site ran."""
         record = output_dir / "data" / "coverage-exclusions.json"
         seen: list[object] = []
+
+        def render(**_kwargs):
+            if rendered is not None:
+                rendered.append(json.loads(record.read_text(encoding="utf-8")) if record.exists() else None)
+            return output_dir / "index.html"
 
         def rebuild(*_args, **_kwargs):
             seen.append(json.loads(record.read_text(encoding="utf-8")) if record.exists() else None)
@@ -855,7 +861,7 @@ class BackfillSelectionTests(unittest.TestCase):
             mock.patch.object(build, "refresh_vorgang_cache"),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
-            mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
+            mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
             mock.patch.object(build.facts, "open_readonly"),
             mock.patch.object(build.pulse_store, "require_current_schema"),
@@ -880,13 +886,19 @@ class BackfillSelectionTests(unittest.TestCase):
     # fails leaves it as it was (and a plain --offline render never meets an excluded sitting
     # the store still holds); fails_when=update_coverage_exclusions runs before the rebuild
     # again, in the --exclude or the --include direction; seam=main (argv), rebuild mocked.
+    # Extended by /gstack-ship test coverage audit.
+    # Value: protects=overview.html of the run that excludes or takes back a sitting lists the record as that run leaves it;
+    # fails_when=render_site moves above update_coverage_exclusions, so the list lags one build; why_new=render_site is
+    # mocked here and its own test cannot see main's order; seam=none; no_claim=the rendered list (render_site mocked)
     def test_the_exclusion_record_is_written_after_the_store_rebuild(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output_dir, catalog = self.exclusion_site(tmp)
             record = output_dir / "data" / "coverage-exclusions.json"
-            code, stderr, seen, _ = self.run_exclusion_main(output_dir, catalog, "--exclude-document-number", "21/2")
+            rendered: list[object] = []
+            code, stderr, seen, _ = self.run_exclusion_main(output_dir, catalog, "--exclude-document-number", "21/2", rendered=rendered)
             self.assertEqual(code, 0, stderr)
             self.assertEqual(seen, [None])  # not yet there when the rebuild ran
+            self.assertEqual([[e["document_number"] for e in (held or {}).get("exclusions", [])] for held in rendered], [["21/2"]])  # there when the site rendered
             self.assertEqual([e["document_number"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]], ["21/2"])
             record.unlink()
             for effect in (build.DatabaseRebuildError("roster outage"), build.derive.SprechrolleError("unmapped role")):
@@ -904,9 +916,11 @@ class BackfillSelectionTests(unittest.TestCase):
                 output_dir, catalog, "--include-document-number", "21/2", rebuild_effect=build.DatabaseRebuildError("x"))
             self.assertEqual(code, 1, stderr)
             self.assertEqual(json.loads(record.read_text(encoding="utf-8")), before)
-            code, stderr, seen, _ = self.run_exclusion_main(output_dir, catalog, "--include-document-number", "21/2")
+            rendered.clear()
+            code, stderr, seen, _ = self.run_exclusion_main(output_dir, catalog, "--include-document-number", "21/2", rendered=rendered)
             self.assertEqual(code, 0, stderr)
             self.assertEqual(seen, [before])  # still listed while the rebuild ran
+            self.assertEqual(rendered, [{"exclusions": []}])  # gone when the site rendered
             self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"exclusions": []})
 
     # Value (gate-edges ship review, CRITICAL): protects=an online run judges a second cached

@@ -19,6 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import confidential_requests
 import release_version
 
 CHANGES_FORMAT = 1
@@ -457,4 +458,5 @@ def render_markdown(changes: dict[str, Any]) -> str:
         lines.append("Keine Korrekturen veröffentlichter Werte.")
     if changes["notes"]:
         lines += ["", "## Hinweise", ""] + [f"- {_cell(note)}" for note in changes["notes"]]
+    lines += ["", *confidential_requests.SECTION]
     return "\n".join(lines) + "\n"

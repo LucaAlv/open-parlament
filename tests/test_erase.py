@@ -89,8 +89,8 @@ class EntryTests(unittest.TestCase):
         self.assertEqual(len(reviewed_units.for_sitting("18/7")), 7)
 
     # Value: protects=the validator refuses each entry the plan names as malformed: a free-text reason (it could
-    #   name the requester), erase and withhold on one unit, a position-built key without its fingerprint, a
-    #   malformed fingerprint, a fingerprint on an XML key, a malformed identity;
+    #   name the requester), erase and withhold on one unit, a position-built key (B<n>, a Rede before the first
+    #   TOP, included) without its fingerprint, a malformed fingerprint, a fingerprint on an XML key, a malformed identity;
     #   fails_when=one of them loads and the parse acts on it; why_new=erase kind; seam=reviewed
     def test_malformed_erase_entries_are_refused(self):
         withhold = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "Test."}
@@ -100,6 +100,7 @@ class EntryTests(unittest.TestCase):
             "erase and withhold": ([erase("R1"), withhold], "both erase and withhold"),
             "split part without hash": ([erase("R1:2")], "text_sha256"),
             "fragestunde key without hash": ([erase("fragestunde:1:3")], "text_sha256"),
+            "opening key without hash": ([erase("B1")], "a position-built key carries text_sha256"),
             "short hash": ([erase("R1:2", text_sha256="0123")], "text_sha256"),
             "upper-case hash": ([erase("R1:2", text_sha256="0123456789ABCDEF")], "text_sha256"),
             "hash on an XML key": ([erase("R1", text_sha256="0123456789abcdef")], "text_sha256"),
