@@ -31,7 +31,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 **Stage 2: the public site.** Daily view plus one analysis.
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
    - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
-   - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17); `scripts/compare_page_content.py` and `tests/_page.py` land separately;
+   - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17), ~~`scripts/compare_page_content.py` and `tests/_page.py`~~ (v0.49.8.0);
    - step 2, the pilot restyle of `votes/index.html`;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
@@ -2507,21 +2507,19 @@ Done when:
 
 ## Design
 
-### Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1)
+### Fold `tests/_render_page.py` into `tests/_page.py`
 
-**What:** the content oracle and the shared page parser that step 1 of `docs/plans/render-layer-and-order.md` lists beside the shared layer. Deferred from plan: docs/plans/render-layer-and-order.md.
+**What:** `tests/test_render_shell.py` and `tests/test_render_components.py` still read pages through the small helper `tests/_render_page.py`. Move them to the shared page reader `tests/_page.py` and delete the helper, with its lane in `.gstack/pregate.json`.
 
-**Why:** the pilot restyle (step 2) and every restyle after it are checked by the content oracle: a restyle may change markup but no figure or text, and only `compare_page_content.py` checks that. No restyle PR can land without it.
+**Why:** two page readers in the tests can drift apart. The shared layer shipped in 0.49.0.0 before `tests/_page.py` was on main, so it brought its own.
 
-**Context:** the shared layer shipped without them in 0.49.0.0 (owner decision, 2026-12-18, `/gstack-ship` of `claude/shared-render-layer-b9b4da`). The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py` when it lands.
-
-**Effort:** M
-**Priority:** P1
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is not closed: `scripts/compare_page_content.py` and `tests/_page.py` land separately. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
@@ -2529,7 +2527,7 @@ Done when:
 
 **What the next steps need (recorded 2026-12-17):**
 - **Before the pilot (step 2):**
-  - `scripts/compare_page_content.py` and `tests/_page.py` on main. The layer's tests use the small helper `tests/_render_page.py` until then; fold it into `tests/_page.py`.
+  - ~~`scripts/compare_page_content.py` and `tests/_page.py` on main.~~ Done in v0.49.8.0. The Fraktion colour and label misses under "Page content compare" come before the pilot relies on an empty compare.
   - A decision on the filters. `DESIGN.md` asks for a native `<select>` from seven options, which would drop today's multi-select (14 Politikfelder, 9 Fraktionen, OR within a group).
   - A route for nav names, footer and Stand line. The render plan says both that a copy change gets its own PR first (L5) and that these come with the shell (L2).
   - A check that every `assets/` file a built page links exists.
@@ -2589,7 +2587,7 @@ Done when:
 
 **Effort:** L
 **Priority:** P2
-**Depends on:** `scripts/compare_page_content.py` and `tests/_page.py`, the rest of step 1 of `docs/plans/render-layer-and-order.md`
+**Depends on:** None
 
 ### Persist or prove the vote outcome and Abweichler count
 
@@ -2634,6 +2632,74 @@ Done when:
 **Effort:** S
 **Priority:** P3
 **Depends on:** None
+
+### Page content compare: what the /land review of 2026-12-17 and the ship and pre-ship reviews of 2026-12-18 leave open
+
+**What:** Points the /land review and the ship review (red team, Claude adversarial, Codex adversarial and structured) of `scripts/compare_page_content.py` and `tests/_page.py` (render plan step 1, L5) found and left. Some concern markup the build makes today (the dossier's mini-bar titles, Fraktion colours); the rest need markup a restyle may bring. /land fixed two: a long inserted stretch no longer hides every later difference, and an empty path no longer reads as the current directory. After the ship review, the branch also places table cells, bars and the states, `data-*` values and widths of an element by the text they cover, reads link targets only on elements that link, and names the two `mini-bars` by their metric. The pre-ship review (Claude, Codex edge-case and structured, 2026-12-18) found four more, fixed on this branch: rows were not compared, so a figure regrouped into the next `<tr>` exited 0; an element without text stood in for its owner and lost its week, so `hidden` moved onto an empty child, `data-bill-search` moved off the search input, or a sparkline cap or `open` moved to another week exited 0; `data-*` values were whitespace-squashed, though the bill search matches them with `includes(q)`; and a wrapper around a mini-bar, or around a bar and its count, was reported as a change.
+- **Misses by design, which a later page could meet.**
+  - Labels (`title`, `data-tip`, …) go by order only, as the plan decided. So `<td title="SPD: 12">a</td><td>b</td>` with the title moved to the `b` cell exits 0, and so does the dossier's "2 von 3 Reden" title moved from the Redeanteil bar to the Textumfang one. Placing labels the way widths are placed would catch this.
+  - Which Fraktion a bar or dot belongs to. Inline style values without a percentage (`background:#d71920` from `render_html.PARTY_COLORS`) and Fraktion classes only the new page has are skipped. So two bars with swapped colours, or `background:#d71920` turned into `class="f-cdu"` on the wrong bar, exit 0 (ship red team, 2026-12-18). That move from inline colour to class is the one DESIGN.md asks for, so close this before the first restyle makes it: record a background as state by place, and map `PARTY_COLORS` values and `f-*` classes to one Fraktion name.
+  - An id records only where its element starts, so an id moved from a section onto its heading is not reported. That is mostly right for an anchor, but an id that now covers less text goes unnoticed.
+  - Elements without text are numbered among those that hold an entry, so a marker such as `muted` moving onto an empty span that holds nothing else is not reported. Icon-only links are placed by their own empty place, so two swapped between two empty elements are not reported either.
+  - An element without text matches any new owner that shares text with its old one. So a bar moved out of its row into the list around it, or from `main` into its first row, is not reported.
+  - Only `tr` among the row-like elements is placed: a figure moved between two `li`, or a body row moved into `thead`, keeps every cell and exits 0.
+- **Found by the /review of 2026-12-18 (Codex edge-case and structured passes), not met by today's 8,483 pages.** The same review's four small parser misses are fixed on this branch: text split by a comment, a width in exponent notation (`1e2%`), a meta refresh target with a `;`, and an empty or no-break-space-padded link target.
+  - No implied end tags: the tree builder nests `<p>A<p>B` where a browser closes the first `<p>`, so `<p hidden>A<p>B` against `<div hidden><p>A</p><p>B</p></div>` exits 0 although B is newly hidden. The build closes every `p`, `li`, `td`, `th`, `tr`, `dt`, `dd` and `option` explicitly; a restyle that drops optional end tags would meet it.
+  - Only the innermost group of an element without text is kept: with two week spans that each hold two-bar spans, a bar pair moved from week 1 to week 2 keeps every number and innermost group and exits 0. Today's sparkline nests one level (`spark-week` around cap and bar). Keep each nonredundant enclosing group in the slot.
+  - Percentages are read number by number: `calc(50% + 10%)` against `calc(50% - 10%)` exits 0, and so do `width:10%;width:20%` and its reverse (the last declaration wins). No inline style in the build uses `calc(`.
+  - A tag is never compared, so `<input data-bill-search>` turned into `<span data-bill-search>` exits 0 although the bill search needs a control.
+  - `class_meanings` gives `vote-yes` plus `vote-badge yes` "Stimme yes" twice, so a restyle that adds the badge classes reports a state added. Deduplicate the meanings.
+  - Groups waiting for an outer owner are rescanned and rebuilt at every later text owner (`_place`, the `groups` filter in `extract`): 0.5 s at 4,000 two-bar spans followed by 4,000 paragraphs, 2.1 s at 8,000. Keep the pending groups per owner.
+- **Attributes never read:**
+  - `aria-pressed`, `aria-expanded`, `<details open>`, `selected`, `value`, `disabled`, `colspan` and `srcset`. A sort `<option>` whose `value` goes from `date-desc` to `date-asc` exits 0. In the 806-sitting build, `aria-pressed` is always "false", and there is no `details open` and no `colspan`.
+  - Hiding other than `hidden`: `aria-hidden="true"`, `inert`, and inline `display:none` or `visibility:hidden` on an element that holds figures all exit 0. Today the build puts `aria-hidden` only on decoration and keeps `display:none` in `<style>` blocks.
+  - SVG shapes are skipped whole, not just their coordinates, so their `class` (Fraktion `f-*`), `data-*` and `id` go unread. Read those once the first chart lands.
+  - The empty-cell token covers only `td`/`th`: `<li>1</li><li>23</li>` → `<li>1 23</li><li></li>` exits 0.
+  - A duplicated attribute is read as its last value, while browsers use the first: `<span class="vote-no" class="vote-yes">` reads as `vote-yes`. The build writes no duplicates.
+  - `href` on an element that does not link (`<use href>`, `xlink:href`, `poster`, `formaction`) is dropped without being counted under "Skipped", which the docstring promises.
+- **Correct restyles it reports (false positives).** The votes archive pilot will meet these first:
+  - `<wbr>` or `&shy;` added.
+  - Reordered classes on a textless element: `vote-yes muted` against `muted vote-yes` is a state difference. Sort the meanings before bundling them.
+  - A `rel="preconnect"` link (missing from `ASSET_RELS`).
+  - `muted` moved from a row to its cells.
+  - A whole-card link ("#a now covers …"). A table a restyle turns into cards also reports every cell.
+  - A changed width on a stateful bar is printed twice, under `style` and `state`.
+  - Until these are fixed, the docstring's "A pure restyle prints no difference" claims too much.
+- **Wording:**
+  - Removing one copy of a duplicated id is reported as "moved", with the wrong places.
+  - A label difference's context shows the preceding labels, not the text around it.
+  - A swap that leaves the context alike is worded "moved: after X -> after X", so the line does not say what changed (two result pills with swapped classes).
+- **Input:**
+  - Byte-identical pages that are not UTF-8 pass without the exit 2 the plan names.
+  - Unreadable subdirectories on both sides are skipped without a word (`rglob` ignores `PermissionError`), so their pages read as no difference. Walk with an `onerror` that raises and exit 2.
+  - A UTF-8 byte order mark on one side is a text difference (`"\ufeff" -> (nothing)`). Decode with `utf-8-sig`.
+  - `main()` catches every `ValueError` as an unusable input, so an internal bug would read as exit 2. Catch it where pages are read instead.
+- **Tests that would pass with the behaviour broken:**
+  - The sign/decimal/fraction test needs a reorder case such as `21/84` → `84/21`.
+  - The whitespace test has no U+2009 thin space.
+  - `test_a_demo_build_against_itself…` parses no page, because all its pages are byte-identical; the whitespace-spread test is the one that parses.
+  - The gap-cap test renames no layout class.
+  - The meaning-class CSS test matches by substring.
+  - No test asserts the summary's "… N more not shown" line past 25 one-sided pages, or its "Skipped: no page was parsed" line.
+  - `_page.Page.text()` keeps text inside `hidden`, so a readability assertion still passes when its paragraph gets `hidden`.
+- **Test gaps found by the coverage audit of 2026-12-18** (line and branch coverage is 99%; these are single edits to the script that no test notices; today's code gets each case right):
+  - The meaning tables. Deleting `vote-result-derived`, `vote-no`, `vote-abstain`, `vote-absent`, `vote-split` or `is-active` from `MEANING_CLASSES`, any one of `no`, `abstain`, `absent` from `BADGE_STIMMEN`, or any one of `WEEK_DELTAS` fails nothing, and a swap between two dropped classes would then exit 0. The CSS test cannot see it, because it loops over `MEANING_SELECTORS`, which is built from the same tables. Add one table-driven test with the expected meanings written out.
+  - A page on one side only is tested with both sides at once. If `Totals.clean` ignored `only_old`, a build that lost a page would exit 0. Test each side alone.
+  - No test runs the script as a process, so `sys.exit(main())` could turn into `main()` and every run would exit 0.
+  - An element without text that stands before an inner owner with such elements of its own: `_place` runs with `base` above 0 only there, and no test asserts a place in that case.
+  - Two equal bars whose rows are merged while one bar is lost (the `taken` check for elements without text), and `dev-only` around nested elements.
+- **Smaller points:**
+  - `_page.Element.data("id")` returns ids unstripped, while the tool strips them.
+  - Percentages are kept to six significant digits (`:g`), so `33.33330%` equals `33.33331%`. The build writes two decimals, so nothing it makes is lost.
+  - `placed_differences` is quadratic: 2.3 s for 8,923 rewritten hrefs, acceptable today.
+  - `status-*` comes from `publication_state.PresentationState`, so the script imports a project module (still no third-party one).
+  - No how-to for a restyle author: README "Validate a data correction" explains `compare_store_values.py`, but the build-twice-and-compare steps for this script stand only in its docstring and render plan L5. Add a short recipe with the pilot, once it has shown the steps that work.
+
+**Why:** The tool is the proof that a restyle moved no content. Every miss weakens that proof, and every false positive teaches its reader to skim the output.
+
+**Effort:** M
+**Priority:** P2 (the Fraktion colour and label misses can hide a wrong Fraktion or a hover text on the wrong bar in the pilot's own restyle, so close them before the pilot relies on an empty compare)
+**Depends on:** None; the votes archive pilot (render plan step 2) waits on the misses, and shows which false positives a real restyle meets.
 
 ## Publication
 
@@ -3795,6 +3861,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1 of `docs/plans/render-layer-and-order.md`): v0.49.8.0, 2026-12-18, branch `claude/compare-page-content-01fa17`. What the reviews leave open is under "Page content compare".
 - Daten's `.table-scroll` regions lack `tabindex="0"`: v0.49.7.1, 2026-12-18, branch `pilot/1-daten-scroll`. All four kinds of region are focusable and named, with a focus ring. What it leaves open is under "Daten's scroll regions: what the landing review left open".
 - Split or filter overview.html by Wahlperiode: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The cards stand in groups by Wahlperiode, newest first, under filter buttons that keep the choice in `?wahlperiode=`. The page still sends every card: "Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open".
 - Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. A `<details>` lists each excluded sitting with number, date and reason and prints while closed. The dossier's cut-list print rule has an entry of its own.

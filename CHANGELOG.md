@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.8.0] - 2026-12-18
+
+A new check compares two builds of the site and lists what changed in their content, so a redesign of a page can be tested for moved or lost figures. No figure moves and no page changes. Only a developer script and tests are new.
+
+### Added
+
+- **A check that a redesign did not move any content.** `scripts/compare_page_content.py OLD NEW` compares two builds, or two single pages, and lists each difference per page: text, hover texts, links, table cells, bar widths, and marks such as „angenommen“ or „abgelehnt“. It names pages that only one side has. It does not yet notice two Fraktion colours that swap places or a hover text that moves to the neighbouring bar; `TODOS.md` lists these and the other known gaps.
+
+### Changed
+
+- **The tests read pages through one shared helper.** `tests/_page.py` replaces the separate page readers in the tests of the Gesetzesvorhaben pages and the sitting pages.
+
 ## [0.49.7.1] - 2026-12-18
 
 The wide tables on the Daten page can now be scrolled with the keyboard. Before, the page itself gave a keyboard reader no way into a table wider than the window, and only some browsers add one of their own. Now Tab reaches each table, a ring shows where you are, and the arrow keys scroll it. A screen reader announces which table you are in. No figure moves.
