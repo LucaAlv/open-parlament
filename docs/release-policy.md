@@ -2,6 +2,10 @@
 
 How data releases are cut, which of them count as stable, and what may change between them. Owner decision Q3 (`docs/plans/v1-scope-review.md`, 2026-11-06). Written 2026-11-20, when no release was published yet. It applies from the first release on.
 
+## Before the first publication
+
+Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#amendment-2026-12-14-the-first-release-goes-out-without-an-outside-answer), keep the [processing record and DPIA assessment](legal/clinic-2026-11/README.md) with the operator’s private papers. Check that a test e-mail to the address in `SECURITY.md` arrives and that the confidential form (`SECURITY.md`, „Vertrauliche Anfragen“ in `DATA.md` and `CHANGES.md`) opens from a GitHub account other than the owner’s and shows the project’s own fields. GitHub shows its default form when it cannot read `.github/VULNERABILITY_REPORT.yml`, and shows the owner a different page. Keep the operator’s private details out of Git.
+
 ## Two kinds of release
 
 **Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `CHANGES.md`, `changes.json` and `SHA256SUMS`, and `--publish` creates one GitHub release for it.
@@ -11,8 +15,7 @@ How data releases are cut, which of them count as stable, and what may change be
 
 **Stable release.** A main release the owner has reviewed with `docs/release-review.md`, about every three months.
 - It is a marker on that main release, not a second database: the annotated tag `stable-<version>` on the commit of `data-<version>`, and the record `docs/release-reviews/<version>.md` with the verdict "stable".
-- The DOI goes on stable releases only, once the Zenodo account exists (TODOS.md, "A DOI per release and a citation file").
-- The first release is reviewed in full and is the first stable.
+- The first release is reviewed in full and published as main only. Only stable releases get a Zenodo DOI. The first stable release waits until one month after the first `--publish` with no unresolved removal request or authority inquiry, or until question 4 is answered, whichever comes first. The stop conditions in ADR 0003 still apply.
 
 **A bug found in review.** The candidate is not patched and does not become stable. The fix goes into a new main release, the change is checked on a copy of the store (README, "Validate a data correction"), and that release becomes stable after the affected review steps have run again. Until then the last stable stays the stable one. The steps are in `docs/release-review.md`, "A bug found in review".
 

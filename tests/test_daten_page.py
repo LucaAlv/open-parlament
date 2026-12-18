@@ -99,6 +99,10 @@ class DatenPageTests(unittest.TestCase):
         self.assertNotIn('class="sample-table"', self.html)
         self.assertNotIn("data-table-search", self.html)
 
+    def test_table_scroll_region_carries_a_focus_ring(self) -> None:
+        css = b._daten_page_styles()
+        self.assertIn(".table-scroll:focus-visible", css)
+
     def test_every_recipe_title_present(self) -> None:
         for recipe in b.RECIPES:
             with self.subTest(recipe=recipe["id"]):

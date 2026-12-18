@@ -2,7 +2,7 @@
   "licenses": {
     "dip": "DIP-Nutzungsbedingungen für DIP-Daten; Protokollangabe „Deutscher Bundestag/Bundesrat – DIP“ und zitierte Plenarprotokolle gemäß LICENSE-DATA.md.",
     "dip-quellenangabe": "DIP-Nutzungsbedingungen und Quellenangabe gemäß LICENSE-DATA.md.",
-    "bundestag-abstimmungen": "Quelle Deutscher Bundestag; namentliche Abstimmungen gemäß der bestehenden Layerbeschreibung in LICENSE-DATA.md und ADR 0003.",
+    "bundestag-abstimmungen": "Quelle Deutscher Bundestag; namentliche Abstimmungen gemäß LICENSE-DATA.md (ADR 0003). Für korrigierte Fraktionszuordnungen und Gruppensummen gelten zusätzlich die Hinweise zu den MdB-Stammdaten.",
     "dip-oder-bundestag-abstimmungen": "Je nach Zeile DIP-Nutzungsbedingungen (DIP-Personenliste, XML-Rednerangabe) oder Quelle Deutscher Bundestag (Mitgliederliste der namentlichen Abstimmungen) gemäß LICENSE-DATA.md; die Zeile sagt nicht, welche Quelle griff.",
     "abgeordnetenwatch": "Abgeordnetenwatch-Profildaten: CC0 1.0; Attribution als Courtesy gemäß LICENSE-DATA.md.",
     "abgeordnetenwatch-mit-bundestag-fallback": "Bestehender Manifest-Layer abgeordnetenwatch: CC0 1.0 für aw-Profildaten. Ein Bundestags-Fallback bleibt Bundestagsquelle; der grobe Tag ist kein Nachweis ausschließlicher aw-Herkunft (LICENSE-DATA.md/ADR 0003).",
@@ -10,7 +10,7 @@
     "eigene-auswertung-uebernommene-quelldaten": "Eigene Auswertung CC BY 4.0 (open-parlament, Adrian Luca Veh); zugrunde liegende Quellenbedingungen gelten für übernommene Quelldaten weiter.",
     "eigene-metadaten": "Eigene Projektmetadaten und Schlüssel: CC BY 4.0 (open-parlament, Adrian Luca Veh); verwendete Eingangsquellen behalten ihre jeweiligen Bedingungen.",
     "eigene-metadaten-zuordnung": "Eigene Projektmetadaten und Schlüssel: CC BY 4.0 (open-parlament, Adrian Luca Veh); etwaige Quellwerte, auf denen die Zuordnung beruht, behalten ihre Quellenbedingungen.",
-    "bundestag-stammdaten": "Quelle Deutscher Bundestag; MdB-Stammdaten (bundestag.de/services/opendata). Eine neue Quelle unter ADR 0003; die Bedingungen der Weiterverbreitung sind noch offen und werden vor einer Veröffentlichung geklärt (Roadmap Track D)."
+    "bundestag-stammdaten": "Quelle Deutscher Bundestag; MdB-Stammdaten (bundestag.de/services/opendata). Der Bundestag nennt die maschinelle Weiterverarbeitung, aber keine Lizenz zur Weiterverbreitung. Hinweise zur Nutzung in LICENSE-DATA.md (ADR 0003)."
   },
   "tables": {
     "agenda_item_documents": {

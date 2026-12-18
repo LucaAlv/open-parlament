@@ -4045,7 +4045,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 38
+EXPORT_FORMAT = 39
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -5397,7 +5397,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
     return ["## Quellen, Bedingungen und Transformationen", "",
             f"Lizenz- und Transformationshinweis aus `{path}` dieser Build-Eingabe (ADR `docs/adr/0003-licences-and-impressum.md`), wörtlich ab seinem ersten Abschnitt („Short string“), Überschriften eine Ebene tiefer; der Kurzstring ist deutsch, die übrigen Abschnitte sind englisch. Die vollständige Datei liegt diesem Export als `{LICENSE_FILE_NAME}` bei:", "",
             _license_notice(license_doc), "",
-            "Die Erzeugung dieser Dateien erteilt keine Veröffentlichungserlaubnis; die Weiterverbreitung der namentlichen Abstimmungsdaten (ADR 0003) und der MdB-Stammdaten bleibt eine offene Frage.", "",
+            "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten liegt keine ausdrückliche Erlaubnis des Bundestages vor (ADR 0003).", "",
             *confidential_requests.SECTION, "",
             "## Diesen Export zitieren", "",
             f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
@@ -12154,7 +12154,8 @@ def render_datenschutz_page(
          "<p>Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "
          "Bundestages sowie Angaben wie Geburtsjahr, Beruf und Wahlkreis. Sie stammen aus öffentlichen "
          "Quellen: den Plenarprotokollen und dem DIP des Deutschen Bundestages, den Ergebnissen namentlicher "
-         "Abstimmungen auf bundestag.de sowie Wahlkreis, Bundesland, Geburtsjahr, Beruf und Geschlecht von "
+         "Abstimmungen auf bundestag.de, den MdB-Stammdaten des Bundestages sowie Wahlkreis, Bundesland, "
+         "Geburtsjahr, Beruf und Geschlecht von "
          "abgeordnetenwatch.de. Zweck ist, die Arbeit des Bundestages "
          "nachvollziehbar zu machen.</p>"
          "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, das öffentliche "
@@ -12261,14 +12262,18 @@ def render_sources_page(
             f"{' · '.join(database_links)}."
             "</span></li>"
         )
-    # The four source layers of LICENSE-DATA.md (ADR 0003 D1), authored here:
-    # the dictionary's ten column layers are too fine-grained for this page.
+    # Summarise LICENSE-DATA.md by source here (ADR 0003 D1).
     licence_layers = (
         ("DIP und Plenarprotokolle: Sitzungen, Tagesordnungspunkte, Reden und Beiträge, Vorgänge und Drucksachen",
          f'<a href="{DIP_TERMS_URL}">Nutzungsbedingungen des DIP</a>. Quellenangabe „Deutscher Bundestag/Bundesrat – DIP“; '
          "zitierte Plenarprotokolle als „BT-PlPr.“ mit Nummer, etwa „BT-PlPr. 21/84“."),
         ("Namentliche Abstimmungen: Ergebnisse und Einzelstimmen",
-         "Quelle „Deutscher Bundestag“ (Ergebnisse und Namenslisten auf bundestag.de). Die Einzelstimmen druckt auch das Plenarprotokoll als endgültiges Ergebnis ab."),
+         "Quelle „Deutscher Bundestag“ (Ergebnisse und Namenslisten auf bundestag.de). "
+         "Das Plenarprotokoll nennt Ja, Nein und Enthaltungen. Die Weiterverbreitung der Listen ist ungeklärt."),
+        ("MdB-Stammdaten: Mitgliedschaften und Stand der Datei",
+         'Quelle „Deutscher Bundestag – <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten</a>“. '
+         "Der Bundestag nennt die maschinelle Weiterverarbeitung, aber keine Lizenz zur Weiterverbreitung. "
+         "Wir berechnen daraus Sitzverteilungen und korrigieren auch Fraktionszuordnungen bei Abstimmungen."),
         ("abgeordnetenwatch.de: Wahlkreis, Bundesland, Geburtsjahr, Beruf, Geschlecht, Profil-ID und Profil-Link",
          '<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.de">CC0 1.0</a>; die Quelle wird ohne Pflicht genannt.'),
         ("Eigene Auswertungen: Zählungen, Zuordnungen, Politikfelder und Personenregister",

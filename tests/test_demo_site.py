@@ -203,6 +203,10 @@ class LegalPagesTests(unittest.TestCase):
         self.assertIn("namentlicher Abstimmungen auf bundestag.de", persons)
         self.assertNotIn("bundestag.de und abgeordnetenwatch.de", persons)
         self.assertIn("Wahlkreis, Bundesland, Geburtsjahr, Beruf und Geschlecht von abgeordnetenwatch.de", persons)
+        self.assertIn("MdB-Stammdaten des Bundestages", persons)
+        layers = self.pages["sources.html"].split('id="lizenz"')[1].split("</table>")[0]
+        self.assertIn("MdB-Stammdaten", layers)
+        self.assertIn("keine Lizenz zur Weiterverbreitung", layers)
         self.assertNotIn("in jedem Download", self.pages["sources.html"])
         self.assertIn("<code>LICENSE-DATA.md</code> liegt jedem Export bei", self.pages["sources.html"])
         # ADR 0003 questions 4 and 8: the legal bases, the recipients, the objection route and the storage statement.

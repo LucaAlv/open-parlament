@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.9.0] - 2026-12-18
+
+The licence notice in every export now names the Bundestag's file of members, the MdB-Stammdaten, as a source, and says what is not settled about reusing it. The seat counts and group memberships come from that file, but the notice and the attribution line mentioned only the recorded votes. No figure moves. The export format goes from 38 to 39, because the attribution line in the manifest changed.
+
+### Changed
+
+- **The attribution line credits both Bundestag sources.** It now reads „Deutscher Bundestag (namentliche Abstimmungen und MdB-Stammdaten)“. Anyone who copied the old line should replace it.
+- **The notice says plainly that the Bundestag has given no explicit permission to redistribute its files.** This covers the vote lists and the MdB-Stammdaten. `LICENSE-DATA.md`, its German translation, `DATA.md`, the data dictionary and the Quellen page now say the same. The project's CC BY 4.0 licence covers only its own work.
+- **The notice explains where the MdB-Stammdaten reach beyond the seat tables.** They also correct the Fraktion of some votes and the totals per Fraktion. The original entry stays in `vote_members.listed_party_id`.
+- **The Datenschutz page names the MdB-Stammdaten** among the sources of personal data.
+- **The first data release will be a main release, not a stable one.** The first stable release, the one that gets a DOI, follows one month later if no removal request or authority inquiry is open, or sooner if the open legal question is answered. `DATA.md` no longer promises a DOI for every release. `docs/release-policy.md` has the rule.
+- **The record of processing and the data-protection assessment match the data as it stands.** Both are in `docs/legal/clinic-2026-11/`.
+
 ## [0.49.8.0] - 2026-12-18
 
 A new check compares two builds of the site and lists what changed in their content, so a redesign of a page can be tested for moved or lost figures. No figure moves and no page changes. Only a developer script and tests are new.

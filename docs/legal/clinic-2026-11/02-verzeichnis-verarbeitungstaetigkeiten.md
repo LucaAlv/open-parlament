@@ -1,75 +1,64 @@
-# Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO), Entwurf
+# Verzeichnis von Verarbeitungstätigkeiten nach Art. 30 DSGVO
 
-> Entwurf des Projekts, von der Clinic zu prüfen. Stand: 2026-11-22. Zahlen aus dem Referenzbestand des Projekts vom selben Tag.
->
-> **Pflicht trotz Kleinstbetrieb.** Art. 30 Abs. 5 DSGVO befreit Stellen mit weniger als 250 Beschäftigten nicht, wenn die Verarbeitung nicht nur gelegentlich erfolgt, ein Risiko für die Rechte der Betroffenen birgt oder besondere Kategorien (Art. 9 Abs. 1) oder Daten über Straftaten (Art. 10) betrifft (Wortlaut nach dejure.org gelesen am 2026-11-22). Hier trifft das zu: Der Datensatz enthält regelmäßig, nicht nur gelegentlich, Angaben, die politische Meinungen erkennen lassen. Die Ausnahme für kleine Stellen gilt also nicht, auch nicht für eine einzelne Privatperson als Betreiber.
+Erstentwurf vom 22.11.2026, Bearbeitungsstand 15.12.2026. Gegenstand ist der erste Hauptdatenstand von open-parlament auf GitHub. Das Repository ist bereits öffentlich. Website und DOI-Archiv sind getrennte, spätere Schritte nach [ADR 0003](../../adr/0003-licences-and-impressum.md#amendment-2026-12-14-the-first-release-goes-out-without-an-outside-answer). Die regelmäßige Verarbeitung politischer Äußerungen fällt nicht unter die Kleinbetriebsausnahme des [Art. 30 Abs. 5 DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679).
 
-## Verantwortlicher (Art. 30 Abs. 1 lit. a)
+## Verantwortlicher und Zuständigkeit
 
-- Luca Veh, Privatperson, kein Unternehmen, keine weitere Person (ADR 0003, D4).
-- Anschrift und E-Mail: [KONTAKT: nur in der gedruckten oder versandten Fassung, nie im Repository]. Dieselben Angaben stehen im Impressum der Website.
-- Gemeinsam Verantwortliche: keine. Datenschutzbeauftragter: keiner benannt (OFFEN: Der Betreiber prüft, ob § 38 BDSG eine Benennung verlangt; bei einer Person ohne Beschäftigte wohl nicht).
-- Vertreter: keiner.
+Adrian Luca Veh, Privatperson, betreibt das Projekt allein. Es gibt keinen Vertreter und keine gemeinsam Verantwortlichen. Anschrift, E-Mail und die Angaben zum tatsächlichen Zugriff und zur Sicherung gehören ins private Betreiberblatt. Dieses Blatt und die vorliegende Fassung bilden zusammen das Verzeichnis. Die Kontaktdaten bleiben aus der Versionsverwaltung.
 
-## Tätigkeiten
+Ein Datenschutzbeauftragter ist bisher nicht benannt. Die Schwelle von 20 regelmäßig mit der automatisierten Verarbeitung befassten Personen ist nicht erreicht. [§ 38 Abs. 1 Satz 2 BDSG](https://www.gesetze-im-internet.de/bdsg_2018/__38.html) erfasst unabhängig davon insbesondere eine Pflicht zur Folgenabschätzung und die geschäftsmäßige Verarbeitung zum Zweck der Übermittlung. Die regelmäßige Bereitstellung zum Download macht die zweite Frage auch bei einem kostenlosen Angebot relevant. Zweck des Projekts ist die eigene Dokumentation parlamentarischer Arbeit. Der Download dient zugleich der Weiterverwendung durch Dritte. Marktforschung und Meinungsforschung betreibt das Projekt nicht.
 
-| Nr. | Tätigkeit | Zweck | Rechtsgrundlage (Vorschlag) |
-|---|---|---|---|
-| T1 | Datensatz „Datenstand“ erstellen und veröffentlichen (SQLite, CSV, Datenbeschreibung, Änderungsliste, Prüfsummen) | Die Arbeit des Bundestages nachvollziehbar und maschinenlesbar machen; Zitierbarkeit | Art. 6 Abs. 1 lit. f; Art. 9 Abs. 2 lit. e; für Dritte in Reden Art. 85 DSGVO i. V. m. § 23 MStV |
-| T2 | Website mit vorberechneten Ansichten (Sitzungen, Abgeordnete, Abstimmungen) | wie T1 | wie T1 |
-| T3 | Berechnete Kennzahlen über Abgeordnete (Fraktionsabweichung bei Abstimmungen, Fakten, Erste Reden) | Einordnung der öffentlichen Tätigkeit | Art. 6 Abs. 1 lit. f; Art. 9 ist offen (Anschreiben `01-anschreiben.md`, Frage 1; `03-dsfa-schwellenwert.md`, Zeile „Bewertung oder Scoring“) |
-| T4 | Korrespondenz mit Betroffenen und Lesern (E-Mail, Auskunft, Berichtigung, Widerspruch, Löschung) | Antworten; Pflichten nach Art. 12 bis 21 | Art. 6 Abs. 1 lit. c und f |
-| T5 | Fehlermeldungen über GitHub Issues | Datenfehler beheben | Art. 6 Abs. 1 lit. f; GitHub ist für die Plattform selbst verantwortlich |
-| T6 | Server-Logs beim Hoster der Website | technischer Betrieb | OFFEN: Rechtsgrundlage noch nicht festgelegt (vorgeschlagen: Art. 6 Abs. 1 lit. f; TODOS.md, Impressum/Lizenz-Liste, Punkt 17: für Server-Logs fehlt sie noch). Der Betreiber bleibt Verantwortlicher; ein Vertrag nach Art. 28 mit dem Hoster als Auftragsverarbeiter kommt vor dem Start der Website hinzu und ersetzt die Rechtsgrundlage nicht. OFFEN: Hoster steht noch nicht fest (TODOS.md, „Site hosting plan“) |
+Die [Schwellenwertprüfung](03-dsfa-schwellenwert.md) bewertet Umfang, Beobachtung und Risiken der Kerntätigkeit auch für Art. 37 Abs. 1 lit. b und c DSGVO (siehe [WP 243 rev.01, Abschnitte 2.1.2–2.1.4](https://www.datenschutzkonferenz-online.de/media/wp/20170405_wp243_rev01.pdf)). Eine bloß vorsorgliche Prüfung löst die Benennungspflicht nicht selbst aus. Aus dem Einpersonenbetrieb allein lässt sich keine Befreiung ableiten. Die Einordnung der dauerhaften Weitergabe nach § 38 ist bei der Entscheidung des Betreibers gesondert zu berücksichtigen.
 
-Die Website setzt keine Cookies, enthält keine Analyse- oder Tracking-Werkzeuge und lädt nichts von fremden Servern; sie schreibt nur auf Klick die Wahl des Farbschemas in den `sessionStorage` des Browsers, und auf Seiten mit einer KI-Zusammenfassung deren Ein- oder Ausklappzustand (`datenschutz.html` nennt beide Schlüssel; Rechtsgrundlage dort § 25 Abs. 2 Nr. 2 TDDDG). Die KI-Zusammenfassungen sind nicht Teil von v1 (`PRODUCT.md`); der heutige Referenzbau zeigt sie und ihren Schalter aber noch auf rund 4.400 Seiten (TODOS.md, „ADR 0003 legal questions“). Sie fallen mit den Schnitten an der Oberfläche vor dem Start weg.
+## Zwecke und Rechtsgrundlagen
 
-## Kategorien von Betroffenen und Daten (Abs. 1 lit. c)
-
-| Betroffene | Daten | Herkunft | Besondere Kategorie |
-|---|---|---|---|
-| Abgeordnete des Bundestages der 18. bis 21. Wahlperiode (6.430 Personenaufzeichnungen im Bestand, darunter Ehemalige und Redner ohne Mandat) | Name, Titelzeile und Funktion (DIP), Redner-ID, Fraktion zur Zeit der Rede, Zugehörigkeitszeiträume (MdB-Stammdaten) | DIP, Plenarprotokoll-XML, Bundestag | Fraktion lässt politische Meinung erkennen (Art. 9) |
-| dieselben | Geburtsjahr, Geschlecht, Beruf, Wahlkreis, Bundesland, abgeordnetenwatch-ID und Profil-URL | abgeordnetenwatch.de API (CC0) | nein |
-| dieselben | Volltext ihrer Reden und Beiträge (eigene Worte), Seitenangabe | Plenarprotokoll-XML | ja: politische Meinung (Art. 9) |
-| dieselben | Einzelstimme je namentlicher Abstimmung (Ja, Nein, Enthalten, nicht abgegeben), berechnete Fraktionsabweichung | bundestag.de (Abstimmungslisten), Berechnung des Projekts | ja: politische Meinung (Art. 9) |
-| Redner ohne Mandat: Regierungsmitglieder, Mitglieder des Bundesrates, Gäste (nicht gezählt; das Feld `is_mdb` trennt sie nicht verlässlich, weil DIP nur das aktuelle Amt nennt) | Name wie gedruckt, Amtsangabe, Rede | Plenarprotokoll-XML, DIP | Rede: politische Meinung, soweit sie eine äußern |
-| Dritte, die in Reden oder Zwischenfragen genannt werden (nicht gezählt, nicht gesucht) | Name und was der Redner über sie sagt, so wie das Protokoll es druckt | Plenarprotokoll-XML | möglich: Gesundheit, Religion, Straftaten (Art. 9, Art. 10); nicht prüfbar, weil das Projekt Namen im Text nicht erfasst |
-| Absender von E-Mails und Meldungen | Adresse, Nachricht, Zeitpunkt | die Betroffenen selbst | nein |
-
-Nicht im Datensatz: Zwischenrufe und Beifall, soweit das Protokoll sie als eigene Elemente druckt (`<kommentar>` wird nicht gelesen; in 13 von 61.637 Reden steht „(Beifall“ mitten im Absatz und bleibt im Text, `LICENSE-DATA.md`), Anschriften, Kontaktdaten, Fotos, Social-Media-Konten der Abgeordneten. KI-Zusammenfassungen sind nicht Teil von v1.
-
-Umfang am 2026-11-22: 806 Sitzungen (2013-10-22 bis 2026-11-13), 61.637 Reden, 45.991 Beiträge, 100 zurückgehaltene Reden, 736 namentliche Abstimmungen mit 502.697 Einzelstimmen.
-
-## Empfänger (Abs. 1 lit. d, e)
-
-| Empfänger | Was | Drittland |
+| Nr. | Tätigkeit und Zweck | Einordnung des Projekts |
 |---|---|---|
-| Alle, die Website oder Download abrufen | alles Veröffentlichte | offen für jeden |
-| GitHub (Repository, Releases, Issues) | Quellcode, Testdaten, Datenstände | GitHub Inc., USA. OFFEN: Der Betreiber prüft Zertifizierung unter dem EU-US Data Privacy Framework oder Standardvertragsklauseln und trägt das Ergebnis ein |
-| Zenodo (CERN) | geprüfte Datenstände mit DOI; **vorgesehen, noch nicht gebaut** (TODOS.md, „A DOI per release“) | CERN, Schweiz. OFFEN: Angemessenheitsbeschluss für die Schweiz bestätigen |
-| Hoster der Website | Seiten; Zugriffe | Deutschland geplant (TODOS.md). OFFEN: Anbieter, Auftragsverarbeitungsvertrag (Art. 28) |
-| Quellen (DIP, bundestag.de, abgeordnetenwatch.de) | Abrufe durch das Projekt. Die Suche bei abgeordnetenwatch.de schickt Vor- und Nachname einer Person als Suchparameter in der Adresse (`scripts/abgeordnetenwatch.py`, `_resolve_by_name`, `_get`) | – |
+| T1 | Öffentliche Quellen abrufen, Personen zuordnen und Sitzungen als zitierfähige Datenstände mit SQLite, CSV, Dokumentation und Prüfsummen veröffentlichen | Art. 6 Abs. 1 lit. f DSGVO. Die Öffentlichkeit soll das Handeln im Parlament überprüfen können. Für selbst offenkundig öffentlich gemachte politische Äußerungen zusätzlich Art. 9 Abs. 2 lit. e. |
+| T2 | Statische Ansichten der Sitzungen, Personen und Abstimmungen erzeugen | Lokal wie T1. Die Veröffentlichung einer eigenen Website ist noch nicht Gegenstand dieses Betriebs. |
+| T3 | Redeumfang, Sitze und Abweichungen von der Fraktionsmehrheit berechnen, damit Vergleiche überprüfbar sind | Art. 6 Abs. 1 lit. f. Bei politischen Angaben gilt die Grenze von T1. Die Abweichung ist ein rechnerischer Vergleich öffentlich abgegebener Stimmen. Er belegt weder ein Motiv noch eine persönliche Überzeugung. |
+| T4 | Auskunft, Berichtigung, Löschung und Widerspruch bearbeiten, sonstige Anfragen beantworten | Art. 6 Abs. 1 lit. c i. V. m. Art. 12–22 für gesetzliche Pflichten, lit. f für die Beantwortung anderer Anfragen und den erforderlichen Nachweis der Bearbeitung. |
+| T5 | Öffentliche GitHub Issues zur Fehlerkorrektur bearbeiten | Art. 6 Abs. 1 lit. f. Private Anliegen gehören in das [vertrauliche Formular](https://github.com/LucaAlv/open-parlament/security/advisories/new) oder an info-open-parlament@proton.me. GitHub betreibt die Plattform. |
+| T6 | Hosting und Zugriffsprotokolle der eigenen Website | Derzeit nicht anwendbar. Kein Website-Hoster, keine eigenen Server-Logs und keine Löschfrist dafür. Abrufe bei GitHub fallen unter den Plattformbetrieb. |
 
-Auch das öffentliche Repository enthält Daten: 88 XML-Dateien unter `tests/fixtures/`, davon 85 mit Plenarprotokoll-Wurzel (viele gekürzt oder bearbeitet, um einen Fall zu testen; ob und wie viele Namen echter Dritter darin stehen, ist nicht geprüft) und Namen mit Protokoll-URLs in `scripts/person_corrections.json` (öffentlich seit 2026-11-06). Was das für Löschverlangen heißt, steht in `04-takedown-verfahren.md`, „Was fehlt“, Punkt 6.
+Für Dritte im Wortlaut beruft sich das Projekt auf Art. 85 DSGVO in Verbindung mit [§ 23 MStV](https://www.gesetze-bayern.de/Content/Document/MStV-23). Ob das Medienprivileg diesen Datenexport erfasst, ist rechtlich unsicher. Eine Erwähnung im Plenum ist keine Selbstveröffentlichung des Genannten. Art. 9 Abs. 2 lit. e deckt weder solche Angaben noch beliebige eigene Schlussfolgerungen. Insbesondere bei Angaben zu Straftaten ist Art. 10 gesondert zu beachten. Die Risikoentscheidung in ADR 0003 ersetzt keine Rechtsgrundlage.
 
-## Fristen für die Löschung (Abs. 1 lit. f)
+## Betroffene, Daten und Herkunft
 
-- Datenstände: unbefristet, als versioniertes Archiv, damit Zitate nachprüfbar bleiben (`datenschutz.html`; `docs/release-policy.md`: „A release never changes“). Das ist die Rechtfertigung nach Art. 17 Abs. 3 lit. a DSGVO, die die Clinic prüfen soll.
-- Lokaler Bestand des Betreibers: Der Store wird bei einem Neuaufbau aus dem Cache neu geschrieben. Der Cache (Protokoll-XML und Zwischenergebnisse) bleibt, solange das Projekt läuft; er ist die Quelle jedes Neuaufbaus (`04-takedown-verfahren.md`, „Was fehlt“, Punkt 6).
-- E-Mails von Betroffenen: [OFFEN: Vorschlag des Entwurfs: drei Jahre nach Abschluss des Falls, weil Löschungen nachweisbar sein müssen; der Betreiber entscheidet].
-- Hoster-Logs: [OFFEN: Die Dauer nennt der Hoster; im Betreiberdatei-Feld `hosting.log_retention`].
-- Einzelne Reden auf begründetes Verlangen: nach `04-takedown-verfahren.md`.
+| Betroffene | Daten und Quelle |
+|---|---|
+| Aktuelle und ehemalige Abgeordnete | Namen, Kennungen, Funktionen und Fraktionen aus DIP und Protokollen. Mandats- und Zugehörigkeitszeiten aus den MdB-Stammdaten. Einzelstimmen einschließlich nicht abgegebener Stimmen von bundestag.de. Daraus berechnete Gruppenzuordnungen und Kennzahlen. Politische Meinungen können erkennbar sein. |
+| Personen mit Profil bei abgeordnetenwatch.de | Profil-ID und URL, Geburtsjahr, Geschlecht, Beruf, Wahlkreis und Bundesland aus der API. |
+| Redner mit und ohne Mandat, darunter Regierungsmitglieder und Gäste | Name, Rolle, Volltext, Fundstelle und Umfang aus dem Plenarprotokoll. Neben Reden auch Fragen, Antworten, Kurzinterventionen und weitere Beiträge. |
+| Im Wortlaut genannte Dritte | Namen und Aussagen über Personen, möglicherweise auch Kinder, Gesundheitsdaten, Religion oder Straftatbezüge. Keine personenbezogene Erschließung dieser Erwähnungen. Die Zahl der Betroffenen ist unbekannt. |
+| Personen, die Anfragen oder Meldungen schicken | Absenderadresse oder GitHub-Kennung, Zeitpunkt, Inhalt, gegebenenfalls Nachweise, Aktenzeichen und Bearbeitungsverlauf. Nachrichten können sensible Angaben enthalten. |
 
-## Technische und organisatorische Maßnahmen (Abs. 1 lit. g, Art. 32), soweit im Repository belegt
+**Umfang im lokalen Referenzbestand am 15.12.2026.** 806 Sitzungen vom 22.10.2013 bis 13.11.2026, 61.103 Reden, 46.510 Beiträge und 502.697 Einzelstimmen in 736 Abstimmungen. 6.429 Einträge in `mps` verweisen auf 1.876 verschiedene `person_id`. Das ist keine Zählung der im Text genannten Dritten. Die Zugehörigkeitstabelle umfasst 1.498 verschiedene MdB-Kennungen.
 
-- Die Website ist statisch; sie verarbeitet keine Eingaben der Besucher und kennt kein Login.
-- Der Aufbau des Bestands läuft lokal beim Betreiber. Der Bestand liegt in einem eigenen privaten Verzeichnis und wird nicht vollständig auf den Server kopiert (TODOS.md, „Site hosting plan“: `data/` is not deployed wholesale).
-- Datenstände tragen eine Prüfsummendatei (`SHA256SUMS`). Das Veröffentlichungsskript überschreibt nie ein vorhandenes Verzeichnis oder einen vorhandenen Tag (`scripts/publish_dip_pulse_data.py`).
-- Zugangsdaten (Zenodo-Tokens) liegen im Schlüsselbund des Betreibers, nie im Repository (TODOS.md).
-- Meldung von Sicherheitslücken: GitHub Private Vulnerability Reporting, `SECURITY.md`.
-- OFFEN: Festplattenverschlüsselung des Rechners, auf dem der Bestand liegt; Sicherungskopien (wo, wie lange, verschlüsselt); Zwei-Faktor-Anmeldung bei GitHub, Zenodo und beim Hoster. Das Repository belegt nichts davon; der Betreiber trägt es ein.
-- OFFEN: Wer außer dem Betreiber Zugriff hat (Annahme: niemand).
+Das Projekt legt keine Profilfelder für private Anschriften, Fotos oder soziale Netzwerke an. Der Wortlaut kann solche Angaben dennoch enthalten. Separat ausgezeichnete Zwischenrufe und Reaktionen werden ausgelassen, im Absatz gedruckte können erhalten bleiben (Ausnahmen in `LICENSE-DATA.md`). Der lokale Quellenbestand einschließlich der vollständigen Stammdaten-ZIP geht über die veröffentlichten Spalten hinaus.
 
-## Änderungen an diesem Verzeichnis
+## Empfänger und Übermittlungen
 
-Neu fassen bei jeder neuen Quelle, jedem neuen Empfänger und jeder neuen Datenkategorie, zum Beispiel wenn Zwischenrufe gelesen werden (TODOS.md, „Zwischenrufe“) oder KI-Zusammenfassungen zurückkommen. [OFFEN: Datum der ersten Fassung durch den Betreiber.]
+- **Öffentlichkeit weltweit.** GitHub stellt den Quellcode, Testauszüge, Zuordnungsentscheidungen und Issues bereit. Hinzu kommen mit dem ersten Hauptdatenstand die exportierten Daten. Empfänger können Kopien behalten und durchsuchen. Private Korrespondenz gehört weder in Issues noch in Änderungen oder deren Begründungen.
+- **GitHub.** GitHub B.V. und GitHub, Inc. verarbeiten Daten auch in den USA. [GitHub nennt](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement#international-data-transfers) seine Zertifizierung unter dem EU–US Data Privacy Framework und für weitere Übermittlungen regelmäßig Standardvertragsklauseln. Der [Angemessenheitsbeschluss der Kommission](https://commission.europa.eu/law/law-topic/data-protection/international-dimension-data-protection/adequacy-decisions_en) gilt für teilnehmende US-Organisationen im erfassten Umfang (Art. 45). Die Anbieterangabe belegt keinen gesonderten Klauselvertrag des Betreibers für alle veröffentlichten Inhalte.
+- **Quellen.** DIP, bundestag.de und abgeordnetenwatch.de erhalten Abrufe des Projekts. Bei der Namenssuche erhält abgeordnetenwatch.de Vor- und Nachnamen als URL-Parameter.
+- **Kontakt.** Der für das Postfach eingesetzte Dienst erhält Nachrichten und Zustelldaten. Die Zuordnung zum Postfach gehört ins private Betreiberblatt.
+- **Zenodo.** Beim ersten Hauptdatenstand keine Übermittlung. Vor dem ersten stabilen Datenstand die Bedingungen aus ADR 0003 Nr. 1, Beschränkung veröffentlichter Fassungen und die Grundlage der Übermittlung an CERN prüfen. Die Kommission erkennt die Schweiz als angemessen an. [CERN ist eine internationale Organisation mit eigenem Datenschutzregime](https://about.zenodo.org/privacy-policy/). Der Standort allein belegt die Anwendbarkeit dieses Beschlusses auf CERN nicht.
+- **Eigene Website.** Vor dem Start Anbieter, Ort, Empfänger, etwaige Drittlandübermittlungen, Vertrag nach Art. 28 bei Auftragsverarbeitung, Zugriffsrechte und Schutzmaßnahmen dokumentieren. Erforderlichkeit, Datenfelder, Rechtsgrundlage und Löschfrist für Protokolle mit dem tatsächlichen Betrieb abgleichen und `hosting.log_retention` sowie die Datenschutzerklärung aktualisieren.
+
+## Fristen und Löschung
+
+- **Datenstände und öffentliche Nachweise.** Dauerhafte Versionierung zur Nachprüfbarkeit von Zitaten. Bei einem Verlangen die weitere Verfügbarkeit im Einzelfall prüfen, auch bei älteren Versionen, Testdateien, Git-Verlauf und Kopien. Die Archiventscheidung allein begründet keine Ausnahme nach Art. 17 Abs. 3 lit. a.
+- **Lokale Quelldateien und Arbeitsbestand.** Für Wiederaufbau, Korrekturen und stabile Kennungen während des Betriebs aufbewahren. Beim Neuaufbau wird der Arbeitsbestand ersetzt. Bei Projektende und bei Verlangen prüfen, welche Quelldateien, Zwischenergebnisse und Sicherungen noch erforderlich sind. Entbehrliche Kopien löschen.
+- **Korrespondenz (beschlossen am 15.12.2026).** Bei Fallabschluss löscht der Betreiber gewöhnliche Nachrichten und entbehrliche Nachweise. Für Betroffenenanfragen bewahrt er zum Nachweis der Bearbeitung nur eine Fallnotiz mit Aktenzeichen, Anliegen, Entscheidung, Begründung und Fristen auf. Drei Jahre nach Fallabschluss löscht er die Notiz. Dauert ein Streit darüber hinaus an, bewahrt er nur die dafür erforderlichen Unterlagen bis zum Ende des Streits auf und löscht sie dann.
+- **Vertrauliche Meldungen auf GitHub.** Es gilt dieselbe Frist wie für Korrespondenz. GitHub beschreibt für nicht veröffentlichte Meldungen keine eigene Löschfunktion (Stand 17.12.2026). Bei Fallabschluss schließt der Betreiber die Meldung, ohne sie zu veröffentlichen, entfernt persönliche Angaben aus Text und Kommentaren, soweit GitHub das zulässt, und beantragt die Löschung beim GitHub-Support. Die Fallnotiz liegt außerhalb von GitHub.
+- **Issues.** Fehlerberichte nach Klärung schließen. Der öffentliche Verlauf bleibt als Nachweis der Korrektur zugänglich. Unnötige private Angaben bei Kenntnis entfernen oder die Entfernung bei GitHub veranlassen.
+
+## Technische und organisatorische Maßnahmen
+
+- Lokaler Aufbau mit getrenntem Arbeitsbereich für Quelldateien und temporäre Kopien. Das private Arbeitsverzeichnis des Stores hat Modus `0700`. Veröffentlicht werden die vorgesehenen Exportdateien. Der vollständige Cache bleibt lokal.
+- Das private Betreiberblatt hält Geräteschutz, Zugriffsberechtigte, Sicherungen und Kontoschutz fest. Kontaktdaten und Fallregister werden getrennt von Git und Export geführt. Die [Wiederherstellungsanleitung](../../stable-ids.md#backup-and-recovery) beschreibt die zusammengehörigen Dateien.
+- Prüfsummen, Versionskennungen und Schutz gegen Überschreiben im Veröffentlichungsskript. Sicherheitslücken und Betroffenenanfragen kommen vertraulich über GitHub Private Vulnerability Reporting oder an info-open-parlament@proton.me. Nicht veröffentlichte Meldungen sehen der Betreiber als einziger Administrator, die meldende Person und GitHub als Plattform.
+- Bei begründetem Verlangen gemäß [ADR 0007](../../adr/0007-erase-a-units-text-on-request.md) den Text der betroffenen Einheit für den nächsten Hauptdatenstand entfernen. Die Prüfung von Store und Export weist verbliebenen Text in als gelöscht markierten Datensätzen zurück. Wiederholungen und weitere Fundstellen separat prüfen. Öffentlich erscheint zum Fall nur das neutrale Aktenzeichen mit dem standardisierten Grund. Die Quelle und bereits heruntergeladene Kopien bleiben außerhalb der Kontrolle des Betreibers.
+
+Bei Änderungen an Quellen, Verarbeitungszwecken, Betroffenengruppen, Empfängern, Fristen oder Schutzmaßnahmen aktualisiert der Betreiber das Verzeichnis und prüft die Risiken erneut.
