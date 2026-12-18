@@ -146,9 +146,32 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(self.run_tool(root, "--check").returncode, 0)
             self.assertEqual(css.read_text(encoding="utf-8"), CSS.replace("--s5: 24px;", "--s5: 23px;"))
 
+    # Value: protects=a DESIGN.md the parser cannot read stops both modes with exit 2 and its message, and site.css stays as it was; fails_when=main lets the TokenError escape as a traceback, exits 1 as if only the block were stale, or writes site.css first; why_new=CommandTests ran only readable front matter; seam=none (runs the command by path on a copy); no_claim=which YAML forms count as unreadable (FrontMatterTests)
+    def test_front_matter_it_cannot_read_exits_2_and_leaves_the_stylesheet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts/render/assets").mkdir(parents=True)
+            shutil.copy(RENDER / "tokens.py", root / "scripts/render/tokens.py")
+            css = root / "scripts/render/assets/site.css"
+            css.write_text(CSS, encoding="utf-8")
+            (root / "DESIGN.md").write_text(DESIGN.replace("  xl: 24px", "  xl: 24px # a trailing comment"), encoding="utf-8")
+            for arguments in ((), ("--check",)):
+                with self.subTest(arguments=arguments):
+                    result = self.run_tool(root, *arguments)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("ERROR [design-tokens]", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(css.read_text(encoding="utf-8"), CSS)
+
+    # Value: protects=site.css with its markers missing, doubled or out of order is refused with TokenError, which main reports as exit 2, never rewritten around the wrong span; fails_when=the count or order check in with_block is dropped, so a doubled marker loses the CSS between the pairs or a reversed pair raises IndexError past main; why_new=only a stylesheet without markers was tried; seam=none; no_claim=none
     def test_a_stylesheet_without_its_markers_is_refused(self) -> None:
-        with self.assertRaises(tokens.TokenError):
-            tokens.with_block("body { margin: 0; }", "x")
+        begin, end = tokens.BEGIN, tokens.END
+        for stylesheet in (
+            "body { margin: 0; }", f"{begin}\nbody {{}}\n", f"body {{}}\n{end}\n", f"{end}\n{begin}\n",
+            f"{begin}\n{end}\n{begin}\n{end}\n", f"{begin}\n{begin}\n{end}\n",
+        ):
+            with self.subTest(stylesheet), self.assertRaises(tokens.TokenError):
+                tokens.with_block(stylesheet, "x")
 
 
 LIGHT = ":root"

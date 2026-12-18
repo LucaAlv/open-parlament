@@ -69,6 +69,28 @@ class StaticFilesTests(unittest.TestCase):
         static.prune(self.out)
         self.assertLessEqual(set(mine), set(files(self.out)))
 
+    # Value: protects=a write that stops part-way (full disk, killed build) never leaves a cut file under a name pages link, and the next write and prune leave the tree of a fresh build; fails_when=write() writes the hashed or font name in place instead of through a temporary file; why_new=the prune test seeds a leftover .tmp, but no test makes a write fail; seam=none (Path.write_bytes patched to write half the bytes and raise, as a full disk would); no_claim=a crash inside os.replace itself
+    def test_a_write_that_stops_part_way_leaves_no_cut_file_under_a_linked_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            static.write(Path(tmp))
+            fresh = files(Path(tmp))
+        real_write = Path.write_bytes
+
+        def cut(path: Path, data: bytes) -> int:
+            real_write(path, data[: len(data) // 2])
+            raise OSError("disk full")
+
+        with mock.patch.object(Path, "write_bytes", cut), self.assertRaises(OSError):
+            static.write(self.out)
+        left = files(self.out)
+        self.assertTrue(left)
+        for name in left:
+            with self.subTest(name):
+                self.assertTrue(name.endswith(".tmp"), "a cut file stands under a name pages link")
+        static.write(self.out)
+        static.prune(self.out)
+        self.assertEqual(files(self.out), fresh)
+
     def test_prune_without_an_assets_directory_does_nothing(self) -> None:
         static.prune(self.out)
         self.assertEqual(files(self.out), {})
