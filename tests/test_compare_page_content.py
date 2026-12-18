@@ -17,7 +17,7 @@ import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scri
 import build_demo_site as demo
 import compare_page_content as compare
 
-KINDS = r"text|label|link|data|state|id|style|number"
+KINDS = r"text|label|link|data|state|cell|id|style|number"
 
 
 def run_cli(*args: str) -> tuple[int, str, str]:
@@ -108,7 +108,8 @@ class TextTests(unittest.TestCase):
         def cells(*values) -> str:
             return "<table><tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr></table>"
         self.assertEqual(kinds(cells("1", "23"), cells("12", "3")), ["text"])
-        self.assertEqual(kinds(cells("1", "23"), cells("1 23", "")), ["text"])
+        # 23 moved into the first cell: both cells now cover other text.
+        self.assertEqual(kinds(cells("1", "23"), cells("1 23", "")), ["text", "cell", "cell"])
         self.assertEqual(kinds(cells("1", "23"), cells("1", "23")), [])
 
     def test_an_empty_cell_is_content(self) -> None:
@@ -119,6 +120,15 @@ class TextTests(unittest.TestCase):
         # Value: protects=an empty header cell is a token too, so a header that moves to another column is a difference; fails_when=th is dropped from the cell tags and only td yields the empty-cell token; why_new=the rows above use td only; seam=none; no_claim=none beyond protects
         header = "<table><tr><th></th><th>Ja</th></tr></table>"
         self.assertEqual(kinds(header, header.replace("<th></th><th>Ja</th>", "<th>Ja</th><th></th>")), ["text"])
+
+    def test_a_figure_moved_between_cells_with_text_is_reported(self) -> None:
+        def row(header, cell) -> str:
+            return f'<table><tr><th scope="row">{header}</th><td class="num">{cell}</td></tr></table>'
+        found = kinds(row("KW 51 2026", "12"), row("KW 51", "2026 12"))
+        self.assertTrue(found)
+        self.assertEqual(set(found), {"cell"})
+        self.assertEqual(kinds(row("KW 51 2026", "12"), row("<span>KW 51 2026</span>", "<b>12</b>")), [])
+        self.assertEqual(kinds(row("KW 51 2026", "12"), '<table><tr><td>KW 51 2026</td><td>12</td></tr></table>'), ["cell"])
 
     def test_script_style_and_dev_only_text_is_not_compared(self) -> None:
         old = '<p>a</p><script>var n = 1;</script><div class="dev-only">API 12</div><style>p{}</style>'
@@ -271,6 +281,8 @@ class LinkTests(unittest.TestCase):
     def test_a_link_that_now_covers_other_text_is_reported(self) -> None:
         self.assertEqual(kinds('<p><a href="#a">SPD</a> 12 CDU 7</p>', '<p><a href="#a">SPD 12</a> CDU 7</p>'), ["link"])
         self.assertEqual(kinds('<p><a href="#a">SPD 12</a> CDU 7</p>', '<p><a href="#a">SPD</a> 12 CDU 7</p>'), ["link"])
+        _, out, _ = compare_pages('<p><a href="#a">SPD</a> 12 CDU 7</p>', '<p><a href="#a">SPD 12</a> CDU 7</p>')
+        self.assertEqual(differences(out), [("link", '#a now covers "SPD 12" (was "SPD")')])
 
     def test_an_edited_figure_inside_a_link_is_one_difference(self) -> None:
         self.assertEqual(kinds('<p>Seite <a href="#x">12 Reden</a> hier</p>', '<p>Seite <a href="#x">13 Reden</a> hier</p>'), ["text"])
@@ -278,6 +290,11 @@ class LinkTests(unittest.TestCase):
     def test_a_lost_and_an_added_link_are_reported(self) -> None:
         self.assertEqual(kinds('<p>Quelle <a href="#x">DIP</a></p>', "<p>Quelle DIP</p>"), ["link"])
         self.assertEqual(kinds("<p>Quelle DIP</p>", '<p>Quelle <a href="#x">DIP</a></p>'), ["link"])
+
+    def test_a_target_on_an_element_that_does_not_link_is_not_a_link(self) -> None:
+        self.assertEqual(kinds('<p><a href="/x.html">Mehr</a></p>', '<p><span href="/x.html">Mehr</span></p>'), ["link"])
+        self.assertEqual(kinds('<img src="/a.png" alt="A">', '<span src="/a.png" title="A"></span>'), ["link"])
+        self.assertEqual(kinds('<form action="/s"><p>x</p></form>', '<form action="/s"><p>x</p></form>'), [])
 
     def test_a_wrapper_that_moves_a_link_with_its_text_is_not_a_difference(self) -> None:
         self.assertEqual(kinds('<p>a <a href="#x">b</a> c</p>', '<div><p>a</p><section><a href="#x">b</a></section><p>c</p></div>'), [])
@@ -330,6 +347,32 @@ class StyleTests(unittest.TestCase):
         bar = '<span class="bar" style="width:34%" title="SPD: 12"></span>'
         self.assertEqual(kinds(f"{bar}<b>12</b>", f"<b>12</b>{bar}"), [])
 
+    def test_a_bar_with_a_state_before_or_after_its_count_is_the_same_content(self) -> None:
+        bar = '<span class="spark-bar open" style="height:34%"></span>'
+        self.assertEqual(kinds(f"<li>{bar}<b>12</b></li>", f"<li><b>12</b>{bar}</li>"), [])
+
+    def test_a_bar_moved_to_another_row_is_reported(self) -> None:
+        def bar(width) -> str:
+            return f'<span class="week-bar"><span style="width:{width}%;background:#000"></span></span>'
+        old = f"<ul><li>SPD {bar(12)} 12</li><li>CDU {bar(7)} 7</li></ul>"
+        new = f"<ul><li>SPD 12</li><li>CDU {bar(12)}{bar(7)} 7</li></ul>"
+        found = kinds(old, new)
+        self.assertTrue(found)
+        self.assertEqual(set(found), {"style"})
+
+    def test_two_bars_of_one_row_that_swap_widths_are_reported(self) -> None:
+        self.assertEqual(kinds('<p>x<i style="width:1%"></i><i style="width:2%"></i></p>',
+                               '<p>x<i style="width:2%"></i><i style="width:1%"></i></p>'), ["style", "style"])
+
+    def test_the_two_mini_bars_keep_their_metric(self) -> None:
+        def mini(first, second) -> str:
+            return f'<a href="#t">TOP 1 <span class="mini-bars">{first}{second}</span> 2 Reden</a>'
+        old = mini('<i style="width:66.67%"></i>', '<b style="width:80.56%"></b>')
+        self.assertEqual(kinds(old, old), [])
+        found = kinds(old, mini('<b style="width:66.67%"></b>', '<i style="width:80.56%"></i>'))
+        self.assertTrue(found)
+        self.assertEqual(set(found), {"style"})
+
     def test_a_width_written_without_a_leading_zero_or_with_a_sign_is_read_whole(self) -> None:
         self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:0.5%"></i>'), [])
         self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:5%"></i>'), ["style"])
@@ -367,6 +410,13 @@ class StateTests(unittest.TestCase):
             return f'<nav><a href="#a" {first}>Eins</a><a href="#b" {second}>Zwei</a></nav>'
         self.assertEqual(kinds(nav('aria-current="page"', ""), nav("", 'aria-current="page"')), ["state"])
         self.assertEqual(kinds(nav('aria-current="page"', ""), nav('aria-current="page"', "")), [])
+
+    def test_a_state_or_data_value_that_now_covers_other_text_is_reported(self) -> None:
+        self.assertEqual(kinds("<div hidden><p>A</p><p>B</p></div>", "<div><p hidden>A</p><p>B</p></div>"), ["state"])
+        self.assertEqual(kinds('<tr class="muted"><td>A</td><td>B</td></tr>', '<tr><td class="muted">A</td><td>B</td></tr>'), ["state"])
+        self.assertEqual(kinds('<article data-bill-row="1"><h3>T</h3><p>x</p></article>',
+                               '<article><h3 data-bill-row="1">T</h3><p>x</p></article>'), ["data"])
+        self.assertEqual(kinds('<p class="muted">A <b>B</b></p>', '<p><span class="muted">A <b>B</b></span></p>'), [])
 
     def test_hidden_is_lost_or_gained(self) -> None:
         self.assertEqual(kinds("<p hidden>a</p>", "<p>a</p>"), ["state"])
@@ -446,7 +496,7 @@ class SkippedTests(unittest.TestCase):
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M0 0", "13")), ["text"])
 
 
-NOT_COMPARED = "Not compared: wording, order, place, bar widths and states"
+NOT_COMPARED = "Not compared: wording, order, place, table cells, labels that are no number, ids, bar widths, states and Fraktion classes"
 
 
 def numbers(old: str, new: str) -> list[str]:

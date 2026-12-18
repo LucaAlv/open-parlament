@@ -18,19 +18,29 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
 * ``label``: hover texts and dates (``data-tip``, ``title``, ``aria-label``,
   ``alt``, ``placeholder``, ``datetime``), by order: which attribute holds a
   text does not matter.
-* ``link``: ``href``, ``src``, ``action`` and a meta refresh target, by place.
+* ``link``: ``href``, ``src`` and ``action`` on an element that follows or loads
+  them (``LINK_ATTRS``: ``<span href>`` links nowhere) and a meta refresh target, by place.
 * ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place.
 * ``state``: ``aria-current``, ``hidden`` and the meaning of each class in
   ``MEANING_CLASSES``, by place. On an element without text the entry also
   carries its percentages and hover text, so "open" on the wrong one of two bars
   is a difference.
+* ``cell``: every table cell, by place, so a figure that moves into the next cell
+  is a difference even where the words stay in order.
 * ``id``: every id of the old page: lost, moved to other content or now there twice.
-* ``style``: percentages in inline styles (bar widths), by order.
+* ``style``: percentages in inline styles (bar widths), by place. A bar whose tag
+  says which figure it draws (``BAR_METRICS``) is named by that figure.
 
-A place is the number of text tokens before an element (for a link also at its
-end). Comparing the texts maps old places to new ones; an entry inside a changed
-stretch matches any place in the stretch that replaced it. So one figure edited
-inside a link is one difference, and a link that moves to another row is one too.
+A place is the text an element covers: the number of text tokens before it and
+at its end. So ``hidden`` moved from a wrapper onto its first child, or a figure
+moved between cells, is a difference, while a wrapper around the same text is
+not. An element without text (a bar, an icon) covers none: it takes the place of
+its owner, the nearest enclosing element with text, a table cell or the page, and
+within one owner the entries of a kind keep their order. So a bar may stand
+before or after its count, but not in another row. Comparing the texts maps old
+places to new ones; an entry inside a changed stretch matches any place in the
+stretch that replaced it. So one figure edited inside a link is one difference,
+and a link that moves to another row is one too.
 
 Skipped and counted per side: ``script``, ``style``, nodes with class
 ``dev-only``, ``data-component``, inline values that are no percentage, Fraktion
@@ -40,7 +50,7 @@ inline values: DESIGN.md moves them into classes.
 
 ``--multiset`` is the fallback for a change of copy and structure together: it
 compares the multisets of numeric tokens, link targets and ``data-*`` values and
-says that wording, order, place, bar widths and states were not compared.
+says what it did not compare.
 
 Byte-identical pages are counted and not parsed, so the skipped counts cover the
 parsed pages only. Two separate demo builds of the same data differ in one page,
@@ -163,7 +173,12 @@ DEV_ONLY_CLASS = "dev-only"
 #: SVG shapes: their coordinates are not compared, so their attributes are not read.
 SVG_SHAPES = frozenset({"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"})
 LABEL_ATTRS = ("data-tip", "title", "aria-label", "alt", "placeholder", "datetime")
-LINK_ATTRS = ("href", "src", "action")
+#: A target is a link only on an element that follows or loads it: ``<span href>`` links nowhere.
+LINK_ATTRS = {
+    "href": frozenset({"a", "area", "link", "base"}),
+    "src": frozenset({"img", "iframe", "source", "video", "audio", "embed", "track", "input"}),
+    "action": frozenset({"form"}),
+}
 #: A link of one of these relations loads the page's look, not its content.
 ASSET_RELS = frozenset({
     "stylesheet", "icon", "shortcut", "preload", "modulepreload", "prefetch", "apple-touch-icon", "manifest",
@@ -187,6 +202,12 @@ MEANING_CLASSES = {
     "muted": "muted",
     "is-active": "active",
     "spark-gap": "spark gap",
+}
+#: Bars whose tag says which figure they draw: ``(class of the parent, tag)``. A restyle that renames
+#: either adds one line here and still diffs empty.
+BAR_METRICS = {
+    ("mini-bars", "i"): "Redeanteil",
+    ("mini-bars", "b"): "Textumfang",
 }
 #: Classes that carry a meaning only next to a class of their own: ``vote-badge yes``, ``week-delta up``.
 BADGE_STIMMEN = ("yes", "no", "abstain", "absent")
@@ -225,6 +246,8 @@ class Entry:
     end: int
     #: What a changed value is paired within: the attribute name of a ``data-*`` value.
     family: str = ""
+    #: The how-manieth entry of its kind without text of its own in the same owner (see ``extract``).
+    slot: int = 0
 
 
 @dataclass
@@ -233,10 +256,11 @@ class Content:
 
     tokens: list[str] = field(default_factory=list)
     labels: list[str] = field(default_factory=list)
-    percents: list[str] = field(default_factory=list)
+    percents: list[Entry] = field(default_factory=list)
     links: list[Entry] = field(default_factory=list)
     data: list[Entry] = field(default_factory=list)
     states: list[Entry] = field(default_factory=list)
+    cells: list[Entry] = field(default_factory=list)
     ids: list[Entry] = field(default_factory=list)
     skips: Counter = field(default_factory=Counter)
     #: A Fraktion class was read (and kept) on this page.
@@ -248,6 +272,9 @@ class _Frame:
     """What one open element collects until its end tag."""
 
     start: int
+    classes: list[str] = field(default_factory=list)
+    #: Where this element's entries waiting for an owner begin in the list of waiting entries.
+    waiting_from: int = 0
     links: list[str] = field(default_factory=list)
     data: list[tuple[str, str]] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
@@ -266,16 +293,16 @@ def squash(text: str) -> str:
     return " ".join(text.split())
 
 
-def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool) -> None:
+def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool, parent: _Frame | None) -> None:
     attrs = node.attrs
     for attr in LABEL_ATTRS:
         label = squash(attrs.get(attr, ""))
         if label:
             frame.labels.append(label)
             content.labels.append(label)
-    for attr in LINK_ATTRS:
+    for attr, tags in LINK_ATTRS.items():
         target = attrs.get(attr, "").strip()
-        if target:
+        if target and node.tag in tags:
             frame.links.append(target)
     if node.tag == "meta" and attrs.get("http-equiv", "").lower() == "refresh":
         target = META_REFRESH_TARGET.search(attrs.get("content", ""))
@@ -288,6 +315,8 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
             frame.data.append((attr, squash(value)))
     if attrs.get("id", "").strip():
         frame.ids.append(attrs["id"].strip())
+    metric = next((name for (parent_class, tag), name in BAR_METRICS.items()
+                   if tag == node.tag and parent is not None and parent_class in parent.classes), "")
     for declaration in attrs.get("style", "").split(";"):
         if not declaration.strip():
             continue
@@ -295,13 +324,12 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
         if not figures:
             content.skips["inline value"] += 1
         for figure in figures:
-            frame.percents.append(f"{float(figure):g}%")
-            content.percents.append(frame.percents[-1])
+            frame.percents.append(f"{metric} {float(figure):g}%" if metric else f"{float(figure):g}%")
     if attrs.get("aria-current", "false") not in ("", "false"):
         frame.states.append(f"aria-current={attrs['aria-current']}")
     if "hidden" in attrs:
         frame.states.append("hidden")
-    classes = attrs.get("class", "").split()
+    classes = frame.classes
     frame.states += class_meanings(classes)
     for name in classes:
         if FRAKTION_CLASS.match(name):
@@ -318,12 +346,28 @@ def _bundle(states: list[str], frame: _Frame) -> str:
     return " + ".join(states) + (f" ({', '.join(figures)})" if figures else "")
 
 
+def _place(waiting: list[tuple[str, str, str]], content: Content, start: int, end: int) -> None:
+    """Entries of elements without text get the place of their owner and, per kind and attribute, a slot in their order."""
+    slots: Counter = Counter()
+    for kind, value, family in waiting:
+        getattr(content, kind).append(Entry(value, start, end, family, slots[kind, family]))
+        slots[kind, family] += 1
+
+
 def extract(markup: str, *, fraktion: bool = True) -> Content:
-    """What the page holds. ``fraktion=False`` leaves Fraktion classes out and counts them (D7)."""
+    """What the page holds. ``fraktion=False`` leaves Fraktion classes out and counts them (D7).
+
+    A state, ``data-*`` value or width on an element with text is placed by the text it covers, so one that
+    moves from a wrapper to its first child is a difference. An element without text (a bar, an icon) has no
+    text to cover: its entries wait for their owner, the nearest enclosing element with text, a table cell or
+    the page, and take its place. So a bar may stand before or after its count, but not in another row.
+    Within one owner the entries of a kind keep their order (``slot``).
+    """
     content = Content()
     tokens = content.tokens
     skipping: Node | None = None
     frames: list[_Frame] = []
+    waiting: list[tuple[str, str, str]] = []
     for kind, item in events(read_tree(markup)):
         if skipping is not None:
             if kind == EXIT and item is skipping:
@@ -338,31 +382,47 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
                 content.skips[node.tag] += 1
                 skipping = node
                 continue
-            if DEV_ONLY_CLASS in node.attrs.get("class", "").split():
+            classes = node.attrs.get("class", "").split()
+            if DEV_ONLY_CLASS in classes:
                 content.skips[DEV_ONLY_CLASS] += 1
                 skipping = node
                 continue
-            frame = _Frame(len(tokens))
+            parent = frames[-1] if frames else None
+            frame = _Frame(len(tokens), classes, len(waiting))
             frames.append(frame)
             if node.tag in SVG_SHAPES:
                 content.skips["SVG shape"] += 1
             elif node.tag == "link" and ASSET_RELS & set(node.attrs.get("rel", "").lower().split()):
                 content.skips["asset link"] += 1
             else:
-                _read_attributes(node, frame, content, fraktion)
+                _read_attributes(node, frame, content, fraktion, parent)
             continue
         frame = frames.pop()
         textless = len(tokens) == frame.start
         content.links += [Entry(target, frame.start, len(tokens)) for target in frame.links]
-        content.data += [Entry(f'{attr}="{value}"', frame.start, frame.start, attr) for attr, value in frame.data]
         content.ids += [Entry(name, frame.start, frame.start) for name in frame.ids]
         states = frame.states + frame.fraktion
+        own: list[tuple[str, str, str]] = [("data", f'{attr}="{value}"', attr) for attr, value in frame.data]
         if states and textless:
-            content.states.append(Entry(_bundle(states, frame), frame.start, frame.start))
+            own.append(("states", _bundle(states, frame), ""))
         else:
-            content.states += [Entry(state, frame.start, frame.start) for state in states]
-        if textless and node.tag in CELL_TAGS:
+            own += [("states", state, "") for state in states]
+        own += [("percents", percent, "") for percent in frame.percents]
+        cell = node.tag in CELL_TAGS
+        if cell and textless:
             tokens.append(EMPTY_CELL)
+        if textless and not cell and frames:
+            waiting += own
+            continue
+        if textless:
+            waiting += own
+        else:
+            for kind_name, value, family in own:
+                getattr(content, kind_name).append(Entry(value, frame.start, len(tokens), family))
+        _place(waiting[frame.waiting_from:], content, frame.start, len(tokens))
+        del waiting[frame.waiting_from:]
+        if cell:
+            content.cells.append(Entry("header cell" if node.tag == "th" else "cell", frame.start, len(tokens)))
     return content
 
 
@@ -439,7 +499,7 @@ KIND_LIMIT = 25
 #: Most tokens of one side a difference line prints.
 SHOWN_TOKENS = 12
 CONTEXT_TOKENS = 4
-KIND_ORDER = ("text", "label", "link", "data", "state", "id", "style", "number")
+KIND_ORDER = ("text", "label", "link", "data", "state", "cell", "id", "style", "number")
 
 
 @dataclass(frozen=True)
@@ -518,7 +578,7 @@ def placed_differences(
             if starts[position] > high:
                 break
             candidate = indexes[position]
-            if candidate not in taken and end_low <= new[candidate].end <= end_high:
+            if candidate not in taken and end_low <= new[candidate].end <= end_high and new[candidate].slot == entry.slot:
                 found = candidate
                 break
         if found is None:
@@ -535,14 +595,19 @@ def placed_differences(
             still_old.append(entry)
             continue
         left.remove(same)
-        found.append((entry.start, Difference(
-            kind, f"{entry.value} moved: {_where(old_tokens, entry.start)} -> {_where(new_tokens, same[1].start)}")))
+        before, after = _where(old_tokens, entry.start), _where(new_tokens, same[1].start)
+        if before == after:
+            # Same start, other end: say what it covers now.
+            covered = f"now covers {_shown(new_tokens[same[1].start:same[1].end])} (was {_shown(old_tokens[entry.start:entry.end])})"
+            found.append((entry.start, Difference(kind, f"{entry.value} {covered}")))
+            continue
+        found.append((entry.start, Difference(kind, f"{entry.value} moved: {before} -> {after}")))
     # A different value at the same place: it changed.
     lost: list[Entry] = []
     for entry in still_old:
         low, high = places.allowed(entry.start)
         end_low, end_high = places.allowed(entry.end)
-        same = next((pair for pair in left if pair[1].family == entry.family
+        same = next((pair for pair in left if pair[1].family == entry.family and pair[1].slot == entry.slot
                      and low <= pair[1].start <= high and end_low <= pair[1].end <= end_high), None)
         if same is None:
             lost.append(entry)
@@ -585,10 +650,12 @@ def compare_content(old: Content, new: Content) -> list[Difference]:
     places = PlaceMap(hunks)
     found = sequence_differences("text", old.tokens, new.tokens)
     found += sequence_differences("label", old.labels, new.labels)
-    for kind, before, after in (("link", old.links, new.links), ("data", old.data, new.data), ("state", old.states, new.states)):
+    for kind, before, after in (
+        ("link", old.links, new.links), ("data", old.data, new.data), ("state", old.states, new.states),
+        ("cell", old.cells, new.cells), ("style", old.percents, new.percents),
+    ):
         found += placed_differences(kind, before, after, places, old.tokens, new.tokens)
     found += id_differences(old.ids, new.ids, places, old.tokens, new.tokens)
-    found += sequence_differences("style", old.percents, new.percents)
     return found
 
 
@@ -596,7 +663,7 @@ STARTS_WITH_NUMBER = re.compile(r"^[+\-\u2212\u00b1]?\d")
 MULTISET_KINDS = ("number", "link", "data")
 MULTISET_NOTE = (
     "Compared as multisets: numeric tokens (text and labels), link targets and data-* values. "
-    "Not compared: wording, order, place, bar widths and states."
+    "Not compared: wording, order, place, table cells, labels that are no number, ids, bar widths, states and Fraktion classes."
 )
 
 
@@ -769,7 +836,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "for copy and structure that change together: compare only the multisets of numeric tokens, "
-            "link targets and data-* values, ignoring words, order, place, bar widths and states"
+            "link targets and data-* values, ignoring words, order, place, table cells, labels that are no number, ids, bar widths, states and Fraktion classes"
         ),
     )
     return parser

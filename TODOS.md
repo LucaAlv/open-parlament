@@ -2564,34 +2564,29 @@ Done when:
 
 ### Page content compare: what the /land review of 2026-12-17 and the ship review of 2026-12-18 leave open
 
-**What:** Points the /land review and the ship review (red team, Claude adversarial, Codex adversarial and structured) of `scripts/compare_page_content.py` and `tests/_page.py` (render plan step 1, L5) found and left. None of them is a figure or link the tool misses on a page the build makes today. It fixed two: a long inserted stretch no longer hides every later difference, and an empty path no longer reads as the current directory.
+**What:** Points the /land review and the ship review (red team, Claude adversarial, Codex adversarial and structured) of `scripts/compare_page_content.py` and `tests/_page.py` (render plan step 1, L5) found and left. None of them is a figure or link the tool misses on a page the build makes today. /land fixed two: a long inserted stretch no longer hides every later difference, and an empty path no longer reads as the current directory. After the ship review, the branch also places table cells, bars and the states, `data-*` values and widths of an element by the text they cover, reads link targets only on elements that link, and names the two `mini-bars` by their metric.
 - **Misses by design, which a later page could meet.**
-  - Labels (`title`, `data-tip`, …) and bar widths go by order only, as the plan decided. So `<td title="SPD: 12">a</td><td>b</td>` with the title moved to the `b` cell, or a titled bar moved to a row that had none, exits 0. Placing labels that sit on an element with text would catch this.
+  - Labels (`title`, `data-tip`, …) go by order only, as the plan decided. So `<td title="SPD: 12">a</td><td>b</td>` with the title moved to the `b` cell exits 0, and so does the dossier's "2 von 3 Reden" title moved from the Redeanteil bar to the Textumfang one. Placing labels the way widths are placed would catch this.
   - Which Fraktion a bar or dot belongs to. Inline style values without a percentage (`background:#d71920` from `render_html.PARTY_COLORS`) and Fraktion classes only the new page has are skipped. So two bars with swapped colours, or `background:#d71920` turned into `class="f-cdu"` on the wrong bar, exit 0 (ship red team, 2026-12-18). That move from inline colour to class is the one DESIGN.md asks for, so close this before the first restyle makes it: record a background as state by place, and map `PARTY_COLORS` values and `f-*` classes to one Fraktion name.
-  - A figure can move between table cells that hold text. Only an empty cell is a token of its own, so `<th>KW 51 2026</th><td>12</td>` → `<th>KW 51</th><td>2026 12</td>` exits 0, and the year now sits in the Reden column. Plan L5 asks only for tokens in order. Cell ownership needs a rule for a table that a restyle turns into cards.
-  - A bar can move to another row. Bar widths go by order across the page, so SPD's `week-bar` moved into the CDU/CSU row, before its own bar, exits 0. In `mini-bars` the tag carries the metric (`<i>` speech share, `<b>` text share), so swapping the two tags and keeping the widths in order exits 0 too.
-  - A state, `data-*` value or id records only where its element starts, not how much text it covers. `<div hidden><p>A</p><p>B</p></div>` → `<div><p hidden>A</p><p>B</p></div>` exits 0 and shows B; so does `data-bill-row` moved from a bill's row onto its heading, which breaks the bills filter, and `muted` moved from a row onto its first cell.
-  - `href` is read on any element, so `<a href="/x.html">Mehr</a>` turned into `<span href="/x.html">Mehr</span>` exits 0 although the link is gone. Read targets only from elements that navigate or load (`a`, `link`, `img`, `script`, …).
-  - Textless neighbours share one place. Swapped `data-*` values or icon-only links between two empty elements, and a marker such as `muted` moving between two empty spans, are not reported.
+  - An id records only where its element starts, so an id moved from a section onto its heading is not reported. That is mostly right for an anchor, but an id that now covers less text goes unnoticed.
+  - Elements without text share their owner's place and keep their order per kind and attribute only. So a marker such as `muted` moving between two empty spans of one row, or icon-only links swapped between two empty elements, is not reported.
 - **Attributes never read:**
   - `aria-pressed`, `aria-expanded`, `<details open>`, `selected`, `value`, `disabled`, `colspan` and `srcset`. A sort `<option>` whose `value` goes from `date-desc` to `date-asc` exits 0. In the 806-sitting build, `aria-pressed` is always "false", and there is no `details open` and no `colspan`.
   - Hiding other than `hidden`: `aria-hidden="true"`, `inert`, and inline `display:none` or `visibility:hidden` on an element that holds figures all exit 0. Today the build puts `aria-hidden` only on decoration and keeps `display:none` in `<style>` blocks.
   - SVG shapes are skipped whole, not just their coordinates, so their `class` (Fraktion `f-*`), `data-*` and `id` go unread. Read those once the first chart lands.
   - The empty-cell token covers only `td`/`th`: `<li>1</li><li>23</li>` → `<li>1 23</li><li></li>` exits 0.
 - **Correct restyles it reports (false positives).** The votes archive pilot will meet these first:
-  - A textless bar with a state that moves after its count (`state: open (40%) moved`).
   - `<wbr>` or `&shy;` added.
   - Reordered classes on a textless element: `vote-yes muted` against `muted vote-yes` is a state difference. Sort the meanings before bundling them.
   - A `rel="preconnect"` link (missing from `ASSET_RELS`).
   - `muted` moved from a row to its cells.
-  - A whole-card link, which is also worded "moved: at the start -> at the start".
+  - A whole-card link ("#a now covers …"). A table a restyle turns into cards also reports every cell.
   - A changed width on a stateful bar is printed twice, under `style` and `state`.
   - Until these are fixed, the docstring's "A pure restyle prints no difference" claims too much.
 - **Wording:**
   - Removing one copy of a duplicated id is reported as "moved", with the wrong places.
   - A label difference's context shows the preceding labels, not the text around it.
-  - The `--multiset` note lists what it did not compare but leaves out ids, labels that are not numbers and Fraktion classes, so a lost anchor id passes there without a word.
-  - A swap that leaves the context alike is worded "moved: after X -> after X", so the line does not say what changed (two result pills with swapped classes; a link that now covers other text, "#a moved: at the start -> at the start").
+  - A swap that leaves the context alike is worded "moved: after X -> after X", so the line does not say what changed (two result pills with swapped classes).
 - **Input:**
   - Byte-identical pages that are not UTF-8 pass without the exit 2 the plan names.
   - Unreadable subdirectories on both sides are skipped without a word (`rglob` ignores `PermissionError`), so their pages read as no difference. Walk with an `onerror` that raises and exit 2.
@@ -2615,7 +2610,7 @@ Done when:
 **Why:** The tool is the proof that a restyle moved no content. Every miss weakens that proof, and every false positive teaches its reader to skim the output.
 
 **Effort:** M
-**Priority:** P2 (raised from P3 by the ship review: the cell, row, scope and `href` misses can hide a moved figure or a lost link in the pilot's own restyle, so close them before the pilot relies on an empty compare)
+**Priority:** P2 (the Fraktion colour and label misses can hide a wrong Fraktion or a hover text on the wrong bar in the pilot's own restyle, so close them before the pilot relies on an empty compare)
 **Depends on:** None; the votes archive pilot (render plan step 2) waits on the misses, and shows which false positives a real restyle meets.
 
 ## Publication
