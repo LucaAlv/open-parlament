@@ -119,6 +119,7 @@ import politikfelder
 import antrag_text
 import person_registry as registry
 import build_revision
+import confidential_requests
 import release_changes
 import release_version
 import sitzungskalender
@@ -138,6 +139,8 @@ from features import (
 )
 from features import loader as feature_loader
 from features import votes as votes_feature
+from render import specimen as render_specimen
+from render import static as render_static
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -5395,6 +5398,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
             f"Lizenz- und Transformationshinweis aus `{path}` dieser Build-Eingabe (ADR `docs/adr/0003-licences-and-impressum.md`), wörtlich ab seinem ersten Abschnitt („Short string“), Überschriften eine Ebene tiefer; der Kurzstring ist deutsch, die übrigen Abschnitte sind englisch. Die vollständige Datei liegt diesem Export als `{LICENSE_FILE_NAME}` bei:", "",
             _license_notice(license_doc), "",
             "Die Erzeugung dieser Dateien erteilt keine Veröffentlichungserlaubnis; die Weiterverbreitung der namentlichen Abstimmungsdaten (ADR 0003) und der MdB-Stammdaten bleibt eine offene Frage.", "",
+            *confidential_requests.SECTION, "",
             "## Diesen Export zitieren", "",
             f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
             *_citation_reference(manifest, citation), ""]
@@ -12685,6 +12689,9 @@ def render_site(
     protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
     today = resolve_today(today)
 
+    # Before the first page that links them; older copies go after the last page.
+    render_static.write(output_dir)
+
     # Every protocol document number this build actually produced a dossier
     # for - the join key resolve_entity_link uses
     # to decide whether a "document" citation gets a link at all.
@@ -12783,6 +12790,8 @@ def render_site(
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
     shutil.rmtree(output_dir / "fakt", ignore_errors=True)
+    # Likewise the specimen page of an earlier build with the dev view.
+    shutil.rmtree(output_dir / "dev", ignore_errors=True)
     for cut_page in ("api-sitzungen.html", "settings.html"):
         (output_dir / cut_page).unlink(missing_ok=True)
     # The core pages. Each render_* call below owns exactly one output file.
@@ -12866,6 +12875,9 @@ def render_site(
         render_datenschutz_page(operator, data_base_url=data_base_url if manifest is not None else None, features=features),
         encoding="utf-8",
     )
+    if include_dev_view:
+        render_specimen.write(output_dir)
+    render_static.prune(output_dir)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
     return index_path

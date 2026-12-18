@@ -17,6 +17,9 @@ const weekCheck = fs.readFileSync(path.join(__dirname, 'week_comparison_browser_
 const radarCheck = fs.readFileSync(path.join(__dirname, 'radar_browser_check.js'), 'utf8');
 const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_browser_check.js'), 'utf8');
 const nextSittingCheck = fs.readFileSync(path.join(__dirname, 'next_sitting_browser_check.js'), 'utf8');
+const componentCheck = fs.readFileSync(path.join(__dirname, 'komponenten_browser_check.js'), 'utf8');
+// Browsers refuse a stylesheet or script sent as text/html.
+const MIME_TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2' };
 const chrome = process.env.CHROME_BIN || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(fs.existsSync);
 if (!chrome || !fs.existsSync(chrome)) throw new Error('Chrome/Chromium not found; install Chromium or set CHROME_BIN to its executable path');
 if (typeof WebSocket !== 'function') throw new Error('Node 21+ with native WebSocket is required');
@@ -78,6 +81,82 @@ function connect(url) {
     }); };
   });
 }
+// The shared render layer on its specimen page (scripts/render/specimen.py): every width, both themes, the
+// toggle, the age, keyboard focus, forced colours, print and reduced motion.
+async function checkComponents(origin, frozenDate) {
+  const url = origin + '/components/dev/komponenten.html';
+  const load = async () => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url }); await loaded; };
+  const width = (value) => ws.call('Emulation.setDeviceMetricsOverride', { width: value, height: 900, deviceScaleFactor: 1, mobile: value < 600 });
+  const media = (features, type = '') => ws.call('Emulation.setEmulatedMedia', { media: type, features: Object.entries(features).map(([name, value]) => ({ name, value })) });
+  const run = async (label, expected) => console.log(`PASS components ${label}: ${JSON.stringify(await ws.evaluate(`(${componentCheck})(${JSON.stringify(expected)})`))}`);
+  const theme = `({ theme: document.documentElement.dataset.theme, ground: getComputedStyle(document.body).backgroundColor,
+    word: document.querySelector('[data-theme-toggle]').textContent, name: document.querySelector('[data-theme-toggle]').getAttribute('aria-label'),
+    visible: getComputedStyle(document.querySelector('[data-theme-toggle]')).visibility })`;
+  const freeze = async (date) => (await ws.call('Page.addScriptToEvaluateOnNewDocument', { source: frozenDate(date) })).identifier;
+  const thaw = (identifier) => ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+
+  let frozen = await freeze('2026-12-17');
+  const age = ' (vor 34 Tagen)';
+  for (const [scheme, sizes] of [['light', [320, 360, 375, 760, 761, 1000, 1280]], ['dark', [375, 1280]]]) {
+    await media({ 'prefers-color-scheme': scheme });
+    for (const size of sizes) {
+      await width(size); await load();
+      await run(`${size}px ${scheme}`, { age, navRows: { 320: 3, 360: 2, 375: 2, 761: 1, 1000: 1, 1280: 1 }[size] });
+    }
+  }
+  // The choice wins over the system (dark here) and survives a reload.
+  const steps = [await ws.evaluate(theme)];
+  await ws.evaluate(`document.querySelector('[data-theme-toggle]').click()`); steps.push(await ws.evaluate(theme));
+  await load(); steps.push(await ws.evaluate(theme));
+  const [before, after, reloaded] = steps;
+  if (before.theme !== 'dark' || before.word !== 'Hell' || after.theme !== 'light' || after.word !== 'Dunkel' || before.ground === after.ground
+    || JSON.stringify(after) !== JSON.stringify(reloaded) || steps.some(step => step.visible !== 'visible' || !step.name.startsWith(step.word))) throw new Error(`theme toggle: ${JSON.stringify(steps)}`);
+  await ws.evaluate('sessionStorage.clear()');
+  console.log(`PASS components theme toggle: ${JSON.stringify({ before, after })}`);
+
+  // Keyboard: the first Tab reaches the skip link and shows it, the second the product name, each with a visible ring.
+  await load();
+  const focused = [];
+  for (let press = 0; press < 2; press++) {
+    for (const type of ['keyDown', 'keyUp']) await ws.call('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    focused.push(await ws.evaluate(`(() => { const item = document.activeElement, box = item.getBoundingClientRect(), css = getComputedStyle(item);
+      return { name: item.className, height: box.height, outline: css.outlineStyle + ' ' + css.outlineWidth, clip: css.clipPath }; })()`));
+  }
+  if (focused[0].name !== 'skip' || focused[0].height < 44 || focused[0].clip !== 'none' || focused[1].name !== 'brand' || focused.some(item => item.outline !== 'solid 2px')) throw new Error(`keyboard focus: ${JSON.stringify(focused)}`);
+  console.log(`PASS components keyboard focus: ${JSON.stringify(focused)}`);
+
+  await width(1280);
+  for (const [label, features, type, expected] of [
+    ['forced colours', { 'forced-colors': 'active' }, '', { media: 'forced' }],
+    ['print, with the dark theme on screen', { 'prefers-color-scheme': 'dark' }, 'print', { media: 'print' }],
+    ['reduced motion', { 'prefers-reduced-motion': 'reduce' }, '', { reducedMotion: true }],
+  ]) { await media(features, type); await load(); await run(label, { age, ...expected }); }
+  await media({});
+  await thaw(frozen);
+
+  // The age counts calendar days, and says nothing where it would be wrong or odd.
+  for (const [date, text] of [['2026-11-13', ''], ['2026-11-14', ' (vor 1 Tag)'], ['2026-11-12', ''], ['2029-11-13', ' (vor 1.096 Tagen)']]) {
+    frozen = await freeze(date); await load();
+    await run(`age on ${date}`, { age: text });
+    await thaw(frozen);
+  }
+  frozen = await ws.call('Page.addScriptToEvaluateOnNewDocument', { source: `document.addEventListener('readystatechange', () => {
+    if (document.readyState !== 'interactive') return; // the page is parsed, its deferred script has not run
+    const real = document.querySelector('time[data-age]');
+    window.__bad = ['2026-02-31', '', '13.11.2026', '2026-11-13T10:00'].map(value => { const item = real.cloneNode(true); item.setAttribute('datetime', value); real.after(item); return item; }); }); ` });
+  await load();
+  const bad = await ws.evaluate('window.__bad.map(item => item.textContent)');
+  if (bad.some(text => text !== '13.11.2026')) throw new Error(`an unreadable date got an age: ${JSON.stringify(bad)}`);
+  await thaw(frozen.identifier);
+  console.log('PASS components unreadable dates get no age');
+
+  // Without script: no toggle, but its place is kept, and the date stands.
+  await ws.call('Emulation.setScriptExecutionDisabled', { value: true }); await load();
+  const plain = await ws.evaluate(theme.replace('theme:', 'age: document.querySelector("time[data-age]").textContent, place: document.querySelector("[data-theme-toggle]").getBoundingClientRect().height, theme:'));
+  await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+  if (plain.visible !== 'hidden' || plain.place < 44 || plain.age !== '13.11.2026') throw new Error(`without script: ${JSON.stringify(plain)}`);
+  console.log(`PASS components without script: ${JSON.stringify(plain)}`);
+}
 async function main() {
   const py = process.argv[2] || process.env.PYTHON || process.env.PYTHON3 || 'python3';
   const publicDir = path.join(temp, 'public'); fs.mkdirSync(publicDir);
@@ -93,11 +172,13 @@ async function main() {
   if (votesArchiveFixture.status !== 0) throw new Error(`votes archive fixture generation failed (${py}): ${votesArchiveFixture.error?.message || votesArchiveFixture.stderr || votesArchiveFixture.stdout}`);
   const nextSittingFixture = spawnSync(py, [path.join(__dirname, 'test_sitzungskalender.py'), '--browser-fixture', path.join(publicDir, 'next-sitting')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (nextSittingFixture.status !== 0) throw new Error(`next-sitting fixture generation failed (${py}): ${nextSittingFixture.error?.message || nextSittingFixture.stderr || nextSittingFixture.stdout}`);
+  const componentFixture = spawnSync(py, [path.join(__dirname, 'test_render_components.py'), '--browser-fixture', path.join(publicDir, 'components')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (componentFixture.status !== 0) throw new Error(`component fixture generation failed (${py}): ${componentFixture.error?.message || componentFixture.stderr || componentFixture.stdout}`);
   server = http.createServer((req, res) => {
     let file = path.resolve(publicDir, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname));
     if (!file.startsWith(publicDir + path.sep)) { res.writeHead(403).end(); return; }
     fs.readFile(file, (err, body) => { if (err) { res.writeHead(404).end(); return; }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(body); });
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[path.extname(file)] || 'text/html; charset=utf-8' }); res.end(body); });
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const profile = path.join(temp, 'profile');
@@ -221,6 +302,7 @@ async function main() {
     console.log(`PASS next sitting, reader on ${expected.date}: ${JSON.stringify(await ws.evaluate(`(${nextSittingCheck})(${JSON.stringify(expected)})`))}`);
   }
   await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: frozenId });
+  await checkComponents(origin, frozenDate);
   for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     const archiveLoaded = ws.waitEvent('Page.loadEventFired');
