@@ -2488,6 +2488,14 @@ Done when:
   - A check that every `assets/` file a built page links exists.
 - **Before vote pages (step 6a):** the deferred `verdict` and `vote_lead`, with the "berechnet" note for the Vote lead that `DESIGN.md` lacks, and the parts an inverted vote's page must carry (`DESIGN.md`, Vote wall). Until states (a) to (g) below are settled, the components raise `UnsettledVoteState` for a missing count, an `unknown` member vote, a missing outcome or an unstated direction.
 - **Before dossiers (step 6):** `render.static.write` must run where the output directories are created. Dossiers are written before `render_site`, which writes the assets today.
+- **Deferred from the `/land` review of the shared layer (2026-12-18).** None of these is reached by a page today:
+  - **Wording for the owner.** The layer prints words that neither `DESIGN.md` nor the approved plan gives: "Zum Inhalt", the nav labels "Bereiche" and "Über diese Website", the theme button names "Dunkel: dunkles Design einschalten" and "Hell: helles Design einschalten", "Nach den MdB-Stammdaten gezählt. Auf der Bundestag-Seite stehen …" and "ein Strich je angefangene … ". Only `dev/komponenten.html` shows them. Settle them before the pilot.
+  - **`Url` and `Attrs` can be built directly.** The source rule in `tests/test_render_markup.py` bans `Html(...)` outside `markup.py`, but not `Url(...)`, `Attrs(...)` or `type(h)(...)`. `Url("javascript:alert(1)")` in a URL field, or `Attrs("onclick=alert(1)")` inside a tag, prints as given. Extend the AST rule to both.
+  - **Attributes that carry a URL without being URL positions.** `URL_ATTRIBUTES` in `scripts/render/markup.py` leaves out `<object data>`, `<meta content>` (refresh), SVG `<animate to/values>`, `ping`, `cite` and `background`, so a field there takes any escaped `str`, `javascript:` included. Treat them as URL positions, or refuse fields in them.
+  - **The source rules scan only `scripts/render/`.** Once pages in `build_site.py` or `features/` use the kit, an `Html(...)` there goes unchecked. Widen the rule with the pilot.
+  - **`static._hashed` is cached per process.** A process that rewrites `site.css` (tokens.py, a test) and then calls `static.write` writes the old bytes under the old name. Drop the cache or key it on the file's bytes.
+  - **`style="--a:{x};"` is refused** for its trailing semicolon. Cosmetic.
+  - **The Analysen link** on the specimen points at `analysen/index.html`, which does not exist yet. Only dev builds show it, and the link audit never sees a dev build.
 
 **Why:** the owner finds the site unattractive, and the design system does nothing until pages use it. Every page has to carry the token blocks and the font stack today.
 
