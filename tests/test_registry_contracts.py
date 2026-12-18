@@ -527,7 +527,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.assertIn(f'href="{mps["Lea Former"]["id"]}.html"', index)
                 self.assertIn("data-former-mp-row", index)
                 former = index.split('<details class="former-mps" id="fruehere-abgeordnete" data-former-mps>', 1)[1].split("</details>", 1)[0]
-                self.assertIn("<th>Fraktion</th>", former)
+                self.assertRegex(former, r'<th(?: class="mp-party-col")?>Fraktion</th>')
                 self.assertNotIn("Fraktion (zuletzt)", former)
                 # Former rows are searchable and the script filters them (review 2026-11-01).  # pregate-literal: SCHEMA_VERSION=11 a review date (2026-11-01), not the schema
                 former_row = next(line for line in former.splitlines() if "data-former-mp-row" in line)

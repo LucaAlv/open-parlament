@@ -2,13 +2,112 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.0.1] - 2026-12-18
+## [0.49.7.1] - 2026-12-18
 
 The wide tables on the Daten page can now be scrolled with the keyboard. Before, the page itself gave a keyboard reader no way into a table wider than the window, and only some browsers add one of their own. Now Tab reaches each table, a ring shows where you are, and the arrow keys scroll it. A screen reader announces which table you are in. No figure moves.
 
 ### Fixed
 
 - **Every scrolling table on the Daten page takes keyboard focus and has a name.** This covers the query results, the column lists of the tables and both lists of relationships between tables. The second of those lists is announced as „Weitere Beziehungen (44)“, the number of rows it holds, because the first 8 of the 52 stand in the list above it.
+
+## [0.49.7.0] - 2026-12-18
+
+The Sitzungen page can now be narrowed to one Wahlperiode, names the sitting the record leaves out, and its card figures can be read in dark mode. Its sitting cards stand in groups by Wahlperiode, newest first, under a row of buttons. With the data of 806 sittings, up to 21/109, these read: „Alle (806)“, „WP 21 (109)“, „WP 20 (214)“, „WP 19 (239)“ and „WP 18 (244)“. These numbers count the cards on the page. The badges they replace counted the DIP catalogue, so WP 18 goes from 245 to 244: the catalogue counts 18/20, and the record leaves it out. WP 19, 20 and 21 keep their numbers. The badges for WP 1 to 17 (282, 227, 168, 198, 247, 199, 259, 230, 144, 260, 241, 244, 252, 255, 187, 233 and 253) are gone, because the record holds no dossier for those Wahlperioden. No figure on a card moves: all 3,224 are the same as before.
+
+### Added
+
+- **Filter the Sitzungen page by Wahlperiode.** A button shows only that Wahlperiode's cards, and the count line says how many of all cards are shown. The address keeps the choice as `?wahlperiode=`, so a link or a reload opens the same view. Without JavaScript every card shows and the buttons are hidden. A printed page leaves out the buttons and prints the cards on screen.
+- **The page lists the sittings the record leaves out.** A closed section under the summary gives each one's number, date and reason; today that is 18/20 of 13.03.2014. A printed page shows the list even when it is closed, and the section is absent when no sitting is left out.
+
+### Fixed
+
+- **The four figures on each card are readable in dark mode.** They stood on a near-white tile at a contrast of 1.15:1, and now stand on the dark surface at 13.4:1.
+
+## [0.49.6.0] - 2026-12-18
+
+The Abgeordnete list now fits a phone, Personenseiten can be read in the dark theme, and the list search finds names with ß or a pasted accent. At 375px the list used to be 422px wide, so each MdB's Reden count sat past the right edge. In the dark theme a Personenseite showed the Wahlperioden box and the buttons „Alle Abgeordnete“ and „Bundestag-Profil“ almost white, at a contrast of 1.18 to 2.44. „Drossmann“ found nobody, and neither did a name with an accent pasted before it. No figure moves: the store is the same, every list row holds the same cells, and the Personenseiten differ only in their styles.
+
+### Fixed
+
+- **The Abgeordnete list fits a phone screen.** Up to 760px wide, the Fraktion stands under the name and its column is hidden, so the Reden count stays on screen at 320 and 375px.
+- **Personenseiten are readable in the dark theme.** The Wahlperioden box and the two buttons take the dark surface, at a contrast of 6.49 or more.
+- **Vote titles on a Personenseite no longer break inside words.** Under „Namentliche Abstimmungen“, the date and the verdict share one line and the title gets the full width below. Before, titles got 57px and split words like „Änderun / g“.
+- **The list search finds names written with ß or ss.** „Drossmann“ now finds Falko Droßmann, the same way the bill search works.
+- **The list search ignores an accent pasted before a name.** Spaces are trimmed after accents are removed, so „́ Sevim“ finds Sevim Dağdelen.
+
+### Added
+
+- **A browser check covers the list on phones and its search.** It types 12 queries into the list and measures the tables at five widths from 320 to 1440px. It replaces a test that only looked for strings in the page source.
+
+## [0.49.5.0] - 2026-12-18
+
+Some Protokoll files stop in the middle of a sitting. On the Puls page, the Wochenradar's „Fortgesetzt“ line now also reads the calls DIP lists after such a cut, so a continued law no longer looks new. With the data of 806 sittings, up to 21/109, two traces change. In KW 46/2025, the row for 21/40 TOP 3 now traces its law to the 1. Beratung in KW 41/2025 (21/31, after its cut), where it named a call for another Vorgang in KW 21/2025. In KW 50/2019, the row for 19/134 TOP 1 had no trace and now names a Beratung in KW 41/2018 (19/55). No figure moves: apart from those two traces, only the notes about cut files change, on 173 of 276 weeks.
+
+### Added
+
+- **The radar names a first call that DIP lists after a cut.** In KW 46/2025, row 21/40 TOP 3 now ends „(laut DIP, nach dem Abbruch der Protokolldatei von Sitzung 21/31)“ and links that sitting's section on the cut. `week-radar.json` gives the same call and marks it with `first_after_cut`.
+- **A note under the radar's method text names earlier cut sittings without DIP records.** No week shows it with the current data.
+
+### Changed
+
+- **The note at the top of a cut week covers the facts line too.** It names what the cut shortens „in den Zahlen und in der Rangfolge dieser Woche“, or „in den Zahlen dieser Woche“ when no row is ranked. Its second sentence fits either case.
+
+### Fixed
+
+- **The note on „Wieder auf der Tagesordnung“ counts each cut sitting once.** Two reports of one sitting counted twice. Several earlier cut sittings of one week are now named together with that week.
+
+## [0.49.4.0] - 2026-12-17
+
+One command now brings new sittings into the store, and a daily job on a Mac can run it unattended. No figure moves: this release adds the tool, and the store itself is updated separately. In a trial on a copy of the store, the command fetched the seven sittings 21/110 to 21/116, which takes the store from 806 to 813 sittings and from 61,103 to 61,725 Reden, and no compared figure of an older sitting changed.
+
+### Added
+
+- **New sittings can reach the store by themselves.** `scripts/update_store.py run` asks DIP what the store lacks, fetches it into a copy, checks the copy and then puts it in the store's place. The checks are a comparison with the old store, the store gate and a release dry run. The store before it is kept. Nothing is published.
+- **An update that needs a decision waits for one.** When a check fails, the store stays as it is and a report lists what to decide, with the speaker and page of each speech DIP types differently. After the fix is committed, the next run goes on with the copy it has. `accept` puts the copy in place as it is.
+- **A daily job for macOS.** `schedule` sets it up and `unschedule` removes it. It runs the code of `main` from a checkout of its own, sends a notification when something needs attention, and reads no key but the one for DIP.
+- **The store comparison can name every older sitting that changed.** `shared_moves` in `scripts/compare_store_values.py` compares counts, characters, speakers, dates and votes of the sittings two stores share.
+
+## [0.49.3.0] - 2026-12-17
+
+The dataset now reaches the sitting of 11 December 2026 (21/116): the seven sittings 21/110 to 21/116 are in, and a release can no longer leave out a sitting the Bundestag has already published. Sittings go from 806 to 813, Reden from 61,164 to 61,786, Beiträge from 46,510 to 46,742, roll-call votes from 736 to 742, votes linked to their agenda item from 676 to 682, and persons from 6,430 to 6,436. Protocol files that stop early go from 33 to 34, because the file of 21/115 ends before its last 30 units (27 Reden and 3 Reden zu Protokoll). In DATA.md, Beiträge whose speaker tag stands inside another speaker's turn go from 4,064 to 4,102, and those without a `rede_id` from 19,899 to 19,983. All of it comes from the seven new sittings: no count, Rede, vote or vote link of the 806 older ones moves. DIP and the Bundestag had meanwhile refreshed 10 document entries, 3 abstracts and one name.
+
+### Added
+
+- **The seven sittings from 21/110 to 21/116, read and checked.** Eight contributions whose kind the rules cannot read are listed by hand: four Kurzinterventionen and four Erwiderungen. All eight links the old rule made between their votes and agenda items were read in the protocol. Six are right, and the two wrong ones led to the first fix below.
+- **Publishing a release first asks DIP which sittings it lists now.** It stops when a sitting from Wahlperiode 18 on has a protocol file at DIP and is neither in the export nor on its exclusion record, or when DIP gives no complete list. Before, it compared the export only with a list as old as the data. This needs the DIP key, exported or in `.env.local`. A trial run asks DIP nothing and prints the age of its list.
+
+### Fixed
+
+- **The final vote on the 2027 budget is linked to the right agenda item.** In 21/113 the chair calls it together with another item under one heading, and the rule had tied the vote to Einzelplan 11 and 12 instead. It now also reads an item number printed inside such a heading. Of the 742 votes, only this one changes.
+- **An update no longer makes the check of the finished database fail over missing members.** Records of persons older than 30 days were deleted from the local cache, although the check rebuilds the list of members from it. They now stay until DIP gives a new answer, and are still never used for a build.
+- **21/115 is documented as a protocol file that stops early.** Its PDF prints all 30 missing units and the same end time, and the Bundestag still serves the file cut.
+
+## [0.49.2.0] - 2026-12-17
+
+The dataset now holds the speeches the protocol prints before the first agenda item. Until now they were missing without a trace: 61 Reden in 19 sittings of the 18th to 20th Wahlperiode, such as the debate on the day's agenda in 19/223. Stored Reden go from 61,103 to 61,164 and Redetext grows by 186,215 characters. By Fraktion: AfD +17, CDU/CSU +13, SPD +12, BÜNDNIS 90/DIE GRÜNEN +7, FDP +6, Die Linke +6; no Fraktion's share of the Reden moves at one decimal. Agenda items go from 8,225 to 8,244, because each of the 19 sittings gets one new first item. No Beitrag, vote or withheld speech changes, and none of the 1,944 Fakt values moves. In 46 of them the number of compared Reden or items grows. In the comparison with CPP-BT, Reden with an id of our own go from 4,107 to 4,168.
+
+### Fixed
+
+- **Debates before the first agenda item are in the data and on the sitting pages.** 60 Reden in 18 sittings are zur Geschäftsordnung, and the 61st is Wolfgang Schäuble's speech on his 50 years as a Member (20/76). They stand in an item of their own at the top of the sitting, each with the page that the protocol's table of contents and DIP name.
+- **Such a speech can no longer go missing unnoticed.** A speaker printed before the first agenda item needs an entry in the reviewed list, and a sitting with an unlisted one is refused. All 94 in the 806 held sittings are listed: 61 open a Rede, 30 continue one after a remark of the chair, one only moves a motion (Johannes Fechner, 20/48), and two are birthday wishes that are not stored (18/2, 19/177).
+
+### Changed
+
+- **Later items in the 19 sittings move up by one.** An anchor such as `#top-3` or an agenda item id from an earlier build names another item there. 360 Beiträge of the Fragestunde get a new id, because it holds the item's position. Votes stay with their items.
+- **DATA.md explains the new ids.** A Rede before the first agenda item has `B` and its position as `rede_id` (`B1`, `B2`, …), an id of this dataset and not one of the Bundestag. The speech rule is now version 23.
+
+## [0.49.1.0] - 2026-12-17
+
+People named in the data can now ask for access, correction or erasure, or object, without writing in public. They can write an e-mail to info-open-parlament@proton.me or use a private form on GitHub. Until now the project's texts pointed to an Impressum that is not online yet. No figure moves.
+
+### Added
+
+- **DATA.md and every release's notes say where to send a confidential request.** The new section „Vertrauliche Anfragen“ names the e-mail address and the form.
+- **GitHub's private report form asks what the request is about.** `.github/VULNERABILITY_REPORT.yml` replaces GitHub's default form, which asks for a proof of concept. It takes data-protection requests, press enquiries and security reports.
+
+### Changed
+
+- **The issue chooser, both issue forms, the security policy, the conduct rules, CONTRIBUTING.md and the README name both routes.** The security policy also says that data-protection requests are answered within the GDPR's period, normally one month.
 
 ## [0.49.0.0] - 2026-12-18
 

@@ -3,7 +3,7 @@
 The owner took the TSV's kind and attach per marker as the review
 (docs/plans/loose-speaker-markers.md, section 4, decided 2026-11-22). Each entry
 names its marker as M<ordinal>, read from the XML by the parser's own
-loose_marker_ordinals, and is checked against the marker's printed Redner-ID.
+loose_marker_keys, and is checked against the marker's printed Redner-ID.
 Only loose_* entries are replaced; every other entry is kept as it is.
 
 Usage: python -I make_entries.py <store dir>   (rewrites scripts/reviewed_units.json)
@@ -42,9 +42,8 @@ def main(store: str) -> None:
             wp, nr = sitting.split("/")
             roots[sitting] = ET.parse(Path(store) / f"data/xml/plenarprotokoll-{wp}-{nr}.xml").getroot()
         root = roots[sitting]
-        ordinals = dip.loose_marker_ordinals(root)
-        by_ordinal = {ordinal: marker for marker in root.iter("p") for ordinal in [ordinals.get(id(marker))] if ordinal}
-        marker = by_ordinal.get(int(row["marker"][1:]))
+        keys = dip.loose_marker_keys(root)
+        marker = next((p for p in root.iter("p") if keys.get(id(p)) == row["marker"]), None)
         if marker is None or marker.find("redner").get("id") != row["redner_id"]:
             raise SystemExit(f"{sitting} {row['marker']}: the XML's marker does not print Redner-ID {row['redner_id']}")
         note = f": {row['note']}" if row["note"] else ""
@@ -52,7 +51,7 @@ def main(store: str) -> None:
                         "kind": f"loose_{row['kind']}", "reason": f"{REASONS[row['kind']]}{note} (loose-speaker-markers.tsv)",
                         "attach": row["attach"]})
     data = json.loads(LIST.read_text(encoding="utf-8"))
-    kept = [e for e in data["entries"] if not e["kind"].startswith("loose_")]
+    kept = [e for e in data["entries"] if not (e["kind"].startswith("loose_") and e["rede_id"].startswith("M"))]
     order = lambda e: tuple(int(x) for x in e["sitting"].split("/"))
     merged = sorted(kept + entries, key=order)
     LIST.write_text(json.dumps({"entries": merged}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

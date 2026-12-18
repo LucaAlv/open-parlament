@@ -16,6 +16,7 @@ const recipeCheck = fs.readFileSync(path.join(__dirname, 'recipe_copy_browser_ch
 const weekCheck = fs.readFileSync(path.join(__dirname, 'week_comparison_browser_check.js'), 'utf8');
 const radarCheck = fs.readFileSync(path.join(__dirname, 'radar_browser_check.js'), 'utf8');
 const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_browser_check.js'), 'utf8');
+const sittingsCheck = fs.readFileSync(path.join(__dirname, 'sittings_browser_check.js'), 'utf8');
 const nextSittingCheck = fs.readFileSync(path.join(__dirname, 'next_sitting_browser_check.js'), 'utf8');
 const componentCheck = fs.readFileSync(path.join(__dirname, 'komponenten_browser_check.js'), 'utf8');
 // Browsers refuse a stylesheet or script sent as text/html.
@@ -81,6 +82,83 @@ function connect(url) {
     }); };
   });
 }
+// The Sitzungen page (overview.html) at both widths and themes: the filter by click, key and URL, then without
+// history, without scripting and in print.
+async function checkSittings(page) {
+  for (const [width, height] of [[375, 844], [1280, 900]]) for (const theme of ['light', 'dark']) {
+    const features = [{ name: 'prefers-color-scheme', value: theme }];
+    const open = async (suffix = '') => {
+      // By way of about:blank: a URL that differs only in its hash would not load the page again.
+      for (const url of ['about:blank', page + suffix]) {
+        const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url }); await loaded;
+      }
+    };
+    const reload = async () => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.reload'); await loaded; };
+    const check = (mode, options) => ws.evaluate(`(${sittingsCheck})(${JSON.stringify({ width, theme, mode, ...options })})`);
+    const press = async (key) => {
+      // Chrome fires a click on a button only for an Enter that carries its text.
+      const event = { Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }, Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+        Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' } }[key];
+      await ws.call('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+      await ws.call('Input.dispatchKeyEvent', { type: 'keyUp', ...event, text: undefined });
+    };
+    let injected = null;
+    try {
+      await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+      await ws.call('Emulation.setEmulatedMedia', { media: '', features });
+      await open();
+      const contrast = await check('on load', { step: 'initial', active: '', search: '' });
+      await check('by click', { step: 'clicks', active: '' });
+
+      await ws.evaluate(`document.querySelector('[data-wahlperiode-button=""]').focus()`);
+      await press('Tab');
+      const focus = await check('after Tab', { step: 'focus', focused: '21', active: '' });
+      await press('Enter');
+      await check('Tab, Enter', { step: 'focus', focused: '21', active: '21', search: '?wahlperiode=21' });
+      await press('Tab'); await press('Space');
+      await check('Tab, Space', { step: 'focus', focused: '20', active: '20', search: '?wahlperiode=20' });
+      await press('Space');
+      await check('Space on the active button', { step: 'focus', focused: '20', active: '', search: '' });
+
+      for (const value of ['20', 'unbekannt']) {
+        await open(`?wahlperiode=${value}`);
+        await check('opened by link', { active: value, search: `?wahlperiode=${value}` });
+        await reload();
+        await check('reloaded', { active: value, search: `?wahlperiode=${value}` });
+      }
+      // Hand-typed values: `"]`, a backslash, empty, padded, a Wahlperiode without a Dossier, the name of "Alle" and one repeated.
+      for (const [query, active] of [['%22%5D', ''], ['%5C', ''], ['', ''], ['021', ''], ['17', ''], ['Alle', ''], ['20&wahlperiode=21', '20'], ['17&wahlperiode=21', '']]) {
+        await open(`?wahlperiode=${query}`);
+        await check(`opened with wahlperiode=${query}`, { active, search: active ? `?wahlperiode=${active}` : '' });
+        await check(`a click after wahlperiode=${query}`, { press: '21', active: '21', search: '?wahlperiode=21' });
+      }
+      await open('?foo=1&wahlperiode=20&bar=2#unten');
+      await check('with other parameters', { active: '20', search: '?foo=1&wahlperiode=20&bar=2', hash: '#unten' });
+      await check('"Alle" with other parameters', { press: '', active: '', search: '?foo=1&bar=2', hash: '#unten' });
+
+      injected = (await ws.call('Page.addScriptToEvaluateOnNewDocument', { source: `History.prototype.replaceState = () => { throw new DOMException('refused', 'SecurityError'); };` })).identifier;
+      await open('?wahlperiode=20');
+      await check('replaceState throws, opened by link', { active: '20' });
+      await check('replaceState throws, by click', { press: '21', active: '21', search: '?wahlperiode=20' });
+      await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: injected }); injected = null;
+
+      await ws.call('Emulation.setScriptExecutionDisabled', { value: true });
+      await open('?wahlperiode=20');
+      await check('scripting disabled', { step: 'noscript' });
+      await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+
+      await open('?wahlperiode=20');
+      await ws.call('Emulation.setEmulatedMedia', { media: 'print', features });
+      await check('print', { step: 'print', active: '20' });
+      console.log(`PASS ${width}px ${theme} Sitzungen filter and excluded list: ${JSON.stringify({ ...contrast, ring: focus.ring })}`);
+    } finally {
+      if (injected) await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: injected });
+      await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+      await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+    }
+  }
+}
+
 // The shared render layer on its specimen page (scripts/render/specimen.py): every width, both themes, the
 // toggle, the age, keyboard focus, forced colours, print and reduced motion.
 async function checkComponents(origin, frozenDate) {
@@ -170,6 +248,8 @@ async function main() {
   if (radarFixture.status !== 0) throw new Error(`radar fixture generation failed (${py}): ${radarFixture.error?.message || radarFixture.stderr || radarFixture.stdout}`);
   const votesArchiveFixture = spawnSync(py, [path.join(__dirname, 'votes_archive_browser_fixture.py'), path.join(publicDir, 'votes')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (votesArchiveFixture.status !== 0) throw new Error(`votes archive fixture generation failed (${py}): ${votesArchiveFixture.error?.message || votesArchiveFixture.stderr || votesArchiveFixture.stdout}`);
+  const sittingsFixture = spawnSync(py, [path.join(__dirname, 'sittings_browser_fixture.py'), path.join(publicDir, 'sittings')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (sittingsFixture.status !== 0) throw new Error(`sittings fixture generation failed (${py}): ${sittingsFixture.error?.message || sittingsFixture.stderr || sittingsFixture.stdout}`);
   const nextSittingFixture = spawnSync(py, [path.join(__dirname, 'test_sitzungskalender.py'), '--browser-fixture', path.join(publicDir, 'next-sitting')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (nextSittingFixture.status !== 0) throw new Error(`next-sitting fixture generation failed (${py}): ${nextSittingFixture.error?.message || nextSittingFixture.stderr || nextSittingFixture.stdout}`);
   const componentFixture = spawnSync(py, [path.join(__dirname, 'test_render_components.py'), '--browser-fixture', path.join(publicDir, 'components')], { cwd: root, encoding: 'utf8', timeout: 30000 });
@@ -311,6 +391,34 @@ async function main() {
     const archivePreloaded = ws.waitEvent('Page.loadEventFired');
     await ws.call('Page.navigate', { url: origin + '/votes/index.html?politikfeld=Verkehr&politikfeld=Nichtda' }); await archivePreloaded;
     console.log(`PASS ${label} votes archive ?politikfeld preload: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})({ preload: true })`))}`);
+  }
+  await checkSittings(origin + '/sittings/index.html');
+  // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the
+  // failures and throw once, so one run shows every failing case and width.
+  {
+    const abgeordneteCheck = fs.readFileSync(path.join(__dirname, 'abgeordnete_browser_check.js'), 'utf8');
+    const abgeordneteFixture = spawnSync(py, [path.join(__dirname, 'abgeordnete_browser_fixture.py'), path.join(publicDir, 'abgeordnete')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+    if (abgeordneteFixture.status !== 0) throw new Error(`Abgeordnete fixture generation failed (${py}): ${abgeordneteFixture.error?.message || abgeordneteFixture.stderr || abgeordneteFixture.stdout}`);
+    const abgeordneteFailures = [];
+    const openAbgeordnete = async (width) => {
+      await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+      const loaded = ws.waitEvent('Page.loadEventFired');
+      await ws.call('Page.navigate', { url: origin + '/abgeordnete/index.html' }); await loaded;
+    };
+    await openAbgeordnete(1440);
+    const caseNames = await ws.evaluate(`(${abgeordneteCheck})({ list: true })`);
+    for (const name of caseNames) {
+      await openAbgeordnete(1440);
+      try { await ws.evaluate(`(${abgeordneteCheck})(${JSON.stringify({ case: name })})`); }
+      catch (error) { abgeordneteFailures.push(error.message); }
+    }
+    for (const width of [320, 375, 760, 761, 1440]) {
+      await openAbgeordnete(width);
+      try { await ws.evaluate(`(${abgeordneteCheck})(${JSON.stringify({ width })})`); }
+      catch (error) { abgeordneteFailures.push(error.message); }
+    }
+    if (abgeordneteFailures.length) throw new Error(`Abgeordnete list check failed ${abgeordneteFailures.length} time(s):\n${abgeordneteFailures.join('\n')}`);
+    console.log(`PASS Abgeordnete list: ${caseNames.length} search cases, 5 widths`);
   }
   for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });

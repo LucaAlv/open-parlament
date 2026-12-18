@@ -353,7 +353,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({
             "build_demo_site", "check_withhold_one", "compare_cpp_bt", "compare_store_values",
             "extract_demo_fixture", "measure_aw_match_share", "prefetch_dip_bulk",
-            "publish_release", "validate_store_gate", "vote_link_review",
+            "publish_release", "update_store", "validate_store_gate", "vote_link_review",
         }),
         "standalone checks, comparisons and release scripts; nothing outside tools imports them",
     ),
@@ -381,7 +381,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     "base": (
         frozenset({
             "stable_ids", "publication_state", "python_version_guard", "reviewed_units", "dip_text",
-            "release_version", "release_changes", "build_revision", "sqlite_open", "abgeordnetenwatch",
+            "release_version", "confidential_requests", "release_changes", "build_revision", "sqlite_open", "abgeordnetenwatch",
             "reviewed_end_times", "protocol_text",
         }),
         "helpers that import only each other",
