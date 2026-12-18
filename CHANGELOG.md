@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.48.55.0] - 2026-12-17
+## [0.49.3.0] - 2026-12-17
 
-The dataset now reaches the sitting of 11 December 2026 (21/116): the seven sittings 21/110 to 21/116 are in, and a release can no longer leave out a sitting the Bundestag has already published. Sittings go from 806 to 813, Reden from 61,103 to 61,725, Beiträge from 46,510 to 46,742, roll-call votes from 736 to 742, votes linked to their agenda item from 676 to 682, and persons from 6,430 to 6,436. Protocol files that stop early go from 33 to 34, because the file of 21/115 ends before its last 30 units (27 Reden and 3 Reden zu Protokoll). In DATA.md, Beiträge whose speaker tag stands inside another speaker's turn go from 4,064 to 4,102, and those without a `rede_id` from 19,899 to 19,983. All of it comes from the seven new sittings: no count, Rede, vote or vote link of the 806 older ones moves. DIP and the Bundestag had meanwhile refreshed 10 document entries, 3 abstracts and one name.
+The dataset now reaches the sitting of 11 December 2026 (21/116): the seven sittings 21/110 to 21/116 are in, and a release can no longer leave out a sitting the Bundestag has already published. Sittings go from 806 to 813, Reden from 61,164 to 61,786, Beiträge from 46,510 to 46,742, roll-call votes from 736 to 742, votes linked to their agenda item from 676 to 682, and persons from 6,430 to 6,436. Protocol files that stop early go from 33 to 34, because the file of 21/115 ends before its last 30 units (27 Reden and 3 Reden zu Protokoll). In DATA.md, Beiträge whose speaker tag stands inside another speaker's turn go from 4,064 to 4,102, and those without a `rede_id` from 19,899 to 19,983. All of it comes from the seven new sittings: no count, Rede, vote or vote link of the 806 older ones moves. DIP and the Bundestag had meanwhile refreshed 10 document entries, 3 abstracts and one name.
 
 ### Added
 
@@ -16,6 +16,47 @@ The dataset now reaches the sitting of 11 December 2026 (21/116): the seven sitt
 - **The final vote on the 2027 budget is linked to the right agenda item.** In 21/113 the chair calls it together with another item under one heading, and the rule had tied the vote to Einzelplan 11 and 12 instead. It now also reads an item number printed inside such a heading. Of the 742 votes, only this one changes.
 - **An update no longer makes the check of the finished database fail over missing members.** Records of persons older than 30 days were deleted from the local cache, although the check rebuilds the list of members from it. They now stay until DIP gives a new answer, and are still never used for a build.
 - **21/115 is documented as a protocol file that stops early.** Its PDF prints all 30 missing units and the same end time, and the Bundestag still serves the file cut.
+
+## [0.49.2.0] - 2026-12-17
+
+The dataset now holds the speeches the protocol prints before the first agenda item. Until now they were missing without a trace: 61 Reden in 19 sittings of the 18th to 20th Wahlperiode, such as the debate on the day's agenda in 19/223. Stored Reden go from 61,103 to 61,164 and Redetext grows by 186,215 characters. By Fraktion: AfD +17, CDU/CSU +13, SPD +12, BÜNDNIS 90/DIE GRÜNEN +7, FDP +6, Die Linke +6; no Fraktion's share of the Reden moves at one decimal. Agenda items go from 8,225 to 8,244, because each of the 19 sittings gets one new first item. No Beitrag, vote or withheld speech changes, and none of the 1,944 Fakt values moves. In 46 of them the number of compared Reden or items grows. In the comparison with CPP-BT, Reden with an id of our own go from 4,107 to 4,168.
+
+### Fixed
+
+- **Debates before the first agenda item are in the data and on the sitting pages.** 60 Reden in 18 sittings are zur Geschäftsordnung, and the 61st is Wolfgang Schäuble's speech on his 50 years as a Member (20/76). They stand in an item of their own at the top of the sitting, each with the page that the protocol's table of contents and DIP name.
+- **Such a speech can no longer go missing unnoticed.** A speaker printed before the first agenda item needs an entry in the reviewed list, and a sitting with an unlisted one is refused. All 94 in the 806 held sittings are listed: 61 open a Rede, 30 continue one after a remark of the chair, one only moves a motion (Johannes Fechner, 20/48), and two are birthday wishes that are not stored (18/2, 19/177).
+
+### Changed
+
+- **Later items in the 19 sittings move up by one.** An anchor such as `#top-3` or an agenda item id from an earlier build names another item there. 360 Beiträge of the Fragestunde get a new id, because it holds the item's position. Votes stay with their items.
+- **DATA.md explains the new ids.** A Rede before the first agenda item has `B` and its position as `rede_id` (`B1`, `B2`, …), an id of this dataset and not one of the Bundestag. The speech rule is now version 23.
+
+## [0.49.1.0] - 2026-12-17
+
+People named in the data can now ask for access, correction or erasure, or object, without writing in public. They can write an e-mail to info-open-parlament@proton.me or use a private form on GitHub. Until now the project's texts pointed to an Impressum that is not online yet. No figure moves.
+
+### Added
+
+- **DATA.md and every release's notes say where to send a confidential request.** The new section „Vertrauliche Anfragen“ names the e-mail address and the form.
+- **GitHub's private report form asks what the request is about.** `.github/VULNERABILITY_REPORT.yml` replaces GitHub's default form, which asks for a proof of concept. It takes data-protection requests, press enquiries and security reports.
+
+### Changed
+
+- **The issue chooser, both issue forms, the security policy, the conduct rules, CONTRIBUTING.md and the README name both routes.** The security policy also says that data-protection requests are answered within the GDPR's period, normally one month.
+
+## [0.49.0.0] - 2026-12-18
+
+The site gets the groundwork for its new look from `DESIGN.md`, but no page uses it yet, so every page reads as before. No figure moves: a full build of the 806-sitting store gives the same pages as before, and the only new files are the stylesheet, the script and the fonts under `assets/`. A development build also shows every new building block on one page, `dev/komponenten.html`.
+
+### Added
+
+- **One stylesheet and one script for every page, with the design's fonts.** Each build writes `assets/site.<hash>.css`, `assets/site.<hash>.js` and the D-DIN Condensed and Atkinson Hyperlegible fonts with their licence texts. The name changes whenever the file's content does, so a browser never keeps an old copy, and a rebuild deletes the copies it no longer links. The stylesheet's colours, type sizes and spacing are generated from `DESIGN.md`, and a check fails when they drift apart.
+- **The building blocks of the new pages.** A page frame with skip link, navigation, theme switch and the „Stand“ line, the vote wall and strip with their tallies, the source and origin lines, lists, tables and controls. Each refuses an input it cannot show truthfully, such as a vote without a count, instead of drawing a guess.
+- **Pages built from these blocks escape every value they print.** Text from the data can no longer turn into markup, a link can only point to a web or mail address or to the site itself, and a template that puts a value where escaping cannot protect it fails when the code loads.
+
+### Changed
+
+- **The publication check also reads the stylesheet and the script.** A build is refused when either file holds what a page may not: a development-only feature, a local file path or a `file://` link.
 
 ## [0.48.51.1] - 2026-12-15
 

@@ -6,3 +6,9 @@ docs/data-methods.md text eol=lf
 scripts/reviewed_vote_links.json text eol=lf
 scripts/data_dictionary.json text eol=lf
 CITATION.cff text eol=lf
+# The shared render layer's files: their names carry a hash of their bytes, so
+# the bytes must be the same in every checkout.
+scripts/render/assets/*.css text eol=lf
+scripts/render/assets/*.js text eol=lf
+scripts/render/assets/fonts/*.txt text eol=lf
+*.woff2 binary

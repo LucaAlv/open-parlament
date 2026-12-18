@@ -579,6 +579,17 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("data-", block)
         self.assertNotIn(self.repository_code(), block)
 
+    # Value: protects=DATA.md, which every export carries, names the confidential route for a person in the data and leaves the citation block alone; fails_when=the codebook drops the section, or puts it inside the citation block; why_new=DATA.md said text is removed on request but not where to ask; seam=DATA.md of an export; no_claim=that GitHub keeps the form reachable
+    def test_codebook_names_the_confidential_route(self) -> None:
+        for tag in ("local", "2026.11.01"):
+            with self.subTest(tag=tag):
+                manifest = self.export(**({} if tag == "local" else {"tag": tag, "commit": "abc123def456"}))
+                codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
+                section = codebook.split("\n## Vertrauliche Anfragen\n")[1].split("\n## ")[0]
+                self.assertIn(f"({self.repository_code()}/security/advisories/new)", section)
+                self.assertIn("kein öffentliches Issue", section)
+                self.assertNotIn("Vertrauliche Anfragen", self.citation_block(codebook))
+
     # Value: protects=a release export refuses to write a DATA.md without a repository to cite; fails_when=a CITATION.cff without an https repository-code gives a release sentence naming nothing; why_new=the repository comes from CITATION.cff, a new codebook input; seam=none; no_claim=other CITATION.cff fields
     def test_release_export_refuses_a_citation_without_repository(self) -> None:
         inputs = b._read_codebook_inputs()
@@ -1044,7 +1055,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         names = {file["name"] for file in manifest["files"]}
         targets = re.findall(r"\]\(([^)\s]+)\)", codebook)
         self.assertTrue(targets)
-        relative = [target for target in targets if not re.match(r"https?://", target) and target not in names]
+        relative = [target for target in targets if not re.match(r"https?://|mailto:", target) and target not in names]
         self.assertEqual(relative, [])
 
     # Value: protects=a datenstand.json that is valid JSON but not an object is treated like any other unusable manifest and re-exported; fails_when=_read_previous_manifest returns the list and _source_sha256 calls .get on it; why_new=only unparsable and missing manifests were covered; seam=none; no_claim=other damaged manifest shapes
