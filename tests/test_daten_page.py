@@ -183,6 +183,21 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn('<caption class="visually-hidden">', self.html)
         self.assertIn('<th scope="col">', self.html)
 
+    # Value: protects=a keyboard reader can reach every Daten table-scroll region and hear what it holds, so the wide tables DESIGN.md (Accessibility) says must take tabindex="0"; fails_when=a table-scroll div renders without tabindex="0" or role="region", with an empty aria-label, or with a label another region also uses; why_new=the table-scroll regions carried only class, so no key tab reached them; seam=render_daten_recipes/render_daten_schema; no_claim=which table each names
+    def test_every_table_scroll_region_is_focusable_and_named(self) -> None:
+        divs = re.findall(r'<div class="table-scroll"[^>]*>', self.html)
+        self.assertTrue(divs, "expected at least one table-scroll region")
+        labels: list[str] = []
+        for tag in divs:
+            self.assertIn('tabindex="0"', tag, tag)
+            self.assertIn('role="region"', tag, tag)
+            match = re.search(r'aria-label="([^"]*)"', tag)
+            self.assertIsNotNone(match, tag)
+            label = match.group(1)
+            self.assertTrue(label.strip(), f"aria-label must not be empty: {tag}")
+            labels.append(label)
+        self.assertEqual(len(labels), len(set(labels)), f"labels must be unique: {labels}")
+
     def test_recipe_sql_shown_verbatim(self) -> None:
         for recipe in b.RECIPES:
             with self.subTest(recipe=recipe["id"]):

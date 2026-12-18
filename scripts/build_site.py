@@ -6299,7 +6299,7 @@ def render_daten_recipes(
                         cells.append(f"<td{title_attr}>{escaped}</td>")
                 body_rows.append(f"<tr>{''.join(cells)}</tr>")
             body = f"""
-              <div class="table-scroll">
+              <div class="table-scroll" tabindex="0" role="region" aria-label="{pulse_html.esc(recipe['title'])}">
                 <table>
                   <caption class="visually-hidden">{pulse_html.esc(recipe['title'])}</caption>
                   <thead><tr>{header}</tr></thead>
@@ -6446,7 +6446,7 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
               </div>
               <details>
                 <summary>Spalten ({len(table['columns'])})</summary>
-                <div class="table-scroll">
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Spalten von {pulse_html.esc(table['name'])}">
                   <table>
                     <thead><tr><th scope="col">Name</th><th scope="col">Typ</th><th scope="col">Hinweis</th></tr></thead>
                     <tbody>{column_rows}</tbody>
@@ -6476,14 +6476,14 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
     visible_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[:8])
     hidden_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[8:])
     relationships_block = f"""
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Fremdschlüssel">
         <table>
           <caption class="visually-hidden">Fremdschlüssel</caption>
           <thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Alle {len(relationship_rows_all)} Beziehungen</summary><div class="table-scroll"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Alle {len(relationship_rows_all)} Beziehungen</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Alle Beziehungen ({len(relationship_rows_all)})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
@@ -6640,6 +6640,7 @@ def _daten_page_styles() -> str:
     th { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:600; font-size:13px; color:var(--muted); white-space:nowrap; }
     td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
     .table-scroll { max-width:100%; overflow-x:auto; }
+    .table-scroll:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }
     .table-scroll table { min-width:28rem; }
     .caveat { font-size:14px; margin-top:8px; }
     .null { color:var(--muted); }
