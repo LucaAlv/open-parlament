@@ -17,7 +17,8 @@ the export's licence string is the short string of its commit's LICENSE-DATA.md 
 is final, ``source_defect`` or ``not_narrowable`` (ADR 0005, "Coverage and the
 bar"), every v1 sitting DIP lists with XML is in the export or on its
 exclusion record (read from the catalog the build left next to the exports
-directory, or ``--catalog``), and every contested vote link of the export is
+directory, or ``--catalog``, and then from DIP itself, which needs ``DIP_API_KEY``:
+the saved catalog is as old as the store), and every contested vote link of the export is
 reviewed (``scripts/reviewed_vote_links.json`` as the export's commit holds it;
 docs/plans/vote-pr-c.md, section 5). This script never pushes, tags or uploads by itself; the only remote
 command is the one printed.
@@ -233,11 +234,9 @@ def _sitting_order(number: str) -> tuple[int, int, str]:
     return (int(head), int(tail), "") if head.isdigit() and tail.isdigit() else (1 << 30, 0, number)
 
 
-def catalog_v1_sittings(path: Path) -> dict[str, bool]:
-    """Every sitting of V1_FIRST_WAHLPERIODE on that the build's DIP catalog
-    lists, and whether DIP gives its XML. Only a catalog fetched in full
+def saved_catalog(path: Path) -> dict[str, Any]:
+    """The DIP catalog the build saved. Only one fetched in full
     (``"authoritative": true``, as the build writes it) can show what is missing."""
-    site = _site()
     try:
         payload = _read_json(path, "catalog")
     except ReleaseError as exc:
@@ -247,8 +246,15 @@ def catalog_v1_sittings(path: Path) -> dict[str, bool]:
             f"the catalog {path} is not a complete DIP catalog (an object with \"authoritative\": true and a protocols list); "
             "an online build writes it next to the exports directory, or name another with --catalog"
         )
+    return payload
+
+
+def v1_sittings(protocols: list[Any]) -> dict[str, bool]:
+    """Every sitting of V1_FIRST_WAHLPERIODE on among DIP's ``protocols``, and
+    whether DIP gives its XML."""
+    site = _site()
     sittings: dict[str, bool] = {}
-    for protocol in payload["protocols"]:
+    for protocol in protocols:
         if not isinstance(protocol, dict):
             continue
         number = site.normalized_document_number(protocol.get("dokumentnummer"))
@@ -260,14 +266,31 @@ def catalog_v1_sittings(path: Path) -> dict[str, bool]:
     return sittings
 
 
-def unreleased_sittings_problem(manifest: dict[str, Any], generation_dir: Path, catalog_path: Path) -> str | None:
+def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
+    """Every v1 sitting as DIP lists it now (about nine requests). It asks for one
+    Wahlperiode past the newest one known, so the first sitting of a new one
+    counts too; DIP answers a Wahlperiode without sittings with none. Raises
+    ReleaseError when DIP gives no complete list."""
+    site = _site()
+    site.dip.load_local_env()
+    api_key = os.environ.get("DIP_API_KEY")
+    if not api_key:
+        raise ReleaseError("--publish asks DIP which sittings it lists now and needs DIP_API_KEY, exported or in .env.local")
+    wahlperioden = list(range(site.V1_FIRST_WAHLPERIODE, newest_wahlperiode + 2))
+    try:
+        return site._catalog_list(site.dip.ApiClient(api_key=api_key), {"f.zuordnung": "BT", "f.wahlperiode": wahlperioden})
+    except (site.dip.DipError, site.CatalogCountMismatch) as exc:
+        raise ReleaseError(f"cannot read from DIP which sittings it lists now ({exc}); run --publish again once DIP answers") from exc
+
+
+def unreleased_sittings_problem(manifest: dict[str, Any], generation_dir: Path, catalog: dict[str, bool], *, source: str, advice: str) -> str | None:
     """Owner decision 6 (docs/plans/t4-acquire.md): why the export leaves out a
     v1 sitting DIP lists with XML that is not on its exclusion record, or None.
     A sitting DIP lists without XML yet (incomplete_sitting_protocols' waiting)
-    is not missing. A catalog that lacks a sitting the export holds is older
-    than the export and cannot vouch for it. Call after awaiting_exclusions and
-    withheld_export_problem, which check the record and the protocols table."""
-    catalog = catalog_v1_sittings(catalog_path)
+    is not missing. A ``catalog`` (``v1_sittings``) that lacks a sitting the
+    export holds cannot vouch for it: that refusal names its ``source`` and ends
+    in ``advice``. Call after awaiting_exclusions and withheld_export_problem,
+    which check the record and the protocols table."""
     site = _site()
     (table,) = [entry["name"] for entry in manifest["files"] if entry.get("kind") == "table_csv" and str(entry["name"]).partition("-")[0] == "protocols"]
     try:
@@ -281,8 +304,7 @@ def unreleased_sittings_problem(manifest: dict[str, Any], generation_dir: Path, 
     }
     stale = sorted(v1_stored - catalog.keys(), key=_sitting_order)
     if stale:
-        return (f"the catalog {catalog_path} lacks {_sittings(len(stale))} the export holds ({_shown(stale)}), so it is older "
-                "than the export and cannot show which sittings are missing; refresh it with an online build")
+        return f"{source} lacks {_sittings(len(stale))} the export holds ({_shown(stale)}){advice}"
     missing = sorted((number for number, has_xml in catalog.items() if has_xml and number not in stored | excluded), key=_sitting_order)
     if missing:
         verb = "is" if len(missing) == 1 else "are"
@@ -805,14 +827,18 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--catalog", type=Path,
         help="The DIP catalog the build wrote (default: plenarprotokoll-catalog.json next to --exports-dir); --publish refuses "
-             "while a v1 sitting it lists with XML is neither in the export nor on its exclusion record.",
+             "while a v1 sitting it lists with XML is neither in the export nor on its exclusion record, and asks DIP again for "
+             "sittings added since (needs DIP_API_KEY).",
     )
     parser.add_argument("--publish", action="store_true", help="Create the release through gh. Refuses an export without a licence string (ADR 0003).")
     return parser.parse_args(argv)
 
 
-def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: list[str]) -> None:
-    """The dry run's notes of what --publish would refuse on."""
+def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: list[str], fetched_at: Any) -> None:
+    """The dry run's notes of what --publish would refuse on, and from when
+    (``fetched_at``) the sitting list is that it judged by."""
+    out(f"sitting list: as DIP gave it to the last online build (fetched {fetched_at or 'at an unknown time'}); --publish asks DIP again "
+        "(needs DIP_API_KEY) and refuses a sitting added since.")
     if waiting:
         out(f"--publish would refuse: {awaiting_text(waiting)}.")
     if unreleased:
@@ -823,7 +849,10 @@ def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: st
             out(f"  {refusal}")
 
 
-def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[..., Any], out: Callable[[str], None], today: date) -> None:
+def run_release(
+    args: argparse.Namespace, *, repo_root: Path, run: Callable[..., Any], out: Callable[[str], None], today: date,
+    ask_dip: Callable[[int], list[Any]],
+) -> None:
     if not (args.exports_dir and args.output_dir):
         raise ReleaseError("--exports-dir and --output-dir are required")
     if args.initial == bool(args.previous_manifest):
@@ -852,13 +881,27 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     # sitting that is neither stored nor excluded, which a run DIP stopped
     # partway leaves behind; a dry run still rehearses.
     catalog_path = (args.catalog or args.exports_dir.parent / _site().facts.CATALOG_FILENAME).resolve()
-    unreleased = unreleased_sittings_problem(manifest, args.exports_dir / manifest["generation"], catalog_path)
+    catalog = saved_catalog(catalog_path)
+    listed = v1_sittings(catalog["protocols"])
+    unreleased = unreleased_sittings_problem(
+        manifest, args.exports_dir / manifest["generation"], listed,
+        source=f"the catalog {catalog_path}",
+        advice=", so it is older than the export and cannot show which sittings are missing; refresh it with an online build")
     if args.publish and unreleased:
         raise ReleaseError(f"--publish refused: {unreleased}")
     unreviewed = vote_link_review_refusals(manifest, args.exports_dir / manifest["generation"], repo_root, full_commit)
     if args.publish and unreviewed:
         shown = "; ".join(unreviewed[:12]) + ("; …" if len(unreviewed) > 12 else "")
         raise ReleaseError(f"--publish refused: {vote_link_review_text(unreviewed)}: {shown}")
+    if args.publish:
+        # The saved catalog is as old as the store, so it cannot show a sitting
+        # DIP added since: only DIP can. Last of the local checks, as it costs requests.
+        newest = max((int(number.partition("/")[0]) for number in listed), default=_site().V1_FIRST_WAHLPERIODE)
+        unreleased = unreleased_sittings_problem(
+            manifest, args.exports_dir / manifest["generation"], v1_sittings(ask_dip(newest)),
+            source="DIP's current list", advice="; check them on dip.bundestag.de before releasing them")
+        if unreleased:
+            raise ReleaseError(f"--publish refused: {unreleased}")
     tag = release_version.tag_for(version)
     repository = release_repository(repo_root, full_commit)
     if args.publish or args.previous_manifest:
@@ -998,7 +1041,7 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
             out(f"note: {existing} already exists but could not be read to compare it with this rehearsal ({unreadable}); "
                 "--publish reads it again and refuses it if it differs or stays unreadable: remove it or use a fresh --output-dir")
         out("dry run: nothing was published.")
-        _would_refuse(out, waiting, unreleased, unreviewed)
+        _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
         if refused:
             raise refused
         return
@@ -1025,7 +1068,7 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
             "a GitHub release URL as --base-url does not resolve until the site's link scheme or the host changes "
             "(TODOS: Site hosting plan). Use a host that keeps the directory layout of the release directory."
         )
-        _would_refuse(out, waiting, unreleased, unreviewed)
+        _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
         return
     result, failure = _gh(run, repo_root, command[1:], timeout=GH_CREATE_TIMEOUT)
     if failure:
@@ -1039,14 +1082,17 @@ def run_release(args: argparse.Namespace, *, repo_root: Path, run: Callable[...,
     out(f"published: {result.stdout.strip()}")
 
 
-def main(argv: list[str] | None = None, *, repo_root: Path = REPO_ROOT, run: Callable[..., Any] = subprocess.run, today: date | None = None) -> int:
+def main(
+    argv: list[str] | None = None, *, repo_root: Path = REPO_ROOT, run: Callable[..., Any] = subprocess.run, today: date | None = None,
+    ask_dip: Callable[[int], list[Any]] = dip_v1_protocols,
+) -> int:
     args = parse_args(argv)
     today = today or date.today()
     try:
         if args.next_version:
             print(release_version.next_version(today, local_versions(repo_root, run)))
             return 0
-        run_release(args, repo_root=repo_root, run=run, out=print, today=today)
+        run_release(args, repo_root=repo_root, run=run, out=print, today=today, ask_dip=ask_dip)
     except (ReleaseError, release_changes.ChangesError, RuntimeError, OSError) as exc:
         # OSError: git or gh not installed, a full disk; the release directory
         # was already rolled back by build_release_directory.

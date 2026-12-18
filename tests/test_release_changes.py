@@ -188,6 +188,19 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("| Tabelle |", text)
         self.assertIn("Keine Korrekturen", text)
 
+    # Value: protects=the notes of every GitHub release tell a person named in the data how to ask for a correction or erasure without writing in public (ADR 0003, 2026-12-14, condition 2); fails_when=a release's CHANGES.md drops the confidential form or points at public Issues instead; why_new=the only contact named before was an Impressum that does not exist until the site is live; seam=render_markdown; no_claim=that GitHub keeps the form reachable
+    def test_every_release_names_the_confidential_route(self) -> None:
+        first = rc.assemble(version="2026.11.01", released=date(2026, 11, 1), manifest=manifest(), previous_manifest=None, authored=None)
+        for name, changes in (("first", first), ("later", self.changes())):
+            with self.subTest(release=name):
+                section = rc.render_markdown(changes).split("## Vertrauliche Anfragen\n")[1]
+                self.assertIn("(https://github.com/LucaAlv/open-parlament/security/advisories/new)", section)
+                for right in ("Auskunft", "Berichtigung", "Löschung", "Widerspruch"):
+                    self.assertIn(right, section)
+                self.assertIn("kein öffentliches Issue", section)
+                self.assertIn("GitHub-Konto", section)
+                self.assertIn("[info-open-parlament@proton.me](mailto:info-open-parlament@proton.me)", section)
+
 
 class WithheldListTests(unittest.TestCase):
     """P2 (ADR 0005, D5/D9): the cap and the changelog read the manifest's
