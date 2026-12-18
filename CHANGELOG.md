@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.7.0] - 2026-12-18
+
+The Sitzungen page can now be narrowed to one Wahlperiode, names the sitting the record leaves out, and its card figures can be read in dark mode. Its sitting cards stand in groups by Wahlperiode, newest first, under a row of buttons. With the data of 806 sittings, up to 21/109, these read: „Alle (806)“, „WP 21 (109)“, „WP 20 (214)“, „WP 19 (239)“ and „WP 18 (244)“. These numbers count the cards on the page. The badges they replace counted the DIP catalogue, so WP 18 goes from 245 to 244: the catalogue counts 18/20, and the record leaves it out. WP 19, 20 and 21 keep their numbers. The badges for WP 1 to 17 (282, 227, 168, 198, 247, 199, 259, 230, 144, 260, 241, 244, 252, 255, 187, 233 and 253) are gone, because the record holds no dossier for those Wahlperioden. No figure on a card moves: all 3,224 are the same as before.
+
+### Added
+
+- **Filter the Sitzungen page by Wahlperiode.** A button shows only that Wahlperiode's cards, and the count line says how many of all cards are shown. The address keeps the choice as `?wahlperiode=`, so a link or a reload opens the same view. Without JavaScript every card shows and the buttons are hidden. A printed page leaves out the buttons and prints the cards on screen.
+- **The page lists the sittings the record leaves out.** A closed section under the summary gives each one's number, date and reason; today that is 18/20 of 13.03.2014. A printed page shows the list even when it is closed, and the section is absent when no sitting is left out.
+
+### Fixed
+
+- **The four figures on each card are readable in dark mode.** They stood on a near-white tile at a contrast of 1.15:1, and now stand on the dark surface at 13.4:1.
+
 ## [0.49.6.0] - 2026-12-18
 
 The Abgeordnete list now fits a phone, Personenseiten can be read in the dark theme, and the list search finds names with ß or a pasted accent. At 375px the list used to be 422px wide, so each MdB's Reden count sat past the right edge. In the dark theme a Personenseite showed the Wahlperioden box and the buttons „Alle Abgeordnete“ and „Bundestag-Profil“ almost white, at a contrast of 1.18 to 2.44. „Drossmann“ found nobody, and neither did a name with an accent pasted before it. No figure moves: the store is the same, every list row holds the same cells, and the Personenseiten differ only in their styles.

@@ -218,13 +218,13 @@ def entry_sort_key(entry: dict[str, Any]) -> tuple[str, str]:
     return protocol_sort_key((entry.get("report") or {}).get("protocol") or {})
 
 
-# Order Wahlperiode buckets numerically, lowest first. The bucket keys are
+# Order Wahlperiode buckets numerically, newest first. The bucket keys are
 # strings, so a plain sort puts "9" above "21". The non-numeric fallback bucket
-# ("unbekannt"/"unknown", used when a protocol carries no wahlperiode) sorts
-# after every real period.
+# ("unbekannt", used when a document number names no Wahlperiode) sorts after
+# every real period.
 def period_sort_key(period: str) -> tuple[int, int, str]:
     if period.isdigit():
-        return (0, int(period), "")
+        return (0, -int(period), "")
     return (1, 0, period)
 
 
@@ -11368,6 +11368,89 @@ def write_abgeordnete_pages(
 # ---------------------------------------------------------------------------
 
 
+def _excluded_sitting_date(value: Any) -> str:
+    """The date cell of an excluded sitting. The record is hand-editable and its
+    loader does not check the date, so anything but a real ISO day is named as
+    such; ``format_date`` alone would cut "2014-03-13xyz" to a valid day."""
+    if value is None or value == "":
+        return "Datum nicht angegeben"
+    shown = pulse_html.format_date(value) if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else ""
+    return f'<time datetime="{value}">{shown}</time>' if shown else "Datum ungültig"
+
+
+def _excluded_sittings_list(entries: Collection[dict[str, Any]]) -> str:
+    """The sittings of the exclusion record with number, date and reason, newest
+    first (DESIGN.md, Lists); "" without one, since an empty record does not
+    mean that no sitting is missing."""
+    if not entries:
+        return ""
+    numbered = sorted(
+        ((normalized_document_number(entry.get("document_number")), entry) for entry in entries),
+        key=lambda pair: _document_number_order(pair[0]), reverse=True,
+    )
+    rows = "".join(
+        f"""
+        <li data-excluded-sitting="{pulse_html.esc(number)}">
+          <div class="excluded-head">{_excluded_sitting_date(entry.get("date"))} <span>Sitzung {pulse_html.esc(number)}</span></div>
+          <div>{pulse_html.esc(EXCLUSION_REASONS[entry["reason"]])}</div>
+          <div class="muted">{pulse_html.esc(entry["reason_detail"])}</div>
+        </li>"""
+        for number, entry in numbered
+    )
+    summary = pulse_html.format_count(len(numbered), "ausgeschlossene Sitzung", "ausgeschlossene Sitzungen")
+    absent = "Diese Sitzung steht" if len(numbered) == 1 else "Diese Sitzungen stehen"
+    return f"""<details class="excluded-sittings">
+      <summary>{summary} (alle Wahlperioden): Nummer, Datum und Grund</summary>
+      <p class="muted">{absent} nicht im Datenbestand. Andere Sitzungen ohne Dossier, etwa aus früheren Wahlperioden oder noch nicht abgerufene, sind hier nicht aufgeführt.</p>
+      <ul class="excluded-list">{rows}
+      </ul>
+    </details>"""
+
+
+def render_overview_script() -> str:
+    """The Wahlperiode filter of overview.html. It stands right after the count
+    line, before any card is parsed, so a page opened with ``?wahlperiode=18``
+    never shows the other Wahlperioden first."""
+    return """<script>
+    (() => {
+      const root = document.documentElement;
+      const buttons = [...document.querySelectorAll('[data-wahlperiode-button]')];
+      const count = document.querySelector('[data-session-count]');
+      const total = buttons[0].dataset.count;  // "Alle", whose value is ''
+      let active = '';
+      const show = (value) => {
+        active = value;
+        let shown = total;
+        buttons.forEach((button) => {
+          const on = button.dataset.wahlperiodeButton === value;
+          button.setAttribute('aria-pressed', on ? 'true' : 'false');
+          if (on) shown = button.dataset.count;
+        });
+        if (value) root.dataset.wahlperiodeFilter = value;
+        else delete root.dataset.wahlperiodeFilter;
+        const number = document.createElement('strong');
+        number.textContent = shown;
+        count.replaceChildren(number, value ? ` von ${total} Sitzungen mit Dossier` : ' Sitzungen mit Dossier');
+        try {
+          const url = new URL(window.location.href);
+          if (value) url.searchParams.set('wahlperiode', value);
+          else url.searchParams.delete('wahlperiode');
+          window.history.replaceState(window.history.state, '', url);
+        } catch (err) {
+          // A page opened from disk may refuse the new URL; the filter works without it.
+        }
+      };
+      buttons.forEach((button) => button.addEventListener('click', () => {
+        const value = button.dataset.wahlperiodeButton;
+        show(value === active ? '' : value);
+      }));
+      // Only the first value counts. One that no button carries shows every card and is taken out of the URL.
+      const wanted = new URLSearchParams(window.location.search).get('wahlperiode');
+      if (wanted !== null) show(buttons.some((button) => button.dataset.wahlperiodeButton === wanted) ? wanted : '');
+    })();
+  </script>"""
+
+
 def render_overview(
     protocols: list[dict[str, Any]],
     detail_entries: list[dict[str, Any]],
@@ -11375,13 +11458,14 @@ def render_overview(
     database_href: str | None = sqlite_open.STORE_RELATIVE.as_posix(),
     database_page_href: str | None = None,
     features: Selection | None = None,
+    excluded_sittings: Collection[dict[str, Any]] = (),
 ) -> str:
     features = features or publication_selection()
-    # One card per generated dossier: title linking to the dossier page, the four
-    # headline metrics from the validation summary, a preview of the four
-    # busiest agenda items, and the source links (XML/PDF/JSON/SQLite) plus a
-    # warning count when extraction flagged something.
-    generated_cards = []
+    # One card per generated dossier, grouped by Wahlperiode: title linking to
+    # the dossier page, the four headline metrics from the validation summary, a
+    # preview of the four busiest agenda items, and the source links
+    # (XML/PDF/JSON/SQLite) plus a warning count when extraction flagged something.
+    cards_by_period: dict[str, list[str]] = {}
     sqlite_link = f'<a href="{pulse_html.esc(database_href)}">SQLite</a>' if database_href else ""
     database_page_link = (
         f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
@@ -11412,13 +11496,14 @@ def render_overview(
             if safe_url:
                 source_links.append(f'<a href="{pulse_html.esc(safe_url)}">{label}</a>')
 
-        generated_cards.append(
+        # The Wahlperiode comes from the number, as in the store, not from DIP's field.
+        cards_by_period.setdefault(_protocol_wahlperiode(protocol.get("dokumentnummer")), []).append(
             f"""
             <article class="session-card">
               <div class="session-main">
                 <div>
                   <span class="eyebrow">BT-PlPr. {pulse_html.esc(protocol.get('dokumentnummer'))}</span>
-                  <h2><a href="protocols/{pulse_html.esc(entry['page_path'].name)}">{pulse_html.esc(protocol.get('titel'))}</a></h2>
+                  <h4><a href="protocols/{pulse_html.esc(entry['page_path'].name)}">{pulse_html.esc(protocol.get('titel'))}</a></h4>
                   <p>{pulse_html.esc(protocol.get('datum'))}{pulse_html.distributed_phrase(protocol)}</p>
                 </div>
                 <a class="open-button" href="protocols/{pulse_html.esc(entry['page_path'].name)}">Öffnen</a>
@@ -11440,16 +11525,55 @@ def render_overview(
             """
         )
 
-    # Sitting counts per Wahlperiode, shown as badges under the summary band.
-    by_period: dict[str, int] = {}
-    for protocol in protocols:
-        period = str(protocol.get("wahlperiode") or "unknown")
-        by_period[period] = by_period.get(period, 0) + 1
-
-    period_badges = "".join(
-        f'<span class="badge">WP {pulse_html.esc(period)} <strong>{pulse_html.esc(count)}</strong></span>'
-        for period, count in sorted(by_period.items(), key=lambda item: period_sort_key(item[0]))
+    periods = sorted(cards_by_period, key=period_sort_key)
+    period_counts = {period: len(cards_by_period[period]) for period in periods}
+    group_parts = []
+    for period in periods:
+        title = f"{period}. Wahlperiode" if period.isdigit() else "Wahlperiode unbekannt"
+        group_parts.append(f"""
+    <div class="session-period" data-wahlperiode="{pulse_html.esc(period)}">
+      <h3>{pulse_html.esc(title)} <span>{pulse_html.format_count(period_counts[period], "Sitzung mit Dossier", "Sitzungen mit Dossier")}</span></h3>
+      <div class="sessions">{"".join(cards_by_period[period])}</div>
+    </div>""")
+    session_groups = "".join(group_parts) or (
+        '<section class="sessions"><p class="muted">In diesem Build wurden keine Detaildossiers erzeugt.</p></section>'
     )
+
+    # The numbers on the buttons are the cards each one leaves, so they count the
+    # dossiers, not the DIP catalogue.
+    total = pulse_html.format_int(len(detail_entries))
+    count_line = ""
+    if periods:
+        noun = "Sitzung" if len(detail_entries) == 1 else "Sitzungen"
+        count_line = (
+            f'<p class="session-count" data-session-count aria-live="polite"><strong>{total}</strong> {noun} mit Dossier</p>'
+        )
+    # One Wahlperiode leaves nothing to filter: no buttons, no script, no hiding rules.
+    period_filter = filter_script = filter_css = filter_noscript = ""
+    if len(periods) > 1:
+        buttons = [f'<button type="button" data-wahlperiode-button="" aria-pressed="true" data-count="{total}">Alle ({total})</button>']
+        for period in periods:
+            count = pulse_html.format_int(period_counts[period])
+            label = f"WP {period}" if period.isdigit() else "Unbekannt"
+            buttons.append(
+                f'<button type="button" data-wahlperiode-button="{pulse_html.esc(period)}" aria-pressed="false" '
+                f'data-count="{count}">{pulse_html.esc(label)} ({count})</button>'
+            )
+        # DESIGN.md (Controls, Filters) asks for a native <select> from seven
+        # options on; today there are five.
+        period_filter = f"""<section class="period-filter" role="group" aria-labelledby="period-filter-label">
+      <span class="period-filter-label" id="period-filter-label">Nach Wahlperiode</span>
+      {"".join(buttons)}
+    </section>"""
+        filter_script = render_overview_script()
+        # The script only names the chosen Wahlperiode on the root element; these
+        # rules hide the other groups, also those the parser has yet to reach.
+        filter_css = "".join(
+            f"""
+    :root[data-wahlperiode-filter="{period}"] .session-period:not([data-wahlperiode="{period}"]) {{ display:none; }}"""
+            for period in periods
+        )
+        filter_noscript = "<noscript><style>.period-filter { display:none; }</style></noscript>"
     latest = protocols[0] if protocols else {}
     generated_latest = detail_entries[0]["report"].get("protocol", {}) if detail_entries else {}
     return f"""<!doctype html>
@@ -11533,25 +11657,47 @@ def render_overview(
       margin-top:4px;
       font-size:25px;
     }}
-    .periods {{
-      display:flex;
-      flex-wrap:wrap;
-      gap:8px;
-      margin-top:12px;
+    .summary-band + p {{ margin-top:12px; }}
+    .period-filter {{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:22px; }}
+    .period-filter-label {{ flex-basis:100%; font-size:14px; font-weight:700; }}
+    .period-filter button {{
+      min-height:44px;
+      padding:8px 14px;
+      border:1px solid #85878C;
+      border-radius:2px;
+      background:transparent;
+      color:var(--ink);
+      font:inherit;
+      font-size:14px;
+      cursor:pointer;
     }}
-    .badge {{
-      display:inline-flex;
-      gap:6px;
-      align-items:center;
-      min-height:26px;
-      padding:3px 8px;
+    .period-filter button:hover {{ border-color:var(--ink); }}
+    .period-filter button[aria-pressed="true"] {{ background:var(--ink); color:var(--paper); }}
+    .period-filter button:focus-visible {{ outline:2px solid var(--ink); outline-offset:2px; }}
+    .session-count {{ margin-top:14px; color:var(--ink); font-size:14px; }}
+    .excluded-sittings {{
+      margin-top:18px;
+      padding:0 14px;
       border:1px solid var(--line);
-      border-radius:999px;
-      background:#fff;
-      color:#333a45;
-      font-size:12px;
+      border-radius:8px;
+      background:var(--panel);
+      font-size:14px;
+      line-height:1.45;
+      overflow-wrap:anywhere;
     }}
+    .excluded-sittings summary {{ min-height:44px; padding:12px 0; cursor:pointer; }}
+    .excluded-sittings summary:focus-visible {{ outline:2px solid var(--ink); outline-offset:2px; }}
+    .excluded-sittings p {{ margin:0 0 12px; }}
+    .excluded-sittings p, .excluded-list div {{ max-width:780px; }}
+    .excluded-list {{ list-style:none; margin:0; padding:0; }}
+    .excluded-list li {{ padding:12px 0; border-top:1px solid var(--line); }}
+    .excluded-head {{ font-weight:700; }}
+    .excluded-head span {{ margin-left:8px; }}
     .sessions {{ display:grid; gap:14px; margin-top:18px; }}
+    .session-period {{ margin-top:32px; padding-top:16px; border-top:1px solid var(--line); }}
+    .session-period h3 {{ margin:0 0 12px; font-size:24px; line-height:1.2; }}
+    .session-period h3 span {{ margin-left:6px; color:var(--muted); font-size:14px; font-weight:400; }}
+    .session-period .sessions {{ margin-top:0; }}
     .session-card {{
       background:var(--panel);
       border:1px solid var(--line);
@@ -11564,7 +11710,7 @@ def render_overview(
       gap:18px;
       align-items:start;
     }}
-    h2 {{ margin:5px 0 0; font-size:22px; line-height:1.25; }}
+    .session-card h4 {{ margin:5px 0 0; font-size:22px; line-height:1.25; }}
     p {{ margin:6px 0 0; color:var(--muted); }}
     .open-button {{
       display:inline-flex;
@@ -11590,6 +11736,7 @@ def render_overview(
       padding:9px 10px;
       background:#fbfcfd;
     }}
+    :root[data-theme="dark"] .metrics div {{ background:var(--surface-2); border-color:var(--line); }}
     .metrics strong {{ display:block; margin-top:3px; font-size:21px; }}
     .top-preview {{
       list-style:none;
@@ -11653,11 +11800,17 @@ def render_overview(
       .page-header, .session-main {{ grid-template-columns:1fr; }}
       .page-header {{ grid-template-columns:1fr; }}
       h1 {{ font-size:29px; }}
-      h2 {{ font-size:19px; }}
+      .session-period h3 {{ font-size:21px; }}
+      .session-card h4 {{ font-size:19px; }}
       .metrics {{ grid-template-columns:1fr 1fr; }}
       .top-preview li {{ grid-template-columns:1fr; gap:3px; }}
     }}
+    @media print {{
+      .period-filter {{ display:none; }}
+      .excluded-sittings::details-content {{ content-visibility:visible; display:block; }}
+    }}{filter_css}
   </style>
+  {filter_noscript}
 </head>
 <body>
   <div class="shell">
@@ -11684,15 +11837,16 @@ def render_overview(
         <em>{pulse_html.esc(generated_latest.get('datum', ''))}</em>
       </div>
     </section>
-    <div class="periods">{period_badges}</div>
-    <p class="muted">„Neueste API-Sitzung“, die Kachel „API-Sitzungen“ und die Wahlperioden-Marken zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
+    <p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
     <div class="section-head">
       <h2>Erzeugte Dossiers</h2>
       <p>Diese Seiten enthalten die XML-Protokollauswertung, die Aufmerksamkeit je Tagesordnungspunkt, Rednerinnen und Redner, Reden, zugeordnete DIP-Positionen und -Aktivitäten, verknüpfte Drucksachen, namentliche Abstimmungen, Personendatensätze und die Roh-API-Nutzdaten.</p>
     </div>
-    <section class="sessions">
-      {''.join(generated_cards) if generated_cards else '<p class="muted">In diesem Build wurden keine Detaildossiers erzeugt.</p>'}
-    </section>
+    {period_filter}
+    {count_line}
+    {filter_script}
+    {_excluded_sittings_list(excluded_sittings)}
+    {session_groups}
     <footer>
       Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. <a href="puls.html">Wochenübersicht</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a>{database_footer_link} · <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
     </footer>
@@ -12943,6 +13097,7 @@ def render_site(
             database_href=database_href,
             database_page_href=database_page_href,
             features=features,
+            excluded_sittings=load_coverage_exclusions(output_dir),
         ),
         encoding="utf-8",
     )
@@ -14863,8 +15018,8 @@ def main() -> int:
                 return 1
             # Only now, with the store swapped: a run that stops before this leaves
             # the record naming what the store still holds, so no render sees an
-            # excluded sitting beside counts that include it. The Daten export,
-            # its only later reader, runs after the swap.
+            # excluded sitting beside counts that include it. Its later readers, the
+            # Daten export and the list on overview.html, run after the swap.
             update_coverage_exclusions(
                 output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
                 reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
