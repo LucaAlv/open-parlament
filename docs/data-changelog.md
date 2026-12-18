@@ -2,7 +2,7 @@
 
 Every data release carries two files that say what changed since the previous release:
 
-- `CHANGES.md`: the text a reader sees (German, like `DATA.md`).
+- `CHANGES.md`: the text a reader sees (German, like `DATA.md`). It ends with „Vertrauliche Anfragen“, the confidential routes of ADR 0003 D5, because it is also the text of the GitHub release.
 - `changes.json`: the same content for a program. A researcher checks with it whether a figure they cited from version N was touched by a later release.
 
 Both are produced by `scripts/release_changes.py`; the release script (`scripts/publish_release.py`) writes them into the release directory and lists them in `SHA256SUMS`. The version scheme is in `scripts/release_version.py`.

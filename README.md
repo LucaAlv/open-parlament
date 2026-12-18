@@ -54,6 +54,7 @@ SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Fo
 - **Code:** MIT, siehe [LICENSE](LICENSE). Die MIT-Lizenz gilt nur für den Code.
 - **Daten:** [LICENSE-DATA.md](LICENSE-DATA.md) ([deutsche Übersetzung](LICENSE-DATA.de.md)), geschichtet nach Quelle (ADR 0003). Jeder Export legt die Datei neben `DATA.md`; ihr Kurzstring ist der voreingestellte `--data-license`.
 - **Impressum und Datenschutz:** `impressum.html` und `datenschutz.html` entstehen bei jedem Build. Name, Anschrift, E-Mail, Hoster und Aufsichtsbehörde kommen aus einer lokalen Datei außerhalb von git (`--operator-file`, siehe [docs/project-documentation.md](docs/project-documentation.md)); ohne sie zeigen beide Seiten markierte Platzhalter („Angabe folgt.“).
+- **Vertrauliche Anfragen:** Wer in den Daten vorkommt oder in einer Rede genannt wird, kann per E-Mail an [info-open-parlament@proton.me](mailto:info-open-parlament@proton.me) oder, mit einem GitHub-Konto, über das [vertrauliche Formular](https://github.com/LucaAlv/open-parlament/security/advisories/new) Auskunft, Berichtigung oder Löschung verlangen oder Widerspruch einlegen. Die Anfrage erscheint nicht öffentlich.
 
 ## 1. Prerequisites
 
@@ -519,7 +520,7 @@ A role no rule maps stops the persist step (`ERROR [sprechrolle]`), so a new tit
 - [LICENSE-DATA.md](LICENSE-DATA.md) — the data licence, layered per source, including which SQLite columns are DIP-sourced vs. derived; every export carries it. The code is under [LICENSE](LICENSE) (MIT).
 - [docs/data-changelog.md](docs/data-changelog.md) — format of the public per-release data changelog (`CHANGES.md`, `changes.json`) that `scripts/publish_release.sh` writes. [CITATION.cff](CITATION.cff) — citation metadata (author with ORCID, repository; no DOI or version yet).
 - [CHANGELOG.md](CHANGELOG.md) — release history. [TODOS.md](TODOS.md) — tracked follow-up work.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — development checks and how to report errors; [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — rules for issues and pull requests; [SECURITY.md](SECURITY.md) — how to report a vulnerability privately.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — development checks and how to report errors; [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — rules for issues and pull requests; [SECURITY.md](SECURITY.md) — how to report a vulnerability or send a data-protection request privately.
 
 ## Why is this project mostly in English?
 

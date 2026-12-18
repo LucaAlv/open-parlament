@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.1.0] - 2026-12-17
+
+People named in the data can now ask for access, correction or erasure, or object, without writing in public. They can write an e-mail to info-open-parlament@proton.me or use a private form on GitHub. Until now the project's texts pointed to an Impressum that is not online yet. No figure moves.
+
+### Added
+
+- **DATA.md and every release's notes say where to send a confidential request.** The new section „Vertrauliche Anfragen“ names the e-mail address and the form.
+- **GitHub's private report form asks what the request is about.** `.github/VULNERABILITY_REPORT.yml` replaces GitHub's default form, which asks for a proof of concept. It takes data-protection requests, press enquiries and security reports.
+
+### Changed
+
+- **The issue chooser, both issue forms, the security policy, the conduct rules, CONTRIBUTING.md and the README name both routes.** The security policy also says that data-protection requests are answered within the GDPR's period, normally one month.
+
 ## [0.49.0.0] - 2026-12-18
 
 The site gets the groundwork for its new look from `DESIGN.md`, but no page uses it yet, so every page reads as before. No figure moves: a full build of the 806-sitting store gives the same pages as before, and the only new files are the stylesheet, the script and the fonts under `assets/`. A development build also shows every new building block on one page, `dev/komponenten.html`.

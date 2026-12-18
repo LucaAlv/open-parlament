@@ -41,6 +41,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- validate_store_gate.py       # the merged-store gate: replay (keeps the input store's persons and pages, groups like a fresh build), integrity, order independence, links, export (run on a clone)
     |-- build_revision.py            # the build revision an export cites; the release gate
     |-- publish_release.sh    # wrapper for publish_release.py: versioned data release (dry run by default)
+    |-- confidential_requests.py     # the "Vertrauliche Anfragen" section of DATA.md and CHANGES.md
     |-- release_changes.py           # changes.json / CHANGES.md of a release
     |-- release_version.py           # calendar version YYYY.MM.DD[.N] and tag data-<version>
     |-- stammdaten.py                # MdB-Stammdaten (C1): private cache, reader, seat cross-check

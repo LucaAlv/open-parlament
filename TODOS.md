@@ -2649,17 +2649,18 @@ Done when:
 **What:** The parts of ADR 0003 D5 that need no domain shipped in v0.28.0.0 (2026-11-01): `SECURITY.md`, `CODE_OF_CONDUCT.md` (linked from `CONTRIBUTING.md`), the „Datenfehler" and „Fehler auf der Seite" issue forms with triage labels, `config.yml` with `blank_issues_enabled: false` and a security contact link, and the documented `issues_url` that pre-fills the page in the Datenfehler form. Left:
 - ~~Switch on GitHub private vulnerability reporting when the repository goes public.~~ Done 2026-11-06 (owner); the repository is public. SECURITY.md said it was not until 2026-11-14.
 - `/.well-known/security.txt` on the site.
-- A `config.yml` contact link to the Impressum e-mail for private matters (GDPR, corrections from the people concerned, press).
+- ~~A `config.yml` contact link to the Impressum e-mail for private matters (GDPR, corrections from the people concerned, press).~~ **Done 2026-12-17:** the chooser names the private report form (`.github/VULNERABILITY_REPORT.yml`) and the dedicated address, as do `SECURITY.md`, the conduct rules, both issue forms, `DATA.md` and every release's notes.
+- **Owner check once the form is on main, before the first `--publish`:** open `https://github.com/LucaAlv/open-parlament/security/advisories/new` from a GitHub account other than the owner's. It must show „Worum geht es?“, not GitHub's default "proof of concept" form, which appears when GitHub cannot read the file. Send one test report and one test e-mail, check that both arrive, and close the report.
 
-Done when `security.txt` is served by the preview and the private-matters contact link is in the chooser.
+Done when `security.txt` is served by the preview and the owner check has passed.
 
 **Why:** Private requests need a non-public channel; vulnerability reports need the GitHub channel SECURITY.md names.
 
-**Context:** Decided 2026-09-29 ([ADR 0003](docs/adr/0003-licences-and-impressum.md), D5, amended 2026-11-01). `security.txt` and the contact link need the final domain and the dedicated e-mail address, both also needed by the Impressum item.
+**Context:** Decided 2026-09-29 ([ADR 0003](docs/adr/0003-licences-and-impressum.md), D5, amended 2026-11-01). `security.txt` needs the final domain. The dedicated e-mail address exists since 2026-12-17.
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** Domain and contact address (Impressum item)
+**Depends on:** Domain (Impressum item)
 
 ### Contribution governance (batch 8): deferred review findings
 
