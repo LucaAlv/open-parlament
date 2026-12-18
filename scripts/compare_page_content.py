@@ -20,27 +20,31 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
   text does not matter.
 * ``link``: ``href``, ``src`` and ``action`` on an element that follows or loads
   them (``LINK_ATTRS``: ``<span href>`` links nowhere) and a meta refresh target, by place.
-* ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place.
+* ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place, whitespace inside
+  them included: a page's script reads them as written.
 * ``state``: ``aria-current``, ``hidden`` and the meaning of each class in
   ``MEANING_CLASSES``, by place. On an element without text the entry also
   carries its percentages and hover text, so "open" on the wrong one of two bars
   is a difference.
-* ``cell``: every table cell, by place, so a figure that moves into the next cell
-  is a difference even where the words stay in order.
+* ``cell``: every table cell and row, by place, so a figure that moves into the next
+  cell or row is a difference even where the words stay in order.
 * ``id``: every id of the old page: lost, moved to other content or now there twice.
 * ``style``: percentages in inline styles (bar widths), by place. A bar whose tag
-  says which figure it draws (``BAR_METRICS``) is named by that figure.
+  and enclosing class say which figure it draws (``BAR_METRICS``) is named by that figure.
 
 A place is the text an element covers: the number of text tokens before it and
 at its end. So ``hidden`` moved from a wrapper onto its first child, or a figure
 moved between cells, is a difference, while a wrapper around the same text is
-not. An element without text (a bar, an icon) covers none: it takes the place of
-its owner, the nearest enclosing element with text, a table cell or the page, and
-within one owner the entries of a kind keep their order. So a bar may stand
-before or after its count, but not in another row. Comparing the texts maps old
-places to new ones; an entry inside a changed stretch matches any place in the
-stretch that replaced it. So one figure edited inside a link is one difference,
-and a link that moves to another row is one too.
+not. An element without text (a bar, an icon) covers none: it stands in its
+owner, the nearest enclosing element with text, a table cell or the page, never
+for the owner itself. Within one owner such elements keep their order and their
+grouping: a cap moved from one week's bar to the previous week's is a
+difference, a wrapper around a single bar is not. A new owner that shares text
+with the old one will do, so a bar may stand before or after its count, or be
+wrapped together with it, but not move to another row. Comparing the texts maps
+old places to new ones; an entry inside a changed stretch matches any place in
+the stretch that replaced it. So one figure edited inside a link is one
+difference, and a link that moves to another row is one too.
 
 Skipped and counted per side: ``script``, ``style``, nodes with class
 ``dev-only``, ``data-component``, inline values that are no percentage, Fraktion
@@ -203,12 +207,13 @@ MEANING_CLASSES = {
     "is-active": "active",
     "spark-gap": "spark gap",
 }
-#: Bars whose tag says which figure they draw: ``(class of the parent, tag)``. A restyle that renames
+#: Bars whose tag says which figure they draw: ``(class of an enclosing element, tag)``. A restyle that renames
 #: either adds one line here and still diffs empty.
 BAR_METRICS = {
     ("mini-bars", "i"): "Redeanteil",
     ("mini-bars", "b"): "Textumfang",
 }
+BAR_CLASSES = frozenset(bars_class for bars_class, _ in BAR_METRICS)
 #: Classes that carry a meaning only next to a class of their own: ``vote-badge yes``, ``week-delta up``.
 BADGE_STIMMEN = ("yes", "no", "abstain", "absent")
 WEEK_DELTAS = ("up", "down", "flat")
@@ -237,6 +242,10 @@ def class_meanings(classes: list[str]) -> list[str]:
     return found
 
 
+#: The slot of an entry on an element with text.
+OWN: tuple[int, ...] = ()
+
+
 @dataclass(frozen=True)
 class Entry:
     """One thing a page holds at a place: ``start`` / ``end`` count the text tokens before it / its content."""
@@ -246,8 +255,10 @@ class Entry:
     end: int
     #: What a changed value is paired within: the attribute name of a ``data-*`` value.
     family: str = ""
-    #: The how-manieth entry of its kind without text of its own in the same owner (see ``extract``).
-    slot: int = 0
+    #: Where in its owner an element without text stands: its number among them and the bounds of the
+    #: group it stands in (see ``extract``). ``OWN`` on an element with text, so an empty element inside it
+    #: never stands in for it.
+    slot: tuple[int, ...] = OWN
 
 
 @dataclass
@@ -273,7 +284,7 @@ class _Frame:
 
     start: int
     classes: list[str] = field(default_factory=list)
-    #: Where this element's entries waiting for an owner begin in the list of waiting entries.
+    #: Where the elements without text inside this one begin in the list of those waiting for an owner.
     waiting_from: int = 0
     links: list[str] = field(default_factory=list)
     data: list[tuple[str, str]] = field(default_factory=list)
@@ -293,7 +304,15 @@ def squash(text: str) -> str:
     return " ".join(text.split())
 
 
-def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool, parent: _Frame | None) -> None:
+def visible_whitespace(value: str) -> str:
+    """``value`` with every whitespace character but the plain space written as an escape, so a report line shows it.
+
+    A backslash is escaped too, so a value that holds the text ``\\xa0`` stays apart from one that holds the character.
+    """
+    return re.sub(r"[^\S ]|\\", lambda match: match[0].encode("unicode_escape").decode("ascii"), value)
+
+
+def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool, bars_open: Counter) -> None:
     attrs = node.attrs
     for attr in LABEL_ATTRS:
         label = squash(attrs.get(attr, ""))
@@ -312,11 +331,13 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
         if attr == "data-component":
             content.skips["data-component"] += 1
         elif attr.startswith("data-") and attr != "data-tip":
-            frame.data.append((attr, squash(value)))
+            # As the page's script reads it: whitespace inside a value is content (a search matches on it).
+            frame.data.append((attr, visible_whitespace(value)))
     if attrs.get("id", "").strip():
         frame.ids.append(attrs["id"].strip())
-    metric = next((name for (parent_class, tag), name in BAR_METRICS.items()
-                   if tag == node.tag and parent is not None and parent_class in parent.classes), "")
+    # Through any wrapper: a plain span around a mini-bar keeps it the bar it was.
+    metric = next((name for (bars_class, tag), name in BAR_METRICS.items()
+                   if tag == node.tag and bars_open[bars_class]), "")
     for declaration in attrs.get("style", "").split(";"):
         if not declaration.strip():
             continue
@@ -346,12 +367,43 @@ def _bundle(states: list[str], frame: _Frame) -> str:
     return " + ".join(states) + (f" ({', '.join(figures)})" if figures else "")
 
 
-def _place(waiting: list[tuple[str, str, str]], content: Content, start: int, end: int) -> None:
-    """Entries of elements without text get the place of their owner and, per kind and attribute, a slot in their order."""
-    slots: Counter = Counter()
-    for kind, value, family in waiting:
-        getattr(content, kind).append(Entry(value, start, end, family, slots[kind, family]))
-        slots[kind, family] += 1
+#: What one element without text holds: ``(kind, value, family)`` per entry.
+_Held = list[tuple[str, str, str]]
+
+
+def _place(
+    waiting: list[_Held], groups: list[tuple[int, int]], base: int, content: Content, start: int, end: int,
+) -> None:
+    """The elements without text from ``waiting[base]`` on take the place of their owner, ``start`` to ``end``.
+
+    Each gets a slot: its number among them, and the bounds of the innermost group around it (an element
+    without text that holds two or more of them; the owner itself is the outermost group).
+    """
+    count = len(waiting) - base
+    # Groups nest and were recorded inner first, so the first group to claim an element is its innermost.
+    # ``skip`` jumps over claimed elements, so a deep nest of groups costs one pass, not one per group.
+    bounds = [(0, count)] * count
+    skip = list(range(count + 1))
+
+    def unclaimed(number: int) -> int:
+        while skip[number] != number:
+            skip[number] = skip[skip[number]]
+            number = skip[number]
+        return number
+
+    for group_start, group_end in groups:
+        if group_start < base:
+            continue
+        first, last = group_start - base, group_end - base
+        number = unclaimed(first)
+        while number < last:
+            bounds[number] = (first, last)
+            skip[number] = number + 1
+            number = unclaimed(number + 1)
+    for number in range(count):
+        first, last = bounds[number]
+        for kind, value, family in waiting[base + number]:
+            getattr(content, kind).append(Entry(value, start, end, family, (number, first, last)))
 
 
 def extract(markup: str, *, fraktion: bool = True) -> Content:
@@ -361,13 +413,17 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
     moves from a wrapper to its first child is a difference. An element without text (a bar, an icon) has no
     text to cover: its entries wait for their owner, the nearest enclosing element with text, a table cell or
     the page, and take its place. So a bar may stand before or after its count, but not in another row.
-    Within one owner the entries of a kind keep their order (``slot``).
+    Within one owner the elements without text keep their order and their grouping (``slot``): a cap moved
+    from one week's bar to the previous week's is a difference, a wrapper around a single bar is not.
     """
     content = Content()
     tokens = content.tokens
     skipping: Node | None = None
     frames: list[_Frame] = []
-    waiting: list[tuple[str, str, str]] = []
+    waiting: list[_Held] = []
+    groups: list[tuple[int, int]] = []
+    #: How many open elements carry each class of ``BAR_METRICS``, so a bar finds its chart through any wrapper.
+    bars_open: Counter = Counter()
     for kind, item in events(read_tree(markup)):
         if skipping is not None:
             if kind == EXIT and item is skipping:
@@ -387,7 +443,6 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
                 content.skips[DEV_ONLY_CLASS] += 1
                 skipping = node
                 continue
-            parent = frames[-1] if frames else None
             frame = _Frame(len(tokens), classes, len(waiting))
             frames.append(frame)
             if node.tag in SVG_SHAPES:
@@ -395,9 +450,11 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             elif node.tag == "link" and ASSET_RELS & set(node.attrs.get("rel", "").lower().split()):
                 content.skips["asset link"] += 1
             else:
-                _read_attributes(node, frame, content, fraktion, parent)
+                _read_attributes(node, frame, content, fraktion, bars_open)
+            bars_open.update(BAR_CLASSES.intersection(classes))
             continue
         frame = frames.pop()
+        bars_open.subtract(BAR_CLASSES.intersection(frame.classes))
         textless = len(tokens) == frame.start
         content.links += [Entry(target, frame.start, len(tokens)) for target in frame.links]
         content.ids += [Entry(name, frame.start, frame.start) for name in frame.ids]
@@ -411,18 +468,21 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
         cell = node.tag in CELL_TAGS
         if cell and textless:
             tokens.append(EMPTY_CELL)
+        if textless and own:
+            waiting.append(own)
         if textless and not cell and frames:
-            waiting += own
+            if len(waiting) - frame.waiting_from >= 2:
+                groups.append((frame.waiting_from, len(waiting)))
             continue
-        if textless:
-            waiting += own
-        else:
+        if not textless:
             for kind_name, value, family in own:
                 getattr(content, kind_name).append(Entry(value, frame.start, len(tokens), family))
-        _place(waiting[frame.waiting_from:], content, frame.start, len(tokens))
+        _place(waiting, groups, frame.waiting_from, content, frame.start, len(tokens))
         del waiting[frame.waiting_from:]
-        if cell:
-            content.cells.append(Entry("header cell" if node.tag == "th" else "cell", frame.start, len(tokens)))
+        groups = [group for group in groups if group[0] < frame.waiting_from]
+        if cell or node.tag == "tr":
+            name = {"th": "header cell", "td": "cell", "tr": "row"}[node.tag]
+            content.cells.append(Entry(name, frame.start, len(tokens)))
     return content
 
 
@@ -557,14 +617,28 @@ def _where(tokens: Sequence[str], place: int) -> str:
     return f'after "{" ".join(before)}"' if before else "at the start"
 
 
+def _slot_words(slot: tuple[int, ...]) -> str:
+    """Where an element without text stands in its owner, for a report line."""
+    number, first, last = slot
+    return f"element {number + 1} (in elements {first + 1}-{last})"
+
+
+def _overlap(start: int, end: int, other_start: int, other_end: int) -> bool:
+    """Two stretches of text share a token; an empty one need only lie within the other."""
+    if start == end or other_start == other_end:
+        return start <= other_end and other_start <= end
+    return max(start, other_start) < min(end, other_end)
+
+
 def placed_differences(
     kind: str, old: Sequence[Entry], new: Sequence[Entry], places: PlaceMap,
     old_tokens: Sequence[str], new_tokens: Sequence[str],
 ) -> list[Difference]:
     """Entries kept at a place: each old one must find an equal new one where its text went."""
-    by_value: dict[str, tuple[list[int], list[int]]] = {}
+    # By value, and for an element without text by its slot too, which must agree: a run of equal bars stays linear.
+    by_value: dict[tuple[str, tuple[int, ...]], tuple[list[int], list[int]]] = {}
     for index, entry in sorted(enumerate(new), key=lambda pair: pair[1].start):
-        starts, indexes = by_value.setdefault(entry.value, ([], []))
+        starts, indexes = by_value.setdefault((entry.value, entry.slot), ([], []))
         starts.append(entry.start)
         indexes.append(index)
     taken: set[int] = set()
@@ -572,15 +646,24 @@ def placed_differences(
     for entry in old:
         low, high = places.allowed(entry.start)
         end_low, end_high = places.allowed(entry.end)
-        starts, indexes = by_value.get(entry.value, ([], []))
+        starts, indexes = by_value.get((entry.value, entry.slot), ([], []))
         found = None
-        for position in range(bisect_left(starts, low), len(starts)):
-            if starts[position] > high:
-                break
-            candidate = indexes[position]
-            if candidate not in taken and end_low <= new[candidate].end <= end_high and new[candidate].slot == entry.slot:
-                found = candidate
-                break
+        if entry.slot == OWN:
+            for position in range(bisect_left(starts, low), len(starts)):
+                if starts[position] > high:
+                    break
+                candidate = indexes[position]
+                if candidate not in taken and end_low <= new[candidate].end <= end_high:
+                    found = candidate
+                    break
+        else:
+            # An element without text stands in its owner's text, and a restyle may wrap it with part of that
+            # text (a bar with its count): any new owner that shares text with where the old one went will do.
+            for position in range(bisect_right(starts, end_high) - 1, -1, -1):
+                candidate = indexes[position]
+                if candidate not in taken and _overlap(low, end_high, new[candidate].start, new[candidate].end):
+                    found = candidate
+                    break
         if found is None:
             unmatched.append(entry)
         else:
@@ -596,6 +679,11 @@ def placed_differences(
             continue
         left.remove(same)
         before, after = _where(old_tokens, entry.start), _where(new_tokens, same[1].start)
+        if before == after and entry.slot and same[1].slot and entry.slot != same[1].slot:
+            # The same owner, another of its elements without text: say which.
+            found.append((entry.start, Difference(kind, f"{entry.value} moved among the elements without text {before}: "
+                                                        f"{_slot_words(entry.slot)} -> {_slot_words(same[1].slot)}")))
+            continue
         if before == after:
             # Same start, other end: say what it covers now.
             covered = f"now covers {_shown(new_tokens[same[1].start:same[1].end])} (was {_shown(old_tokens[entry.start:entry.end])})"
@@ -607,7 +695,8 @@ def placed_differences(
     for entry in still_old:
         low, high = places.allowed(entry.start)
         end_low, end_high = places.allowed(entry.end)
-        same = next((pair for pair in left if pair[1].family == entry.family and pair[1].slot == entry.slot
+        # Paired for the wording only, so an empty element's slot need not agree: "open" on one bar became "open" on the next.
+        same = next((pair for pair in left if pair[1].family == entry.family and bool(pair[1].slot) == bool(entry.slot)
                      and low <= pair[1].start <= high and end_low <= pair[1].end <= end_high), None)
         if same is None:
             lost.append(entry)

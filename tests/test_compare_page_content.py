@@ -130,6 +130,14 @@ class TextTests(unittest.TestCase):
         self.assertEqual(kinds(row("KW 51 2026", "12"), row("<span>KW 51 2026</span>", "<b>12</b>")), [])
         self.assertEqual(kinds(row("KW 51 2026", "12"), '<table><tr><td>KW 51 2026</td><td>12</td></tr></table>'), ["cell"])
 
+    # Value: protects=a figure that moves into another table row is a difference even when every cell keeps its text; fails_when=only td/th are placed and tr is not; why_new=the review of 2026-12-18 found KW 51 and its 7 regrouped in render_sparkline_table's shape exit 0; seam=none; no_claim=li and thead/tbody boundaries
+    def test_a_cell_moved_into_another_row_is_reported(self) -> None:
+        old = "<table><tr><th>KW 50</th><td>12</td></tr><tr><th>KW 51</th><td>7</td></tr></table>"
+        regrouped = "<table><tr><th>KW 50</th><td>12</td><th>KW 51</th></tr><tr><td>7</td></tr></table>"
+        self.assertEqual(set(kinds(old, regrouped)), {"cell"})
+        wrapped = old.replace("<td>12</td>", "<td><b>12</b></td>").replace("<table>", '<table class="x"><tbody>')
+        self.assertEqual(kinds(old, wrapped), [])
+
     def test_script_style_and_dev_only_text_is_not_compared(self) -> None:
         old = '<p>a</p><script>var n = 1;</script><div class="dev-only">API 12</div><style>p{}</style>'
         new = '<p>a</p><script>var n = 2;</script><div class="x dev-only">API 99</div><style>q{}</style>'
@@ -215,6 +223,17 @@ class HostileInputTests(unittest.TestCase):
         self.assertEqual(code, 0)
         # gstack-timing-ok: the bound is the contract, a backtracking regex takes minutes on this page
         self.assertLess(time.monotonic() - started, 10)
+
+    # Value: protects=many elements without text in one owner, nested or side by side, are placed and matched in linear time; fails_when=each element looks through every group or every equal bar, or copies its ancestors; why_new=40,000 nested bars took minutes before the group pass and the slot index; seam=none; no_claim=none beyond protects
+    def test_many_bars_without_text_in_one_owner_take_linear_time(self) -> None:
+        n = 40_000
+        nested = '<p>x<span class="mini-bars">' + "".join(f'<i style="width:{i % 100}%">' for i in range(n)) + "</i>" * n + "</span></p>"
+        pairs = "<p>x" + '<span><i style="width:1%"></i><i style="width:2%"></i></span>' * n + "</p>"
+        started = time.monotonic()
+        self.assertEqual(kinds(nested, nested + " "), [])
+        self.assertEqual(kinds(pairs, pairs + " "), [])
+        # gstack-timing-ok: the bound is the contract, a quadratic placement takes minutes on these pages
+        self.assertLess(time.monotonic() - started, 20)
 
     def test_a_deeply_nested_page_is_compared(self) -> None:
         deep = "<div>" * 20_000 + "12"
@@ -328,6 +347,13 @@ class DataTests(unittest.TestCase):
             return f"<ul><li {first}>a</li><li {second}>b</li></ul>"
         self.assertEqual(set(kinds(rows('data-x="7"', ""), rows("", 'data-x="7"'))), {"data"})
 
+    # Value: protects=a data-* value is compared as the page's script reads it, whitespace included; fails_when=data values are whitespace-squashed like text; why_new=the review of 2026-12-18 found data-search "anna meier" against "anna  meier" exit 0, while the search matches it with includes(q); seam=none; no_claim=none beyond protects
+    def test_whitespace_inside_a_data_value_is_content(self) -> None:
+        self.assertEqual(kinds('<li data-search="anna meier">a</li>', '<li data-search="anna  meier">a</li>'), ["data"])
+        self.assertEqual(kinds('<li data-search="anna meier">a</li>', '<li data-search="anna\u00a0meier">a</li>'), ["data"])
+        self.assertEqual(kinds('<li data-search="anna meier">a</li>', '<li  data-search="anna meier"\n>a</li>'), [])
+        self.assertEqual(kinds('<li data-search="anna\\xa0meier">a</li>', '<li data-search="anna\u00a0meier">a</li>'), ["data"])
+
     def test_data_component_is_skipped_and_data_tip_is_a_label(self) -> None:
         self.assertEqual(kinds("<p>a</p>", '<p data-component="vote-strip">a</p>'), [])
         self.assertEqual(kinds('<p data-component="a">a</p>', '<p data-component="b">a</p>'), [])
@@ -351,6 +377,14 @@ class StyleTests(unittest.TestCase):
         bar = '<span class="spark-bar open" style="height:34%"></span>'
         self.assertEqual(kinds(f"<li>{bar}<b>12</b></li>", f"<li><b>12</b>{bar}</li>"), [])
 
+    # Value: protects=wrapping a bar together with its count, or moving it into its label, is a restyle, not a move; fails_when=a bar must find its old owner's exact place; why_new=the review of 2026-12-18 found the week bar wrapped with its count reported as moved, a false positive 2b1234a brought in; seam=none; no_claim=none beyond protects
+    def test_a_bar_wrapped_together_with_its_count_is_the_same_content(self) -> None:
+        bar = '<span class="week-bar"><span style="width:28.57%"></span></span>'
+        old = f"<ul><li>SPD {bar}<strong>12</strong></li><li>CDU 7</li></ul>"
+        self.assertEqual(kinds(old, f"<ul><li>SPD <div>{bar}<strong>12</strong></div></li><li>CDU 7</li></ul>"), [])
+        self.assertEqual(kinds(old, f"<ul><li><span>SPD {bar}</span><strong>12</strong></li><li>CDU 7</li></ul>"), [])
+        self.assertTrue(kinds(old, f"<ul><li>SPD <strong>12</strong></li><li>{bar}CDU 7</li></ul>"))
+
     def test_a_bar_moved_to_another_row_is_reported(self) -> None:
         def bar(width) -> str:
             return f'<span class="week-bar"><span style="width:{width}%;background:#000"></span></span>'
@@ -372,6 +406,9 @@ class StyleTests(unittest.TestCase):
         found = kinds(old, mini('<b style="width:66.67%"></b>', '<i style="width:80.56%"></i>'))
         self.assertTrue(found)
         self.assertEqual(set(found), {"style"})
+        # Value: protects=a plain wrapper around each mini-bar keeps its metric name; fails_when=the metric is read from the immediate parent only; why_new=the review of 2026-12-18 found "Redeanteil 66.67% -> 66.67%" for a wrapped bar; seam=none; no_claim=none beyond protects
+        wrapped = mini('<span><i style="width:66.67%"></i></span>', '<span class="track"><b style="width:80.56%"></b></span>')
+        self.assertEqual(kinds(old, wrapped), [])
 
     def test_a_width_written_without_a_leading_zero_or_with_a_sign_is_read_whole(self) -> None:
         self.assertEqual(kinds('<i style="left:.5%"></i>', '<i style="left:0.5%"></i>'), [])
@@ -418,6 +455,15 @@ class StateTests(unittest.TestCase):
                                '<article><h3 data-bill-row="1">T</h3><p>x</p></article>'), ["data"])
         self.assertEqual(kinds('<p class="muted">A <b>B</b></p>', '<p><span class="muted">A <b>B</b></span></p>'), [])
 
+    # Value: protects=a state or data-* value that moves between an element with text and an empty element inside it is a difference; fails_when=an empty element's entries take its owner's place as if they were the owner's own; why_new=the review of 2026-12-18 found hidden moved off a figure onto an empty child, and data-bill-search moved off the search input onto its wrapper, exit 0; seam=none; no_claim=none beyond protects
+    def test_a_value_moved_between_an_element_and_an_empty_element_inside_it_is_reported(self) -> None:
+        self.assertEqual(kinds("<div><p hidden>12</p></div>", "<div><p>12<span hidden></span></p></div>"), ["state"])
+        control = '<div class="bill-control"{outer}><label>Suche</label><input{inner} disabled></div>'
+        self.assertEqual(kinds(control.format(outer="", inner=" data-bill-search"),
+                               control.format(outer=" data-bill-search", inner="")), ["data"])
+        self.assertEqual(kinds(control.format(outer="", inner=" data-bill-search"),
+                               control.format(outer="", inner=' class="field" data-bill-search')), [])
+
     def test_hidden_is_lost_or_gained(self) -> None:
         self.assertEqual(kinds("<p hidden>a</p>", "<p>a</p>"), ["state"])
         self.assertEqual(kinds("<p>a</p>", "<p hidden>a</p>"), ["state"])
@@ -431,6 +477,23 @@ class StateTests(unittest.TestCase):
         found = kinds(bars(" open", ""), bars("", " open"))
         self.assertEqual(found, ["state"])  # "open" with the first bar's figures became "open" with the second's
         self.assertEqual(kinds(bars(" open", ""), bars(" open", "")), [])
+
+    # Value: protects=a sparkline cap or open marker that moves to another week is a difference, while plain wrappers are not; fails_when=empty elements of one owner are told apart only by their order per kind; why_new=the review of 2026-12-18 found the cap moved to the end of the previous week, and open moved to a week of equal height, exit 0 on render_sparkline's markup; seam=none; no_claim=none beyond protects
+    def test_a_sparkline_mark_moved_to_another_week_is_reported(self) -> None:
+        def chart(*weeks: str) -> str:
+            return f'<article><h3>Reden je Woche</h3><div class="week-spark">{"".join(weeks)}</div></article>'
+        def week(*marks: str) -> str:
+            return f'<span class="spark-week">{"".join(marks)}</span>'
+        gap = '<span class="spark-gap" style="height:10.0%"></span>'
+        def bar(height, state="") -> str:
+            return f'<span class="spark-bar{state}" style="height:{height}%"></span>'
+        old = chart(week(bar(40)), week(gap, bar(50)))
+        self.assertTrue(kinds(old, chart(week(bar(40), gap), week(bar(50)))))
+        opened = chart(week(bar(50, " open")), week(bar(50)))
+        self.assertTrue(kinds(opened, chart(week(bar(50)), week(bar(50, " open")))))
+        self.assertEqual(kinds(old, chart(f"<span>{week(bar(40))}</span>", week(f"<i>{gap}</i>", bar(50)))), [])
+        in_figure = old.replace('<div class="week-spark">', '<figure><div class="week-spark">').replace("</div></article>", "</div></figure></article>")
+        self.assertEqual(kinds(old, in_figure), [])
 
     def test_a_gap_cap_and_a_class_only_layout_rename_are_not_confused(self) -> None:
         self.assertEqual(kinds('<span class="spark-gap"></span>', '<span class="spark-gap"></span>'), [])
