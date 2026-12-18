@@ -312,6 +312,33 @@ async function main() {
     await ws.call('Page.navigate', { url: origin + '/votes/index.html?politikfeld=Verkehr&politikfeld=Nichtda' }); await archivePreloaded;
     console.log(`PASS ${label} votes archive ?politikfeld preload: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})({ preload: true })`))}`);
   }
+  // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the
+  // failures and throw once, so one run shows every failing case and width.
+  {
+    const abgeordneteCheck = fs.readFileSync(path.join(__dirname, 'abgeordnete_browser_check.js'), 'utf8');
+    const abgeordneteFixture = spawnSync(py, [path.join(__dirname, 'abgeordnete_browser_fixture.py'), path.join(publicDir, 'abgeordnete')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+    if (abgeordneteFixture.status !== 0) throw new Error(`Abgeordnete fixture generation failed (${py}): ${abgeordneteFixture.error?.message || abgeordneteFixture.stderr || abgeordneteFixture.stdout}`);
+    const abgeordneteFailures = [];
+    const openAbgeordnete = async (width) => {
+      await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+      const loaded = ws.waitEvent('Page.loadEventFired');
+      await ws.call('Page.navigate', { url: origin + '/abgeordnete/index.html' }); await loaded;
+    };
+    await openAbgeordnete(1440);
+    const caseNames = await ws.evaluate(`(${abgeordneteCheck})({ list: true })`);
+    for (const name of caseNames) {
+      await openAbgeordnete(1440);
+      try { await ws.evaluate(`(${abgeordneteCheck})(${JSON.stringify({ case: name })})`); }
+      catch (error) { abgeordneteFailures.push(error.message); }
+    }
+    for (const width of [320, 375, 760, 761, 1440]) {
+      await openAbgeordnete(width);
+      try { await ws.evaluate(`(${abgeordneteCheck})(${JSON.stringify({ width })})`); }
+      catch (error) { abgeordneteFailures.push(error.message); }
+    }
+    if (abgeordneteFailures.length) throw new Error(`Abgeordnete list check failed ${abgeordneteFailures.length} time(s):\n${abgeordneteFailures.join('\n')}`);
+    console.log(`PASS Abgeordnete list: ${caseNames.length} search cases, 5 widths`);
+  }
   for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     for (const [name, file] of [['overview', '/site/index.html'], ['detail', '/site/detail.html'], ['protocol', '/protocols/plenarprotokoll-21-1.html#speech-4-ID0']]) {

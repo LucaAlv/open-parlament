@@ -10752,6 +10752,8 @@ def abgeordnete_styles() -> str:
     .party-chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
     :root[data-theme="dark"] :is(.filter-bar input[type="search"], .party-chip) { background:var(--surface-2); color:var(--ink); }
     :root[data-theme="dark"] .party-chip.is-active { background:var(--blue-soft); color:var(--blue); }
+    /* bill_styles paints these white; the bill pages and the votes archive keep that. */
+    :root[data-theme="dark"] :is(.field, .local-nav a, .source-link) { background:var(--surface-2); }
     .mp-table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
     .redner-group { margin-top:32px; }
     .redner-group h2 { margin:0 0 6px; font-size:20px; }
@@ -10765,7 +10767,22 @@ def abgeordnete_styles() -> str:
       vertical-align:top;
     }
     .mp-table th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-    .mp-table td.num { text-align:right; font-variant-numeric:tabular-nums; }
+    .mp-table :is(th, td).num { text-align:right; }
+    .mp-table td.num { font-variant-numeric:tabular-nums; }
+    .mp-party { display:none; }
+    /* Below 760px (DESIGN.md: a table moves a column it can spare under the row's
+       name) the Fraktion leaves its column and stands under the name, so the
+       Reden count stays on screen. Middle data cells may break inside a word,
+       with a hyphen where the browser knows one; names and headers never do:
+       overflow-wrap:anywhere would also let a long Wahlkreis squeeze a name
+       down to a single character. The A4 print of the list is about 680px wide
+       and takes the same layout, which loses nothing. */
+    @media (max-width: 760px) {
+      .mp-party-col { display:none; }
+      .mp-party { display:block; margin-top:2px; color:var(--muted); font-size:13px; }
+      .mp-table th, .mp-table td { padding:9px 6px; }
+      .mp-table td:not(:first-child):not(.num) { hyphens:auto; overflow-wrap:anywhere; }
+    }
     .mp-table tr[hidden] { display:none; }
     .mp-empty { margin-top:16px; }
     .mp-notice {
@@ -10776,13 +10793,16 @@ def abgeordnete_styles() -> str:
       color:#654b13;
       line-height:1.5;
     }
-    .vote-row { display:grid; grid-template-columns:96px minmax(0,1fr) auto; gap:10px; padding-bottom:10px; border-bottom:1px solid #eef1f5; font-size:13px; }
+    /* Date and verdict on one line, the title across the full width below: in the
+       360px aside of a Personenseite a title beside the date got a column about
+       60px wide and broke inside words. */
+    .vote-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding-bottom:10px; border-bottom:1px solid #eef1f5; font-size:13px; }
     .vote-row:last-child { border-bottom:0; padding-bottom:0; }
     /* A one-word Gesetz title ("Asylverfahrensbeschleunigungsgesetz") would
-       otherwise push the vote column past the viewport. */
-    .vote-row > span:not(.badge) { overflow-wrap:anywhere; }
+       otherwise push the vote column past the viewport. No hyphens:auto here:
+       it split words that fit their line ("An-trag"). */
+    .vote-row > span:not(.badge) { grid-column:1 / -1; grid-row:2; overflow-wrap:anywhere; }
     .vote-row time { color:var(--muted); }
-    .vote-badge { align-self:start; }
     .vote-badge.yes { border-color:#89c5ba; background:#e7f6f3; color:#0f5f59; }
     .vote-badge.no { border-color:#e0a3a3; background:#fbecec; color:#8a2b2b; }
     .vote-badge.abstain { border-color:#d9c48a; background:#fbf6e7; color:#7a5a10; }
@@ -10791,7 +10811,7 @@ def abgeordnete_styles() -> str:
     .speech-row:last-child { border-bottom:0; padding-bottom:0; }
     .speech-row .meta { color:var(--muted); }
     @media (max-width: 640px) {
-      .vote-row, .speech-row { grid-template-columns:1fr; gap:4px; }
+      .speech-row { grid-template-columns:1fr; gap:4px; }
     }
 """
 
@@ -10818,9 +10838,12 @@ def render_abgeordnete_script() -> str:
       // Set while the former-MdB section is open only because a filter found
       // matches in it, so clearing the filter closes it again.
       let formerAutoOpened = false;
-      // Accents are not needed to find a name ("Dagdelen" finds "Dağdelen",
-      // "Muller" "Müller"), as in the bill search.
-      const fold = (text) => text.toLowerCase().normalize("NFD").replace(/\\p{M}/gu, "");
+      // Accents and ß are not needed to find a name ("Dagdelen" finds "Dağdelen",
+      // "Muller" "Müller", "Drossmann" "Droßmann"). The steps and their order are
+      // those of the bill search (lower case, ß to ss, decompose, drop the marks);
+      // unlike it, this search keeps the query as one piece and does not split it
+      // into words. Both the query and the row's text go through it.
+      const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\\p{M}/gu, "");
       const filterRows = (list, q, byParty) => {
         let shown = 0;
         list.forEach((row) => {
@@ -10839,7 +10862,9 @@ def render_abgeordnete_script() -> str:
         if (counter) counter.textContent = String(visible + formerShown + rednerVisible);
       };
       const apply = () => {
-        const q = fold((search ? search.value : "").trim());
+        // Trim after folding: a pasted combining mark in front of a space is
+        // gone only once folded, and a mark alone must read as an empty query.
+        const q = fold(search ? search.value : "").trim();
         // The Fraktion filter narrows the Abgeordnete lists (current and former)
         // only: Redner outside them are listed without one, so the search alone
         // filters them.
@@ -10892,6 +10917,12 @@ def _mp_search_key(mp: dict[str, Any]) -> str:
     )
 
 
+# The Fraktion under the name in a roster row: shown only on a phone, where the
+# Fraktion column is hidden (abgeordnete_styles), in the words of the Personenseite.
+def _mp_party_line(mp: dict[str, Any]) -> str:
+    return f'<span class="mp-party">{pulse_html.esc(mp.get("party") or "Fraktion unbekannt")}</span>'
+
+
 # "Wahlkreis · Bundesland" for the roster table, or an em dash when unknown.
 def _location_label(mp: dict[str, Any]) -> str:
     parts = [mp.get("wahlkreis"), mp.get("bundesland")]
@@ -10929,8 +10960,8 @@ def render_abgeordnete_index(
     former_rows = "".join(
         f"""
             <tr data-former-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a></td>
-              <td>{pulse_html.esc(mp.get('party') or '—')}</td>
+              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
+              <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
               <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('roster_wahlperioden') or []))}</td>
               <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
             </tr>
@@ -10940,7 +10971,7 @@ def render_abgeordnete_index(
     former_section = (
         f'<details class="former-mps" id="fruehere-abgeordnete" data-former-mps><summary>Frühere Abgeordnete seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode '
         f"({pulse_html.format_int(len(former))})</summary>"
-        '<table class="mp-table"><thead><tr><th>Name</th><th>Fraktion</th><th>Wahlperioden</th>'
+        '<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahl&shy;perioden</th>'
         f'<th class="num">Reden</th></tr></thead><tbody>{former_rows}</tbody></table></details>'
         if former
         else ""
@@ -10961,8 +10992,8 @@ def render_abgeordnete_index(
         rows.append(
             f"""
             <tr data-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a></td>
-              <td>{pulse_html.esc(mp.get('party') or '—')}</td>
+              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
+              <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
               <td>{pulse_html.esc(_location_label(mp))}</td>
               <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
             </tr>
@@ -11046,7 +11077,7 @@ def render_abgeordnete_index(
       <input type="search" data-mp-search placeholder="Nach Name, Wahlkreis oder Bundesland suchen…" aria-label="Abgeordnete suchen">
       <div class="party-filters" role="group" aria-label="Nach Fraktion filtern">{party_chips}</div>
     </div>
-    {'<table class="mp-table"><thead><tr><th>Name</th><th>Fraktion</th><th>Wahlkreis / Bundesland</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
+    {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahlkreis / Bundes&shy;land</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
     {former_section}
     {redner_section}
     <footer>Personenstammdaten aus der DIP-API; Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>

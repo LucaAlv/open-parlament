@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.6.0] - 2026-12-18
+
+The Abgeordnete list now fits a phone, Personenseiten can be read in the dark theme, and the list search finds names with ß or a pasted accent. At 375px the list used to be 422px wide, so each MdB's Reden count sat past the right edge. In the dark theme a Personenseite showed the Wahlperioden box and the buttons „Alle Abgeordnete“ and „Bundestag-Profil“ almost white, at a contrast of 1.18 to 2.44. „Drossmann“ found nobody, and neither did a name with an accent pasted before it. No figure moves: the store is the same, every list row holds the same cells, and the Personenseiten differ only in their styles.
+
+### Fixed
+
+- **The Abgeordnete list fits a phone screen.** Up to 760px wide, the Fraktion stands under the name and its column is hidden, so the Reden count stays on screen at 320 and 375px.
+- **Personenseiten are readable in the dark theme.** The Wahlperioden box and the two buttons take the dark surface, at a contrast of 6.49 or more.
+- **Vote titles on a Personenseite no longer break inside words.** Under „Namentliche Abstimmungen“, the date and the verdict share one line and the title gets the full width below. Before, titles got 57px and split words like „Änderun / g“.
+- **The list search finds names written with ß or ss.** „Drossmann“ now finds Falko Droßmann, the same way the bill search works.
+- **The list search ignores an accent pasted before a name.** Spaces are trimmed after accents are removed, so „́ Sevim“ finds Sevim Dağdelen.
+
+### Added
+
+- **A browser check covers the list on phones and its search.** It types 12 queries into the list and measures the tables at five widths from 320 to 1440px. It replaces a test that only looked for strings in the page source.
+
 ## [0.49.5.0] - 2026-12-18
 
 Some Protokoll files stop in the middle of a sitting. On the Puls page, the Wochenradar's „Fortgesetzt“ line now also reads the calls DIP lists after such a cut, so a continued law no longer looks new. With the data of 806 sittings, up to 21/109, two traces change. In KW 46/2025, the row for 21/40 TOP 3 now traces its law to the 1. Beratung in KW 41/2025 (21/31, after its cut), where it named a call for another Vorgang in KW 21/2025. In KW 50/2019, the row for 19/134 TOP 1 had no trace and now names a Beratung in KW 41/2018 (19/55). No figure moves: apart from those two traces, only the notes about cut files change, on 173 of 276 weeks.

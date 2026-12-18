@@ -2372,18 +2372,6 @@ Done when:
 **Priority:** P2
 **Depends on:** None
 
-### The Abgeordnete index scrolls sideways at 375px
-
-**What:** At 375px the table on `abgeordnete/index.html` (`table.mp-table`, columns Name, Fraktion, Wahlkreis / Bundesland, Reden) is 404px wide, so the page scrolls horizontally and the Reden column sits past the edge. Found in the /ship browser check of 0.41.0.0 (2026-11-13, dark mode, store of 718 sittings); that release touches no rendering code, so this predates it. The Personenseiten themselves do not overflow.
-
-**Why:** On a phone the Reden count is cut off unless the reader scrolls the whole page sideways.
-
-**Context:** Fix with a scroll container around the table or by folding Wahlkreis / Bundesland under the name below a breakpoint, then check at 375px and in dark mode (DESIGN.md).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### Roster duplicates: what the build and its code review leave open
 
 **What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24. No current input reaches items 1, 2 and 5.
@@ -2394,7 +2382,7 @@ Done when:
 5. **Input edges:** the guard skips its check when the two sides print one (name, party) pair alike in another bucket, as any exact pair always joined; a voter of other Wahlperioden printed with another accent or mark vetoes the whole folded bucket, so a valid voter beside it stays unjoined (none of the 806 sittings); two `same_person` ids with two different trusted abgeordnetenwatch ids would pull the record of the second in (no record holds a trusted id on an offline store); `xml:0001` is accepted in `same_person`, matches nothing and passes the partition check (`_validate_same_person`); a name of combining marks only folds to "" (`_bucket_name`), which `name_party_keys` no longer drops; a `wahlperiode` text such as "2021-03" would add 2021 and 3 (`_wahlperioden`).
 6. **A plain `--offline` render of a store from before the change.** `mp_keys` gives both records of a `same_person` entry the entry's first id, so `collect_abgeordnete` sees two owners for it and drops it from the link lookup (`xml:11004962` Dahmen, `xml:11003550` Heller) until the store is repersisted. Links go through the occurrence bindings, which are there; Codex found no broken one.
 7. **A listed id that matches no record is silently inert** (a typo such as `xml:98` for `xml:99`); a count of entries with fewer than two ids in the store would show it. Removing an entry keeps the merge as an alias until a fresh build (docs/stable-ids.md says so; its sentence "an incremental replay and a fresh replay ... group records identically" holds for unchanged corrections).
-8. **Dark mode, predates v0.46.53.0:** on a Personenseite the box "Wahlperioden" (`.field`) prints pale text on white (seen on `p-000650`, 2026-11-25; computed colours rgb(230, 237, 243) on rgb(255, 255, 255)); the buttons "Alle Abgeordnete" and "Bundestag-Profil" are white too. Also predates, seen 2026-11-26 on `p-000300` at 1280px, light and dark: in "Namentliche Abstimmungen" the first titles wrap in a column about 60px wide and break mid-word ("Änderun / g des").
+8. ~~**Dark mode, predates v0.46.53.0:** on a Personenseite the box "Wahlperioden" (`.field`) prints pale text on white (seen on `p-000650`, 2026-11-25; computed colours rgb(230, 237, 243) on rgb(255, 255, 255)); the buttons "Alle Abgeordnete" and "Bundestag-Profil" are white too. Also predates, seen 2026-11-26 on `p-000300` at 1280px, light and dark: in "Namentliche Abstimmungen" the first titles wrap in a column about 60px wide and break mid-word ("Änderun / g des").~~ **Done v0.49.6.0** (2026-12-18): the three elements take the dark surface on Abgeordnete pages, and vote titles get the full row width.
 9. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
 
 **Why:** Items 1 and 2 are the two ways the new rules could merge two people if a source ever prints such input.
@@ -2407,10 +2395,27 @@ Done when:
 
 **What:** Non-correctness findings of the `code-review high` of `claude/accent-headings-67b4b7`.
 1. **A pre-format-27 baseline shows no r3 row count.** `compare_store_values._recipe_rows` runs this tree's recipe SQL on each store's own Verteilkopie. `REPRESENTATIVE_SQL` now reads `mp_canonical.accented_name`, so on a copy exported before format 27 the SQL fails and the old side prints "unavailable" (`.context/site`, format 22: main's tool gives 1,432 r3 rows, this branch's none; both give 1,432 on a copy exported by this branch, then format 26). A baseline rebuilt on format 27 shows it again. Otherwise have the tool say that the copy is older than the recipe.
-2. **Search test and comment.** `test_the_abgeordnete_list_search_ignores_accents_on_both_sides` only looks for three strings in the script, so a filter that hides every row would pass it. (The accent searches worked when the script ran in Node on the 1,605 rows of the replayed list page on 2026-11-26; the page was not opened in a browser.) The comment beside `fold` in `render_abgeordnete_script` says "as in the bill search", but the bill search also folds ß to ss and the list search does not. Codex at ship: `fold` runs after `trim`, so a query that starts with a pasted combining mark and a space ("\u0301 Sevim") folds to " sevim" and misses rows, and a query of a combining mark alone folds to empty and clears the filter; trim after folding.
+2. ~~**Search test and comment.** `test_the_abgeordnete_list_search_ignores_accents_on_both_sides` only looks for three strings in the script, so a filter that hides every row would pass it. (The accent searches worked when the script ran in Node on the 1,605 rows of the replayed list page on 2026-11-26; the page was not opened in a browser.) The comment beside `fold` in `render_abgeordnete_script` says "as in the bill search", but the bill search also folds ß to ss and the list search does not. Codex at ship: `fold` runs after `trim`, so a query that starts with a pasted combining mark and a space ("\u0301 Sevim") folds to " sevim" and misses rows, and a query of a combining mark alone folds to empty and clears the filter; trim after folding.~~ **Done v0.49.6.0** (2026-12-18): the fold maps ß to ss and trims afterwards, and a Chrome check types 12 queries against the list in place of the string test.
 3. **Fact receipts keep the source spelling.** The red team at ship: Fakt receipts name the person from `mps.display_name` (`facts.py` queries near lines 342, 482 and 538; the receipt name in `build_site.py` near line 11058) and link to the Personenseite, so a receipt can read "Sevim Dagdelen" under a heading "Sevim Dağdelen". Vote member lists and Rede pages print the source spelling by design. Either resolve the receipt name through `mp_canonical.accented_name`, or say in DATA.md which labels keep the source spelling.
 
 **Why:** Item 1 weakens the before-and-after comparison of a data correction once, until the baseline is rebuilt. Item 2 leaves the search without a behaviour test. Item 3 shows one person under two spellings on linked pages.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Abgeordnete list on phones and its search: what /land of 2026-12-17 leaves open
+
+**What:** Findings of the review of `claude/abgeordnete-phone-dark-search-60ce07` (the phone layout of `abgeordnete/index.html`, dark Personenseiten, and the list search folding ß). None is a correctness defect; each was checked on the render of the 806-sitting store.
+1. **The layout check does not test where the Fraktion stands.** `tests/abgeordnete_browser_check.js` says the Fraktion stands under the name up to 760px and in its column from 761px, but it only counts that it is shown once in the row. A breakpoint of 700px is caught only through the fixture row without a Fraktion. Fix: require the shown element inside the first cell up to 760px and in the Fraktion cell above.
+2. **Invisible characters in the check.** Its search cases hold a raw combining accent (lines 38, 40) and its word pattern a raw soft hyphen (lines 150 to 166). An editor that drops one leaves a case that tests nothing. Fix: write `\u0301` and `\u00AD`.
+3. **Rules no test needs.** `hyphens:auto; overflow-wrap:anywhere` on the middle cells of `.mp-table` below 760px and the soft hyphens in "Wahl&shy;perioden" and "Wahlkreis / Bundes&shy;land" change nothing on the fixture or the real list: removed one by one, the list still fits at 320px and 375px. The wrap rule also reaches the Redner table on the same page, which is a `.mp-table` too, so a long value there can break mid-word without a hyphen (ship review, 2026-12-18). The vote-row comment beside them rejects `hyphens:auto` for titles. Either add a fixture row that needs them (a real Wahlkreis, once the store has one) or drop them.
+4. **No automated check for the dark Personenseite and the vote-row grid.** Both are CSS only and were measured by hand (contrast 6.49 and 13.4 for the Wahlperioden box, 7.51 for both buttons; the vote-title column went from 57px to 286px). The restyle replaces both rules.
+5. **A wrong comment.** The comment above the dark rule in `abgeordnete_styles` says the bill pages keep the white `.local-nav a`; they paint it `var(--panel)` (`.bill-page .local-nav a`), and the votes archive uses none of the three classes. The Personenseite buttons (`--surface-2`) are therefore a slightly different dark shade from the bill pages' (`--panel`).
+6. **Left out by the owner on 2026-12-17:** the query is matched as one piece, so first name plus surname misses 69 of 1,605 people ("Tobias Peterka" for Tobias Matthias Peterka) and surname first misses all; the current and former tables show no "Keine Treffer" note when a search matches none of their rows.
+7. **Seen, not changed:** the Wahlkreis / Bundesland column is empty for every person in the store while the search field promises both; typing opens the former section again after the reader closed it by hand; on a phone the search field starts about 1,010px down, below the metric cards; the vote list keeps the browser's 40px list indent; `tests/run_bills_browser_check.mjs` fails with an unclear `TypeError` under Python 3.9; at 320px `p-000300` scrolls to 355px and `p-000650` to 345px (speech headings; on main too); roster links are under 44px tall.
+
+**Why:** Items 1 to 3 let a later change break the phone layout or the search check without a red test. Item 6 misses people a reader types the usual way.
 
 **Effort:** S
 **Priority:** P3
@@ -3788,6 +3793,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- The Abgeordnete index scrolls sideways at 375px: v0.49.6.0, 2026-12-18, branch `claude/abgeordnete-phone-dark-search-60ce07`. Up to 760px the Fraktion stands under the name and its column is hidden; a Chrome check measures the list at 320, 375, 760, 761 and 1440px. What it leaves open: "Abgeordnete list on phones and its search: what /land of 2026-12-17 leaves open".
 - The Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed: v0.49.5.0, 2026-12-17, branch `claude/puls-radar-cut-notes-2ed280`. A first call DIP lists after an earlier week's cut is shown from DIP's Vorgangspositionen, „laut DIP, nach dem Abbruch der Protokolldatei von Sitzung N“, linking the dossier's cut section; two traces change (KW 50/2019, KW 46/2025). What it leaves open is under "What the landing review of the Puls radar cut notes left (2026-12-17)".
 - The Puls facts line counts a cut week's Reden and Tagesordnungspunkte without a note: v0.49.5.0, 2026-12-17, branch `claude/puls-radar-cut-notes-2ed280`. The page-head note names „die Zahlen“ and, where the radar ranks a row, „die Rangfolge dieser Woche“.
 - What the landing review of the Puls cut-notes branch left (2026-12-13): v0.49.5.0, 2026-12-17, branch `claude/puls-radar-cut-notes-2ed280`. The missing tests are written, each note states its place once, „aus KW …“ names earlier sittings of one week, and the returning card counts distinct sittings „in diesen Angaben“.
