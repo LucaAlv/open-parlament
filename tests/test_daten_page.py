@@ -198,6 +198,15 @@ class DatenPageTests(unittest.TestCase):
             labels.append(label)
         self.assertEqual(len(labels), len(set(labels)), f"labels must be unique: {labels}")
 
+    # Value: protects=a screen-reader user who enters the collapsed relationships table hears how many rows it really holds, and the two relationship tables together hold every foreign key; fails_when=the region's label counts the rows of the table above it too, or a foreign key is in neither table; why_new=the label said "Alle Beziehungen (52)" on a table of 44 rows; seam=render_daten_schema; no_claim=the wording of the visible summary
+    def test_the_collapsed_relationships_label_counts_its_own_rows(self) -> None:
+        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        regions = re.findall(r'<div class="table-scroll"[^>]*aria-label="([^"]*)"[^>]*>(.*?)</div>', block, re.S)
+        self.assertEqual(len(regions), 2, "the fixture must have more foreign keys than the first table shows")
+        rows = [len(re.findall(r"<tr>\s*<td>", body)) for _label, body in regions]
+        self.assertEqual(sum(rows), sum(len(table["foreign_keys"]) for table in self.manifest["tables"]))
+        self.assertEqual(regions[1][0], f"Weitere Beziehungen ({rows[1]})")
+
     def test_recipe_sql_shown_verbatim(self) -> None:
         for recipe in b.RECIPES:
             with self.subTest(recipe=recipe["id"]):

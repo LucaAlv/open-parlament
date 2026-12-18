@@ -6483,7 +6483,7 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Alle {len(relationship_rows_all)} Beziehungen</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Alle Beziehungen ({len(relationship_rows_all)})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Alle {len(relationship_rows_all)} Beziehungen</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
