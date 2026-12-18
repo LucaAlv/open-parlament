@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.0.1] - 2026-12-18
+
+The wide tables on the Daten page can now be scrolled with the keyboard. Before, the page itself gave a keyboard reader no way into a table wider than the window, and only some browsers add one of their own. Now Tab reaches each table, a ring shows where you are, and the arrow keys scroll it. A screen reader announces which table you are in. No figure moves.
+
+### Fixed
+
+- **Every scrolling table on the Daten page takes keyboard focus and has a name.** This covers the query results, the column lists of the tables and both lists of relationships between tables. The second of those lists is announced as „Weitere Beziehungen (44)“, the number of rows it holds, because the first 8 of the 52 stand in the list above it.
+
 ## [0.49.0.0] - 2026-12-18
 
 The site gets the groundwork for its new look from `DESIGN.md`, but no page uses it yet, so every page reads as before. No figure moves: a full build of the 806-sitting store gives the same pages as before, and the only new files are the stylesheet, the script and the fonts under `assets/`. A development build also shows every new building block on one page, `dev/komponenten.html`.

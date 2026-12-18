@@ -852,11 +852,15 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### Daten's `.table-scroll` regions lack `tabindex="0"`
+### Daten's scroll regions: what the landing review left open
 
-**What:** The Daten page wraps its wide tables in `<div class="table-scroll">` (`build_site.py` 6241, 6388, 6418, 6425; CSS at 6581), but DESIGN.md (Accessibility) says scrolling regions take `tabindex="0"`, so a keyboard reader cannot scroll them. The Puls sparkline table's `.spark-table-scroll` (`render_html.render_sparkline_table`) shows the form: `tabindex="0" role="region"` with an `aria-label`, and a `:focus-visible` ring.
+**What:** Findings of the fresh-eyes review of the change that made Daten's `.table-scroll` regions focusable (2026-12-18, v0.49.0.1). None is a wrong figure.
+1. The three code blocks under „Drei Wege zu den Daten“ (`.loslegen pre` in `build_site._daten_page_styles`) scroll sideways too (548 to 846px wide in a 331px box at 375px) and have no `tabindex="0"`, which DESIGN.md (Accessibility) asks of scrolling regions.
+2. The collapsed list of relationships opens under „Alle 52 Beziehungen“ but holds rows 9 to 52; the first 8 stand in the table above (`build_site.render_daten_schema`). The region's `aria-label` says „Weitere Beziehungen (44)“; the visible summary could say the same.
+3. Each recipe's result region has the same name as the `<section>` around it, so a screen reader's landmark list shows every title twice. „Ergebnis: …“ would tell them apart (`build_site.render_daten_recipes`).
+4. `tests/test_daten_page.py`: no test covers the `.table-scroll:focus-visible` ring, and `test_every_table_scroll_region_is_focusable_and_named` skips a region whose `class` is not its first attribute.
 
-**Why:** A table wider than the screen must be reachable without a mouse.
+**Why:** The same keyboard and screen-reader readers meet items 1 to 3 on the same page.
 
 **Effort:** XS
 **Priority:** P4
@@ -3754,6 +3758,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Daten's `.table-scroll` regions lack `tabindex="0"`: v0.49.0.1, 2026-12-18, branch `pilot/1-daten-scroll`. All four kinds of region are focusable and named, with a focus ring. What it leaves open is under "Daten's scroll regions: what the landing review left open".
 - Which withheld units count as withheld Reden outside erste-reden (owner decision 2026-12-14): v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withheld unit counts as a withheld Rede only where it would be one; completeness, the release cap and the store gate still read every unit. Veit's turn in 18/191 is procedural, and Tauber's 18/54 Rede is listed (source error C10).
 - A withheld unit's nested Reden and Beiträge count nowhere: v0.48.51.0, 2026-12-14, branch `claude/practical-villani-32e692`. A withhold entry's `turns` reads each nested turn (`withheld_turns.would_be`, store schema 20); a nested Rede counts as a withheld and printed Rede and in `erste-reden`. What it leaves open is under "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open".
 - `reads_as` item 10 (the landing review of round 2): v0.48.47.0, 2026-12-13, branch `claude/reads-as-item-10-ce341a`. A hint for a moved position-built erase key, one owner-mismatch message builder, the read-unit chair-text assumption written down, and a handed list refused without `redner_id` or from another sitting; item 11 holds what its landing review left.
