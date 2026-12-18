@@ -14,10 +14,17 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import _support  # noqa: F401
+import confidential_requests
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / ".github" / "ISSUE_TEMPLATE"
 FORMS = ("datenfehler.yml", "seitenfehler.yml")
+# The form of GitHub's private vulnerability reporting: issue-form syntax, but
+# the documented example has no title and no labels.
+PRIVATE_FORM = ROOT / ".github" / "VULNERABILITY_REPORT.yml"
+PRIVATE_TOP_KEYS = ("name", "description", "body")
+PRIVATE_FORM_URL = "https://github.com/LucaAlv/open-parlament/security/advisories/new"
+PRIVATE_EMAIL = "info-open-parlament@proton.me"
 # A field's id sits at the indentation of a body item's keys (four spaces under
 # "  - type:"). A line "id: x" inside a markdown block is indented deeper.
 ID_LINE = re.compile(r"^ {4}id:\s*(\S+)\s*$", re.MULTILINE)
@@ -66,14 +73,14 @@ def _structure_lines(text: str):
             yield number, line
 
 
-def form_problems(text: str) -> list[str]:
+def form_problems(text: str, top_keys: tuple[str, ...] = TOP_KEYS) -> list[str]:
     """What is structurally wrong with an issue form: a missing top-level key, a
     body that is not the list GitHub reads, an unknown field type, a field
     without id or label, a misspelt key, a duplicate label."""
     problems: list[str] = []
     lines = list(_structure_lines(text))
     tops = [line.split(":")[0] for _, line in lines if re.match(r"^[A-Za-z_]", line)]
-    for key in TOP_KEYS:
+    for key in top_keys:
         if tops.count(key) != 1:
             problems.append(f"top-level key {key!r} appears {tops.count(key)} times")
     for number, line in lines:
@@ -250,6 +257,28 @@ class IssueFormTests(unittest.TestCase):
         for path in paths:
             with self.subTest(path=path.name):
                 self.assertIsNone(PLACEHOLDER.search(_read(path)))
+
+
+class ConfidentialRouteTests(unittest.TestCase):
+    # Value: protects=a person named in the data can file a correction or erasure request in GitHub's private report form, which is well-formed (GitHub silently shows its default "proof of concept" form for a file it cannot read); fails_when=the form is deleted, malformed, or asks only about vulnerabilities; why_new=the private form is new; seam=none; no_claim=line-based, not the GitHub schema; the owner checks the rendered form on GitHub
+    def test_private_form_takes_requests_from_people_in_the_data(self) -> None:
+        text = _read(PRIVATE_FORM)
+        self.assertEqual([], form_problems(text, PRIVATE_TOP_KEYS))
+        self.assertEqual([], plain_scalar_problems(text)[1])
+        self.assertIsNone(PLACEHOLDER.search(text))
+        options = text.split("      options:\n")[1].split("    validations:")[0]
+        for purpose in ("Auskunft", "Berichtigung", "Löschung oder Widerspruch", "Sicherheitslücke"):
+            self.assertIn(f"        - {purpose}", options)
+
+    # Value: protects=whoever looks for a contact in the issue chooser, the security policy (both languages), the conduct rules, the contributing guide or a data-error form is sent to the private form and, without a GitHub account, to the project's e-mail address, not to an Impressum that does not exist yet; fails_when=one of them loses a route or a route drifts from the one in the release texts; why_new=ADR 0003 condition 2 needs the route findable from GitHub alone; seam=none; no_claim=that private reporting is switched on (a repository setting)
+    def test_every_contact_text_links_the_private_form(self) -> None:
+        self.assertEqual((PRIVATE_FORM_URL, PRIVATE_EMAIL), (confidential_requests.FORM_URL, confidential_requests.EMAIL))
+        paths = [TEMPLATES / name for name in (*FORMS, "config.yml")]
+        paths += [ROOT / name for name in ("SECURITY.md", "SECURITY.de.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "README.md")]
+        for path in paths:
+            with self.subTest(path=path.name):
+                self.assertIn(PRIVATE_FORM_URL, _read(path))
+                self.assertIn(PRIVATE_EMAIL, _read(path))
 
 
 class NegativeControlTests(unittest.TestCase):

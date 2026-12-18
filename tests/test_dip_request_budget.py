@@ -297,6 +297,25 @@ class DipCacheFileTests(unittest.TestCase):
         expired = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(days=31))
         self.assertEqual(expired.persons, {})
 
+    # Value: protects=the store gate's fresh build lists every MdB the store was built with ("whatever its age",
+    # validate_store_gate.cached_roster); fails_when=an online build 31 days later drops the expired /person
+    # records from the file (2026-12-17: 1,949 records became 453), or writes them back as fresh, or over a new answer;
+    # seam=DipCache load/save, read back through cached_roster.
+    def test_an_expired_person_stays_in_the_file_and_is_never_served(self) -> None:
+        import validate_store_gate as gate
+
+        cache = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21, now=self.NOW)
+        cache.persons["11"] = {"id": "11", "nachname": "Alt"}
+        cache.persons["12"] = {"id": "12", "nachname": "Alt"}
+        cache.save()
+        for days in (31, 40):  # twice: a second build must not lose or renew what the first one kept
+            later = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(days=days))
+            self.assertNotIn("11", later.persons)
+            later.persons["12"] = {"id": "12", "nachname": f"Neu {days}"}
+            later.save()
+        self.assertEqual(gate.cached_roster(self.output_dir).records,
+                         [{"id": "11", "nachname": "Alt"}, {"id": "12", "nachname": "Neu 40"}])
+
     def test_an_unreadable_file_is_an_empty_cache(self) -> None:
         for name in (dip_cache.VORGANG_FILENAME, dip_cache.PERSON_FILENAME):
             (self.output_dir / "data" / name).write_text("{not json", encoding="utf-8")

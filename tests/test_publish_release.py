@@ -195,21 +195,32 @@ class ReleaseTestCase(unittest.TestCase):
         shutil.copytree(self.exports, self.exports_copy)
         self.runner = Runner()
         self.write_catalog()
+        # What DIP lists when --publish asks it, and the newest Wahlperiode each call named.
+        self.dip_answer = [self.protocol(number, day) for number, day in self.stored]
+        self.dip_asked = []
+
+    def ask_dip(self, newest_wahlperiode):
+        self.dip_asked.append(newest_wahlperiode)
+        if isinstance(self.dip_answer, Exception):
+            raise self.dip_answer
+        return self.dip_answer
+
+    @staticmethod
+    def protocol(number, day, xml=True) -> dict:
+        """One sitting as DIP lists it."""
+        fundstelle = {"pdf_url": "https://dserver.bundestag.de/btp/x.pdf"}
+        if xml:
+            fundstelle["xml_url"] = f"https://dserver.bundestag.de/btp/{number.replace('/', '')}.xml"
+        return {"dokumentnummer": number, "datum": day, "fundstelle": fundstelle}
 
     def write_catalog(self, extra=(), *, payload=None, path=None) -> Path:
         """The DIP catalog an online build leaves next to the exports directory:
         every stored sitting with its XML, a WP 17 sitting (before v1) and a
         Sonderdruck nobody stores, plus ``extra`` (number, date, has_xml)."""
-        def protocol(number, day, xml=True):
-            fundstelle = {"pdf_url": "https://dserver.bundestag.de/btp/x.pdf"}
-            if xml:
-                fundstelle["xml_url"] = f"https://dserver.bundestag.de/btp/{number.replace('/', '')}.xml"
-            return {"dokumentnummer": number, "datum": day, "fundstelle": fundstelle}
-
         if payload is None:
-            protocols = [protocol(number, day) for number, day in self.stored]
-            protocols += [protocol("17/250", "2013-09-03"), {"dokumentnummer": "SDr 1981", "datum": "1981-01-01"}]
-            protocols += [protocol(*row) for row in extra]
+            protocols = [self.protocol(number, day) for number, day in self.stored]
+            protocols += [self.protocol("17/250", "2013-09-03"), {"dokumentnummer": "SDr 1981", "datum": "1981-01-01"}]
+            protocols += [self.protocol(*row) for row in extra]
             payload = {"authoritative": True, "fetched_at": "2026-11-01T08:00:00Z", "protocols": protocols}
         path = path or self.work / "plenarprotokoll-catalog.json"
         path.write_text(json.dumps(payload) if not isinstance(payload, str) else payload, encoding="utf-8")
@@ -226,7 +237,7 @@ class ReleaseTestCase(unittest.TestCase):
         argv = ["--exports-dir", str(exports or self.exports_copy), "--output-dir", str(self.out), "--base-url", BASE_URL, *args]
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = publish.main(argv, repo_root=repo_root or self.repo, run=runner, today=TODAY)
+            code = publish.main(argv, repo_root=repo_root or self.repo, run=runner, today=TODAY, ask_dip=self.ask_dip)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def edit_manifest(self, **changes):
@@ -506,7 +517,7 @@ class RefusalTests(ReleaseTestCase):
                     argv += ["--base-url", BASE_URL]
                 stdout, stderr = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                    code = publish.main(argv, repo_root=self.repo, run=runner, today=TODAY)
+                    code = publish.main(argv, repo_root=self.repo, run=runner, today=TODAY, ask_dip=self.ask_dip)
                 err = stderr.getvalue()
                 self.assert_refused(code, err, fragment)
                 self.assertTrue(err.startswith("error: ") and "error: error:" not in err, err)
@@ -777,7 +788,7 @@ class PublishTests(ReleaseTestCase):
         stderr = io.StringIO()
         argv = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--base-url", BASE_URL, "--initial", "--publish"]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
-            code = publish.main(argv, repo_root=self.repo, run=runner, today=date(2026, 11, 2))
+            code = publish.main(argv, repo_root=self.repo, run=runner, today=date(2026, 11, 2), ask_dip=self.ask_dip)
         self.assertEqual(code, 1)
         self.assertIn("already exists and differs from this release", stderr.getvalue())
         self.assertIn("changes.json", stderr.getvalue())
@@ -1158,7 +1169,7 @@ class MissingSittingTests(ReleaseTestCase):
         manifest = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))
         self.edit_manifest(coverage={**manifest["coverage"], "excluded": excluded})
 
-    # Value: protects=a v1 sitting DIP lists with XML that is neither stored nor excluded blocks --publish, named, while a dry run still builds and says so, and an exclusion record entry for it lifts the refusal; fails_when=a T4 run DIP stopped partway (update_coverage_exclusions dropped the sitting from the record without storing it) or a sitting DIP added after the build goes out unnoticed; why_new=run_release read coverage.excluded only; seam=main with the build's catalog file; no_claim=whether the catalog is current at release time (the release reads the one the build left)
+    # Value: protects=a v1 sitting DIP lists with XML that is neither stored nor excluded blocks --publish, named, while a dry run still builds and says so, and an exclusion record entry for it lifts the refusal; fails_when=a T4 run DIP stopped partway (update_coverage_exclusions dropped the sitting from the record without storing it) or a sitting DIP added after the build goes out unnoticed; why_new=run_release read coverage.excluded only; seam=main with the build's catalog file; no_claim=a sitting DIP added since that file (test_publish_refuses_a_sitting_dip_lists_since_the_build)
     def test_publish_refuses_a_v1_sitting_neither_stored_nor_excluded(self) -> None:
         self.write_catalog([("21/107", "2026-11-11", True)])
         code, _, stderr = self.run_script("--initial", "--publish")
@@ -1237,6 +1248,96 @@ class MissingSittingTests(ReleaseTestCase):
         (self.work / "plenarprotokoll-catalog.json").unlink()
         code, _, stderr = self.run_script("--initial", "--publish", "--catalog", str(elsewhere))
         self.assert_refused(code, stderr, "(21/107)")
+
+    # Value: protects=a sitting DIP gave an XML after the build saved its catalog blocks --publish, named, although store and saved catalog agree; fails_when=the bar reads only the saved catalog, as on 2026-12-17, when seven sittings were missing and --publish would have passed; why_new=the saved catalog was the only evidence; seam=main with DIP's answer injected; no_claim=what DIP answers (test_dip_is_asked_for_every_v1_wahlperiode)
+    def test_publish_refuses_a_sitting_dip_lists_since_the_build(self) -> None:
+        self.dip_answer += [self.protocol("21/110", "2026-11-24"), self.protocol("21/117", "2026-12-16", xml=False)]
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assert_refused(code, stderr, "--publish refused: 1 v1 sitting DIP lists with XML is neither in the export nor on its exclusion record (21/110)")
+        self.assertEqual(self.runner.gh("release", "create"), [])
+
+    # Value: protects=a dry run needs no DIP key or network and says from when its sitting list is, so a clean dry run on an old list does not read as "nothing is missing"; fails_when=the dry run asks DIP, or stays silent about the list's date; why_new=the dry run of 2026-12-14 passed on a list of 2026-11-21 without a word; seam=main
+    def test_a_dry_run_names_the_date_of_its_sitting_list_and_asks_dip_nothing(self) -> None:
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.dip_asked, [])
+        self.assertIn("sitting list: as DIP gave it to the last online build (fetched 2026-11-01T08:00:00Z); --publish asks DIP again", stdout)
+
+    # Value: protects=DIP's list lacking a sitting the export holds is refused, not read as "nothing missing"; fails_when=a short or changed answer passes because only missing sittings are looked for; why_new=new evidence source; seam=main
+    def test_publish_refuses_when_dip_no_longer_lists_a_stored_sitting(self) -> None:
+        self.dip_answer = self.dip_answer[1:]
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assert_refused(code, stderr, f"--publish refused: DIP's current list lacks 1 sitting the export holds ({self.stored[0][0]})")
+        self.assertEqual(self.runner.gh("release", "create"), [])
+
+    def publish_through_dip(self, get_json, key="test-key", local_env=None):
+        """--publish with the real DIP reader, only its HTTP call replaced. ``local_env``
+        stands for this machine's .env.local, so a real one never decides a test."""
+        environ = {"DIP_API_KEY": key} if key else {}
+        self.ask_dip = publish.dip_v1_protocols
+
+        def load_local_env():
+            for name, value in (local_env or {}).items():
+                publish.os.environ.setdefault(name, value)
+
+        with mock.patch.dict("os.environ", environ), mock.patch.object(b.dip.ApiClient, "get_json", autospec=True, side_effect=get_json), \
+                mock.patch.object(b.dip, "load_local_env", load_local_env):
+            if not key:
+                publish.os.environ.pop("DIP_API_KEY", None)
+            return self.run_script("--initial", "--publish")
+
+    # Value: protects=--publish finds the DIP key where the README says to put it, .env.local, and an exported key still wins; fails_when=only the environment is read, so a set-up clone is refused for a missing key, or .env.local overrides the exported key
+    def test_publish_reads_the_dip_key_from_env_local(self) -> None:
+        asked_with = []
+
+        def get_json(client, path, params):
+            asked_with.append(client.api_key)
+            raise b.dip.DipError("DIP API HTTP 503 for /plenarprotokoll: busy")
+
+        for key, expected in ((None, "key-from-file"), ("exported-key", "exported-key")):
+            with self.subTest(key=key):
+                asked_with.clear()
+                code, _, stderr = self.publish_through_dip(get_json, key, {"DIP_API_KEY": "key-from-file"})
+                self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
+                self.assertEqual(asked_with, [expected])
+
+    # Value: protects=DIP is asked for every Wahlperiode from 18 to one past the newest known, over all pages, so the first sitting of a new Wahlperiode blocks the release; fails_when=the list stops at the saved catalog's newest Wahlperiode or at the first page; why_new=new request; seam=main with ApiClient.get_json replaced; no_claim=DIP's handling of the filter (817 sittings on 2026-12-17)
+    def test_dip_is_asked_for_every_v1_wahlperiode_and_the_next(self) -> None:
+        self.write_catalog([("21/120", "2026-12-18", False)])
+        stored, asked = list(self.dip_answer), []
+        for index, protocol in enumerate(stored):
+            protocol["id"] = str(index)
+
+        def get_json(client, path, params):
+            asked.append((path, dict(params)))
+            if "cursor" not in params:
+                return {"numFound": len(stored) + 1, "documents": stored, "cursor": "next"}
+            return {"numFound": len(stored) + 1, "documents": [{**self.protocol("22/1", "2029-03-27"), "id": "new"}], "cursor": "next"}
+
+        code, _, stderr = self.publish_through_dip(get_json)
+        self.assert_refused(code, stderr, "1 v1 sitting DIP lists with XML is neither in the export nor on its exclusion record (22/1)")
+        self.assertEqual(asked[0], ("/plenarprotokoll", {"f.zuordnung": "BT", "f.wahlperiode": [18, 19, 20, 21, 22]}))
+        self.assertEqual(len(asked), 2)
+
+    # Value: protects=--publish without a key, with DIP down, or with a list shorter than DIP's own count refuses in one error line and creates nothing; fails_when=an unanswered question counts as "nothing is missing", or the DIP error escapes as a traceback; why_new=new request; seam=main with ApiClient.get_json replaced
+    def test_publish_refuses_when_dip_gives_no_complete_list(self) -> None:
+        def down(client, path, params):
+            raise b.dip.DipError("DIP API HTTP 503 for /plenarprotokoll: busy")
+
+        def short(client, path, params):
+            return {"numFound": 99, "documents": self.dip_answer, "cursor": None}
+
+        for label, get_json, key, fragment in (
+            ("no key", down, None, "needs DIP_API_KEY"),
+            ("down", down, "test-key", "cannot read from DIP which sittings it lists now (DIP API HTTP 503"),
+            ("short", short, "test-key", "cannot read from DIP which sittings it lists now (DIP listed"),
+        ):
+            with self.subTest(label):
+                code, _, stderr = self.publish_through_dip(get_json, key)
+                self.assert_refused(code, stderr, fragment)
+                self.assertTrue(stderr.startswith("error: "), stderr)
+                self.assertNotIn("test-key", stderr)
+                self.assertEqual(self.runner.gh("release", "create"), [])
 
 
 class FollowUpReleaseTests(ReleaseTestCase):

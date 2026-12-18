@@ -56,6 +56,21 @@ Five sittings entered the store after 2026-11-20: 18/62 and 18/90 (the Fragestun
 - The generator keeps this batch out of the earlier draws like the `t4` batch, so the 60 S4 rows of the 801 sittings are the ones drawn before.
 - To look at first: vote 1046 (21/109, Sea Guardian). The text before its tally names 21/9077, and `shared` holds 21/8819 and 21/9152, both printed under the TOP only. It is the fifteenth row under "Announcement names other Drucksachen" below.
 
+## The roll calls of 21/110 to 21/116 (2026-12-17)
+
+The online update of 2026-12-17 added seven sittings ([list](vote-links-review-sittings-2026-12.tsv)) with six roll-call votes, 1047 to 1052. Their links are in a sheet of their own, [`vote-links-review-2026-12.tsv`](vote-links-review-2026-12.tsv). The sheet above is not regenerated: it records the links as they stood when they were reviewed, wrong ones included. One reader judged the eight rows against the protocol XML.
+
+| Vote | Sitting | Link | Verdict |
+| --- | --- | --- | --- |
+| 1047 | 21/111 | Einzelplan 04 | right |
+| 1048 | 21/113 | Tagesordnungspunkt II | right |
+| 1048 | 21/113 | Einzelplan 11, Einzelplan 12 | wrong; the rule no longer makes them |
+| 1049, 1050 | 21/114 | Tagesordnungspunkt 3 | right |
+| 1051 | 21/115 | Zusatzpunkt 5 | right |
+| 1052 | 21/116 | Tagesordnungspunkt 22 | right |
+
+Vote 1048 is the final vote on the Haushaltsgesetz 2027. The chair called it as TOP III in a joint section "Tagesordnungspunkte II und III", which the store keeps under TOP II. Step 6 of the rule looked for "Dritte Beratung" only in the first TOP of that heading. Step 6 now also reads a later TOP of a joint heading. Over all 813 sittings and 742 votes this moves vote 1048 and no other.
+
 ## Checks on the sheet's inputs (2026-11-20)
 
 - **Cached reports against the store.** The sheet reads `shared` from the cached report JSON, which a replay does not rewrite. No row is affected: no row shows `?`; for all 514 linked TOPs the cached TOP has the store's heading and the store's Drucksache set; and the rule run on the 801 cached reports gives the store's 701 links with the same basis, with 0 placement errors.

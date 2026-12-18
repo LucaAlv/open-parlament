@@ -365,7 +365,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "writes parsed reports into the build store; it never renders pages",
     ),
     "pages": (
-        frozenset({"render_html", "features"}),
+        frozenset({"render_html", "features", "render"}),
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "parse": (
@@ -381,7 +381,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     "base": (
         frozenset({
             "stable_ids", "publication_state", "python_version_guard", "reviewed_units", "dip_text",
-            "release_version", "release_changes", "build_revision", "sqlite_open", "abgeordnetenwatch",
+            "release_version", "confidential_requests", "release_changes", "build_revision", "sqlite_open", "abgeordnetenwatch",
             "reviewed_end_times", "protocol_text",
         }),
         "helpers that import only each other",
