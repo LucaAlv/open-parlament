@@ -3431,6 +3431,18 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P3
 **Depends on:** None
 
+### The review checklist points to a red-team prompt gstack no longer has
+
+**What:** `docs/agents/review-checklist.md` ("Checks no diff review replaces", "Adversarial lenses") says to give a subagent `~/.claude/skills/gstack/review/specialists/red-team.md` as its prompt. The installed gstack (1.113.1.0) has no such file, and its `review/SKILL.md` and `review/sections/` do not mention a red team, so "`/gstack-review` dispatches it for diffs over 200 lines" may be out of date too. Check what `/gstack-review` and `/gstack-ship` run now, correct the sentence, and either name a prompt that exists or keep the red-team brief in this repo.
+
+**Why:** Found by the /land review of `claude/withheld-checks-be55af` (2026-12-19), whose red team ran from a brief written by hand. Until this is fixed, each run before ship has to write its own brief, so what the red team looks at varies from run to run.
+
+**Context:** `docs/agents/landing.md` takes its 200-line limit for a small diff from the same sentence ("the checklist's red-team threshold"); keep the two in step.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Correct a cached report's XML Drucksache references at the source, not at every reader
 
 **What:** A report cached before `validate_dip_protocol.extract_drucksachen` checked the link host keeps a number read off a quoted URL in `xml_drucksachen` (88/739016 from a syriahr.com link in 20/206), for good: `reparse_report_xml` re-reads Reden and Beiträge from the cached XML but not the Drucksache references. Since v0.23.6.0 every reader filters through `derive.xml_drucksachen` (persist, `item_document_numbers`, the dossier pills, the vote panel's link map), so nothing shows or stores it, but a new reader that reads `item["xml_drucksachen"]` directly brings the bug back. Either refresh `xml_drucksachen` from the cached XML in `--offline --repersist` (then the stored report is right and the filter can go after one replay of every cache), or filter once where reports are loaded (`load_existing_detail_entries`) and drop the per-reader calls.
