@@ -28,3 +28,6 @@ graphify-out/
 # The operator file for --operator-file (name and postal address of the Impressum): never committed
 operator.json
 operator.local.json
+
+# Where scripts/deploy_site.py puts the site (server and user name): never committed
+deploy.json
