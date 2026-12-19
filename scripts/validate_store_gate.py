@@ -107,6 +107,7 @@ import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
 from sqlite_open import STORE_RELATIVE, open_readonly  # noqa: E402
 from stable_ids import canonical_dip_person_id, key_prefix  # noqa: E402
+import validate_dip_protocol  # noqa: E402
 BUILD = SCRIPTS / "build_site.py"
 # The figures of the last combined A1/A2 run (docs/plans/a1-scratch-validation.json,
 # 2026-10-05), which this gate is measured against.
@@ -358,8 +359,8 @@ def withheld_also_counted(database_path: Path) -> list[str]:
 
 
 def withheld_without_redner_id(database_path: Path) -> list[str]:
-    """Up to five withheld units with no Redner-ID, other than an erased unit with a
-    DIP identity, whatever each would be. erste-reden binds a withheld Rede to its
+    """Up to five withheld units, then nested turns, with no Redner-ID, other than
+    an erased unit with a DIP identity, whatever each would be. erste-reden binds a withheld Rede to its
     speaker by Redner-ID or DIP Personenkennung (ADR 0005 "Facts", ADR 0007 D8),
     and a unit read as a Beitrag binds no one there, yet the check stays on every
     unit (owner decision 2026-12-14): a unit with no identity still needs the
@@ -367,9 +368,26 @@ def withheld_without_redner_id(database_path: Path) -> list[str]:
     identity (D8): a refused or reviewed Rede of a speaker with no Redner-ID is
     read, since erste-reden binds a Personenkennung only through an ``mps`` row
     and a non-MdB has none. An erased Rede whose ``erase`` entry names no
-    identity passes too: its speaker has none (a guest), so there is no one to bind."""
+    identity passes too: its speaker has none (a guest), so there is no one to bind.
+
+    A nested turn read as a Rede (``withheld_turns.would_be`` in
+    ``validate_dip_protocol.WOULD_BE_REDE``) counts as a withheld Rede of its
+    speaker too, and ``erste-reden``'s nested branch joins on the turn's
+    Redner-ID, so one without it would drop out of the debut ranking in silence;
+    it is named as ``<protocol_id> <rede_id> marker <n>``. Only a turn read as a
+    Rede is named: one read as a Beitrag, or no entry reads, binds no one. A turn
+    of an erased unit is named even where the unit passes on its DIP identity: the
+    ranking binds an erased unit by ``dip_person_id``, but a nested turn by
+    Redner-ID alone, and an erase entry's empty ``redner_id`` states the unit's
+    identity, not its turns'."""
     conn = open_readonly(database_path)
     try:
+        turns = conn.execute(
+            "SELECT t.protocol_id, w.rede_id, t.marker FROM withheld_turns t "
+            "JOIN withheld_units w ON w.id = t.withheld_unit_id "
+            f"WHERE t.would_be IN ({', '.join('?' * len(validate_dip_protocol.WOULD_BE_REDE))}) "
+            "AND (t.xml_redner_id IS NULL OR TRIM(t.xml_redner_id) = '') "
+            "ORDER BY t.protocol_id, w.rede_id, t.marker", validate_dip_protocol.WOULD_BE_REDE).fetchall()
         rows = conn.execute(
             "SELECT w.protocol_id, w.rede_id, w.reason, p.document_number FROM withheld_units w "
             "JOIN protocols p ON p.id = w.protocol_id "
@@ -383,8 +401,9 @@ def withheld_without_redner_id(database_path: Path) -> list[str]:
         return any(entry["kind"] == reviewed_units.ERASE and entry["rede_id"] == rede_id and entry["redner_id"] == ""
                    for entry in reviewed_units.for_sitting(document_number))
 
-    return [f"{protocol_id} {rede_id}" for protocol_id, rede_id, reason, number in rows
-            if not (reason == "erased" and no_identity_listed(rede_id, number))][:5]
+    units = [f"{protocol_id} {rede_id}" for protocol_id, rede_id, reason, number in rows
+             if not (reason == "erased" and no_identity_listed(rede_id, number))]
+    return (units + [f"{protocol_id} {rede_id} marker {marker}" for protocol_id, rede_id, marker in turns])[:5]
 
 
 def erased_rows_with_text(database_path: Path) -> list[str]:
@@ -737,7 +756,11 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
     """Check 10: every stored ``withheld_units.would_be`` is the one in its
     replayed report's ``xml_withheld`` record, per (sitting, cleaned
     ``rede_id``), both ways, and every sitting with stored withheld units has a
-    cached report.
+    cached report. So is every stored ``withheld_turns.would_be`` (what an
+    entry's ``turns`` reads a nested turn as, which ``erste-reden`` reads) the
+    ``nested_turns[].would_be`` of its unit's record, per (sitting, cleaned
+    ``rede_id``, marker), both ways, a NULL being "no reading"; only for units
+    both sides hold, so a unit one side lacks is named once, as a unit.
 
     The gate's replay re-parses each cached XML, persists it and writes the
     same report back to ``data/``, so this proves that the store holds the
@@ -755,9 +778,13 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
         numbers = set(protocol_ids)
         stored = {(number, rede_id): would_be for number, rede_id, would_be in conn.execute(
             "SELECT p.document_number, w.rede_id, w.would_be FROM withheld_units w JOIN protocols p ON p.id = w.protocol_id")}
+        stored_turns = {(number, rede_id, marker): would_be for number, rede_id, marker, would_be in conn.execute(
+            "SELECT p.document_number, w.rede_id, t.marker, t.would_be FROM withheld_turns t "
+            "JOIN withheld_units w ON w.id = t.withheld_unit_id JOIN protocols p ON p.id = w.protocol_id")}
     finally:
         conn.close()
     recorded: dict[tuple[str, str | None], Any] = {}
+    recorded_turns: dict[tuple[str, str | None, int], Any] = {}
     read: set[str] = set()
     problems: list[str] = []
     for number, report in _stored_sitting_reports(output_dir, numbers, problems):
@@ -766,15 +793,25 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
         # xml_withheld_contributions feeds withheld_contributions.
         for item in report.get("agenda_items") or []:
             for unit in item.get("xml_withheld") or []:
-                recorded[(number, persist_store.clean(unit.get("rede_id")))] = unit.get("would_be")
+                rede_id = persist_store.clean(unit.get("rede_id"))
+                recorded[(number, rede_id)] = unit.get("would_be")
+                for turn in unit.get("nested_turns") or []:
+                    recorded_turns[(number, rede_id, int(turn["marker"]))] = turn.get("would_be")
 
-    def name(key: tuple[str, str | None]) -> str:
-        return f"{key[0]} {key[1]}"
+    def name(key: tuple[Any, ...]) -> str:
+        return f"{key[0]} {key[1]}" + (f" marker {key[2]}" if len(key) > 2 else "")
+
+    def reading(would_be: Any) -> str:
+        return "no reading" if would_be is None else str(would_be)
+
+    # Turns of a unit one side lacks are named with that unit, once.
+    held = stored.keys() & recorded.keys()
+    both_turns = {key for key in stored_turns.keys() | recorded_turns.keys() if key[:2] in held}
 
     unread = {number for number, _rede_id in stored if number not in read}
     # Each category as (key, text): its first ten are the earliest by sitting
     # (_sitting_order, so 21/9 before 21/10), then rede_id.
-    found: dict[str, list[tuple[tuple[str, str | None], str]]] = {
+    found: dict[str, list[tuple[tuple[Any, ...], str]]] = {
         "withheld units whose stored would_be differs from the report": [
             (key, f"{name(key)} {stored[key]}, the report says {recorded[key]}")
             for key in stored.keys() & recorded.keys() if stored[key] != recorded[key]],
@@ -782,6 +819,14 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
             (key, name(key)) for key in stored.keys() - recorded.keys() if key[0] in read],
         "withheld units recorded in the report but not stored": [
             (key, name(key)) for key in recorded.keys() - stored.keys()],
+        "withheld turns whose stored would_be differs from the report": [
+            (key, f"{name(key)} {reading(stored_turns[key])}, the report says {reading(recorded_turns[key])}")
+            for key in both_turns if key in stored_turns and key in recorded_turns
+            and stored_turns[key] != recorded_turns[key]],
+        "withheld turns stored without a record in their report": [
+            (key, name(key)) for key in both_turns if key in stored_turns and key not in recorded_turns],
+        "withheld turns recorded in the report but not stored": [
+            (key, name(key)) for key in both_turns if key in recorded_turns and key not in stored_turns],
         "sittings with stored withheld units but no cached report read": [
             ((number, None), number) for number in unread if not _sitting_order(number)[0]],
         # persist stores clean(Dokumentnummer) or the protocol id (replace_protocol). A stored number that is
@@ -796,11 +841,11 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
                                                     if _sitting_order(number)[0] and number != protocol_ids[number]],
     }
     problems += [f"{len(names)} {category}: "
-                 f"{', '.join(text for _key, text in sorted(names, key=lambda n: (_sitting_order(n[0][0]), n[0][1] or ''))[:10])}"
+                 f"{', '.join(text for _key, text in sorted(names, key=lambda n: (_sitting_order(n[0][0]), n[0][1] or '', *n[0][2:]))[:10])}"
                  for category, names in found.items() if names]
     if not read and numbers:
         problems.append("no cached report was read for a sitting of the store: check 10 judged nothing")
-    return {"units": len(stored), "reports": len(read), "problems": problems}
+    return {"units": len(stored), "turns": len(stored_turns), "reports": len(read), "problems": problems}
 
 
 def _store_identity(database_path: Path) -> dict[str, Any]:
