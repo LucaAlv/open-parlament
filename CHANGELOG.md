@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.15.0] - 2026-12-19
+
+Some speeches are left out of every count because the official record does not say clearly who gave them or what they are. Some of those hold whole speeches by other members. The checks before a release now cover these inner speeches too, so a mistake in one is named instead of passing unseen. No figure moves.
+
+### Changed
+
+- **Comparing two stores now shows changes inside a left-out speech.** The comparison names each inner speech that was added, removed, changed in length or read differently, and how many left-out speeches would count as a Rede. Before, it looked only at the outer speech.
+- **A left-out speech that moves to another speaker or Fraktion is now named.** This holds the daily update until someone has looked at it. Before, the change passed unseen, and a member could appear in the ranking of first speeches with the wrong date.
+- **A store too old to hold a reading no longer looks changed.** The comparison says "unavailable" instead. Against the store from before v0.48.51.0, it now names 32 sittings instead of 96.
+- **The trial run over all cached sittings also removes the speeches listed for removal.** It used to try only speeches picked by a rule, not the ones reviewed by hand.
+
+### Fixed
+
+- **The release check names an inner speech without a speaker number.** Such a speech would have dropped out of the ranking of first speeches without a message. None is affected today.
+- **The release check compares the stored reading of each inner speech with the report it came from.** Before, the two could differ without a message.
+- **The hand-written list of left-out speeches refuses three kinds of slip.** These are an entry that gives the same key twice, a turn number with more than four digits, and an inner speech marked as handed in in writing. The first used to lose one of the two values without a message.
+- **The trial run no longer reports a correct removal as a mistake.** This concerned a reviewed contribution whose list entry does not say how to read it. All 23 reviewed entries say so today.
+
 ## [0.49.10.0] - 2026-12-19
 
 The daily update of the data store now checks older sittings more closely before it replaces the store, and it no longer gets stuck after the store's layout changes. No figure moves.
