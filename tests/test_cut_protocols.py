@@ -1471,6 +1471,13 @@ def dossier_report(protocol_cut=CUT, aktivitaeten=("present",)):
 
 
 class DossierNoteTests(unittest.TestCase):
+    # Value: protects=the dossier's "Von DIP genannt, nicht gedruckt" list prints although its <details> is closed; fails_when=the print rule for .cut-list is missing; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=renderer; no_claim=the printed result, see run_bills_browser_check.mjs
+    def test_the_cut_list_opts_into_printing_open(self):
+        self.assertRegex(
+            pulse_html.render_html(dossier_report()),
+            r"@media print \{[^@]*\.cut-list::details-content \{ content-visibility:visible; display:block; \}",
+        )
+
     # Value: protects=a cut sitting's dossier says where the file stops, how much DIP lists after it, links the PDF
     #   at that page and lists DIP's speakers without making them look like Reden; fails_when=a reader takes the
     #   dossier's Redeanteil or ranking for the whole sitting; why_new=step 7; seam=renderer

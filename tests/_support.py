@@ -87,3 +87,33 @@ NAME_ENTRIES_18_10_TOP3 = [{
     "reason": "a whole Rede the chair gave the floor to, printed under <name> (name-tag-speakers.tsv entry 123)",
     "name": "Dr. Alexander S. Neu (DIE LINKE)",
 }] + [entry for entry in reviewed_units.load()["18/10"] if entry["kind"] in reviewed_units.LOOSE_KINDS]
+
+
+def split_media_screen(css: str) -> tuple[str, list[str]]:
+    """Return `css` without its `@media screen {...}` blocks, and those blocks' bodies.
+
+    Braces are matched, so a nested rule or text after a block is handled.
+    """
+    rest: list[str] = []
+    blocks: list[str] = []
+    pos = 0
+    marker = "@media screen {"
+    while True:
+        start = css.find(marker, pos)
+        if start < 0:
+            rest.append(css[pos:])
+            return "".join(rest), blocks
+        rest.append(css[pos:start])
+        depth = 0
+        end = start + len(marker) - 1
+        for end in range(start + len(marker) - 1, len(css)):
+            if css[end] == "{":
+                depth += 1
+            elif css[end] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+        else:
+            raise AssertionError("unbalanced @media screen block")
+        blocks.append(css[start + len(marker):end])
+        pos = end + 1
