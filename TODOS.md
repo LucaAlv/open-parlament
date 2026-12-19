@@ -2226,6 +2226,8 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 6. Daten's `<summary>` elements show no disclosure marker, because `_daten_page_styles` sets `display:flex` on them.
 7. The Wochenradar's last fallback title „Tagesordnungspunkt <index>“ (`render_html.py`, `lead_title`) prints the item's position in the file, which reads like the Bundestag's own number.
 8. 11 agenda cards are titled „Geschaeftsordnung“, the spelling stored in the label. It stood in the eyebrow before and is now the `<h2>`. Check the source's spelling before changing the label or its display.
+9. The pressed Wahlperiode button on Sitzungen („Alle (N)“, `.period-filter button[aria-pressed="true"]` in `build_site.py`) is paper-coloured text on an ink fill, so it vanishes on paper like the pills in item 3, in either theme. It was the only text under 4.5:1 on white in the dark-theme print check of the votes archive, Abgeordnete and Sitzungen. An outlined look in print would fix it.
+10. Browsers without `::details-content` still print three closed lists as their summary line alone: the dossier's `.cut-list` (`render_html.py`), the Puls `.spark-table` and the Sitzungen page's `.excluded-sittings` (`build_site.py`). The comments there accept this as progressive enhancement; decide whether it stays so or a `beforeprint` handler should open them.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
