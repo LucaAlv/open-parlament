@@ -1188,14 +1188,20 @@ def unit(rede_id, reason, number="18/7", would_be="speech"):
     return {"document_number": number, "rede_id": rede_id, "reason": reason, "would_be": would_be}
 
 
-def release(current, previous, beitraege=(), previous_beitraege=()):
-    fmt = release_changes.ERASED_LIST_FORMAT
+def nested(rede_id, marker, number="18/7"):
+    """A withheld_nested_reden entry: the turn at ``marker`` of a withheld unit, read as a whole Rede."""
+    return {"document_number": number, "rede_id": rede_id, "marker": marker}
+
+
+def release(current, previous, beitraege=(), previous_beitraege=(), nested_reden=(), previous_nested_reden=()):
+    fmt = release_changes.NESTED_LIST_FORMAT
     return release_changes.assemble(
         version="2026.11.02", released=date(2026, 11, 2),
         manifest={"tag": "2026.11.02", "export_format": fmt, "withheld_reden": list(current),
-                  "withheld_beitraege": list(beitraege)},
+                  "withheld_beitraege": list(beitraege), "withheld_nested_reden": list(nested_reden)},
         previous_manifest={"tag": "2026.11.01", "export_format": fmt, "withheld_reden": list(previous),
-                           "withheld_beitraege": list(previous_beitraege)},
+                           "withheld_beitraege": list(previous_beitraege),
+                           "withheld_nested_reden": list(previous_nested_reden)},
         authored={"summary": "Test."})
 
 
@@ -1291,6 +1297,63 @@ class ReleaseTests(unittest.TestCase):
         markdown = release_changes.render_markdown(both)
         self.assertIn("Grund geändert: 18/7 R1 (reviewed → erased)", markdown)
         self.assertIn("Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 14: a nested turn newly read as a whole Rede of
+    #   another speaker raises the withheld-Reden count, so the release lists it by sitting, Rede-ID and marker, with no
+    #   unit added or changed; fails_when=the count rises between two releases and CHANGES.md says nothing;
+    #   why_new=the manifest listed units only; seam=release
+    def test_a_nested_rede_that_newly_counts_is_listed(self):
+        unit_r1 = unit("R1", "reviewed")
+        changes = release([unit_r1], [unit_r1], nested_reden=[nested("R1", 2), nested("R1", 10), nested("R1", 3)],
+                          previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual(changes["withheld_nested_reden_added"], [nested("R1", 3), nested("R1", 10)])
+        self.assertEqual(changes["withheld_nested_reden_removed"], [])
+        for name in ("withheld_reden_added", "withheld_reden_released", "withheld_reason_changed", "withheld_would_be_changed"):
+            self.assertEqual(changes[name], [], name)
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("\nReden anderer Redner in zurückgehaltenen Einheiten (siehe withheld_turns):\n\n"
+                      "- unter diesem Schlüssel neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 3\n"
+                      "- unter diesem Schlüssel neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 10\n", markdown)
+        self.assertNotIn("Zurückgehaltene Einheiten", markdown)
+        self.assertNotIn("nicht mehr als zurückgehaltene Rede gezählt", markdown)
+
+    # Value: protects=item 14: a nested Rede whose reading was removed or changed lowers the count, so its key is listed
+    #   as no longer counted; the line speaks of the key, since a renumbered marker moves it without a new reading;
+    #   fails_when=the count falls with nothing in changes.json or CHANGES.md; why_new=as above; seam=release
+    def test_a_nested_rede_that_no_longer_counts_is_listed(self):
+        unit_r1 = unit("R1", "reviewed")
+        changes = release([unit_r1], [unit_r1], previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]),
+                         ([], [nested("R1", 2)]))
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("- unter diesem Schlüssel nicht mehr als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2\n", markdown)
+        self.assertNotIn("neu als zurückgehaltene Rede gezählt", markdown)
+
+    # Value: protects=item 14: a changed reading (another turn of the same unit is now the Rede) leaves the count as it
+    #   was and still shows both keys; two equal lists give no block; fails_when=the diff compares counts or unit keys
+    #   instead of markers, or prints an empty block on every release; why_new=as above; seam=release
+    def test_a_changed_nested_reading_names_both_markers(self):
+        unit_r1 = unit("R1", "reviewed")
+        changes = release([unit_r1], [unit_r1], nested_reden=[nested("R1", 3)], previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]),
+                         ([nested("R1", 3)], [nested("R1", 2)]))
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 3\n"
+                      "- unter diesem Schlüssel nicht mehr als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2\n", markdown)
+        same = release([unit_r1], [unit_r1], nested_reden=[nested("R1", 3)], previous_nested_reden=[nested("R1", 3)])
+        self.assertEqual((same["withheld_nested_reden_added"], same["withheld_nested_reden_removed"]), ([], []))
+        self.assertNotIn("Reden anderer Redner", release_changes.render_markdown(same))
+
+    # Value: protects=owner decision 2026-12-19 (ADR 0005, D9): a nested Rede that newly counts is listed, not capped: the
+    #   owner wrote the reading and it withholds no new text, so two new units plus a nested Rede stay at the cap;
+    #   fails_when=a nested key reaches capped_units and a release asks to confirm what --confirm-withheld cannot name;
+    #   why_new=as above; seam=release
+    def test_a_nested_rede_is_never_capped(self):
+        new_units = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        changes = release([unit("R1", "reviewed"), *new_units], [unit("R1", "reviewed")],
+                          nested_reden=[nested("R1", 3), nested("R2", 2)], previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual(set(release_changes.capped_units(changes)), {"18/7 R2", "18/7 R3"})
+        self.assertIsNone(publish.withheld_cap_problem(changes, []))
 
     # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede counts against the cap and is named for
     #   --confirm-withheld as a released erased Beitrag is, since a withdrawn erase entry ships the words again; a

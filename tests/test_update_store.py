@@ -233,7 +233,7 @@ class NoteTests(UpdateStoreTestCase):
     # Value: protects=vote links that await review are reported and do not hold the store (docs/plans/vote-pr-c.md, section 5: they stop --publish, never a build); fails_when=they hold it or go unmentioned; why_new=they were read off a dry run by hand; seam=main with the dry run's own lines
     def test_what_only_stops_a_publication_is_reported_not_held(self) -> None:
         self.tools.log_text["release"] = ("version: 2026.12.17\n--publish would refuse: 1 vote link(s) need a review before release:\n"
-                                          "  21/111 vote 1047: no entry\ndry run: nothing was published. The command --publish would run:\n")
+                                          "  21/111 vote 1047: no entry\nto publish, settle every \"--publish would refuse\" line above, then run this:\n")
         code, output = self.main("run")
         self.assertEqual(code, 0, output)
         self.assertIn("21/111 vote 1047: no entry", self.report())

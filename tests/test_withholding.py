@@ -1218,6 +1218,72 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]),
                          build.newly_withheld_lines(paths["withheld"], paths["mixed"]))
 
+    NEWLY = "[summary] 1 nested turn(s) inside withheld units newly counted as withheld Reden (withheld_turns):"
+    NO_LONGER = "[summary] 1 nested turn(s) no longer counted as withheld Reden under this key (withheld_turns):"
+
+    def nested_stores(self, **entries):
+        """One store per name, holding R1 and the withheld ``nested_unit`` R2 (or, for None, both Reden stored plain)."""
+        return {name: persisted_store(self.dir / f"{name}.sqlite",
+                                      sitting(rede("R1"), rede("R2", "Zwei") if listed is None else nested_unit()),
+                                      listed or [], "18/7")
+                for name, listed in entries.items()}
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 14: adding, changing or removing a turns reading
+    #   moves the withheld-Reden count with no unit changed, so the run summary names the turn by marker with its own
+    #   speaker, and asks for no confirmation; fails_when=an edited reading passes the rebuild with nothing on stderr, the
+    #   line names the unit's speaker, or the turn reaches the cap line; why_new=the summary compared units only;
+    #   seam=build summary
+    def test_the_run_summary_names_an_edited_nested_reading(self):
+        paths = self.nested_stores(unread=[{**entry("R2"), "reads_as": "rede"}], read=[read_turns({"2": "rede", "4": "kurzintervention"})],
+                                   zwischenfrage=[read_turns({"2": "zwischenfrage", "4": "kurzintervention"})])
+        counted = [self.NEWLY, "  18/7 R2 marker 2, Gast (Grüne)"]
+        dropped = [self.NO_LONGER, "  18/7 R2 marker 2, Gast (Grüne)"]
+        for label, old, new, expected in (
+                ("added", "unread", "read", counted),
+                ("changed to a Rede", "zwischenfrage", "read", counted),
+                ("changed to a Zwischenfrage", "read", "zwischenfrage", dropped),
+                ("removed", "read", "unread", dropped),
+                ("unread to Zwischenfrage, which counts in neither", "unread", "zwischenfrage", []),
+                ("unchanged", "read", "read", [])):
+            with self.subTest(label):
+                self.assertEqual(build.newly_withheld_lines(paths[old], paths[new]), expected)
+
+    # Value: protects=item 14: a unit withheld or released together with its nested Rede names both, and only the unit
+    #   counts toward the cap; a first build names the nested Rede too; fails_when=the summary shows a unit and hides
+    #   the second withheld Rede it brings, or the cap line counts two; why_new=as above; seam=build summary
+    def test_the_run_summary_names_a_unit_and_its_nested_rede(self):
+        paths = self.nested_stores(plain=None, read=[read_turns({"2": "rede", "4": "kurzintervention"})])
+        added = build.newly_withheld_lines(paths["plain"], paths["read"])
+        self.assertIn("[summary] 1 newly withheld unit(s)", added[0])
+        self.assertIn("  18/7 R2, Zwei (SPD): reviewed", added[1])
+        self.assertEqual(added[2:4], [self.NEWLY, "  18/7 R2 marker 2, Gast (Grüne)"])
+        self.assertTrue(added[4].startswith("[summary] 1 of these counts toward the withheld cap"), added[4])
+        self.assertEqual(len(added), 5)
+        released = build.newly_withheld_lines(paths["read"], paths["plain"])
+        self.assertIn("[summary] 1 unit(s) no longer in withheld_units:", released[0])
+        self.assertEqual(released[2:], [self.NO_LONGER, "  18/7 R2 marker 2, Gast (Grüne)"])
+        first = build.newly_withheld_lines(self.dir / "missing.sqlite", paths["read"])
+        self.assertEqual(first[2:], [self.NEWLY, "  18/7 R2 marker 2, Gast (Grüne)"])
+
+    # Value: protects=item 14: a store of before schema 20 (no withheld_turns.would_be, or no withheld_turns) did not
+    #   record which nested turns counted, so the summary says the change is not known; fails_when=such a store reads as
+    #   "none counted" and every nested Rede as new, or the rebuild dies on the missing column after the new store is
+    #   built; why_new=as above; seam=build summary
+    def test_the_run_summary_says_when_nested_changes_are_not_known(self):
+        paths = self.nested_stores(read=[read_turns({"2": "rede", "4": "kurzintervention"})])
+        for label, statement in (("no column", "ALTER TABLE withheld_turns DROP COLUMN would_be"),
+                                 ("no table", "DROP TABLE withheld_turns")):
+            with self.subTest(label):
+                older = self.dir / "older.sqlite"
+                older.write_bytes(paths["read"].read_bytes())
+                conn = sqlite3.connect(older)
+                conn.execute(statement)
+                conn.commit()
+                conn.close()
+                self.assertEqual(build.newly_withheld_lines(older, paths["read"]), [
+                    "[summary] not known which nested turns newly count as withheld Reden: the store this build replaced "
+                    "does not record it (no withheld_turns.would_be)"])
+
     # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
     #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
     #   fails_when=the move reads as an erasure lifted, or the key counts twice; why_new=the summary read one list;
@@ -1351,7 +1417,8 @@ class OutputTests(unittest.TestCase):
                 self.assertIsNone(publish.withheld_cap_problem(changes, ["18/7:R1", "18/7:R2", "18/7:R3"]))
                 self.assertIn("neu zurückgehalten: 18/7 R3", release_changes.render_markdown(changes))
         initial = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2),
-                                           manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": []},
+                                           manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": [],
+                                                     "withheld_nested_reden": []},
                                            previous_manifest=None, authored=None)
         self.assertIsNone(publish.withheld_cap_problem(initial, []))
 

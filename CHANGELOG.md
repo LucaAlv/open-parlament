@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.16.0] - 2026-12-19
+
+The changelog of a data release now names every speech by another member that starts or stops counting as withheld inside someone else's withheld speech. The dry run of the release script ends with the command that still runs every check. No figure moves: 72 speeches are withheld, 4 of them of this kind. The export format goes from 39 to 40, because the manifest gains a list.
+
+### Added
+
+- **The manifest lists the withheld speeches that stand inside another member's speech.** `withheld_nested_reden` names each one by sitting, speech and marker: today two in 18/2 and one each in 18/83 and 19/18. Before, the release tools saw only the total, so dropping the reading of one of them would have taken the count from 72 to 71 without a line in the changelog.
+
+### Changed
+
+- **`CHANGES.md`, `changes.json` and the build summary name each of these speeches that starts or stops counting.** They are listed and need no extra confirmation before a release. The other withheld speeches keep their limit.
+- **An export whose list does not match its data is refused.** The message names the speech that is missing.
+
+### Fixed
+
+- **A dry run of `scripts/publish_release.sh` ends with the command to run next.** It is the same script with the same arguments plus `--publish`, quoted so that paths with spaces work. Before, the last line was a `gh release create` command, and running that by hand skips the checks only `--publish` makes, such as the one for missing sittings. The line is still printed, marked as information only.
+
 ## [0.49.15.0] - 2026-12-19
 
 Some speeches are left out of every count because the official record does not say clearly who gave them or what they are. Some of those hold whole speeches by other members. The checks before a release now cover these inner speeches too, so a mistake in one is named instead of passing unseen. No figure moves.

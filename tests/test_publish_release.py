@@ -34,6 +34,16 @@ READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready
 BASE_URL = "https://data.example.org/open-parlament/"
 
 
+WRAPPER = str(b.REPO_ROOT / "scripts" / "publish_release.sh")
+SAME_FILES = "(today, with the export unchanged; otherwise remove the release directory first or use a fresh --output-dir)"
+
+
+def step_to_publish(stdout: str) -> tuple[str, list[str]]:
+    """The last two lines of a dry run: the sentence that names the step, and the step's words as a shell reads them."""
+    sentence, step = stdout.splitlines()[-2:]
+    return sentence, shlex.split(step)
+
+
 def git(repo: Path, *args: str) -> str:
     import os
 
@@ -318,6 +328,67 @@ class DryRunTests(ReleaseTestCase):
         self.assertIn("immutability checks: local tags only (best effort)", stdout)
         self.assertIn("flat", stdout)
         self.assertIn("LICENSE-DATA.md", stdout)
+
+    # Value: protects=TODOS "A dry run prints a gh command that skips every --publish gate": the last line of a dry run is
+    #   the step to run, the wrapper with this run's own arguments and --publish, under the Python this run used, and the
+    #   gh line above it says it is information; fails_when=the gh command is the one offered, an argument with a space
+    #   or a repeated flag is lost, or the wrapper is named relative to a directory the operator is not in;
+    #   why_new=the dry run printed only the gh command; seam=main; no_claim=that the step succeeds
+    def test_a_dry_run_ends_with_the_gated_step_and_marks_gh_as_information(self) -> None:
+        self.out = self.work / "a release"
+        args = ("--initial", "--confirm-withheld", "18/7:R1", "--confirm-withheld", "18/7:R2")
+        code, stdout, stderr = self.run_script(*args)
+        self.assertEqual(code, 0, stderr)
+        sentence, step = step_to_publish(stdout)
+        self.assertEqual(sentence, f"to publish, run this {SAME_FILES}:")
+        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
+                                str(self.out), "--base-url", BASE_URL, *args, "--publish"])
+        lines = stdout.splitlines()
+        (gh,) = [index for index, line in enumerate(lines) if line.startswith("gh release create")]
+        self.assertEqual(lines[gh - 1], "for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
+        self.assertNotIn("would run", stdout)
+
+    # Value: protects=as above: the sentence above the step sends the operator to the refusals first while one is pending
+    #   (here an exclusion awaiting a rule), and only then; fails_when=the step reads as ready to run beside a list of
+    #   refusals; why_new=as above; seam=main
+    def test_the_step_names_the_pending_refusals(self) -> None:
+        coverage = self.manifest["coverage"]
+        self.edit_manifest(coverage={**coverage, "excluded": [
+            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("--publish would refuse: 1 exclusions still await", stdout)
+        sentence, step = step_to_publish(stdout)
+        self.assertEqual(sentence, f'to publish, settle every "--publish would refuse" line above, then run this {SAME_FILES}:')
+        self.assertEqual(step[-1], "--publish")
+
+    # Value: protects=the same day, settling a refusal rebuilds the export, so the directory the dry run kept no longer
+    #   fits and the sentence says to remove it; fails_when=the sentence offers the step as it stands after a rebuild and
+    #   --publish then refuses the kept directory; why_new=review of the gated step, 2026-12-19; seam=main
+    def test_after_a_settled_refusal_the_kept_directory_must_go(self) -> None:
+        coverage = self.manifest["coverage"]
+        self.edit_manifest(coverage={**coverage, "excluded": [
+            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+        _, stdout, _ = self.run_script("--initial")
+        self.assertIn("with the export unchanged; otherwise remove the release directory first", step_to_publish(stdout)[0])
+        self.edit_manifest(coverage=coverage)
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 1)
+        self.assertIn("already exists and differs from this release", stderr)
+        shutil.rmtree(self.out / f"data-{VERSION}")
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
+
+    # Value: protects=as above, for the real entry point, which calls main() with no argv; fails_when=the step reads None
+    #   or drops the arguments typed at the shell; why_new=as above; seam=main with sys.argv
+    def test_the_step_repeats_the_arguments_of_the_command_line(self) -> None:
+        typed = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--initial"]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", ["publish_release.py", *typed]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = publish.main(repo_root=self.repo, run=self.runner, today=TODAY, ask_dip=self.ask_dip)
+        self.assertEqual(code, 0, stderr.getvalue())
+        self.assertEqual(step_to_publish(stdout.getvalue())[1], [f"PYTHON={sys.executable}", WRAPPER, *typed, "--publish"])
 
     # Value: protects=the next version is computed from existing data-* tags before the export, so the export can be built with --data-tag; fails_when=an existing tag is ignored or a non-release tag counts; why_new=the export has to be built with the version as its tag; seam=main --next-version; no_claim=remote tags
     def test_next_version_uses_the_local_release_tags(self) -> None:
@@ -1124,6 +1195,79 @@ class PublishTests(ReleaseTestCase):
                 self.assert_refused(code, stderr, "coverage.excluded")
 
 
+class NestedRedenExportTests(ReleaseTestCase):
+    """The manifest's list of nested Reden against the rows a reader downloads (ADR 0005)."""
+
+    KEYS = [{"document_number": "18/8", "rede_id": "R5", "marker": marker} for marker in (2, 3)]
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        # Unit R5 of 18/8 holds three turns of other speakers; two count as whole Reden, the third is unread, as is
+        # the one turn each unit of 18/7 holds.
+        import test_withholding as tw
+
+        nested = tw.REFUSED + tw.THIRD + "<p>Eine ganze Rede von Dritt.</p>" + tw.ASKER + "<p>Und noch etwas.</p>"
+        parsed = b.dip.parse_protocol_xml(tw.sitting(tw.rede("R4"), tw.rede("R5", "Fünf", nested), number="8"), reviewed=[])
+        pulse_store.persist_report(conn, tw.report(parsed, "18/8"))
+        conn.execute("UPDATE withheld_turns SET would_be = 'speech' WHERE marker IN (2, 3) AND withheld_unit_id IN "
+                     "(SELECT id FROM withheld_units WHERE rede_id = 'R5')")
+        conn.commit()
+
+    # Value: protects=ADR 0005: the manifest's withheld_nested_reden equals the withheld_turns rows that count as whole
+    #   Reden, compared by marker, since the next release reads the list and a reader the rows; fails_when=a hand-edited
+    #   list passes into the changelog, or two turns of one unit are compared as one key; why_new=item 14 of TODOS
+    #   "Withheld Reden and nested readings"; seam=main
+    def test_the_nested_list_must_match_the_exported_rows(self) -> None:
+        self.assertEqual(self.manifest["withheld_nested_reden"], self.KEYS)
+        cases = (
+            ("one marker removed", self.KEYS[:1], "only in the export: 18/8 R5 marker 3"),
+            ("every marker removed", [], "only in the export: 18/8 R5 marker 2, 18/8 R5 marker 3"),
+            ("an unread turn listed", [*self.KEYS, {**self.KEYS[0], "marker": 4}], "only in the manifest: 18/8 R5 marker 4"),
+            ("another unit's turn listed", [*self.KEYS, {"document_number": "18/7", "rede_id": "R1", "marker": 2}],
+             "only in the manifest: 18/7 R1 marker 2"),
+        )
+        for label, turns, fragment in cases:
+            with self.subTest(label):
+                self.edit_manifest(withheld_nested_reden=turns)
+                code, _, stderr = self.run_script("--initial")
+                self.assert_refused(code, stderr, "withheld_nested_reden does not match the exported withheld_turns rows", fragment,
+                                    "export it again")
+        with self.subTest("no list"):
+            self.edit_manifest(withheld_nested_reden=None)
+            code, _, stderr = self.run_script("--initial")
+            self.assert_refused(code, stderr, "the manifest carries no withheld_nested_reden list")
+        self.edit_manifest(withheld_nested_reden=self.KEYS)
+        code, _, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/8 R5, Marker 3",
+                      (self.out / f"data-{VERSION}" / "CHANGES.md").read_text(encoding="utf-8"))
+
+    # Value: protects=a nested list that cannot be compared is refused, never passed as "nothing to compare" (class 9);
+    #   fails_when=withheld_export_problem returns None when withheld_turns is missing or listed twice, or a marker that
+    #   is no number escapes as a traceback; why_new=as above; seam=none
+    def test_an_unreadable_turns_export_is_refused(self) -> None:
+        generation = self.exports_copy / self.manifest["generation"]
+        (turns,) = [entry for entry in self.manifest["files"] if entry["name"].startswith("withheld_turns-")]
+        others = [entry for entry in self.manifest["files"] if entry is not turns]
+        self.assertIsNone(publish.withheld_export_problem(self.manifest, generation))
+        for label, files, fragment in (
+                ("missing", others, "lists 0 withheld_turns tables, not one"),
+                ("doubled", [*self.manifest["files"], {**turns, "name": "withheld_turns-other.csv.gz"}],
+                 "lists 2 withheld_turns tables, not one")):
+            with self.subTest(label):
+                self.assertIn(fragment, publish.withheld_export_problem({**self.manifest, "files": files}, generation) or "")
+        path = generation / turns["name"]
+        rows = gzip.decompress(path.read_bytes()).decode("utf-8")
+        row = next(line for line in rows.splitlines() if ",speech," in line)
+        for label, broken in (("a marker that is no number", row.replace(",3,", ",x,").replace(",2,", ",x,")),
+                              ("a turn of no exported unit", row.replace(",withheld-v1-", ",withheld-v1-0"))):
+            with self.subTest(label):
+                self.assertNotEqual(broken, row)
+                path.write_bytes(gzip.compress(rows.replace(row, broken).encode("utf-8")))
+                self.assertIn("cannot read the exported withheld_turns table",
+                              publish.withheld_export_problem(self.manifest, generation) or "")
+
+
 def vote_link_entry(**fields) -> dict:
     """A reviewed entry for v1 of the seed (20/100, T1), right and made by the rule unless ``fields`` say otherwise."""
     return {"protocol": "20/100", "vote_id": "v1", "top_id": "T1", "top_occurrence": 1, "heading_starts": "TOP 1 Haushalt",
@@ -1907,6 +2051,11 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("gh release create", stdout)
         self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
+        # It kept no directory, so the step to run has no note about a later day (TODOS "A dry run prints a gh command").
+        sentence, step = step_to_publish(stdout)
+        self.assertEqual(sentence, 'to publish, settle every "--publish would refuse" line above, then run this:')
+        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
+                                str(self.out), "--base-url", BASE_URL, *args, "--publish"])
         # Value: protects=TODOS (aw), (az): a rehearsal that refuses (a staging problem, or an OSError such as a full
         #   disk) still refuses the dry run as it would --publish, and the dry run first prints its header, a
         #   release-directory line pointing at the error and every other refusal --publish would meet (here an
@@ -1946,6 +2095,10 @@ class FollowUpReleaseTests(ReleaseTestCase):
                              "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
                     self.assertIn(line, stdout)
                 self.assertNotIn(rehearsed, stdout)
+                # A run that would refuse again names no step, neither the script's nor gh's.
+                self.assertNotIn("to publish", stdout)
+                self.assertNotIn("publish_release.sh", stdout)
+                self.assertNotIn("gh release create", stdout)
                 if keeps:
                     (left,) = self.out.iterdir()
                     self.assertTrue(left.name.startswith(".rehearsal-"))
