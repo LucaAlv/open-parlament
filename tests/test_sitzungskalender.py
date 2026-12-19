@@ -546,7 +546,7 @@ class MainWiringTests(unittest.TestCase):
                     mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
                     mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
                     mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
-                    mock.patch.object(build_site, "run_data_pipeline", return_value=({}, None, set(), None, False)),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({}, None, set(), None)),
                 ]
             else:
                 argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *argv_extra]
@@ -556,7 +556,7 @@ class MainWiringTests(unittest.TestCase):
                     mock.patch.object(sys, "argv", argv),
                     mock.patch.object(build_site, "fetch_protocols", return_value=[protocol]),
                     mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
-                    mock.patch.object(build_site, "run_data_pipeline", return_value=({}, None, set(), None, False)),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({}, None, set(), None)),
                     mock.patch.object(build_site, "refresh_vorgang_cache"),
                     mock.patch.object(build_site, "require_parsed_reports"),
                     mock.patch.object(build_site, "reparse_cached_xml"),

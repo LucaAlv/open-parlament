@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import os
 import signal
 import sqlite3
@@ -112,7 +113,7 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
                     for key in env_keys:
                         os.environ.pop(key, None)
                     result = b.resolve_data_export_options(args)
-                self.assertEqual(result, ("data/exports/", None, b.default_license_text(), None))
+                self.assertEqual(result, (None, None, b.default_license_text(), None))
 
     # Value: protects=with no --data-license the export records the short string, read from the blockquote under "## Short string" in LICENSE-DATA.md, and a file without that section stops with a clear error; fails_when=the default stays empty (the Daten page shows only the placeholder), the string is written a second time in code, or a missing section yields "" or a traceback; why_new=step 4 of the Impressum/licence plan; seam=default_license_text; no_claim=the string's legal content
     def test_the_default_licence_string_is_the_short_string_of_license_data(self) -> None:
@@ -362,6 +363,9 @@ class MainDataOptionRefusalTests(unittest.TestCase):
             (("--data-issues-url", "ftp://example.org/x"), {}, "--data-issues-url"),
             (("--data-tag", "2026.11.01"), {"OPEN_PARLAMENT_DATA_MANIFEST": "elsewhere/datenstand.json"},
              "$OPEN_PARLAMENT_DATA_MANIFEST skips the export"),
+            (("--data-base-url", "https://example.org/data-2026.11.01/"), {}, "a local export"),
+            ((), {"OPEN_PARLAMENT_DATA_BASE_URL": "https://example.org/data-2026.11.01/"}, "a local export"),
+            (("--data-tag", "2026.11.01", "--data-base-url", "https://example.org/data-2026.11.02/"), {}, "data-2026.11.01/"),
         )
         for extra, env, fragment in cases:
             for mode in ((), ("--offline",)):
@@ -553,12 +557,11 @@ class RunDataPipelineTests(unittest.TestCase):
         )
 
     def test_exports_when_the_store_exists(self) -> None:
-        manifest, data_export_error, bill_slugs, data_base_url, is_remote = self._run()
+        manifest, data_export_error, bill_slugs, data_base_url = self._run()
         self.assertIsNotNone(manifest)
         self.assertIsNone(data_export_error)
         self.assertEqual(bill_slugs, set())
-        self.assertEqual(data_base_url, "data/exports/")
-        self.assertFalse(is_remote)
+        self.assertIsNone(data_base_url)
         self.assertTrue((self.output_dir / "data" / "exports" / "datenstand.json").exists())
 
     def test_the_facts_engine_runs_before_the_export(self) -> None:
@@ -584,7 +587,7 @@ class RunDataPipelineTests(unittest.TestCase):
         for label, kwargs in cases.items():
             with self.subTest(case=label):
                 with mock.patch.object(b, "export_distribution_data") as export_mock:
-                    manifest, data_export_error, _bill_slugs, _base, is_remote = b.run_data_pipeline(
+                    manifest, data_export_error, _bill_slugs, _base = b.run_data_pipeline(
                         args=kwargs["args"],
                         output_dir=self.output_dir,
                         database_path=kwargs["database_path"],
@@ -597,7 +600,6 @@ class RunDataPipelineTests(unittest.TestCase):
                 export_mock.assert_not_called()
                 self.assertIsNone(manifest)
                 self.assertIsNone(data_export_error)
-                self.assertFalse(is_remote)
 
     def _override_manifest(self, **changes) -> Path:
         # A real manifest (exported once into a scratch dir) with a distinct
@@ -615,10 +617,9 @@ class RunDataPipelineTests(unittest.TestCase):
     def test_local_data_manifest_overrides_and_skips_the_export(self) -> None:
         override_path = self._override_manifest()
         with mock.patch.object(b, "export_distribution_data") as export_mock:
-            manifest, _data_export_error, _bill_slugs, _base, is_remote = self._run(data_manifest=str(override_path))
+            manifest, _data_export_error, _bill_slugs, _base = self._run(data_manifest=str(override_path))
         export_mock.assert_not_called()
         self.assertEqual(manifest["tag"], "override")
-        self.assertFalse(is_remote)
 
     # Value: protects=--data-tag reaches the export as its tag and --data-tag-less builds stay local; fails_when=the tag is dropped, or a release tag is exported with a revision other than resolve_commit's; why_new=no production caller passed a tag before the release script; seam=none; no_claim=export content
     def test_data_tag_becomes_the_export_tag_and_defaults_to_local(self) -> None:
@@ -658,7 +659,7 @@ class RunDataPipelineTests(unittest.TestCase):
 
     def test_force_export_still_exports_under_a_data_manifest_override(self) -> None:
         override_path = self._override_manifest()
-        manifest, _data_export_error, _bill_slugs, _base, _remote = self._run(
+        manifest, _data_export_error, _bill_slugs, _base = self._run(
             data_manifest=str(override_path), force_export=True
         )
         self.assertEqual(manifest["tag"], "override")
@@ -723,15 +724,27 @@ class RunDataPipelineTests(unittest.TestCase):
         self.assertNotEqual(first["generation"], changed["generation"])
         self.assertEqual(changed["issues_url"], "https://example.org/b")
 
-    def test_remote_data_manifest_marks_is_remote_and_delegates_to_load_remote_manifest(self) -> None:
+    # Value: protects=the download links name the files of the release the page describes; fails_when=a local export, whose file names no release has, or another release's manifest is rendered with a release's address; why_new=every link would be dead on GitHub, where the upload script cannot look; seam=run_data_pipeline; no_claim=that the release is online
+    def test_the_release_address_must_fit_the_manifest(self) -> None:
+        base = "https://github.com/LucaAlv/open-parlament/releases/download/data-2026.11.01"
+        for tag, refusal in (("local", "a local export"), ("2026.11.02", "data-2026.11.02/"), ("2026.11.01", None)):
+            manifest = str(self._override_manifest(tag=tag))
+            with self.subTest(tag=tag):
+                if refusal:
+                    with self.assertRaisesRegex(ValueError, re.escape(refusal)):
+                        self._run(data_manifest=manifest, data_base_url=base)
+                else:
+                    *_, resolved = self._run(data_manifest=manifest, data_base_url=base)
+                    self.assertEqual(resolved, base + "/")
+
+    def test_remote_data_manifest_delegates_to_load_remote_manifest(self) -> None:
         remote = json.loads(self._override_manifest(tag="remote").read_text(encoding="utf-8"))
         with mock.patch.object(b, "load_remote_manifest", return_value=remote) as remote_mock:
-            manifest, _data_export_error, _bill_slugs, _base, is_remote = self._run(
+            manifest, _data_export_error, _bill_slugs, _base = self._run(
                 data_manifest="https://example.org/datenstand.json"
             )
         remote_mock.assert_called_once_with("https://example.org/datenstand.json")
         self.assertEqual(manifest["tag"], "remote")
-        self.assertTrue(is_remote)
 
     def test_remote_manifest_is_shape_validated_too(self) -> None:
         with mock.patch.object(b, "load_remote_manifest", return_value={"generation": "g-remote"}):
@@ -741,7 +754,7 @@ class RunDataPipelineTests(unittest.TestCase):
 
     def test_export_unavailable_is_caught_and_surfaced_as_data_export_error(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 34, 0)):
-            manifest, data_export_error, _bill_slugs, _base, _remote = self._run()
+            manifest, data_export_error, _bill_slugs, _base = self._run()
         self.assertIsNone(manifest)
         self.assertIsNotNone(data_export_error)
         self.assertIn("SQLite 3.35", data_export_error)

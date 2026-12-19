@@ -2395,7 +2395,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
             [],
             features=default_selection(),
         )
-        self.assertIn("Jedes Dossier verlinkt den Zwischenbericht als JSON", sources)
+        self.assertIn("Dossier", sources)
         self.assertIn("<h2>Erzeugte Dossiers</h2>", overview)
         for markup in (sources, overview):
             for avoided in ("Sitzungsseite", "Sitzungsdossier", "Protokoll-Dossier"):
@@ -4297,7 +4297,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 mock.patch.object(sys, "argv", self._online_argv(output_dir, "--document-number", "21/84")),
                 mock.patch.object(build_site, "fetch_protocols", return_value=catalog) as fetch,
                 mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
-                mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
+                mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
                 mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -4369,7 +4369,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     mock.patch.object(build_site, "load_cached_protocols", return_value=cached),
                     mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
                     mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
-                    mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
                     mock.patch.object(build_site, "render_site", return_value=output_dir / "index.html") as render_site,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO),
                     mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -4824,6 +4824,15 @@ class SourceLinkGuardTests(unittest.TestCase):
             self.assertNotIn("javascript:", markup)
             self.assertNotIn("data:text", markup)
             self.assertNotIn('href=""', markup)
+
+    # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, render_sources_page; no_claim=the page header and footer
+    def test_a_sitting_links_to_nothing_in_data(self) -> None:
+        overview, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
+        links = re.search(r'<div class="session-links">(.*?)</div>', overview, re.S).group(1)
+        self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', links), [
+            ("https://dserver.bundestag.de/btp/21/21084.xml", "XML"), ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF")])
+        self.assertNotIn('href="data/', overview)
+        self.assertNotIn("Zwischenbericht", sources)
 
     def test_http_protocol_urls_keep_their_links(self) -> None:
         overview, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")

@@ -141,16 +141,18 @@ class RefusalTests(DeployTestCase):
         self.assertFalse(self.web.exists())
         self.assertEqual(self.calls(), 0)
 
-    # Value: protects=no page goes online with a link to a file that is not there; fails_when=a link into data/ or to a missing page is sent without a word; why_new=data/ stays here while three pages link into it; seam=main's exit code and output; no_claim=links a script builds in the browser
+    # Value: protects=no page goes online with a link to a file that is not there; fails_when=a link into data/ or to a missing page is sent without a word; why_new=data/ stays here, and no option may put a link into it online; seam=main's exit code and output; no_claim=links a script builds in the browser
     def test_dead_links_are_refused_and_named(self) -> None:
         self.fill({"database.html": '<a href="data/exports/g-1/votes.csv.gz">CSV</a><a href="data/open-parlament.sqlite">DB</a>'})
         output = self.deploy("--publish", expected=2)
         self.assertIn("database.html: 2 links", output)
-        self.assertIn("--allow-dead-data-links", output)
+        self.assertIn("data/ is never sent", output)
+        self.assertIn("--data-base-url", output)
+        self.fill({"database.html": "<h1>Daten</h1>", "bills/index.html": '<a href="/votes/weg.html">weg</a><a href="../protocols/plenarprotokoll-21-1.json">x</a>'})
+        output = self.deploy("--publish", expected=2)
+        self.assertIn("bills/index.html: 2 links", output)
+        self.assertNotIn("data/ is never sent", output)
         self.assertEqual(self.calls(), 0)
-        self.assertIn("database.html: 2 links", self.deploy("--publish", "--allow-dead-data-links"))
-        self.fill({"bills/index.html": '<a href="/votes/weg.html">weg</a><a href="../protocols/plenarprotokoll-21-1.json">x</a>'})
-        self.assertIn("bills/index.html: 2 links", self.deploy("--publish", "--allow-dead-data-links", expected=2))
 
     # Value: protects=a wrong or half-built folder cannot replace the site; fails_when=an empty folder, or one without the legal pages, is published; why_new=the new version replaces the whole site; seam=main's exit code; no_claim=none
     def test_a_folder_that_is_not_the_whole_site_is_refused(self) -> None:

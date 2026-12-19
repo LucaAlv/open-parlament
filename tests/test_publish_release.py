@@ -31,7 +31,6 @@ import publish_release as publish
 VERSION = "2026.11.01"
 TODAY = date(2026, 11, 1)
 READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
-BASE_URL = "https://data.example.org/open-parlament/"
 
 
 WRAPPER = str(b.REPO_ROOT / "scripts" / "publish_release.sh")
@@ -255,7 +254,7 @@ class ReleaseTestCase(unittest.TestCase):
                 runner.gh_assets[f"data-{json.loads(path.read_bytes())['tag']}"] = path.read_bytes()
             except (OSError, ValueError, KeyError, TypeError):
                 pass  # a file the script refuses before it asks gh
-        argv = ["--exports-dir", str(exports or self.exports_copy), "--output-dir", str(self.out), "--base-url", BASE_URL, *args]
+        argv = ["--exports-dir", str(exports or self.exports_copy), "--output-dir", str(self.out), *args]
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = publish.main(argv, repo_root=repo_root or self.repo, run=runner, today=TODAY, ask_dip=self.ask_dip)
@@ -308,15 +307,19 @@ class DryRunTests(ReleaseTestCase):
         self.assertEqual(self.runner.gh(), [])
         self.assertIn("dry run", stdout)
 
-    # Value: protects=the printed instructions name the version, tag, export format, the full site-build flags and the exact gh command with the manifest's commit as target; fails_when=the base URL is printed without --offline/--data-manifest, the target is HEAD or a short id, or the hosting and immutability caveats are missing; why_new=the site build must use this release's manifest or every link 404s; seam=main; no_claim=gh behaviour
+    # Value: protects=the printed instructions name the version, tag, export format, the full site-build flags and the exact gh command with the manifest's commit as target; fails_when=the release's address is wrong or printed without --offline/--data-manifest, a path with a space falls apart, the target is HEAD or a short id, or the immutability caveat is missing; why_new=the site build must use this release's manifest and address or every link 404s; seam=main; no_claim=gh behaviour
     def test_dry_run_prints_site_flags_the_gh_command_and_its_caveats(self) -> None:
+        self.out = self.work / "a release"
         code, stdout, _ = self.run_script("--initial")
         self.assertEqual(code, 0)
         release = self.out / f"data-{VERSION}"
         self.assertIn(f"version: {VERSION}", stdout)
         self.assertIn(f"tag: data-{VERSION}", stdout)
         self.assertIn(f"export format: {self.manifest['export_format']}", stdout)
-        self.assertIn(f"--offline --data-manifest {release / 'datenstand.json'} --data-base-url {BASE_URL}", stdout)
+        site = next(line for line in stdout.splitlines() if line.startswith("once published, build the site with: "))
+        self.assertEqual(shlex.split(site.split(": ", 1)[1]), [
+            "python3", "scripts/build_site.py", "--offline", "--data-manifest", str(release / "datenstand.json"),
+            "--data-base-url", f"https://{REPOSITORY}/releases/download/data-{VERSION}/"])
         create = next(line for line in stdout.splitlines() if line.startswith("gh release create"))
         words = shlex.split(create)
         self.assertEqual(words[:4], ["gh", "release", "create", f"data-{VERSION}"])
@@ -326,7 +329,6 @@ class DryRunTests(ReleaseTestCase):
         self.assertIn(str(release / self.manifest["generation"] / self.manifest["files"][0]["name"]), uploaded)
         self.assertIn(str(release / "SHA256SUMS"), uploaded)
         self.assertIn("immutability checks: local tags only (best effort)", stdout)
-        self.assertIn("flat", stdout)
         self.assertIn("LICENSE-DATA.md", stdout)
 
     # Value: protects=TODOS "A dry run prints a gh command that skips every --publish gate": the last line of a dry run is
@@ -342,7 +344,7 @@ class DryRunTests(ReleaseTestCase):
         sentence, step = step_to_publish(stdout)
         self.assertEqual(sentence, f"to publish, run this {SAME_FILES}:")
         self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
-                                str(self.out), "--base-url", BASE_URL, *args, "--publish"])
+                                str(self.out), *args, "--publish"])
         lines = stdout.splitlines()
         (gh,) = [index for index, line in enumerate(lines) if line.startswith("gh release create")]
         self.assertEqual(lines[gh - 1], "for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
@@ -570,7 +572,6 @@ class RefusalTests(ReleaseTestCase):
 
         cases = [
             ("missing --exports-dir", lambda: None, ["--initial"], "--exports-dir and --output-dir are required", None, True),
-            ("unsupported base-url scheme", lambda: None, ["--initial", "--base-url", "ftp://host/x/"], "unsupported scheme", None, False),
             ("manifest absent", manifest_path.unlink, ["--initial"], "cannot read manifest", None, False),
             ("manifest not JSON", lambda: manifest_path.write_text("{nope", encoding="utf-8"), ["--initial"], "cannot read manifest", None, False),
             ("previous manifest absent", lambda: None, ["--previous-manifest", previous_missing], "cannot read previous manifest", None, False),
@@ -595,8 +596,6 @@ class RefusalTests(ReleaseTestCase):
                 tamper()
                 runner = runner or Runner()
                 argv = list(extra) if no_dirs else ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), *extra]
-                if not no_dirs and "--base-url" not in extra:
-                    argv += ["--base-url", BASE_URL]
                 stdout, stderr = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                     code = publish.main(argv, repo_root=self.repo, run=runner, today=TODAY, ask_dip=self.ask_dip)
@@ -659,7 +658,7 @@ class RefusalTests(ReleaseTestCase):
         previous_cwd = os.getcwd()
         os.chdir(self.work)
         self.addCleanup(os.chdir, previous_cwd)
-        argv = ["--exports-dir", "exports", "--output-dir", "out", "--base-url", BASE_URL, "--initial"]
+        argv = ["--exports-dir", "exports", "--output-dir", "out", "--initial"]
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = publish.main(argv, repo_root=self.repo, run=self.runner, today=TODAY)
@@ -671,7 +670,7 @@ class RefusalTests(ReleaseTestCase):
             self.assertTrue(Path(path).is_absolute(), path)
             self.assertTrue(Path(path).is_relative_to(release), path)
         hashed = self.work / "rel#1"
-        argv = ["--exports-dir", str(self.exports_copy), "--output-dir", str(hashed), "--base-url", BASE_URL, "--initial"]
+        argv = ["--exports-dir", str(self.exports_copy), "--output-dir", str(hashed), "--initial"]
         stderr = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
             code = publish.main(argv, repo_root=self.repo, run=Runner(), today=TODAY)
@@ -868,7 +867,7 @@ class PublishTests(ReleaseTestCase):
         before = sorted(path.relative_to(release).as_posix() for path in release.rglob("*") if path.is_file())
         runner = Runner()
         stderr = io.StringIO()
-        argv = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--base-url", BASE_URL, "--initial", "--publish"]
+        argv = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--initial", "--publish"]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
             code = publish.main(argv, repo_root=self.repo, run=runner, today=date(2026, 11, 2), ask_dip=self.ask_dip)
         self.assertEqual(code, 1)
@@ -2055,7 +2054,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
         sentence, step = step_to_publish(stdout)
         self.assertEqual(sentence, 'to publish, settle every "--publish would refuse" line above, then run this:')
         self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
-                                str(self.out), "--base-url", BASE_URL, *args, "--publish"])
+                                str(self.out), *args, "--publish"])
         # Value: protects=TODOS (aw), (az): a rehearsal that refuses (a staging problem, or an OSError such as a full
         #   disk) still refuses the dry run as it would --publish, and the dry run first prints its header, a
         #   release-directory line pointing at the error and every other refusal --publish would meet (here an

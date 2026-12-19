@@ -6,7 +6,7 @@ Typical use (see scripts/publish_release.sh for the wrapper):
     scripts/publish_release.sh --next-version        # e.g. 2026.11.01
     python scripts/build_site.py ... --data-tag 2026.11.01   # builds the export
     scripts/publish_release.sh --exports-dir <site>/data/exports \
-        --output-dir release --base-url https://host/path/ --initial
+        --output-dir release --initial
 
 The default is a dry run: it checks the export, writes the release directory
 (``<output-dir>/data-<version>/``) and ends with the step that publishes: this
@@ -843,7 +843,6 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--next-version", action="store_true", help="Print the version for a release made today and exit; build the export with --data-tag <version>.")
     parser.add_argument("--exports-dir", type=Path, help="The export to release: the directory holding datenstand.json and the g-<hash> generation.")
     parser.add_argument("--output-dir", type=Path, help="Where the release directory data-<version>/ is written (never overwritten).")
-    parser.add_argument("--base-url", help="Public URL under which the release directory's contents will be served (printed as --data-base-url).")
     parser.add_argument("--initial", action="store_true", help="This is the first data release.")
     parser.add_argument("--previous-manifest", type=Path, help="datenstand.json of the previous release (for the changelog).")
     parser.add_argument("--changes", type=Path, help="Authored changes file (docs/data-changelog.md); required for every release but the first.")
@@ -907,12 +906,6 @@ def run_release(
     args.exports_dir, args.output_dir = args.exports_dir.resolve(), args.output_dir.resolve()
     if "#" in str(args.output_dir):
         raise ReleaseError(f"--output-dir {args.output_dir} contains '#', which gh reads as an asset label separator; choose another directory")
-    data_base_url = None
-    if args.base_url:
-        try:
-            data_base_url = _site().resolve_data_base_url(args.base_url)
-        except ValueError as exc:
-            raise ReleaseError(str(exc)) from exc
     manifest, version, full_commit, manifest_sha256 = verify_export(args.exports_dir, repo_root)
     problem = withheld_export_problem(manifest, args.exports_dir / manifest["generation"])
     if problem:
@@ -1104,18 +1097,15 @@ def run_release(
     for line in header:
         out(line)
     out(f"release directory: {release_dir}" + (" (reusing the existing one: its files match this release)" if reused else ""))
-    out("site build: --offline --data-manifest " + f"{release_dir / 'datenstand.json'} --data-base-url {data_base_url or '<where the release directory is served>'}")
+    out("once published, build the site with: " + shlex.join([
+        "python3", "scripts/build_site.py", "--offline", "--data-manifest", str(release_dir / "datenstand.json"),
+        "--data-base-url", f"https://github.com/{repository}/releases/download/{tag}/"]))
     if not args.publish:
         out("dry run: nothing was published.")
         out("for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
         out(shlex.join(command))
         out("immutability checks: local tags only (best effort); --publish also asks gh for existing releases and origin for the tag. "
             "A --previous-manifest is checked against origin's release tags and against the datenstand.json that release published.")
-        out(
-            "hosting: GitHub release assets are flat, but the site links <base><generation>/<file>; "
-            "a GitHub release URL as --base-url does not resolve until the site's link scheme or the host changes "
-            "(TODOS: Site hosting plan). Use a host that keeps the directory layout of the release directory."
-        )
         _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
         _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed["refusals"]), keeps_directory=True)
         return
