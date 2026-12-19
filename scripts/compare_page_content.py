@@ -29,7 +29,8 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
 * ``state``: ``aria-current``, ``hidden`` and the meaning of each class in
   ``MEANING_CLASSES``, by place. On an element without text the entry also
   carries its percentages and hover text, so "open" on the wrong one of two bars
-  is a difference.
+  is a difference. An inline Fraktion colour on an element with text is one too.
+  The Fraktion in effect on a bar or dot is a state as well (below).
 * ``cell``: every table cell and row, by place, so a figure that moves into the next
   cell or row is a difference even where the words stay in order.
 * ``id``: every id of the old page: lost, moved to other content or now there twice.
@@ -50,11 +51,29 @@ old places to new ones; an entry inside a changed stretch matches any place in
 the stretch that replaced it. So one figure edited inside a link is one
 difference, and a link that moves to another row is one too.
 
+The Fraktion in effect: a bar (a mark with a percentage) or a dot (an element without
+text and without child elements) is coloured by its own ``background``, else by the
+nearest ``f-*`` class on it or around it (``site.css`` inherits ``--c``). The old
+page's ``PARTY_COLORS`` values and the new page's classes both read as one Fraktion
+name (``FRAKTION_COLOURS``; fraktionslos and the roles are all "no Fraktion", as
+DESIGN.md gives them one colour). A bar that had a Fraktion must have the same one
+where its width went (``state``, "Fraktion spd -> Fraktion cdu"). Each old dot with
+an inline Fraktion colour needs a dot of its own on the new page with the same
+Fraktion, in an owner that shares text with where its old owner went; narrowest
+owner first, and where the old owner holds several dots their order and text
+position must agree too. So colour moved onto the row, the track or the mark is
+the same content, and a colour on the wrong mark, the wrong row or only on the
+name beside the bar is a difference.
+
 Skipped and counted per side: ``script``, ``style``, nodes with class
-``dev-only``, ``data-component``, inline values that are no percentage, Fraktion
-classes (``f-*``) only the new page has, SVG shapes (their coordinates are not
-compared) and asset links (stylesheet, icon, preload). Inline colours are in the
-inline values: DESIGN.md moves them into classes.
+``dev-only``, ``data-component``, inline values that are no percentage and no
+Fraktion colour (``var(--teal)``), Fraktion classes (``f-*``) only the new page has
+(they still colour what lies inside them, as above), SVG shapes (their coordinates
+are not compared) and asset links (stylesheet, icon, preload).
+
+Not seen: a swap between two roles that are both "no Fraktion"; a dot that vanishes
+while another empty element stays in its coloured row; new ``f-*`` classes on text
+of a page that had none (D7).
 
 ``--multiset`` is the fallback for a change of copy and structure together: it
 compares the multisets of numeric tokens, link targets and ``data-*`` values and
@@ -236,6 +255,29 @@ WEEK_DELTAS = ("up", "down", "flat")
 STATUS_CLASSES = tuple(f"status-{state.value}" for state in publication_state.PresentationState)
 #: Fraktion classes (``f-spd``): compared once the old page has them (D7).
 FRAKTION_CLASS = re.compile(r"^f-[a-z][a-z0-9-]*$")
+#: The colours ``render_html.PARTY_COLORS`` and its fallback give a Fraktion, as written without whitespace and in
+#: lower case, and the slug of the Fraktion they stand for (``render.common.fraktion_slug``). fraktionslos and the
+#: roles (Bundesregierung, Bundesrat, ...) are all ``none``: DESIGN.md gives them one colour. The tool keeps its own
+#: table, since the old map goes while old builds still hold its values; a test holds the two together.
+FRAKTION_COLOURS = {
+    "var(--party-cdu,#222222)": "cdu",
+    "#d71920": "spd",
+    "#2f6fb4": "afd",
+    "#169b62": "gruene",
+    "#b01873": "linke",
+    "#d9539f": "linke",
+    "#b38f00": "fdp",
+    "#7b2c5b": "bsw",
+    "#7a8699": "none",
+    "#b06b00": "none",
+    "#8c5a2b": "none",
+    "#5b6b7a": "none",
+    "#8b949e": "none",
+    "#6b7280": "none",
+}
+BACKGROUND_PROPERTIES = frozenset({"background", "background-color"})
+#: Elements that are no dot: they take no children, or their shape is not compared.
+NOT_DOTS = VOID_TAGS | SVG_SHAPES | {"svg"}
 #: Every selector the meaning classes above need a CSS rule for (the tests look each one up).
 MEANING_SELECTORS = (
     tuple(MEANING_CLASSES)
@@ -274,6 +316,24 @@ class Entry:
     #: group it stands in (see ``extract``). ``OWN`` on an element with text, so an empty element inside it
     #: never stands in for it.
     slot: tuple[int, ...] = OWN
+    #: The Fraktion in effect on a bar (a width): it plays no part in matching, only in comparing a matched pair.
+    fraktion: str = ""
+
+
+@dataclass(frozen=True)
+class Dot:
+    """An element without text and without child elements (a colour dot, an icon): its Fraktion in effect."""
+
+    fraktion: str
+    #: Text tokens before it, its rank among the dots of its owner at that position and how many dots the owner
+    #: holds, and its owner's text.
+    position: int
+    number: int
+    count: int
+    start: int
+    end: int
+    #: The old page gave it an inline Fraktion colour and no width: the new page must hold the same one.
+    inline: bool
 
 
 @dataclass
@@ -283,6 +343,7 @@ class Content:
     tokens: list[str] = field(default_factory=list)
     labels: list[Entry] = field(default_factory=list)
     percents: list[Entry] = field(default_factory=list)
+    dots: list[Dot] = field(default_factory=list)
     links: list[Entry] = field(default_factory=list)
     data: list[Entry] = field(default_factory=list)
     states: list[Entry] = field(default_factory=list)
@@ -303,6 +364,13 @@ class _Frame:
     waiting_from: int = 0
     #: The same for the labels of elements without text.
     labels_from: int = 0
+    dots_from: int = 0
+    #: The Fraktion class on this element or the nearest one around it, and the own colour (``None`` without one;
+    #: "" for a colour that is no Fraktion's), and the Fraktion in effect, the own colour first.
+    ambient: str = ""
+    background: str | None = None
+    in_svg: bool = False
+    has_element: bool = False
     links: list[str] = field(default_factory=list)
     data: list[tuple[str, str]] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
@@ -372,7 +440,12 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
         if not declaration.strip():
             continue
         figures = PERCENT.findall(declaration)
-        if not figures:
+        name, _, value = declaration.partition(":")
+        known = None
+        if name.strip().lower() in BACKGROUND_PROPERTIES:
+            known = FRAKTION_COLOURS.get("".join(value.lower().split()))
+            frame.background = "" if known in (None, "none") else known
+        if not figures and known is None:
             content.skips["inline value"] += 1
         for figure in figures:
             frame.percents.append(f"{metric} {float(figure):g}%" if metric else f"{float(figure):g}%")
@@ -398,7 +471,7 @@ def _bundle(states: list[str], frame: _Frame) -> str:
 
 
 #: What one element without text holds: ``(kind, value, family)`` per entry.
-_Held = list[tuple[str, str, str]]
+_Held = list[tuple[str, str, str, str]]
 
 
 #: A label of an element without text: its value and the bounds of the ``waiting`` entries inside that element.
@@ -407,7 +480,7 @@ _Label = tuple[str, int, int]
 
 def _place(
     waiting: list[_Held], groups: list[tuple[int, int]], base: int, content: Content, start: int, end: int,
-    labels: Sequence[_Label] = (),
+    labels: Sequence[_Label] = (), dots: Sequence[tuple[str, int, bool]] = (),
 ) -> None:
     """The elements without text from ``waiting[base]`` on take the place of their owner, ``start`` to ``end``.
 
@@ -437,12 +510,18 @@ def _place(
             number = unclaimed(number + 1)
     for number in range(count):
         first, last = bounds[number]
-        for kind, value, family in waiting[base + number]:
-            getattr(content, kind).append(Entry(value, start, end, family, (number, first, last)))
+        for kind, value, family, fraktion in waiting[base + number]:
+            getattr(content, kind).append(Entry(value, start, end, family, (number, first, last), fraktion))
     # Labels do not wait among the bars (they would renumber them): each takes its number among the labels and
     # the bounds of the bars inside its element, so a title moved from a track to its fill keeps its slot.
     for number, (value, first, last) in enumerate(labels):
         content.labels.append(Entry(value, start, end, "", (number, first - base, last - base)))
+    # A dot's number is its rank among the dots of its owner at the same text position, so wrapping each
+    # dot with the name beside it (a new owner) keeps it.
+    at_position: Counter = Counter()
+    for fraktion, position, inline in dots:
+        content.dots.append(Dot(fraktion, position, at_position[position], len(dots), start, end, inline))
+        at_position[position] += 1
 
 
 def extract(markup: str, *, fraktion: bool = True) -> Content:
@@ -461,6 +540,7 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
     frames: list[_Frame] = []
     waiting: list[_Held] = []
     waiting_labels: list[_Label] = []
+    waiting_dots: list[tuple[str, int, bool]] = []
     groups: list[tuple[int, int]] = []
     #: How many open elements carry each class of ``BAR_METRICS``, so a bar finds its chart through any wrapper.
     bars_open: Counter = Counter()
@@ -483,7 +563,14 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
                 content.skips[DEV_ONLY_CLASS] += 1
                 skipping = node
                 continue
-            frame = _Frame(len(tokens), classes, len(waiting), len(waiting_labels))
+            frame = _Frame(len(tokens), classes, len(waiting), len(waiting_labels), len(waiting_dots))
+            parent = frames[-1] if frames else None
+            own_class = next((name[2:] for name in classes if FRAKTION_CLASS.match(name)), None)
+            # "none" (fraktionslos, a role) is no Fraktion: ""
+            frame.ambient = ("" if own_class == "none" else own_class) if own_class is not None else parent.ambient if parent else ""
+            frame.in_svg = node.tag == "svg" or bool(parent and parent.in_svg)
+            if parent:
+                parent.has_element = True
             frames.append(frame)
             if node.tag in SVG_SHAPES:
                 content.skips["SVG shape"] += 1
@@ -499,12 +586,15 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
         content.links += [Entry(target, frame.start, len(tokens)) for target in frame.links]
         content.ids += [Entry(name, frame.start, frame.start) for name in frame.ids]
         states = frame.states + frame.fraktion
-        own: list[tuple[str, str, str]] = [("data", f'{attr}="{value}"', attr) for attr, value in frame.data]
+        effective = frame.ambient if frame.background is None else frame.background
+        own: _Held = [("data", f'{attr}="{value}"', attr, "") for attr, value in frame.data]
         if states and textless:
-            own.append(("states", _bundle(states, frame), ""))
+            own.append(("states", _bundle(states, frame), "", ""))
         else:
-            own += [("states", state, "") for state in states]
-        own += [("percents", percent, "") for percent in frame.percents]
+            own += [("states", state, "", "") for state in states]
+        if frame.background and not textless:
+            own.append(("states", f"Fraktion {frame.background} (inline colour)", "", ""))
+        own += [("percents", percent, "", effective) for percent in frame.percents]
         cell = node.tag in CELL_TAGS
         if cell and textless:
             tokens.append(EMPTY_CELL)
@@ -514,16 +604,19 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             waiting_labels += [(label, frame.waiting_from, len(waiting)) for label in frame.labels]
         else:
             content.labels += [Entry(label, frame.start, len(tokens)) for label in frame.labels]
+        if textless and not cell and not frame.has_element and not frame.in_svg and node.tag not in NOT_DOTS:
+            waiting_dots.append((effective, len(tokens), bool(frame.background) and not frame.percents))
         if textless and not cell and frames:
             if len(waiting) - frame.waiting_from >= 2:
                 groups.append((frame.waiting_from, len(waiting)))
             continue
         if not textless:
-            for kind_name, value, family in own:
-                getattr(content, kind_name).append(Entry(value, frame.start, len(tokens), family))
-        _place(waiting, groups, frame.waiting_from, content, frame.start, len(tokens), waiting_labels[frame.labels_from:])
+            for kind_name, value, family, mark in own:
+                getattr(content, kind_name).append(Entry(value, frame.start, len(tokens), family, fraktion=mark))
+        _place(waiting, groups, frame.waiting_from, content, frame.start, len(tokens), waiting_labels[frame.labels_from:], waiting_dots[frame.dots_from:])
         del waiting[frame.waiting_from:]
         del waiting_labels[frame.labels_from:]
+        del waiting_dots[frame.dots_from:]
         groups = [group for group in groups if group[0] < frame.waiting_from]
         if cell or node.tag == "tr":
             name = {"th": "header cell", "td": "cell", "tr": "row"}[node.tag]
@@ -689,6 +782,7 @@ def placed_differences(
         indexes.append(index)
     taken: set[int] = set()
     unmatched: list[Entry] = []
+    recoloured: list[tuple[int, Difference]] = []
     for entry in old:
         low, high = places.allowed(entry.start)
         end_low, end_high = places.allowed(entry.end)
@@ -714,8 +808,12 @@ def placed_differences(
             unmatched.append(entry)
         else:
             taken.add(found)
+            if entry.fraktion and new[found].fraktion != entry.fraktion:
+                now = f"Fraktion {new[found].fraktion}" if new[found].fraktion else "no Fraktion"
+                recoloured.append((entry.start, Difference(
+                    "state", f"{entry.value}: Fraktion {entry.fraktion} -> {now} ({_where(old_tokens, entry.start)})")))
     left = [(index, entry) for index, entry in enumerate(new) if index not in taken]
-    found: list[tuple[int, Difference]] = []
+    found: list[tuple[int, Difference]] = recoloured
     # The same value somewhere else: it moved.
     still_old: list[Entry] = []
     for entry in unmatched:
@@ -755,6 +853,33 @@ def placed_differences(
     return [difference for _, difference in sorted(found, key=lambda pair: pair[0])]
 
 
+def dot_differences(
+    old: Sequence[Dot], new: Sequence[Dot], places: PlaceMap, old_tokens: Sequence[str], new_tokens: Sequence[str],
+) -> list[Difference]:
+    """Each old dot with an inline Fraktion colour needs a dot of its own on the new page, with the same Fraktion
+    in effect, in an owner that shares text with where its old owner went. Among several dots of one owner the
+    number and the text position must agree too. The narrowest owners choose first; the order within one is kept."""
+    taken: set[int] = set()
+    found: list[tuple[int, Difference]] = []
+    wanted = sorted((dot for dot in old if dot.inline), key=lambda dot: (dot.end - dot.start, dot.start, dot.number))
+    for dot in wanted:
+        low, high = places.allowed(dot.start)[0], places.allowed(dot.end)[1]
+        before, after = places.allowed(dot.position)
+        match = next((
+            index for index, candidate in enumerate(new)
+            if index not in taken and candidate.fraktion == dot.fraktion
+            and _overlap(low, high, candidate.start, candidate.end)
+            and (dot.count == 1 or (candidate.number == dot.number and before <= candidate.position <= after))
+        ), None)
+        if match is None:
+            found.append((dot.position, Difference(
+                "state", f"Fraktion {dot.fraktion} on an element without text has no counterpart "
+                         f"({_where(old_tokens, dot.position)})")))
+        else:
+            taken.add(match)
+    return [difference for _, difference in sorted(found, key=lambda pair: pair[0])]
+
+
 def id_differences(
     old: Sequence[Entry], new: Sequence[Entry], places: PlaceMap, old_tokens: Sequence[str], new_tokens: Sequence[str],
 ) -> list[Difference]:
@@ -790,6 +915,7 @@ def compare_content(old: Content, new: Content) -> list[Difference]:
         ("cell", old.cells, new.cells), ("style", old.percents, new.percents),
     ):
         found += placed_differences(kind, before, after, places, old.tokens, new.tokens)
+    found += dot_differences(old.dots, new.dots, places, old.tokens, new.tokens)
     found += id_differences(old.ids, new.ids, places, old.tokens, new.tokens)
     return found
 
