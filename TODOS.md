@@ -2487,6 +2487,7 @@ Done when:
 6. **"Weitere Beiträge" is still one list,** up to 889 links on one page.
 7. **Test gaps:** two Mandate of one person in one Wahlperiode with a gap between them, a person whose only matching name is an older one (of the record or of the Stammdaten), Reden in a Wahlperiode without a Mandat (the note speaks of Stimmen only), and the Mandat dates under the Wahlperiode below 760px. Personenseiten have no automated browser check.
 8. **Print comment:** the comment above `.spark-table::details-content` in `scripts/build_site.py` calls that rule "the site's one opt-in print rule for a details". `.wp-group` in `abgeordnete_styles` is a second one. Name both once the display-fixes branch is merged.
+9. **Browsers without `::details-content` print a closed Wahlperiode as its summary line alone** (`.wp-group` in `abgeordnete_styles`). Before the groups, the page printed every Rede and vote there too. Decide whether that stays as progressive enhancement or a `beforeprint` handler opens the groups; the site's other closed lists with this print rule raise the same question.
 
 **Effort:** S each
 **Priority:** P3
