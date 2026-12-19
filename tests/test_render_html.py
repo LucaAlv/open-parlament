@@ -5,7 +5,9 @@ import json
 import re
 import unittest
 
+import html
 import _support
+from _support import split_media_screen
 from _page import Page
 import render_html as pulse_html
 
@@ -548,6 +550,40 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn("margin:0;", self._css_block(css, ".ranking-head h2"))
         self.assertIn("display:flex;", self._css_block(css, ".ranking-head"))
 
+    # Value: protects=no agenda item on a sitting page has an empty <h2>, and its label shows once; fails_when=a blank heading renders <h2></h2>, the label stands in the eyebrow and the heading, the eyebrow keeps a leading separator, or text is not escaped; why_new=181 of 806 sitting pages held an empty <h2>; seam=render_html; no_claim=the Meiste-Reden rows, the Sitzungen cards
+    def test_top_head_title_falls_back_to_the_label_and_names_the_label_once(self) -> None:
+        label_cases = ("TOP 7 <a> & \"b\"", None, "", "  ")
+        for heading in ("Beratung <x> & \"y\"", None, "", "  \n "):
+            for label in label_cases:
+                with self.subTest(heading=heading, label=label):
+                    item = self._item(1, 1)
+                    item["heading"] = heading
+                    item["top_id"] = label
+                    markup = self._render([item])
+                    card = re.search(r'<article class="top-card" id="top-1">(.*?)</article>', markup, re.S).group(1)
+                    head = re.search(r'<div class="top-head">(.*?)<div class="score">', card, re.S).group(1)
+                    h2 = re.search(r"<h2>(.*?)</h2>", head, re.S).group(1)
+                    eyebrow = re.search(r'<span class="eyebrow">(.*?)</span>', head, re.S).group(1)
+                    pages = "keine Seitenangabe"
+                    has_heading = bool(heading and heading.strip())
+                    clean_label = (label or "").strip()
+                    if has_heading:
+                        want_h2 = html.escape(heading)
+                        want_eyebrow = f"{html.escape(clean_label)} · {pages}" if clean_label else pages
+                    else:
+                        want_h2 = html.escape(clean_label) if clean_label else "Tagesordnungspunkt ohne Bezeichnung"
+                        want_eyebrow = pages
+                    self.assertEqual(h2, want_h2)
+                    self.assertEqual(eyebrow, want_eyebrow)
+                    if clean_label:
+                        self.assertEqual(head.count(html.escape(clean_label)), 1)
+
+    def test_top_head_keeps_a_long_heading_unchanged(self) -> None:
+        item = self._item(1, 1)
+        item["heading"] = "Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)
+        markup = self._render([item])
+        self.assertIn(f"<h2>{item['heading']}</h2>", markup)
+
     def test_top_head_keeps_eyebrow_then_back_link_then_heading(self) -> None:
         markup = self._render([self._item(1, 1)])
         aside_id = re.search(r'<aside[^>]*\bid="([^"]+)"', markup).group(1)
@@ -775,9 +811,9 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # Printing never stops the observer, so the highlight must not reach
         # paper: every aria-current rule sits inside @media screen.
         css = AttentionRankingTests._page_css(self._render())
-        screen = AttentionRankingTests._css_block(css, "@media screen")
+        _rest, blocks = split_media_screen(css)
         self.assertEqual(css.count('.attention-row[aria-current="true"]'), 2)
-        self.assertEqual(screen.count('.attention-row[aria-current="true"]'), 2)
+        self.assertEqual("".join(blocks).count('.attention-row[aria-current="true"]'), 2)
 
     def test_off_at_the_same_breakpoint_the_static_aside_css_uses(self) -> None:
         # The CSS uncaps the aside (position:static) at this exact query (plus

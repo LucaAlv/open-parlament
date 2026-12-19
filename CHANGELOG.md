@@ -19,6 +19,50 @@ The check that compares two builds of the site now notices a Fraktion colour on 
 
 - **The page templates split a tag only where a browser does.** A special space typed by mistake, such as a non-breaking one, counted as a separator when the template was checked but not in the browser. A value could then have added attributes to the tag. No template holds such a character.
 
+## [0.49.13.0] - 2026-12-19
+
+A Member's page now says when the person sat in the Bundestag and for which Fraktion or Gruppe, and it sorts speeches and votes by Wahlperiode. Dietmar Bartsch's page, for example, used to show 161 speeches and 742 roll-call entries in two unbroken lists, and nothing said that he belonged to no group from 06.12.2023 to 01.02.2024. No figure moves: all 563,589 speech and vote rows on the 1,607 pages are the same as before.
+
+### Added
+
+- **Each Member's page lists the person's Mandate since the 18th Wahlperiode.** The new section „Mandate und Zugehörigkeit“ gives the dates of each Mandat and every change of Fraktion or Gruppe. The source is the Bundestag's file of members (MdB-Stammdaten, Stand 29.04.2026). 1,473 pages have the table.
+- **A page says so when the dates are missing.** 29 pages of people who voted or sat as Members read „Nicht zugeordnet“, because no entry of the file could be tied to them. A note also names each Wahlperiode in which someone voted but has no Mandat in the file. Today that is so for Michael Breilmann and Katrin Zschau, who joined after the file's date.
+- **`data/abgeordnete.json` holds the same dates.** New fields are `mandates` and `mandates_stand` for each person, and `document_number` for each vote.
+
+### Changed
+
+- **Speeches and votes stand in groups by Wahlperiode.** The newest group is open and the older ones are closed, each with its count. In current browsers a printed page shows every group; older ones print a closed group as its heading only.
+- **`data/abgeordnete.json` is smaller.** It is written without indentation, so it goes from 225.0 to 190.0 MB although it holds more.
+- **The Quellen page names the new use of the MdB-Stammdaten.** It also says when a page shows the day before as the end of a Mandat: when another Mandat of the same Fraktion or Gruppe begins on that last day, in the same Wahlperiode.
+
+## [0.49.12.0] - 2026-12-19
+
+The last check before a data release now catches outdated and mistyped entries in the hand-reviewed list of links between roll-call votes and agenda items. Until now some of them got past it. No figure moves. No wrong link was found in the current data, and all 436 entries hold as before.
+
+### Changed
+
+- **The trial run of a release says how many reviewed links it checked.** It also counts the entries it skipped because their sitting is not in the export.
+- **The vote page will name the exact part of the agenda when a removed or uncertain link points to an agenda number that occurs twice.** No link is removed or marked as uncertain today, so this text does not appear yet.
+
+### Fixed
+
+- **An agenda item that gains or changes its heading no longer passes as reviewed.** The check asked only whether the heading starts with the stored text. Seven entries are for items without a heading, and for those any heading passed. It now compares the first 40 characters for equality.
+- **Mistyped entries in the reviewed list are refused.** A sitting written as "21/045" instead of "21/45" used to be skipped without a word. Repeated keys are refused too, and so is an entry that calls a link wrong but only marks it as uncertain.
+- **An export with a missing item number or an unknown way of linking gets a clear refusal.** Before, the first crashed the check and the second was accepted.
+- **The paragraph about removed and uncertain links uses the singular correctly** when there is only one.
+
+## [0.49.11.0] - 2026-12-19
+
+Pages now print with dark text on white when the site is set to its dark theme. Until now they printed light text, which is hard to read on paper. The code examples on the Daten page can be scrolled with the keyboard, and every agenda item on a sitting page has a title. No figure moves.
+
+### Fixed
+
+- **The dark theme no longer reaches the paper.** In a browser check, the front page, a sitting page, a Gesetzesvorhaben page and the Daten page print the same colours from the dark theme as from the light one. On the votes archive, Abgeordnete and Sitzungen the text prints dark too, but a few button, field and tile colours still differ.
+- **No agenda item has an empty title.** On 183 of the 813 sitting pages, items without a heading, such as „Zur Geschäftsordnung“, had an empty title that a screen reader announces or skips. Their label is now the title. An item with neither is called „Tagesordnungspunkt ohne Bezeichnung“.
+- **The list „Von DIP genannt, nicht gedruckt“ prints in full.** It names the speeches missing from a protocol file that ends early. When it was closed on screen, only its heading reached the paper. This needs a browser that supports the `::details-content` style; others still print the heading alone.
+- **The three code examples on the Daten page scroll with the keyboard.** Tab reaches each one, a ring shows where you are, and the arrow keys scroll it.
+- **Daten names its regions and counts correctly.** The closed list of relationships says how many rows it holds, not how many there are in total. A screen reader now tells each recipe's result apart from the recipe itself.
+
 ## [0.49.10.0] - 2026-12-19
 
 The daily update of the data store now checks older sittings more closely before it replaces the store, and it no longer gets stuck after the store's layout changes. No figure moves.
