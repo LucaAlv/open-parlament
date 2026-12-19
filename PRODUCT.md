@@ -59,7 +59,7 @@ Comparable sites:
 - Data comes from the DIP API (dip.bundestag.de), the Plenarprotokoll XML, bundestag.de roll-call publications, the DIP MdB roster, and abgeordnetenwatch.de profile data.
 - Coverage for version 1 is WP 18 to the present. The protocol catalog reaches back to 1949, but only as metadata. It does not produce Dossiers.
 - An operator runs the build (`scripts/preview_site.sh`). Operators decide what data gets fetched and enriched. They do not decide what visitors see.
-- It is currently hosted locally only. The public host will be a German host with SSH, provider not picked yet, with data files on GitHub Releases and Zenodo. Design decisions must be ones that could ship to a public audience within weeks.
+- It is currently hosted locally only. The public host will be Uberspace, a German host with SSH (decided 2026-12-19), with data files on GitHub Releases and Zenodo. Design decisions must be ones that could ship to a public audience within weeks.
 
 ## Capabilities and Constraints
 

@@ -219,6 +219,15 @@ class LegalPagesTests(unittest.TestCase):
         self.assertIn("in dem Sie den Schalter betätigt haben, oder in einer Kopie dieses Tabs, jeweils solange der Tab geöffnet ist", storage)
         self.assertNotIn("localStorage", self.pages["datenschutz.html"])
 
+    # Value: protects=the Datenschutz page tells visitors what the access log holds, when it is deleted and what is kept of it; fails_when=the log, the seven days, the shortened address, the daily totals or the legal basis goes unsaid, or the host's own logs are passed off as this one; why_new=the access log is switched on at the host (decision 2026-12-19) and scripts/visit_totals.py counts from it; seam=render_datenschutz_page; no_claim=legal sufficiency, or that the host works as its manual says
+    def test_datenschutz_describes_the_access_log_and_its_totals(self) -> None:
+        page = site.render_datenschutz_page({**COMPLETE_OPERATOR, "hosting.log_retention": "14 Tage"}, data_base_url=None)
+        logs = page.split("<h2>Hosting und Server-Logs</h2>")[1].split("</section>")[0]
+        for needle in ("Zugriffsprotokoll", "gekürzte IP-Adresse", "nach sieben Tagen gelöscht", "Tagessummen", "wie oft jede Seite aufgerufen wurde",
+                       "weder IP-Adressen noch Browserangaben", "Art. 6 Abs. 1 lit. f DSGVO", "eigene Server-Logs speichert: 14 Tage."):
+            self.assertIn(needle, logs)
+        self.assertIn("keine Analyse- oder Tracking-Werkzeuge", page)
+
     # Value: protects=the publication validator refuses an output tree without impressum.html or datenschutz.html; fails_when=a deployable tree can lack a legal page; why_new=ADR 0003 D4 makes both pages part of every public build; seam=validate_publication_directory; no_claim=page content
     def test_the_publication_validator_requires_both_legal_pages(self) -> None:
         import shutil

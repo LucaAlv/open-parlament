@@ -12356,11 +12356,23 @@ def render_datenschutz_page(
     sections = (
         ("Verantwortlicher",
          f"<p>{_operator_address(operator)}<br>E-Mail: {_operator_link(operator, 'email', mailto=True)}</p>"),
+        # What the access log holds and for how long is how Uberspace works (decided
+        # 2026-12-19, TODOS "Site hosting plan"); another host needs another text here.
+        # What is kept of it: scripts/visit_totals.py.
         ("Hosting und Server-Logs",
          f"<p>Die Website liegt bei {_operator_value(operator, 'hosting.provider')}, "
          f"{_operator_value(operator, 'hosting.address')}. Wenn Sie eine Seite aufrufen, erhält dessen Server "
          "technisch bedingt Ihre IP-Adresse, den Zeitpunkt, die aufgerufene Adresse und die Angaben, die Ihr "
-         f"Browser mitsendet. Wie lange der Hoster diese Server-Logs speichert: {_operator_value(operator, 'hosting.log_retention')}. "
+         "Browser mitsendet.</p>"
+         "<p>Aus diesen Angaben entsteht ein Zugriffsprotokoll. Es enthält nur eine gekürzte IP-Adresse: von einer "
+         "IPv4-Adresse die ersten beiden ihrer vier Zahlen, von einer IPv6-Adresse die ersten 32 ihrer 128 Bit. "
+         "Das Protokoll wird nach sieben Tagen gelöscht.</p>"
+         "<p>Aus dem Zugriffsprotokoll bilden wir Tagessummen: wie oft jede Seite aufgerufen wurde, welche Adressen es nicht gab "
+         "und wie viele Aufrufe von erkennbaren Programmen wie Suchmaschinen kamen. Die Tagessummen bewahren wir "
+         "dauerhaft auf; sie enthalten weder IP-Adressen noch Browserangaben.</p>"
+         "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, die Website sicher und "
+         "fehlerfrei zu betreiben und zu wissen, welche Seiten gelesen werden.</p>"
+         f"<p>Wie lange der Hoster darüber hinaus eigene Server-Logs speichert: {_operator_value(operator, 'hosting.log_retention')}. "
          f"Datenschutzhinweise des Hosters: {_operator_link(operator, 'hosting.privacy_url')}.</p>"),
         ("Keine Cookies, kein Tracking, keine fremden Inhalte",
          "<p>Die Seiten dieser Website setzen keine Cookies und enthalten keine Analyse- oder Tracking-Werkzeuge. Seiten, "

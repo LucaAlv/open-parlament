@@ -481,20 +481,62 @@ python3 scripts/build_site.py --offline --today 2026-09-15 --week 2026-24
 
 Stop the server before changing `PORT`, `PREVIEW_BIND`, or `OPEN_PARLAMENT_PREVIEW_OUTPUT_DIR`. The script only checks whether *a* server is alive, not which port or directory it serves, so changing these while it runs rebuilds the files, leaves the old server in place, and prints the new URL even though nothing is listening there.
 
-## 7. Hosting the generated site elsewhere
+## 7. Putting the site online
 
-`.context/site/` is self-contained static output. Every internal link is relative (only citations to bundestag.de and abgeordnetenwatch.de are absolute), so it can be copied to any static host, including a subdirectory:
+`scripts/deploy_site.py` uploads the built site to a web server over SSH. The host is Uberspace (decided 2026-12-19); the script uses nothing only Uberspace has, so another host needs only other settings, plus a few lines in the totals job if its log looks different.
 
 ```bash
-python3 scripts/build_site.py
-rsync -a .context/site/ user@host:/var/www/open-parlament/
+python3 scripts/deploy_site.py
 ```
 
-Calling the builder directly instead of the preview script keeps the deploy build from starting a local server.
+```bash
+python3 scripts/deploy_site.py --publish
+```
 
-Note that `data/` ships alongside the pages and contains the cached DIP JSON and the SQLite store — that is intentional (the database explorer and dev views read them), but it means the whole cache becomes public.
+Without `--publish` it is a dry run. It checks the site, asks the server what is online, lists what would be new, changed and removed, and changes nothing. With `--publish`:
 
-`assets/` ships beside the pages too: the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. No public page links them yet; only the dev view's `dev/komponenten.html` does.
+1. It collects the files on a list of public ones (`PUBLIC` in the script): the pages, `assets/` and the week radar in `feeds/`. Everything else stays on this computer and is named in the output. **`data/` is never uploaded:** the cached reports (`data/plenarprotokoll-*.json`) and the build store hold text that is withheld from publication. Never copy the output directory to a server by hand.
+2. It refuses while a page lacks the operator's details (`data-operator-missing`) and names the missing fields. Build the site with `--operator-file` ([docs/project-documentation.md](docs/project-documentation.md), "Operator file").
+3. It refuses while a page links to a file that would not be there. Today `overview.html`, `sources.html` and `database.html` link into `data/`. `--allow-dead-data-links` publishes with those links dead, and the output still names them; any other dead link is always refused.
+4. It uploads into a new folder beside the web folder (`<web folder>-versions/`). Only files whose content changed are sent; the others are shared with the version online, so a second version takes little space.
+5. When the new version is complete, the web folder, a symlink, is pointed at it in one step. Visitors see the old version until then (on the very first upload, the site is missing for a moment). If the connection drops, run it again, and it goes on where it stopped.
+6. It keeps the version before and deletes older ones, then copies the daily totals here (below).
+
+To go back to the version before, log in to the server and point the link at it (`ls` the `-versions` folder for the name; `html` is the name of the web folder):
+
+```bash
+cd /var/www/virtual/NAME && ln -sfn html-versions/20261220T090000Z html
+```
+
+**Settings.** The script reads `deploy.json` in the main checkout (gitignored; `--settings` names another file):
+
+```json
+{
+  "host": "NAME.uber.space",
+  "user": "NAME",
+  "web_folder": "/var/www/virtual/NAME/html"
+}
+```
+
+`port` (default 22; Hetzner uses 222) and `job_folder` (default `open-parlament`, in the home folder on the server) are optional. The server must accept your SSH key, and you must have logged in once by hand (`ssh NAME@NAME.uber.space`) so that the Mac knows it; the script never asks for a password. A plain web folder that is already there is renamed to `<web folder>-before` on the first upload. A link the script did not make is refused. The web folder must not lie inside another public folder, because the version before lies beside it and would be readable there. `job_folder` must lie outside the web folder, which the script checks.
+
+**Daily totals.** The server writes an access log and deletes it after seven days. `scripts/visit_totals.py` turns it into one small file per day. The file holds the views of each page, the addresses that were not found, and how many views came from programs that say they are one, such as search engines, or that name no browser. They hold no IP address, browser name, query or referrer. Bots that pose as a browser count as readers, so treat the numbers as a rough guide. Every upload puts the script on the server and copies the totals to `.context/site-deploy/totals/`. They are the only lasting record, and between uploads they exist only on the server. On Uberspace, switch the log on once:
+
+```bash
+uberspace web log enable caddy-access
+```
+
+Then let the server run the job every day. Enter this line after `crontab -e` there.
+
+```
+17 3 * * * python3 $HOME/open-parlament/visit_totals.py --logs $HOME/logs/caddy --totals $HOME/open-parlament/totals >> $HOME/open-parlament/totals.log 2>&1
+```
+
+Running it more often does no harm, because a day is always counted from the start and never added twice. Keep it daily. The log goes back only seven days, so after a longer pause some days are missing or counted only in part, and the job cannot tell. It needs Python 3.9 or newer with time zone data. `datenschutz.html` describes the log and the totals (`render_datenschutz_page`); change the text there if the host or the totals change.
+
+Every link from one page of the site to another is relative, so the pages do not depend on the domain.
+
+`assets/` ships beside the pages and holds the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. No public page links them yet; only the dev view's `dev/komponenten.html` does.
 
 `feeds/` ships beside the pages as well and is the stable place for machine-readable output of the week radar:
 
