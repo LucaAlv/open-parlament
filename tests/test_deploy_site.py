@@ -231,12 +231,34 @@ class GoingOnlineTests(DeployTestCase):
         self.assertEqual(self.files(self.www / "html-before"), {"willkommen.html": "Uberspace"})
         self.web.unlink()
         self.web.mkdir()
-        before = self.calls()
-        self.assertIn("html-before", self.deploy("--publish", expected=2))
-        self.assertEqual(self.calls(), before + 1)
+        for args in (("--publish",), ()):  # the dry run says it too
+            before = self.calls()
+            self.assertIn("html-before", self.deploy(*args, expected=2))
+            self.assertEqual(self.calls(), before + 1)
         self.web.rmdir()
         self.web.write_text("a file")
-        self.assertIn("neither", self.deploy("--publish", expected=2))
+        for args in (("--publish",), ()):
+            self.assertIn("neither", self.deploy(*args, expected=2))
+
+    # Value: protects=a link the host or a person made is not replaced unseen; fails_when=the script takes any link for its own, reports success and visitors see nothing new; why_new=review of 2026-12-19; seam=main with a real rsync, both with and without --publish; no_claim=which folder a host serves
+    def test_a_link_the_script_did_not_make_is_refused(self) -> None:
+        (self.www / "real").mkdir()
+        self.web.symlink_to("real")
+        for args in ((), ("--publish",)):
+            self.assertIn("real", self.deploy(*args, expected=2))
+        self.assertEqual(os.readlink(self.web), "real")
+        self.assertEqual([path.name for path in self.www.iterdir() if path.name not in ("html", "real")], [])
+
+    # Value: protects=the version that was online can still be gone back to after a rollback by hand; fails_when=the slash the Tab key adds hides it and the next upload deletes it; why_new=review of 2026-12-19; seam=main after a link set by hand as the README says; no_claim=none
+    def test_a_rollback_by_hand_is_understood(self) -> None:
+        self.deploy("--publish")
+        first = self.web.resolve().name
+        self.fill({"puls.html": "neu"})
+        self.deploy("--publish")
+        self.web.unlink()
+        self.web.symlink_to(f"html-versions/{first}/")
+        self.deploy("--publish")
+        self.assertEqual(sorted(path.name for path in (self.www / "html-versions").iterdir()), [first, self.web.resolve().name])
 
     # Value: protects=visitors see a whole version at any moment, and a broken upload is made good by the next; fails_when=a connection lost at any step leaves a mixed or missing site; why_new=home connections drop; seam=main with the stand-in server cut off before and after each call; no_claim=a server that stops in the middle of one script
     def test_a_lost_connection_never_leaves_a_mixed_site(self) -> None:
@@ -284,21 +306,35 @@ class SettingsTests(DeployTestCase):
     def test_settings_it_cannot_use_are_refused(self) -> None:
         good = json.loads(self.settings.read_text())
         bad = [
-            "null", "[]", "{", "", '"x"', '{"host": NaN}', json.dumps({"host": "server.example.org"}), json.dumps({**good, "password": "x"}),
+            "null", "[]", "{", "[" * 200_000, "", '"x"', '{"host": NaN}', json.dumps({"host": "server.example.org"}), json.dumps({**good, "password": "x"}),
             *(json.dumps({**good, key: value}) for key, values in {
                 "host": (None, "", "-oProxyCommand=x", "a b", "a;b", "h/../x", "user@h", 5, "ä.de"),
                 "user": (None, "", "-l", "a b", "$(id)", "a@b", []),
                 "port": (None, "22", 0, 70000, True, 22.5),
                 "web_folder": (None, "", "html", "/", "/www", "/var/../etc", "/var/www/", "/var//www/html", "/var/www/h t", "/var/www/$x", "/var/www/'x", "/var/www/html\n", 3),
-                "job_folder": (None, "", "../x", "a b", "/", "-x", f"{self.web}/job", str(self.web), f"{self.web}-versions/job", 1),
+                "job_folder": (None, "", "../x", "a b", "/", "-x", 1),
             }.items() for value in values),
         ]
         for text in bad:
-            with self.subTest(text=text):
+            with self.subTest(text=text[:200]):
                 self.settings.write_text(text)
                 self.assertIn("deploy.json", self.deploy("--publish", expected=2))
                 self.assertIn("deploy.json", self.deploy(expected=2))
         self.assertEqual(self.calls(), 0)
+
+    # Value: protects=the totals never lie where everybody can read them, nor where the next upload deletes them; fails_when=a job folder given from the home folder, or through a link, ends in the web folder; why_new=review of 2026-12-19, the settings file alone cannot show it; seam=main with the web folder inside the home folder; no_claim=other public folders of the host
+    def test_a_job_folder_inside_the_web_folder_is_refused(self) -> None:
+        web = self.home / "html"
+        (self.home / "kurz").symlink_to("html")
+        for published in (False, True):
+            for job in ("html", "html/stats", "html-versions/stats", f"{web}/stats", str(self.home / "kurz" / "stats")):
+                with self.subTest(job=job, published=published):
+                    self.settings.write_text(json.dumps({"host": "server.example.org", "user": "op", "web_folder": str(web), "job_folder": job}))
+                    for args in (("--publish",), ()):
+                        self.assertIn("job_folder", self.deploy(*args, expected=2))
+            self.settings.write_text(json.dumps({"host": "server.example.org", "user": "op", "web_folder": str(web), "job_folder": "stats/tage"}))
+            self.deploy("--publish")
+        self.assertTrue((self.home / "stats/tage/visit_totals.py").exists())
 
     # Value: protects=a server that cannot be reached is said in words; fails_when=ssh's failure ends in a traceback or looks like a publish; why_new=the key or the address is wrong the first time; seam=main's exit code and output; no_claim=ssh's own messages
     def test_a_server_that_refuses_is_reported(self) -> None:

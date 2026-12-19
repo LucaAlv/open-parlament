@@ -27,6 +27,7 @@ import os
 import re
 import sys
 import urllib.parse
+import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -42,7 +43,7 @@ DAY_ZONE = ZoneInfo("Europe/Berlin")
 SITE_FOLDERS = ("abgeordnete", "assets", "bills", "feeds", "protocols", "votes")
 _NAME = r"[A-Za-z0-9_-][A-Za-z0-9._-]*"
 SITE_FILE = re.compile(rf"(?:{'|'.join(SITE_FOLDERS)})/(?:{_NAME}/)*{_NAME}|{_NAME}\.html")
-IP_ADDRESS = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")
+IP_ADDRESS = re.compile(r"\d{1,3}(?:[._-]\d{1,3}){3}")
 LONGEST_PATH = 200
 #: Addresses not found that a day keeps by name, the most frequent first.
 NOT_FOUND_KEPT = 200
@@ -111,7 +112,7 @@ def read_logs(folder: Path, problems: list[str]) -> Iterator[Request]:
                         yield read_caddy_line(line)
                     except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError, RecursionError):
                         unreadable += 1
-            except (OSError, EOFError) as exc:
+            except (OSError, EOFError, zlib.error) as exc:
                 problems.append(f"{path.name} cannot be read to its end: {type(exc).__name__}")
             if unreadable:
                 problems.append(f"{unreadable} lines of {path.name} are not in the known format and were left out")

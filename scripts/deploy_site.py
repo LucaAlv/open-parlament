@@ -202,7 +202,7 @@ def load_settings(path: Path) -> Settings | None:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise DeployError(f"{path} is not valid JSON: {exc}") from exc
     known = {field.name for field in fields(Settings)}
     if not isinstance(raw, dict) or not {"host", "user", "web_folder"} <= raw.keys() <= known:
@@ -214,10 +214,7 @@ def load_settings(path: Path) -> Settings | None:
             good = isinstance(value, str) and bool(_SETTING[name].fullmatch(value))
         if not good:
             raise DeployError(f"{path}: {name} cannot be {json.dumps(value)} (README.md, section 7)")
-    settings = Settings(**raw)
-    if any(f"{settings.job_folder}/".startswith(f"{public}/") for public in (settings.web_folder, settings.versions)):
-        raise DeployError(f"{path}: job_folder lies in the web folder, where everybody could read it")
-    return settings
+    return Settings(**raw)
 
 
 class Server:
@@ -249,14 +246,43 @@ class Server:
                                      f"{site.folder}/", f"{self.login}:{folder}/"])
 
     def online(self) -> str:
-        """What the web folder is now: ``link <target>``, ``folder``, ``nothing`` or ``other``."""
-        web = shlex.quote(self.settings.web_folder)
-        return self.run("asking the server what is online", f"""
-            if [ -L {web} ]; then echo "link $(readlink {web})"
-            elif [ -d {web} ] && [ -e {web}-before ]; then echo "folder, and one was moved aside before"
-            elif [ -d {web} ]; then echo folder
-            elif [ -e {web} ]; then echo other
-            else echo nothing; fi""").strip()
+        """What is online: a version's name, ``folder`` (a plain web folder, as a new
+        account has it) or ``nothing``. Stops the run where a publish would do harm."""
+        web, job = self.settings.web_folder, self.settings.job_folder
+        parent, name = posixpath.split(web)
+        quoted = shlex.quote
+        state, moved, real_web, real_job = self.run("asking the server what is online", f"""
+            real() {{  # the path without links, also of a folder that is not there yet
+                path=$1 rest=
+                while [ ! -d "$path" ]; do
+                    if [ -L "$path" ]; then echo "dead link"; return; fi
+                    rest="/$(basename "$path")$rest"; path=$(dirname "$path")
+                done
+                echo "$(cd "$path" && pwd -P)$rest"
+            }}
+            if [ -L {quoted(web)} ]; then echo "link $(readlink {quoted(web)})"
+            elif [ -d {quoted(web)} ]; then echo folder
+            elif [ -e {quoted(web)} ]; then echo other
+            else echo nothing; fi
+            if [ -e {quoted(web + "-before")} ]; then echo yes; else echo no; fi
+            echo "$(real {quoted(parent)})/"{quoted(name)}
+            real {quoted(job)}""").splitlines()
+        if real_job == "dead link":
+            raise DeployError(f"job_folder {job} goes through a link on the server that leads nowhere")
+        if any(f"{real_job}/".startswith(f"{public}/") for public in (real_web, f"{real_web}-versions")):
+            raise DeployError(f"job_folder is {real_job} on the server. That lies in the web folder, where everybody could read it")
+        if state == "other":
+            raise DeployError(f"{web} on the server is neither a folder nor a link")
+        if state == "folder" and moved == "yes":
+            raise DeployError(f"{web} is a plain folder, and {web}-before exists already. Look at both on the server and delete or rename one")
+        if not state.startswith("link "):
+            return state
+        target = state.removeprefix("link ").rstrip("/")
+        folder, version = posixpath.split(target)
+        if folder not in (f"{name}-versions", self.settings.versions) or not VERSION.fullmatch(version):
+            raise DeployError(f"{web} is a link to {target}, which this script did not make. If visitors see that folder, "
+                              "name it as web_folder; if not, delete the link on the server")
+        return version
 
     def names_in(self, folder: str) -> set[str]:
         listing = self.run(f"listing {folder}", f"cd {shlex.quote(folder)}\nfind . ! -type d")
@@ -270,7 +296,7 @@ def describe(label: str, names: Iterable[str]) -> str:
 
 def show_changes(site: Site, server: Server) -> None:
     web = server.settings.web_folder
-    if not server.online().startswith(("link", "folder")):
+    if server.online() == "nothing":
         print(f"Nothing is online at {web} yet; all {len(site.files)} files would be sent.")
         return
     # "<f+++++++ name" is a new file, "<fc.T...." one with other content; one that only differs in its time has no c or s.
@@ -286,15 +312,10 @@ def publish(site: Site, server: Server, now: datetime) -> list[str]:
     settings = server.settings
     versions, web = settings.versions, settings.web_folder
     online = server.online()
-    if online == "other":
-        raise DeployError(f"{web} on the server is neither a folder nor a link")
-    if online.endswith("before"):
-        raise DeployError(f"{web} is a plain folder, and {web}-before exists already. Look at both on the server and delete or rename one")
-    previous = posixpath.basename(online) if VERSION.fullmatch(posixpath.basename(online)) else ""
     incoming = f"{versions}/incoming"
     version = f"{now.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
     server.run("making the folder for the new version", f"mkdir -p {shlex.quote(incoming)}")
-    shared = [f"--link-dest={web}/"] if online.startswith(("link", "folder")) else []
+    shared = [f"--link-dest={web}/"] if online != "nothing" else []
     sent = server.send("the upload", site, incoming, *shared)
     there = server.names_in(incoming)
     stale = sorted(there - site.files.keys())
@@ -326,7 +347,7 @@ def publish(site: Site, server: Server, now: datetime) -> list[str]:
     print(f"Published: {len(site.files)} files, {len(re.findall(r'^[<>]f', sent, re.MULTILINE))} of them sent. Version {version}.")
     if online == "folder":
         print(f"What was in {web} before is now in {web}-before.")
-    return [version, previous] if previous else [version]
+    return [version, online] if VERSION.fullmatch(online) else [version]
 
 
 def delete_old_versions(server: Server, keep: Sequence[str]) -> None:

@@ -499,7 +499,7 @@ Without `--publish` it is a dry run. It checks the site, asks the server what is
 2. It refuses while a page lacks the operator's details (`data-operator-missing`) and names the missing fields. Build the site with `--operator-file` ([docs/project-documentation.md](docs/project-documentation.md), "Operator file").
 3. It refuses while a page links to a file that would not be there. Today `overview.html`, `sources.html` and `database.html` link into `data/`. `--allow-dead-data-links` publishes with those links dead, and the output still names them; any other dead link is always refused.
 4. It uploads into a new folder beside the web folder (`<web folder>-versions/`). Only files whose content changed are sent; the others are shared with the version online, so a second version takes little space.
-5. When the new version is complete, the web folder, a symlink, is pointed at it in one step. Visitors see the old version until then. If the connection drops, run it again, and it goes on where it stopped.
+5. When the new version is complete, the web folder, a symlink, is pointed at it in one step. Visitors see the old version until then (on the very first upload, the site is missing for a moment). If the connection drops, run it again, and it goes on where it stopped.
 6. It keeps the version before and deletes older ones, then copies the daily totals here (below).
 
 To go back to the version before, log in to the server and point the link at it (`ls` the `-versions` folder for the name; `html` is the name of the web folder):
@@ -518,9 +518,9 @@ cd /var/www/virtual/NAME && ln -sfn html-versions/20261220T090000Z html
 }
 ```
 
-`port` (default 22; Hetzner uses 222) and `job_folder` (default `open-parlament`, in the home folder on the server) are optional. The server must accept your SSH key, and you must have logged in once by hand (`ssh NAME@NAME.uber.space`) so that the Mac knows it; the script never asks for a password. A plain web folder that is already there is renamed to `<web folder>-before` on the first upload.
+`port` (default 22; Hetzner uses 222) and `job_folder` (default `open-parlament`, in the home folder on the server) are optional. The server must accept your SSH key, and you must have logged in once by hand (`ssh NAME@NAME.uber.space`) so that the Mac knows it; the script never asks for a password. A plain web folder that is already there is renamed to `<web folder>-before` on the first upload. A link the script did not make is refused. The web folder must not lie inside another public folder, because the version before lies beside it and would be readable there. `job_folder` must lie outside the web folder, which the script checks.
 
-**Daily totals.** The server writes an access log and deletes it after seven days. `scripts/visit_totals.py` turns it into one small file per day. The file holds the views of each page, the addresses that were not found, and how many views came from programs that say they are one, such as search engines. They hold no IP address, browser name, query or referrer. Bots that pose as a browser count as readers, so treat the numbers as a rough guide. Every upload puts the script on the server and copies the totals to `.context/site-deploy/totals/`. They are the only lasting record, and between uploads they exist only on the server. On Uberspace, switch the log on once:
+**Daily totals.** The server writes an access log and deletes it after seven days. `scripts/visit_totals.py` turns it into one small file per day. The file holds the views of each page, the addresses that were not found, and how many views came from programs that say they are one, such as search engines, or that name no browser. They hold no IP address, browser name, query or referrer. Bots that pose as a browser count as readers, so treat the numbers as a rough guide. Every upload puts the script on the server and copies the totals to `.context/site-deploy/totals/`. They are the only lasting record, and between uploads they exist only on the server. On Uberspace, switch the log on once:
 
 ```bash
 uberspace web log enable caddy-access
@@ -532,9 +532,9 @@ Then let the server run the job every day. Enter this line after `crontab -e` th
 17 3 * * * python3 $HOME/open-parlament/visit_totals.py --logs $HOME/logs/caddy --totals $HOME/open-parlament/totals >> $HOME/open-parlament/totals.log 2>&1
 ```
 
-Running it more often does no harm, because a day is always counted from the start and never added twice. It must run at least once a week, or days are lost. `datenschutz.html` describes the log and the totals (`render_datenschutz_page`); change the text there if the host or the totals change.
+Running it more often does no harm, because a day is always counted from the start and never added twice. Keep it daily. The log goes back only seven days, so after a longer pause some days are missing or counted only in part, and the job cannot tell. It needs Python 3.9 or newer with time zone data. `datenschutz.html` describes the log and the totals (`render_datenschutz_page`); change the text there if the host or the totals change.
 
-Every internal link is relative (only citations to bundestag.de and abgeordnetenwatch.de are absolute), so the site also works in a subdirectory.
+Every link from one page of the site to another is relative, so the pages do not depend on the domain.
 
 `assets/` ships beside the pages and holds the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. No public page links them yet; only the dev view's `dev/komponenten.html` does.
 

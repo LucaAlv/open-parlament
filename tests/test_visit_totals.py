@@ -81,14 +81,14 @@ class VisitTotalsTests(unittest.TestCase):
             line("/puls.html?mail=erika@example.org"),
             line("/votes/gibt-es-nicht.html?token=geheim", status=404),
             *(line(uri, status=404) for uri in (
-                "/votes/198.51.100.7.html", "/erika@example.org", "/votes/erika%40example.org", "/wp-login.php", "/2001:db8::1",
+                "/votes/198.51.100.7.html", "/votes/198-51-100-7.html", "/erika@example.org", "/votes/erika%40example.org", "/wp-login.php", "/2001:db8::1",
                 "/votes/../../etc/passwd", "/votes/" + "a" * 300, "/votes/%0a%00", "/bills/Erika Mustermann")),
         )
         self.run_job()
         day = self.day()
-        self.assertEqual((day["not_found"], day["not_found_elsewhere"]), ({"votes/gibt-es-nicht.html": 1}, 9))
+        self.assertEqual((day["not_found"], day["not_found_elsewhere"]), ({"votes/gibt-es-nicht.html": 1}, 10))
         text = (self.totals / "2026-12-18.json").read_text(encoding="utf-8")
-        for private in ("203.0", "198.51", "example.org", "geheim", "Mozilla", "de-DE", "erika", "Erika"):
+        for private in ("203.0", "198.51", "198-51", "example.org", "geheim", "Mozilla", "de-DE", "erika", "Erika"):
             self.assertNotIn(private, text)
 
     # Value: protects=a totals file stays small whatever a scanner asks for; fails_when=each made-up address gets a line of its own for good; why_new=anyone can send requests; seam=main over made-up logs; no_claim=none
@@ -155,6 +155,15 @@ class VisitTotalsTests(unittest.TestCase):
         self.assertIn("access.log.2.gz", output)
         self.assertEqual((self.totals / "2026-12-18.json").read_text(), "{")
         self.assertEqual(self.day("2026-12-19")["views"], {"puls.html": 1})
+
+    # Value: protects=one damaged log file costs only its own lines; fails_when=the job stops at it and stores nothing until the host deletes it; why_new=review of 2026-12-19, zlib.error is no OSError; seam=main over a packed log with one wrong byte; no_claim=none
+    def test_a_damaged_packed_log_does_not_stop_the_job(self) -> None:
+        packed = bytearray(gzip.compress("".join(line(f"/votes/{n}.html", at="2026-12-17T08:00:00") for n in range(200)).encode()))
+        packed[12] ^= 0xFF
+        (self.logs / "access.log.2.gz").write_bytes(packed)
+        self.write(line("/puls.html"))
+        self.assertIn("access.log.2.gz", self.run_job(expected=1))
+        self.assertEqual(self.day()["views"], {"puls.html": 1})
 
     # Value: protects=the one file that is copied to the server works there by itself; fails_when=it imports another script of this repository; why_new=no other script runs away from its folder; seam=the script as a process from an empty folder; no_claim=the Python version of the server
     def test_the_script_runs_without_the_rest_of_the_repository(self) -> None:
