@@ -279,6 +279,18 @@ def exchange(one: Path, other: Path) -> None:
         raise OSError(code, os.strerror(code), str(one), None, str(other))
 
 
+def sync(path: Path) -> None:
+    """Wait until a file, or the names in a directory, would outlast a power cut."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        if sys.platform == "darwin":  # os.fsync there leaves the data in the drive's cache
+            fcntl.fcntl(handle, fcntl.F_FULLFSYNC)
+        else:
+            os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
 def clone_site(source: Path, target: Path) -> None:
     """Copy a site directory and its private directory, sharing blocks where the
     file system can, so a copy of several GB costs little."""
@@ -509,8 +521,9 @@ class Update:
 
     def due(self, missing: Missing) -> bool:
         last = self.since(self.state.get("last_update"))
-        # A replaced file of a stored sitting that the last run could not fetch is not worth a run each night.
-        tried = set() if self.state.get("held") else set(self.state.get("unfetched") or [])
+        # A replaced file of a stored sitting that the last update could not fetch is not worth a run each
+        # night. While a copy is unfinished (stopped or held) there was no such update yet.
+        tried = set() if self.state.get("candidate_base") else set(self.state.get("unfetched") or [])
         return bool(set(missing.new) - tried) or bool(missing.new or missing.again) and (last is None or last >= RETRY_AFTER)
 
     def fetch(self, missing: Missing) -> Missing:
@@ -615,6 +628,8 @@ class Update:
             if stammdaten_files(self.candidate) != stammdaten_files(self.site):
                 raise UpdateError("the copy was built with other MdB-Stammdaten than the store has, so it was not put in place; start again with run --fresh")
             self.save_state(swap={"directory": inode(self.candidate), "report": report})
+            sync(self.state_path)
+            sync(self.root)
             try:
                 exchange(self.candidate, self.site)
             except OSError as exc:
@@ -632,6 +647,7 @@ class Update:
             self.candidate.rename(self.previous)
         if private_dir(self.candidate).exists():
             build_site.stammdaten.crosscheck_path(store_path(self.candidate)).unlink(missing_ok=True)  # it is about the new store
+            shutil.rmtree(private_dir(self.previous), ignore_errors=True)  # made anew if this swap stopped right here before
             private_dir(self.candidate).rename(private_dir(self.previous))
         build_site.log_seat_crosscheck(store_path(self.site))
         self.write_report(self.state["swap"]["report"])
