@@ -278,6 +278,33 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(kinds('<span title="SPD: 12">x</span>', '<span data-tip="SPD: 12">x</span>'), [])
         self.assertEqual(kinds('<span title="SPD:  12">x</span>', '<span aria-label="SPD:&nbsp;12">x</span>'), [])
 
+    def test_a_label_moved_to_another_cell_is_reported(self) -> None:
+        self.assertEqual(kinds('<table><tr><td title="SPD: 12">a</td><td>b</td></tr></table>',
+                               '<table><tr><td>a</td><td title="SPD: 12">b</td></tr></table>'), ["label"])
+
+    def test_a_label_moved_from_one_bar_to_the_next_is_reported(self) -> None:
+        def top(first, second) -> str:
+            return (f'<div><label>Redeanteil</label><div class="bar"{first}><span style="width:66.67%"></span></div><p>2 von 3</p></div>'
+                    f'<div><label>Textumfang</label><div class="bar alt"{second}><span style="width:80.56%"></span></div><p>5 von 9</p></div>')
+        tip = ' title="2 von 3 Reden in dieser Sitzung"'
+        self.assertEqual(kinds(top(tip, ""), top("", tip)), ["label"])
+        self.assertEqual(kinds(top(tip, ""), top(tip, "")), [])
+
+    def test_two_bars_of_one_row_that_swap_labels_are_reported(self) -> None:
+        self.assertEqual(kinds('<p>x<i title="a 1"></i><i title="b 2"></i></p>',
+                               '<p>x<i title="b 2"></i><i title="a 1"></i></p>'), ["label", "label"])
+
+    def test_a_label_may_move_between_a_track_and_its_fill_or_a_wrapper(self) -> None:
+        track = '<div class="bar" title="2 von 3"><span style="width:66.67%"></span></div>'
+        fill = '<div class="bar"><span style="width:66.67%" title="2 von 3"></span></div>'
+        merged = '<div class="bar" style="width:66.67%" title="2 von 3"></div>'
+        for old, new in ((track, fill), (fill, track), (track, merged), (merged, fill)):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(kinds(f"<p>Anteil {old} 12</p>", f"<p>Anteil {new} 12</p>"), [])
+        self.assertEqual(kinds('<td title="SPD: 12">a</td>', '<td><span title="SPD: 12">a</span></td>'), [])
+        bar = '<span class="bar" title="SPD: 12"></span>'
+        self.assertEqual(kinds(f"<li>{bar}<b>12</b></li>", f"<li><b>12</b>{bar}</li>"), [])
+
     def test_a_lost_label_is_reported(self) -> None:
         self.assertEqual(kinds('<span title="SPD: 12">x</span>', "<span>x</span>"), ["label"])
 

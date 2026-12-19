@@ -17,8 +17,10 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
   a comment does not (``1<!-- -->2`` reads ``12``, as a browser shows it).
   An empty table cell is one token of its own, so ``1|23`` is not ``12|3``.
 * ``label``: hover texts and dates (``data-tip``, ``title``, ``aria-label``,
-  ``alt``, ``placeholder``, ``datetime``), by order: which attribute holds a
-  text does not matter.
+  ``alt``, ``placeholder``, ``datetime``), by place like a width: which attribute
+  holds a text does not matter, but the element does. A title moved to the next
+  cell, or from one bar to the other, is a difference; one moved between a track
+  and its fill, or onto a wrapper of the same text, is not.
 * ``link``: ``href``, ``src`` and ``action`` on an element that follows or loads
   them (``LINK_ATTRS``: ``<span href>`` links nowhere), an empty one included, and a meta refresh
   target, by place.
@@ -279,7 +281,7 @@ class Content:
     """What one page yields, ready to be compared."""
 
     tokens: list[str] = field(default_factory=list)
-    labels: list[str] = field(default_factory=list)
+    labels: list[Entry] = field(default_factory=list)
     percents: list[Entry] = field(default_factory=list)
     links: list[Entry] = field(default_factory=list)
     data: list[Entry] = field(default_factory=list)
@@ -299,6 +301,8 @@ class _Frame:
     classes: list[str] = field(default_factory=list)
     #: Where the elements without text inside this one begin in the list of those waiting for an owner.
     waiting_from: int = 0
+    #: The same for the labels of elements without text.
+    labels_from: int = 0
     links: list[str] = field(default_factory=list)
     data: list[tuple[str, str]] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
@@ -345,7 +349,6 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
         label = squash(attrs.get(attr, ""))
         if label:
             frame.labels.append(label)
-            content.labels.append(label)
     for attr, tags in LINK_ATTRS.items():
         if attr in attrs and node.tag in tags:
             # An empty target still links, to the page itself.
@@ -398,8 +401,13 @@ def _bundle(states: list[str], frame: _Frame) -> str:
 _Held = list[tuple[str, str, str]]
 
 
+#: A label of an element without text: its value and the bounds of the ``waiting`` entries inside that element.
+_Label = tuple[str, int, int]
+
+
 def _place(
     waiting: list[_Held], groups: list[tuple[int, int]], base: int, content: Content, start: int, end: int,
+    labels: Sequence[_Label] = (),
 ) -> None:
     """The elements without text from ``waiting[base]`` on take the place of their owner, ``start`` to ``end``.
 
@@ -431,6 +439,10 @@ def _place(
         first, last = bounds[number]
         for kind, value, family in waiting[base + number]:
             getattr(content, kind).append(Entry(value, start, end, family, (number, first, last)))
+    # Labels do not wait among the bars (they would renumber them): each takes its number among the labels and
+    # the bounds of the bars inside its element, so a title moved from a track to its fill keeps its slot.
+    for number, (value, first, last) in enumerate(labels):
+        content.labels.append(Entry(value, start, end, "", (number, first - base, last - base)))
 
 
 def extract(markup: str, *, fraktion: bool = True) -> Content:
@@ -448,6 +460,7 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
     skipping: Node | None = None
     frames: list[_Frame] = []
     waiting: list[_Held] = []
+    waiting_labels: list[_Label] = []
     groups: list[tuple[int, int]] = []
     #: How many open elements carry each class of ``BAR_METRICS``, so a bar finds its chart through any wrapper.
     bars_open: Counter = Counter()
@@ -470,7 +483,7 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
                 content.skips[DEV_ONLY_CLASS] += 1
                 skipping = node
                 continue
-            frame = _Frame(len(tokens), classes, len(waiting))
+            frame = _Frame(len(tokens), classes, len(waiting), len(waiting_labels))
             frames.append(frame)
             if node.tag in SVG_SHAPES:
                 content.skips["SVG shape"] += 1
@@ -497,6 +510,10 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             tokens.append(EMPTY_CELL)
         if textless and own:
             waiting.append(own)
+        if textless:
+            waiting_labels += [(label, frame.waiting_from, len(waiting)) for label in frame.labels]
+        else:
+            content.labels += [Entry(label, frame.start, len(tokens)) for label in frame.labels]
         if textless and not cell and frames:
             if len(waiting) - frame.waiting_from >= 2:
                 groups.append((frame.waiting_from, len(waiting)))
@@ -504,8 +521,9 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
         if not textless:
             for kind_name, value, family in own:
                 getattr(content, kind_name).append(Entry(value, frame.start, len(tokens), family))
-        _place(waiting, groups, frame.waiting_from, content, frame.start, len(tokens))
+        _place(waiting, groups, frame.waiting_from, content, frame.start, len(tokens), waiting_labels[frame.labels_from:])
         del waiting[frame.waiting_from:]
+        del waiting_labels[frame.labels_from:]
         groups = [group for group in groups if group[0] < frame.waiting_from]
         if cell or node.tag == "tr":
             name = {"th": "header cell", "td": "cell", "tr": "row"}[node.tag]
@@ -647,7 +665,8 @@ def _where(tokens: Sequence[str], place: int) -> str:
 def _slot_words(slot: tuple[int, ...]) -> str:
     """Where an element without text stands in its owner, for a report line."""
     number, first, last = slot
-    return f"element {number + 1} (in elements {first + 1}-{last})"
+    where = f" (in elements {first + 1}-{last})" if last > first else ""
+    return f"element {number + 1}{where}"
 
 
 def _overlap(start: int, end: int, other_start: int, other_end: int) -> bool:
@@ -765,8 +784,8 @@ def compare_content(old: Content, new: Content) -> list[Difference]:
     hunks = walk(old.tokens, new.tokens)
     places = PlaceMap(hunks)
     found = sequence_differences("text", old.tokens, new.tokens)
-    found += sequence_differences("label", old.labels, new.labels)
     for kind, before, after in (
+        ("label", old.labels, new.labels),
         ("link", old.links, new.links), ("data", old.data, new.data), ("state", old.states, new.states),
         ("cell", old.cells, new.cells), ("style", old.percents, new.percents),
     ):
@@ -788,8 +807,8 @@ def multiset_differences(old: Content, new: Content) -> list[Difference]:
 
     def counts(content: Content) -> dict[str, Counter]:
         numbers: Counter = Counter(token for token in content.tokens if STARTS_WITH_NUMBER.match(token))
-        for label in content.labels:
-            numbers.update(token for token in tokenize(label) if STARTS_WITH_NUMBER.match(token))
+        for entry in content.labels:
+            numbers.update(token for token in tokenize(entry.value) if STARTS_WITH_NUMBER.match(token))
         return {
             "number": numbers,
             "link": Counter(entry.value for entry in content.links),
