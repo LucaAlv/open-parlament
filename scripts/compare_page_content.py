@@ -57,13 +57,13 @@ nearest ``f-*`` class on it or around it (``site.css`` inherits ``--c``). The ol
 page's ``PARTY_COLORS`` values and the new page's classes both read as one Fraktion
 name (``FRAKTION_COLOURS``; fraktionslos and the roles are all "no Fraktion", as
 DESIGN.md gives them one colour). A bar that had a Fraktion must have the same one
-where its width went (``state``, "Fraktion spd -> Fraktion cdu"). Each old dot with
-an inline Fraktion colour needs a dot of its own on the new page with the same
-Fraktion, in an owner that shares text with where its old owner went; narrowest
-owner first, and where the old owner holds several dots their order and text
-position must agree too. So colour moved onto the row, the track or the mark is
-the same content, and a colour on the wrong mark, the wrong row or only on the
-name beside the bar is a difference.
+where its width went (``state``, "Fraktion spd -> Fraktion cdu"), and one known to
+have none must still have none. Each old dot with an inline Fraktion colour needs a
+dot of its own on the new page with the same Fraktion, within the text its old owner
+went to: at its own place if a dot stands there, else elsewhere in that text. Where
+the old owner holds several dots, their order and place must agree. So colour moved
+onto the row, the track or the mark is the same content, and a colour on the wrong
+mark, the wrong row or only on the name beside the bar is a difference.
 
 Skipped and counted per side: ``script``, ``style``, nodes with class
 ``dev-only``, ``data-component``, inline values that are no percentage and no
@@ -72,8 +72,10 @@ Fraktion colour (``var(--teal)``), Fraktion classes (``f-*``) only the new page 
 are not compared) and asset links (stylesheet, icon, preload).
 
 Not seen: a swap between two roles that are both "no Fraktion"; a dot that vanishes
-while another empty element stays in its coloured row; new ``f-*`` classes on text
-of a page that had none (D7).
+while another empty element stays in its coloured row; a wrong dot beside an empty
+element at the same place in the right colour; a Fraktion on a bar or dot that had no
+colour the tool knows (``var(--teal)``, or none), and new ``f-*`` classes on text, of a
+page that had none (D7).
 
 ``--multiset`` is the fallback for a change of copy and structure together: it
 compares the multisets of numeric tokens, link targets and ``data-*`` values and
@@ -324,7 +326,9 @@ class Entry:
 
 @dataclass(frozen=True)
 class Dot:
-    """An element without text and without child elements (a colour dot, an icon): its Fraktion in effect."""
+    """An element without text, child elements or a percentage (a colour dot, an icon): its Fraktion in effect.
+
+    One with a percentage is a bar, whose Fraktion is compared with its width."""
 
     fraktion: str
     #: Text tokens before it, its rank among the dots of its owner at that position and how many dots the owner
@@ -334,7 +338,7 @@ class Dot:
     count: int
     start: int
     end: int
-    #: It has an inline colour the tool knows (``FRAKTION_COLOURS``) and no width: the new page must agree.
+    #: It has an inline colour the tool knows (``FRAKTION_COLOURS``): the new page must agree.
     inline: bool
 
 
@@ -605,8 +609,9 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             waiting_labels += [(label, frame.waiting_from, len(waiting)) for label in frame.labels]
         else:
             content.labels += [Entry(label, frame.start, len(tokens)) for label in frame.labels]
-        if textless and not cell and not frame.has_element and not frame.in_svg and node.tag not in NOT_DOTS:
-            waiting_dots.append((effective, len(tokens), bool(frame.background) and not frame.percents))
+        if (textless and not cell and not frame.percents and not frame.has_element and not frame.in_svg
+                and node.tag not in NOT_DOTS):
+            waiting_dots.append((effective, len(tokens), bool(frame.background)))
         if textless and not cell and frames:
             if len(waiting) - frame.waiting_from >= 2:
                 groups.append((frame.waiting_from, len(waiting)))
@@ -858,24 +863,40 @@ def placed_differences(
     return [difference for _, difference in sorted(found, key=lambda pair: pair[0])]
 
 
+def _dot_pool(
+    dot: Dot, new: Sequence[Dot], taken: set[int], owner: tuple[int, int], place: tuple[int, int],
+) -> list[int]:
+    """The free new dots that may be ``dot``, whose owner went to the stretch ``owner`` and itself to ``place``.
+
+    A wider element's empty children must not vouch for the dot of a row inside it, nor a mark beside the
+    Fraktion's name for the dot before it. So the dots of owners inside the stretch come first, and of these the
+    ones at the dot's own place; only where there is none may the dot have moved within the stretch. Among
+    several dots of one owner the place and the number must agree.
+    """
+    low, high = owner
+    pool = [
+        index for index, candidate in enumerate(new)
+        if low <= candidate.position <= high and index not in taken
+        and _overlap(low, high, candidate.start, candidate.end)
+        and (dot.count == 1 or candidate.number == dot.number)
+    ]
+    pool = [index for index in pool if low <= new[index].start and new[index].end <= high] or pool
+    here = [index for index in pool if place[0] <= new[index].position <= place[1]]
+    return here if here or dot.count > 1 else pool
+
+
 def dot_differences(
     old: Sequence[Dot], new: Sequence[Dot], places: PlaceMap, old_tokens: Sequence[str], new_tokens: Sequence[str],
 ) -> list[Difference]:
     """Each old dot with an inline Fraktion colour needs a dot of its own on the new page, with the same Fraktion
-    in effect, in an owner that shares text with where its old owner went. Among several dots of one owner the
-    number and the text position must agree too. The narrowest owners choose first; the order within one is kept.
-    An old dot whose colour is no Fraktion's may go, but where the new page has a dot for it, that one may show none."""
+    in effect, within the text its old owner went to (``_dot_pool``). The narrowest owners choose first; the order
+    within one is kept. An old dot whose colour is no Fraktion's may go, but where the new page has a dot for it, that one may show none."""
     taken: set[int] = set()
     found: list[tuple[int, Difference]] = []
     wanted = sorted((dot for dot in old if dot.inline), key=lambda dot: (dot.end - dot.start, dot.start, dot.number))
     for dot in wanted:
         low, high = places.allowed(dot.start)[0], places.allowed(dot.end)[1]
-        before, after = places.allowed(dot.position)
-        pool = [
-            index for index, candidate in enumerate(new)
-            if index not in taken and _overlap(low, high, candidate.start, candidate.end)
-            and (dot.count == 1 or (candidate.number == dot.number and before <= candidate.position <= after))
-        ]
+        pool = _dot_pool(dot, new, taken, (low, high), places.allowed(dot.position))
         match = next((index for index in pool if (new[index].fraktion or NO_FRAKTION) == dot.fraktion), None)
         if match is None and dot.fraktion == NO_FRAKTION:
             if pool:

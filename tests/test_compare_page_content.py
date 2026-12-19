@@ -573,6 +573,38 @@ class FraktionTests(unittest.TestCase):
                 self.assertEqual(kinds(dot, f'<li class="{cls}"><b>Anna</b></li>'), [])
                 self.assertEqual(kinds(self.rows(self.week_row("x", 30, "#7a8699")), self.rows(self.week_row("x", 30, row=f" {cls}"))), [])
 
+    def speaker(self, name: str, colour: str = "", row: str = "", after: str = "") -> str:
+        style = f' style="background:{colour}"' if colour else ""
+        return f'<li class="speaker-row{row}"><span class="party-dot"{style}></span><strong>{name}</strong>{after}</li>'
+
+    def test_two_speaker_rows_with_swapped_classes_are_reported(self) -> None:
+        old = f'<ul>{self.speaker("Anna", self.SPD)}{self.speaker("Berta", self.CDU)}</ul>'
+        self.assertEqual(kinds(old, f'<ul>{self.speaker("Anna", row=" f-spd")}{self.speaker("Berta", row=" f-cdu")}</ul>'), [])
+        self.assertEqual(kinds(old, f'<ul>{self.speaker("Anna", row=" f-cdu")}{self.speaker("Berta", row=" f-spd")}</ul>'), ["state", "state"])
+
+    # Value: protects=a speaker's dot in the wrong Fraktion's colour is reported even beside marks in the right one; fails_when=any coloured empty element whose owner holds the row stands in for the row's dot; why_new=on a real dossier with the party stack outside its block, 36 of 40 wrong dots passed.
+    def test_a_mark_elsewhere_does_not_stand_in_for_a_wrong_dot(self) -> None:
+        def page(stack: str, *rows: str) -> str:
+            return f'<article><h2>TOP 1</h2>{stack}<ul>{"".join(rows)}</ul></article>'
+        inline = (f'<div class="stack"><span style="width:60%;background:{self.SPD}"></span>'
+                  f'<span style="width:40%;background:{self.CDU}"></span></div>')
+        classed = '<div class="stack"><span class="f-spd" style="width:60%"></span><span class="f-cdu" style="width:40%"></span></div>'
+        legend = '<i class="f-spd"></i><i class="f-cdu"></i>'
+        old = page(inline, self.speaker("Anna", self.SPD), self.speaker("Berta", self.CDU))
+        for extra in ("", legend):
+            with self.subTest(extra=extra):
+                self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna", row=" f-spd"), self.speaker("Berta", row=" f-cdu"))), [])
+                self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna", row=" f-cdu"), self.speaker("Berta", row=" f-spd"))), ["state", "state"])
+                self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna"), self.speaker("Berta"))), ["state", "state"])
+
+    def test_a_mark_beside_the_fraktions_name_does_not_stand_in_for_a_wrong_dot(self) -> None:
+        old = self.speaker("Anna", self.SPD, after="<span>SPD</span>")
+        bar = '<span class="frak f-spd"><i class="fbar"></i>SPD</span>'
+        self.assertEqual(kinds(old, self.speaker("Anna", row=" f-cdu", after=bar)), ["state"])
+        self.assertEqual(kinds(old, self.speaker("Anna", row=" f-spd", after=bar)), [])
+        # The dot may go where the mark takes its place.
+        self.assertEqual(kinds(old, f'<li class="speaker-row"><strong>Anna</strong>{bar}</li>'), [])
+
     def test_every_party_colour_moves_to_its_right_class_anywhere(self) -> None:
         import render_html
         from render.common import fraktion_slug
