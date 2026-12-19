@@ -529,20 +529,35 @@ def _german_date(iso: str | None) -> str:
     return f"{match.group(3)}.{match.group(2)}.{match.group(1)}" if match else str(iso or "")
 
 
-def _link_review_html(reviews: list[Any], linked: bool) -> str:
+def _link_review_top(review: Any, items: list[Any]) -> str:
+    """The TOP of a reviewed link as the vote page names it: its id, and where the
+    sitting repeats that id (sub-items a), b) share one), which section of them it
+    is, with the start of its heading."""
+    entry = review.entry
+    same = sum(1 for item in items if derive.clean_text(item.get("top_id")) == entry.top_id)
+    if same < 2:
+        return entry.top_id
+    heading = html.short(derive.clean_text(items[review.position].get("heading")), 60)
+    ordinal = f"Abschnitt {entry.top_occurrence} von {same}"
+    return f"{entry.top_id} ({ordinal}: „{heading}“)" if heading else f"{entry.top_id} ({ordinal})"
+
+
+def _link_review_html(reviews: list[Any], linked: bool, agenda_items: list[Any]) -> str:
     """One line per reviewed drop or flag of the vote's TOP links (owner decision
     2): a drop names the TOP the rule linked and the review removed, a flag the
     TOP whose link the review could not settle; each with the review's date and
-    note. ``linked``: the vote still has a TOP."""
+    note. ``linked``: the vote still has a TOP. ``agenda_items``: the sitting's
+    items, to name a sub-item where the TOP id repeats."""
     lines = []
     for review in reviews:
         entry = review.entry
         when = _german_date(entry.reviewed_on)
+        top = _link_review_top(review, agenda_items)
         if entry.action == "drop":
-            text = (f"Ein Abgleich verband diese Abstimmung {'auch ' if linked else ''}mit {entry.top_id}; "
+            text = (f"Ein Abgleich verband diese Abstimmung {'auch ' if linked else ''}mit {top}; "
                     f"die Prüfung vom {when} ergab, dass sie nicht dazu gehört: {entry.note}")
         else:
-            text = f"Die Zuordnung zu {entry.top_id} ist nicht sicher geprüft (Prüfung vom {when}): {entry.note}"
+            text = f"Die Zuordnung zu {top} ist nicht sicher geprüft (Prüfung vom {when}): {entry.note}"
         lines.append(f'<p class="vote-state-note vote-link-review">{html.esc(text)}</p>')
     return "".join(lines)
 
@@ -644,7 +659,8 @@ def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None
         if vote.get("inverted"):
             explanation = '<p class="vote-state-note">Abgestimmt wurde über die Empfehlung, den Antrag abzulehnen. Ja = Antrag ablehnen · Nein = Antrag annehmen</p>'
         explanation += _link_review_html(panel.link_reviews.get(derive.vote_identity(vote)) or [],
-                                         first_item.get(derive.vote_identity(vote)) is not None)
+                                         first_item.get(derive.vote_identity(vote)) is not None,
+                                         panel.report.get("agenda_items") or [])
 
         panels.append(
             f'<section class="vote-panel"{_panel_id(vote, item, first_item, anchored)}>'

@@ -4,7 +4,9 @@ and a recorded command runner. No test calls gh, pushes, tags or uploads."""
 from __future__ import annotations
 
 import contextlib
+import csv
 import fnmatch
+import gzip
 import hashlib
 import io
 import json
@@ -149,7 +151,7 @@ class ReleaseTestCase(unittest.TestCase):
         # The synthetic store reuses real sitting numbers (20/101) the shipped
         # review names, so this repository reviews nothing; the export below
         # reads its codebook inputs from here.
-        (cls.repo / b.CODEBOOK_INPUT_FILES["vote_links"]).write_text('{"entries": [\n]}\n', encoding="utf-8")
+        (cls.repo / b.CODEBOOK_INPUT_FILES["vote_links"]).write_text(cls.vote_links_text(), encoding="utf-8")
         git(cls.repo, "add", "-A")
         git(cls.repo, "commit", "-qm", "inputs")
         cls.head = git(cls.repo, "rev-parse", "HEAD")
@@ -178,6 +180,15 @@ class ReleaseTestCase(unittest.TestCase):
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
         cls.stored = sorted((row["document_number"], row["date"]) for row in publish._csv_rows(cls.exports / cls.manifest["generation"] / protocols))
+
+    #: The reviewed vote links this class's export and commit carry: raw entries (``vote_link_entry``).
+    vote_link_entries: list[dict] = []
+
+    @classmethod
+    def vote_links_text(cls) -> str:
+        if not cls.vote_link_entries:
+            return '{"entries": [\n]}\n'
+        return publish.reviewed_vote_links.dump(publish.reviewed_vote_links.check({"entries": cls.vote_link_entries}))
 
     @classmethod
     def prepare_store(cls, conn) -> None:
@@ -1113,30 +1124,59 @@ class PublishTests(ReleaseTestCase):
                 self.assert_refused(code, stderr, "coverage.excluded")
 
 
-class VoteLinkReviewGateTests(ReleaseTestCase):
+def vote_link_entry(**fields) -> dict:
+    """A reviewed entry for v1 of the seed (20/100, T1), right and made by the rule unless ``fields`` say otherwise."""
+    return {"protocol": "20/100", "vote_id": "v1", "top_id": "T1", "top_occurrence": 1, "heading_starts": "TOP 1 Haushalt",
+            "page_start": None, "verdict": "right", "pattern": "-", "action": "none", "note": "", "evidence": "",
+            "reviewer": "", "source": "plan vote-pr-c", **fields}
+
+
+def contest_v1(conn) -> None:
+    """v1 under TOP 1 of 20/100, placed by its Einzelplan: a contested vote."""
+    with conn:
+        conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'einzelplan' WHERE id = 'v1'")
+
+
+class ExportedLinksTestCase(ReleaseTestCase):
+    """A release test case that can commit other reviewed vote links than its export holds."""
+
+    def commit_entries(self, entries: list[dict] | None) -> str:
+        """A commit of the test repository whose scripts/reviewed_vote_links.json holds ``entries``
+        (None: no such file). The file and the branch are put back, so the next test sees them unchanged."""
+        path = self.repo / "scripts" / "reviewed_vote_links.json"
+        relative = "scripts/reviewed_vote_links.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            if entries is None:
+                git(self.repo, "rm", "-q", relative)
+            else:
+                path.write_text(publish.reviewed_vote_links.dump(publish.reviewed_vote_links.check({"entries": entries})), encoding="utf-8")
+            git(self.repo, "commit", "-qam", "entries", "--allow-empty")
+            return git(self.repo, "rev-parse", "HEAD")
+        finally:
+            path.write_text(original, encoding="utf-8")
+            git(self.repo, "add", relative)
+            git(self.repo, "commit", "-qam", "restore", "--allow-empty")
+
+    @property
+    def generation(self) -> Path:
+        return self.exports_copy / self.manifest["generation"]
+
+    def check_links(self, entries: list[dict] | None, *, manifest: dict | None = None) -> dict:
+        return publish.vote_link_review(manifest or self.manifest, self.generation, self.repo, self.commit_entries(entries))
+
+
+class VoteLinkReviewGateTests(ExportedLinksTestCase):
     """Owner decision 6, amended 2026-11-21 (docs/plans/vote-pr-c.md, section 5):
     --publish refuses a contested vote link without a right entry."""
 
     @classmethod
     def prepare_store(cls, conn) -> None:
-        # v1 under TOP 1 of 20/100, placed by its Einzelplan: a contested vote.
-        with conn:
-            conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'einzelplan' WHERE id = 'v1'")
+        contest_v1(conn)
 
     def entries_commit(self, **fields) -> str:
         """A commit of the test repository whose scripts/reviewed_vote_links.json holds one entry for v1."""
-        entry = {"protocol": "20/100", "vote_id": "v1", "top_id": "T1", "top_occurrence": 1, "heading_starts": "TOP 1 Haushalt",
-                 "page_start": None, "verdict": "right", "pattern": "-", "action": "none", "note": "", "evidence": "",
-                 "reviewer": "", "source": "plan vote-pr-c", **fields}
-        path = self.repo / "scripts" / "reviewed_vote_links.json"
-        original = path.read_text(encoding="utf-8")
-        try:
-            path.write_text(publish.reviewed_vote_links.dump(publish.reviewed_vote_links.check({"entries": [entry]})), encoding="utf-8")
-            git(self.repo, "commit", "-qam", "entries")
-            return git(self.repo, "rev-parse", "HEAD")
-        finally:
-            path.write_text(original, encoding="utf-8")
-            git(self.repo, "commit", "-qam", "restore")
+        return self.commit_entries([vote_link_entry(**fields)])
 
     # Value: protects=a contested vote link (a later rule step decided it) cannot be published unreviewed, and a dry run names every one; fails_when=run_release skips the review gate or gates only votes on two or more TOPs; why_new=owner decision of 2026-11-21; seam=main
     def test_publish_refuses_an_unreviewed_contested_vote_and_a_dry_run_names_it(self) -> None:
@@ -1149,16 +1189,164 @@ class VoteLinkReviewGateTests(ReleaseTestCase):
         self.assertIn("--publish would refuse: 1 vote link(s) need a review before release", stdout)
         self.assertIn("  20/100 vote v1 T1 #1: contested link (einzelplan, 1 TOP(s)) has no reviewed entry", stdout)
 
-    def test_a_reviewed_link_passes_and_a_wrong_or_moved_entry_is_refused(self) -> None:
-        generation = self.exports_copy / self.manifest["generation"]
+    # Value: protects=the dry run says how many reviewed entries the gate checked and how many it skipped, next to the refusal, also when nothing is skipped (TODOS item 21); fails_when=the skipped count is dropped or printed only with a refusal; why_new=item 21; seam=main
+    def test_a_dry_run_prints_the_checked_and_skipped_entries_beside_the_refusal(self) -> None:
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        lines = stdout.splitlines()
+        count = "vote links: 0 reviewed entries checked, 0 skipped (their sitting is not in the export)"
+        self.assertIn(count, lines)
+        self.assertTrue(lines[lines.index(count) + 1].startswith("--publish would refuse: 1 vote link(s) need a review"))
 
+    def test_a_reviewed_link_passes_and_a_wrong_or_moved_entry_is_refused(self) -> None:
         def refusals(**fields) -> list[str]:
-            return publish.vote_link_review_refusals(self.manifest, generation, self.repo, self.entries_commit(**fields))
+            return publish.vote_link_review(self.manifest, self.generation, self.repo, self.entries_commit(**fields))["refusals"]
 
         self.assertEqual(refusals(), [])
         self.assertIn("20/100 vote v1 T1 #1: contested link is reviewed wrong", refusals(verdict="wrong", pattern="A", action="rule"))
         self.assertEqual(refusals(page_start=5), ["20/100 vote v1 T1 #1: the TOP starts on page None, not 5"])
-        self.assertEqual(refusals(heading_starts="TOP 2"), ["20/100 vote v1 T1 #1: the TOP's heading no longer starts 'TOP 2'"])
+        self.assertEqual(refusals(heading_starts="TOP 1"), ["20/100 vote v1 T1 #1: the TOP's heading starts 'TOP 1 Haushalt', not 'TOP 1'"])
+
+
+class VoteLinkReviewedReleaseTests(ExportedLinksTestCase):
+    """A release whose contested link is reviewed goes out; entries of sittings the export lacks are counted."""
+
+    vote_link_entries = [vote_link_entry(), vote_link_entry(protocol="18/1", vote_id="gone", top_id="T9", heading_starts="")]
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        contest_v1(conn)
+
+    # Value: protects=--publish passes with every contested link reviewed, and a dry run says one entry was skipped for its sitting; fails_when=the gate refuses a reviewed export, or the skipped count is lost; why_new=every earlier --publish test ran with an unreviewed or empty file (TODOS items 21, 22); seam=main
+    def test_publish_passes_when_every_contested_link_is_reviewed(self) -> None:
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("vote links: 1 reviewed entries checked, 1 skipped (their sitting is not in the export)", stdout.splitlines())
+        self.assertNotIn("vote link(s) need a review", stdout)
+        shutil.rmtree(self.out)
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(len(self.runner.gh("release", "create")), 1)
+
+    def test_the_counts_come_back_with_the_refusals(self) -> None:
+        result = self.check_links(self.vote_link_entries)
+        self.assertEqual({key: result[key] for key in ("refusals", "contested", "reviewed", "skipped")},
+                         {"refusals": [], "contested": 1, "reviewed": 1, "skipped": 1})
+
+
+class VoteLinkDropAndFlagReleaseTests(ExportedLinksTestCase):
+    """A flag and a drop travel through the exported CSVs: the note column, the review table, the reverse check."""
+
+    NOTE = "Aufruf unklar"
+    FLAG = vote_link_entry(action="flag", note=NOTE, source="sheet 2026-12-01")
+    DROP = vote_link_entry(protocol="20/101", vote_id="v2", heading_starts="TOP 1 Zweite Sitzung", verdict="wrong", action="drop",
+                           note="gehört zu TOP 2", source="sheet 2026-12-01")
+    vote_link_entries = [FLAG, DROP]
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        now = "2026-12-01T00:00:00Z"
+        with conn:
+            # v1: a link the review flagged, with its note and record.
+            conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'match' WHERE id = 'v1'")
+            conn.execute("UPDATE agenda_item_votes SET review_note = ? WHERE vote_id = 'v1'", (cls.NOTE,))
+            conn.execute("INSERT INTO vote_link_reviews(vote_id, protocol, top_id, top_occurrence, heading, action, note, reviewed_on) "
+                         "VALUES ('v1', '20/100', 'T1', 1, 'TOP 1 Haushalt', 'flag', ?, '2026-12-01')", (cls.NOTE,))
+            # v2: a link the review dropped, so the vote has none left.
+            conn.execute("UPDATE votes SET protocol_id = '5802', top_link_step = 'none' WHERE id = 'v2'")
+            conn.execute("DELETE FROM agenda_item_votes WHERE vote_id = 'v2'")
+            conn.execute("INSERT INTO vote_link_reviews(vote_id, protocol, top_id, top_occurrence, heading, action, note, reviewed_on) "
+                         "VALUES ('v2', '20/101', 'T1', 1, 'TOP 1 Zweite Sitzung', 'drop', 'gehört zu TOP 2', '2026-12-01')")
+            # v3: a plain link nothing reviewed.
+            conn.execute("INSERT INTO votes(id, date, topic, title, description, detail_url, yes_count, no_count, abstain_count, "
+                         "absent_count, top_link_step, protocol_id, created_at, updated_at) "
+                         "VALUES ('v3', '2024-05-15', 'Topic 3', 'Dritte Abstimmung', 'desc', 'https://example.test/v3', 1, 1, 0, 0, "
+                         "'match', '5801', ?, ?)", (now, now))
+            conn.execute("INSERT INTO agenda_item_votes(agenda_item_id, vote_id, basis) VALUES ('ai-5801', 'v3', 'title')")
+
+    # Value: protects=the release gate reads a flag (note column, review row) and a drop (no link, review row) from the exported CSVs, and refuses an entry that is gone or has another note; fails_when=the int parse of top_occurrence, the empty note read as "" or the reverse "no acting entry names it" check breaks on CSV text; why_new=VoteLinkReviewGateTests covered only none and rule entries (TODOS item 46); seam=vote_link_review
+    def test_a_flag_and_a_drop_pass_through_the_exported_csvs(self) -> None:
+        result = self.check_links([self.FLAG, self.DROP])
+        self.assertEqual((result["refusals"], result["reviewed"], result["skipped"]), ([], 2, 0))
+        gone = self.check_links([])["refusals"]
+        self.assertEqual(len(gone), 2, gone)
+        self.assertTrue(any("20/100 vote v1 T1 #1: the store holds a reviewed flag, but no acting entry" in line for line in gone))
+        self.assertTrue(any("20/101 vote v2 T1 #1: the store holds a reviewed drop, but no acting entry" in line for line in gone))
+        other = self.check_links([{**self.FLAG, "note": "anders"}, self.DROP])["refusals"]
+        self.assertEqual(len(other), 1, other)
+        self.assertIn("the flagged link carries the note 'Aufruf unklar', not the entry's", other[0])
+
+    def test_the_whole_release_goes_out_with_a_flag_and_a_drop(self) -> None:
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
+
+
+class VoteLinkExportReadTests(ExportedLinksTestCase):
+    """What the gate does with an export or a commit it cannot read: a ReleaseError that says so, never a traceback."""
+
+    def table(self, name: str) -> Path:
+        [entry] = [file for file in self.manifest["files"] if file["name"].startswith(f"{name}-")]
+        return self.generation / entry["name"]
+
+    def edit_table(self, name: str, edit) -> None:
+        path = self.table(name)
+        rows = publish._csv_rows(path)
+        fields = list(rows[0])
+        fields, rows = edit(fields, rows)
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def refused(self, message: str, **kwargs) -> None:
+        with self.assertRaisesRegex(publish.ReleaseError, message):
+            self.check_links([], **kwargs)
+
+    def test_a_commit_without_the_file_is_one_refusal_with_no_counts(self) -> None:
+        result = self.check_links(None)
+        self.assertEqual(len(result["refusals"]), 1)
+        self.assertIn("holds no scripts/reviewed_vote_links.json", result["refusals"][0])
+        self.assertEqual((result["contested"], result["reviewed"], result["skipped"]), (0, 0, 0))
+
+    def test_a_broken_entries_file_is_a_release_error(self) -> None:
+        path = self.repo / "scripts" / "reviewed_vote_links.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            path.write_text("{", encoding="utf-8")
+            git(self.repo, "commit", "-qam", "broken")
+            commit = git(self.repo, "rev-parse", "HEAD")
+        finally:
+            path.write_text(original, encoding="utf-8")
+            git(self.repo, "commit", "-qam", "restore")
+        with self.assertRaisesRegex(publish.ReleaseError, "is not valid JSON"):
+            publish.vote_link_review(self.manifest, self.generation, self.repo, commit)
+
+    def test_a_missing_or_doubled_table_is_a_release_error(self) -> None:
+        files = self.manifest["files"]
+        [entry] = [file for file in files if file["name"].startswith("agenda_items-")]
+        self.refused("lists 0 agenda_items tables, not one", manifest={**self.manifest, "files": [f for f in files if f is not entry]})
+        self.refused("lists 2 agenda_items tables, not one", manifest={**self.manifest, "files": [*files, dict(entry)]})
+
+    def test_an_unreadable_table_is_a_release_error(self) -> None:
+        self.table("votes").write_bytes(b"not gzip at all")
+        self.refused("cannot read the exported votes table")
+
+    def test_a_table_without_a_needed_column_is_a_release_error(self) -> None:
+        self.edit_table("agenda_items", lambda fields, rows: ([f for f in fields if f != "heading"], [{k: v for k, v in r.items() if k != "heading"} for r in rows]))
+        self.refused("cannot read the exported agenda_items table")
+
+    def test_a_link_to_an_unknown_agenda_item_is_a_release_error(self) -> None:
+        self.edit_table("agenda_item_votes", lambda fields, rows: (fields, [*rows, {**rows[0], "agenda_item_id": "nowhere"}]))
+        self.refused("do not fit their agenda items")
+
+    # Value: protects=an export with a blank item_index or an unknown top_link_step is a ReleaseError naming the item or the vote, not a TypeError traceback or a step the rule never writes (TODOS items 21, 38); fails_when=the sort compares None or the step goes unchecked; why_new=items 21, 38; seam=vote_link_review
+    def test_a_blank_item_index_is_a_release_error(self) -> None:
+        self.edit_table("agenda_items", lambda fields, rows: (fields, [{**rows[0], "item_index": ""}, *rows[1:]]))
+        self.refused("agenda item .* has no item_index")
+
+    def test_an_unknown_link_step_is_a_release_error(self) -> None:
+        self.edit_table("votes", lambda fields, rows: (fields, [{**rows[0], "top_link_step": "guess"}, *rows[1:]]))
+        self.refused(r"exported vote v1 has top_link_step 'guess', not one of none, match")
 
 
 class MissingSittingTests(ReleaseTestCase):
