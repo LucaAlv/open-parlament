@@ -568,6 +568,19 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertIn("21/1 R9: reviewed, would_be speech, 50 words -> reviewed, would_be beitrag, 50 words", units)
         reasons = out.split("== withheld units (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
         self.assertIn("reviewed 1 -> 1 =", re.sub(r"[ \t]+", " ", reasons))
+        # Extended by /gstack-ship test coverage audit, 2026-12-19.
+        # Value: protects=a withheld unit's would_be flip alone is a move shared_moves names, which holds the daily update,
+        #   and a unit read as unreviewed counts as a withheld Rede; fails_when=the would_be quantity is left out for units,
+        #   or the Rede count takes speech only; why_new=only turns had a shared_moves case, and every counted row was
+        #   speech; seam=none; no_claim=the real store (tiny fixture stores)
+        self.assertEqual([(move.where, move.names) for move in compare.shared_moves(old, new)],
+                         [("21/1", ("would_be of withheld units",))])
+        shutil.rmtree(self.tmp / "o")
+        shutil.rmtree(self.tmp / "n")
+        old, new = self.withheld_stores("beitrag", "unreviewed")
+        _, out, _ = run(old, new)
+        self.assertEqual(line_of(self.section(out, "withheld Reden: units and nested turns that would be one"), "units"),
+                         "units 0 -> 1 +1")
         shutil.rmtree(self.tmp / "o")
         shutil.rmtree(self.tmp / "n")
         old, new = self.withheld_stores("speech", "beitrag", old_schema18=True)

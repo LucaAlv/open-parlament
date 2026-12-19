@@ -1534,6 +1534,20 @@ class EraseOneTests(unittest.TestCase):
         # Without the readings the erased record would count differently: the comparison names it.
         lost = dip.parse_protocol_xml(xml, reviewed=[erase("R2", "102")])
         self.assertEqual(check_withhold_one.compare_erased(base, lost, picked), ["T1 R2: readings changed"])
+        # Extended by /gstack-ship test coverage audit, 2026-12-19.
+        # Value: protects=the erase corpus check names each reading an erased unit loses alone (unit, nested turn, own
+        #   marker) and leaves the TOP's other withhold entry in force; fails_when=_readings stops comparing one of the
+        #   three, or check_erase_picks drops entries it does not replace; why_new=the case above loses all three at
+        #   once and lists one entry; seam=none; no_claim=the real sittings (synthetic XML)
+        for part, changed in (("unit", {"reads_as": "kurzintervention", "turns": TURNS}),
+                              ("nested turn", {"reads_as": "rede", "turns": {**TURNS, "2": "zwischenfrage"}}),
+                              ("own marker", {"reads_as": "rede", "turns": {**TURNS, "5": "erklaerung"}})):
+            with self.subTest(part):
+                other = dip.parse_protocol_xml(xml, reviewed=[erase("R2", "102", **changed)])
+                self.assertEqual(check_withhold_one.compare_erased(base, other, picked), ["T1 R2: readings changed"])
+        two = sitting(rede("R1", "101", "Eins"), nested_rede(), rede("R3", "103", "Drei"))
+        kept = check_withhold_one.check_sitting_erase(two, [held, {**withhold("R3", "103"), "reads_as": "rede"}])
+        self.assertEqual(kept["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
         # A sitting with no reviewed unit has no such pick set.
         self.assertNotIn("erase-reviewed", check_withhold_one.check_sitting_erase(THREE, []))
 

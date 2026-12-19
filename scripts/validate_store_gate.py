@@ -107,7 +107,7 @@ import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
 from sqlite_open import STORE_RELATIVE, open_readonly  # noqa: E402
 from stable_ids import canonical_dip_person_id, key_prefix  # noqa: E402
-import validate_dip_protocol  # noqa: E402
+import validate_dip_protocol  # noqa: E402  diff-guard-ok: follows the sys.path insert, as the imports above
 BUILD = SCRIPTS / "build_site.py"
 # The figures of the last combined A1/A2 run (docs/plans/a1-scratch-validation.json,
 # 2026-10-05), which this gate is measured against.
