@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import io
+import itertools
 import json
 import os
 import plistlib
@@ -19,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
+import person_registry
 import update_store
 from test_compare_store_values import make_output
 
@@ -38,6 +40,7 @@ class FakeTools(update_store.Tools):
         self.version = "2026.12.17"
         self.commands: list[tuple[str, ...]] = []
         self.notices: list[str] = []
+        self.notification_shown = True
         self.exit_codes: dict[str, int] = {}
         self.log_text: dict[str, str] = {}
         self.receipt = {"checks": {"replay_exit_0": True, "all_passed": True}}
@@ -58,6 +61,7 @@ class FakeTools(update_store.Tools):
 
     def notify(self, text):
         self.notices.append(text)
+        return self.notification_shown
 
     def step(self, command):
         if command[0] == "prefetch_dip_bulk.py":
@@ -75,7 +79,7 @@ class FakeTools(update_store.Tools):
         self.commands.append((step, *command))
         self.before.get(step, lambda: None)()
         log.write_text(self.log_text.get(step, ""), encoding="utf-8")
-        if step == "update" and not self.exit_codes.get(step):
+        if step == "update" and (not self.exit_codes.get(step) or "[summary]" in self.log_text.get(step, "")):
             site = Path(command[command.index("--output-dir") + 1])
             shutil.copyfile(self.fetched / "data/open-parlament.sqlite", site / "data/open-parlament.sqlite")
         if step == "gate":
@@ -94,6 +98,8 @@ class UpdateStoreTestCase(unittest.TestCase):
         private = update_store.private_dir(self.site)
         private.mkdir(mode=0o700)
         (private / "mark").write_text("old")
+        (private / "mdb-stammdaten.zip").write_text("Stand 1")
+        self.store_update = self.work / "context" / "store-update"
         self.tools = FakeTools(self.work)
 
     def main(self, *args, now=NOW):
@@ -148,6 +154,14 @@ class RunTests(UpdateStoreTestCase):
         code, output = self.main("run")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.tools.steps(), ["replay", "update", "replay", "gate", "export", "release"])
+
+    # Value: protects=a store from before schema 12 is updated too; fails_when=every step runs and the report then stops with "no such table"; why_new=review, 2026-12-18; seam=main over a store without the table
+    def test_a_table_the_old_store_lacks_has_no_count(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.site / "data/open-parlament.sqlite")) as conn, conn:
+            conn.execute("DROP TABLE withheld_units")
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("| Withheld Reden | – | 0 |", self.report())
 
     # Value: protects=a day without new sittings costs one check and disturbs nobody; fails_when=it copies, builds or notifies; why_new=the job runs daily, sittings come in about 20 weeks a year; seam=main
     def test_a_day_without_new_sittings_stops_after_the_check(self) -> None:
@@ -248,6 +262,142 @@ class NoteTests(UpdateStoreTestCase):
         self.assertIn("No release dry run", self.report())
 
 
+class RefetchTests(UpdateStoreTestCase):
+    """The build exits 1 for every sitting it skipped, and for much else."""
+
+    def the_build_skips(self, *skipped, reason="source_unavailable", **stopped):
+        """The end of the log of a build that fetched everything but ``skipped``."""
+        tried = ["21/108", "21/109", "21/110", "21/111"]
+        protocols = [{"dokumentnummer": number, "dossier_failure_reasons": [reason] if number in skipped else []} for number in tried]
+        protocols.append({"dokumentnummer": "21/7", "dossier_failure_reasons": ["excluded"]})
+        lines, _failing = update_store.build_site.acquisition_summary_lines(protocols, **stopped)
+        self.tools.exit_codes["update"] = 1
+        self.tools.log_text["update"] = "[summary] 2 newly withheld unit(s), outside every count (ADR 0005):\n  21/110: 2\nindex.html\n" + "\n".join(lines) + "\n"
+        self.tools.missing = update_store.Missing(["21/110", "21/111"], ["21/109"], [])
+
+    # Value: protects=one old sitting that cannot be fetched again does not keep the new ones out, and the report names it; fails_when=the build's exit 1 for it stops every daily run, or it goes unmentioned; why_new=the retry comes weekly and each failure stopped the whole update (review of PR 301, 2026-12-17); seam=main with the build's own summary lines; no_claim=that the build keeps the cached report (build_site.merge_detail_entries)
+    def test_an_old_sitting_that_cannot_be_fetched_again_does_not_stop_the_new_ones(self) -> None:
+        self.the_build_skips("21/109")
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.sittings(), sorted(NEW))
+        self.assertIn("Fetched: 21/110, 21/111\n", self.report())
+        self.assertIn("## Not fetched again\n\n- 21/109: source_unavailable\n", self.report())
+        self.assertNotIn("21/7", self.report())
+        self.assertEqual(self.tools.notices, ["Store updated: 21/110, 21/111."])
+
+    # Value: protects=several old sittings that fail for one reason do not keep the new ones out either; fails_when=only the first of "21/108, 21/109" is read from the summary line, or the pair reads as one unknown sitting; why_new=every test above skips one old sitting (coverage audit, 2026-12-19); seam=main with the build's own summary lines
+    def test_two_old_sittings_that_fail_alike_do_not_stop_the_new_ones(self) -> None:
+        self.the_build_skips("21/108", "21/109")
+        self.tools.missing = update_store.Missing(["21/110", "21/111"], ["21/108", "21/109"], [])
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("## Not fetched again\n\n- 21/108: source_unavailable\n- 21/109: source_unavailable\n", self.report())
+
+    # Value: protects=a stored cut sitting whose replaced file cannot be fetched does not keep the new ones out either, and is tried weekly; fails_when=it counts as new, so every daily run stops, or each night clones and checks the store for nothing; why_new=only sittings to fetch again could be skipped (review, 2026-12-19); seam=main with the build's own summary lines, on three dates; no_claim=that the check counts a replaced file as new (ToolsTests)
+    def test_a_replaced_file_that_cannot_be_fetched_does_not_stop_the_new_ones(self) -> None:
+        self.the_build_skips("21/109")
+        self.tools.missing = update_store.Missing(["21/109", "21/110", "21/111"], [], [])
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.sittings(), sorted(NEW))
+        self.assertIn("Fetched: 21/110, 21/111\n", self.report())
+        self.assertIn("## Not fetched again\n\n- 21/109: source_unavailable\n", self.report())
+        self.tools.missing = update_store.Missing(["21/109"], [], [])
+        self.tools.commands.clear()
+        self.main("run", now=NOW + timedelta(days=6))
+        self.assertEqual(self.tools.commands, [])
+        self.main("run", now=NOW + timedelta(days=7))
+        self.assertEqual(self.tools.steps()[0], "update")
+
+    # Value: protects=an update held while a replaced file could not be fetched goes on saying that it waits; fails_when=the weekly wait for that file hides it behind "nothing to fetch"; why_new=the wait came with the test above; seam=main on three days
+    def test_a_held_update_still_waits_although_a_file_could_not_be_fetched(self) -> None:
+        self.main("run")
+        self.the_build_skips("21/109")
+        self.tools.missing = update_store.Missing(["21/109"], [], [])
+        self.tools.exit_codes["gate"] = 1
+        self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
+        self.assertIn("still waits for a decision", self.main("run", now=NOW + timedelta(days=2))[1])
+
+    # Value: protects=an update that was held or stopped after such a file could not be fetched is made up for the next day, also when the run between them could not even make its copy; fails_when=the file counts as tried although no update ended, so the runs say "nothing to fetch" for a week; why_new=two conditions that guessed it from other notes were wrong (review, 2026-12-19); seam=main on four days, the replay or the gate stopped, then the copy made anew while a build holds the lock
+    def test_an_unfinished_update_is_tried_again_the_next_day(self) -> None:
+        for held in (False, True):
+            for copy in ("kept", "made anew"):
+                with self.subTest(held=held, copy=copy):
+                    self.setUp()
+                    self.main("run")
+                    self.the_build_skips("21/109")
+                    self.tools.missing = update_store.Missing(["21/109"], [], [])
+                    step = "gate" if held else "replay"
+                    self.tools.exit_codes[step] = 1
+                    self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+                    self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD if held else 2)
+                    del self.tools.exit_codes[step]
+                    if copy == "made anew":
+                        (self.site / "data/cached-since.json").write_text("{}")
+                        with person_registry.writer_lock(update_store.store_path(self.site)):
+                            self.assertEqual(self.main("run", now=NOW + timedelta(days=2))[0], 2)
+                    self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+                    self.tools.commands.clear()
+                    code, output = self.main("run", now=NOW + timedelta(days=3))
+                    self.assertEqual((code, self.tools.steps()[:1]), (0, ["update"]), output)
+
+    # Value: protects=what an earlier run fetched into the held copy stays a gain when the next fetch of that sitting fails; fails_when=it reads as a figure that moved unseen, so the update waits for a person for a false reason; why_new=the failed sitting left the list of those fetched again (review, 2026-12-19); seam=main on two days over two real stores
+    def test_what_the_held_copy_gained_stays_a_gain_when_the_next_fetch_fails(self) -> None:
+        self.fetch_brings(protocols=NEW, votes=[("v9", "2026-03-04", "21/109", "yes", "SPD")])
+        self.tools.missing = update_store.Missing(["21/110", "21/111"], ["21/109"], [])
+        self.tools.exit_codes["gate"] = 1
+        self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+        self.assertEqual(self.main("run")[0], update_store.HELD)
+        self.assertNotIn("moved in", self.report())
+        del self.tools.exit_codes["gate"]
+        self.the_build_skips("21/109")
+        self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+        code, output = self.main("run", now=NOW + timedelta(days=1))
+        self.assertEqual(code, 0, output)
+        self.assertIn("Fetched: 21/110, 21/111, 21/109\n", self.report())
+        self.assertIn("## Added to sittings the store already held\n\n- 21/109", self.report())
+        self.assertNotIn("Not fetched again", self.report())
+
+    # Value: protects=what counts as fetched is what the copy at hand holds, also a new sitting; fails_when=a new sitting in the held copy that cannot be fetched a second time stops the run, or a copy made anew trusts the fetches of the one thrown away; why_new=two mutations survived (review, 2026-12-19); seam=main on two days, with and without --fresh
+    def test_only_the_copy_at_hand_counts_as_fetched(self) -> None:
+        for number, options, expected in (("21/110", (), 0), ("21/110", ("--fresh",), 2), ("21/109", ("--fresh",), update_store.HELD)):
+            with self.subTest(number, options=options):
+                self.setUp()
+                self.fetch_brings(protocols=NEW, votes=[("v9", "2026-03-04", "21/109", "yes", "SPD")])
+                self.tools.missing = update_store.Missing(["21/110", "21/111"], ["21/109"], [])
+                self.tools.exit_codes["gate"] = 1
+                self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+                self.main("run")
+                del self.tools.exit_codes["gate"]
+                self.the_build_skips(number)
+                self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+                code, output = self.main("run", *options, now=NOW + timedelta(days=1))
+                self.assertEqual(code, expected, output)
+
+    # Value: protects=a sitting nothing was fetched for may not change; fails_when=what moved in it reads as what the fetch added; why_new=the sitting stays in the list of those fetched again; seam=main over two real stores
+    def test_a_sitting_not_fetched_again_may_not_gain_anything(self) -> None:
+        self.fetch_brings(protocols=NEW, votes=[("v9", "2026-03-04", "21/109", "yes", "SPD")])
+        self.the_build_skips("21/109")
+        self.assertEqual(self.main("run")[0], update_store.HELD)
+        self.assertIn("moved in a sitting the store already held: 21/109", self.report())
+
+    # Value: protects=every other failed build still stops the run; fails_when=a new sitting is left out, an outage or a failed rebuild passes as a skipped sitting; why_new=they share exit code 1; seam=main with the build's own summary lines, and a log without them
+    def test_every_other_failed_build_still_stops_the_run(self) -> None:
+        for name, skipped, stopped in (("a new sitting", ["21/109", "21/110"], {}), ("an outage", ["21/109"], {"dip_stopped": "timed out"}),
+                                       ("only excluded", [], {}), ("no summary", ["21/109"], {})):
+            with self.subTest(name):
+                self.setUp()
+                self.the_build_skips(*skipped, **stopped)
+                if name == "no summary":
+                    self.tools.log_text["update"] = "[summary] 2 newly withheld unit(s), outside every count (ADR 0005):\n  21/109: 2\nerror: the rebuild failed\n"
+                code, output = self.main("run")
+                self.assertEqual(code, 2, output)
+                self.assertEqual(self.sittings(), sorted(OLD))
+                self.assertIn("the step update stopped (exit 1)", self.failure())
+
+
 class FailureTests(UpdateStoreTestCase):
     def assert_failed(self, *fragments, now=NOW):
         code, output = self.main("run", now=now)
@@ -310,25 +460,6 @@ class FailureTests(UpdateStoreTestCase):
             self.assertNotIn("unchanged", text)
             self.assertIn("The store was replaced", text)
 
-    # Value: protects=a swap that fails halfway is undone or finished at once; fails_when=the site is missing until the next command; why_new=only the next run repaired it; seam=main, one rename refused
-    def test_a_refused_rename_leaves_a_whole_store(self) -> None:
-        rename = Path.rename
-        for refused in range(4):
-            with self.subTest(refused):
-                self.setUp()
-                calls = []
-
-                def failing(path, target):
-                    calls.append(target)
-                    if len(calls) == refused + 1:
-                        raise OSError("no")
-                    return rename(path, target)
-
-                with mock.patch.object(Path, "rename", failing):
-                    code, output = self.main("run")
-                self.assertEqual((code, self.sittings()), (0, sorted(NEW)) if refused == 3 else (2, sorted(OLD)), output)
-                self.assertEqual((update_store.private_dir(self.site) / "mark").read_text(), "old")
-
 
 class AfterHoldTests(UpdateStoreTestCase):
     def setUp(self) -> None:
@@ -350,6 +481,49 @@ class AfterHoldTests(UpdateStoreTestCase):
         code, output = self.main("run", now=NOW + timedelta(days=1))
         self.assertEqual((code, self.tools.commands, self.tools.notices), (0, [], []))
         self.assertIn("still waits for a decision", output)
+
+    # Value: protects=a held copy built with Stammdaten that were replaced since is not put in place or waited on; fails_when=only the site directory counts, so the run says the update still waits; why_new=the file lies in the private directory (review of PR 301, 2026-12-17); seam=main run and accept
+    def test_new_stammdaten_start_a_held_update_again(self) -> None:
+        private = update_store.private_dir(self.site)
+        (private / "mdb-stammdaten.zip").write_text("Stand 2")
+        self.assertIn("the store changed", self.main("accept")[1])
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
+        self.assertIn("update", self.tools.steps())
+        self.assertEqual((update_store.private_dir(self.candidate) / "mdb-stammdaten.zip").read_text(), "Stand 2")
+
+    # Value: protects=a held update waits while builds and exports come and go; fails_when=the lock file, an export or the cross-check report reads as a changed store, so every night runs the update again; why_new=the private directory now counts; seam=main
+    def test_other_private_files_do_not_start_it_again(self) -> None:
+        private = update_store.private_dir(self.site)
+        with person_registry.writer_lock(update_store.store_path(self.site)):
+            (private / "seat-crosscheck.json").write_text("{}")
+        (private / "exports").mkdir()
+        (private / "exports/copy").write_text("x")
+        self.assertIn("still waits for a decision", self.main("run")[1])
+        self.assertEqual(self.tools.commands, [])
+
+    # Value: protects=the owner learns of a held update even if the first notification failed; fails_when=it is announced once, to nobody, or every night; why_new=the exit code of osascript was ignored (review of PR 301, 2026-12-17); seam=main on four dates, waiting and with the checks repeated
+    def test_a_notification_that_failed_is_sent_again_once(self) -> None:
+        for again in ((), ("--fresh",)):
+            with self.subTest(again):
+                UpdateStoreTestCase.setUp(self)
+                self.tools.exit_codes["gate"] = 1
+                self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+                sent = []
+                for day, shown, options in ((0, False, ()), (1, False, again), (2, True, again), (3, True, again)):
+                    self.tools.notification_shown = shown
+                    self.main("run", *options, now=NOW + timedelta(days=day))
+                    sent.append(len(self.tools.notices))
+                self.assertEqual(sent, [1, 2, 3, 3])
+                self.assertIn("needs a decision", self.tools.notices[-1])
+
+    # Value: protects=accept works without the report, and says what it put in place; fails_when=a missing report.md stops it after the swap; why_new=accept read the report only after the swap (review of PR 301, 2026-12-17); seam=main accept
+    def test_accept_without_the_report_writes_a_short_one(self) -> None:
+        (self.store_update / "report.md").unlink()
+        code, output = self.main("accept")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.sittings(), sorted(NEW))
+        self.assertIn("**Accepted: the store was replaced.**", self.report())
+        self.assertIn("21/110, 21/111", self.report())
 
     # Value: protects=once scripts/ changed (a reviewed entry, a rule), the next run checks again and fetches only what is still missing; fails_when=it clones the old store and asks DIP for everything again, or never runs; why_new=the fetch of seven sittings took 22 minutes; seam=main twice, a file marks the copy
     def test_changed_code_resumes_the_held_copy(self) -> None:
@@ -447,6 +621,15 @@ class UnindexedTests(UpdateStoreTestCase):
         self.assertEqual(self.main("run", now=NOW + timedelta(days=2))[0], 0)
         self.assertEqual(self.sittings(), sorted(NEW))
 
+    # Value: protects=a held update whose reason changed is announced, although the one before it was; fails_when=the daily recheck finds something else to decide and says nothing; why_new=only the silent case was tested (coverage audit, 2026-12-19); seam=main on three dates, another finding, then other code with the same finding
+    def test_a_hold_for_another_reason_is_announced_again(self) -> None:
+        self.tools.receipt["checks"]["cut_protocols_hold"] = False
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
+        self.assertEqual(len(self.tools.notices), 1)
+        self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=2))[0], update_store.HELD)
+        self.assertEqual(len(self.tools.notices), 2)
+
     # Value: protects=such a sitting accepted into the store is still fetched again; fails_when=nothing asks for it any more and the gate holds every later update; why_new=the sitting has no completeness gap, so the backfill skips it; seam=main accept, then run after a week
     def test_an_accepted_sitting_is_fetched_again_after_a_week(self) -> None:
         self.assertEqual(self.main("accept")[0], 0)
@@ -455,6 +638,321 @@ class UnindexedTests(UpdateStoreTestCase):
         self.assertEqual(self.tools.commands, [])
         self.main("run", now=NOW + timedelta(days=8))
         self.assertEqual(self.named(), ["21/111"])
+
+
+class SwapTests(UpdateStoreTestCase):
+    """The copy takes the store's place in three moves, and builds start whenever they like."""
+
+    def a_build_starts(self):
+        """What a real build does first. Returns the sittings it found and whether it got the writer lock."""
+        (self.site / "data").mkdir(parents=True, exist_ok=True)
+        store = update_store.store_path(self.site)
+        found = self.sittings() if store.is_file() else None
+        try:
+            with person_registry.writer_lock(store):
+                locked = True
+        except person_registry.RegistryError:
+            locked = False
+        (update_store.private_dir(self.site) / "from-a-build").write_text("kept")
+        return found, locked
+
+    @contextlib.contextmanager
+    def around_moves(self, before=lambda move: None, after=lambda move: None):
+        """Call ``before`` and ``after`` with the number of each move of the swap."""
+        moves = []
+
+        def watched(move):
+            def moving(*paths):
+                moves.append(paths)
+                number = len(moves)
+                before(number)
+                move(*paths)
+                after(number)
+            return moving
+
+        with mock.patch.object(update_store, "exchange", watched(update_store.exchange)), mock.patch.object(Path, "rename", watched(Path.rename)):
+            yield
+
+    def assert_swapped(self):
+        """The new store is at the site with the private directory, the old one in ``previous`` with its own."""
+        private, previous = update_store.private_dir(self.site), self.store_update / "previous"
+        self.assertEqual((self.sittings(), self.sittings(previous)), (sorted(NEW), sorted(OLD)))
+        self.assertEqual((private / "mark").read_text(), "old")
+        for directory in (private, update_store.private_dir(previous)):
+            self.assertEqual((directory / "mdb-stammdaten.zip").read_text(), "Stand 1")
+        for path in (self.store_update / "candidate", update_store.private_dir(self.store_update / "candidate")):
+            self.assertFalse(path.exists(), path)
+
+    # Value: protects=a build that starts during the swap finds a whole store and cannot break the swap; fails_when=the site directory or the private directory is missing for a moment, so the build makes it anew and the real one is left elsewhere; why_new=four renames left both paths empty in between (review of PR 301, 2026-12-17); seam=main, a build started before and after each move
+    def test_a_build_that_starts_during_the_swap_changes_nothing(self) -> None:
+        seen = []
+        with self.around_moves(lambda move: seen.append(self.a_build_starts()), lambda move: seen.append(self.a_build_starts())):
+            code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(seen, [(sorted(OLD), False)] + 5 * [(sorted(NEW), False)])
+        self.assert_swapped()
+        self.assertEqual((update_store.private_dir(self.site) / "from-a-build").read_text(), "kept")
+
+    def hold(self):
+        """A run whose copy waits for ``accept``."""
+        self.tools.exit_codes["gate"] = 1
+        self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+        self.assertEqual(self.main("run")[0], update_store.HELD)
+
+    def dies_at(self, number, command):
+        """Run ``command`` and kill it right before the ``number``-th time it moves,
+        replaces or removes something from the swap on. Whether it came that far."""
+        done, swapping = [], [command == "accept"]
+        self.tools.before["release"] = lambda: swapping.__setitem__(0, True)
+
+        def counted(call):
+            def calling(*args, **kwargs):
+                if swapping[0]:
+                    done.append(args)
+                    if len(done) == number:
+                        raise KeyboardInterrupt
+                return call(*args, **kwargs)
+            return calling
+
+        with contextlib.ExitStack() as patches:
+            for owner, name in ((update_store, "exchange"), (os, "rename"), (os, "replace"), (shutil, "rmtree")):
+                patches.enter_context(mock.patch.object(owner, name, counted(getattr(owner, name))))
+            try:
+                self.main(command)
+            except KeyboardInterrupt:
+                return True
+        return False
+
+    # Value: protects=after a crash anywhere in the swap both stores are whole, and the next command finishes the swap and says so; fails_when=a step has no repair, a build that started in between reads as the store, or the stopped run's report is lost; why_new=repair_swap guessed from the directories that exist (review of PR 301, 2026-12-17); seam=main, killed before each change on disk, a build started, then the next command
+    def test_a_swap_stopped_anywhere_is_finished_by_the_next_command(self) -> None:
+        for command in ("run", "accept"):
+            for number in itertools.count(1):
+                with self.subTest(command, number=number):
+                    self.setUp()
+                    if command == "accept":
+                        self.hold()
+                    if not self.dies_at(number, command):
+                        self.assertGreater(number, 8)
+                        break
+                    found, locked = self.a_build_starts()
+                    self.assertTrue(locked)
+                    moved = found == sorted(NEW)
+                    previous, candidate = self.store_update / "previous", self.store_update / "candidate"
+                    other = candidate if candidate.exists() else previous
+                    self.assertEqual((found, self.sittings(other)), (sorted(NEW), sorted(OLD)) if moved else (sorted(OLD), sorted(NEW)))
+                    self.tools.missing = update_store.Missing([], [], [])
+                    self.tools.notices.clear()
+                    code, output = self.main(command)
+                    self.assertEqual(code, 0, output)
+                    self.assertEqual((update_store.private_dir(self.site) / "from-a-build").read_text(), "kept")
+                    self.assertEqual("stopped while it replaced the store" in output, moved)
+                    self.assertEqual(len(self.tools.notices), moved)
+                    if moved or command == "accept":
+                        self.assert_swapped()
+                        self.assertIn("**Done: the store was replaced.**" if command == "run" else "**Accepted: the store was replaced.**", self.report())
+                        self.assertIn("| Sittings | 2 | 4 |", self.report())
+                    else:
+                        self.assertEqual(self.sittings(), sorted(OLD))
+                    self.assertNotIn("stopped", self.main("run")[1])
+
+    # Value: protects=a move the file system refuses leaves a whole store, and the message says which one; fails_when=the old store is reported as replaced, the new one as unchanged, or nothing finishes the swap; why_new=the first move decides, the others can wait; seam=main run and accept, one move refused, then the next command
+    def test_a_refused_move_leaves_a_whole_store_and_says_which(self) -> None:
+        for command in ("run", "accept"):
+            for refused in (1, 2, 3):
+                with self.subTest(command, refused=refused):
+                    self.setUp()
+                    previous = make_output(self.store_update / "previous", protocols={"21/108": OLD["21/108"]}, sprechrolle=True)
+                    if command == "accept":
+                        self.hold()
+
+                    def refuse(move):
+                        if move == refused:
+                            raise OSError("no")
+
+                    with self.around_moves(refuse):
+                        code, output = self.main(command)
+                    self.assertEqual(code, 2, output)
+                    self.assertIn("error: ", output)
+                    expected = "The store is unchanged." if refused == 1 else "The store was replaced, but the run did not finish."
+                    self.assertIn(expected, output)
+                    self.assertEqual(self.sittings(), sorted(OLD if refused == 1 else NEW))
+                    if refused == 1:
+                        self.assertEqual(self.sittings(previous), ["21/108"])  # it goes only once the new store is in place
+                    else:
+                        self.tools.missing = update_store.Missing([], [], [])
+                    self.assertEqual(self.main(command)[0], 0)
+                    self.assert_swapped()
+
+    def stop_after_the_exchange(self):
+        def die(move):
+            raise KeyboardInterrupt
+
+        with self.around_moves(after=die), contextlib.suppress(KeyboardInterrupt):
+            self.main("run")
+        self.tools.missing = update_store.Missing([], [], [])
+
+    # Value: protects=an old sitting that could not be fetched is tried again a week after the update that missed it, also when a later run finished that update; fails_when=the repair counts as the update, so the overdue sitting waits another week; why_new=the repair set the time of the last update to its own (review of PR 317, 2026-12-19); seam=main, killed after the exchange, then run eight days later
+    def test_a_late_repair_does_not_put_off_what_is_overdue(self) -> None:
+        self.stop_after_the_exchange()
+        self.tools.missing = update_store.Missing([], ["21/109"], [])
+        self.tools.commands.clear()
+        code, output = self.main("run", now=NOW + timedelta(days=8))
+        self.assertEqual(code, 0, output)
+        self.assertIn("stopped while it replaced the store", output)
+        self.assertEqual(self.tools.steps()[:1], ["update"])
+
+    # Value: protects=a run killed right before the exchange leaves nothing to repair; fails_when=its note stays, so a copy made later, or the missing one, reads as a swap that happened and the update is put in place or called finished; why_new=the crash test above goes on with the same copy (coverage audit, 2026-12-19); seam=main, killed before the first move, then a new copy that is held, or the copy deleted
+    def test_a_swap_stopped_before_the_exchange_is_forgotten(self) -> None:
+        def die(move):
+            raise KeyboardInterrupt
+
+        for copy in ("made anew", "deleted"):
+            with self.subTest(copy):
+                self.setUp()
+                with self.around_moves(die), contextlib.suppress(KeyboardInterrupt):
+                    self.main("run")
+                self.assertTrue(json.loads((self.store_update / "state.json").read_text())["swap"])
+                self.tools.notices.clear()
+                if copy == "made anew":
+                    self.tools.exit_codes["gate"] = 1
+                    self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+                    self.assertEqual(self.main("run", "--fresh")[0], update_store.HELD)
+                    self.assertIn("still waits for a decision", self.main("run")[1])
+                else:
+                    update_store.remove_site(self.store_update / "candidate")
+                    self.tools.missing = update_store.Missing([], [], [])
+                    code, output = self.main("run")
+                    self.assertEqual((code, self.tools.notices), (0, []), output)
+                    self.assertNotIn("stopped", output)
+                self.assertEqual(self.sittings(), sorted(OLD))
+
+    @staticmethod
+    def with_stammdaten(site, stand):
+        """A store that was built with the MdB-Stammdaten, so that the seat cross-check has a result."""
+        with contextlib.closing(sqlite3.connect(site / "data/open-parlament.sqlite")) as conn, conn:
+            conn.execute("INSERT INTO mdb_stammdaten_stand(stand, sha256) VALUES (?, ?)", (f"{stand}T00:00:00+00:00", "0" * 64))
+
+    def crosscheck_stand(self, site):
+        path = update_store.private_dir(site) / "seat-crosscheck.json"
+        return json.loads(path.read_text())["stand"][:10] if path.exists() else None
+
+    # Value: protects=what someone builds at the site after the crash stays, and so does the store before it; fails_when=the repair puts the copy's private files over those of the site; why_new=the repair comes with the next command, days later perhaps; seam=main, killed after the exchange, the store and its Stammdaten renewed, then the next run
+    def test_a_store_rebuilt_before_the_repair_keeps_its_private_files(self) -> None:
+        self.stop_after_the_exchange()
+        self.with_stammdaten(self.site, "2026-12-18")
+        (update_store.private_dir(self.site) / "mdb-stammdaten.zip").write_text("Stand 2")
+        (update_store.private_dir(self.site) / "seat-crosscheck.json").write_text("{}")
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        previous = self.store_update / "previous"
+        self.assertEqual((self.sittings(), self.sittings(previous)), (sorted(NEW), sorted(OLD)))
+        self.assertEqual((update_store.private_dir(self.site) / "mdb-stammdaten.zip").read_text(), "Stand 2")
+        self.assertEqual((update_store.private_dir(previous) / "mdb-stammdaten.zip").read_text(), "Stand 1")
+        self.assertEqual(self.crosscheck_stand(self.site), "2026-12-18")
+
+    # Value: protects=the store from before the swap outlives a site directory replaced by hand after the crash; fails_when=the repair takes the swap for one that never happened and the next copy is cloned over the old store; why_new=the old store lies where the next run puts its copy; seam=main, killed after the exchange, the site directory replaced, then a run that clones
+    def test_a_site_replaced_by_hand_before_the_repair_keeps_the_old_store(self) -> None:
+        self.stop_after_the_exchange()
+        shutil.rmtree(self.site)
+        make_output(self.site, protocols={"21/108": OLD["21/108"]}, sprechrolle=True)
+        self.assertEqual(self.main("run")[0], 0)
+        self.assertEqual(self.sittings(), ["21/108"])
+        self.assertEqual(self.sittings(self.store_update / "previous"), sorted(OLD))
+
+    # Value: protects=a swap stopped right before its last move is finished whatever was put there since; fails_when=a private directory made anew beside previous stops every later command with "Directory not empty"; why_new=only previous itself was cleared, one move earlier (review, 2026-12-19); seam=main, killed after the second move, then a build over previous, then the next run
+    def test_a_private_directory_made_anew_beside_previous_does_not_stop_the_repair(self) -> None:
+        def die(move):
+            if move == 2:
+                raise KeyboardInterrupt
+
+        with self.around_moves(after=die), contextlib.suppress(KeyboardInterrupt):
+            self.main("run")
+        made_anew = update_store.private_dir(self.store_update / "previous")
+        made_anew.mkdir()
+        (made_anew / "from-a-build").write_text("x")
+        self.tools.missing = update_store.Missing([], [], [])
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assert_swapped()
+
+    # Value: protects=a power cut right after the exchange cannot lose the note that a swap is open, without which the next copy is made over the old store; fails_when=the stores trade places while state.json, or its new name, is only in memory; why_new=a kill keeps what is in memory, so no test above sees it (review, 2026-12-19); seam=main, the system calls that write to disk watched; no_claim=that the disk keeps what it confirms
+    def test_the_open_swap_is_on_disk_before_the_stores_trade_places(self) -> None:
+        state, synced, seen = self.store_update / "state.json", [], []
+
+        def watched(call):
+            def calling(file, *args):
+                synced.append((os.fstat(file).st_ino, update_store.inode(state)))
+                return call(file, *args)
+            return calling
+
+        def exchanging(move):
+            if move == 1:
+                self.assertTrue(json.loads(state.read_text())["swap"])
+                seen.extend(synced)
+
+        with mock.patch.object(os, "fsync", watched(os.fsync)), mock.patch.object(fcntl, "fcntl", watched(fcntl.fcntl)), self.around_moves(exchanging):
+            code, output = self.main("run")
+            self.assertEqual(code, 0, output)
+        self.assertGreaterEqual(len(seen), 2, "nothing was written to disk")
+        (content, _), (directory, named) = seen[-2:]
+        self.assertEqual((content, directory), (named, update_store.inode(self.store_update)))
+
+    # Value: protects=the cross-check report beside a store describes that store; fails_when=the old store's report stays in the private directory, which no longer moves, or the new store's goes into previous; why_new=the report used to move with the private directory; seam=main over stores with and without Stammdaten
+    def test_the_crosscheck_report_is_about_the_store_beside_it(self) -> None:
+        for stand in (None, "2026-12-18"):
+            with self.subTest(stand):
+                self.setUp()
+                (update_store.private_dir(self.site) / "seat-crosscheck.json").write_text('{"stand": "2026-01-01"}')
+                if stand:
+                    self.with_stammdaten(self.tools.fetched, stand)
+                code, output = self.main("run")
+                self.assertEqual(code, 0, output)
+                self.assertEqual(self.crosscheck_stand(self.site), stand)
+                self.assertIsNone(self.crosscheck_stand(self.store_update / "previous"))
+
+    # Value: protects=the store lies beside the Stammdaten file it was built with; fails_when=a copy built with another file goes in, and the next offline render refuses the store; why_new=the site's private directory stays, so the copy's file never arrives; seam=main, the copy's file changed while the gate runs
+    def test_a_copy_with_other_stammdaten_is_refused(self) -> None:
+        zipped = update_store.private_dir(self.store_update / "candidate") / "mdb-stammdaten.zip"
+        self.tools.before["gate"] = lambda: zipped.write_text("Stand 2")
+        code, output = self.main("run")
+        self.assertEqual(code, 2, output)
+        self.assertIn("MdB-Stammdaten", output)
+        self.assertIn("The store is unchanged.", output)
+        self.assertEqual(self.sittings(), sorted(OLD))
+        self.assertEqual((update_store.private_dir(self.site) / "mdb-stammdaten.zip").read_text(), "Stand 1")
+
+    # Value: protects=the old store is never put into or over a half-removed one; fails_when=a previous that cannot be deleted loses the old store or stays a silent leftover; why_new=remove_site hides errors; seam=main with the removal of previous refused, then allowed
+    def test_a_previous_that_cannot_be_removed_stops_with_both_stores_whole(self) -> None:
+        make_output(self.store_update / "previous", protocols={"21/108": OLD["21/108"]}, sprechrolle=True)
+        rmtree = shutil.rmtree
+
+        def refusing(path, *args, **kwargs):
+            if Path(path) != self.store_update / "previous":
+                rmtree(path, *args, **kwargs)
+
+        with mock.patch.object(shutil, "rmtree", refusing):
+            for _ in range(2):
+                code, output = self.main("run")
+                self.assertEqual(code, 2, output)
+                self.assertIn("delete it", output)
+                self.assertIn("The store was replaced, but the run did not finish.", output)
+                self.assertEqual((self.sittings(), self.sittings(self.store_update / "candidate")), (sorted(NEW), sorted(OLD)))
+        self.tools.missing = update_store.Missing([], [], [])
+        self.assertEqual(self.main("run")[0], 0)
+        self.assert_swapped()
+
+    # Value: protects=the one step the swap rests on does what the tests above assume; fails_when=the system call is wrong for this platform, or a failure reads as success; why_new=Python has no function for it; seam=exchange on real directories
+    def test_two_directories_trade_places_or_neither_moves(self) -> None:
+        one, other = self.work / "one", self.work / "ötherä"
+        for directory in (one, other):
+            directory.mkdir()
+            (directory / "name").write_text(directory.name)
+        update_store.exchange(one, other)
+        self.assertEqual([(path / "name").read_text() for path in (one, other)], ["ötherä", "one"])
+        with self.assertRaises(FileNotFoundError):
+            update_store.exchange(one, self.work / "missing")
+        self.assertEqual((one / "name").read_text(), "ötherä")
+        self.assertFalse((self.work / "missing").exists())
 
 
 class InterruptedTests(UpdateStoreTestCase):
@@ -467,27 +965,15 @@ class InterruptedTests(UpdateStoreTestCase):
         self.assertEqual(self.main("run")[0], 0)
         self.assertTrue((self.site / "marker").exists())
 
-    # Value: protects=after a crash at any point of the swap the next command finds a whole store with its private directory; fails_when=a rename is not covered; why_new=the swap is four renames; seam=main, stopped after each rename
-    def test_a_swap_stopped_after_any_rename_is_repaired(self) -> None:
-        rename = Path.rename
-        for stop_after in range(1, 5):
-            with self.subTest(stop_after):
-                self.setUp()
-                done = []
-
-                def stopping(path, target):
-                    if len(done) == stop_after:
-                        raise KeyboardInterrupt
-                    done.append(target)
-                    return rename(path, target)
-
-                with mock.patch.object(Path, "rename", stopping), contextlib.suppress(KeyboardInterrupt):
-                    self.main("run")
-                self.tools.missing = update_store.Missing([], [], [])
-                code, output = self.main("run")
-                self.assertEqual(code, 0, output)
-                self.assertIn(self.sittings(), (sorted(OLD), sorted(NEW)))
-                self.assertEqual((update_store.private_dir(self.site) / "mark").read_text(), "old")
+    # Value: protects=a command refused because a run is at work says nothing about the store, which that run may just have replaced; fails_when=it prints "The store is unchanged" after the exchange; why_new=accept said so (review, 2026-12-19); seam=main called from inside a swap
+    def test_a_refused_second_command_does_not_call_the_store_unchanged(self) -> None:
+        seen, crosscheck = [], update_store.build_site.log_seat_crosscheck
+        with mock.patch.object(update_store.build_site, "log_seat_crosscheck", lambda path: (seen.append((self.main("accept"), self.sittings())), crosscheck(path))):
+            self.assertEqual(self.main("run")[0], 0)
+        (((code, output), found),) = seen
+        self.assertEqual((code, found), (2, sorted(NEW)))
+        self.assertIn("another run is at work", output)
+        self.assertNotIn("unchanged", output)
 
     # Value: protects=two runs never work in one directory; fails_when=a run by hand and the daily job overlap; why_new=the job is unattended; seam=main called while the gate of another run is at work
     def test_a_second_run_at_the_same_time_is_refused(self) -> None:
@@ -523,9 +1009,10 @@ class ToolsTestCase(unittest.TestCase):
                 return answer
         return 0, ""
 
-    def site_with(self, *numbers):
-        data = self.work / "site" / "data"
-        data.mkdir(parents=True)
+    def site_with(self, *numbers, not_stored=()):
+        """A site with a cached report of each sitting and a store that holds them, but for ``not_stored``."""
+        stored = {number: [(f"R-{number}", "SPD", 100, None)] for number in numbers if number not in not_stored}
+        data = make_output(self.work / "site", protocols=stored, sprechrolle=True) / "data"
         for number in numbers:
             report = {"protocol": {"id": number, "dokumentnummer": number, "datum": "2026-11-13"}, "agenda_items": []}
             (data / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(report), encoding="utf-8")
@@ -563,6 +1050,18 @@ class ToolsTests(ToolsTestCase):
         self.assertEqual(os.environ["DIP_API_KEY"], "dip-test")
         self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
 
+    # Value: protects=a sitting whose report a failed rebuild left behind still reaches the store; fails_when=its cached report counts as the sitting being there, so no run ever persists it; why_new=the check read only the reports (review of PR 301, 2026-12-17); seam=missing_sittings with DIP's pages and the backfill's own selection answered here
+    def test_a_sitting_with_a_report_but_no_store_row_is_new(self) -> None:
+        site = self.site_with("21/108", "21/109", "21/110", not_stored=("21/109", "21/110"))
+        documents = [self.listed(number, f"2026-11-{day}") for number, day in (("21/110", 24), ("21/109", 13), ("21/108", 12))]
+        with mock.patch.object(update_store.build_site.dip.ApiClient, "get_json", lambda *_args, **_kwargs: {"numFound": 3, "documents": documents}):
+            for complete, again in ((False, ["21/108"]), (True, [])):
+                with self.subTest(complete=complete), contextlib.ExitStack() as patches:
+                    if complete:  # nothing is left open in any cached report
+                        patches.enter_context(mock.patch.object(update_store.build_site.facts, "sitting_gaps", return_value={}))
+                    missing = self.tools.missing_sittings(site, self.work / "check")
+                    self.assertEqual((sorted(missing.new), missing.again, missing.waiting), (["21/109", "21/110"], again, []))
+
     # Value: protects=a DIP outage and a missing key are told apart, and neither is a traceback; fails_when=a missing key is treated as a passing outage and stays silent for three days; why_new=only an outage passes by itself; seam=missing_sittings
     def test_an_outage_and_a_missing_key_are_told_apart(self) -> None:
         site = self.site_with()
@@ -587,6 +1086,12 @@ class ToolsTests(ToolsTestCase):
         (command,) = self.system_calls
         self.assertEqual((command[0], command[-1]), ("osascript", 'stopped: "quoted" & text'))
         self.assertFalse([part for part in command[1:-1] if "quoted" in part])
+
+    # Value: protects=a notification macOS did not show is known to have failed; fails_when=the exit code is dropped; why_new=review of PR 301, 2026-12-17; seam=notify with the system call answered
+    def test_a_failed_notification_is_told(self) -> None:
+        self.assertIs(self.tools.notify("text"), True)
+        self.answers["osascript"] = (1, "execution error")
+        self.assertIs(self.tools.notify("text"), False)
 
 
 class ScheduleTests(ToolsTestCase):
