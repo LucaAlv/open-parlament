@@ -2550,6 +2550,14 @@ Done when:
   - **`DESIGN.md` is not pinned to LF.** `tokens.front_matter` matches `---` lines exactly, so a CRLF checkout (Windows with `autocrlf`) makes `tokens.py --check` fail. Add `DESIGN.md text eol=lf` to `.gitattributes`, or strip `\r` when reading.
   - **`tokens.py --check` does not compare the component values it ignores.** The 16 `components.*` entries in `IGNORED` name the variable their CSS rule uses, but nothing checks that the value in `DESIGN.md` still equals that variable's token. All 16 match today. Check each one against its variable's generated value.
   - **The interrupted-write test cuts only the first write.** `test_a_write_that_stops_part_way_leaves_no_cut_file_under_a_linked_name` in `tests/test_render_static.py` makes the first `write_bytes` fail, which is the stylesheet, so a script or font written in place would still pass, though its Value card says it would fail. Cut the write at each position of `static._files()` in turn, or narrow the card to the stylesheet.
+- **Found during the pilot preparation (2026-12-19), not fixed:**
+  - **The template scanner misreads three legal HTML forms.** All three are in `_Scanner` in `scripts/render/markup.py`. None of the kit's 65 templates uses one.
+    - A space before `=`: `<a title ="{x}">` is refused, because `attribute_name` ends the name at the space and `="…` is read as a new attribute. `<a title ="a>{x}">` is accepted with `{x}` read as text, though a browser is still inside the quoted value.
+    - An empty unquoted value: in `<a b=>` a browser ends the tag at `>`, but `before_value` takes the `>` as the value's first character. `<a b=>{x}</a>` is refused. `<a b=><script>{x}</script></a>` is accepted, so a field gets into a script, which the scanner otherwise refuses.
+    - A comment closed at once: a browser ends the comment at `<!-->` and `<!--->`, the scanner reads on to the next `-->`. So a field after it is refused.
+
+    Fix: wait for a possible `=` after the space, close the tag on `>` in `before_value`, and end the comment on both short forms, each with a test. Or refuse all three forms in a literal.
+  - **The asset check does not follow `url()` in the stylesheet.** `missing-asset` in `scripts/publication_state.py` reads only `href` and `src` on `.html` lines. `site.css` loads its four fonts with `url("fonts/…")`, so a missing or renamed font passes `--validate-publication` and readers get the fallback font. Resolve each `url()` in a built `.css` file from that file's directory, leaving out `data:` and other hosts.
 
 **Why:** the owner finds the site unattractive, and the design system does nothing until pages use it. Every page has to carry the token blocks and the font stack today.
 
@@ -2663,6 +2671,7 @@ Done when:
   - A `rel="preconnect"` link (missing from `ASSET_RELS`).
   - `muted` moved from a row to its cells.
   - A whole-card link ("#a now covers …"). A table a restyle turns into cards also reports every cell.
+  - A percentage bar redrawn with `share_line` (found 2026-12-19). The component (`scripts/render/components/lists.py`) writes `--n:{value};--of:{of}` and `site.css` computes the width, so the new page holds no percentage and every old `width:40%` is reported as "40% lost". The vote archive has no such bar; the first restyle of a page that has them (Puls, dossier, Wochenradar) meets it. The same gap then hides changes: between two pages that both use `share_line`, `--n:2` turned into `--n:4` exits 0, because an inline value without a percentage is skipped. The vote strip's `--n:{count}` is skipped the same way. Fix: read `--n` with `--of` as a percentage, rounded to the two decimals the old pages print, and compare a lone `--n` as a value by place.
   - A changed width on a stateful bar is printed twice, under `style` and `state`.
   - Until these are fixed, the docstring's "A pure restyle prints no difference" claims too much.
 - **Wording:**
