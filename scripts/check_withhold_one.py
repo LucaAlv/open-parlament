@@ -295,9 +295,13 @@ def _readings(unit: dict[str, Any]) -> tuple[Any, ...]:
             [(turn["marker"], turn["would_be"], turn["kind"]) for turn in unit["nested_turns"]])
 
 
-def compare_erased(base: dict[str, Any], forced: dict[str, Any], erased: dict[int | None, str]) -> list[str]:
+def compare_erased(base: dict[str, Any], forced: dict[str, Any], erased: dict[int | None, str],
+                   unread: frozenset[str] = frozenset()) -> list[str]:
     """Every difference between the two parses that erasing ``erased`` (TOP index,
-    None outside any TOP, -> key) does not explain. Empty when the check passes."""
+    None outside any TOP, -> key) does not explain. Empty when the check passes.
+    ``unread`` holds the keys whose ``withhold`` entry has no ``reads_as``: such a
+    unit, where it would be a Beitrag, is erased into ``withheld_contributions``
+    (ADR 0007, D6); one with ``reads_as`` stays a withheld unit."""
     problems = []
     forced_tops = {top["index"]: top for top in forced["agenda_items"]}
     if len(forced_tops) != len(base["agenda_items"]):
@@ -307,14 +311,18 @@ def compare_erased(base: dict[str, Any], forced: dict[str, Any], erased: dict[in
         index, label = top["index"], top["top_id"]
         other = forced_tops[index]
         key = erased.get(index)
-        rede = key is not None and any(u["rede_id"] == key for u in [*top["speeches"], *top["withheld"]])
+        before = next((w for w in top["withheld"] if w["rede_id"] == key), None)
+        beitrag = before is not None and key in unread and before["would_be"] == "beitrag"
+        rede = not beitrag and key is not None and any(u["rede_id"] == key for u in [*top["speeches"], *top["withheld"]])
         problems += _unit_diff(label, {s["rede_id"]: s for s in top["speeches"] if s["rede_id"] != key},
                                {s["rede_id"]: s for s in other["speeches"]})
         inside = {c["rede_id"] for c in top["contributions"]
                   if rede and c.get("parent_rede_id") == key and str(c.get("rede_id") or "").startswith("nested:")}
+        # Another speaker's turn withheld with an erased Beitrag is stored as its own Beitrag again (D6).
+        released = {f"nested:{key}:{turn['marker']}" for turn in before["nested_turns"]} if beitrag else set()
         problems += _unit_diff(label, {dip.erase_key(index, c): _placed(c) for c in top["contributions"]
                                        if dip.erase_key(index, c) != key and c["rede_id"] not in inside},
-                               {dip.erase_key(index, c): _placed(c) for c in other["contributions"]})
+                               {dip.erase_key(index, c): _placed(c) for c in other["contributions"] if c["rede_id"] not in released})
         expected_withheld = {w["rede_id"]: w for w in top["withheld"] if w["rede_id"] != key}
         got_withheld = {w["rede_id"]: w for w in other["withheld"]}
         if rede:
@@ -322,13 +330,16 @@ def compare_erased(base: dict[str, Any], forced: dict[str, Any], erased: dict[in
             if record is None or record["reason"] != speech_kinds.ERASED or record["text"] is not None \
                     or any(turn["text"] is not None for turn in record["nested_turns"]):
                 problems.append(f"{label} {key}: not erased, or erased with text")
-            before = next((w for w in top["withheld"] if w["rede_id"] == key), None)
             if record is not None and before is not None and _readings(before) != _readings(record):
                 problems.append(f"{label} {key}: readings changed")
         problems += _unit_diff(f"{label} withheld", expected_withheld, got_withheld)
         erased_beitraege = [c["rede_id"] for c in other.get("withheld_contributions") or []]
         if erased_beitraege != ([key] if key is not None and not rede else []):
             problems.append(f"{label}: erased Beiträge {erased_beitraege}, picked {key}")
+        if beitrag:
+            problems += [f"{label} {key}: erased as {c['kind']}, withheld as {before['kind']}"
+                         for c in other.get("withheld_contributions") or []
+                         if c["rede_id"] == key and c["kind"] != before["kind"]]
         if any(c["text"] is not None for c in other.get("withheld_contributions") or []):
             problems.append(f"{label}: an erased Beitrag holds text")
         expected_diagnostics = [_scrubbed(d, keys) for d in top["xml_turn_diagnostics"]
@@ -354,6 +365,7 @@ def check_erase_picks(xml_text: str, sitting: str, names: list[dict[str, str]], 
     replaced = {entry["rede_id"]: entry for entry in names
                 if entry["kind"] == reviewed_units.WITHHOLD and entry["rede_id"] in chosen.values()}
     entries = [_erase_entry(root, sitting, base, index, key, replaced.get(key)) for index, key in chosen.items()]
+    unread = frozenset(key for key, entry in replaced.items() if "reads_as" not in entry)
     kept = [entry for entry in names if not (entry["kind"] == reviewed_units.WITHHOLD and entry["rede_id"] in replaced)]
     try:
         forced = dip.parse_protocol_xml(xml_text, reviewed=kept + entries)
@@ -370,7 +382,7 @@ def check_erase_picks(xml_text: str, sitting: str, names: list[dict[str, str]], 
         if isinstance(exc, reviewed_units.ReviewedUnitsError) and any(marker in str(exc) for marker in NAMED_REFUSALS):
             return {"erased": 0, "problems": [], "refusals": [f"{key}: {exc}"]}
         return {"erased": 0, "problems": [f"{key}: parse failed: {type(exc).__name__}: {exc}"], "refusals": []}
-    return {"erased": len(chosen), "problems": compare_erased(base, forced, chosen), "refusals": []}
+    return {"erased": len(chosen), "problems": compare_erased(base, forced, chosen, unread), "refusals": []}
 
 
 def check_sitting_erase(xml_text: str, entries: list[dict[str, str]] | None = None) -> dict[str, Any]:

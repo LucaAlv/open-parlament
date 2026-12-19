@@ -1551,6 +1551,45 @@ class EraseOneTests(unittest.TestCase):
         # A sitting with no reviewed unit has no such pick set.
         self.assertNotIn("erase-reviewed", check_withhold_one.check_sitting_erase(THREE, []))
 
+    # Value: protects=ADR 0007 D6 in the corpus check: a reviewed Beitrag whose withhold entry has no reads_as is erased
+    #   into withheld_contributions, and the check passes it; with that erased Beitrag gone, or under another Kind, it
+    #   names it; fails_when=compare_erased expects every withheld unit to stay in withheld; why_new=each of the 23
+    #   entries has reads_as, so no sitting showed the false failure (Codex review, 2026-12-19); seam=check_withhold_one
+    def test_a_reviewed_beitrag_without_reads_as_is_erased_into_the_withheld_contributions(self):
+        import check_withhold_one
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        held = withhold("ID216604700", "11004672", "21/66")
+        result = check_withhold_one.check_sitting_erase(xml, [held])
+        self.assertEqual(result["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        base = dip.parse_protocol_xml(xml, reviewed=[held])
+        picked = check_withhold_one.erase_picks(base, "erase-reviewed")
+        forced = dip.parse_protocol_xml(xml, reviewed=[erase("ID216604700", "11004672", "21/66")])
+        top = forced["agenda_items"][0]
+        [record] = top["withheld_contributions"]
+        label, plain = top["top_id"], frozenset({"ID216604700"})
+        record["kind"] = "erwiderung"
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, picked, plain),
+                         [f"{label} ID216604700: erased as erwiderung, withheld as kurzintervention"])
+        top["withheld_contributions"] = []
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, picked, plain),
+                         [f"{label}: erased Beiträge [], picked ID216604700"])
+        # Another speaker's turn in it was withheld with it, and is stored as its own Beitrag once only the host is
+        # erased; any other Beitrag that appears is still named.
+        xml = (_support.FIXTURES / "a1-historical-18-84.xml").read_text(encoding="utf-8")
+        plain_parse = dip.parse_protocol_xml(xml, reviewed=[])
+        host = next(c for top in plain_parse["agenda_items"] for c in top["contributions"] if c["rede_id"] == "ID1808400600")
+        identity = dip.unit_identity(host["speaker"])
+        held = withhold("ID1808400600", identity, "18/84")
+        result = check_withhold_one.check_sitting_erase(xml, [held])
+        self.assertEqual(result["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        base = dip.parse_protocol_xml(xml, reviewed=[held])
+        forced = dip.parse_protocol_xml(xml, reviewed=[erase("ID1808400600", identity, "18/84")])
+        top = next(t for t in forced["agenda_items"] if t["withheld_contributions"])
+        answer = next(c for c in top["contributions"] if c["rede_id"] == "nested:ID1808400600:2")
+        top["contributions"].append({**answer, "rede_id": "nested:ID1808400600:9"})
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, {top["index"]: "ID1808400600"}, frozenset({"ID1808400600"})),
+                         [f"{top['top_id']} nested:ID1808400600:9: appeared"])
+
 
 KUBICKI = '<name>Vizepräsident Wolfgang Kubicki:</name>'
 

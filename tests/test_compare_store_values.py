@@ -627,6 +627,45 @@ class CompareStoreValuesTests(unittest.TestCase):
     def section(out: str, heading: str) -> str:
         return out.split(f"== {heading}", 1)[1].split("\n== ", 1)[0]
 
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 18: a withheld unit or nested turn that changes only
+    #   its Redner-ID (erste-reden joins on it), its Fraktion (the N9 shares group by it) or, for a unit, its DIP person
+    #   (erste-reden binds an erased unit by it) is a move that holds the daily update, and the comparison lists it; a
+    #   store before schema 18 has no DIP person and claims none; fails_when=only reason, words and would_be are
+    #   compared; why_new=Codex review of 2026-12-19, reproduced on 18/2; seam=none; no_claim=the real store
+    def test_a_changed_speaker_of_a_withheld_unit_or_turn_is_a_move(self) -> None:
+        for table, column, quantity, heading, row in (
+            ("withheld_turns", "xml_redner_id", "withheld turns", "turns nested in withheld units", "R9 marker 2"),
+            ("withheld_turns", "fraktion", "withheld turns", "turns nested in withheld units", "R9 marker 2"),
+            ("withheld_units", "xml_redner_id", "withheld units", "withheld units added", "R9"),
+            ("withheld_units", "fraktion", "withheld units", "withheld units added", "R9"),
+            ("withheld_units", "dip_person_id", "dip_person_id of withheld units", "withheld units added", "R9"),
+        ):
+            with self.subTest(table=table, column=column):
+                shutil.rmtree(self.tmp / "o", ignore_errors=True)
+                shutil.rmtree(self.tmp / "n", ignore_errors=True)
+                old, new = self.turn_stores("speech", "speech", old_sql=f"UPDATE {table} SET {column} = 'A1'")
+                conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+                try:
+                    conn.execute(f"UPDATE {table} SET {column} = 'B2'")
+                    conn.commit()
+                finally:
+                    conn.close()
+                self.assertEqual([(move.where, move.names, move.only_adds) for move in compare.shared_moves(old, new)],
+                                 [("21/1", (quantity,), False)])
+                _, out, err = run(old, new)
+                self.assertRegex(self.section(out, heading), rf"21/1 {row}: .*A1.* -> .*B2", err)
+        shutil.rmtree(self.tmp / "o")
+        shutil.rmtree(self.tmp / "n")
+        old, new = self.turn_stores("speech", "speech", old_sql="ALTER TABLE withheld_units DROP COLUMN dip_person_id")
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE withheld_units SET dip_person_id = 'B2'")
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertEqual(compare.shared_moves(old, new), [])
+        self.assertIn("(none changed)", self.section(run(old, new)[1], "withheld units added"))
+
     # Value: protects=TODOS "Withheld Reden and nested readings" item 7: a nested turn's reading moving (no entry reads it
     #   -> speech, speech -> beitrag) shows in the turn section, in the per-sitting moves the daily job reads, and in the
     #   count of withheld Reden (units and nested turns) that would be one, which the unit section cannot show; and an
