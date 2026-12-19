@@ -2485,7 +2485,7 @@ Done when:
 4. **A vote before WP 18** would make the page say that the MdB-Stammdaten name no Mandat in WP 17, although the store just does not load it. The store holds no such vote.
 5. **Votes inside a Wahlperiode are not strictly newest first on 773 pages.** `collect_abgeordnete` appends the votes of a person's records one after the other and sorts only the Reden. The old single list had the same order.
 6. **"Weitere Beiträge" is still one list,** up to 889 links on one page.
-7. **Test gaps:** two Mandate of one person in one Wahlperiode with a gap between them, a person whose only matching name is an older one, and the Mandat dates under the Wahlperiode below 760px. Personenseiten have no automated browser check.
+7. **Test gaps:** two Mandate of one person in one Wahlperiode with a gap between them, a person whose only matching name is an older one (of the record or of the Stammdaten), Reden in a Wahlperiode without a Mandat (the note speaks of Stimmen only), and the Mandat dates under the Wahlperiode below 760px. Personenseiten have no automated browser check.
 8. **Print comment:** the comment above `.spark-table::details-content` in `scripts/build_site.py` calls that rule "the site's one opt-in print rule for a details". `.wp-group` in `abgeordnete_styles` is a second one. Name both once the display-fixes branch is merged.
 
 **Effort:** S each
