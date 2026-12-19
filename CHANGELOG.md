@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.16.0] - 2026-12-19
+
+The daily update now puts the new data store in place in one step, so a build that starts at that moment always finds a complete store. Before, such a build could leave the site folder without a store. Several faults that stopped the update or hid a problem are fixed too. No figure moves.
+
+### Changed
+
+- **The new and the old store trade places in one step.** Four separate renames did this before. If a build started between them, the update could fail with "The store is unchanged" although the store lay in the folder `previous`, and the next run then said there was no store. The folder with the lock and the MdB-Stammdaten now stays where it is.
+- **The next command finishes a replacement that was interrupted.** It says so, sends a notification and names the folder that holds the store from before.
+
+### Fixed
+
+- **An old sitting that cannot be fetched again no longer keeps new sittings out.** The other sittings go in, the report names the one that is missing and the reason, and it is tried again with the next new sitting, or after a week if none comes. This also covers a stored sitting whose file the Bundestag replaced. A file that arrives but cannot be read still stops the update.
+- **A sitting that was fetched but never reached the store is picked up.** It counted as present, so no later run added it.
+- **New MdB-Stammdaten restart a held update.** A copy built with the old file can no longer be put in place.
+- **A notification that macOS did not show is sent again** on the next run, if an update waits for a decision.
+- **`accept` says when the store was already replaced,** even if a later step fails. It used to end with an error that left this open.
+- **An update works with a store from before schema 12.** It used to run every step and then stop with "no such table".
+
 ## [0.49.10.0] - 2026-12-19
 
 The daily update of the data store now checks older sittings more closely before it replaces the store, and it no longer gets stuck after the store's layout changes. No figure moves.
