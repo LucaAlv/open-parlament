@@ -221,7 +221,7 @@ python3 scripts/update_store.py accept
 
 `run --fresh` throws the held copy away and starts again from the store.
 
-A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again after a week. What it gains goes in and is named in the report. A value that changed or disappeared holds the update. If the source does not deliver such a sitting this time, or the replaced file of a sitting the store already holds, the other sittings still go in, and the report names it and the reason; it is tried again after a week. If DIP stops answering, or the build refuses the file it fetched, the update stops and the store stays as it is.
+A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again with the next new sitting, or after a week if none comes. What it gains goes in and is named in the report. A value that changed or disappeared holds the update. If the source does not deliver such a sitting this time, or the replaced file of a sitting the store already holds, the other sittings still go in, and the report names it and the reason; it is tried again in the same way. If DIP stops answering, or the build refuses the file it fetched, the update stops and the store stays as it is.
 
 **The daily job (macOS).** This sets up a `launchd` job that runs the update every day at 04:00, or when the Mac next wakes:
 

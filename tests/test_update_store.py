@@ -320,26 +320,28 @@ class RefetchTests(UpdateStoreTestCase):
         self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
         self.assertIn("still waits for a decision", self.main("run", now=NOW + timedelta(days=2))[1])
 
-    # Value: protects=a run that stops after such a file could not be fetched is made up for the next day, as its message says; fails_when=the file counts as tried, so the runs say "nothing to fetch" for a week while the update is unfinished; why_new=only a held update was excepted (review, 2026-12-19); seam=main on three days, the replay stopped, with and without a held update before it
-    def test_a_run_that_stopped_is_tried_again_the_next_day(self) -> None:
+    # Value: protects=an update that was held or stopped after such a file could not be fetched is made up for the next day, also when the run between them could not even make its copy; fails_when=the file counts as tried although no update ended, so the runs say "nothing to fetch" for a week; why_new=two conditions that guessed it from other notes were wrong (review, 2026-12-19); seam=main on four days, the replay or the gate stopped, then the copy made anew while a build holds the lock
+    def test_an_unfinished_update_is_tried_again_the_next_day(self) -> None:
         for held in (False, True):
-            with self.subTest(held=held):
-                self.setUp()
-                self.main("run")
-                self.the_build_skips("21/109")
-                self.tools.missing = update_store.Missing(["21/109"], [], [])
-                if held:
-                    self.tools.exit_codes["gate"] = 1
+            for copy in ("kept", "made anew"):
+                with self.subTest(held=held, copy=copy):
+                    self.setUp()
+                    self.main("run")
+                    self.the_build_skips("21/109")
+                    self.tools.missing = update_store.Missing(["21/109"], [], [])
+                    step = "gate" if held else "replay"
+                    self.tools.exit_codes[step] = 1
                     self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
-                    self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
-                    del self.tools.exit_codes["gate"]
+                    self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD if held else 2)
+                    del self.tools.exit_codes[step]
+                    if copy == "made anew":
+                        (self.site / "data/cached-since.json").write_text("{}")
+                        with person_registry.writer_lock(update_store.store_path(self.site)):
+                            self.assertEqual(self.main("run", now=NOW + timedelta(days=2))[0], 2)
                     self.tools.revision = update_store.Code("b" * 12, "scripts-2")
-                self.tools.exit_codes["replay"] = 1
-                self.assertEqual(self.main("run", now=NOW + timedelta(days=2))[0], 2)
-                del self.tools.exit_codes["replay"]
-                self.tools.commands.clear()
-                code, output = self.main("run", now=NOW + timedelta(days=3))
-                self.assertEqual((code, self.tools.steps()[:1]), (0, ["update"]), output)
+                    self.tools.commands.clear()
+                    code, output = self.main("run", now=NOW + timedelta(days=3))
+                    self.assertEqual((code, self.tools.steps()[:1]), (0, ["update"]), output)
 
     # Value: protects=what an earlier run fetched into the held copy stays a gain when the next fetch of that sitting fails; fails_when=it reads as a figure that moved unseen, so the update waits for a person for a false reason; why_new=the failed sitting left the list of those fetched again (review, 2026-12-19); seam=main on two days over two real stores
     def test_what_the_held_copy_gained_stays_a_gain_when_the_next_fetch_fails(self) -> None:

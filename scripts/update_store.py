@@ -521,14 +521,12 @@ class Update:
 
     def due(self, missing: Missing) -> bool:
         last = self.since(self.state.get("last_update"))
-        # A replaced file of a stored sitting that the last update could not fetch is not worth a run each
-        # night. While a copy is unfinished (stopped or held) there was no such update yet.
-        tried = set() if self.state.get("candidate_base") else set(self.state.get("unfetched") or [])
-        return bool(set(missing.new) - tried) or bool(missing.new or missing.again) and (last is None or last >= RETRY_AFTER)
+        # A replaced file of a stored sitting that the last finished update could not fetch is not worth a run each night.
+        return bool(set(missing.new) - set(self.state.get("tried") or [])) or bool(missing.new or missing.again) and (last is None or last >= RETRY_AFTER)
 
     def fetch(self, missing: Missing) -> Missing:
         """Fetch into the candidate. Returns ``missing`` without the sittings of the
-        store that could not be fetched again: those are tried anew after RETRY_AFTER."""
+        store that could not be fetched again: those are tried anew after RETRY_AFTER at the latest."""
         # The build drops cached person records after dip_cache.PERSON_MAX_AGE_DAYS, and the
         # gate rebuilds the list of persons from them. The lists also spare a request per person.
         newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
@@ -651,7 +649,7 @@ class Update:
             private_dir(self.candidate).rename(private_dir(self.previous))
         build_site.log_seat_crosscheck(store_path(self.site))
         self.write_report(self.state["swap"]["report"])
-        self.save_state(last_update=self.now.isoformat(), held=None, candidate_base=None, swap=None)
+        self.save_state(last_update=self.now.isoformat(), tried=self.state.get("unfetched"), held=None, candidate_base=None, swap=None)
 
     def repair_swap(self) -> None:
         """Finish a swap that stopped after the copy took the store's place. Which
