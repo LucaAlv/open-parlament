@@ -526,9 +526,9 @@ class CompareStoreValuesTests(unittest.TestCase):
             finally:
                 conn.close()
         _, out, _ = run(old, new)
-        reasons = out.split("== withheld Reden (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
+        reasons = out.split("== withheld units (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
         self.assertIn("refused_nested_contribution 0 -> 1 +1", re.sub(r"[ \t]+", " ", reasons))
-        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        units = out.split("== withheld units added, released or changed", 1)[1].split("\n== ", 1)[0]
         self.assertIn("21/1 R9: reviewed, would_be speech, 50 words -> reviewed, would_be speech, 70 words", units)
         self.assertIn("21/1 R8: not withheld -> refused_nested_contribution, would_be speech, 30 words", units)
         # Unchanged withheld Reden are not listed.
@@ -564,15 +564,15 @@ class CompareStoreValuesTests(unittest.TestCase):
     def test_a_would_be_change_is_listed(self) -> None:
         old, new = self.withheld_stores("speech", "beitrag")
         _, out, _ = run(old, new)
-        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        units = out.split("== withheld units added, released or changed", 1)[1].split("\n== ", 1)[0]
         self.assertIn("21/1 R9: reviewed, would_be speech, 50 words -> reviewed, would_be beitrag, 50 words", units)
-        reasons = out.split("== withheld Reden (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
+        reasons = out.split("== withheld units (ADR 0005, outside every count) per reason", 1)[1].split("\n== ", 1)[0]
         self.assertIn("reviewed 1 -> 1 =", re.sub(r"[ \t]+", " ", reasons))
         shutil.rmtree(self.tmp / "o")
         shutil.rmtree(self.tmp / "n")
         old, new = self.withheld_stores("speech", "beitrag", old_schema18=True)
         code, out, err = run(old, new)
-        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        units = out.split("== withheld units added, released or changed", 1)[1].split("\n== ", 1)[0]
         self.assertIn("(none changed)", units, err)
         # Against that old store a changed word count is still listed.
         conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
@@ -582,8 +582,109 @@ class CompareStoreValuesTests(unittest.TestCase):
         finally:
             conn.close()
         _, out, err = run(old, new)
-        units = out.split("== withheld Reden added, released or changed", 1)[1].split("\n== ", 1)[0]
+        units = out.split("== withheld units added, released or changed", 1)[1].split("\n== ", 1)[0]
         self.assertIn("21/1 R9: reviewed, 50 words -> reviewed, would_be beitrag, 70 words", units, err)
+
+    def turn_stores(self, old_turn: str | None, new_turn: str | None, *, old_sql: str = "") -> tuple[Path, Path]:
+        """Two stores holding withheld Rede R9 (reviewed, speech, 50 words) of 21/1 with nested turn 2 (10 words),
+        read as ``old_turn`` and ``new_turn`` (None: no entry reads it). ``old_sql`` then alters the old store, to
+        make it one of an older schema."""
+        protocols = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "o", protocols=protocols)
+        new = make_output(self.tmp / "n", protocols=protocols)
+        for root, reading in ((old, old_turn), (new, new_turn)):
+            conn = sqlite3.connect(root / "data" / "open-parlament.sqlite")
+            try:
+                item = conn.execute("SELECT id FROM agenda_items").fetchone()[0]
+                conn.execute(
+                    "INSERT INTO withheld_units(id, protocol_id, agenda_item_id, rede_id, sequence, reason, reason_detail, would_be, "
+                    "word_count, created_at, updated_at) VALUES ('w-R9', 'p-21/1', ?, 'R9', 5, 'reviewed', 'x', 'speech', 50, ?, ?)",
+                    (item, NOW, NOW))
+                conn.execute(
+                    "INSERT INTO withheld_turns(id, withheld_unit_id, protocol_id, marker, would_be, word_count, created_at, updated_at) "
+                    "VALUES ('t-R9-2', 'w-R9', 'p-21/1', 2, ?, 10, ?, ?)", (reading, NOW, NOW))
+                if root == old and old_sql:
+                    conn.executescript(old_sql)
+                conn.commit()
+            finally:
+                conn.close()
+        return old, new
+
+    @staticmethod
+    def section(out: str, heading: str) -> str:
+        return out.split(f"== {heading}", 1)[1].split("\n== ", 1)[0]
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 7: a nested turn's reading moving (no entry reads it
+    #   -> speech, speech -> beitrag) shows in the turn section, in the per-sitting moves the daily job reads, and in the
+    #   count of withheld Reden (units and nested turns) that would be one, which the unit section cannot show; and an
+    #   unchanged store shows none; fails_when=measure() reads withheld_units only, or the Rede count counts every unit;
+    #   why_new=schema 20 added the turn reading and nothing compared it; seam=none; no_claim=the real store
+    def test_a_turn_reading_is_compared_and_moves_the_rede_count(self) -> None:
+        for old_turn, new_turn, was, now, moved in ((None, "speech", "unread", "speech", ("nested turns 0 -> 1 +1")),
+                                                    ("speech", "beitrag", "speech", "beitrag", ("nested turns 1 -> 0 -1"))):
+            with self.subTest(old_turn=old_turn, new_turn=new_turn):
+                shutil.rmtree(self.tmp / "o", ignore_errors=True)
+                shutil.rmtree(self.tmp / "n", ignore_errors=True)
+                old, new = self.turn_stores(old_turn, new_turn)
+                _, out, err = run(old, new)
+                turns = self.section(out, "turns nested in withheld units added, released or changed")
+                self.assertIn(f"21/1 R9 marker 2: reviewed, would_be {was}, 10 words -> reviewed, would_be {now}, 10 words", turns, err)
+                count = self.section(out, "withheld Reden: units and nested turns that would be one")
+                self.assertEqual(line_of(count, "nested turns"), moved)
+                self.assertEqual(line_of(count, "units"), "units 1 -> 1 =")
+                self.assertIn("(none changed)", self.section(out, "withheld units added, released or changed"))
+                self.assertEqual([(move.where, move.names) for move in compare.shared_moves(old, new)],
+                                 [("21/1", ("would_be of withheld turns",))])
+        _, same, _ = run(new, new)
+        self.assertIn("(none changed)", self.section(same, "turns nested in withheld units added, released or changed"))
+        self.assertEqual(compare.shared_moves(new, new), [])
+
+    # Value: protects=TODOS "Scheduled data-release workflow" (old-schema comparison): against a store before schema 19 (no
+    #   withheld_units.would_be) or before schema 20 (no withheld_turns.would_be), no sitting is named only because the
+    #   older store lacks a reading, a changed word count still is, and the Rede count reads unavailable; a store without
+    #   the withheld_turns (withheld_units) table lists no turn (unit) as added and says unavailable; fails_when=the
+    #   quantity "withheld units" compares the would_be the older store cannot tell (each withheld Rede reads as a move, 71
+    #   sittings on the real pre-v0.48.51 store, 6 really differ) or a missing table reads as empty; why_new=the daily job
+    #   (update_store) holds the update on a named sitting; seam=none; no_claim=the real store
+    def test_an_older_store_names_no_sitting_for_a_reading_it_cannot_tell(self) -> None:
+        older = {"no withheld_units.would_be": "ALTER TABLE withheld_turns DROP COLUMN would_be; "
+                                               "ALTER TABLE withheld_units DROP COLUMN would_be;",
+                 "no withheld_turns.would_be": "ALTER TABLE withheld_turns DROP COLUMN would_be;"}
+        for label, sql in older.items():
+            with self.subTest(label):
+                shutil.rmtree(self.tmp / "o", ignore_errors=True)
+                shutil.rmtree(self.tmp / "n", ignore_errors=True)
+                old, new = self.turn_stores(None, "speech", old_sql=sql)
+                self.assertEqual(compare.shared_moves(old, new), [])
+                _, out, err = run(old, new)
+                self.assertIn("(none changed)", self.section(out, "withheld units added, released or changed"), err)
+                self.assertIn("(none changed)", self.section(out, "turns nested in withheld units added, released or changed"))
+                count = self.section(out, "withheld Reden: units and nested turns that would be one")
+                self.assertEqual((line_of(count, "units"), line_of(count, "nested turns")),
+                                 ("units unavailable -> 1", "nested turns unavailable -> 1"))
+                conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+                try:
+                    conn.execute("UPDATE withheld_turns SET word_count = 12")
+                    conn.commit()
+                finally:
+                    conn.close()
+                self.assertEqual([(move.where, move.names) for move in compare.shared_moves(old, new)],
+                                 [("21/1", ("withheld turns",))])
+        for label, sql, gone, heading in (
+                ("no withheld_turns table", "DROP TABLE withheld_turns;", "turns",
+                 "turns nested in withheld units added, released or changed"),
+                ("no withheld_units table", "DROP TABLE withheld_turns; DROP TABLE withheld_units;", "units",
+                 "withheld units added, released or changed")):
+            with self.subTest(label):
+                shutil.rmtree(self.tmp / "o", ignore_errors=True)
+                shutil.rmtree(self.tmp / "n", ignore_errors=True)
+                old, new = self.turn_stores("speech", "speech", old_sql=sql)
+                _, out, err = run(old, new)
+                body = self.section(out, heading)
+                self.assertNotIn("not withheld ->", body, err)
+                self.assertEqual(line_of(body, "(all)"), "(all) unavailable -> present")
+                count = self.section(out, "withheld Reden: units and nested turns that would be one")
+                self.assertEqual(line_of(count, "units"), "units unavailable -> 1")
 
     # Value: protects=ADR 0007: the comparison lists each erased Beitrag a new store adds, so a replay with an erase
     #   entry shows exactly the unit that moved from contributions to withheld_contributions; fails_when=measure()

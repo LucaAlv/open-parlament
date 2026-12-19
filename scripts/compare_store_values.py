@@ -55,6 +55,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence, TextIO
 
 import facts
 import sqlite_open
+import validate_dip_protocol
 
 UNAVAILABLE = "unavailable"
 #: Per-protocol tables print at most this many changed protocols.
@@ -126,11 +127,18 @@ class Measured:
     reden_by_sprechrolle: dict[tuple[str, str], int] | None = None
     #: (document_number, kind) -> Beiträge (contributions): what is spoken and is no Rede.
     contributions_by_kind: dict[tuple[str, str], int] | None = None
-    #: (document_number, reason) -> withheld Reden (ADR 0005); outside every count above.
+    #: (document_number, reason) -> withheld units (ADR 0005); outside every count above.
     withheld_by_reason: dict[tuple[str, str], int] | None = None
-    #: (document_number, rede_id) -> (reason, own words, would_be) of each withheld Rede;
+    #: (document_number, rede_id) -> (reason, own words, would_be) of each withheld unit;
     #: would_be is None in a store before schema 19.
     withheld_units: dict[tuple[str, str], tuple[str, int, str | None]] | None = None
+    #: (document_number, "<rede_id> marker <n>") -> (its unit's reason, the turn's words, would_be) of each
+    #: turn nested in a withheld unit; would_be is "unread" where no entry reads the turn, and None in a
+    #: store before schema 20. None as a whole: the store has no withheld_turns table.
+    withheld_turns: dict[tuple[str, str], tuple[str, int, str | None]] | None = None
+    #: (document_number, "units" | "nested turns") -> how many of them would be a Rede
+    #: (``validate_dip_protocol.WOULD_BE_REDE``), which erste-reden counts; None where either table lacks would_be.
+    withheld_reden: dict[tuple[str, str], int] | None = None
     #: (document_number, parser key) -> ("erased <kind>", words, None) of each erased Beitrag (ADR 0007).
     withheld_contributions: dict[tuple[str, str], tuple[str, int, str | None]] | None = None
     #: (document_number, "current party" | "no Zusammenschluss") -> Reden that name
@@ -276,6 +284,24 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
         measured.withheld_by_reason = {}
         for (number, _rede_id), (reason, _words, _would_be) in measured.withheld_units.items():
             measured.withheld_by_reason[(number, reason)] = measured.withheld_by_reason.get((number, reason), 0) + 1
+
+    if store.has("withheld_turns", "withheld_unit_id", "word_count") and store.has("withheld_units", "reason"):
+        # Schema 20 added would_be; an older store compares without it, and a turn no entry reads is "unread".
+        has_reading = store.has("withheld_turns", "would_be")
+        reading = "COALESCE(t.would_be, 'unread')" if has_reading else "NULL"
+        measured.withheld_turns = {
+            (str(number), f"{rede_id} marker {marker}"): (str(reason), int(words), None if kind is None else str(kind))
+            for number, rede_id, marker, reason, words, kind in conn.execute(
+                f"SELECT p.document_number, w.rede_id, t.marker, w.reason, t.word_count, {reading} FROM withheld_turns t "
+                "JOIN withheld_units w ON w.id = t.withheld_unit_id JOIN protocols p ON p.id = t.protocol_id")}
+    if store.has("withheld_units", "would_be") and store.has("withheld_turns", "would_be"):
+        marks = ", ".join("?" * len(validate_dip_protocol.WOULD_BE_REDE))
+        measured.withheld_reden = {}
+        for table, label in (("withheld_units", "units"), ("withheld_turns", "nested turns")):
+            for number, count in conn.execute(
+                f"SELECT p.document_number, COUNT(*) FROM {table} x JOIN protocols p ON p.id = x.protocol_id "
+                f"WHERE x.would_be IN ({marks}) GROUP BY p.document_number", validate_dip_protocol.WOULD_BE_REDE):
+                measured.withheld_reden[(str(number), label)] = int(count)
 
     if store.has("withheld_contributions", "kind", "word_count"):
         measured.withheld_contributions = {
@@ -703,14 +729,18 @@ def compare(
         _collapse(new.contributions_by_kind, scope),
     )
 
-    report.heading(f"withheld Reden (ADR 0005, outside every count) per reason [{cohort}]")
+    report.heading(f"withheld units (ADR 0005, outside every count) per reason [{cohort}]")
     _compare_maps(
         report,
         _collapse(old.withheld_by_reason, scope),
         _collapse(new.withheld_by_reason, scope),
     )
-    report.heading(f"withheld Reden added, released or changed (protocol, rede_id: reason, would_be, own words) [{cohort}]")
+    report.heading(f"withheld Reden: units and nested turns that would be one [{cohort}]")
+    _compare_maps(report, _collapse(old.withheld_reden, scope), _collapse(new.withheld_reden, scope))
+    report.heading(f"withheld units added, released or changed (protocol, rede_id: reason, would_be, own words) [{cohort}]")
     _withheld_rows(report, old.withheld_units, new.withheld_units, scope)
+    report.heading(f"turns nested in withheld units added, released or changed (protocol, rede_id marker: reason, would_be, words) [{cohort}]")
+    _withheld_rows(report, old.withheld_turns, new.withheld_turns, scope)
     report.heading(f"erased Beiträge (ADR 0007) added, released or changed (protocol, key: kind, words) [{cohort}]")
     _withheld_rows(report, old.withheld_contributions, new.withheld_contributions, scope)
 
@@ -791,11 +821,20 @@ def _sitting_quantities(store: Store, measured: Measured) -> dict[str, dict[str,
         ("Reden per Sprechrolle", measured.reden_by_sprechrolle),
         ("Reden with no Zusammenschluss", measured.reden_without_fraktion),
         ("Beiträge per kind", measured.contributions_by_kind),
-        ("withheld Reden", measured.withheld_units),
         ("erased Beiträge", measured.withheld_contributions),
     ):
         if mapping is not None:
             quantities[name] = _grouped((number, label, value) for (number, label), value in mapping.items())
+    # What a store cannot tell is left out, so an older store names no sitting for it: the reading is its own
+    # quantity, there only where the column is (a store before schema 19 has no withheld_units.would_be, one
+    # before schema 20 no withheld_turns.would_be).
+    for table, units, subject in (("withheld_units", measured.withheld_units, "units"),
+                                  ("withheld_turns", measured.withheld_turns, "turns")):
+        if units is not None:
+            quantities[f"withheld {subject}"] = _grouped((number, label, value[:2]) for (number, label), value in units.items())
+            if store.has(table, "would_be"):
+                quantities[f"would_be of withheld {subject}"] = _grouped(
+                    (number, label, value[2]) for (number, label), value in units.items())
     if measured.votes is not None:
         quantities["votes"] = _counted((number, vote_id) for number, _date, vote_id in measured.votes if number is not None)
     if measured.leading is not None:
@@ -912,11 +951,13 @@ def _withheld_rows(
     scope: set[str] | None,
     limit: int = 40,
 ) -> None:
-    """Each withheld Rede (or erased Beitrag) one side holds and the other does
-    not, or holds with another reason, word count or would_be; nothing when both
-    sides agree."""
-    if old is None and new is None:
-        report.row("(all)", None, None)
+    """Each withheld unit, turn nested in one, or erased Beitrag one side holds and
+    the other does not, or holds with another reason, word count or would_be;
+    nothing when both sides agree. A side whose table is missing is unavailable,
+    not empty: one unavailable row stands for the other side's rows, which
+    would otherwise all read as newly withheld."""
+    if old is None or new is None:
+        report.row("(all)", None if old is None else "present", None if new is None else "present")
         return
     keys = sorted(key for key in set(old or {}) | set(new or {}) if _in(scope, key[0]))
     changed = [key for key in keys if _withheld_differs((old or {}).get(key), (new or {}).get(key))]
