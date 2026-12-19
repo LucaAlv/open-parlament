@@ -305,7 +305,7 @@ class NestedListTests(unittest.TestCase):
     #   every nested Rede of the release reads as newly counted, or as "nothing changed"; why_new=item 14; seam=assemble
     def test_a_previous_manifest_before_the_list_gives_not_known(self) -> None:
         changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]),
-                                self.without_list(tag="2026.11.01", export_format=39))
+                                self.without_list(tag="2026.11.01", export_format=39))  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
         self.assertIsNone(changes["withheld_nested_reden_added"])
         self.assertIsNone(changes["withheld_nested_reden_removed"])
         self.assertIn(f"\nReden anderer Redner in zurückgehaltenen Einheiten (siehe withheld_turns):\n\n{self.NOT_KNOWN}\n",
@@ -315,7 +315,7 @@ class NestedListTests(unittest.TestCase):
     #   that is no integer excuses nothing; fails_when=a damaged manifest ships as "not known" or as "none";
     #   why_new=item 14; seam=assemble
     def test_a_manifest_needs_the_list_from_format_40(self) -> None:
-        for fmt in (40, 41, "39"):
+        for fmt in (40, 41, "39"):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
             for label, lacking in (("absent", self.without_list(export_format=fmt)),
                                    ("null", manifest(export_format=fmt, withheld_nested_reden=None))):
                 with self.subTest(f"previous, {label}", fmt=fmt), \
@@ -339,7 +339,7 @@ class NestedListTests(unittest.TestCase):
             "a duplicate": [self.TURN, dict(self.TURN)],
         }
         for label, turns in cases.items():
-            for fmt in (39, 40):
+            for fmt in (39, 40):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
                 with self.subTest(f"previous, {label}", fmt=fmt), \
                         self.assertRaisesRegex(rc.ChangesError, "the previous manifest .*withheld_nested_reden"):
                     self.assemble(manifest(export_format=fmt),
