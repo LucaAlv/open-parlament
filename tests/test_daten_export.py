@@ -374,6 +374,38 @@ class ExportDistributionDataTests(unittest.TestCase):
             conn.close()
         self.assertEqual([unit["would_be"] for unit in self.export()["withheld_reden"]], ["beitrag"])
 
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 14: the manifest lists each nested turn that counts
+    #   as a withheld Rede, by its unit's Rede-ID and marker, so the next release can say which joined or left; with the
+    #   units that would be Reden the list accounts for every withheld Rede the coverage counts; fails_when=a turn read
+    #   as a Beitrag or as own_words, or an unread one, is listed, or a counting one is left out; why_new=the manifest
+    #   listed units only; seam=export; no_claim=publish reconciliation (test_publish_release)
+    def test_the_manifest_lists_the_nested_reden_that_count(self) -> None:
+        import reviewed_units
+        import test_withholding as tw
+        # Markers of R2: 1 Zwei, 2 Gast, 3 Dritt, 4 Gast. R3 holds a turn its entry does not read.
+        read = tw.by("R2", "11000002", "Zwei", tw.ASKER + "<p>Eine ganze Rede von Gast.</p>" + tw.THIRD + "<p>Kurz dazu.</p>"
+                       + tw.ASKER + "<p>Und noch etwas.</p>")
+        unread = tw.by("R3", "11000003", "Drei", tw.ASKER + "<p>Eine andere Rede von Gast.</p>")
+        reviewed_units.use([
+            {**tw.entry("R2", "11000002"), "reads_as": "rede", "turns": {"2": "rede", "3": "zwischenfrage", "4": "own_words"}},
+            {**tw.entry("R3", "11000003"), "reads_as": "rede"}])
+        self.addCleanup(reviewed_units.use, [])
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, tw.report(dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), read, unread))))
+            self.assertEqual(
+                [tuple(row) for row in conn.execute("SELECT w.rede_id, t.marker, t.would_be FROM withheld_turns t "
+                                                    "JOIN withheld_units w ON w.id = t.withheld_unit_id ORDER BY 1, 2")],
+                [("R2", 2, "speech"), ("R2", 3, "beitrag"), ("R2", 4, "own_words"), ("R3", 2, None)])
+        finally:
+            conn.close()
+        manifest = self.export()
+        self.assertEqual(manifest["withheld_nested_reden"], [{"document_number": "18/7", "rede_id": "R2", "marker": 2}])
+        withheld = manifest["coverage"]["withheld"]
+        self.assertNotIn("nested_reden", withheld)
+        self.assertEqual(withheld["unit_rede_count"], 2)
+        self.assertEqual(sum(row["reden_withheld"] for row in withheld["by_year"]), 3)
+
     # Value (ADR 0007): protects=an erased Rede and erased Beiträge reach the export with no text in any shipped file
     #   (the SQLite bytes, every CSV, DATA.md), and the export refuses a store whose erased row holds text, since the
     #   export never runs the gate; fails_when=the guard is dropped or reads another query than the gate; why_new=erase kind;
@@ -1630,7 +1662,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 39)
+        self.assertEqual(manifest["export_format"], 40)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

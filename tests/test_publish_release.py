@@ -4,7 +4,9 @@ and a recorded command runner. No test calls gh, pushes, tags or uploads."""
 from __future__ import annotations
 
 import contextlib
+import csv
 import fnmatch
+import gzip
 import hashlib
 import io
 import json
@@ -30,6 +32,16 @@ VERSION = "2026.11.01"
 TODAY = date(2026, 11, 1)
 READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
 BASE_URL = "https://data.example.org/open-parlament/"
+
+
+WRAPPER = str(b.REPO_ROOT / "scripts" / "publish_release.sh")
+SAME_FILES = "(today, with the export unchanged; otherwise remove the release directory first or use a fresh --output-dir)"
+
+
+def step_to_publish(stdout: str) -> tuple[str, list[str]]:
+    """The last two lines of a dry run: the sentence that names the step, and the step's words as a shell reads them."""
+    sentence, step = stdout.splitlines()[-2:]
+    return sentence, shlex.split(step)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -149,7 +161,7 @@ class ReleaseTestCase(unittest.TestCase):
         # The synthetic store reuses real sitting numbers (20/101) the shipped
         # review names, so this repository reviews nothing; the export below
         # reads its codebook inputs from here.
-        (cls.repo / b.CODEBOOK_INPUT_FILES["vote_links"]).write_text('{"entries": [\n]}\n', encoding="utf-8")
+        (cls.repo / b.CODEBOOK_INPUT_FILES["vote_links"]).write_text(cls.vote_links_text(), encoding="utf-8")
         git(cls.repo, "add", "-A")
         git(cls.repo, "commit", "-qm", "inputs")
         cls.head = git(cls.repo, "rev-parse", "HEAD")
@@ -178,6 +190,15 @@ class ReleaseTestCase(unittest.TestCase):
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
         cls.stored = sorted((row["document_number"], row["date"]) for row in publish._csv_rows(cls.exports / cls.manifest["generation"] / protocols))
+
+    #: The reviewed vote links this class's export and commit carry: raw entries (``vote_link_entry``).
+    vote_link_entries: list[dict] = []
+
+    @classmethod
+    def vote_links_text(cls) -> str:
+        if not cls.vote_link_entries:
+            return '{"entries": [\n]}\n'
+        return publish.reviewed_vote_links.dump(publish.reviewed_vote_links.check({"entries": cls.vote_link_entries}))
 
     @classmethod
     def prepare_store(cls, conn) -> None:
@@ -307,6 +328,67 @@ class DryRunTests(ReleaseTestCase):
         self.assertIn("immutability checks: local tags only (best effort)", stdout)
         self.assertIn("flat", stdout)
         self.assertIn("LICENSE-DATA.md", stdout)
+
+    # Value: protects=TODOS "A dry run prints a gh command that skips every --publish gate": the last line of a dry run is
+    #   the step to run, the wrapper with this run's own arguments and --publish, under the Python this run used, and the
+    #   gh line above it says it is information; fails_when=the gh command is the one offered, an argument with a space
+    #   or a repeated flag is lost, or the wrapper is named relative to a directory the operator is not in;
+    #   why_new=the dry run printed only the gh command; seam=main; no_claim=that the step succeeds
+    def test_a_dry_run_ends_with_the_gated_step_and_marks_gh_as_information(self) -> None:
+        self.out = self.work / "a release"
+        args = ("--initial", "--confirm-withheld", "18/7:R1", "--confirm-withheld", "18/7:R2")
+        code, stdout, stderr = self.run_script(*args)
+        self.assertEqual(code, 0, stderr)
+        sentence, step = step_to_publish(stdout)
+        self.assertEqual(sentence, f"to publish, run this {SAME_FILES}:")
+        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
+                                str(self.out), "--base-url", BASE_URL, *args, "--publish"])
+        lines = stdout.splitlines()
+        (gh,) = [index for index, line in enumerate(lines) if line.startswith("gh release create")]
+        self.assertEqual(lines[gh - 1], "for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
+        self.assertNotIn("would run", stdout)
+
+    # Value: protects=as above: the sentence above the step sends the operator to the refusals first while one is pending
+    #   (here an exclusion awaiting a rule), and only then; fails_when=the step reads as ready to run beside a list of
+    #   refusals; why_new=as above; seam=main
+    def test_the_step_names_the_pending_refusals(self) -> None:
+        coverage = self.manifest["coverage"]
+        self.edit_manifest(coverage={**coverage, "excluded": [
+            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("--publish would refuse: 1 exclusions still await", stdout)
+        sentence, step = step_to_publish(stdout)
+        self.assertEqual(sentence, f'to publish, settle every "--publish would refuse" line above, then run this {SAME_FILES}:')
+        self.assertEqual(step[-1], "--publish")
+
+    # Value: protects=the same day, settling a refusal rebuilds the export, so the directory the dry run kept no longer
+    #   fits and the sentence says to remove it; fails_when=the sentence offers the step as it stands after a rebuild and
+    #   --publish then refuses the kept directory; why_new=review of the gated step, 2026-12-19; seam=main
+    def test_after_a_settled_refusal_the_kept_directory_must_go(self) -> None:
+        coverage = self.manifest["coverage"]
+        self.edit_manifest(coverage={**coverage, "excluded": [
+            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+        _, stdout, _ = self.run_script("--initial")
+        self.assertIn("with the export unchanged; otherwise remove the release directory first", step_to_publish(stdout)[0])
+        self.edit_manifest(coverage=coverage)
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 1)
+        self.assertIn("already exists and differs from this release", stderr)
+        shutil.rmtree(self.out / f"data-{VERSION}")
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
+
+    # Value: protects=as above, for the real entry point, which calls main() with no argv; fails_when=the step reads None
+    #   or drops the arguments typed at the shell; why_new=as above; seam=main with sys.argv
+    def test_the_step_repeats_the_arguments_of_the_command_line(self) -> None:
+        typed = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--initial"]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", ["publish_release.py", *typed]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = publish.main(repo_root=self.repo, run=self.runner, today=TODAY, ask_dip=self.ask_dip)
+        self.assertEqual(code, 0, stderr.getvalue())
+        self.assertEqual(step_to_publish(stdout.getvalue())[1], [f"PYTHON={sys.executable}", WRAPPER, *typed, "--publish"])
 
     # Value: protects=the next version is computed from existing data-* tags before the export, so the export can be built with --data-tag; fails_when=an existing tag is ignored or a non-release tag counts; why_new=the export has to be built with the version as its tag; seam=main --next-version; no_claim=remote tags
     def test_next_version_uses_the_local_release_tags(self) -> None:
@@ -1113,30 +1195,132 @@ class PublishTests(ReleaseTestCase):
                 self.assert_refused(code, stderr, "coverage.excluded")
 
 
-class VoteLinkReviewGateTests(ReleaseTestCase):
+class NestedRedenExportTests(ReleaseTestCase):
+    """The manifest's list of nested Reden against the rows a reader downloads (ADR 0005)."""
+
+    KEYS = [{"document_number": "18/8", "rede_id": "R5", "marker": marker} for marker in (2, 3)]
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        # Unit R5 of 18/8 holds three turns of other speakers; two count as whole Reden, the third is unread, as is
+        # the one turn each unit of 18/7 holds.
+        import test_withholding as tw
+
+        nested = tw.REFUSED + tw.THIRD + "<p>Eine ganze Rede von Dritt.</p>" + tw.ASKER + "<p>Und noch etwas.</p>"
+        parsed = b.dip.parse_protocol_xml(tw.sitting(tw.rede("R4"), tw.rede("R5", "Fünf", nested), number="8"), reviewed=[])
+        pulse_store.persist_report(conn, tw.report(parsed, "18/8"))
+        conn.execute("UPDATE withheld_turns SET would_be = 'speech' WHERE marker IN (2, 3) AND withheld_unit_id IN "
+                     "(SELECT id FROM withheld_units WHERE rede_id = 'R5')")
+        conn.commit()
+
+    # Value: protects=ADR 0005: the manifest's withheld_nested_reden equals the withheld_turns rows that count as whole
+    #   Reden, compared by marker, since the next release reads the list and a reader the rows; fails_when=a hand-edited
+    #   list passes into the changelog, or two turns of one unit are compared as one key; why_new=item 14 of TODOS
+    #   "Withheld Reden and nested readings"; seam=main
+    def test_the_nested_list_must_match_the_exported_rows(self) -> None:
+        self.assertEqual(self.manifest["withheld_nested_reden"], self.KEYS)
+        cases = (
+            ("one marker removed", self.KEYS[:1], "only in the export: 18/8 R5 marker 3"),
+            ("every marker removed", [], "only in the export: 18/8 R5 marker 2, 18/8 R5 marker 3"),
+            ("an unread turn listed", [*self.KEYS, {**self.KEYS[0], "marker": 4}], "only in the manifest: 18/8 R5 marker 4"),
+            ("another unit's turn listed", [*self.KEYS, {"document_number": "18/7", "rede_id": "R1", "marker": 2}],
+             "only in the manifest: 18/7 R1 marker 2"),
+        )
+        for label, turns, fragment in cases:
+            with self.subTest(label):
+                self.edit_manifest(withheld_nested_reden=turns)
+                code, _, stderr = self.run_script("--initial")
+                self.assert_refused(code, stderr, "withheld_nested_reden does not match the exported withheld_turns rows", fragment,
+                                    "export it again")
+        with self.subTest("no list"):
+            self.edit_manifest(withheld_nested_reden=None)
+            code, _, stderr = self.run_script("--initial")
+            self.assert_refused(code, stderr, "the manifest carries no withheld_nested_reden list")
+        self.edit_manifest(withheld_nested_reden=self.KEYS)
+        code, _, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/8 R5, Marker 3",
+                      (self.out / f"data-{VERSION}" / "CHANGES.md").read_text(encoding="utf-8"))
+
+    # Value: protects=a nested list that cannot be compared is refused, never passed as "nothing to compare" (class 9);
+    #   fails_when=withheld_export_problem returns None when withheld_turns is missing or listed twice, or a marker that
+    #   is no number escapes as a traceback; why_new=as above; seam=none
+    def test_an_unreadable_turns_export_is_refused(self) -> None:
+        generation = self.exports_copy / self.manifest["generation"]
+        (turns,) = [entry for entry in self.manifest["files"] if entry["name"].startswith("withheld_turns-")]
+        others = [entry for entry in self.manifest["files"] if entry is not turns]
+        self.assertIsNone(publish.withheld_export_problem(self.manifest, generation))
+        for label, files, fragment in (
+                ("missing", others, "lists 0 withheld_turns tables, not one"),
+                ("doubled", [*self.manifest["files"], {**turns, "name": "withheld_turns-other.csv.gz"}],
+                 "lists 2 withheld_turns tables, not one")):
+            with self.subTest(label):
+                self.assertIn(fragment, publish.withheld_export_problem({**self.manifest, "files": files}, generation) or "")
+        path = generation / turns["name"]
+        rows = gzip.decompress(path.read_bytes()).decode("utf-8")
+        row = next(line for line in rows.splitlines() if ",speech," in line)
+        for label, broken in (("a marker that is no number", row.replace(",3,", ",x,").replace(",2,", ",x,")),
+                              ("a turn of no exported unit", row.replace(",withheld-v1-", ",withheld-v1-0"))):
+            with self.subTest(label):
+                self.assertNotEqual(broken, row)
+                path.write_bytes(gzip.compress(rows.replace(row, broken).encode("utf-8")))
+                self.assertIn("cannot read the exported withheld_turns table",
+                              publish.withheld_export_problem(self.manifest, generation) or "")
+
+
+def vote_link_entry(**fields) -> dict:
+    """A reviewed entry for v1 of the seed (20/100, T1), right and made by the rule unless ``fields`` say otherwise."""
+    return {"protocol": "20/100", "vote_id": "v1", "top_id": "T1", "top_occurrence": 1, "heading_starts": "TOP 1 Haushalt",
+            "page_start": None, "verdict": "right", "pattern": "-", "action": "none", "note": "", "evidence": "",
+            "reviewer": "", "source": "plan vote-pr-c", **fields}
+
+
+def contest_v1(conn) -> None:
+    """v1 under TOP 1 of 20/100, placed by its Einzelplan: a contested vote."""
+    with conn:
+        conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'einzelplan' WHERE id = 'v1'")
+
+
+class ExportedLinksTestCase(ReleaseTestCase):
+    """A release test case that can commit other reviewed vote links than its export holds."""
+
+    def commit_entries(self, entries: list[dict] | None) -> str:
+        """A commit of the test repository whose scripts/reviewed_vote_links.json holds ``entries``
+        (None: no such file). The file and the branch are put back, so the next test sees them unchanged."""
+        path = self.repo / "scripts" / "reviewed_vote_links.json"
+        relative = "scripts/reviewed_vote_links.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            if entries is None:
+                git(self.repo, "rm", "-q", relative)
+            else:
+                path.write_text(publish.reviewed_vote_links.dump(publish.reviewed_vote_links.check({"entries": entries})), encoding="utf-8")
+            git(self.repo, "commit", "-qam", "entries", "--allow-empty")
+            return git(self.repo, "rev-parse", "HEAD")
+        finally:
+            path.write_text(original, encoding="utf-8")
+            git(self.repo, "add", relative)
+            git(self.repo, "commit", "-qam", "restore", "--allow-empty")
+
+    @property
+    def generation(self) -> Path:
+        return self.exports_copy / self.manifest["generation"]
+
+    def check_links(self, entries: list[dict] | None, *, manifest: dict | None = None) -> dict:
+        return publish.vote_link_review(manifest or self.manifest, self.generation, self.repo, self.commit_entries(entries))
+
+
+class VoteLinkReviewGateTests(ExportedLinksTestCase):
     """Owner decision 6, amended 2026-11-21 (docs/plans/vote-pr-c.md, section 5):
     --publish refuses a contested vote link without a right entry."""
 
     @classmethod
     def prepare_store(cls, conn) -> None:
-        # v1 under TOP 1 of 20/100, placed by its Einzelplan: a contested vote.
-        with conn:
-            conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'einzelplan' WHERE id = 'v1'")
+        contest_v1(conn)
 
     def entries_commit(self, **fields) -> str:
         """A commit of the test repository whose scripts/reviewed_vote_links.json holds one entry for v1."""
-        entry = {"protocol": "20/100", "vote_id": "v1", "top_id": "T1", "top_occurrence": 1, "heading_starts": "TOP 1 Haushalt",
-                 "page_start": None, "verdict": "right", "pattern": "-", "action": "none", "note": "", "evidence": "",
-                 "reviewer": "", "source": "plan vote-pr-c", **fields}
-        path = self.repo / "scripts" / "reviewed_vote_links.json"
-        original = path.read_text(encoding="utf-8")
-        try:
-            path.write_text(publish.reviewed_vote_links.dump(publish.reviewed_vote_links.check({"entries": [entry]})), encoding="utf-8")
-            git(self.repo, "commit", "-qam", "entries")
-            return git(self.repo, "rev-parse", "HEAD")
-        finally:
-            path.write_text(original, encoding="utf-8")
-            git(self.repo, "commit", "-qam", "restore")
+        return self.commit_entries([vote_link_entry(**fields)])
 
     # Value: protects=a contested vote link (a later rule step decided it) cannot be published unreviewed, and a dry run names every one; fails_when=run_release skips the review gate or gates only votes on two or more TOPs; why_new=owner decision of 2026-11-21; seam=main
     def test_publish_refuses_an_unreviewed_contested_vote_and_a_dry_run_names_it(self) -> None:
@@ -1149,16 +1333,164 @@ class VoteLinkReviewGateTests(ReleaseTestCase):
         self.assertIn("--publish would refuse: 1 vote link(s) need a review before release", stdout)
         self.assertIn("  20/100 vote v1 T1 #1: contested link (einzelplan, 1 TOP(s)) has no reviewed entry", stdout)
 
-    def test_a_reviewed_link_passes_and_a_wrong_or_moved_entry_is_refused(self) -> None:
-        generation = self.exports_copy / self.manifest["generation"]
+    # Value: protects=the dry run says how many reviewed entries the gate checked and how many it skipped, next to the refusal, also when nothing is skipped (TODOS item 21); fails_when=the skipped count is dropped or printed only with a refusal; why_new=item 21; seam=main
+    def test_a_dry_run_prints_the_checked_and_skipped_entries_beside_the_refusal(self) -> None:
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        lines = stdout.splitlines()
+        count = "vote links: 0 reviewed entries checked, 0 skipped (their sitting is not in the export)"
+        self.assertIn(count, lines)
+        self.assertTrue(lines[lines.index(count) + 1].startswith("--publish would refuse: 1 vote link(s) need a review"))
 
+    def test_a_reviewed_link_passes_and_a_wrong_or_moved_entry_is_refused(self) -> None:
         def refusals(**fields) -> list[str]:
-            return publish.vote_link_review_refusals(self.manifest, generation, self.repo, self.entries_commit(**fields))
+            return publish.vote_link_review(self.manifest, self.generation, self.repo, self.entries_commit(**fields))["refusals"]
 
         self.assertEqual(refusals(), [])
         self.assertIn("20/100 vote v1 T1 #1: contested link is reviewed wrong", refusals(verdict="wrong", pattern="A", action="rule"))
         self.assertEqual(refusals(page_start=5), ["20/100 vote v1 T1 #1: the TOP starts on page None, not 5"])
-        self.assertEqual(refusals(heading_starts="TOP 2"), ["20/100 vote v1 T1 #1: the TOP's heading no longer starts 'TOP 2'"])
+        self.assertEqual(refusals(heading_starts="TOP 1"), ["20/100 vote v1 T1 #1: the TOP's heading starts 'TOP 1 Haushalt', not 'TOP 1'"])
+
+
+class VoteLinkReviewedReleaseTests(ExportedLinksTestCase):
+    """A release whose contested link is reviewed goes out; entries of sittings the export lacks are counted."""
+
+    vote_link_entries = [vote_link_entry(), vote_link_entry(protocol="18/1", vote_id="gone", top_id="T9", heading_starts="")]
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        contest_v1(conn)
+
+    # Value: protects=--publish passes with every contested link reviewed, and a dry run says one entry was skipped for its sitting; fails_when=the gate refuses a reviewed export, or the skipped count is lost; why_new=every earlier --publish test ran with an unreviewed or empty file (TODOS items 21, 22); seam=main
+    def test_publish_passes_when_every_contested_link_is_reviewed(self) -> None:
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("vote links: 1 reviewed entries checked, 1 skipped (their sitting is not in the export)", stdout.splitlines())
+        self.assertNotIn("vote link(s) need a review", stdout)
+        shutil.rmtree(self.out)
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(len(self.runner.gh("release", "create")), 1)
+
+    def test_the_counts_come_back_with_the_refusals(self) -> None:
+        result = self.check_links(self.vote_link_entries)
+        self.assertEqual({key: result[key] for key in ("refusals", "contested", "reviewed", "skipped")},
+                         {"refusals": [], "contested": 1, "reviewed": 1, "skipped": 1})
+
+
+class VoteLinkDropAndFlagReleaseTests(ExportedLinksTestCase):
+    """A flag and a drop travel through the exported CSVs: the note column, the review table, the reverse check."""
+
+    NOTE = "Aufruf unklar"
+    FLAG = vote_link_entry(action="flag", note=NOTE, source="sheet 2026-12-01")
+    DROP = vote_link_entry(protocol="20/101", vote_id="v2", heading_starts="TOP 1 Zweite Sitzung", verdict="wrong", action="drop",
+                           note="gehört zu TOP 2", source="sheet 2026-12-01")
+    vote_link_entries = [FLAG, DROP]
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        now = "2026-12-01T00:00:00Z"
+        with conn:
+            # v1: a link the review flagged, with its note and record.
+            conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'match' WHERE id = 'v1'")
+            conn.execute("UPDATE agenda_item_votes SET review_note = ? WHERE vote_id = 'v1'", (cls.NOTE,))
+            conn.execute("INSERT INTO vote_link_reviews(vote_id, protocol, top_id, top_occurrence, heading, action, note, reviewed_on) "
+                         "VALUES ('v1', '20/100', 'T1', 1, 'TOP 1 Haushalt', 'flag', ?, '2026-12-01')", (cls.NOTE,))
+            # v2: a link the review dropped, so the vote has none left.
+            conn.execute("UPDATE votes SET protocol_id = '5802', top_link_step = 'none' WHERE id = 'v2'")
+            conn.execute("DELETE FROM agenda_item_votes WHERE vote_id = 'v2'")
+            conn.execute("INSERT INTO vote_link_reviews(vote_id, protocol, top_id, top_occurrence, heading, action, note, reviewed_on) "
+                         "VALUES ('v2', '20/101', 'T1', 1, 'TOP 1 Zweite Sitzung', 'drop', 'gehört zu TOP 2', '2026-12-01')")
+            # v3: a plain link nothing reviewed.
+            conn.execute("INSERT INTO votes(id, date, topic, title, description, detail_url, yes_count, no_count, abstain_count, "
+                         "absent_count, top_link_step, protocol_id, created_at, updated_at) "
+                         "VALUES ('v3', '2024-05-15', 'Topic 3', 'Dritte Abstimmung', 'desc', 'https://example.test/v3', 1, 1, 0, 0, "
+                         "'match', '5801', ?, ?)", (now, now))
+            conn.execute("INSERT INTO agenda_item_votes(agenda_item_id, vote_id, basis) VALUES ('ai-5801', 'v3', 'title')")
+
+    # Value: protects=the release gate reads a flag (note column, review row) and a drop (no link, review row) from the exported CSVs, and refuses an entry that is gone or has another note; fails_when=the int parse of top_occurrence, the empty note read as "" or the reverse "no acting entry names it" check breaks on CSV text; why_new=VoteLinkReviewGateTests covered only none and rule entries (TODOS item 46); seam=vote_link_review
+    def test_a_flag_and_a_drop_pass_through_the_exported_csvs(self) -> None:
+        result = self.check_links([self.FLAG, self.DROP])
+        self.assertEqual((result["refusals"], result["reviewed"], result["skipped"]), ([], 2, 0))
+        gone = self.check_links([])["refusals"]
+        self.assertEqual(len(gone), 2, gone)
+        self.assertTrue(any("20/100 vote v1 T1 #1: the store holds a reviewed flag, but no acting entry" in line for line in gone))
+        self.assertTrue(any("20/101 vote v2 T1 #1: the store holds a reviewed drop, but no acting entry" in line for line in gone))
+        other = self.check_links([{**self.FLAG, "note": "anders"}, self.DROP])["refusals"]
+        self.assertEqual(len(other), 1, other)
+        self.assertIn("the flagged link carries the note 'Aufruf unklar', not the entry's", other[0])
+
+    def test_the_whole_release_goes_out_with_a_flag_and_a_drop(self) -> None:
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
+
+
+class VoteLinkExportReadTests(ExportedLinksTestCase):
+    """What the gate does with an export or a commit it cannot read: a ReleaseError that says so, never a traceback."""
+
+    def table(self, name: str) -> Path:
+        [entry] = [file for file in self.manifest["files"] if file["name"].startswith(f"{name}-")]
+        return self.generation / entry["name"]
+
+    def edit_table(self, name: str, edit) -> None:
+        path = self.table(name)
+        rows = publish._csv_rows(path)
+        fields = list(rows[0])
+        fields, rows = edit(fields, rows)
+        with gzip.open(path, "wt", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def refused(self, message: str, **kwargs) -> None:
+        with self.assertRaisesRegex(publish.ReleaseError, message):
+            self.check_links([], **kwargs)
+
+    def test_a_commit_without_the_file_is_one_refusal_with_no_counts(self) -> None:
+        result = self.check_links(None)
+        self.assertEqual(len(result["refusals"]), 1)
+        self.assertIn("holds no scripts/reviewed_vote_links.json", result["refusals"][0])
+        self.assertEqual((result["contested"], result["reviewed"], result["skipped"]), (0, 0, 0))
+
+    def test_a_broken_entries_file_is_a_release_error(self) -> None:
+        path = self.repo / "scripts" / "reviewed_vote_links.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            path.write_text("{", encoding="utf-8")
+            git(self.repo, "commit", "-qam", "broken")
+            commit = git(self.repo, "rev-parse", "HEAD")
+        finally:
+            path.write_text(original, encoding="utf-8")
+            git(self.repo, "commit", "-qam", "restore")
+        with self.assertRaisesRegex(publish.ReleaseError, "is not valid JSON"):
+            publish.vote_link_review(self.manifest, self.generation, self.repo, commit)
+
+    def test_a_missing_or_doubled_table_is_a_release_error(self) -> None:
+        files = self.manifest["files"]
+        [entry] = [file for file in files if file["name"].startswith("agenda_items-")]
+        self.refused("lists 0 agenda_items tables, not one", manifest={**self.manifest, "files": [f for f in files if f is not entry]})
+        self.refused("lists 2 agenda_items tables, not one", manifest={**self.manifest, "files": [*files, dict(entry)]})
+
+    def test_an_unreadable_table_is_a_release_error(self) -> None:
+        self.table("votes").write_bytes(b"not gzip at all")
+        self.refused("cannot read the exported votes table")
+
+    def test_a_table_without_a_needed_column_is_a_release_error(self) -> None:
+        self.edit_table("agenda_items", lambda fields, rows: ([f for f in fields if f != "heading"], [{k: v for k, v in r.items() if k != "heading"} for r in rows]))
+        self.refused("cannot read the exported agenda_items table")
+
+    def test_a_link_to_an_unknown_agenda_item_is_a_release_error(self) -> None:
+        self.edit_table("agenda_item_votes", lambda fields, rows: (fields, [*rows, {**rows[0], "agenda_item_id": "nowhere"}]))
+        self.refused("do not fit their agenda items")
+
+    # Value: protects=an export with a blank item_index or an unknown top_link_step is a ReleaseError naming the item or the vote, not a TypeError traceback or a step the rule never writes (TODOS items 21, 38); fails_when=the sort compares None or the step goes unchecked; why_new=items 21, 38; seam=vote_link_review
+    def test_a_blank_item_index_is_a_release_error(self) -> None:
+        self.edit_table("agenda_items", lambda fields, rows: (fields, [{**rows[0], "item_index": ""}, *rows[1:]]))
+        self.refused("agenda item .* has no item_index")
+
+    def test_an_unknown_link_step_is_a_release_error(self) -> None:
+        self.edit_table("votes", lambda fields, rows: (fields, [{**rows[0], "top_link_step": "guess"}, *rows[1:]]))
+        self.refused(r"exported vote v1 has top_link_step 'guess', not one of none, match")
 
 
 class MissingSittingTests(ReleaseTestCase):
@@ -1719,6 +2051,11 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("gh release create", stdout)
         self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
+        # It kept no directory, so the step to run has no note about a later day (TODOS "A dry run prints a gh command").
+        sentence, step = step_to_publish(stdout)
+        self.assertEqual(sentence, 'to publish, settle every "--publish would refuse" line above, then run this:')
+        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
+                                str(self.out), "--base-url", BASE_URL, *args, "--publish"])
         # Value: protects=TODOS (aw), (az): a rehearsal that refuses (a staging problem, or an OSError such as a full
         #   disk) still refuses the dry run as it would --publish, and the dry run first prints its header, a
         #   release-directory line pointing at the error and every other refusal --publish would meet (here an
@@ -1758,6 +2095,10 @@ class FollowUpReleaseTests(ReleaseTestCase):
                              "--publish would refuse: 1 exclusions still await acquisition or a rule (ADR 0005"):
                     self.assertIn(line, stdout)
                 self.assertNotIn(rehearsed, stdout)
+                # A run that would refuse again names no step, neither the script's nor gh's.
+                self.assertNotIn("to publish", stdout)
+                self.assertNotIn("publish_release.sh", stdout)
+                self.assertNotIn("gh release create", stdout)
                 if keeps:
                     (left,) = self.out.iterdir()
                     self.assertTrue(left.name.startswith(".rehearsal-"))

@@ -546,7 +546,8 @@ class ReviewedListTests(unittest.TestCase):
                  "no reading": [entry("R2"), erase]}
         for label, reviewed in pairs.items():
             with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
-                                                             "18/7 R2 has both erase and withhold entries"):
+                                                             "18/7 R2 has both erase and withhold entries.*"
+                                                             "reads_as, and its turns where it has them, onto it"):
                 dip.parse_protocol_xml(xml, reviewed=reviewed)
 
     # Value: protects=a malformed list stops the run before any sitting; fails_when=a shape slips through; why_new=new file; seam=path
@@ -904,6 +905,48 @@ class NestedTurnReadingTests(unittest.TestCase):
             with self.subTest(label), self.assertRaises(reviewed_units.ReviewedUnitsError):
                 reviewed_units._check({"entries": [bad]}, Path("list.json"))
 
+    # Value: protects=TODOS "Withheld Reden and nested readings" items 9 and 16: a marker key past 4 digits, one with a
+    #   non-ASCII digit, and a zu_protokoll reading are refused on a withhold and an erase entry, and a long marker
+    #   reaches the parser as ReviewedUnitsError, not the ValueError int() raises (which --repersist reports as corrupt
+    #   XML); fails_when=TURN_MARKER_RE takes any length or \d, or turns accepts zu_protokoll, or reads_as stops
+    #   accepting it; why_new=the cap and TURN_READINGS are new; seam=list file + parser;
+    #   no_claim=that a Rede zu Protokoll nested in a withheld unit would be printed by the cut check
+    def test_turn_marker_and_reading_limits(self):
+        plain = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x"}
+        erased = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "erase",
+                  "reason": "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"}
+        for kind, base in {"withhold": plain, "erase": erased}.items():
+            good = {**base, "reads_as": "rede", "turns": {"2": "rede"}}
+            reviewed_units._check({"entries": [good]}, Path("list.json"))
+            for label, turns, message in (("5,000 digits", {"1" * 5000: "rede"}, "at most 4 digits"),
+                                          ("5 digits", {"12345": "rede"}, "at most 4 digits"),
+                                          ("non-ASCII digit", {"1\u0663": "rede"}, "not a marker number"),
+                                          ("zu_protokoll", {"2": "zu_protokoll"}, "zu_protokoll")):
+                with self.subTest(kind=kind, case=label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message) as raised:
+                    reviewed_units._check({"entries": [{**good, "turns": turns}]}, Path("list.json"))
+                self.assertLess(len(str(raised.exception)), 300)
+            self.assertEqual(reviewed_units._check({"entries": [{**good, "reads_as": "zu_protokoll"}]}, Path("list.json")),
+                             {"18/7": [{**good, "reads_as": "zu_protokoll"}]})
+        long_marker = {**entry("R2"), "reads_as": "rede", "turns": {"1" * 5000: "rede"}}
+        with self.assertRaises(reviewed_units.ReviewedUnitsError):
+            dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()), reviewed=[long_marker])
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 15: a key written twice anywhere in the list file
+    #   (turns, an entry, the top level) stops the load naming the key, instead of the last one silently winning;
+    #   fails_when=json.loads keeps the last of two equal keys; why_new=no object_pairs_hook; seam=path
+    def test_a_key_written_twice_in_the_list_file_is_refused(self):
+        entry_text = ('{"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x", '
+                      '"reads_as": "rede", "turns": %s}')
+        cases = {"marker twice": ('{"entries": [' + entry_text % '{"3": "rede", "3": "zwischenfrage"}' + ']}', "'3'"),
+                 "entry key twice": ('{"entries": [' + (entry_text % '{"3": "rede"}')[:-1] + ', "reason": "y"}]}', "'reason'"),
+                 "entries twice": ('{"entries": [], "entries": []}', "'entries'")}
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, (text, key) in cases.items():
+                path = Path(tmp) / f"{label.replace(' ', '-')}.json"
+                path.write_text(text, encoding="utf-8")
+                with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, f"{path.name}.*{key}"):
+                    reviewed_units.load(path)
+
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
@@ -1175,6 +1218,72 @@ class RunSummaryErasureTests(unittest.TestCase):
         self.assertEqual(build.newly_withheld_lines(older, paths["mixed"]),
                          build.newly_withheld_lines(paths["withheld"], paths["mixed"]))
 
+    NEWLY = "[summary] 1 nested turn(s) inside withheld units newly counted as withheld Reden (withheld_turns):"
+    NO_LONGER = "[summary] 1 nested turn(s) no longer counted as withheld Reden under this key (withheld_turns):"
+
+    def nested_stores(self, **entries):
+        """One store per name, holding R1 and the withheld ``nested_unit`` R2 (or, for None, both Reden stored plain)."""
+        return {name: persisted_store(self.dir / f"{name}.sqlite",
+                                      sitting(rede("R1"), rede("R2", "Zwei") if listed is None else nested_unit()),
+                                      listed or [], "18/7")
+                for name, listed in entries.items()}
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 14: adding, changing or removing a turns reading
+    #   moves the withheld-Reden count with no unit changed, so the run summary names the turn by marker with its own
+    #   speaker, and asks for no confirmation; fails_when=an edited reading passes the rebuild with nothing on stderr, the
+    #   line names the unit's speaker, or the turn reaches the cap line; why_new=the summary compared units only;
+    #   seam=build summary
+    def test_the_run_summary_names_an_edited_nested_reading(self):
+        paths = self.nested_stores(unread=[{**entry("R2"), "reads_as": "rede"}], read=[read_turns({"2": "rede", "4": "kurzintervention"})],
+                                   zwischenfrage=[read_turns({"2": "zwischenfrage", "4": "kurzintervention"})])
+        counted = [self.NEWLY, "  18/7 R2 marker 2, Gast (Grüne)"]
+        dropped = [self.NO_LONGER, "  18/7 R2 marker 2, Gast (Grüne)"]
+        for label, old, new, expected in (
+                ("added", "unread", "read", counted),
+                ("changed to a Rede", "zwischenfrage", "read", counted),
+                ("changed to a Zwischenfrage", "read", "zwischenfrage", dropped),
+                ("removed", "read", "unread", dropped),
+                ("unread to Zwischenfrage, which counts in neither", "unread", "zwischenfrage", []),
+                ("unchanged", "read", "read", [])):
+            with self.subTest(label):
+                self.assertEqual(build.newly_withheld_lines(paths[old], paths[new]), expected)
+
+    # Value: protects=item 14: a unit withheld or released together with its nested Rede names both, and only the unit
+    #   counts toward the cap; a first build names the nested Rede too; fails_when=the summary shows a unit and hides
+    #   the second withheld Rede it brings, or the cap line counts two; why_new=as above; seam=build summary
+    def test_the_run_summary_names_a_unit_and_its_nested_rede(self):
+        paths = self.nested_stores(plain=None, read=[read_turns({"2": "rede", "4": "kurzintervention"})])
+        added = build.newly_withheld_lines(paths["plain"], paths["read"])
+        self.assertIn("[summary] 1 newly withheld unit(s)", added[0])
+        self.assertIn("  18/7 R2, Zwei (SPD): reviewed", added[1])
+        self.assertEqual(added[2:4], [self.NEWLY, "  18/7 R2 marker 2, Gast (Grüne)"])
+        self.assertTrue(added[4].startswith("[summary] 1 of these counts toward the withheld cap"), added[4])
+        self.assertEqual(len(added), 5)
+        released = build.newly_withheld_lines(paths["read"], paths["plain"])
+        self.assertIn("[summary] 1 unit(s) no longer in withheld_units:", released[0])
+        self.assertEqual(released[2:], [self.NO_LONGER, "  18/7 R2 marker 2, Gast (Grüne)"])
+        first = build.newly_withheld_lines(self.dir / "missing.sqlite", paths["read"])
+        self.assertEqual(first[2:], [self.NEWLY, "  18/7 R2 marker 2, Gast (Grüne)"])
+
+    # Value: protects=item 14: a store of before schema 20 (no withheld_turns.would_be, or no withheld_turns) did not
+    #   record which nested turns counted, so the summary says the change is not known; fails_when=such a store reads as
+    #   "none counted" and every nested Rede as new, or the rebuild dies on the missing column after the new store is
+    #   built; why_new=as above; seam=build summary
+    def test_the_run_summary_says_when_nested_changes_are_not_known(self):
+        paths = self.nested_stores(read=[read_turns({"2": "rede", "4": "kurzintervention"})])
+        for label, statement in (("no column", "ALTER TABLE withheld_turns DROP COLUMN would_be"),
+                                 ("no table", "DROP TABLE withheld_turns")):
+            with self.subTest(label):
+                older = self.dir / "older.sqlite"
+                older.write_bytes(paths["read"].read_bytes())
+                conn = sqlite3.connect(older)
+                conn.execute(statement)
+                conn.commit()
+                conn.close()
+                self.assertEqual(build.newly_withheld_lines(older, paths["read"]), [
+                    "[summary] not known which nested turns newly count as withheld Reden: the store this build replaced "
+                    "does not record it (no withheld_turns.would_be)"])
+
     # Value: protects=TODOS (p), (l): a key that moves between the erased Rede and the erased Beiträge (the rede Kind
     #   entry removed or added, read by the real parser) is named once on each side with where it is now, and counts once;
     #   fails_when=the move reads as an erasure lifted, or the key counts twice; why_new=the summary read one list;
@@ -1308,7 +1417,8 @@ class OutputTests(unittest.TestCase):
                 self.assertIsNone(publish.withheld_cap_problem(changes, ["18/7:R1", "18/7:R2", "18/7:R3"]))
                 self.assertIn("neu zurückgehalten: 18/7 R3", release_changes.render_markdown(changes))
         initial = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2),
-                                           manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": []},
+                                           manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": [],
+                                                     "withheld_nested_reden": []},
                                            previous_manifest=None, authored=None)
         self.assertIsNone(publish.withheld_cap_problem(initial, []))
 

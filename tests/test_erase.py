@@ -52,6 +52,15 @@ THREE = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei", GRANTED + m
                 rede("R3", "103", "Drei"))
 
 
+TURNS = {"2": "rede", "4": "kurzintervention", "5": "erwiderung"}
+
+
+def nested_rede(rid="R2"):
+    """Markers: 1 Zwei (the Redner), 2 Gast, 3 Zwei, 4 Dritt, 5 Zwei: two nested turns (2, 4) and own markers 3 and 5."""
+    return rede(rid, "102", "Zwei", ASKER + "<p>Eine ganze Rede von Gast.</p>" + marker("102", "Zwei") + "<p>Weiter.</p>"
+                + marker("903", "Dritt") + "<p>Kurz dazu.</p>" + marker("102", "Zwei") + "<p>Meine Antwort.</p>")
+
+
 def fields(parsed):
     """Every agenda item as the report keeps it, and the sitting-level Beiträge."""
     return ([dip.xml_top_fields(top) for top in parsed["agenda_items"]],
@@ -142,7 +151,7 @@ class EntryTests(unittest.TestCase):
             "reading on a Fragestunde turn": ([erase("fragestunde:4:12", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on an annex block": ([erase("A1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on a part of an annex block": ([erase("A1:2", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
-            "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as onto it"),
+            "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as, and its turns where it has them, onto it"),
         }
         for label, (entries, message) in cases.items():
             with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
@@ -1179,14 +1188,20 @@ def unit(rede_id, reason, number="18/7", would_be="speech"):
     return {"document_number": number, "rede_id": rede_id, "reason": reason, "would_be": would_be}
 
 
-def release(current, previous, beitraege=(), previous_beitraege=()):
-    fmt = release_changes.ERASED_LIST_FORMAT
+def nested(rede_id, marker, number="18/7"):
+    """A withheld_nested_reden entry: the turn at ``marker`` of a withheld unit, read as a whole Rede."""
+    return {"document_number": number, "rede_id": rede_id, "marker": marker}
+
+
+def release(current, previous, beitraege=(), previous_beitraege=(), nested_reden=(), previous_nested_reden=()):
+    fmt = release_changes.NESTED_LIST_FORMAT
     return release_changes.assemble(
         version="2026.11.02", released=date(2026, 11, 2),
         manifest={"tag": "2026.11.02", "export_format": fmt, "withheld_reden": list(current),
-                  "withheld_beitraege": list(beitraege)},
+                  "withheld_beitraege": list(beitraege), "withheld_nested_reden": list(nested_reden)},
         previous_manifest={"tag": "2026.11.01", "export_format": fmt, "withheld_reden": list(previous),
-                           "withheld_beitraege": list(previous_beitraege)},
+                           "withheld_beitraege": list(previous_beitraege),
+                           "withheld_nested_reden": list(previous_nested_reden)},
         authored={"summary": "Test."})
 
 
@@ -1282,6 +1297,63 @@ class ReleaseTests(unittest.TestCase):
         markdown = release_changes.render_markdown(both)
         self.assertIn("Grund geändert: 18/7 R1 (reviewed → erased)", markdown)
         self.assertIn("Einordnung geändert: 18/7 R1 (speech → beitrag)", markdown)
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 14: a nested turn newly read as a whole Rede of
+    #   another speaker raises the withheld-Reden count, so the release lists it by sitting, Rede-ID and marker, with no
+    #   unit added or changed; fails_when=the count rises between two releases and CHANGES.md says nothing;
+    #   why_new=the manifest listed units only; seam=release
+    def test_a_nested_rede_that_newly_counts_is_listed(self):
+        unit_r1 = unit("R1", "reviewed")
+        changes = release([unit_r1], [unit_r1], nested_reden=[nested("R1", 2), nested("R1", 10), nested("R1", 3)],
+                          previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual(changes["withheld_nested_reden_added"], [nested("R1", 3), nested("R1", 10)])
+        self.assertEqual(changes["withheld_nested_reden_removed"], [])
+        for name in ("withheld_reden_added", "withheld_reden_released", "withheld_reason_changed", "withheld_would_be_changed"):
+            self.assertEqual(changes[name], [], name)
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("\nReden anderer Redner in zurückgehaltenen Einheiten (siehe withheld_turns):\n\n"
+                      "- unter diesem Schlüssel neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 3\n"
+                      "- unter diesem Schlüssel neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 10\n", markdown)
+        self.assertNotIn("Zurückgehaltene Einheiten", markdown)
+        self.assertNotIn("nicht mehr als zurückgehaltene Rede gezählt", markdown)
+
+    # Value: protects=item 14: a nested Rede whose reading was removed or changed lowers the count, so its key is listed
+    #   as no longer counted; the line speaks of the key, since a renumbered marker moves it without a new reading;
+    #   fails_when=the count falls with nothing in changes.json or CHANGES.md; why_new=as above; seam=release
+    def test_a_nested_rede_that_no_longer_counts_is_listed(self):
+        unit_r1 = unit("R1", "reviewed")
+        changes = release([unit_r1], [unit_r1], previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]),
+                         ([], [nested("R1", 2)]))
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("- unter diesem Schlüssel nicht mehr als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2\n", markdown)
+        self.assertNotIn("neu als zurückgehaltene Rede gezählt", markdown)
+
+    # Value: protects=item 14: a changed reading (another turn of the same unit is now the Rede) leaves the count as it
+    #   was and still shows both keys; two equal lists give no block; fails_when=the diff compares counts or unit keys
+    #   instead of markers, or prints an empty block on every release; why_new=as above; seam=release
+    def test_a_changed_nested_reading_names_both_markers(self):
+        unit_r1 = unit("R1", "reviewed")
+        changes = release([unit_r1], [unit_r1], nested_reden=[nested("R1", 3)], previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]),
+                         ([nested("R1", 3)], [nested("R1", 2)]))
+        markdown = release_changes.render_markdown(changes)
+        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 3\n"
+                      "- unter diesem Schlüssel nicht mehr als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2\n", markdown)
+        same = release([unit_r1], [unit_r1], nested_reden=[nested("R1", 3)], previous_nested_reden=[nested("R1", 3)])
+        self.assertEqual((same["withheld_nested_reden_added"], same["withheld_nested_reden_removed"]), ([], []))
+        self.assertNotIn("Reden anderer Redner", release_changes.render_markdown(same))
+
+    # Value: protects=owner decision 2026-12-19 (ADR 0005, D9): a nested Rede that newly counts is listed, not capped: the
+    #   owner wrote the reading and it withholds no new text, so two new units plus a nested Rede stay at the cap;
+    #   fails_when=a nested key reaches capped_units and a release asks to confirm what --confirm-withheld cannot name;
+    #   why_new=as above; seam=release
+    def test_a_nested_rede_is_never_capped(self):
+        new_units = [unit("R2", "reviewed"), unit("R3", "reviewed")]
+        changes = release([unit("R1", "reviewed"), *new_units], [unit("R1", "reviewed")],
+                          nested_reden=[nested("R1", 3), nested("R2", 2)], previous_nested_reden=[nested("R1", 2)])
+        self.assertEqual(set(release_changes.capped_units(changes)), {"18/7 R2", "18/7 R3"})
+        self.assertIsNone(publish.withheld_cap_problem(changes, []))
 
     # Value: protects=TODOS (j), owner 2026-11-29: a released erased Rede counts against the cap and is named for
     #   --confirm-withheld as a released erased Beitrag is, since a withdrawn erase entry ships the words again; a
@@ -1505,6 +1577,81 @@ class EraseOneTests(unittest.TestCase):
         forced["agenda_items"][other["index"] - 1]["speeches"][0]["text"] = "verändert"
         self.assertEqual(check_withhold_one.compare_erased(base, forced, {other["index"]: picks[other["index"]]}),
                          [f"{other['top_id']} R2: changed"])
+
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 10: the corpus check erases a unit a withhold entry
+    #   names, moving the entry's reads_as and turns onto the erase entry as the conflict message tells, so the
+    #   erase-reviewed pick set passes and the unit keeps its readings; fails_when=the erase entry is built without them
+    #   (the erased unit loses its turn readings) or the withhold entry stays beside it (the conflict refusal);
+    #   why_new=the pick sets only picked stored units, so the conflict was never reached; seam=check_withhold_one;
+    #   no_claim=the real sittings (run --kind erase on 18/2, 18/83, 19/18)
+    def test_a_reviewed_unit_is_erased_with_its_readings(self):
+        import check_withhold_one
+        held = {**withhold("R2", "102"), "reads_as": "rede", "turns": TURNS}
+        xml = sitting(rede("R1", "101", "Eins"), nested_rede())
+        result = check_withhold_one.check_sitting_erase(xml, [held])
+        self.assertEqual(result["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        base = dip.parse_protocol_xml(xml, reviewed=[held])
+        picked = check_withhold_one.erase_picks(base, "erase-reviewed")
+        self.assertEqual(picked, {1: "R2"})
+        # Without the readings the erased record would count differently: the comparison names it.
+        lost = dip.parse_protocol_xml(xml, reviewed=[erase("R2", "102")])
+        self.assertEqual(check_withhold_one.compare_erased(base, lost, picked), ["T1 R2: readings changed"])
+        # Extended by /gstack-ship test coverage audit, 2026-12-19.
+        # Value: protects=the erase corpus check names each reading an erased unit loses alone (unit, nested turn, own
+        #   marker) and leaves the TOP's other withhold entry in force; fails_when=_readings stops comparing one of the
+        #   three, or check_erase_picks drops entries it does not replace; why_new=the case above loses all three at
+        #   once and lists one entry; seam=none; no_claim=the real sittings (synthetic XML)
+        for part, changed in (("unit", {"reads_as": "kurzintervention", "turns": TURNS}),
+                              ("nested turn", {"reads_as": "rede", "turns": {**TURNS, "2": "zwischenfrage"}}),
+                              ("own marker", {"reads_as": "rede", "turns": {**TURNS, "5": "erklaerung"}})):
+            with self.subTest(part):
+                other = dip.parse_protocol_xml(xml, reviewed=[erase("R2", "102", **changed)])
+                self.assertEqual(check_withhold_one.compare_erased(base, other, picked), ["T1 R2: readings changed"])
+        two = sitting(rede("R1", "101", "Eins"), nested_rede(), rede("R3", "103", "Drei"))
+        kept = check_withhold_one.check_sitting_erase(two, [held, {**withhold("R3", "103"), "reads_as": "rede"}])
+        self.assertEqual(kept["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        # A sitting with no reviewed unit has no such pick set.
+        self.assertNotIn("erase-reviewed", check_withhold_one.check_sitting_erase(THREE, []))
+
+    # Value: protects=ADR 0007 D6 in the corpus check: a reviewed Beitrag whose withhold entry has no reads_as is erased
+    #   into withheld_contributions, and the check passes it; with that erased Beitrag gone, or under another Kind, it
+    #   names it; fails_when=compare_erased expects every withheld unit to stay in withheld; why_new=each of the 23
+    #   entries has reads_as, so no sitting showed the false failure (Codex review, 2026-12-19); seam=check_withhold_one
+    def test_a_reviewed_beitrag_without_reads_as_is_erased_into_the_withheld_contributions(self):
+        import check_withhold_one
+        xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
+        held = withhold("ID216604700", "11004672", "21/66")
+        result = check_withhold_one.check_sitting_erase(xml, [held])
+        self.assertEqual(result["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        base = dip.parse_protocol_xml(xml, reviewed=[held])
+        picked = check_withhold_one.erase_picks(base, "erase-reviewed")
+        forced = dip.parse_protocol_xml(xml, reviewed=[erase("ID216604700", "11004672", "21/66")])
+        top = forced["agenda_items"][0]
+        [record] = top["withheld_contributions"]
+        label, plain = top["top_id"], frozenset({"ID216604700"})
+        record["kind"] = "erwiderung"
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, picked, plain),
+                         [f"{label} ID216604700: erased as erwiderung, withheld as kurzintervention"])
+        top["withheld_contributions"] = []
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, picked, plain),
+                         [f"{label}: erased Beiträge [], picked ID216604700"])
+        # Another speaker's turn in it was withheld with it, and is stored as its own Beitrag once only the host is
+        # erased; any other Beitrag that appears is still named.
+        xml = (_support.FIXTURES / "a1-historical-18-84.xml").read_text(encoding="utf-8")
+        plain_parse = dip.parse_protocol_xml(xml, reviewed=[])
+        host = next(c for top in plain_parse["agenda_items"] for c in top["contributions"] if c["rede_id"] == "ID1808400600")
+        identity = dip.unit_identity(host["speaker"])
+        held = withhold("ID1808400600", identity, "18/84")
+        result = check_withhold_one.check_sitting_erase(xml, [held])
+        self.assertEqual(result["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        base = dip.parse_protocol_xml(xml, reviewed=[held])
+        forced = dip.parse_protocol_xml(xml, reviewed=[erase("ID1808400600", identity, "18/84")])
+        top = next(t for t in forced["agenda_items"] if t["withheld_contributions"])
+        answer = next(c for c in top["contributions"] if c["rede_id"] == "nested:ID1808400600:2")
+        top["contributions"].append({**answer, "rede_id": "nested:ID1808400600:9"})
+        self.assertEqual(check_withhold_one.compare_erased(base, forced, {top["index"]: "ID1808400600"}, frozenset({"ID1808400600"})),
+                         [f"{top['top_id']} nested:ID1808400600:9: appeared"])
 
 
 KUBICKI = '<name>Vizepräsident Wolfgang Kubicki:</name>'

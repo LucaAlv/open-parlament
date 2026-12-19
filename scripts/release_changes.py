@@ -149,6 +149,10 @@ ERASED_LIST_FORMAT = 30
 #: The first export format whose manifest gives each withheld_reden entry its would_be.
 WOULD_BE_LIST_FORMAT = 37
 
+#: The first export format whose manifest lists the nested Reden that count as
+#: withheld Reden (``withheld_nested_reden``, ADR 0005).
+NESTED_LIST_FORMAT = 40
+
 #: The reason code of an erasure (speech_kinds.ERASED): a change to or from it is
 #: listed and capped although the key stays withheld (ADR 0007, D10).
 ERASED = "erased"
@@ -200,12 +204,51 @@ def withheld_list(source: dict[str, Any], where: str, *, required: bool = True,
     return keyed
 
 
+def _nested_key(turn: dict[str, Any]) -> tuple[str, str, int]:
+    """The one key of a nested Rede, for the manifest list and the exported rows alike."""
+    return turn["document_number"], turn["rede_id"], turn["marker"]
+
+
+def nested_list(source: dict[str, Any], where: str, *, required: bool = True) -> dict[tuple[str, str, int], dict[str, Any]] | None:
+    """The manifest's nested Reden (``withheld_nested_reden``: the turns of other
+    speakers inside a withheld unit that its entry reads as a whole Rede, so that
+    they count as withheld Reden) by key, refused unless the list is there and
+    well formed. Where it may be absent (``required`` False), None: that source
+    did not say which nested Reden counted, which is not "none counted"."""
+    turns = source.get("withheld_nested_reden")
+    if turns is None and not required:
+        return None
+    if not isinstance(turns, list):
+        raise ChangesError(f"{where} carries no withheld_nested_reden list (ADR 0005); export it again")
+    keyed: dict[tuple[str, str, int], dict[str, Any]] = {}
+    for index, turn in enumerate(turns):
+        label = f"{where} withheld_nested_reden[{index}]"
+        if not isinstance(turn, dict):
+            raise ChangesError(f"{label} is not an object")
+        for field in ("document_number", "rede_id"):
+            if not isinstance(turn.get(field), str) or not turn[field].strip():
+                raise ChangesError(f"{label}.{field} must be non-empty text")
+        if type(turn.get("marker")) is not int:  # True is an int to isinstance
+            raise ChangesError(f"{label}.marker must be an integer")
+        key = _nested_key(turn)
+        if key in keyed:
+            raise ChangesError(f"{label} names {nested_label(key)} a second time")
+        keyed[key] = turn
+    return keyed
+
+
+def nested_label(key: tuple[str, str, int]) -> str:
+    """A nested Rede's key as a refusal names it."""
+    number, rede_id, marker = key
+    return f"{number} {rede_id} marker {marker}"
+
+
 def _before(source: dict[str, Any] | None, export_format: int) -> bool:
     fmt = (source or {}).get("export_format")
     return type(fmt) is int and fmt < export_format
 
 
-def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
+def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]] | None]:
     """The withheld Reden this release adds and releases against the previous
     one (D5); the keys withheld in both whose reason changed to or from
     ``erased``, with the previous reason (ADR 0007, D10); the keys withheld in
@@ -214,7 +257,11 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
     field, and so may a store row that names no export format); and the erased
     Beiträge it adds and releases. A previous manifest before
     WITHHELD_LIST_FORMAT or ERASED_LIST_FORMAT may lack a list: it held none.
-    The initial release lists every withheld unit as added."""
+    Last, the nested Reden that count as withheld Reden under a key new to the
+    list, and those that no longer do; both None where a source does not list
+    them (a manifest before NESTED_LIST_FORMAT, a store without the column),
+    since it may well have counted some.
+    The initial release lists every withheld unit and nested Rede as added."""
     current = withheld_list(manifest, "the manifest")
     beitraege = withheld_list(manifest, "the manifest", field_name="withheld_beitraege",
                               required=not _before(manifest, ERASED_LIST_FORMAT))
@@ -229,6 +276,14 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
                                  and not _before(previous_manifest, WOULD_BE_LIST_FORMAT))
         previous_beitraege = withheld_list(previous_manifest, "the previous manifest", field_name="withheld_beitraege",
                                            required=not _before(previous_manifest, ERASED_LIST_FORMAT))
+    nested = nested_list(manifest, "the manifest", required=not _before(manifest, NESTED_LIST_FORMAT))
+    previous_nested: dict[tuple[str, str, int], dict[str, Any]] | None = {}
+    if previous_manifest is not None:
+        # As for would_be above: a store row of the build summary names no export_format, and its store may lack the column.
+        previous_nested = nested_list(previous_manifest, "the previous manifest",
+                                      required="export_format" in previous_manifest
+                                      and not _before(previous_manifest, NESTED_LIST_FORMAT))
+    nested_known = nested is not None and previous_nested is not None
     return {
         "added": [current[key] for key in sorted(current.keys() - previous.keys())],
         "released": [previous[key] for key in sorted(previous.keys() - current.keys())],
@@ -244,6 +299,8 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
         ],
         "beitraege_added": [beitraege[key] for key in sorted(beitraege.keys() - previous_beitraege.keys())],
         "beitraege_released": [previous_beitraege[key] for key in sorted(previous_beitraege.keys() - beitraege.keys())],
+        "nested_added": [nested[key] for key in sorted(nested.keys() - previous_nested.keys())] if nested_known else None,
+        "nested_removed": [previous_nested[key] for key in sorted(previous_nested.keys() - nested.keys())] if nested_known else None,
     }
 
 
@@ -258,8 +315,8 @@ def listed_as_erased(changes: dict[str, Any]) -> set[str]:
     return {_withheld_key(unit) for unit in units}
 
 
-def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
-    """The six ``withheld_*`` entries of a release's changes, as ``assemble``
+def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, Any]] | None]:
+    """The eight ``withheld_*`` entries of a release's changes, as ``assemble``
     stores them (``withheld_changes`` under the names CHANGES.json carries).
     The build's run summary reads the same sets from its two stores."""
     withheld = withheld_changes(manifest, previous_manifest)
@@ -273,6 +330,10 @@ def withheld_fields(manifest: dict[str, Any], previous_manifest: dict[str, Any] 
         "withheld_would_be_changed": withheld["would_be_changed"],
         "withheld_beitraege_added": withheld["beitraege_added"],
         "withheld_beitraege_released": withheld["beitraege_released"],
+        # A nested Rede whose key joined or left the list (an edited turns reading): it moves the withheld-Reden count,
+        # withholds no new text, so no cap. Both None where the previous list is not known.
+        "withheld_nested_reden_added": withheld["nested_added"],
+        "withheld_nested_reden_removed": withheld["nested_removed"],
     }
 
 
@@ -281,7 +342,9 @@ def capped_units(changes: dict[str, Any]) -> dict[str, dict[str, Any]]:
     by key (D9, ADR 0005; D10, ADR 0007): newly withheld units, keys whose
     reason turned to or from ``erased``, released erased Reden, and erased
     Beiträge added or released. A released Rede withheld for another reason does
-    not count. By key: a key that moves between the two lists is in an added and
+    not count, and neither does a changed would_be or a nested Rede that newly
+    counts: the cap catches parser drift, and the owner writes those readings
+    (decision of 2026-12-19, ADR 0005). By key: a key that moves between the two lists is in an added and
     a released entry, and is one unit (ADR 0007, "Releases")."""
     released_erased = [unit for unit in changes.get("withheld_reden_released") or [] if unit["reason"] == ERASED]
     return {_withheld_key(unit): unit for unit in
@@ -445,6 +508,14 @@ def render_markdown(changes: dict[str, Any]) -> str:
                   f"({_cell(unit['previous_reason'])} → {_cell(unit['reason'])})" for unit in changed]
         lines += [f"- Einordnung geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "
                   f"({_cell(unit['previous_would_be'])} → {_cell(unit[WOULD_BE])})" for unit in changed_would_be]
+    nested_added, nested_removed = changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]
+    if nested_added is None or nested_added or nested_removed:
+        lines += ["", "Reden anderer Redner in zurückgehaltenen Einheiten (siehe withheld_turns):", ""]
+        if nested_added is None:
+            lines.append("- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt diese Liste nicht.")
+        lines += [f"- unter diesem Schlüssel {label} als zurückgehaltene Rede gezählt: "
+                  f"{_cell(turn['document_number'])} {_cell(turn['rede_id'])}, Marker {turn['marker']}"
+                  for label, turns in (("neu", nested_added), ("nicht mehr", nested_removed)) for turn in turns or []]
     if beitraege_added or beitraege_released:
         lines += ["", "Auf Verlangen entfernte Beiträge (nicht mitgezählt, siehe withheld_contributions):", ""]
         lines += [f"- Beitrag entfernt: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}" for unit in beitraege_added]

@@ -23,6 +23,7 @@ def manifest(**overrides):
         "votes": {"count": 400, "members": 250000},
         "withheld_reden": [],
         "withheld_beitraege": [],
+        "withheld_nested_reden": [],
     }
     base.update(overrides)
     return base
@@ -281,6 +282,79 @@ class WithheldListTests(unittest.TestCase):
             with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, r"previous manifest withheld_reden\[0\]\.would_be"):
                 self.assemble(manifest(export_format=fmt, withheld_reden=[self.UNIT]),
                               manifest(tag="2026.11.01", export_format=fmt, withheld_reden=[without]))
+
+
+class NestedListTests(unittest.TestCase):
+    """The nested Reden that count as withheld Reden (ADR 0005): whether a list is there, and well formed."""
+
+    TURN = {"document_number": "18/7", "rede_id": "R1", "marker": 2}
+    NOT_KNOWN = "- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt diese Liste nicht."
+    SCHEMA = {"summary": "Test.", "schema_changes": [
+        {"table": "withheld_turns", "column": None, "change": "meaning", "description": "x"}]}
+
+    def assemble(self, current, previous):
+        return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=current,
+                           previous_manifest=previous, authored=self.SCHEMA if previous else None)
+
+    @staticmethod
+    def without_list(**overrides):
+        return {k: v for k, v in manifest(**overrides).items() if k != "withheld_nested_reden"}
+
+    # Value: protects=a previous manifest from before the list (export format 39) did not say which nested Reden counted,
+    #   so the changes are null and CHANGES.md says they are not known; fails_when=the missing list reads as "none", and
+    #   every nested Rede of the release reads as newly counted, or as "nothing changed"; why_new=item 14; seam=assemble
+    def test_a_previous_manifest_before_the_list_gives_not_known(self) -> None:
+        changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]),
+                                self.without_list(tag="2026.11.01", export_format=39))  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
+        self.assertIsNone(changes["withheld_nested_reden_added"])
+        self.assertIsNone(changes["withheld_nested_reden_removed"])
+        self.assertIn(f"\nReden anderer Redner in zurückgehaltenen Einheiten (siehe withheld_turns):\n\n{self.NOT_KNOWN}\n",
+                      rc.render_markdown(changes))
+
+    # Value: protects=a manifest of export format 40 or later, current or previous, must carry the list; an export_format
+    #   that is no integer excuses nothing; fails_when=a damaged manifest ships as "not known" or as "none";
+    #   why_new=item 14; seam=assemble
+    def test_a_manifest_needs_the_list_from_format_40(self) -> None:
+        for fmt in (40, 41, "39"):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
+            for label, lacking in (("absent", self.without_list(export_format=fmt)),
+                                   ("null", manifest(export_format=fmt, withheld_nested_reden=None))):
+                with self.subTest(f"previous, {label}", fmt=fmt), \
+                        self.assertRaisesRegex(rc.ChangesError, "the previous manifest .*withheld_nested_reden"):
+                    self.assemble(manifest(export_format=fmt), {**lacking, "tag": "2026.11.01"})
+                with self.subTest(f"current, {label}", fmt=fmt), \
+                        self.assertRaisesRegex(rc.ChangesError, "the manifest .*withheld_nested_reden"):
+                    self.assemble(lacking, manifest(tag="2026.11.01", export_format=fmt))
+
+    # Value: protects=a present list is well formed whatever the export format, in either manifest; fails_when=a blank
+    #   key, a marker that is text or true, or a doubled key passes into the changelog; why_new=item 14; seam=assemble
+    def test_a_malformed_list_is_refused_in_either_manifest(self) -> None:
+        cases = {
+            "an object": {"18/7": "R1"},
+            "an entry that is no object": ["18/7 R1"],
+            "a blank document_number": [{**self.TURN, "document_number": " "}],
+            "a rede_id that is no text": [{**self.TURN, "rede_id": 3}],
+            "no marker": [{k: v for k, v in self.TURN.items() if k != "marker"}],
+            "a marker that is text": [{**self.TURN, "marker": "2"}],
+            "a marker that is true": [{**self.TURN, "marker": True}],
+            "a duplicate": [self.TURN, dict(self.TURN)],
+        }
+        for label, turns in cases.items():
+            for fmt in (39, 40):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
+                with self.subTest(f"previous, {label}", fmt=fmt), \
+                        self.assertRaisesRegex(rc.ChangesError, "the previous manifest .*withheld_nested_reden"):
+                    self.assemble(manifest(export_format=fmt),
+                                  manifest(tag="2026.11.01", export_format=fmt, withheld_nested_reden=turns))
+                with self.subTest(f"current, {label}", fmt=fmt), \
+                        self.assertRaisesRegex(rc.ChangesError, "the manifest .*withheld_nested_reden"):
+                    self.assemble(manifest(export_format=fmt, withheld_nested_reden=turns),
+                                  manifest(tag="2026.11.01", export_format=fmt))
+
+    # Value: protects=the first release lists every nested Rede it counts, as it lists every withheld unit;
+    #   fails_when=with nothing to compare the changes read as not known, or as none; why_new=item 14; seam=assemble
+    def test_the_first_release_lists_every_nested_rede(self) -> None:
+        changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]), None)
+        self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]), ([self.TURN], []))
+        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2", rc.render_markdown(changes))
 
 
 class LoadAuthoredTests(unittest.TestCase):

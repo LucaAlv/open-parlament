@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.16.0] - 2026-12-19
+## [0.49.17.0] - 2026-12-19
 
 The daily update now puts the new data store in place in one step, so a build that starts at that moment always finds a complete store. Before, such a build could leave the site folder without a store. Several faults that stopped the update or hid a problem are fixed too. No figure moves.
 
@@ -19,6 +19,102 @@ The daily update now puts the new data store in place in one step, so a build th
 - **A notification that macOS did not show is sent again** on the next run, if an update waits for a decision.
 - **`accept` says when the store was already replaced,** even if a later step fails. It used to end with an error that left this open.
 - **An update works with a store from before schema 12.** It used to run every step and then stop with "no such table".
+
+## [0.49.16.0] - 2026-12-19
+
+The changelog of a data release now names every speech by another member that starts or stops counting as withheld inside someone else's withheld speech. The dry run of the release script ends with the command that still runs every check. No figure moves: 72 speeches are withheld, 4 of them of this kind. The export format goes from 39 to 40, because the manifest gains a list.
+
+### Added
+
+- **The manifest lists the withheld speeches that stand inside another member's speech.** `withheld_nested_reden` names each one by sitting, speech and marker: today two in 18/2 and one each in 18/83 and 19/18. Before, the release tools saw only the total, so dropping the reading of one of them would have taken the count from 72 to 71 without a line in the changelog.
+
+### Changed
+
+- **`CHANGES.md`, `changes.json` and the build summary name each of these speeches that starts or stops counting.** They are listed and need no extra confirmation before a release. The other withheld speeches keep their limit.
+- **An export whose list does not match its data is refused.** The message names the speech that is missing.
+
+### Fixed
+
+- **A dry run of `scripts/publish_release.sh` ends with the command to run next.** It is the same script with the same arguments plus `--publish`, quoted so that paths with spaces work. Before, the last line was a `gh release create` command, and running that by hand skips the checks only `--publish` makes, such as the one for missing sittings. The line is still printed, marked as information only.
+
+## [0.49.15.0] - 2026-12-19
+
+Some speeches are left out of every count because the official record does not say clearly who gave them or what they are. Some of those hold whole speeches by other members. The checks before a release now cover these inner speeches too, so a mistake in one is named instead of passing unseen. No figure moves.
+
+### Changed
+
+- **Comparing two stores now shows changes inside a left-out speech.** The comparison names each inner speech that was added, removed, changed in length or read differently, and how many left-out speeches would count as a Rede. Before, it looked only at the outer speech.
+- **A left-out speech that moves to another speaker or Fraktion is now named.** This holds the daily update until someone has looked at it. Before, the change passed unseen, and a member could appear in the ranking of first speeches with the wrong date.
+- **A store too old to hold a reading no longer looks changed.** The comparison says "unavailable" instead. Against the store from before v0.48.51.0, it now names 32 sittings instead of 96.
+- **The trial run over all cached sittings also removes the speeches listed for removal.** It used to try only speeches picked by a rule, not the ones reviewed by hand.
+
+### Fixed
+
+- **The release check names an inner speech without a speaker number.** Such a speech would have dropped out of the ranking of first speeches without a message. None is affected today.
+- **The release check compares the stored reading of each inner speech with the report it came from.** Before, the two could differ without a message.
+- **The hand-written list of left-out speeches refuses three kinds of slip.** These are an entry that gives the same key twice, a turn number with more than four digits, and an inner speech marked as handed in in writing. The first used to lose one of the two values without a message.
+- **The trial run no longer reports a correct removal as a mistake.** This concerned a reviewed contribution whose list entry does not say how to read it. All 23 reviewed entries say so today.
+
+## [0.49.14.0] - 2026-12-19
+
+The check that compares two builds of the site now notices a Fraktion colour on the wrong bar or dot and a hover text on the wrong cell or bar. These were the two known gaps that could have hidden a wrong Fraktion in the coming redesign, and they had to close before the first page changes its look. Two smaller checks are stricter as well. No figure moves and no page changes.
+
+### Added
+
+- **A build fails when a page links a style, script or font file that is not there.** The check of a finished site (`--validate-publication`, and the end of every ordinary build) now looks up each file under `assets/` that a page links, and names the page, the line and the link. It reads the links in the pages, not the fonts a stylesheet loads.
+
+### Changed
+
+- **A Fraktion colour that moves to the wrong bar or dot is reported.** `scripts/compare_page_content.py` compares which Fraktion each bar and dot shows, also when a page turns a colour written into the page into a shared style class, as the redesign will do. A mark for a role or for „fraktionslos“ that turns into a Fraktion is reported too. A colour on an empty table cell is not compared yet.
+- **A hover text that moves to another cell or bar is reported.** Before, only the order of the hover texts counted, so one could move to the neighbouring cell without a difference. The report now also shows the text around the place.
+
+### Fixed
+
+- **The page templates split a tag only where a browser does.** A special space typed by mistake, such as a non-breaking one, counted as a separator when the template was checked but not in the browser. A value could then have added attributes to the tag. No template holds such a character.
+
+## [0.49.13.0] - 2026-12-19
+
+A Member's page now says when the person sat in the Bundestag and for which Fraktion or Gruppe, and it sorts speeches and votes by Wahlperiode. Dietmar Bartsch's page, for example, used to show 161 speeches and 742 roll-call entries in two unbroken lists, and nothing said that he belonged to no group from 06.12.2023 to 01.02.2024. No figure moves: all 563,589 speech and vote rows on the 1,607 pages are the same as before.
+
+### Added
+
+- **Each Member's page lists the person's Mandate since the 18th Wahlperiode.** The new section „Mandate und Zugehörigkeit“ gives the dates of each Mandat and every change of Fraktion or Gruppe. The source is the Bundestag's file of members (MdB-Stammdaten, Stand 29.04.2026). 1,473 pages have the table.
+- **A page says so when the dates are missing.** 29 pages of people who voted or sat as Members read „Nicht zugeordnet“, because no entry of the file could be tied to them. A note also names each Wahlperiode in which someone voted but has no Mandat in the file. Today that is so for Michael Breilmann and Katrin Zschau, who joined after the file's date.
+- **`data/abgeordnete.json` holds the same dates.** New fields are `mandates` and `mandates_stand` for each person, and `document_number` for each vote.
+
+### Changed
+
+- **Speeches and votes stand in groups by Wahlperiode.** The newest group is open and the older ones are closed, each with its count. In current browsers a printed page shows every group; older ones print a closed group as its heading only.
+- **`data/abgeordnete.json` is smaller.** It is written without indentation, so it goes from 225.0 to 190.0 MB although it holds more.
+- **The Quellen page names the new use of the MdB-Stammdaten.** It also says when a page shows the day before as the end of a Mandat: when another Mandat of the same Fraktion or Gruppe begins on that last day, in the same Wahlperiode.
+
+## [0.49.12.0] - 2026-12-19
+
+The last check before a data release now catches outdated and mistyped entries in the hand-reviewed list of links between roll-call votes and agenda items. Until now some of them got past it. No figure moves. No wrong link was found in the current data, and all 436 entries hold as before.
+
+### Changed
+
+- **The trial run of a release says how many reviewed links it checked.** It also counts the entries it skipped because their sitting is not in the export.
+- **The vote page will name the exact part of the agenda when a removed or uncertain link points to an agenda number that occurs twice.** No link is removed or marked as uncertain today, so this text does not appear yet.
+
+### Fixed
+
+- **An agenda item that gains or changes its heading no longer passes as reviewed.** The check asked only whether the heading starts with the stored text. Seven entries are for items without a heading, and for those any heading passed. It now compares the first 40 characters for equality.
+- **Mistyped entries in the reviewed list are refused.** A sitting written as "21/045" instead of "21/45" used to be skipped without a word. Repeated keys are refused too, and so is an entry that calls a link wrong but only marks it as uncertain.
+- **An export with a missing item number or an unknown way of linking gets a clear refusal.** Before, the first crashed the check and the second was accepted.
+- **The paragraph about removed and uncertain links uses the singular correctly** when there is only one.
+
+## [0.49.11.0] - 2026-12-19
+
+Pages now print with dark text on white when the site is set to its dark theme. Until now they printed light text, which is hard to read on paper. The code examples on the Daten page can be scrolled with the keyboard, and every agenda item on a sitting page has a title. No figure moves.
+
+### Fixed
+
+- **The dark theme no longer reaches the paper.** In a browser check, the front page, a sitting page, a Gesetzesvorhaben page and the Daten page print the same colours from the dark theme as from the light one. On the votes archive, Abgeordnete and Sitzungen the text prints dark too, but a few button, field and tile colours still differ.
+- **No agenda item has an empty title.** On 183 of the 813 sitting pages, items without a heading, such as „Zur Geschäftsordnung“, had an empty title that a screen reader announces or skips. Their label is now the title. An item with neither is called „Tagesordnungspunkt ohne Bezeichnung“.
+- **The list „Von DIP genannt, nicht gedruckt“ prints in full.** It names the speeches missing from a protocol file that ends early. When it was closed on screen, only its heading reached the paper. This needs a browser that supports the `::details-content` style; others still print the heading alone.
+- **The three code examples on the Daten page scroll with the keyboard.** Tab reaches each one, a ring shows where you are, and the arrow keys scroll it.
+- **Daten names its regions and counts correctly.** The closed list of relationships says how many rows it holds, not how many there are in total. A screen reader now tells each recipe's result apart from the recipe itself.
 
 ## [0.49.10.0] - 2026-12-19
 
