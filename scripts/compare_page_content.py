@@ -900,7 +900,6 @@ def dot_differences(
         match = next((index for index in pool if (new[index].fraktion or NO_FRAKTION) == dot.fraktion), None)
         if match is None and dot.fraktion == NO_FRAKTION:
             if pool:
-                taken.add(pool[0])
                 found.append((dot.position, Difference(
                     "state", f"element without text: no Fraktion -> {_fraktion_words(new[pool[0]].fraktion)} "
                              f"({_where(old_tokens, dot.position)})")))

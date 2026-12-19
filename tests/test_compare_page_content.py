@@ -597,6 +597,13 @@ class FraktionTests(unittest.TestCase):
                 self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna", row=" f-cdu"), self.speaker("Berta", row=" f-spd"))), ["state", "state"])
                 self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna"), self.speaker("Berta"))), ["state", "state"])
 
+    def test_rows_merged_into_one_paragraph_keep_each_dot_at_its_place(self) -> None:
+        old = f'<div><p><i style="background:{self.SPD}"></i> Anna</p><p><i style="background:{self.CDU}"></i> Berta</p></div>'
+        self.assertEqual(kinds(old, '<p><i class="f-spd"></i> Anna <i class="f-cdu"></i> Berta</p>'), [])
+        self.assertEqual(kinds(old, '<p><i class="f-cdu"></i> Anna <i class="f-spd"></i> Berta</p>'), ["state", "state"])
+        # The dots are gone; a legend after the names is no dot of either.
+        self.assertEqual(kinds(old + "<p>Stand heute</p>", '<p>Anna Berta Stand heute <i class="f-spd"></i><i class="f-cdu"></i></p>'), ["state", "state"])
+
     def test_a_mark_beside_the_fraktions_name_does_not_stand_in_for_a_wrong_dot(self) -> None:
         old = self.speaker("Anna", self.SPD, after="<span>SPD</span>")
         bar = '<span class="frak f-spd"><i class="fbar"></i>SPD</span>'
