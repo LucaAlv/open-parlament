@@ -127,9 +127,16 @@ class DatenPageTests(unittest.TestCase):
         self.assertNotIn('class="sample-table"', self.html)
         self.assertNotIn("data-table-search", self.html)
 
-    def test_table_scroll_region_carries_a_focus_ring(self) -> None:
-        css = b._daten_page_styles()
-        self.assertIn(".table-scroll:focus-visible", css)
+    # Value: protects=a keyboard reader sees which wide table or code block on Daten has the focus; fails_when=either selector is missing from every rule that draws the outline; why_new=a second .table-scroll:focus-visible rule with only a radius let the old check pass without any ring; seam=_daten_page_styles; no_claim=the ring as drawn
+    def test_every_scroll_region_kind_carries_a_focus_ring(self) -> None:
+        ringed = [
+            selector.strip()
+            for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", b._daten_page_styles())
+            if "outline:2px solid var(--blue)" in body
+            for selector in selectors.split(",")
+        ]
+        self.assertIn(".table-scroll:focus-visible", ringed)
+        self.assertIn(".loslegen pre:focus-visible", ringed)
 
     def test_every_recipe_title_present(self) -> None:
         for recipe in b.RECIPES:

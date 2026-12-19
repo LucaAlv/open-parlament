@@ -2215,6 +2215,24 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P4
 **Depends on:** None
 
+### Print, titles and Daten: what the display fixes of 2026-12-19 leave open
+
+**What:** Problems found while building and landing branch `claude/display-fixes-1e7847` (Daten's scroll regions, dark-theme printing, empty agenda headings, the cut list on paper). All predate it and none moves a figure.
+1. An agenda item with a label but no heading still has an empty title outside its card: the „Meiste Reden“ rows (`render_html.py`, `<span class="row-title">`, 419 rows on 183 sitting pages, with the label beside it), the session summary's `<h3>` (`top-jump` block; no page shows one today) and the Sitzungen cards' `<strong>` (`build_site.py`, `top_preview`). The item card's fallback (heading, else label) fits all three.
+2. Page-local dark rules still reach print on three pages: `.chip` on the votes archive, `.filter-bar input` and `.party-chip` on Abgeordnete, `.metrics div` on Sitzungen (`build_site.py`). The text is dark on white, but chip, tile and border colours differ from the light theme's print. Wrap them in `@media screen`, as `global_header_styles` does.
+3. The filled Angenommen/Abgelehnt pills (`render_html.VOTE_RESULT_BADGE_CSS`) are white text on a fill in both themes, so they vanish where the browser prints no backgrounds. A print rule could give them the outlined look of `.vote-result-derived`.
+4. Daten's code blocks (`.loslegen pre`) are cut off at the paper's edge; `white-space:pre-wrap` in its print block would wrap them.
+5. Daten's collapsed relationships table has no column headers, unlike the table above it (`build_site.render_daten_schema`).
+6. Daten's `<summary>` elements show no disclosure marker, because `_daten_page_styles` sets `display:flex` on them.
+7. The Wochenradar's last fallback title „Tagesordnungspunkt <index>“ (`render_html.py`, `lead_title`) prints the item's position in the file, which reads like the Bundestag's own number.
+8. 11 agenda cards are titled „Geschaeftsordnung“, the spelling stored in the label. It stood in the eyebrow before and is now the `<h2>`. Check the source's spelling before changing the label or its display.
+
+**Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ### Say when a count covers only Sitzungen mit Dossier
 
 **Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier": the Methodik's "Erzeugtes JSON" bullet ("Jedes Dossier verlinkt …", was "Sitzungsseite"), the overview heading "Erzeugte Dossiers" (was "Sitzungsdossiers"), and the internal component label "Dossiers" (was "Protokoll-Dossiers"). A test keeps the avoided names off both pages.
