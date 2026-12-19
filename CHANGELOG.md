@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.12.0] - 2026-12-19
+
+The last check before a data release now catches outdated and mistyped entries in the hand-reviewed list of links between roll-call votes and agenda items. Until now some of them got past it. No figure moves. No wrong link was found in the current data, and all 436 entries hold as before.
+
+### Changed
+
+- **The trial run of a release says how many reviewed links it checked.** It also counts the entries it skipped because their sitting is not in the export.
+- **The vote page will name the exact part of the agenda when a removed or uncertain link points to an agenda number that occurs twice.** No link is removed or marked as uncertain today, so this text does not appear yet.
+
+### Fixed
+
+- **An agenda item that gains or changes its heading no longer passes as reviewed.** The check asked only whether the heading starts with the stored text. Seven entries are for items without a heading, and for those any heading passed. It now compares the first 40 characters for equality.
+- **Mistyped entries in the reviewed list are refused.** A sitting written as "21/045" instead of "21/45" used to be skipped without a word. Repeated keys are refused too, and so is an entry that calls a link wrong but only marks it as uncertain.
+- **An export with a missing item number or an unknown way of linking gets a clear refusal.** Before, the first crashed the check and the second was accepted.
+- **The paragraph about removed and uncertain links uses the singular correctly** when there is only one.
+
 ## [0.49.10.0] - 2026-12-19
 
 The daily update of the data store now checks older sittings more closely before it replaces the store, and it no longer gets stuck after the store's layout changes. No figure moves.
