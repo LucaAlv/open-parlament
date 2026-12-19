@@ -17,11 +17,11 @@ python3 -m unittest discover -s tests
 Runs the fixture-based test suite without network access. See [First-time setup (§2)](README.md#2-first-time-setup).
 
 The browser checks require Node 22 or newer and Chrome or Chromium 131 or newer
-(the print check needs `::details-content`); CI uses
+(the print checks need `::details-content`); CI uses
 Node 24. They generate local fixtures and run in a temporary headless browser
 profile, checking repeated speech-link keyboard activation, recipe copy,
 responsive week-comparison layouts (including the Wochenpuls chart's table,
-„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the Sitzungen page's Wahlperiode filter and list of excluded sittings, the search and the phone layout of the Abgeordnete list, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, bill-search matching and URL/history, and the shared render layer's components on `dev/komponenten.html` (widths from 320px to 1280px, both themes and the theme switch, the data age, keyboard focus, forced colours, print and reduced motion):
+„Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter, the Sitzungen page's Wahlperiode filter and list of excluded sittings, printing from the dark theme on the Puls, a dossier with a cut protocol file, a Gesetzesvorhaben page and Daten (the colours match a print from the light theme, and the dossier's closed list „Von DIP genannt, nicht gedruckt“ prints its rows), Daten's scrolling regions and code blocks by keyboard at 375px, the search and the phone layout of the Abgeordnete list, the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, bill-search matching and URL/history, and the shared render layer's components on `dev/komponenten.html` (widths from 320px to 1280px, both themes and the theme switch, the data age, keyboard focus, forced colours, print and reduced motion):
 
 ```bash
 node tests/run_bills_browser_check.mjs python3.13

@@ -6314,7 +6314,7 @@ def render_daten_recipes(
                         cells.append(f"<td{title_attr}>{escaped}</td>")
                 body_rows.append(f"<tr>{''.join(cells)}</tr>")
             body = f"""
-              <div class="table-scroll" tabindex="0" role="region" aria-label="{pulse_html.esc(recipe['title'])}">
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Ergebnis: {pulse_html.esc(recipe['title'])}">
                 <table>
                   <caption class="visually-hidden">{pulse_html.esc(recipe['title'])}</caption>
                   <thead><tr>{header}</tr></thead>
@@ -6498,7 +6498,7 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Alle {len(relationship_rows_all)} Beziehungen</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
@@ -6655,7 +6655,8 @@ def _daten_page_styles() -> str:
     th { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:600; font-size:13px; color:var(--muted); white-space:nowrap; }
     td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
     .table-scroll { max-width:100%; overflow-x:auto; }
-    .table-scroll:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }
+    .table-scroll:focus-visible, .loslegen pre:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+    .table-scroll:focus-visible { border-radius:2px; }
     .table-scroll table { min-width:28rem; }
     .caveat { font-size:14px; margin-top:8px; }
     .null { color:var(--muted); }
@@ -6746,11 +6747,11 @@ def render_database_page(
         <span class="eyebrow">So geht's los</span>
         <h2>Drei Wege zu den Daten</h2>
         <p>Shell (sqlite3):</p>
-        <pre><code>curl -LO {pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Shell (sqlite3)"><code>curl -LO {pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}
 gunzip {pulse_html.esc(manifest['files'][0]['name'])}
 sqlite3 -header -column {pulse_html.esc(manifest['files'][0]['name'].removesuffix('.gz'))}</code></pre>
         <p>Python (stdlib):</p>
-        <pre><code>import gzip, shutil, sqlite3, urllib.request
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Python (stdlib)"><code>import gzip, shutil, sqlite3, urllib.request
 url = "{pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}"
 urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
 with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
@@ -6758,7 +6759,7 @@ with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sq
 conn = sqlite3.connect("open-parlament.sqlite")
 print(conn.execute("SELECT COUNT(*) FROM protocols").fetchone())</code></pre>
         <p>Pandas:</p>
-        <pre><code>import pandas as pd, sqlite3
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Pandas"><code>import pandas as pd, sqlite3
 conn = sqlite3.connect("open-parlament.sqlite")
 speeches = pd.read_sql("SELECT * FROM speeches", conn)
 # CSV alternative: pd.read_csv("speeches-local.csv.gz", keep_default_na=False, dtype={{"mp_id": "string"}})</code></pre>
@@ -8904,10 +8905,11 @@ def render_front_page(
     }}
     @media print {{
       .page-actions {{ display:none; }}
-      /* The site's one opt-in print rule for a details: the sparkline's table prints
-         open, as the chart's values. A rule for every details was rejected, since it
-         would print every speech text, the nav menu and the vote-wall lists. Browsers
-         without ::details-content print the table closed (progressive enhancement). */
+      /* An opt-in print rule for a details: the sparkline's table prints open, as the
+         chart's values. The Sitzungen page's excluded list and the dossier's cut list
+         have their own. A rule for every details was rejected, since it would print
+         every speech text, the nav menu and the vote-wall lists. Browsers without
+         ::details-content print the table closed (progressive enhancement). */
       .spark-table::details-content {{ content-visibility:visible; display:block; }}
       .spark-table-scroll {{ overflow:visible; }}
       .spark-table summary {{ list-style:none; min-height:0; line-height:inherit; color:var(--ink); cursor:auto; }}
