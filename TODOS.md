@@ -852,20 +852,6 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Priority:** P4
 **Depends on:** None
 
-### Daten's scroll regions: what the landing review left open
-
-**What:** Findings of the fresh-eyes review of the change that made Daten's `.table-scroll` regions focusable (2026-12-18, v0.49.7.1). None is a wrong figure.
-1. The three code blocks under „Drei Wege zu den Daten“ (`.loslegen pre` in `build_site._daten_page_styles`) scroll sideways too (548 to 846px wide in a 331px box at 375px) and have no `tabindex="0"`, which DESIGN.md (Accessibility) asks of scrolling regions.
-2. The collapsed list of relationships opens under „Alle 52 Beziehungen“ but holds rows 9 to 52; the first 8 stand in the table above (`build_site.render_daten_schema`). The region's `aria-label` says „Weitere Beziehungen (44)“; the visible summary could say the same.
-3. Each recipe's result region has the same name as the `<section>` around it, so a screen reader's landmark list shows every title twice. „Ergebnis: …“ would tell them apart (`build_site.render_daten_recipes`).
-4. `tests/test_daten_page.py`: `test_every_table_scroll_region_is_focusable_and_named` skips a region whose `class` is not its first attribute.
-
-**Why:** The same keyboard and screen-reader readers meet items 1 to 3 on the same page.
-
-**Effort:** XS
-**Priority:** P4
-**Depends on:** None
-
 ### ~~The Puls page-head cut note names the whole week where the Redeanteil card shows only the compared days~~
 
 **What:** `render_front_page`'s note „… fehlen in Redeanteil und Rangfolge dieser Woche“ names every cut sitting of the shown week, but on a weekday basis the Redeanteil card shows only the shared weekdays (`week_comparison`'s `compared_current`), so a cut sitting on another weekday is named for a card figure it is not in. Whether the Redeanteil part of that note should move onto the Redeanteil card, filtered as the Wochenpuls card's note is (`build_site._on_weekdays`), is open. Found while planning "The shown week's Wochenpuls figures lose a cut sitting's part unnamed" (2026-12-09).
@@ -910,16 +896,6 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 **Why:** Comments and checks should say what the code does, and a red run should name its cause.
 
 **Effort:** XS
-**Priority:** P4
-**Depends on:** None
-
-### A page in the dark theme prints light text on white paper
-
-**What:** No print block resets the theme: under print emulation in the dark theme the Puls page (and so every page with `data-theme="dark"`) keeps its light `--ink` text and dark card fills. Browsers print without backgrounds by default, so the paper gets light grey text on white. The Puls print block (`build_site.render_front_page`, `@media print`) now prints the sparkline table, whose summary takes `color:var(--ink)`, so it inherits the same problem. A print rule that sets the light theme's variables on `:root` would fix every page. Seen under print emulation on 2026-12-13; predates that change.
-
-**Why:** A printed page should be legible whatever theme the reader had on screen.
-
-**Effort:** S
 **Priority:** P4
 **Depends on:** None
 
@@ -1497,18 +1473,6 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Why:** Each is a wrong refusal message or an unguarded rule that a later edit could break without a failing test.
 
 **Context:** `scripts/validate_dip_protocol.py` `adopt_reden_outside_tops`, `no_api_fields`, `ZU_PROTOKOLL_ANNEX`; tests in `tests/test_reden_outside_tops.py`, `tests/test_written_top_association.py`.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
-### An agenda item with only a label renders an empty heading (2026-12-17)
-
-**What:** A sitting page prints `<h2></h2>` for an item whose `heading` is empty, such as "Zur Geschäftsordnung": the label stands in the eyebrow above it. 181 of the 806 sitting pages hold at least one (165 before the items from `<sitzungsbeginn>` were added).
-
-**Why:** Screen readers announce an empty heading or skip the item, and the item has no visible title. No figure is affected.
-
-**Context:** `scripts/render_html.py`, the item card with `class="eyebrow"` and `item.get('top_id')`. Put the label in the `<h2>` when the heading is empty. See DESIGN.md first.
 
 **Effort:** S
 **Priority:** P3
@@ -2205,16 +2169,6 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** None
 
-### The dossier's „Von DIP genannt, nicht gedruckt“ list vanishes on paper
-
-**What:** The dossier's `<details class="cut-list">` (`render_html.py` 2020) has no print rule, so a closed list prints as its summary line alone. Give it the opt-in rule that the Puls sparkline table and the Sitzungen page's excluded list use (`::details-content { content-visibility:visible; display:block; }` in `@media print`). This was split out of "Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes", closed by branch `claude/sitzungen-filter-left-out-16357b`.
-
-**Why:** What the site lists on screen should not vanish on paper.
-
-**Effort:** XS
-**Priority:** P4
-**Depends on:** None
-
 ### Print, titles and Daten: what the display fixes of 2026-12-19 leave open
 
 **What:** Problems found while building and landing branch `claude/display-fixes-1e7847` (Daten's scroll regions, dark-theme printing, empty agenda headings, the cut list on paper). All predate it and none moves a figure.
@@ -2228,6 +2182,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 8. 11 agenda cards are titled „Geschaeftsordnung“, the spelling stored in the label. It stood in the eyebrow before and is now the `<h2>`. Check the source's spelling before changing the label or its display.
 9. The pressed Wahlperiode button on Sitzungen („Alle (N)“, `.period-filter button[aria-pressed="true"]` in `build_site.py`) is paper-coloured text on an ink fill, so it vanishes on paper like the pills in item 3, in either theme. It was the only text under 4.5:1 on white in the dark-theme print check of the votes archive, Abgeordnete and Sitzungen. An outlined look in print would fix it.
 10. Browsers without `::details-content` still print three closed lists as their summary line alone: the dossier's `.cut-list` (`render_html.py`), the Puls `.spark-table` and the Sitzungen page's `.excluded-sittings` (`build_site.py`). The comments there accept this as progressive enhancement; decide whether it stays so or a `beforeprint` handler should open them.
+11. Two vote pills on the sitting pages have too little contrast in the light theme, on screen and in print: white on the fill is 4.24:1 for „enthalten“ (`.vote-abstain`) and 3.69:1 for „nicht abgegeben“ (`.vote-absent`), under the 4.5:1 that text this size needs (`render_html.py`).
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
@@ -3896,8 +3851,12 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Daten's scroll regions: what the landing review left open: v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. All four items are done. What Daten still lacks is under "Print, titles and Daten: what the display fixes of 2026-12-19 leave open".
+- A page in the dark theme prints light text on white paper: v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. The shared dark rules apply on screen only. Three pages' own dark rules still reach print: "Print, titles and Daten: what the display fixes of 2026-12-19 leave open", item 2.
+- An agenda item with only a label renders an empty heading (2026-12-17): v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. The label is the card's title. The same gap outside the card is item 1 of "Print, titles and Daten: what the display fixes of 2026-12-19 leave open".
+- The dossier's „Von DIP genannt, nicht gedruckt“ list vanishes on paper: v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. Browsers without `::details-content` still print the summary line alone: "Print, titles and Daten: what the display fixes of 2026-12-19 leave open", item 10.
 - Land `scripts/compare_page_content.py` and `tests/_page.py` (rest of step 1 of `docs/plans/render-layer-and-order.md`): v0.49.8.0, 2026-12-18, branch `claude/compare-page-content-01fa17`. What the reviews leave open is under "Page content compare".
-- Daten's `.table-scroll` regions lack `tabindex="0"`: v0.49.7.1, 2026-12-18, branch `pilot/1-daten-scroll`. All four kinds of region are focusable and named, with a focus ring. What it leaves open is under "Daten's scroll regions: what the landing review left open".
+- Daten's `.table-scroll` regions lack `tabindex="0"`: v0.49.7.1, 2026-12-18, branch `pilot/1-daten-scroll`. All four kinds of region are focusable and named, with a focus ring. What it left open shipped in v0.49.11.0.
 - Split or filter overview.html by Wahlperiode: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The cards stand in groups by Wahlperiode, newest first, under filter buttons that keep the choice in `?wahlperiode=`. The page still sends every card: "Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open".
 - Sitzungen lists its left-out sittings without the `<details>` DESIGN.md prescribes: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. A `<details>` lists each excluded sitting with number, date and reason and prints while closed. The dossier's cut-list print rule has an entry of its own.
 - Overview metric tiles are unreadable in dark mode: v0.49.7.0 (PR #305), 2026-12-18, branch `claude/sitzungen-filter-left-out-16357b`. The tiles take the dark surface, 1.15:1 → 13.4:1.

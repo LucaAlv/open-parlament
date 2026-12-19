@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.11.0] - 2026-12-19
+
+Pages now print with dark text on white when the site is set to its dark theme. Until now they printed light text, which is hard to read on paper. The code examples on the Daten page can be scrolled with the keyboard, and every agenda item on a sitting page has a title. No figure moves.
+
+### Fixed
+
+- **The dark theme no longer reaches the paper.** In a browser check, the front page, a sitting page, a Gesetzesvorhaben page and the Daten page print the same colours from the dark theme as from the light one. On the votes archive, Abgeordnete and Sitzungen the text prints dark too, but a few button, field and tile colours still differ.
+- **No agenda item has an empty title.** On 181 of the 806 sitting pages, items without a heading, such as „Zur Geschäftsordnung“, had an empty title that a screen reader announces or skips. Their label is now the title. An item with neither is called „Tagesordnungspunkt ohne Bezeichnung“.
+- **The list „Von DIP genannt, nicht gedruckt“ prints in full.** It names the speeches missing from a protocol file that ends early. When it was closed on screen, only its heading reached the paper. This needs a browser that supports the `::details-content` style; others still print the heading alone.
+- **The three code examples on the Daten page scroll with the keyboard.** Tab reaches each one, a ring shows where you are, and the arrow keys scroll it.
+- **Daten names its regions and counts correctly.** The closed list of relationships says how many rows it holds, not how many there are in total. A screen reader now tells each recipe's result apart from the recipe itself.
+
 ## [0.49.10.0] - 2026-12-19
 
 The daily update of the data store now checks older sittings more closely before it replaces the store, and it no longer gets stuck after the store's layout changes. No figure moves.
