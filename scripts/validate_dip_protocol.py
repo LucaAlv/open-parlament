@@ -3359,8 +3359,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     both = sorted(reviewed_entries.keys() & erase_entries.keys())
     if both:
         raise reviewed_units.ReviewedUnitsError(
-            f"scripts/reviewed_units.json: {sitting} {both[0]} has both erase and withhold entries; an erasure withholds "
-            "the unit already; keep the erase entry alone and move the withhold entry's reads_as onto it")
+            f"scripts/reviewed_units.json: {sitting} {both[0]} has both erase and withhold entries; "
+            + reviewed_units.ERASE_WITHHOLD_CONFLICT)
     # The entries that state what their unit is (reads_as), marked before classification
     # (mark_read_units). No unit has both kinds, so the two dicts do not overlap.
     read_entries = {rid: entry for rid, entry in {**reviewed_entries, **erase_entries}.items() if "reads_as" in entry}

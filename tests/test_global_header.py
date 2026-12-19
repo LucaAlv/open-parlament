@@ -4,10 +4,34 @@ import re
 import unittest
 
 import _support  # noqa: F401
+from _support import split_media_screen
 import render_html as pulse_html
 
 
+class SplitMediaScreenTests(unittest.TestCase):
+    # Value: protects=the matcher the dark-print test relies on removes exactly the screen blocks; fails_when=it stops at a nested brace or swallows the text after a block; why_new=a matcher that took too much would let the dark-print test pass on deleted rules; seam=none; no_claim=the site CSS
+    def test_removes_each_screen_block_and_keeps_the_rest(self) -> None:
+        css = "a{x:1} @media screen { b{y:2} @supports (z:1) { c{w:3} } } d{v:4} @media print { e{u:5} } @media screen { f{t:6} } g{s:7}"
+        rest, blocks = split_media_screen(css)
+        self.assertEqual(len(blocks), 2)
+        self.assertIn("c{w:3}", blocks[0])
+        self.assertIn("f{t:6}", blocks[1])
+        for kept in ("a{x:1}", "d{v:4}", "@media print { e{u:5} }", "g{s:7}"):
+            self.assertIn(kept, rest)
+        for gone in ("b{y:2}", "c{w:3}", "f{t:6}"):
+            self.assertNotIn(gone, rest)
+
+
 class GlobalHeaderTests(unittest.TestCase):
+    # Value: protects=a page read in the dark theme prints dark text on white paper, because no dark rule of the shared header or the vote result styles reaches print; fails_when=a [data-theme="dark"] rule of global_header_styles or the vote result styles stands outside an @media screen block; why_new=print kept the dark theme's light ink; seam=global_header_styles/VOTE_RESULT_BADGE_CSS; no_claim=the page-local dark rules
+    def test_shared_dark_rules_are_screen_only(self) -> None:
+        for name, css in (("global_header_styles", pulse_html.global_header_styles()), ("VOTE_RESULT_BADGE_CSS", pulse_html.VOTE_RESULT_BADGE_CSS)):
+            with self.subTest(name=name):
+                rest, blocks = split_media_screen(css)
+                self.assertTrue(blocks)
+                self.assertIn('[data-theme="dark"]', "".join(blocks))
+                self.assertNotIn('[data-theme="dark"]', rest)
+
     def test_shared_link_states_use_teal_and_visible_focus(self) -> None:
         css = pulse_html.global_header_styles()
         self.assertRegex(css, r"a:visited\s*\{\s*color:var\(--teal, #0f766e\);")

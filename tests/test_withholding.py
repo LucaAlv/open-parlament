@@ -546,7 +546,8 @@ class ReviewedListTests(unittest.TestCase):
                  "no reading": [entry("R2"), erase]}
         for label, reviewed in pairs.items():
             with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError,
-                                                             "18/7 R2 has both erase and withhold entries"):
+                                                             "18/7 R2 has both erase and withhold entries.*"
+                                                             "reads_as, and its turns where it has them, onto it"):
                 dip.parse_protocol_xml(xml, reviewed=reviewed)
 
     # Value: protects=a malformed list stops the run before any sitting; fails_when=a shape slips through; why_new=new file; seam=path
@@ -903,6 +904,48 @@ class NestedTurnReadingTests(unittest.TestCase):
                            "on an annex block": {**good, "rede_id": "A2"}}.items():
             with self.subTest(label), self.assertRaises(reviewed_units.ReviewedUnitsError):
                 reviewed_units._check({"entries": [bad]}, Path("list.json"))
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" items 9 and 16: a marker key past 4 digits, one with a
+    #   non-ASCII digit, and a zu_protokoll reading are refused on a withhold and an erase entry, and a long marker
+    #   reaches the parser as ReviewedUnitsError, not the ValueError int() raises (which --repersist reports as corrupt
+    #   XML); fails_when=TURN_MARKER_RE takes any length or \d, or turns accepts zu_protokoll, or reads_as stops
+    #   accepting it; why_new=the cap and TURN_READINGS are new; seam=list file + parser;
+    #   no_claim=that a Rede zu Protokoll nested in a withheld unit would be printed by the cut check
+    def test_turn_marker_and_reading_limits(self):
+        plain = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x"}
+        erased = {"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "erase",
+                  "reason": "Lösch- oder Widerspruchsverlangen nach DSGVO, Az. 2026-001"}
+        for kind, base in {"withhold": plain, "erase": erased}.items():
+            good = {**base, "reads_as": "rede", "turns": {"2": "rede"}}
+            reviewed_units._check({"entries": [good]}, Path("list.json"))
+            for label, turns, message in (("5,000 digits", {"1" * 5000: "rede"}, "at most 4 digits"),
+                                          ("5 digits", {"12345": "rede"}, "at most 4 digits"),
+                                          ("non-ASCII digit", {"1\u0663": "rede"}, "not a marker number"),
+                                          ("zu_protokoll", {"2": "zu_protokoll"}, "zu_protokoll")):
+                with self.subTest(kind=kind, case=label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message) as raised:
+                    reviewed_units._check({"entries": [{**good, "turns": turns}]}, Path("list.json"))
+                self.assertLess(len(str(raised.exception)), 300)
+            self.assertEqual(reviewed_units._check({"entries": [{**good, "reads_as": "zu_protokoll"}]}, Path("list.json")),
+                             {"18/7": [{**good, "reads_as": "zu_protokoll"}]})
+        long_marker = {**entry("R2"), "reads_as": "rede", "turns": {"1" * 5000: "rede"}}
+        with self.assertRaises(reviewed_units.ReviewedUnitsError):
+            dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()), reviewed=[long_marker])
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 15: a key written twice anywhere in the list file
+    #   (turns, an entry, the top level) stops the load naming the key, instead of the last one silently winning;
+    #   fails_when=json.loads keeps the last of two equal keys; why_new=no object_pairs_hook; seam=path
+    def test_a_key_written_twice_in_the_list_file_is_refused(self):
+        entry_text = ('{"sitting": "18/7", "rede_id": "R1", "redner_id": "1", "kind": "withhold", "reason": "x", '
+                      '"reads_as": "rede", "turns": %s}')
+        cases = {"marker twice": ('{"entries": [' + entry_text % '{"3": "rede", "3": "zwischenfrage"}' + ']}', "'3'"),
+                 "entry key twice": ('{"entries": [' + (entry_text % '{"3": "rede"}')[:-1] + ', "reason": "y"}]}', "'reason'"),
+                 "entries twice": ('{"entries": [], "entries": []}', "'entries'")}
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, (text, key) in cases.items():
+                path = Path(tmp) / f"{label.replace(' ', '-')}.json"
+                path.write_text(text, encoding="utf-8")
+                with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, f"{path.name}.*{key}"):
+                    reviewed_units.load(path)
 
 
 class StoreTests(unittest.TestCase):

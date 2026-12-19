@@ -566,6 +566,52 @@ class WithheldGateTest(unittest.TestCase):
                     self.assertEqual(gate.withheld_without_redner_id(path), ["18/7 R2"])
             conn.close()
 
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 1: the gate also names a nested turn read as a
+    #   Rede (would_be speech, or unreviewed) with no Redner-ID, which erste-reden's nested branch would drop from the
+    #   debut ranking in silence, and does so even inside an erased unit with a DIP identity (a nested turn binds by
+    #   Redner-ID alone); units come first, five names in all; fails_when=the check reads units only, or exempts a turn
+    #   of an erased unit, or names a turn read as a Beitrag, an unread turn or one with a Redner-ID;
+    #   why_new=the turn reading (schema 20) is new to the gate; seam=none
+    def test_counts_nested_turns_read_as_a_rede_without_a_redner_id(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.persisted_store(tmp)
+            conn = sqlite3.connect(path)
+
+            def named(sql: str = "") -> list[str]:
+                conn.executescript("UPDATE withheld_turns SET would_be = NULL, xml_redner_id = 'B';"
+                                   "UPDATE withheld_units SET reason = 'refused_nested_contribution', dip_person_id = NULL, "
+                                   "xml_redner_id = 'R2-r';" + sql)
+                conn.commit()
+                return gate.withheld_without_redner_id(path)
+
+            self.assertEqual(named(), [])
+            for would_be in ("speech", "unreviewed"):
+                for blank in ("NULL", "''", "'  '"):
+                    with self.subTest(would_be=would_be, blank=blank):
+                        self.assertEqual(named(f"UPDATE withheld_turns SET would_be = '{would_be}', xml_redner_id = {blank}"),
+                                         ["18/7 R2 marker 2"])
+            for label, sql in {"read as a Beitrag": "would_be = 'beitrag', xml_redner_id = NULL",
+                               "unread": "would_be = NULL, xml_redner_id = NULL",
+                               "with a Redner-ID": "would_be = 'speech', xml_redner_id = '77'"}.items():
+                with self.subTest(label):
+                    self.assertEqual(named(f"UPDATE withheld_turns SET {sql}"), [])
+            erased = ("UPDATE withheld_units SET reason = 'erased', dip_person_id = 'dip:5', xml_redner_id = NULL; "
+                      "UPDATE withheld_turns SET would_be = 'speech', xml_redner_id = NULL;")
+            self.assertEqual(named(erased), ["18/7 R2 marker 2"])
+            # Units come first; the list stops at five.
+            conn.executescript("UPDATE withheld_units SET reason = 'refused_nested_contribution', dip_person_id = NULL, "
+                               "xml_redner_id = NULL;")
+            conn.commit()
+            self.assertEqual(gate.withheld_without_redner_id(path), ["18/7 R2", "18/7 R2 marker 2"])
+            for marker in range(3, 9):
+                conn.execute("INSERT INTO withheld_turns(id, withheld_unit_id, protocol_id, marker, would_be, created_at, updated_at) "
+                             "SELECT id || ?, withheld_unit_id, protocol_id, ?, 'speech', 'x', 'x' FROM withheld_turns WHERE marker = 2",
+                             (f"-{marker}", marker))
+            conn.commit()
+            conn.close()
+            self.assertEqual(gate.withheld_without_redner_id(path),
+                             ["18/7 R2", "18/7 R2 marker 2", "18/7 R2 marker 3", "18/7 R2 marker 4", "18/7 R2 marker 5"])
+
     # Value: protects=the stored would_be of each withheld unit is the one in its replayed report, per (sitting, cleaned
     #   rede_id), both ways; fails_when=persist (the only writer: the replay has no carry-forward for withheld_units) or a
     #   future transform or second writer stores another value, drops a unit or a sitting's whole set, or the check keys
@@ -609,6 +655,20 @@ class WithheldGateTest(unittest.TestCase):
         self.assertEqual(run("UPDATE withheld_units SET would_be = '{other}'")["problems"],
                          [f"1 withheld units whose stored would_be differs from the report: "
                           f"18/7 R2 {other}, the report says {self.stored}"])
+        self.assertEqual(result["turns"], 1)
+        # Each nested turn's reading too (TODOS item 6), by sitting, Rede-ID and marker, both ways, for units both sides
+        # hold: a unit missing on one side is named once, as a unit.
+        self.assertEqual(run("UPDATE withheld_turns SET would_be = 'speech'")["problems"],
+                         ["1 withheld turns whose stored would_be differs from the report: "
+                          "18/7 R2 marker 2 speech, the report says no reading"])
+        self.assertEqual(run("DELETE FROM withheld_turns")["problems"],
+                         ["1 withheld turns recorded in the report but not stored: 18/7 R2 marker 2"])
+        self.assertEqual(run("INSERT INTO withheld_turns(id, withheld_unit_id, protocol_id, marker, created_at, updated_at) "
+                             "SELECT id || 'x', withheld_unit_id, protocol_id, 10, 'x', 'x' FROM withheld_turns")["problems"],
+                         ["1 withheld turns stored without a record in their report: 18/7 R2 marker 10"])
+        self.assertEqual(run("UPDATE withheld_units SET rede_id = 'R9'")["problems"],
+                         ["1 withheld units stored without a record in their report: 18/7 R9",
+                          "1 withheld units recorded in the report but not stored: 18/7 R2"])
         self.assertEqual(run(report_id="R2\u00a0")["problems"], [])
         padded = run(document_number=" 18/7\u00a0")
         self.assertEqual((padded["problems"], padded["reports"]), ([], 1))

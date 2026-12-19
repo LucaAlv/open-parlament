@@ -114,10 +114,10 @@ class ActingEntryTests(unittest.TestCase):
         cases = [
             (acting(report, "980", 1), "the rule does not make this link"),
             (acting(report, "980", 1, verdict="right", action="flag", note="unsicher"), "the rule does not make this link"),
-            (acting(report, "980", 8, heading_starts="Zweite Beratung"), "heading no longer starts"),
-            (acting(report, "980", 8, action="flag", note="unsicher", page_start=5248), "starts on page 5247, not 5248"),
+            (acting(report, "980", 8, heading_starts="Zweite Beratung"), "the TOP's heading starts"),
+            (acting(report, "980", 8, verdict="right", action="flag", note="unsicher", page_start=5248), "starts on page 5247, not 5248"),
             (acting(report, "999", 8), "holds no vote 999"),
-            (acting(report, "980", 8, action="flag", note="unsicher", top_occurrence=3), "holds no such TOP"),
+            (acting(report, "980", 8, verdict="right", action="flag", note="unsicher", top_occurrence=3), "holds no such TOP"),
         ]
         for entry, message in cases:
             with self.subTest(message=message):

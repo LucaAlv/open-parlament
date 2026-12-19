@@ -68,6 +68,7 @@ import build_revision
 import release_changes
 import release_version
 import reviewed_vote_links
+import vote_links
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ADR = "docs/adr/0003-licences-and-impressum.md"
@@ -344,18 +345,22 @@ _VOTE_LINK_TABLES = {
 }
 
 
-def vote_link_review_refusals(manifest: dict[str, Any], generation_dir: Path, repo_root: Path, full_commit: str) -> list[str]:
+def vote_link_review(manifest: dict[str, Any], generation_dir: Path, repo_root: Path, full_commit: str) -> dict[str, Any]:
     """Owner decision 6, amended 2026-11-21 (docs/plans/vote-pr-c.md, section 5):
     every link of a contested vote (two or more TOPs, or decided by a step after
     the plain match) needs a reviewed entry with verdict right or a flag, and no
     entry of an exported sitting may have stopped holding (a drop's link absent
     with its record, a flag's link present with its note). The entries are those of
     ``scripts/reviewed_vote_links.json`` at the export's commit, a codebook
-    input verify_export has matched; the links are the exported CSV rows."""
+    input verify_export has matched; the links are the exported CSV rows.
+    Returns ``reviewed_vote_links.gate``'s result (``refusals``, ``contested``,
+    ``reviewed``, ``skipped``) and ``entries_file``: False when the commit holds
+    no such file (one refusal, zero counts)."""
     relative = "scripts/reviewed_vote_links.json"
     text = build_revision.blob_text(repo_root, full_commit, relative)
     if text is None:
-        return [f"the export's commit {full_commit[:12]} holds no {relative}; export from a commit that has it"]
+        return {"refusals": [f"the export's commit {full_commit[:12]} holds no {relative}; export from a commit that has it"],
+                "contested": 0, "reviewed": 0, "skipped": 0, "entries_file": False}
     try:
         entries = reviewed_vote_links.parse(text, f"{relative} at commit {full_commit[:12]}")
     except reviewed_vote_links.ReviewedVoteLinksError as exc:
@@ -372,12 +377,15 @@ def vote_link_review_refusals(manifest: dict[str, Any], generation_dir: Path, re
             rows[table] = [tuple(row[column] for column in columns) for row in _csv_rows(generation_dir / names[table][0])]
         except (OSError, EOFError, KeyError, ValueError, csv.Error) as exc:
             raise ReleaseError(f"cannot read the exported {table} table ({exc}); export it again") from exc
+    for vote_id, _protocol_id, step in rows["votes"]:
+        if step not in vote_links.STEPS:
+            raise ReleaseError(f"the exported vote {vote_id} has top_link_step {step!r}, not one of {', '.join(vote_links.STEPS)}; export it again")
     try:
         sittings = reviewed_vote_links.sittings_of_rows(rows["protocols"], rows["agenda_items"], rows["votes"],
                                                         rows["agenda_item_votes"], rows["vote_link_reviews"])
     except (KeyError, ValueError) as exc:
         raise ReleaseError(f"the exported vote links do not fit their agenda items ({exc}); export it again") from exc
-    return reviewed_vote_links.gate(entries, sittings)["refusals"]
+    return {**reviewed_vote_links.gate(entries, sittings), "entries_file": True}
 
 
 def vote_link_review_text(refusals: list[str]) -> str:
@@ -855,7 +863,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: list[str], fetched_at: Any) -> None:
+def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: dict[str, Any], fetched_at: Any) -> None:
     """The dry run's notes of what --publish would refuse on, and from when
     (``fetched_at``) the sitting list is that it judged by."""
     out(f"sitting list: as DIP gave it to the last online build (fetched {fetched_at or 'at an unknown time'}); --publish asks DIP again "
@@ -864,9 +872,11 @@ def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: st
         out(f"--publish would refuse: {awaiting_text(waiting)}.")
     if unreleased:
         out(f"--publish would refuse: {unreleased}.")
-    if unreviewed:
-        out(f"--publish would refuse: {vote_link_review_text(unreviewed)}:")
-        for refusal in unreviewed:
+    if unreviewed["entries_file"]:
+        out(f"vote links: {unreviewed['reviewed']} reviewed entries checked, {unreviewed['skipped']} skipped (their sitting is not in the export)")
+    if unreviewed["refusals"]:
+        out(f"--publish would refuse: {vote_link_review_text(unreviewed['refusals'])}:")
+        for refusal in unreviewed["refusals"]:
             out(f"  {refusal}")
 
 
@@ -924,10 +934,11 @@ def run_release(
         advice=", so it is older than the export and cannot show which sittings are missing; refresh it with an online build")
     if args.publish and unreleased:
         raise ReleaseError(f"--publish refused: {unreleased}")
-    unreviewed = vote_link_review_refusals(manifest, args.exports_dir / manifest["generation"], repo_root, full_commit)
-    if args.publish and unreviewed:
-        shown = "; ".join(unreviewed[:12]) + ("; …" if len(unreviewed) > 12 else "")
-        raise ReleaseError(f"--publish refused: {vote_link_review_text(unreviewed)}: {shown}")
+    unreviewed = vote_link_review(manifest, args.exports_dir / manifest["generation"], repo_root, full_commit)
+    if args.publish and unreviewed["refusals"]:
+        refusals = unreviewed["refusals"]
+        shown = "; ".join(refusals[:12]) + ("; …" if len(refusals) > 12 else "")
+        raise ReleaseError(f"--publish refused: {vote_link_review_text(refusals)}: {shown}")
     if args.publish:
         # The saved catalog is as old as the store, so it cannot show a sitting
         # DIP added since: only DIP can. Last of the local checks, as it costs requests.
@@ -1106,7 +1117,7 @@ def run_release(
             "(TODOS: Site hosting plan). Use a host that keeps the directory layout of the release directory."
         )
         _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
-        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed), keeps_directory=True)
+        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed["refusals"]), keeps_directory=True)
         return
     result, failure = _gh(run, repo_root, command[1:], timeout=GH_CREATE_TIMEOUT)
     if failure:

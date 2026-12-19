@@ -159,6 +159,123 @@ async function checkSittings(page) {
   }
 }
 
+// In-page helpers for checkDisplay, sent to the page as source.
+// Every element's colours (and those of a ::before or ::after that has content), as [name, values] pairs.
+function snapshotColours() {
+  const props = ['color', 'backgroundColor', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'outlineColor', 'boxShadow', 'fill', 'stroke'];
+  const grab = (style) => props.map(prop => style[prop]).join(' | ');
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : '');
+  const items = [];
+  for (const el of [document.documentElement, ...document.querySelectorAll('*')]) {
+    items.push([name(el), grab(getComputedStyle(el))]);
+    for (const pseudo of ['::before', '::after']) {
+      const style = getComputedStyle(el, pseudo);
+      if (style.content !== 'none' && style.content !== 'normal') items.push([name(el) + pseudo, grab(style)]);
+    }
+  }
+  const channel = (value) => { const v = value / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const luminance = (css) => { const [r, g, b] = css.match(/[\d.]+/g).map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
+  const body = getComputedStyle(document.body);
+  return {
+    theme: document.documentElement.dataset.theme, print: matchMedia('print').matches, heading: document.querySelector('h1')?.textContent || '',
+    items, ground: body.backgroundColor, ink: body.color, inkLuminance: luminance(body.color), groundLuminance: luminance(body.backgroundColor),
+    contrastOnWhite: 1.05 / (luminance(body.color) + 0.05),
+  };
+}
+// Daten at a narrow width with every details open: what scrolls sideways, and whether each such element can be reached.
+function scrollingElements() {
+  document.querySelectorAll('details').forEach(details => { details.open = true; });
+  const found = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const style = getComputedStyle(el);
+    if (!['auto', 'scroll'].includes(style.overflowX) || el.scrollWidth <= el.clientWidth) continue;
+    found.push({ tag: el.tagName.toLowerCase(), tabindex: el.getAttribute('tabindex'), label: el.getAttribute('aria-label') || '', inLoslegen: !!el.closest('#loslegen'), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+  }
+  return found;
+}
+
+// The shared dark rules are for screens: on Puls, a cut dossier, a bill page and Daten, the dark theme printed
+// looks like the light theme printed, a closed cut list prints its rows, and Daten's code blocks scroll by key.
+async function checkDisplay(origin) {
+  const pages = [
+    { name: 'Puls', url: '/weeks/cut.html', heading: /KW 46/ },
+    { name: 'cut dossier', url: '/cut/dossier.html', heading: /Plenarprotokoll 20\/999/ },
+    { name: 'bill page', url: '/site/detail.html', heading: /Gesetzesvorhaben/ },
+    { name: 'Daten', url: '/daten.html', heading: /^Daten$/ },
+  ];
+  const press = async (key, code, windowsVirtualKeyCode) => {
+    await ws.call('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode });
+    await ws.call('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
+  };
+  const load = async (url, media, scheme) => {
+    // Media first, then navigate, so no colour transition is caught halfway. The theme script reads sessionStorage before the media query.
+    await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    for (const target of ['about:blank', origin + url]) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: target }); await loaded; }
+    await ws.evaluate('sessionStorage.clear()');
+    const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.reload'); await loaded;
+    return ws.evaluate(`(${snapshotColours})()`);
+  };
+  const failures = [];
+  try {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
+    for (const page of pages) {
+      const problems = [];
+      try {
+        const screen = await load(page.url, '', 'dark');
+        const dark = await load(page.url, 'print', 'dark');
+        const light = await load(page.url, 'print', 'light');
+        if (screen.theme !== 'dark' || !(screen.groundLuminance < 0.1) || !(screen.inkLuminance > 0.5)) problems.push(`on screen: theme ${screen.theme}, ground ${screen.ground}, ink ${screen.ink}`);
+        if (dark.theme !== 'dark' || light.theme !== 'light') problems.push(`print themes: ${dark.theme} and ${light.theme}, expected dark and light`);
+        if (!dark.print || !light.print) problems.push(`print emulation: ${dark.print} and ${light.print}`);
+        for (const loaded of [screen, dark, light]) if (!page.heading.test(loaded.heading.trim())) problems.push(`heading ${JSON.stringify(loaded.heading)}`);
+        if (!dark.items.length || dark.items.length !== light.items.length) problems.push(`element counts differ: ${dark.items.length} and ${light.items.length}`);
+        else {
+          const different = dark.items.map((item, index) => [item, light.items[index]]).filter(([a, b]) => a[0] !== b[0] || a[1] !== b[1]);
+          if (different.length) problems.push(`${different.length} of ${dark.items.length} elements print differently in dark and light, first: `
+            + different.slice(0, 4).map(([a, b]) => `${a[0]} dark [${a[1]}] light [${b[1]}]`).join('; '));
+        }
+        if (dark.contrastOnWhite < 7) problems.push(`body text on white in dark print: ${dark.contrastOnWhite.toFixed(2)}:1 (${dark.ink})`);
+        if (page.name === 'cut dossier') {
+          const closed = await ws.evaluate(`(() => { const list = document.querySelector('details.cut-list');
+            return { open: list.open, rows: [...list.querySelectorAll('li')].map(li => li.checkVisibility()), empty: [...document.querySelectorAll('h2')].filter(h => !h.textContent.trim()).length,
+              label: [...document.querySelectorAll('.top-head')].map(head => head.textContent).join(' ').split('Zur Geschäftsordnung').length - 1 }; })()`);
+          if (closed.open || !closed.rows.length || closed.rows.some(visible => !visible)) problems.push(`cut list in print: ${JSON.stringify(closed)}`);
+          if (closed.empty || closed.label !== 1) problems.push(`agenda headings: ${closed.empty} empty h2, the label stands ${closed.label} times in the agenda cards`);
+        }
+        if (!problems.length) console.log(`PASS print ${page.name}: dark print equals light print over ${dark.items.length} elements, body text ${dark.contrastOnWhite.toFixed(1)}:1 on white`);
+      } catch (error) { problems.push(error.message); }
+      if (problems.length) failures.push(`${page.name}:\n  ${problems.join('\n  ')}`);
+    }
+    // Daten at a phone's width, every details open: each sideways-scrolling element is focusable and named, and a code block scrolls by key.
+    try {
+      await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+      await ws.call('Emulation.setDeviceMetricsOverride', { width: 375, height: 844, deviceScaleFactor: 1, mobile: true });
+      for (const target of ['about:blank', origin + '/daten.html']) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: target }); await loaded; }
+      const scrolling = await ws.evaluate(`(${scrollingElements})()`);
+      const unnamed = scrolling.filter(item => item.tabindex !== '0' || !item.label.trim());
+      const blocks = scrolling.filter(item => item.tag === 'pre' && item.inLoslegen);
+      if (unnamed.length || blocks.length !== 3) throw new Error(`Daten at 375px: ${unnamed.length} scrolling element(s) without tabindex or label ${JSON.stringify(unnamed)}, ${blocks.length} of 3 code blocks scroll`);
+      // Tab from the line above the first code block reaches it.
+      await ws.evaluate(`(() => { const block = document.querySelector('#loslegen pre'); window.scrollTo(0, 0); const before = block.previousElementSibling;
+        before.setAttribute('tabindex', '-1'); before.focus(); before.scrollIntoView({ block: 'center' }); })()`);
+      await press('Tab', 'Tab', 9);
+      const focused = await ws.evaluate(`(() => { const el = document.activeElement, style = getComputedStyle(el); return { isBlock: el.matches('#loslegen pre'), label: el.getAttribute('aria-label'),
+        outline: style.outlineStyle + ' ' + style.outlineWidth, scrollX: el.scrollLeft, pageY: scrollY }; })()`);
+      if (!focused.isBlock || focused.outline !== 'solid 2px') throw new Error(`Daten code block focus: ${JSON.stringify(focused)}`);
+      await press('ArrowRight', 'ArrowRight', 39);
+      await delay(300);
+      const scrolled = await ws.evaluate(`({ scrollX: document.activeElement.scrollLeft, pageY: scrollY })`);
+      if (!(scrolled.scrollX > focused.scrollX) || scrolled.pageY !== focused.pageY) throw new Error(`ArrowRight on the code block: ${JSON.stringify({ focused, scrolled })}`);
+      console.log(`PASS Daten 375px: ${scrolling.length} scrolling elements focusable and named, code block "${focused.label}" scrolls by key`);
+    } catch (error) { failures.push(`Daten scrolling:\n  ${error.message}`); }
+  } finally {
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+    await ws.call('Emulation.clearDeviceMetricsOverride');
+    await ws.evaluate('sessionStorage.clear()').catch(() => {});
+  }
+  if (failures.length) throw new Error(`display check failed on ${failures.length} page(s):\n${failures.join('\n')}`);
+}
+
 // The shared render layer on its specimen page (scripts/render/specimen.py): every width, both themes, the
 // toggle, the age, keyboard focus, forced colours, print and reduced motion.
 async function checkComponents(origin, frozenDate) {
@@ -242,6 +359,8 @@ async function main() {
   if (fixture.status !== 0) throw new Error(`fixture generation failed (${py}): ${fixture.error?.message || fixture.stderr || fixture.stdout}`);
   const recipeFixture = spawnSync(py, [path.join(__dirname, 'test_daten_page.py'), '--browser-fixture', path.join(publicDir, 'recipes.html')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (recipeFixture.status !== 0) throw new Error(`recipe fixture generation failed (${py}): ${recipeFixture.error?.message || recipeFixture.stderr || recipeFixture.stdout}`);
+  const cutFixture = spawnSync(py, [path.join(__dirname, 'test_cut_protocols.py'), '--browser-fixture', path.join(publicDir, 'cut', 'dossier.html')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (cutFixture.status !== 0) throw new Error(`cut dossier fixture generation failed (${py}): ${cutFixture.error?.message || cutFixture.stderr || cutFixture.stdout}`);
   const weekFixture = spawnSync(py, [path.join(__dirname, 'test_build_site.py'), '--browser-fixture', path.join(publicDir, 'weeks')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (weekFixture.status !== 0) throw new Error(`week fixture generation failed (${py}): ${weekFixture.error?.message || weekFixture.stderr || weekFixture.stdout}`);
   const radarFixture = spawnSync(py, [path.join(__dirname, 'test_politikfelder.py'), '--browser-fixture', path.join(publicDir, 'radar')], { cwd: root, encoding: 'utf8', timeout: 30000 });
@@ -393,6 +512,7 @@ async function main() {
     console.log(`PASS ${label} votes archive ?politikfeld preload: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})({ preload: true })`))}`);
   }
   await checkSittings(origin + '/sittings/index.html');
+  await checkDisplay(origin);
   // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the
   // failures and throw once, so one run shows every failing case and width.
   {

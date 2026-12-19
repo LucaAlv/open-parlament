@@ -7,6 +7,7 @@ import re
 import sys
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 import _support  # noqa: F401
@@ -14,6 +15,33 @@ import _daten_fixture
 import build_site as b
 import persist_store as pulse_store
 from features import all_selection
+
+
+
+class _ScrollRegionFinder(HTMLParser):
+    """Collects every .table-scroll tag and every pre inside #loslegen, whatever the attribute order."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: list[dict] = []
+        self._in_loslegen = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {k: (v or "") for k, v in attrs}
+        if tag == "section" and attrs.get("id") == "loslegen":
+            self._in_loslegen = True
+        if "table-scroll" in attrs.get("class", "").split() or (tag == "pre" and self._in_loslegen):
+            self.found.append({"tag": tag, "attrs": attrs})
+
+    def handle_endtag(self, tag):
+        if tag == "section":
+            self._in_loslegen = False
+
+
+def _scroll_regions(markup: str) -> list[dict]:
+    finder = _ScrollRegionFinder()
+    finder.feed(markup)
+    return finder.found
 
 
 READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
@@ -99,9 +127,16 @@ class DatenPageTests(unittest.TestCase):
         self.assertNotIn('class="sample-table"', self.html)
         self.assertNotIn("data-table-search", self.html)
 
-    def test_table_scroll_region_carries_a_focus_ring(self) -> None:
-        css = b._daten_page_styles()
-        self.assertIn(".table-scroll:focus-visible", css)
+    # Value: protects=a keyboard reader sees which wide table or code block on Daten has the focus; fails_when=either selector is missing from every rule that draws the outline; why_new=a second .table-scroll:focus-visible rule with only a radius let the old check pass without any ring; seam=_daten_page_styles; no_claim=the ring as drawn
+    def test_every_scroll_region_kind_carries_a_focus_ring(self) -> None:
+        ringed = [
+            selector.strip()
+            for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", b._daten_page_styles())
+            if "outline:2px solid var(--blue)" in body
+            for selector in selectors.split(",")
+        ]
+        self.assertIn(".table-scroll:focus-visible", ringed)
+        self.assertIn(".loslegen pre:focus-visible", ringed)
 
     def test_every_recipe_title_present(self) -> None:
         for recipe in b.RECIPES:
@@ -187,20 +222,31 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn('<caption class="visually-hidden">', self.html)
         self.assertIn('<th scope="col">', self.html)
 
-    # Value: protects=a keyboard reader can reach every Daten table-scroll region and hear what it holds, so the wide tables DESIGN.md (Accessibility) says must take tabindex="0"; fails_when=a table-scroll div renders without tabindex="0" or role="region", with an empty aria-label, or with a label another region also uses; why_new=the table-scroll regions carried only class, so no key tab reached them; seam=render_daten_recipes/render_daten_schema; no_claim=which table each names
-    def test_every_table_scroll_region_is_focusable_and_named(self) -> None:
-        divs = re.findall(r'<div class="table-scroll"[^>]*>', self.html)
-        self.assertTrue(divs, "expected at least one table-scroll region")
+    # Value: protects=a keyboard reader can reach every Daten scrolling region, the wide tables and the three code blocks, and hear what each holds, as DESIGN.md (Accessibility) asks; fails_when=a table-scroll or a loslegen pre renders without tabindex="0" or role="region", with an empty or repeated aria-label, a label equal to a recipe title, or a code-block label that omits its caption; why_new=the code blocks had no tabindex and the recipe results carried their section's own name; seam=render_daten_recipes/render_database_page; no_claim=the wording of the table labels
+    def test_every_scroll_region_is_focusable_and_named(self) -> None:
+        regions = _scroll_regions(self.html)
+        tables = [r for r in regions if r["tag"] == "div"]
+        pres = [r for r in regions if r["tag"] == "pre"]
+        self.assertTrue(tables, "expected at least one table-scroll region")
+        self.assertEqual(len(pres), 3)
         labels: list[str] = []
-        for tag in divs:
-            self.assertIn('tabindex="0"', tag, tag)
-            self.assertIn('role="region"', tag, tag)
-            match = re.search(r'aria-label="([^"]*)"', tag)
-            self.assertIsNotNone(match, tag)
-            label = match.group(1)
-            self.assertTrue(label.strip(), f"aria-label must not be empty: {tag}")
-            labels.append(label)
+        for region in regions:
+            attrs = region["attrs"]
+            self.assertEqual(attrs.get("tabindex"), "0", attrs)
+            self.assertEqual(attrs.get("role"), "region", attrs)
+            self.assertTrue((attrs.get("aria-label") or "").strip(), f"aria-label must not be empty: {attrs}")
+            labels.append(attrs["aria-label"])
         self.assertEqual(len(labels), len(set(labels)), f"labels must be unique: {labels}")
+        titles = {html.unescape(t) for t in re.findall(r"<h3 id=\"recipe-[^\"]*\">(.*?)</h3>", self.html)}
+        self.assertTrue(titles)
+        self.assertFalse(titles & set(labels), "a region must not share its section's title")
+        for pre, caption in zip(pres, ("Shell (sqlite3)", "Python (stdlib)", "Pandas")):
+            self.assertIn(caption, pre["attrs"]["aria-label"])
+
+    # Value: protects=the scroll-region finder in this file does not skip a region whose class is not its first attribute; fails_when=the finder reads only class-first tags; why_new=the earlier regex skipped such a tag, so a region without tabindex could pass; seam=none; no_claim=the page
+    def test_the_scroll_region_finder_ignores_attribute_order(self) -> None:
+        found = _scroll_regions('<div aria-label="x" class="a table-scroll"><table></table></div><div class="table-scroll-not"></div>')
+        self.assertEqual([r["attrs"].get("aria-label") for r in found], ["x"])
 
     # Value: protects=a screen-reader user who enters the collapsed relationships table hears how many rows it really holds, and the two relationship tables together hold every foreign key; fails_when=the region's label counts the rows of the table above it too, or a foreign key is in neither table; why_new=the label said "Alle Beziehungen (52)" on a table of 44 rows; seam=render_daten_schema; no_claim=the wording of the visible summary
     def test_the_collapsed_relationships_label_counts_its_own_rows(self) -> None:
@@ -210,6 +256,15 @@ class DatenPageTests(unittest.TestCase):
         rows = [len(re.findall(r"<tr>\s*<td>", body)) for _label, body in regions]
         self.assertEqual(sum(rows), sum(len(table["foreign_keys"]) for table in self.manifest["tables"]))
         self.assertEqual(regions[1][0], f"Weitere Beziehungen ({rows[1]})")
+
+    # Value: protects=a screen-reader user who opens the collapsed relationships table is told by the visible summary how many rows it holds, the number its region label gives; fails_when=the summary counts rows the region does not hold; why_new=the summary said "Alle 52 Beziehungen" over a table of 44 rows; seam=render_daten_schema; no_claim=the first table
+    def test_the_relationships_summary_names_the_rows_it_holds(self) -> None:
+        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        details = re.search(r"<details><summary>(.*?)</summary>(.*?)</details>", block, re.S)
+        self.assertIsNotNone(details)
+        rows = len(re.findall(r"<tr>\s*<td>", details.group(2)))
+        self.assertEqual(details.group(1), f"Weitere Beziehungen ({rows})")
+        self.assertEqual(re.search(r'aria-label="([^"]*)"', details.group(2)).group(1), details.group(1))
 
     def test_recipe_sql_shown_verbatim(self) -> None:
         for recipe in b.RECIPES:
@@ -539,6 +594,18 @@ def write_browser_fixture(output: Path) -> None:
         '<!doctype html><meta charset="utf-8">' + block * 2 + b.recipe_copy_runtime_script(),
         encoding="utf-8",
     )
+    # The full page, for the scrolling and print checks: recipes.html stays a snippet for the copy check.
+    with tempfile.TemporaryDirectory() as tmp:
+        manifest, lookup = build_manifest(Path(tmp))
+        page = b.render_database_page(
+            manifest,
+            data_base_url="data/exports/",
+            mp_lookup=lookup,
+            document_numbers={"20/100", "20/101"},
+            bill_slugs={"bill-vg-1"},
+            features=all_selection(),
+        )
+    (output.parent / "daten.html").write_text(page, encoding="utf-8")
 
 
 if __name__ == "__main__":

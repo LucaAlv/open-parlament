@@ -178,6 +178,26 @@ class TemplateRenderTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(TypeError):
                 template.render(n=value, of=1)
 
+    def test_only_html_whitespace_separates_tag_parts(self) -> None:
+        # HTML splits on tab, LF, FF, CR and space; NBSP, \v and U+001C..1F belong to the name or value.
+        for c in ("\u00a0", "\v", "\x1c", "\x1f", "\u2009"):
+            for literal in (
+                f'<a class=y{c}title="{{x}}">',
+                f'<a class={c}"{{x}}">',
+                f'<a{c}title="{{x}}">',
+                f'<a class="y"{c}title="{{x}}">',
+            ):
+                with self.subTest(literal=literal), self.assertRaises(MarkupError):
+                    Template("x", literal)
+        for c in ("\t", "\n", "\f", "\r", " "):
+            template = Template("x", f'<a class=y{c}title="{{x}}">')
+            self.assertEqual(template.render(x='"'), f'<a class=y{c}title="&quot;">')
+
+    def test_attrs_keeps_a_no_break_space_before_it(self) -> None:
+        template = Template("x", "<a class=y\u00a0 {x}>")
+        self.assertEqual(template.render(x=attrs({"disabled": True})), "<a class=y\u00a0 disabled>")
+        self.assertEqual(template.render(x=attrs({})), "<a class=y\u00a0>")
+
     def test_attrs_may_not_stand_in_text(self) -> None:
         # Attrs is not Html: in text it is escaped like any other string.
         self.assertNotIsInstance(attrs({"disabled": True}), Html)

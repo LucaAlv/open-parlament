@@ -48,7 +48,11 @@ class FileTests(unittest.TestCase):
             ([], 'exactly one key, "entries"'),
             ({"entries": [raw(extra=1)]}, "exactly the keys"),
             ({"entries": [{k: v for k, v in raw().items() if k != "note"}]}, "exactly the keys"),
-            ({"entries": [raw(protocol="21-45")]}, "not WP/NR"),
+            ({"entries": [raw(protocol="21-45")]}, "not the canonical WP/NR"),
+            ({"entries": [raw(protocol="21/045")]}, "not the canonical WP/NR"),
+            ({"entries": [raw(protocol="21/0")]}, "not the canonical WP/NR"),
+            ({"entries": [raw(protocol="01/5")]}, "not the canonical WP/NR"),
+            ({"entries": [raw(protocol="٢١/٤٥")]}, "not the canonical WP/NR"),
             ({"entries": [raw(protocol=None)]}, "protocol must be a string"),
             ({"entries": [raw(vote_id="")]}, "vote_id must not be empty"),
             ({"entries": [raw(top_id=" TOP 1")]}, "leading, trailing or repeated whitespace"),
@@ -63,6 +67,7 @@ class FileTests(unittest.TestCase):
             ({"entries": [raw(action="keep")]}, "action 'keep'"),
             ({"entries": [raw(verdict="wrong")]}, "a wrong link cannot have action none"),
             ({"entries": [raw(action="rule")]}, "a right link cannot have action rule"),
+            ({"entries": [raw(verdict="wrong", action="flag", note="unsicher", source="sheet 2026-11-21")]}, "a wrong link cannot have action flag"),
             ({"entries": [raw(verdict="wrong", action="rule")]}, "needs a pattern A to D"),
             ({"entries": [raw(pattern="A")]}, "needs a pattern A to D, and only it"),
             ({"entries": [raw(verdict="wrong", action="drop", note="")]}, "note must not be empty"),
@@ -80,6 +85,18 @@ class FileTests(unittest.TestCase):
         for data, message in cases:
             with self.subTest(message=message):
                 self.refused(data, message)
+
+    # Value: protects=a repeated key inside an object, which json.loads would let the last one win, is refused with the file and key named (TODOS item 21); fails_when=parse accepts a duplicate key; why_new=item 21; seam=none
+    def test_a_repeated_json_key_is_refused_by_name(self) -> None:
+        good = json.dumps(raw())
+        twice = good[:-1] + ', "verdict": "wrong"}'
+        for text, message in (
+            ('{"entries": [' + twice + "]}", r"repeats the key 'verdict'.*21/45 vote 980"),
+            ('{"entries": [], "entries": []}', r"repeats the key 'entries'"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ReviewedVoteLinksError, message):
+                    reviewed.parse(text, "x.json")
 
     # Value: protects=a drop and a flag load as acting entries with their review date (vote PR C2); fails_when=the loader still refuses them or loses the date the vote page names; why_new=C2 lets one-off entries act; seam=none
     def test_drop_and_flag_entries_load_with_their_review_date(self) -> None:
@@ -119,7 +136,7 @@ class ProblemsTests(unittest.TestCase):
     def test_a_holding_entry_has_no_problem(self) -> None:
         self.assertEqual(reviewed.problems([self.entry()], sitting({("980", 1)})), [])
         wrong = self.entry(verdict="wrong", pattern="A", action="rule", top_id="Tagesordnungspunkt I", top_occurrence=2,
-                           heading_starts="Einzelplan 04", page_start=4950)
+                           heading_starts="Einzelplan 04 Bundeskanzleramt", page_start=4950)
         self.assertEqual(reviewed.problems([wrong], sitting({("980", 1)})), [])
 
     def test_each_way_an_entry_stops_holding_is_named(self) -> None:
@@ -127,10 +144,10 @@ class ProblemsTests(unittest.TestCase):
         cases = [
             (self.entry(), sitting(set()), "the rule no longer makes the link"),
             (self.entry(verdict="wrong", pattern="A", action="rule", top_id="Tagesordnungspunkt I", top_occurrence=2,
-                        heading_starts="Einzelplan 04", page_start=4950), made, "reviewed wrong, but the rule makes the link"),
+                        heading_starts="Einzelplan 04 Bundeskanzleramt", page_start=4950), made, "reviewed wrong, but the rule makes the link"),
             (self.entry(vote_id="999"), made, "holds no vote 999"),
             (self.entry(top_occurrence=2), made, "holds no such TOP"),
-            (self.entry(heading_starts="Zweite Beratung"), made, "heading no longer starts"),
+            (self.entry(heading_starts="Zweite Beratung"), made, "the TOP's heading starts 'Dritte Beratung des von der Bundesregier', not 'Zweite Beratung'"),
             (self.entry(page_start=5001), made, "starts on page 5000, not 5001"),
         ]
         for entry, state, message in cases:
@@ -150,8 +167,28 @@ class ProblemsTests(unittest.TestCase):
         flagged.notes = {("980", 1): "Aufruf unklar"}
         flagged.reviews = {key: ("flag", "Aufruf unklar", "2026-11-21")}
         self.assertEqual(reviewed.problems([flag], flagged), [])
-        wrong_flag = self.entry(verdict="wrong", action="flag", note="Aufruf unklar")
-        self.assertEqual(reviewed.problems([wrong_flag], flagged), [])
+        right_flag = self.entry(action="flag", note="Aufruf unklar")
+        self.assertEqual(reviewed.problems([right_flag], flagged), [])
+
+    # Value: protects=an entry for a headingless section pins it: a section that gained a heading, or an entry holding only a shorter prefix, is named (TODOS item 20); fails_when=problems compares the heading as a prefix, so "" matches every heading; why_new=item 20; seam=none
+    def test_an_entry_of_a_headingless_section_notices_a_heading(self) -> None:
+        headingless = Sitting("21/45", [("Zusatzpunkt 1", "", None)], {"980"}, {("980", 0)})
+        entry = self.entry(top_id="Zusatzpunkt 1", heading_starts="", page_start=None)
+        self.assertEqual(reviewed.problems([entry], headingless), [])
+        gained = Sitting("21/45", [("Zusatzpunkt 1", "Aktuelle Stunde", None)], {"980"}, {("980", 0)})
+        [problem] = reviewed.problems([entry], gained)
+        self.assertIn("the TOP's heading starts 'Aktuelle Stunde', not ''", problem)
+        shorter = self.entry(heading_starts="Dritte Beratung")
+        [problem] = reviewed.problems([shorter], sitting({("980", 1)}))
+        self.assertIn("the TOP's heading starts 'Dritte Beratung des von der Bundesregier', not 'Dritte Beratung'", problem)
+
+    # Value: protects=a blank item_index in an export raises a ValueError naming the item, not a TypeError from the sort (TODOS items 21, 38); fails_when=the sort compares None; why_new=items 21, 38; seam=none
+    def test_a_blank_item_index_is_a_value_error_naming_the_item(self) -> None:
+        for blank in ("", None):
+            with self.subTest(blank=blank):
+                with self.assertRaisesRegex(ValueError, "agenda item a has no item_index"):
+                    reviewed.sittings_of_rows([("p1", "21/45")], [("a", "p1", blank, "Tagesordnungspunkt I", "Zweite Beratung", "4900"),
+                                                                ("b", "p1", "1", "Tagesordnungspunkt II", "Dritte", "5000")], [], [])
 
     # Value: protects=a stale drop or flag in the store fails the store gate and the release like a stale verdict (plan section 4: "the store gate and the release refuse for any entry"); fails_when=a made dropped link, a lost or re-noted flag, or a review the file no longer names passes; why_new=vote PR C2; seam=none
     def test_each_way_a_drop_or_flag_stops_holding_is_named(self) -> None:
@@ -237,7 +274,7 @@ class GateTests(unittest.TestCase):
         key = ("21/45", "980", "Tagesordnungspunkt II", 1)
         flagged = sitting({("980", 1)}, {"980": "narrowed"})
         flagged.notes, flagged.reviews = {("980", 1): "unsicher"}, {key: ("flag", "unsicher", "2026-11-21")}
-        result = reviewed.gate(self.entries({"verdict": "wrong", "action": "flag", "note": "unsicher"}), {"21/45": flagged})
+        result = reviewed.gate(self.entries({"action": "flag", "note": "unsicher"}), {"21/45": flagged})
         self.assertEqual((result["refusals"], result["contested"]), ([], 1))
         dropped = sitting(set(), {"980": "none"})
         dropped.reviews = {key: ("drop", "nicht dazu", "2026-11-21")}
@@ -256,6 +293,36 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result["contested"], 1)
         result = reviewed.gate(self.entries(drop, {}), {"21/45": kept})
         self.assertEqual((result["refusals"], result["contested"]), ([], 1))
+
+    # Value: protects=an entry for another TOP, another occurrence of the same TOP id or another vote never satisfies a contested link (TODOS item 22); fails_when=by_link leaves the TOP id, the occurrence or the vote out of its key; why_new=item 22; seam=none
+    def test_an_entry_of_another_top_occurrence_or_vote_does_not_review_the_link(self) -> None:
+        # Vote 980 sits on TOP II (position 1); the contested key is (21/45, 980, TOP II, 1).
+        missing = "21/45 vote 980 Tagesordnungspunkt II #1: contested link (narrowed, 1 TOP(s)) has no reviewed entry"
+        state = {"21/45": sitting({("980", 1)}, {"980": "narrowed"})}
+        other_top = {"top_id": "Tagesordnungspunkt I", "heading_starts": "Zweite Beratung des Haushaltsgesetzes", "page_start": 4900,
+                     "verdict": "wrong", "pattern": "A", "action": "rule"}
+        other_vote = {"vote_id": "981", "verdict": "wrong", "pattern": "A", "action": "rule",
+                      "heading_starts": "Dritte Beratung des von der Bundesregier"}
+        for name, fields in (("TOP", other_top), ("vote", other_vote)):
+            with self.subTest(name=name):
+                refusals = reviewed.gate(self.entries(fields), state)["refusals"]
+                self.assertEqual(refusals, [missing])
+        # The same TOP id twice: the review of TOP I #2 does not cover the contested link on TOP I #1.
+        occurrence = {"top_id": "Tagesordnungspunkt I", "top_occurrence": 2, "heading_starts": "Einzelplan 04 Bundeskanzleramt",
+                      "page_start": 4950, "verdict": "wrong", "pattern": "A", "action": "rule"}
+        first = {"21/45": sitting({("980", 0)}, {"980": "narrowed"})}
+        self.assertEqual(reviewed.gate(self.entries(occurrence), first)["refusals"],
+                         ["21/45 vote 980 Tagesordnungspunkt I #1: contested link (narrowed, 1 TOP(s)) has no reviewed entry"])
+
+    # Value: protects=a vote on two TOPs with a right entry for one and a wrong entry for the other is refused for the second link, whatever the file order; fails_when=by_link keys on (protocol, vote_id) so the last entry decides both links; why_new=item 22; seam=none
+    def test_a_wrong_entry_on_the_second_top_of_a_contested_vote_is_refused(self) -> None:
+        state = {"21/45": sitting({("980", 0), ("980", 1)}, {"980": "match"})}
+        wrong_first = {"top_id": "Tagesordnungspunkt I", "heading_starts": "Zweite Beratung des Haushaltsgesetzes", "page_start": 4900,
+                       "verdict": "wrong", "pattern": "A", "action": "rule"}
+        right_last = {}
+        refusals = reviewed.gate(self.entries(wrong_first, right_last), state)["refusals"]
+        self.assertIn("21/45 vote 980 Tagesordnungspunkt I #1: contested link is reviewed wrong", refusals)
+        self.assertNotIn("21/45 vote 980 Tagesordnungspunkt II #1: contested link is reviewed wrong", refusals)
 
     def test_entries_of_sittings_outside_the_store_are_skipped_and_counted(self) -> None:
         result = reviewed.gate(self.entries({}, {"protocol": "18/1"}), {"21/45": sitting({("980", 1)})})
@@ -290,6 +357,12 @@ class ApplyTests(unittest.TestCase):
         links, applied = reviewed.apply("21/45", self.ITEMS, self.placed("narrowed"), [first, second])
         self.assertEqual((links["980"].tops, links["980"].step), ({}, "none"))
         self.assertEqual([r.position for r in applied], [0, 1])
+
+    # Value: protects=a drop whose section gained a heading since the review is refused, not applied to a section it never saw (TODOS item 20); fails_when=apply compares the heading as a prefix; why_new=item 20; seam=none
+    def test_a_drop_whose_section_gained_a_heading_stops_the_run(self) -> None:
+        pinned_headingless = self.entry(0, heading_starts="")
+        with self.assertRaisesRegex(ReviewedVoteLinksError, "the TOP's heading starts 'Zweite Beratung des Haushaltsgesetzes', not ''"):
+            reviewed.apply("21/45", self.ITEMS, self.placed(), [pinned_headingless])
 
     # Value: protects=the caller's links are not mutated and entries of another sitting apply to nothing; fails_when=apply edits placed in place or reads another sitting's entry; why_new=no other test passes placed twice; seam=none; no_claim=real sittings (synthetic items)
     def test_apply_leaves_its_input_alone_and_skips_other_sittings(self) -> None:
@@ -334,8 +407,24 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(reviewed.load()))
         acting = reviewed.check({"entries": [raw(verdict="wrong", action="drop", note="nicht dazu"),
                                              raw(vote_id="981", action="flag", note="unsicher")]})
-        self.assertIn("Als Einzelfall entfernt sind 1 Verknüpfungen, als nicht sicher geprüft markiert 1",
+        self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft ist 1 markiert",
                       b.vote_link_review_paragraph(acting))
+
+    # Value: protects=the counts of drops and flags agree with their noun and verb in German (TODOS item 45); fails_when=one drop reads "sind 1 Verknüpfungen"; why_new=item 45; seam=none
+    def test_the_paragraph_inflects_the_drop_and_flag_counts(self) -> None:
+        import build_site as b
+
+        def drop(vote_id): return raw(vote_id=vote_id, verdict="wrong", action="drop", note="nicht dazu")
+        def flag(vote_id): return raw(vote_id=vote_id, action="flag", note="unsicher")
+        cases = (
+            ([drop("1"), drop("2"), flag("3")], "Als Einzelfall sind 2 Verknüpfungen entfernt, als nicht sicher geprüft ist 1 markiert"),
+            ([drop("1")], "Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft sind 0 markiert"),
+            ([flag("1")], "Als Einzelfall sind 0 Verknüpfungen entfernt, als nicht sicher geprüft ist 1 markiert"),
+            ([flag("1"), flag("2")], "Als Einzelfall sind 0 Verknüpfungen entfernt, als nicht sicher geprüft sind 2 markiert"),
+        )
+        for fields, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertIn(expected, b.vote_link_review_paragraph(reviewed.check({"entries": fields})))
 
 
 if __name__ == "__main__":

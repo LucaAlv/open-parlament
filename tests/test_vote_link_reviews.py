@@ -145,11 +145,49 @@ class PageTests(unittest.TestCase):
         from features import votes
 
         drop, flag = reviewed.Review(entry(), 0), reviewed.Review(entry(**FLAG), 1)
-        kept = votes._link_review_html([drop, flag], True)
+        kept = votes._link_review_html([drop, flag], True, [{"top_id": "T1"}, {"top_id": "T2"}])
         self.assertEqual(kept.count("vote-link-review"), 2)
         self.assertIn("verband diese Abstimmung auch mit T1;", kept)
-        self.assertNotIn("auch mit", votes._link_review_html([drop], False))
-        self.assertEqual(votes._link_review_html([], True), "")
+        self.assertNotIn("auch mit", votes._link_review_html([drop], False, []))
+        self.assertEqual(votes._link_review_html([], True, []), "")
+
+    # Value: protects=a drop or flag on a TOP id the sitting repeats names the sub-item, by its ordinal and heading, so a drop on sub-item b does not read as one on 16 a (TODOS item 43); fails_when=the line names the TOP id only, shows an empty pair of quotes for a headingless section, leaves a heading unescaped or names a TOP id that occurs once any differently; why_new=item 43; seam=none; no_claim=the full page (calls the line renderer)
+    def test_a_repeated_top_id_names_the_sub_item(self) -> None:
+        from features import votes
+
+        items = [{"top_id": "Tagesordnungspunkt 16", "heading": "a) Erste Beratung des Gesetzentwurfs"},
+                 {"top_id": "Tagesordnungspunkt 16", "heading": "b) Zweite und dritte Beratung des Entwurfs eines Gesetzes über eine sehr lange Sache"},
+                 {"top_id": "Tagesordnungspunkt 16", "heading": ""},
+                 {"top_id": "Tagesordnungspunkt 16", "heading": "<b>c)</b> & mehr"},
+                 {"top_id": "Tagesordnungspunkt 17", "heading": "Fragestunde"}]
+
+        def line(position: int, **fields: Any) -> str:
+            top = items[position]
+            entry_ = entry(top_id=top["top_id"], top_occurrence=position + 1, heading_starts=reviewed.heading_start(top["heading"]),
+                           page_start=None, **fields)
+            return votes._link_review_html([reviewed.Review(entry_, position)], True, items)
+
+        drop = line(1)
+        self.assertIn("verband diese Abstimmung auch mit Tagesordnungspunkt 16 (Abschnitt 2 von 4: „b) Zweite und dritte Beratung des Entwurfs eines Gesetzes ü…“);", drop)
+        self.assertNotEqual(line(0), drop)
+        self.assertIn("(Abschnitt 1 von 4: „a) Erste Beratung des Gesetzentwurfs“)", line(0))
+        self.assertIn("Die Zuordnung zu Tagesordnungspunkt 16 (Abschnitt 1 von 4: „a) Erste Beratung des Gesetzentwurfs“) ist nicht sicher geprüft",
+                      line(0, **FLAG))
+        headingless = line(2)
+        self.assertIn("mit Tagesordnungspunkt 16 (Abschnitt 3 von 4);", headingless)
+        self.assertNotIn("„“", headingless)
+        hostile = line(3)
+        self.assertNotIn("<b>", hostile)
+        self.assertIn("&lt;b&gt;c)&lt;/b&gt; &amp; mehr", hostile)
+
+    # Value: protects=a repeated TOP id reaches the vote panel through render_html, which hands the report's items to the line; fails_when=the caller omits agenda_items so the panel names the TOP id alone; why_new=item 43; seam=reviewed_vote_links.using
+    def test_the_vote_panel_names_a_repeated_top_id_through_render_html(self) -> None:
+        report = fixture_report()
+        report["agenda_items"][1]["top_id"] = "T1"
+        with reviewed.using([entry(**FLAG)]):
+            vote_links.attribute_votes(report)
+            text = page.render_html(report)
+        self.assertIn("Die Zuordnung zu T1 (Abschnitt 1 von 2: „TOP 1 Beratung Testgesetz“) ist nicht sicher geprüft", text)
 
     # Value: protects=a dropped link leaves the bill page of the TOP's Vorgang (plan section 9); fails_when=the bill page reads the vote from a placement the drop did not reach; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_drop_removes_the_vote_from_the_bill_page(self) -> None:
@@ -184,12 +222,48 @@ class OnlineFetchTests(unittest.TestCase):
                 return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, vote_scan_pages=0)
 
         first = enrich()["agenda_items"][0]
-        drop = entry(protocol="21/43", vote_id="999", top_id=first["top_id"], heading_starts=first["heading"][:30],
+        drop = entry(protocol="21/43", vote_id="999", top_id=first["top_id"], heading_starts=reviewed.heading_start(first["heading"]),
                      page_start=reviewed.page_of(first["page_range"]["start"]))
         with reviewed.using([drop]):
             self.assertIn(first["top_id"], [item["top_id"] for item in enrich()["agenda_items"]])
             with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "holds no vote 999"):
                 vote_links.apply_reviews("21/43", [first], {})
+
+    # Value: protects=an acting entry whose vote this run's roll-call list names, but whose TOP or heading the sitting lacks, still stops the refresh; fails_when=listed_only drops every entry, so a stale entry passes once a scan lists its vote; why_new=OnlineFetchTests covered only a skipped scan, where no vote is listed (TODOS item 49); seam=dip.fetch_roll_call_vote_candidates patched; no_claim=a live roll-call list
+    def test_a_listed_vote_with_a_stale_entry_stops_the_online_fetch(self) -> None:
+        import contextlib
+        import io
+        from unittest import mock
+
+        import validate_dip_protocol as dip
+
+        class NoRecords:
+            def list_all(self, path, params):
+                return []
+
+        protocol = {"id": "fixture-21-43", "dokumentnummer": "21/43", "datum": "2025-12-10"}
+        parsed = dip.parse_protocol_xml((FIXTURES / "offline-v5" / "plenarprotokoll-21-43.xml").read_text(encoding="utf-8"))
+        first = parsed["agenda_items"][0]
+        listed = dip.RollCallCandidateFetch([{"id": "999", "title": first["heading"], "document_numbers": []}], True, 1, False,
+                                            scan_end="list_end")
+
+        def enrich() -> dict[str, Any]:
+            with contextlib.redirect_stderr(io.StringIO()), \
+                    mock.patch.object(dip, "fetch_roll_call_vote_candidates", return_value=listed), \
+                    mock.patch.object(dip, "fetch_roll_call_vote_detail", side_effect=dip.DipError("offline in this test")):
+                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, vote_scan_pages=1)
+
+        page_start = reviewed.page_of(first["page_range"]["start"])
+        stale = {
+            "a TOP the sitting lacks": entry(protocol="21/43", vote_id="999", top_id="Tagesordnungspunkt 404", heading_starts="",
+                                             page_start=None),
+            "a heading the sitting lacks": entry(protocol="21/43", vote_id="999", top_id=first["top_id"],
+                                                 heading_starts="Ein ganz anderer Titel", page_start=page_start),
+        }
+        for name, drop in stale.items():
+            with self.subTest(name), reviewed.using([drop]):
+                with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
+                    enrich()
 
 
 if __name__ == "__main__":
