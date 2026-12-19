@@ -34,7 +34,7 @@ BASE_URL = "https://data.example.org/open-parlament/"
 
 
 WRAPPER = str(b.REPO_ROOT / "scripts" / "publish_release.sh")
-LATER_DAY = "(today; on a later day remove the release directory first or use a fresh --output-dir)"
+SAME_FILES = "(today, with the export unchanged; otherwise remove the release directory first or use a fresh --output-dir)"
 
 
 def step_to_publish(stdout: str) -> tuple[str, list[str]]:
@@ -330,7 +330,7 @@ class DryRunTests(ReleaseTestCase):
         code, stdout, stderr = self.run_script(*args)
         self.assertEqual(code, 0, stderr)
         sentence, step = step_to_publish(stdout)
-        self.assertEqual(sentence, f"to publish, run this {LATER_DAY}:")
+        self.assertEqual(sentence, f"to publish, run this {SAME_FILES}:")
         self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
                                 str(self.out), "--base-url", BASE_URL, *args, "--publish"])
         lines = stdout.splitlines()
@@ -349,8 +349,25 @@ class DryRunTests(ReleaseTestCase):
         self.assertEqual(code, 0, stderr)
         self.assertIn("--publish would refuse: 1 exclusions still await", stdout)
         sentence, step = step_to_publish(stdout)
-        self.assertEqual(sentence, f'to publish, settle every "--publish would refuse" line above, then run this {LATER_DAY}:')
+        self.assertEqual(sentence, f'to publish, settle every "--publish would refuse" line above, then run this {SAME_FILES}:')
         self.assertEqual(step[-1], "--publish")
+
+    # Value: protects=the same day, settling a refusal rebuilds the export, so the directory the dry run kept no longer
+    #   fits and the sentence says to remove it; fails_when=the sentence offers the step as it stands after a rebuild and
+    #   --publish then refuses the kept directory; why_new=review of the gated step, 2026-12-19; seam=main
+    def test_after_a_settled_refusal_the_kept_directory_must_go(self) -> None:
+        coverage = self.manifest["coverage"]
+        self.edit_manifest(coverage={**coverage, "excluded": [
+            *coverage["excluded"], {"document_number": "18/62", "reason": "awaiting_rule", "reason_detail": "x"}]})
+        _, stdout, _ = self.run_script("--initial")
+        self.assertIn("with the export unchanged; otherwise remove the release directory first", step_to_publish(stdout)[0])
+        self.edit_manifest(coverage=coverage)
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 1)
+        self.assertIn("already exists and differs from this release", stderr)
+        shutil.rmtree(self.out / f"data-{VERSION}")
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 0, stderr)
 
     # Value: protects=as above, for the real entry point, which calls main() with no argv; fails_when=the step reads None
     #   or drops the arguments typed at the shell; why_new=as above; seam=main with sys.argv

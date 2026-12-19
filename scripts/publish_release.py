@@ -874,10 +874,11 @@ def _step_to_publish(out: Callable[[str], None], typed: list[str], *, pending: b
     """The dry run's last lines: this script with the arguments ``typed`` and
     --publish, the one way to publish that runs every check. It names the Python
     of this run, since the wrapper's own default (python3) may be one the script
-    refuses. A kept release directory holds today's date, so a later --publish
+    refuses. A kept release directory holds today's date and this export, so
+    --publish on a later day, or after a settled refusal rebuilt the export,
     would refuse to reuse it."""
     settle = 'settle every "--publish would refuse" line above, then ' if pending else ""
-    later = " (today; on a later day remove the release directory first or use a fresh --output-dir)" if keeps_directory else ""
+    later = " (today, with the export unchanged; otherwise remove the release directory first or use a fresh --output-dir)" if keeps_directory else ""
     wrapper = Path(__file__).resolve().parent / "publish_release.sh"
     out(f"to publish, {settle}run this{later}:")
     out(f"PYTHON={shlex.quote(sys.executable)} {shlex.join([str(wrapper), *typed, '--publish'])}")
