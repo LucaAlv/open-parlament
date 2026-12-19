@@ -85,6 +85,21 @@ class MandateJoinTests(MandateFixture, unittest.TestCase):
         self.assertEqual([mp["mandates"] for mp in people.values()], [None, None])
         self.assertIn("mandates: 0 of 1 MdB ids matched to a person; 1 unmatched: 11000002 Karl Müller", log)
 
+    # Value: protects=a record this build did not read claims no Mandat; fails_when=the pooled stale evidence enters the
+    #   join, where a reviewed same_person entry still leads from its DIP id to the Redner-ID; why_new=collect_abgeordnete
+    #   adds stale records to its rows; seam=collect_abgeordnete
+    def test_a_stale_record_claims_nothing(self):
+        entry = {"ids": ["xml:11000009", "dip:9"], "evidence": "test", "reviewed": "2026-11-23"}
+        with self.correction_file({"same_person": [entry]}):
+            previous = self.open_store()
+            self.up(previous, "roster-1", "dip:9", "Stella Stale", dip="9", mdb=True)
+            registry.reconcile(previous)
+            conn = self.next_build(previous)
+            self.load(conn, stretch("11000009", "Stella Stale", 20, "SPD", "2021-10-26", None))
+            people, log = self.collect(conn)
+        self.assertFalse(people["Stella Stale"]["mandates"])
+        self.assertIn("mandates: 0 of 1 MdB ids matched", log)
+
 
 class MandateCollectTests(MandateFixture, unittest.TestCase):
     # Value: protects=one Mandat per Wahlperiode, newest first, with every Zugehörigkeit and the stored exclusive ends;

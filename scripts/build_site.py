@@ -10863,20 +10863,26 @@ def abgeordnete_styles() -> str:
     @media (max-width: 640px) {
       .speech-row { grid-template-columns:1fr; gap:4px; }
     }
+    .content-grid > main { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
     /* Reden and votes of a Personenseite, one group per Wahlperiode. */
     .wp-group { border-top:1px solid var(--line); }
-    .wp-group > summary { min-height:44px; padding:11px 0 11px 18px; list-style-position:outside; color:var(--ink); cursor:pointer; }
+    :not(.wp-group) + .wp-group { margin-top:10px; border-top:0; }
+    /* The marker stands inside with a hanging indent: outside, it leaves the panel. */
+    .wp-group > summary { min-height:44px; padding:11px 0 11px 18px; list-style-position:inside; text-indent:-18px; color:var(--ink); cursor:pointer; }
     .wp-group > summary::marker { color:var(--muted); }
     .wp-group > summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
     .wp-group h3 { display:inline; font-size:15px; line-height:22px; }
-    .wp-group > .doc-list { margin:4px 0 18px; }
+    .wp-group > .doc-list { margin:4px 0 18px; padding-left:18px; }
     /* Mandate and Zugehörigkeiten. Not .mp-table: that one breaks data cells inside a
        word below 760px, where this table moves the Mandat under the Wahlperiode. */
     .mandate-table { width:100%; border-collapse:collapse; margin-top:14px; font-size:14px; line-height:1.5; }
     .mandate-table :is(th, td) { padding:9px 14px 9px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
     .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
     .mandate-table tbody tr:last-child > * { border-bottom:0; }
+    /* The shared dark rules mute every th. */
+    :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
     .mandate-table time { white-space:nowrap; }
+    .mandate-table td > div { padding-left:12px; text-indent:-12px; }
     .mandate-narrow { display:none; }
     /* A gap in DESIGN.md's sense: a dashed box with a short title and the reason. */
     .mandate-gap { padding:16px; border:1px dashed var(--muted); border-radius:8px; }
@@ -11262,7 +11268,7 @@ def render_mandates_section(mp: dict[str, Any]) -> str:
             f"<strong>Nicht zugeordnet.</strong> Dieser Seite ist kein Eintrag der MdB-Stammdaten (Stand {stand}) zugeordnet."
             if stand else "<strong>Nicht verfügbar.</strong> Dieser Datenstand enthält keine MdB-Stammdaten."
         )
-        return f'<section class="panel mandate-gap">{heading}<p>{reason}</p></section>'
+        return f'<section class="mandate-gap">{heading}<p>{reason}</p></section>'
     rows = []
     for mandate in mandates:
         span = _mandate_span(mandate["valid_from"], mandate["valid_until"], open_from="seit")
@@ -11285,7 +11291,7 @@ def render_mandates_section(mp: dict[str, Any]) -> str:
     ]
     return (
         f'<section class="panel">{heading}{"".join(f"<p>{note}</p>" for note in notes)}'
-        '<table class="mandate-table"><thead><tr><th scope="col">Wahlperiode</th><th scope="col" class="mandate-wide">Mandat</th>'
+        '<table class="mandate-table"><thead><tr><th scope="col">Wahlperiode<span class="mandate-narrow">Mandat</span></th><th scope="col" class="mandate-wide">Mandat</th>'
         f'<th scope="col">Zugehörigkeit</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>'
     )
 
