@@ -170,7 +170,6 @@ class ProblemsTests(unittest.TestCase):
         right_flag = self.entry(action="flag", note="Aufruf unklar")
         self.assertEqual(reviewed.problems([right_flag], flagged), [])
 
-    # Value: protects=a stale drop or flag in the store fails the store gate and the release like a stale verdict (plan section 4: "the store gate and the release refuse for any entry"); fails_when=a made dropped link, a lost or re-noted flag, or a review the file no longer names passes; why_new=vote PR C2; seam=none
     # Value: protects=an entry for a headingless section pins it: a section that gained a heading, or an entry holding only a shorter prefix, is named (TODOS item 20); fails_when=problems compares the heading as a prefix, so "" matches every heading; why_new=item 20; seam=none
     def test_an_entry_of_a_headingless_section_notices_a_heading(self) -> None:
         headingless = Sitting("21/45", [("Zusatzpunkt 1", "", None)], {"980"}, {("980", 0)})
@@ -191,6 +190,7 @@ class ProblemsTests(unittest.TestCase):
                     reviewed.sittings_of_rows([("p1", "21/45")], [("a", "p1", blank, "Tagesordnungspunkt I", "Zweite Beratung", "4900"),
                                                                 ("b", "p1", "1", "Tagesordnungspunkt II", "Dritte", "5000")], [], [])
 
+    # Value: protects=a stale drop or flag in the store fails the store gate and the release like a stale verdict (plan section 4: "the store gate and the release refuse for any entry"); fails_when=a made dropped link, a lost or re-noted flag, or a review the file no longer names passes; why_new=vote PR C2; seam=none
     def test_each_way_a_drop_or_flag_stops_holding_is_named(self) -> None:
         key = ("21/45", "980", "Tagesordnungspunkt II", 1)
         drop = self.entry(verdict="wrong", action="drop", note="gehört nicht dazu")
@@ -294,21 +294,25 @@ class GateTests(unittest.TestCase):
         result = reviewed.gate(self.entries(drop, {}), {"21/45": kept})
         self.assertEqual((result["refusals"], result["contested"]), ([], 1))
 
-    # Value: protects=an entry for another TOP, another occurrence of the same TOP id or another vote never satisfies a contested link (TODOS item 22); fails_when=by_link keys on (protocol, vote_id) only, or leaves out vote_id; why_new=item 22; seam=none
+    # Value: protects=an entry for another TOP, another occurrence of the same TOP id or another vote never satisfies a contested link (TODOS item 22); fails_when=by_link leaves the TOP id, the occurrence or the vote out of its key; why_new=item 22; seam=none
     def test_an_entry_of_another_top_occurrence_or_vote_does_not_review_the_link(self) -> None:
         # Vote 980 sits on TOP II (position 1); the contested key is (21/45, 980, TOP II, 1).
         missing = "21/45 vote 980 Tagesordnungspunkt II #1: contested link (narrowed, 1 TOP(s)) has no reviewed entry"
         state = {"21/45": sitting({("980", 1)}, {"980": "narrowed"})}
         other_top = {"top_id": "Tagesordnungspunkt I", "heading_starts": "Zweite Beratung des Haushaltsgesetzes", "page_start": 4900,
                      "verdict": "wrong", "pattern": "A", "action": "rule"}
-        other_occurrence = {"top_id": "Tagesordnungspunkt I", "top_occurrence": 2, "heading_starts": "Einzelplan 04 Bundeskanzleramt",
-                            "page_start": 4950, "verdict": "wrong", "pattern": "A", "action": "rule"}
         other_vote = {"vote_id": "981", "verdict": "wrong", "pattern": "A", "action": "rule",
                       "heading_starts": "Dritte Beratung des von der Bundesregier"}
-        for name, fields in (("TOP", other_top), ("occurrence", other_occurrence), ("vote", other_vote)):
+        for name, fields in (("TOP", other_top), ("vote", other_vote)):
             with self.subTest(name=name):
                 refusals = reviewed.gate(self.entries(fields), state)["refusals"]
                 self.assertEqual(refusals, [missing])
+        # The same TOP id twice: the review of TOP I #2 does not cover the contested link on TOP I #1.
+        occurrence = {"top_id": "Tagesordnungspunkt I", "top_occurrence": 2, "heading_starts": "Einzelplan 04 Bundeskanzleramt",
+                      "page_start": 4950, "verdict": "wrong", "pattern": "A", "action": "rule"}
+        first = {"21/45": sitting({("980", 0)}, {"980": "narrowed"})}
+        self.assertEqual(reviewed.gate(self.entries(occurrence), first)["refusals"],
+                         ["21/45 vote 980 Tagesordnungspunkt I #1: contested link (narrowed, 1 TOP(s)) has no reviewed entry"])
 
     # Value: protects=a vote on two TOPs with a right entry for one and a wrong entry for the other is refused for the second link, whatever the file order; fails_when=by_link keys on (protocol, vote_id) so the last entry decides both links; why_new=item 22; seam=none
     def test_a_wrong_entry_on_the_second_top_of_a_contested_vote_is_refused(self) -> None:
