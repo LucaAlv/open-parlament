@@ -52,6 +52,15 @@ THREE = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei", GRANTED + m
                 rede("R3", "103", "Drei"))
 
 
+TURNS = {"2": "rede", "4": "kurzintervention", "5": "erwiderung"}
+
+
+def nested_rede(rid="R2"):
+    """Markers: 1 Zwei (the Redner), 2 Gast, 3 Zwei, 4 Dritt, 5 Zwei: two nested turns (2, 4) and own markers 3 and 5."""
+    return rede(rid, "102", "Zwei", ASKER + "<p>Eine ganze Rede von Gast.</p>" + marker("102", "Zwei") + "<p>Weiter.</p>"
+                + marker("903", "Dritt") + "<p>Kurz dazu.</p>" + marker("102", "Zwei") + "<p>Meine Antwort.</p>")
+
+
 def fields(parsed):
     """Every agenda item as the report keeps it, and the sitting-level Beiträge."""
     return ([dip.xml_top_fields(top) for top in parsed["agenda_items"]],
@@ -142,7 +151,7 @@ class EntryTests(unittest.TestCase):
             "reading on a Fragestunde turn": ([erase("fragestunde:4:12", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on an annex block": ([erase("A1", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
             "reading on a part of an annex block": ([erase("A1:2", reads_as="rede", **hashed)], "a withheld Rede of a TOP"),
-            "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as onto it"),
+            "erase and withhold": ([erase("R1"), withhold], "move the withhold entry's reads_as, and its turns where it has them, onto it"),
         }
         for label, (entries, message) in cases.items():
             with self.subTest(label), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
@@ -1505,6 +1514,28 @@ class EraseOneTests(unittest.TestCase):
         forced["agenda_items"][other["index"] - 1]["speeches"][0]["text"] = "verändert"
         self.assertEqual(check_withhold_one.compare_erased(base, forced, {other["index"]: picks[other["index"]]}),
                          [f"{other['top_id']} R2: changed"])
+
+
+    # Value: protects=TODOS "Withheld Reden and nested readings" item 10: the corpus check erases a unit a withhold entry
+    #   names, moving the entry's reads_as and turns onto the erase entry as the conflict message tells, so the
+    #   erase-reviewed pick set passes and the unit keeps its readings; fails_when=the erase entry is built without them
+    #   (the erased unit loses its turn readings) or the withhold entry stays beside it (the conflict refusal);
+    #   why_new=the pick sets only picked stored units, so the conflict was never reached; seam=check_withhold_one;
+    #   no_claim=the real sittings (run --kind erase on 18/2, 18/83, 19/18)
+    def test_a_reviewed_unit_is_erased_with_its_readings(self):
+        import check_withhold_one
+        held = {**withhold("R2", "102"), "reads_as": "rede", "turns": TURNS}
+        xml = sitting(rede("R1", "101", "Eins"), nested_rede())
+        result = check_withhold_one.check_sitting_erase(xml, [held])
+        self.assertEqual(result["erase-reviewed"], {"erased": 1, "problems": [], "refusals": []})
+        base = dip.parse_protocol_xml(xml, reviewed=[held])
+        picked = check_withhold_one.erase_picks(base, "erase-reviewed")
+        self.assertEqual(picked, {1: "R2"})
+        # Without the readings the erased record would count differently: the comparison names it.
+        lost = dip.parse_protocol_xml(xml, reviewed=[erase("R2", "102")])
+        self.assertEqual(check_withhold_one.compare_erased(base, lost, picked), ["T1 R2: readings changed"])
+        # A sitting with no reviewed unit has no such pick set.
+        self.assertNotIn("erase-reviewed", check_withhold_one.check_sitting_erase(THREE, []))
 
 
 KUBICKI = '<name>Vizepräsident Wolfgang Kubicki:</name>'
