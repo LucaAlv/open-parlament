@@ -12,7 +12,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 from _registry_fixture import RegistryFixture
 import build_site as build
 import person_registry as registry
