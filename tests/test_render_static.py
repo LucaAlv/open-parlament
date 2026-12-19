@@ -219,6 +219,15 @@ class LinkedAssetTests(unittest.TestCase):
         )))
         self.assertEqual(self.missing(), [])
 
+    # Value: protects=the public-output check ends in findings, not a traceback; fails_when=a malformed link or an over-long name raises out of the asset check.
+    def test_a_malformed_link_beside_an_asset_link_does_not_stop_the_check(self) -> None:
+        for foreign in ("https://[broken", "//[x/assets/a.css", "https://a\u2100b.de/assets/a.css"):
+            with self.subTest(foreign=foreign):
+                self.page("index.html", f'<a href="{foreign}">x</a> <img src="assets/gone.png">\n')
+                self.assertEqual(self.missing(), ["index.html:1: missing-asset (assets/gone.png)"])
+        self.page("index.html", f'<img src="assets/{"a" * 5000}.png">\n')
+        self.assertEqual(len(self.missing()), 1)
+
     def test_the_publication_check_refuses_a_site_with_a_missing_asset(self) -> None:
         demo.build_demo(self.root)
         publication.validate_publication_directory(self.root)

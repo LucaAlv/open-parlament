@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import os.path
 import posixpath
 import re
 from dataclasses import dataclass, field
@@ -389,11 +390,14 @@ def _missing_assets(root: Path, relative: str, line: str) -> list[str]:
     missing = []
     for match in _LINK_VALUE.finditer(line):
         value = html.unescape(match[1] if match[1] is not None else match[2])
-        target = urlsplit(value)
+        try:
+            target = urlsplit(value)
+        except ValueError:  # only a malformed host raises, so the target names another site
+            continue
         if target.scheme or target.netloc or "assets" not in target.path.split("/"):
             continue
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(relative), unquote(target.path)))
-        if resolved.startswith("/") or resolved == ".." or resolved.startswith("../") or not (root / resolved).is_file():
+        if resolved.startswith("/") or resolved == ".." or resolved.startswith("../") or not os.path.isfile(root / resolved):
             missing.append(value)
     return missing
 
