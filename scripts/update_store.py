@@ -625,7 +625,7 @@ class Update:
                 raise UpdateError("the store changed while this run was working, so its result was not put in place. The next run starts from the new store.")
             if stammdaten_files(self.candidate) != stammdaten_files(self.site):
                 raise UpdateError("the copy was built with other MdB-Stammdaten than the store has, so it was not put in place; start again with run --fresh")
-            self.save_state(swap={"directory": inode(self.candidate), "report": report})
+            self.save_state(swap={"directory": inode(self.candidate), "report": report, "at": self.now.isoformat()})
             sync(self.state_path)
             sync(self.root)
             try:
@@ -648,8 +648,9 @@ class Update:
             shutil.rmtree(private_dir(self.previous), ignore_errors=True)  # made anew if this swap stopped right here before
             private_dir(self.candidate).rename(private_dir(self.previous))
         build_site.log_seat_crosscheck(store_path(self.site))
-        self.write_report(self.state["swap"]["report"])
-        self.save_state(last_update=self.now.isoformat(), tried=self.state.get("unfetched"), held=None, candidate_base=None, swap=None)
+        swap = self.state["swap"]
+        self.write_report(swap["report"])
+        self.save_state(last_update=swap["at"], tried=self.state.get("unfetched"), held=None, candidate_base=None, swap=None)
 
     def repair_swap(self) -> None:
         """Finish a swap that stopped after the copy took the store's place. Which

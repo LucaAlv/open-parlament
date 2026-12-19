@@ -791,6 +791,16 @@ class SwapTests(UpdateStoreTestCase):
             self.main("run")
         self.tools.missing = update_store.Missing([], [], [])
 
+    # Value: protects=an old sitting that could not be fetched is tried again a week after the update that missed it, also when a later run finished that update; fails_when=the repair counts as the update, so the overdue sitting waits another week; why_new=the repair set the time of the last update to its own (review of PR 317, 2026-12-19); seam=main, killed after the exchange, then run eight days later
+    def test_a_late_repair_does_not_put_off_what_is_overdue(self) -> None:
+        self.stop_after_the_exchange()
+        self.tools.missing = update_store.Missing([], ["21/109"], [])
+        self.tools.commands.clear()
+        code, output = self.main("run", now=NOW + timedelta(days=8))
+        self.assertEqual(code, 0, output)
+        self.assertIn("stopped while it replaced the store", output)
+        self.assertEqual(self.tools.steps()[:1], ["update"])
+
     # Value: protects=a run killed right before the exchange leaves nothing to repair; fails_when=its note stays, so a copy made later, or the missing one, reads as a swap that happened and the update is put in place or called finished; why_new=the crash test above goes on with the same copy (coverage audit, 2026-12-19); seam=main, killed before the first move, then a new copy that is held, or the copy deleted
     def test_a_swap_stopped_before_the_exchange_is_forgotten(self) -> None:
         def die(move):
