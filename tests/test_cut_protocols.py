@@ -2,12 +2,14 @@
 (docs/plans/cut-protocols.md, docs/source-errors.md E16): the notice, DIP's
 check of it and the list of what DIP names after the cut."""
 
+import argparse
 import copy
 import hashlib
 import io
 import json
 import re
 import sqlite3
+import sys
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -2487,5 +2489,20 @@ class SparklineTableHeaderTests(unittest.TestCase):
             self.assertIn(selector, blocks[0])
 
 
+def write_browser_fixture(output: Path) -> None:
+    """A cut dossier that also holds an agenda item with only a label, for run_bills_browser_check.mjs."""
+    report = dossier_report()
+    item = copy.deepcopy(report["agenda_items"][0])
+    item.update({"index": max(entry["index"] for entry in report["agenda_items"]) + 1, "top_id": "Zur Geschäftsordnung", "heading": ""})
+    report["agenda_items"].append(item)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(pulse_html.render_html(report), encoding="utf-8")
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if "--browser-fixture" in sys.argv:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--browser-fixture", type=Path, required=True)
+        write_browser_fixture(parser.parse_args().browser_fixture)
+    else:
+        unittest.main()

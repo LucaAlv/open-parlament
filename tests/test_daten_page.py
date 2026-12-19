@@ -587,6 +587,18 @@ def write_browser_fixture(output: Path) -> None:
         '<!doctype html><meta charset="utf-8">' + block * 2 + b.recipe_copy_runtime_script(),
         encoding="utf-8",
     )
+    # The full page, for the scrolling and print checks: recipes.html stays a snippet for the copy check.
+    with tempfile.TemporaryDirectory() as tmp:
+        manifest, lookup = build_manifest(Path(tmp))
+        page = b.render_database_page(
+            manifest,
+            data_base_url="data/exports/",
+            mp_lookup=lookup,
+            document_numbers={"20/100", "20/101"},
+            bill_slugs={"bill-vg-1"},
+            features=all_selection(),
+        )
+    (output.parent / "daten.html").write_text(page, encoding="utf-8")
 
 
 if __name__ == "__main__":
