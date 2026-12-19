@@ -374,7 +374,7 @@ def check_erase_picks(xml_text: str, sitting: str, names: list[dict[str, str]], 
 
 
 def check_sitting_erase(xml_text: str, entries: list[dict[str, str]] | None = None) -> dict[str, Any]:
-    """Both erase pick sets for one sitting: {pick set: {"erased": n, "problems": [...], "refusals": [...]}}."""
+    """The three erase pick sets for one sitting: {pick set: {"erased": n, "problems": [...], "refusals": [...]}}."""
     root = dip.ET.fromstring(xml_text)
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     names = reviewed_units.for_sitting(sitting) if entries is None else entries
@@ -393,7 +393,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wahlperiode", action="append", default=[], help="only these Wahlperioden (repeatable)")
     parser.add_argument("--output", type=Path, help="write the full result as JSON")
     parser.add_argument("--kind", choices=("withhold", "erase"), default="withhold",
-                        help="withhold one Rede per TOP (default), or erase one Rede and one Beitrag (ADR 0007)")
+                        help="withhold one Rede per TOP (default), or erase one Rede, one Beitrag and one reviewed unit per TOP (ADR 0007)")
     args = parser.parse_args(argv)
     paths = sorted(args.xml_dir.glob("plenarprotokoll-*.xml"))
     if args.wahlperiode:
