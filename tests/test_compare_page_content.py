@@ -278,6 +278,33 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(kinds('<span title="SPD: 12">x</span>', '<span data-tip="SPD: 12">x</span>'), [])
         self.assertEqual(kinds('<span title="SPD:  12">x</span>', '<span aria-label="SPD:&nbsp;12">x</span>'), [])
 
+    def test_a_label_moved_to_another_cell_is_reported(self) -> None:
+        self.assertEqual(kinds('<table><tr><td title="SPD: 12">a</td><td>b</td></tr></table>',
+                               '<table><tr><td>a</td><td title="SPD: 12">b</td></tr></table>'), ["label"])
+
+    def test_a_label_moved_from_one_bar_to_the_next_is_reported(self) -> None:
+        def top(first, second) -> str:
+            return (f'<div><label>Redeanteil</label><div class="bar"{first}><span style="width:66.67%"></span></div><p>2 von 3</p></div>'
+                    f'<div><label>Textumfang</label><div class="bar alt"{second}><span style="width:80.56%"></span></div><p>5 von 9</p></div>')
+        tip = ' title="2 von 3 Reden in dieser Sitzung"'
+        self.assertEqual(kinds(top(tip, ""), top("", tip)), ["label"])
+        self.assertEqual(kinds(top(tip, ""), top(tip, "")), [])
+
+    def test_two_bars_of_one_row_that_swap_labels_are_reported(self) -> None:
+        self.assertEqual(kinds('<p>x<i title="a 1"></i><i title="b 2"></i></p>',
+                               '<p>x<i title="b 2"></i><i title="a 1"></i></p>'), ["label", "label"])
+
+    def test_a_label_may_move_between_a_track_and_its_fill_or_a_wrapper(self) -> None:
+        track = '<div class="bar" title="2 von 3"><span style="width:66.67%"></span></div>'
+        fill = '<div class="bar"><span style="width:66.67%" title="2 von 3"></span></div>'
+        merged = '<div class="bar" style="width:66.67%" title="2 von 3"></div>'
+        for old, new in ((track, fill), (fill, track), (track, merged), (merged, fill)):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(kinds(f"<p>Anteil {old} 12</p>", f"<p>Anteil {new} 12</p>"), [])
+        self.assertEqual(kinds('<td title="SPD: 12">a</td>', '<td><span title="SPD: 12">a</span></td>'), [])
+        bar = '<span class="bar" title="SPD: 12"></span>'
+        self.assertEqual(kinds(f"<li>{bar}<b>12</b></li>", f"<li><b>12</b>{bar}</li>"), [])
+
     def test_a_lost_label_is_reported(self) -> None:
         self.assertEqual(kinds('<span title="SPD: 12">x</span>', "<span>x</span>"), ["label"])
 
@@ -444,6 +471,210 @@ class StyleTests(unittest.TestCase):
     def test_colours_and_pixel_values_are_not_compared(self) -> None:
         self.assertEqual(kinds('<span style="color:#b91c1c;margin:4px">x</span>', '<span class="tone">x</span>'), [])
         self.assertEqual(kinds('<span style="height:12px">x</span>', '<span style="height:14px">x</span>'), [])
+
+
+class FraktionTests(unittest.TestCase):
+    """The Fraktion in effect on each bar and dot: an inline colour of the old page, a class of the new one."""
+
+    SPD, CDU, AFD = "#d71920", "var(--party-cdu, #222222)", "#2f6fb4"
+
+    @staticmethod
+    def week_row(name: str, share: int, colour: str = "", row: str = "", bar: str = "") -> str:
+        style = f"width:{share}%" + (f";background:{colour}" if colour else "")
+        return (f'<li class="week-row{row}"><span class="week-label">{name}</span>'
+                f'<span class="week-bar"><span{bar} style="{style}"></span></span><strong>{share} %</strong></li>')
+
+    def rows(self, *rows: str) -> str:
+        return f'<ul class="week-list">{"".join(rows)}</ul>'
+
+    def stack(self, first: str, second: str) -> str:
+        return (f'<div class="stack"><span{first[0]} style="width:60%{first[1]}" title="SPD: 6"></span>'
+                f'<span{second[0]} style="width:40%{second[1]}" title="CDU/CSU: 4"></span></div><p>SPD 6 CDU/CSU 4</p>')
+
+    def test_swapped_inline_colours_are_reported(self) -> None:
+        old = self.rows(self.week_row("SPD", 30, self.SPD), self.week_row("CDU/CSU", 20, self.CDU))
+        new = self.rows(self.week_row("SPD", 30, self.CDU), self.week_row("CDU/CSU", 20, self.SPD))
+        self.assertEqual(kinds(old, new), ["state", "state"])
+        self.assertEqual(kinds(old, old), [])
+        stack = self.stack(("", f";background:{self.SPD}"), ("", f";background:{self.CDU}"))
+        swapped = self.stack(("", f";background:{self.CDU}"), ("", f";background:{self.SPD}"))
+        self.assertEqual(kinds(stack, swapped), ["state", "state"])
+        dots = (f'<p><i class="party-dot" style="background:{self.SPD}"></i><i class="party-dot" style="background:{self.CDU}"></i> x</p>')
+        swapped_dots = (f'<p><i class="party-dot" style="background:{self.CDU}"></i><i class="party-dot" style="background:{self.SPD}"></i> x</p>')
+        self.assertEqual(kinds(dots, swapped_dots), ["state", "state"])
+
+    def test_the_wrong_class_on_a_bar_or_a_row_is_reported(self) -> None:
+        old = self.rows(self.week_row("SPD", 30, self.SPD))
+        self.assertEqual(kinds(old, self.rows(self.week_row("SPD", 30, bar=' class="f-spd"'))), [])
+        self.assertEqual(kinds(old, self.rows(self.week_row("SPD", 30, bar=' class="f-cdu"'))), ["state"])
+        self.assertEqual(kinds(old, self.rows(self.week_row("SPD", 30, row=" f-cdu"))), ["state"])
+        self.assertEqual(kinds(old, self.rows(self.week_row("SPD", 30, row=" f-spd", bar=' class="f-cdu"'))), ["state"])
+        _, out, _ = compare_pages(old, self.rows(self.week_row("SPD", 30, row=" f-cdu")))
+        self.assertIn("Fraktion spd -> Fraktion cdu", out)
+
+    def test_a_class_only_on_the_name_beside_the_bar_leaves_the_bar_uncoloured(self) -> None:
+        old = self.rows(self.week_row("SPD", 30, self.SPD))
+        new = old.replace(f";background:{self.SPD}", "").replace('<span class="week-label">', '<span class="week-label f-spd">')
+        _, out, _ = compare_pages(old, new)
+        self.assertEqual(kinds(old, new), ["state"])
+        self.assertIn("no Fraktion", out)
+
+    def test_two_dots_in_one_paragraph_with_swapped_classes_are_reported(self) -> None:
+        old = (f'<p><i class="dot" style="background:{self.SPD}"></i> Anna <i class="dot" style="background:{self.CDU}"></i> Berta</p>')
+        right = '<p><span class="f-spd"><i class="dot"></i> Anna</span> <span class="f-cdu"><i class="dot"></i> Berta</span></p>'
+        swapped = '<p><span class="f-cdu"><i class="dot"></i> Anna</span> <span class="f-spd"><i class="dot"></i> Berta</span></p>'
+        self.assertEqual(kinds(old, right), [])
+        self.assertEqual(kinds(old, swapped), ["state", "state"])
+
+    def test_a_colour_that_moves_to_an_uncoloured_neighbour_is_reported(self) -> None:
+        old = f'<p><i class="dot" style="background:{self.SPD}"></i><i class="dot"></i> x</p>'
+        self.assertEqual(kinds(old, '<p><i class="dot"></i><i class="dot f-spd"></i> x</p>'), ["state"])
+        self.assertEqual(kinds(old, '<p><i class="dot f-spd"></i><i class="dot"></i> x</p>'), [])
+        bar = f'<p><i class="dot" style="background:{self.SPD}"></i><i class="bar" style="width:5%"></i> x</p>'
+        self.assertEqual(kinds(bar, '<p><i class="dot"></i><i class="bar f-spd" style="width:5%"></i> x</p>'), ["state"])
+        stack = self.stack(("", f";background:{self.SPD}"), ("", ""))
+        self.assertEqual(kinds(stack, self.stack(("", ""), (' class="f-spd"', ""))), ["state"])
+
+    def test_nested_classes_colour_what_lies_inside_the_nearest_one(self) -> None:
+        def section(outer: str, inner: str) -> str:
+            return (f'<section class="{outer}"><ul class="{inner}">'
+                    f'{self.week_row("SPD", 30)}{self.week_row("AfD", 20)}</ul></section>')
+        old = self.rows(self.week_row("SPD", 30, self.SPD), self.week_row("AfD", 20, self.AFD))
+        right = (f'<ul>{self.week_row("SPD", 30, row=" f-spd")}{self.week_row("AfD", 20, row=" f-afd")}</ul>')
+        self.assertEqual(kinds(old, right), [])
+        self.assertEqual(kinds(old, section("f-spd", "f-afd")), ["state"])
+
+    def test_a_colour_lost_without_a_class_is_reported(self) -> None:
+        old = self.rows(self.week_row("SPD", 30, self.SPD))
+        self.assertEqual(kinds(old, self.rows(self.week_row("SPD", 30))), ["state"])
+        dot = f'<p><i class="dot" style="background:{self.SPD}"></i> x</p>'
+        self.assertEqual(kinds(dot, '<p><i class="dot"></i> x</p>'), ["state"])
+
+    # Value: protects=a minister or fraktionslos member never turns into a Fraktion unseen; fails_when=a colour known to be no Fraktion's is read like an unknown colour; why_new=ADR 0001: a Rede in a Sprechrolle counts for its side, not for the speaker's Fraktion.
+    def test_a_role_or_fraktionslos_colour_that_becomes_a_fraktion_is_reported(self) -> None:
+        for colour in ("#b06b00", "#7a8699"):
+            dot = f'<li><i class="party-dot" style="background:{colour}"></i><b>Anna</b></li>'
+            bar = self.rows(self.week_row("x", 30, colour))
+            stack = self.stack(("", f";background:{self.SPD}"), ("", f";background:{colour}"))
+            with self.subTest(colour=colour):
+                self.assertEqual(kinds(dot, '<li class="f-cdu"><i class="party-dot"></i><b>Anna</b></li>'), ["state"])
+                self.assertEqual(kinds(dot, dot.replace(colour, self.SPD)), ["state"])
+                self.assertEqual(kinds(bar, self.rows(self.week_row("x", 30, row=" f-cdu"))), ["state"])
+                self.assertEqual(kinds(bar, self.rows(self.week_row("x", 30, self.SPD))), ["state"])
+                self.assertEqual(kinds(stack, self.stack((' class="f-spd"', ""), (' class="f-afd"', ""))), ["state"])
+                _, out, _ = compare_pages(bar, self.rows(self.week_row("x", 30, row=" f-cdu")))
+                self.assertIn("no Fraktion -> Fraktion cdu", out)
+
+    def test_a_role_or_fraktionslos_colour_may_become_f_none_or_no_class(self) -> None:
+        for cls in ("", "f-none"):
+            dot = '<li><i class="party-dot" style="background:#b06b00"></i><b>Anna</b></li>'
+            with self.subTest(cls=cls):
+                self.assertEqual(kinds(dot, f'<li class="{cls}"><i class="party-dot"></i><b>Anna</b></li>'), [])
+                self.assertEqual(kinds(dot, f'<li class="{cls}"><b>Anna</b></li>'), [])
+                self.assertEqual(kinds(self.rows(self.week_row("x", 30, "#7a8699")), self.rows(self.week_row("x", 30, row=f" {cls}"))), [])
+
+    def speaker(self, name: str, colour: str = "", row: str = "", after: str = "") -> str:
+        style = f' style="background:{colour}"' if colour else ""
+        return f'<li class="speaker-row{row}"><span class="party-dot"{style}></span><strong>{name}</strong>{after}</li>'
+
+    def test_two_speaker_rows_with_swapped_classes_are_reported(self) -> None:
+        old = f'<ul>{self.speaker("Anna", self.SPD)}{self.speaker("Berta", self.CDU)}</ul>'
+        self.assertEqual(kinds(old, f'<ul>{self.speaker("Anna", row=" f-spd")}{self.speaker("Berta", row=" f-cdu")}</ul>'), [])
+        self.assertEqual(kinds(old, f'<ul>{self.speaker("Anna", row=" f-cdu")}{self.speaker("Berta", row=" f-spd")}</ul>'), ["state", "state"])
+
+    # Value: protects=a speaker's dot in the wrong Fraktion's colour is reported even beside marks in the right one; fails_when=any coloured empty element whose owner holds the row stands in for the row's dot; why_new=on a real dossier with the party stack outside its block, 36 of 40 wrong dots passed.
+    def test_a_mark_elsewhere_does_not_stand_in_for_a_wrong_dot(self) -> None:
+        def page(stack: str, *rows: str) -> str:
+            return f'<article><h2>TOP 1</h2>{stack}<ul>{"".join(rows)}</ul></article>'
+        inline = (f'<div class="stack"><span style="width:60%;background:{self.SPD}"></span>'
+                  f'<span style="width:40%;background:{self.CDU}"></span></div>')
+        classed = '<div class="stack"><span class="f-spd" style="width:60%"></span><span class="f-cdu" style="width:40%"></span></div>'
+        legend = '<i class="f-spd"></i><i class="f-cdu"></i>'
+        old = page(inline, self.speaker("Anna", self.SPD), self.speaker("Berta", self.CDU))
+        for extra in ("", legend):
+            with self.subTest(extra=extra):
+                self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna", row=" f-spd"), self.speaker("Berta", row=" f-cdu"))), [])
+                self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna", row=" f-cdu"), self.speaker("Berta", row=" f-spd"))), ["state", "state"])
+                self.assertEqual(kinds(old, page(classed + extra, self.speaker("Anna"), self.speaker("Berta"))), ["state", "state"])
+
+    def test_rows_merged_into_one_paragraph_keep_each_dot_at_its_place(self) -> None:
+        old = f'<div><p><i style="background:{self.SPD}"></i> Anna</p><p><i style="background:{self.CDU}"></i> Berta</p></div>'
+        self.assertEqual(kinds(old, '<p><i class="f-spd"></i> Anna <i class="f-cdu"></i> Berta</p>'), [])
+        self.assertEqual(kinds(old, '<p><i class="f-cdu"></i> Anna <i class="f-spd"></i> Berta</p>'), ["state", "state"])
+        # The dots are gone; a legend after the names is no dot of either.
+        self.assertEqual(kinds(old + "<p>Stand heute</p>", '<p>Anna Berta Stand heute <i class="f-spd"></i><i class="f-cdu"></i></p>'), ["state", "state"])
+
+    def test_a_mark_beside_the_fraktions_name_does_not_stand_in_for_a_wrong_dot(self) -> None:
+        old = self.speaker("Anna", self.SPD, after="<span>SPD</span>")
+        bar = '<span class="frak f-spd"><i class="fbar"></i>SPD</span>'
+        self.assertEqual(kinds(old, self.speaker("Anna", row=" f-cdu", after=bar)), ["state"])
+        self.assertEqual(kinds(old, self.speaker("Anna", row=" f-spd", after=bar)), [])
+        # The dot may go where the mark takes its place.
+        self.assertEqual(kinds(old, f'<li class="speaker-row"><strong>Anna</strong>{bar}</li>'), [])
+
+    def test_every_party_colour_moves_to_its_right_class_anywhere(self) -> None:
+        import render_html
+        from render.common import fraktion_slug
+        for name, colour in render_html.PARTY_COLORS.items():
+            slug = fraktion_slug(name)
+            if slug == "none":
+                continue
+            cls = f"f-{slug}"
+            old = self.rows(self.week_row(name, 30, colour))
+            with self.subTest(name=name):
+                for new in (
+                    self.week_row(name, 30, bar=f' class="{cls}"'),
+                    self.week_row(name, 30, row=f" {cls}"),
+                    self.week_row(name, 30, row=f" frak {cls}", bar=f' class="frak {cls}"'),
+                    self.week_row(name, 30).replace('<span class="week-bar">', f'<span class="week-bar {cls}">'),
+                ):
+                    self.assertEqual(kinds(old, self.rows(new)), [], new)
+                dot = f'<p><i class="dot" style="background:{colour}"></i> x</p>'
+                self.assertEqual(kinds(dot, f'<p class="{cls}"><i class="dot"></i> x</p>'), [])
+
+    def test_one_row_class_covers_a_dot_and_a_bar_and_names_may_take_the_class_too(self) -> None:
+        old = (f'<li class="row"><i class="party-dot" style="background:{self.SPD}"></i><b>Anna</b>'
+               f'<span class="week-bar"><span style="width:30%;background:{self.SPD}"></span></span></li>')
+        new = ('<li class="row f-spd"><i class="party-dot"></i><b>Anna</b>'
+               '<span class="week-bar"><span style="width:30%"></span></span></li>')
+        self.assertEqual(kinds(old, new), [])
+        stack = self.stack(("", f";background:{self.SPD}"), ("", f";background:{self.CDU}"))
+        classed = (f'<div class="stack"><span class="f-spd" style="width:60%" title="SPD: 6"></span>'
+                   f'<span class="f-cdu" style="width:40%" title="CDU/CSU: 4"></span></div><p><b class="f-spd">SPD</b> 6 <b class="f-cdu">CDU/CSU</b> 4</p>')
+        self.assertEqual(kinds(stack, classed), [])
+
+    def test_a_speaker_row_dot_may_become_a_row_class_beside_a_labelled_icon(self) -> None:
+        old = (f'<li class="speaker-row"><span class="party-dot" style="background:{self.SPD}"></span>'
+               '<strong>Anna</strong><span class="icon" title="Profil"></span></li>')
+        new = ('<li class="speaker-row f-spd"><span class="party-dot"></span>'
+               '<strong>Anna</strong><span class="icon" title="Profil"></span></li>')
+        self.assertEqual(kinds(old, new), [])
+
+    def test_a_colour_that_is_no_fraktion_colour_stays_an_inline_value(self) -> None:
+        old = '<ul><li><span style="width:30%;background:var(--teal)"></span> x</li></ul>'
+        new = '<ul><li><span class="f-spd" style="width:30%"></span> x</li></ul>'
+        code, out, _ = compare_pages(old, new)
+        self.assertEqual(code, 0, out)
+        self.assertIn("inline value 1 / 0", out)
+        # A known colour is no longer skipped.
+        _, out, _ = compare_pages(f'<p><i style="background:{self.SPD}"></i> x</p>', '<p><i class="f-spd"></i> x</p>')
+        self.assertNotIn("inline value", out)
+
+    def test_the_tool_knows_every_party_colour_and_the_fallback(self) -> None:
+        import render_html
+        from render.common import fraktion_slug
+        for name, colour in render_html.PARTY_COLORS.items():
+            norm = re.sub(r"\s+", "", colour.lower())
+            with self.subTest(name=name):
+                self.assertEqual(compare.FRAKTION_COLOURS.get(norm), fraktion_slug(name))
+        stack = render_html.render_party_stack(compare_counter("Unbekannte Gruppe"), 1)
+        colour = re.search(r"background:([^\";]+)", stack)[1]
+        self.assertEqual(compare.FRAKTION_COLOURS.get(colour), "none")
+
+
+def compare_counter(name: str):
+    from collections import Counter
+    return Counter({name: 1})
 
 
 class StateTests(unittest.TestCase):

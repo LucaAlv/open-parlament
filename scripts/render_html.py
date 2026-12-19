@@ -547,11 +547,13 @@ VOTE_RESULT_BADGE_CSS = """
     .vote-result-note { margin-left:4px; font-weight:500; }
     /* No result: plain muted text, spaced off the title like the pill. */
     .vote-no-result { margin-left:8px; color:var(--muted); font-size:12px; font-weight:500; vertical-align:middle; }
+    @media screen {
     /* The archive row and the dossier .vote-panel both turn dark, so the outlined pill lightens in both. */
     :root[data-theme="dark"] :is(.archive-row, .vote-panel) .vote-result-derived.vote-result-accepted { color:#5eead4; }
     :root[data-theme="dark"] :is(.archive-row, .vote-panel) .vote-result-derived.vote-result-rejected { color:#fca5a5; }
     /* .member-votes summary is a fixed light-mode blue, about 2.2:1 on the dark panel. */
     :root[data-theme="dark"] .member-votes summary { color:var(--blue); }
+    }
 """
 
 
@@ -646,6 +648,8 @@ def global_header_styles() -> str:
       outline:2px solid var(--blue);
       outline-offset:2px;
     }
+    /* Dark rules are for screens: a printed page keeps the light theme. */
+    @media screen {
     :root[data-theme="dark"] {
       color-scheme:dark;
       --ink:#e6edf3;
@@ -666,6 +670,7 @@ def global_header_styles() -> str:
       --warning-bg:#332908;
       --warning-line:#8a6a15;
       --warning-ink:#f5d77f;
+    }
     }
     .site-header {
       display:flex;
@@ -774,6 +779,7 @@ def global_header_styles() -> str:
       font-size:14px;
       line-height:1;
     }
+    @media screen {
     :root[data-theme="dark"] a { color:var(--blue) !important; }
     :root[data-theme="dark"] a:visited { color:var(--teal) !important; }
     :root[data-theme="dark"] :is(
@@ -891,6 +897,7 @@ def global_header_styles() -> str:
     :root[data-theme="dark"] pre,
     :root[data-theme="dark"] code {
       color:#dbe7f3;
+    }
     }
     @media (max-width: 760px) {
       .site-header { align-items:flex-start; }
@@ -3669,14 +3676,24 @@ def render_html(
             # A sitting with no Rede at all (18/4, 20/5: only the election, the
             # acceptance and the oaths) has no share to show, not 0 %.
             top_bars = '<p class="top-contributions">Keine Reden in dieser Sitzung, daher kein Rede- und kein Textanteil.</p>'
+        # An item with no heading (such as "Zur Geschäftsordnung") is titled by its label,
+        # which then leaves the eyebrow; the index is the file's position, not the
+        # Bundestag's number, so it is never shown.
+        top_label = str(item.get("top_id") or "").strip()
+        if str(item.get("heading") or "").strip():
+            top_title = item["heading"]
+            top_eyebrow = " · ".join(part for part in (top_label, page_range_text(item)) if part)
+        else:
+            top_title = top_label or "Tagesordnungspunkt ohne Bezeichnung"
+            top_eyebrow = page_range_text(item)
         top_sections.append(
             f"""
             <article class="top-card" id="top-{esc(source_index(item['index']))}">
               <div class="top-head">
                 <div>
-                  <span class="eyebrow">{esc(item.get('top_id'))} · {esc(page_range_text(item))}</span>
+                  <span class="eyebrow">{esc(top_eyebrow)}</span>
                   {back_to_rank}
-                  <h2>{esc(item.get('heading'))}</h2>
+                  <h2>{esc(top_title)}</h2>
                   {render_politikfeld_tags(item_politikfelder[item_position][0])}
                 </div>
                 <div class="score">
@@ -4721,6 +4738,9 @@ def render_html(
       .page-header > div:first-child {{ margin-bottom:16px; }}
       .meta-grid {{ grid-template-columns:repeat(4, minmax(0,1fr)); }}
       [data-ai-summary-body][hidden] {{ display:block !important; }}
+      /* The list of speakers DIP names prints open, as the sparkline table and the Sitzungen
+         page's excluded list do. Browsers without ::details-content print it closed. */
+      .cut-list::details-content {{ content-visibility:visible; display:block; }}
     }}
   </style>
 </head>

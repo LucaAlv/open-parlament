@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import html
 import json
+import os.path
+import posixpath
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -376,9 +378,33 @@ DENYLIST = {
 }
 
 
+#: A quoted ``href`` or ``src`` that starts a line or follows whitespace (so not ``data-src``).
+_LINK_VALUE = re.compile(r"""(?:^|\s)(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+
+def _missing_assets(root: Path, relative: str, line: str) -> list[str]:
+    """The values of the ``assets/`` links on one line of a page that name no file below ``root``.
+
+    A target with a scheme or host is not ours; a query or fragment is cut off. The path is resolved from the page.
+    """
+    missing = []
+    for match in _LINK_VALUE.finditer(line):
+        value = html.unescape(match[1] if match[1] is not None else match[2])
+        try:
+            target = urlsplit(value)
+        except ValueError:  # only a malformed host raises, so the target names another site
+            continue
+        if target.scheme or target.netloc or "assets" not in target.path.split("/"):
+            continue
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(relative), unquote(target.path)))
+        if resolved.startswith("/") or resolved == ".." or resolved.startswith("../") or not os.path.isfile(root / resolved):
+            missing.append(value)
+    return missing
+
+
 def validate_public_output(root: Path) -> list[str]:
     """Return presentation-surface findings for a completed ordinary build: the
-    HTML, the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
+    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -403,10 +429,13 @@ def validate_public_output(root: Path) -> list[str]:
         except UnicodeDecodeError:
             findings.append(f"{relative}: undecodable-text")
             continue
+        is_page = path.suffix.lower() == ".html"
         for line_number, line in enumerate(text.splitlines(), 1):
             for rule, pattern in DENYLIST.items():
                 if pattern.search(line):
                     findings.append(f"{relative}:{line_number}: {rule}")
+            if is_page and "assets/" in line:
+                findings += [f"{relative}:{line_number}: missing-asset ({value})" for value in _missing_assets(root, relative, line)]
     return findings
 
 

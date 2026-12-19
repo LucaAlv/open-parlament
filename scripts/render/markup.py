@@ -174,6 +174,8 @@ def attrs(values: Mapping[str, object]) -> Attrs:
 URL_ATTRIBUTES = frozenset({"href", "src", "action", "formaction", "poster", "xlink:href"})
 _NO_VALUE_ATTRIBUTES = frozenset({"srcset", "srcdoc"})
 _RAW_ELEMENTS = frozenset({"script", "style"})
+# HTML separates tag parts on these five characters only; str.isspace() also takes NBSP, \v and U+001C..1F.
+_HTML_SPACE = "\t\n\f\r "
 _CUSTOM_PROPERTY = re.compile(r";?--[a-z][a-z0-9-]*:")
 
 
@@ -240,7 +242,7 @@ class _Scanner:
 
     def tag_name(self, token: str) -> None:
         self.refuse(token, "a tag name")
-        if token == ">" or token.isspace() or token == "/":
+        if token == ">" or token in _HTML_SPACE or token == "/":
             self.go(self.in_tag, "a tag")
             self.in_tag(token)
         else:
@@ -254,7 +256,7 @@ class _Scanner:
             self.go(self.after_value, "a tag")
         elif token == ">":
             self.close_tag()
-        elif not token.isspace() and token != "/":
+        elif not token in _HTML_SPACE and token != "/":
             self.attribute = token.lower()
             self.go(self.attribute_name, "a tag")
 
@@ -279,7 +281,7 @@ class _Scanner:
             self.go(self.before_value, "a tag")
         elif token == ">":
             self.close_tag()
-        elif token.isspace() or token == "/":
+        elif token in _HTML_SPACE or token == "/":
             self.go(self.in_tag, "a tag")
         else:
             self.attribute += token.lower()
@@ -289,14 +291,14 @@ class _Scanner:
         if token in "\"'":
             self.quote, self.value = token, []
             self.go(self.quoted, "an attribute")
-        elif not token.isspace():
+        elif not token in _HTML_SPACE:
             self.go(self.unquoted, "a tag")
 
     def unquoted(self, token: str) -> None:
         self.refuse(token, "an unquoted attribute")
         if token == ">":
             self.close_tag()
-        elif token.isspace():
+        elif token in _HTML_SPACE:
             self.go(self.in_tag, "a tag")
 
     def quoted(self, token: str) -> None:
@@ -308,7 +310,7 @@ class _Scanner:
 
     def after_value(self, token: str) -> None:
         self.refuse(token, "a tag without a space before it")
-        if not (token.isspace() or token in "/>"):
+        if not (token in _HTML_SPACE or token in "/>"):
             raise MarkupError("an attribute is followed by neither a space nor the end of the tag")
         self.go(self.in_tag, "a tag")
         self.in_tag(token)
@@ -391,7 +393,7 @@ class Template:
             if isinstance(token, _Field):
                 kind = next(remaining)
                 # Attrs brings its own space, so an empty one leaves none behind.
-                parts.append((text.rstrip() if kind == "attrs" else text, str(token), kind))
+                parts.append((text.rstrip(_HTML_SPACE) if kind == "attrs" else text, str(token), kind))
                 text = ""
             else:
                 text += token

@@ -5444,8 +5444,9 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     dropped = sum(1 for entry in entries if entry.action == "drop")
     flagged = sum(1 for entry in entries if entry.action == "flag")
     if dropped or flagged:
-        text += (f" Als Einzelfall entfernt sind {dropped} Verknüpfungen, als nicht sicher geprüft markiert {flagged} "
-                 "(`vote_link_reviews`).")
+        removed = f"ist 1 Verknüpfung entfernt" if dropped == 1 else f"sind {dropped} Verknüpfungen entfernt"
+        marked = "ist 1 markiert" if flagged == 1 else f"sind {flagged} markiert"
+        text += f" Als Einzelfall {removed}, als nicht sicher geprüft {marked} (`vote_link_reviews`)."
     return text
 
 
@@ -6313,7 +6314,7 @@ def render_daten_recipes(
                         cells.append(f"<td{title_attr}>{escaped}</td>")
                 body_rows.append(f"<tr>{''.join(cells)}</tr>")
             body = f"""
-              <div class="table-scroll" tabindex="0" role="region" aria-label="{pulse_html.esc(recipe['title'])}">
+              <div class="table-scroll" tabindex="0" role="region" aria-label="Ergebnis: {pulse_html.esc(recipe['title'])}">
                 <table>
                   <caption class="visually-hidden">{pulse_html.esc(recipe['title'])}</caption>
                   <thead><tr>{header}</tr></thead>
@@ -6497,7 +6498,7 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Alle {len(relationship_rows_all)} Beziehungen</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
@@ -6654,7 +6655,8 @@ def _daten_page_styles() -> str:
     th { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:600; font-size:13px; color:var(--muted); white-space:nowrap; }
     td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
     .table-scroll { max-width:100%; overflow-x:auto; }
-    .table-scroll:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }
+    .table-scroll:focus-visible, .loslegen pre:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+    .table-scroll:focus-visible { border-radius:2px; }
     .table-scroll table { min-width:28rem; }
     .caveat { font-size:14px; margin-top:8px; }
     .null { color:var(--muted); }
@@ -6745,11 +6747,11 @@ def render_database_page(
         <span class="eyebrow">So geht's los</span>
         <h2>Drei Wege zu den Daten</h2>
         <p>Shell (sqlite3):</p>
-        <pre><code>curl -LO {pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Shell (sqlite3)"><code>curl -LO {pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}
 gunzip {pulse_html.esc(manifest['files'][0]['name'])}
 sqlite3 -header -column {pulse_html.esc(manifest['files'][0]['name'].removesuffix('.gz'))}</code></pre>
         <p>Python (stdlib):</p>
-        <pre><code>import gzip, shutil, sqlite3, urllib.request
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Python (stdlib)"><code>import gzip, shutil, sqlite3, urllib.request
 url = "{pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}"
 urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
 with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
@@ -6757,7 +6759,7 @@ with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sq
 conn = sqlite3.connect("open-parlament.sqlite")
 print(conn.execute("SELECT COUNT(*) FROM protocols").fetchone())</code></pre>
         <p>Pandas:</p>
-        <pre><code>import pandas as pd, sqlite3
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Pandas"><code>import pandas as pd, sqlite3
 conn = sqlite3.connect("open-parlament.sqlite")
 speeches = pd.read_sql("SELECT * FROM speeches", conn)
 # CSV alternative: pd.read_csv("speeches-local.csv.gz", keep_default_na=False, dtype={{"mp_id": "string"}})</code></pre>
@@ -8903,10 +8905,11 @@ def render_front_page(
     }}
     @media print {{
       .page-actions {{ display:none; }}
-      /* The site's one opt-in print rule for a details: the sparkline's table prints
-         open, as the chart's values. A rule for every details was rejected, since it
-         would print every speech text, the nav menu and the vote-wall lists. Browsers
-         without ::details-content print the table closed (progressive enhancement). */
+      /* An opt-in print rule for a details: the sparkline's table prints open, as the
+         chart's values. The Sitzungen page's excluded list and the dossier's cut list
+         have their own. A rule for every details was rejected, since it would print
+         every speech text, the nav menu and the vote-wall lists. Browsers without
+         ::details-content print the table closed (progressive enhancement). */
       .spark-table::details-content {{ content-visibility:visible; display:block; }}
       .spark-table-scroll {{ overflow:visible; }}
       .spark-table summary {{ list-style:none; min-height:0; line-height:inherit; color:var(--ink); cursor:auto; }}
@@ -10390,6 +10393,51 @@ def alias_superseded_dip_keys(lookup: dict[str, str]) -> None:
             lookup[f"dip:{superseded}{key[len(plain):]}"] = lookup[key]
 
 
+#: How many unmatched MdB ids the build log names. A full build leaves about 25; a
+#: build of a few sittings leaves most of the Bundestag.
+UNMATCHED_MANDATES_LISTED = 40
+
+
+def _collect_mandates(
+    conn: sqlite3.Connection, rows: list[dict[str, Any]], person_of: Mapping[str, str],
+) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
+    """Each person's Mandate from the MdB-Stammdaten (``mdb_zugehoerigkeiten``),
+    newest first, and the Stand of the file; None without a loaded file. ``rows``
+    are the current ``mps`` records (``registry.mandate_owners`` decides who an
+    MdB id is).
+
+    The store holds Zugehörigkeiten only. A Mandat is the unbroken run of them
+    under one MdB id and Wahlperiode, oldest first. Ends are exclusive, as stored."""
+    stand = conn.execute("SELECT stand FROM mdb_stammdaten_stand").fetchone()
+    names: dict[str, list[str]] = {}
+    mandates: dict[str, list[dict[str, Any]]] = {}
+    for mdb_id, name, wahlperiode, party, valid_from, valid_until in conn.execute(
+        "SELECT z.mdb_id, z.name, z.wahlperiode, p.name, z.valid_from, z.valid_until "
+        "FROM mdb_zugehoerigkeiten z JOIN parties p ON p.id = z.party_id "
+        "ORDER BY z.mdb_id, z.wahlperiode, z.valid_from"
+    ):
+        names.setdefault(mdb_id, []).append(name)
+        held = mandates.setdefault(mdb_id, [])
+        if not held or (held[-1]["wahlperiode"], held[-1]["valid_until"]) != (wahlperiode, valid_from):
+            held.append({"mdb_id": mdb_id, "wahlperiode": wahlperiode, "valid_from": valid_from, "valid_until": None,
+                         "zugehoerigkeiten": []})
+        held[-1]["valid_until"] = valid_until
+        held[-1]["zugehoerigkeiten"].append({"party": party, "valid_from": valid_from, "valid_until": valid_until})
+    owners = registry.mandate_owners(rows, person_of, names)
+    if names:
+        unmatched = [f"{mdb_id} {spellings[-1]}" for mdb_id, spellings in names.items() if mdb_id not in owners]
+        more = len(unmatched) - UNMATCHED_MANDATES_LISTED
+        listed = ", ".join(unmatched[:UNMATCHED_MANDATES_LISTED]) + (f" and {more} more" if more > 0 else "")
+        print(f"mandates: {len(owners)} of {len(names)} MdB ids matched to a person"
+              + (f"; {len(unmatched)} unmatched: {listed}" if unmatched else ""), file=sys.stderr)
+    by_person: dict[str, list[dict[str, Any]]] = {}
+    for mdb_id, person_id in owners.items():
+        by_person.setdefault(person_id, []).extend(mandates[mdb_id])
+    for held in by_person.values():
+        held.sort(key=lambda mandate: (mandate["wahlperiode"], mandate["valid_from"]), reverse=True)
+    return by_person, stand[0] if stand else None
+
+
 def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Read MPs with party, speeches, and roll-call votes for the Abgeordnete
     pages. The store already settled who is the same Person (``mps.person_id``,
@@ -10487,8 +10535,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     # All roll-call votes cast by an MP, newest first. Feeds the "Namentliche
     # Abstimmungen" list and the participation tally.
     votes_by_mp: dict[str, list[dict[str, Any]]] = {}
-    # The sittings an MP voted in, beside the entries data/abgeordnete.json writes.
-    voted_in_by_mp: dict[str, set[str]] = {}
     for row in conn.execute(
         """
         SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url,
@@ -10508,12 +10554,12 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "title": row["title"],
                 "topic": row["topic"],
                 "detail_url": row["detail_url"],
+                "document_number": row["document_number"],
             }
         )
-        if row["document_number"]:
-            voted_in_by_mp.setdefault(row["mp_id"], set()).add(row["document_number"])
 
     assignments = {row["id"]: row["person_id"] for row in conn.execute("SELECT id, person_id FROM mps")}
+    mandates_by_person, mandates_stand = _collect_mandates(conn, rows, assignments)
     current_person_ids = set(assignments.values())
     page_eligible = set()
     for namespace in ("speech", "contribution"):
@@ -10608,7 +10654,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             dated = {number: day for _kind, number, day in unprinted_rows}
             periods = {_protocol_wahlperiode(number) for number in dated}
             periods.update(_protocol_wahlperiode(unit["document_number"]) for unit, _ in spoken)
-            periods.update(_protocol_wahlperiode(number) for r in members for number in voted_in_by_mp.get(r["id"], ()))
+            periods.update(_protocol_wahlperiode(vote["document_number"]) for vote in merged_votes if vote["document_number"])
             periods.update(map(str, roster_wahlperioden))
             open_here = [cut for cut in open_cuts if _protocol_wahlperiode(cut[0]) in periods]
             dated.update((number, day) for number, day, _unindexed in open_here)
@@ -10630,11 +10676,13 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         shown = first("display_name")
         printings = [name for r in ([r for r in members if r["id"] in mps_row_ids] or members)
                      for name in registry.printed_names(r)]
+        is_mdb = any(r["is_mdb"] for r in members)
+        mandat_in_protocols = bool(merged_votes) or bool(counted_for - {None, "Unbekannt"})
         mp = {
             "id": cid,
             "has_page": cid in page_eligible,
             "sprechrollen": [derive.SPRECHROLLE_LABELS.get(side, side) for side, _ in sprechrollen.most_common()],
-            "mandat_in_protocols": bool(merged_votes) or bool(counted_for - {None, "Unbekannt"}),
+            "mandat_in_protocols": mandat_in_protocols,
             "name": registry.clean_mp_name(registry.accented_label(shown, printings) or shown),
             "party": first("party"),
             "title": first("title"),
@@ -10648,8 +10696,12 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             "wahlkreis": first("wahlkreis"),
             "bundesland": first("bundesland"),
             "aw_politician_id": first("aw_politician_id"),
-            "is_mdb": any(r["is_mdb"] for r in members),
+            "is_mdb": is_mdb,
             "roster_wahlperioden": roster_wahlperioden,
+            # null: a Mandat is known, but no MdB-Stammdaten entry is matched (or no
+            # file is loaded); []: nothing here says the person ever held one.
+            "mandates": mandates_by_person.get(cid) or (None if is_mdb or mandat_in_protocols else []),
+            "mandates_stand": mandates_stand,
             "speech_count": len(merged_speeches),
             "total_chars": sum(s["char_count"] for s in merged_speeches),
             "speeches": merged_speeches,
@@ -10813,6 +10865,38 @@ def abgeordnete_styles() -> str:
     .speech-row .meta { color:var(--muted); }
     @media (max-width: 640px) {
       .speech-row { grid-template-columns:1fr; gap:4px; }
+    }
+    .content-grid > main { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+    /* Reden and votes of a Personenseite, one group per Wahlperiode. */
+    .wp-group { border-top:1px solid var(--line); }
+    :not(.wp-group) + .wp-group { margin-top:10px; border-top:0; }
+    /* The marker stands inside with a hanging indent: outside, it leaves the panel. */
+    .wp-group > summary { min-height:44px; padding:11px 0 11px 18px; list-style-position:inside; text-indent:-18px; color:var(--ink); cursor:pointer; }
+    .wp-group > summary::marker { color:var(--muted); }
+    .wp-group > summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+    .wp-group h3 { display:inline; font-size:15px; line-height:22px; }
+    .wp-group > .doc-list { margin:4px 0 18px; padding-left:18px; }
+    /* Mandate and Zugehörigkeiten. Not .mp-table: that one breaks data cells inside a
+       word below 760px, where this table moves the Mandat under the Wahlperiode. */
+    .mandate-table { width:100%; border-collapse:collapse; margin-top:14px; font-size:14px; line-height:1.5; }
+    .mandate-table :is(th, td) { padding:9px 14px 9px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
+    .mandate-table tbody tr:last-child > * { border-bottom:0; }
+    /* The shared dark rules mute every th. */
+    :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
+    .mandate-table time { white-space:nowrap; }
+    .mandate-table td > div { padding-left:12px; text-indent:-12px; }
+    .mandate-narrow { display:none; }
+    /* A gap in DESIGN.md's sense: a dashed box with a short title and the reason. */
+    .mandate-gap { padding:16px; border:1px dashed var(--muted); border-radius:8px; }
+    @media (max-width: 760px) {
+      .mandate-wide { display:none; }
+      .mandate-narrow { display:block; color:var(--muted); font-size:13px; font-weight:400; }
+    }
+    /* A printed page holds every row, as the page did before it had groups. Browsers
+       without ::details-content print a closed group closed. */
+    @media print {
+      .wp-group::details-content { content-visibility:visible; display:block; }
     }
 """
 
@@ -11148,6 +11232,102 @@ def render_contributions_panel(mp: dict[str, Any]) -> str:
     )
 
 
+def _mandate_span(valid_from: str | None, valid_until: str | None, *, open_from: str) -> str:
+    """The days of a Mandat or Zugehörigkeit in words. ``valid_until`` is the
+    first day after it, as stored; the page names the last day."""
+    def day(value: date) -> str:
+        return f'<time datetime="{value.isoformat()}">{pulse_html.format_date(value)}</time>'
+
+    start = day(date.fromisoformat(valid_from)) if valid_from else ""
+    if valid_until is None:
+        return f"{open_from} {start}"
+    return f"{start} bis {day(date.fromisoformat(valid_until) - timedelta(days=1))}".strip()
+
+
+def _zugehoerigkeit_lines(stretches: list[dict[str, Any]]) -> str:
+    """One line per Zugehörigkeit of a Mandat. The Mandat column gives the first
+    and the last day, so a line names only the days of a change."""
+    lines = []
+    for index, stretch in enumerate(stretches):
+        valid_from = stretch["valid_from"] if index else None
+        valid_until = stretch["valid_until"] if index < len(stretches) - 1 else None
+        days = f" {_mandate_span(valid_from, valid_until, open_from='ab')}" if valid_from or valid_until else ""
+        lines.append(f'<div>{pulse_html.esc(stretch["party"])}{days}</div>')
+    return "".join(lines)
+
+
+def render_mandates_section(mp: dict[str, Any]) -> str:
+    """Mandate and Zugehörigkeiten from the MdB-Stammdaten, newest first; a gap
+    where a Mandat is known but this page has no entry; "" where nothing says the
+    person held one. The gap speaks of the page, not the person: a person can
+    have their entry on a second page of theirs."""
+    heading = "<h2>Mandate und Zugehörigkeit</h2>"
+    stand = pulse_html.esc(pulse_html.format_date(mp.get("mandates_stand")))
+    mandates = mp.get("mandates")
+    if not mandates:
+        if mandates is not None or not (mp.get("is_mdb") or mp.get("mandat_in_protocols")):
+            return ""
+        reason = (
+            f"<strong>Nicht zugeordnet.</strong> Dieser Seite ist kein Eintrag der MdB-Stammdaten (Stand {stand}) zugeordnet."
+            if stand else "<strong>Nicht verfügbar.</strong> Dieser Datenstand enthält keine MdB-Stammdaten."
+        )
+        return f'<section class="mandate-gap">{heading}<p>{reason}</p></section>'
+    rows = []
+    for mandate in mandates:
+        span = _mandate_span(mandate["valid_from"], mandate["valid_until"], open_from="seit")
+        rows.append(
+            f'<tr><th scope="row">{pulse_html.esc(mandate["wahlperiode"])}.<span class="mandate-narrow">{span}</span></th>'
+            f'<td class="mandate-wide">{span}</td><td>{_zugehoerigkeit_lines(mandate["zugehoerigkeiten"])}</td></tr>'
+        )
+    notes = [
+        f"Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand {stand}. Erfasst ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode; "
+        "Änderungen nach diesem Stand fehlen."
+    ]
+    if any(len(mandate["zugehoerigkeiten"]) > 1 for mandate in mandates):
+        notes.append("Am Tag eines Wechsels zählt die neue Zugehörigkeit.")
+    held = {str(mandate["wahlperiode"]) for mandate in mandates}
+    voted = {_protocol_wahlperiode(vote["document_number"]) for vote in mp.get("votes") or [] if vote.get("document_number")}
+    notes += [
+        f"Für die {wahlperiode}. Wahlperiode nennen die MdB-Stammdaten dieses Stands kein Mandat; diese Seite führt aber "
+        "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode."
+        for wahlperiode in sorted(voted - held - {"unbekannt"}, key=int, reverse=True)
+    ]
+    return (
+        f'<section class="panel">{heading}{"".join(f"<p>{note}</p>" for note in notes)}'
+        '<table class="mandate-table"><thead><tr><th scope="col">Wahlperiode<span class="mandate-narrow">Mandat</span></th><th scope="col" class="mandate-wide">Mandat</th>'
+        f'<th scope="col">Zugehörigkeit</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>'
+    )
+
+
+def _wahlperiode_groups(
+    entries: list[tuple[dict[str, Any], str]], count: Callable[[list[dict[str, Any]]], str],
+) -> str:
+    """``entries`` (a Rede or Stimme and its ``<li>``) as one ``<details>`` per
+    Wahlperiode, newest first and that one open, "unbekannt" last; the order
+    within a group is the given one. The Wahlperiode is the sitting's
+    (``_protocol_wahlperiode``), never read off the date: a constituent day lies
+    in two. ``count`` words a group's size for its summary."""
+    groups: dict[str, list[tuple[dict[str, Any], str]]] = {}
+    for entry, row in entries:
+        groups.setdefault(_protocol_wahlperiode(entry.get("document_number")), []).append((entry, row))
+    newest_first = sorted(groups, key=lambda wp: int(wp) if wp.isdigit() else -1, reverse=True)
+    return "".join(
+        f'<details class="wp-group"{" open" if index == 0 else ""}><summary><h3>'
+        f'{f"{wp}. Wahlperiode" if wp.isdigit() else f"Wahlperiode {wp}"} · {count([entry for entry, _ in groups[wp]])}</h3></summary>'
+        f'<ul class="doc-list">{"".join(row for _, row in groups[wp])}</ul></details>'
+        for index, wp in enumerate(newest_first)
+    )
+
+
+def _vote_group_count(votes: list[dict[str, Any]]) -> str:
+    """"182 Stimmen abgegeben, 12 nicht abgegeben"; the first figure counts what
+    the page head's "Namentliche Abstimmungen" counts."""
+    directions = Counter((vote.get("vote") or "").lower() for vote in votes)
+    cast = pulse_html.format_count(sum(directions[side] for side in ("yes", "no", "abstain")), "Stimme", "Stimmen")
+    absent = f", {pulse_html.format_int(directions['absent'])} nicht abgegeben" if directions["absent"] else ""
+    return f"{cast} abgegeben{absent}"
+
+
 def render_abgeordnete_detail(
     mp: dict[str, Any],
     features: Selection | None = None,
@@ -11181,8 +11361,19 @@ def render_abgeordnete_detail(
     committees = [r for r in (mp.get("person_roles") or []) if str(r).strip().lower() != "mdb"]
     if committees:
         overview_fields.append(f'<div class="field"><span>Funktionen</span><strong>{pulse_html.esc(", ".join(str(c) for c in committees))}</strong></div>')
-    if not overview_fields:
+    if not overview_fields and not mp.get("mandates"):
         overview_fields.append('<div class="field"><span>Hinweis</span><strong>Keine weiteren Stammdaten verfügbar.</strong></div>')
+
+    # Without a field the panel says there is nothing more, which the Mandate below would contradict.
+    overview = (
+        f'<section class="panel"><h2>Überblick</h2><div class="field-grid">{"".join(overview_fields)}</div></section>'
+        if overview_fields else ""
+    )
+    sources = "Stammdaten aus der DIP-API und abgeordnetenwatch.de"
+    if mp.get("mandates"):
+        sources += ", Mandate und Zugehörigkeiten aus den MdB-Stammdaten des Deutschen Bundestages"
+    if mp.get("votes"):
+        sources += ", namentliche Abstimmungen von bundestag.de"
 
     speeches = []
     for speech in mp.get("speeches") or []:
@@ -11191,12 +11382,12 @@ def render_abgeordnete_detail(
         page = f'S. {speech["page"]}' if speech.get("page") else ""
         heading = pulse_html.esc(speech.get("heading") or "Tagesordnungspunkt")
         snippet = pulse_html.esc((speech.get("snippet") or "").strip())
-        speeches.append(
+        speeches.append((speech,
             '<li class="speech-row">'
             f'<span class="meta"><a href="{pulse_html.esc(href)}">BT-PlPr. {pulse_html.esc(speech.get("document_number"))}</a><br>{pulse_html.esc(speech.get("date") or "")} · {pulse_html.esc(page)}</span>'
             f'<span><strong>{heading}</strong>{("<br>" + snippet) if snippet else ""}</span>'
             "</li>"
-        )
+        ))
 
     votes = []
     for vote in mp.get("votes") or []:
@@ -11207,13 +11398,15 @@ def render_abgeordnete_detail(
             title = (
                 f'<a href="{pulse_html.esc(pulse_html.source_url(vote.get("detail_url"), "bundestag-roll-call"))}">{title}</a>'
             )
-        votes.append(
+        votes.append((vote,
             '<li class="vote-row">'
             f'<time>{pulse_html.esc(vote.get("date") or "")}</time>'
             f'<span>{title}</span>'
             f'<span class="badge vote-badge {pulse_html.esc(direction)}">{pulse_html.esc(label)}</span>'
             "</li>"
-        )
+        ))
+    speech_groups = _wahlperiode_groups(speeches, lambda reden: pulse_html.format_count(len(reden), "Rede", "Reden"))
+    vote_groups = _wahlperiode_groups(votes, _vote_group_count)
 
     tally = mp.get("vote_tally") or {}
     participation = tally.get("yes", 0) + tally.get("no", 0) + tally.get("abstain", 0)
@@ -11270,7 +11463,7 @@ def render_abgeordnete_detail(
         </nav>
         <span class="eyebrow">{pulse_html.esc(eyebrow)}</span>
         <h1>{pulse_html.esc(mp.get('name'))}</h1>
-        <p>Stammdaten aus der DIP-API und abgeordnetenwatch.de sowie alle in den erfassten Plenarprotokollen erkannten Reden.</p>
+        <p>{sources} sowie alle in den erfassten Plenarprotokollen erkannten Reden.</p>
       </div>
       <div class="actions">{profile_link}</div>
     </header>
@@ -11282,25 +11475,23 @@ def render_abgeordnete_detail(
     {notices}
     <div class="content-grid">
       <main>
-        <section class="panel">
-          <h2>Überblick</h2>
-          <div class="field-grid">{''.join(overview_fields)}</div>
-        </section>
+        {overview}
+        {render_mandates_section(mp)}
         <section class="panel">
           <h2>Reden im Bundestag</h2>
           {unprinted_note}
-          <ul class="doc-list">{''.join(speeches) if speeches else '<li>In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.</li>'}</ul>
+          {speech_groups or '<ul class="doc-list"><li>In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.</li></ul>'}
         </section>
         {render_contributions_panel(mp)}
       </main>
       <aside>
         <section class="panel">
           <h2>Namentliche Abstimmungen</h2>
-          <ul class="doc-list">{''.join(votes) if votes else '<li>Keine namentlichen Abstimmungen erfasst.</li>'}</ul>
+          {vote_groups or '<ul class="doc-list"><li>Keine namentlichen Abstimmungen erfasst.</li></ul>'}
         </section>
       </aside>
     </div>
-    <footer>Diese Seite zeigt nur Felder, die in den Rohdaten vorhanden sind. <a href="index.html">Alle Abgeordnete</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>Diese Seite zeigt nur Angaben aus den genannten Quellen. <a href="index.html">Alle Abgeordnete</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {pulse_html.page_scripts(features)}
 </body>
@@ -11356,7 +11547,7 @@ def write_abgeordnete_pages(
             _write_person_page(abg_dir, alias, f'<!doctype html><html lang="de"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={target}"><link rel="canonical" href="{target}"><title>Person</title><a href="{target}">Zur Person</a></html>')
     _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains))
     data_path = output_dir / "data" / "abgeordnete.json"
-    data_path.write_text(json.dumps(mps, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     listed = sum(1 for mp in mps if mp.get("current_mdb"))
     return {"count": listed, "detail_count": len(detail_mps), "index_path": abg_dir / "index.html"}
 
@@ -12273,7 +12464,9 @@ def render_sources_page(
         ("MdB-Stammdaten: Mitgliedschaften und Stand der Datei",
          'Quelle „Deutscher Bundestag – <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten</a>“. '
          "Der Bundestag nennt die maschinelle Weiterverarbeitung, aber keine Lizenz zur Weiterverbreitung. "
-         "Wir berechnen daraus Sitzverteilungen und korrigieren auch Fraktionszuordnungen bei Abstimmungen."),
+         "Wir berechnen daraus Sitzverteilungen und korrigieren auch Fraktionszuordnungen bei Abstimmungen. "
+         "Auf den Personenseiten zeigen wir daraus Mandate und Zugehörigkeiten. Beginnt am letzten Tag eines Mandats in "
+         "derselben Wahlperiode ein anderes desselben Zusammenschlusses, steht dort der Vortag als Ende."),
         ("abgeordnetenwatch.de: Wahlkreis, Bundesland, Geburtsjahr, Beruf, Geschlecht, Profil-ID und Profil-Link",
          '<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.de">CC0 1.0</a>; die Quelle wird ohne Pflicht genannt.'),
         ("Eigene Auswertungen: Zählungen, Zuordnungen, Politikfelder und Personenregister",
