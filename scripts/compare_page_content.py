@@ -275,6 +275,8 @@ FRAKTION_COLOURS = {
     "#8b949e": "none",
     "#6b7280": "none",
 }
+#: Known to be no Fraktion (fraktionslos, a role), unlike "": no colour the tool knows.
+NO_FRAKTION = "none"
 BACKGROUND_PROPERTIES = frozenset({"background", "background-color"})
 #: Elements that are no dot: they take no children, or their shape is not compared.
 NOT_DOTS = VOID_TAGS | SVG_SHAPES | {"svg"}
@@ -332,7 +334,7 @@ class Dot:
     count: int
     start: int
     end: int
-    #: The old page gave it an inline Fraktion colour and no width: the new page must hold the same one.
+    #: It has an inline colour the tool knows (``FRAKTION_COLOURS``) and no width: the new page must agree.
     inline: bool
 
 
@@ -365,8 +367,8 @@ class _Frame:
     #: The same for the labels of elements without text.
     labels_from: int = 0
     dots_from: int = 0
-    #: The Fraktion class on this element or the nearest one around it, and the own colour (``None`` without one;
-    #: "" for a colour that is no Fraktion's), and the Fraktion in effect, the own colour first.
+    #: The Fraktion class on this element or the nearest one around it ("" without one), and the own background
+    #: (``None`` without one; "" for a colour the tool does not know). Either may be ``NO_FRAKTION``.
     ambient: str = ""
     background: str | None = None
     in_svg: bool = False
@@ -444,7 +446,7 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
         known = None
         if name.strip().lower() in BACKGROUND_PROPERTIES:
             known = FRAKTION_COLOURS.get("".join(value.lower().split()))
-            frame.background = "" if known in (None, "none") else known
+            frame.background = known or ""
         if not figures and known is None:
             content.skips["inline value"] += 1
         for figure in figures:
@@ -566,8 +568,7 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             frame = _Frame(len(tokens), classes, len(waiting), len(waiting_labels), len(waiting_dots))
             parent = frames[-1] if frames else None
             own_class = next((name[2:] for name in classes if FRAKTION_CLASS.match(name)), None)
-            # "none" (fraktionslos, a role) is no Fraktion: ""
-            frame.ambient = ("" if own_class == "none" else own_class) if own_class is not None else parent.ambient if parent else ""
+            frame.ambient = own_class if own_class is not None else parent.ambient if parent else ""
             frame.in_svg = node.tag == "svg" or bool(parent and parent.in_svg)
             if parent:
                 parent.has_element = True
@@ -592,7 +593,7 @@ def extract(markup: str, *, fraktion: bool = True) -> Content:
             own.append(("states", _bundle(states, frame), "", ""))
         else:
             own += [("states", state, "", "") for state in states]
-        if frame.background and not textless:
+        if frame.background not in (None, "", NO_FRAKTION) and not textless:
             own.append(("states", f"Fraktion {frame.background} (inline colour)", "", ""))
         own += [("percents", percent, "", effective) for percent in frame.percents]
         cell = node.tag in CELL_TAGS
@@ -762,6 +763,10 @@ def _slot_words(slot: tuple[int, ...]) -> str:
     return f"element {number + 1}{where}"
 
 
+def _fraktion_words(fraktion: str) -> str:
+    return "no Fraktion" if fraktion in ("", NO_FRAKTION) else f"Fraktion {fraktion}"
+
+
 def _overlap(start: int, end: int, other_start: int, other_end: int) -> bool:
     """Two stretches of text share a token; an empty one need only lie within the other."""
     if start == end or other_start == other_end:
@@ -808,10 +813,10 @@ def placed_differences(
             unmatched.append(entry)
         else:
             taken.add(found)
-            if entry.fraktion and new[found].fraktion != entry.fraktion:
-                now = f"Fraktion {new[found].fraktion}" if new[found].fraktion else "no Fraktion"
+            if entry.fraktion and (new[found].fraktion or NO_FRAKTION) != entry.fraktion:
                 recoloured.append((entry.start, Difference(
-                    "state", f"{entry.value}: Fraktion {entry.fraktion} -> {now} ({_where(old_tokens, entry.start)})")))
+                    "state", f"{entry.value}: {_fraktion_words(entry.fraktion)} -> {_fraktion_words(new[found].fraktion)} "
+                             f"({_where(old_tokens, entry.start)})")))
     left = [(index, entry) for index, entry in enumerate(new) if index not in taken]
     found: list[tuple[int, Difference]] = recoloured
     # The same value somewhere else: it moved.
@@ -858,20 +863,27 @@ def dot_differences(
 ) -> list[Difference]:
     """Each old dot with an inline Fraktion colour needs a dot of its own on the new page, with the same Fraktion
     in effect, in an owner that shares text with where its old owner went. Among several dots of one owner the
-    number and the text position must agree too. The narrowest owners choose first; the order within one is kept."""
+    number and the text position must agree too. The narrowest owners choose first; the order within one is kept.
+    An old dot whose colour is no Fraktion's may go, but where the new page has a dot for it, that one may show none."""
     taken: set[int] = set()
     found: list[tuple[int, Difference]] = []
     wanted = sorted((dot for dot in old if dot.inline), key=lambda dot: (dot.end - dot.start, dot.start, dot.number))
     for dot in wanted:
         low, high = places.allowed(dot.start)[0], places.allowed(dot.end)[1]
         before, after = places.allowed(dot.position)
-        match = next((
+        pool = [
             index for index, candidate in enumerate(new)
-            if index not in taken and candidate.fraktion == dot.fraktion
-            and _overlap(low, high, candidate.start, candidate.end)
+            if index not in taken and _overlap(low, high, candidate.start, candidate.end)
             and (dot.count == 1 or (candidate.number == dot.number and before <= candidate.position <= after))
-        ), None)
-        if match is None:
+        ]
+        match = next((index for index in pool if (new[index].fraktion or NO_FRAKTION) == dot.fraktion), None)
+        if match is None and dot.fraktion == NO_FRAKTION:
+            if pool:
+                taken.add(pool[0])
+                found.append((dot.position, Difference(
+                    "state", f"element without text: no Fraktion -> {_fraktion_words(new[pool[0]].fraktion)} "
+                             f"({_where(old_tokens, dot.position)})")))
+        elif match is None:
             found.append((dot.position, Difference(
                 "state", f"Fraktion {dot.fraktion} on an element without text has no counterpart "
                          f"({_where(old_tokens, dot.position)})")))

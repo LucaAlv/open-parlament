@@ -550,6 +550,29 @@ class FraktionTests(unittest.TestCase):
         dot = f'<p><i class="dot" style="background:{self.SPD}"></i> x</p>'
         self.assertEqual(kinds(dot, '<p><i class="dot"></i> x</p>'), ["state"])
 
+    # Value: protects=a minister or fraktionslos member never turns into a Fraktion unseen; fails_when=a colour known to be no Fraktion's is read like an unknown colour; why_new=ADR 0001: a Rede in a Sprechrolle counts for its side, not for the speaker's Fraktion.
+    def test_a_role_or_fraktionslos_colour_that_becomes_a_fraktion_is_reported(self) -> None:
+        for colour in ("#b06b00", "#7a8699"):
+            dot = f'<li><i class="party-dot" style="background:{colour}"></i><b>Anna</b></li>'
+            bar = self.rows(self.week_row("x", 30, colour))
+            stack = self.stack(("", f";background:{self.SPD}"), ("", f";background:{colour}"))
+            with self.subTest(colour=colour):
+                self.assertEqual(kinds(dot, '<li class="f-cdu"><i class="party-dot"></i><b>Anna</b></li>'), ["state"])
+                self.assertEqual(kinds(dot, dot.replace(colour, self.SPD)), ["state"])
+                self.assertEqual(kinds(bar, self.rows(self.week_row("x", 30, row=" f-cdu"))), ["state"])
+                self.assertEqual(kinds(bar, self.rows(self.week_row("x", 30, self.SPD))), ["state"])
+                self.assertEqual(kinds(stack, self.stack((' class="f-spd"', ""), (' class="f-afd"', ""))), ["state"])
+                _, out, _ = compare_pages(bar, self.rows(self.week_row("x", 30, row=" f-cdu")))
+                self.assertIn("no Fraktion -> Fraktion cdu", out)
+
+    def test_a_role_or_fraktionslos_colour_may_become_f_none_or_no_class(self) -> None:
+        for cls in ("", "f-none"):
+            dot = '<li><i class="party-dot" style="background:#b06b00"></i><b>Anna</b></li>'
+            with self.subTest(cls=cls):
+                self.assertEqual(kinds(dot, f'<li class="{cls}"><i class="party-dot"></i><b>Anna</b></li>'), [])
+                self.assertEqual(kinds(dot, f'<li class="{cls}"><b>Anna</b></li>'), [])
+                self.assertEqual(kinds(self.rows(self.week_row("x", 30, "#7a8699")), self.rows(self.week_row("x", 30, row=f" {cls}"))), [])
+
     def test_every_party_colour_moves_to_its_right_class_anywhere(self) -> None:
         import render_html
         from render.common import fraktion_slug
