@@ -9,8 +9,10 @@ Typical use (see scripts/publish_release.sh for the wrapper):
         --output-dir release --base-url https://host/path/ --initial
 
 The default is a dry run: it checks the export, writes the release directory
-(``<output-dir>/data-<version>/``) and prints the ``gh release create`` command it
-would run. A later run reuses an existing release directory only when its files
+(``<output-dir>/data-<version>/``) and ends with the step that publishes: this
+script with the same arguments and ``--publish``. The ``gh release create`` command
+``--publish`` runs is printed for information only, since run by hand it skips every
+check below. A later run reuses an existing release directory only when its files
 are exactly the ones it builds (``--publish`` after a dry run the same day, or
 after a failed ``gh`` call); otherwise it refuses and never overwrites. ``--publish`` creates the release through ``gh`` and refuses unless
 the export's licence string is the short string of its commit's LICENSE-DATA.md (ADR 0003), every exclusion on its record
@@ -20,14 +22,15 @@ exclusion record (read from the catalog the build left next to the exports
 directory, or ``--catalog``, and then from DIP itself, which needs ``DIP_API_KEY``:
 the saved catalog is as old as the store), and every contested vote link of the export is
 reviewed (``scripts/reviewed_vote_links.json`` as the export's commit holds it;
-docs/plans/vote-pr-c.md, section 5). This script never pushes, tags or uploads by itself; the only remote
-command is the one printed.
+docs/plans/vote-pr-c.md, section 5). This script never pushes, tags or uploads by itself; the only command
+that writes to a remote is the ``gh release create`` of ``--publish``.
 
 The release is refused unless its export was built with a release tag, from a
 clean commit that exists in this repository (the manifest's, not HEAD), from the
 authored inputs that commit holds, with the MdB-Stammdaten loaded, every
-file matches the manifest, and the manifest's withheld_reden list matches the
-exported withheld_units rows. The export's LICENSE-DATA.md is one of those files:
+file matches the manifest, and the manifest's lists of withheld units, erased
+Beiträge and nested Reden match the exported withheld_units,
+withheld_contributions and withheld_turns rows. The export's LICENSE-DATA.md is one of those files:
 non-empty and equal to the one that commit holds. The staged copy is checked
 against the verified manifest again before it becomes the release directory.
 A follow-up release's ``--previous-manifest`` must be the latest release tag on
@@ -158,14 +161,16 @@ def _sittings(count: int) -> str:
 
 def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> str | None:
     """P2 (ADR 0005, ADR 0007): why the manifest's withheld_reden list does not
-    match the exported withheld_units rows, or its withheld_beitraege list the
-    withheld_contributions rows, or None. The cap and the changelog read the
+    match the exported withheld_units rows, its withheld_beitraege list the
+    withheld_contributions rows, or its withheld_nested_reden list the
+    withheld_turns rows that count as whole Reden, or None. The cap and the changelog read the
     lists, a reader downloads the rows; verify_export has already matched both
     files' hashes. The sqlite file of the generation comes from the same
     snapshot, so the CSV stands for it. Each withheld_reden entry must match its
     row's reason and would_be (an edited reads_as flips would_be alone), each
     withheld_beitraege entry its row's reason. An export before
-    ERASED_LIST_FORMAT has neither the table nor the list."""
+    ERASED_LIST_FORMAT has neither the table nor the list. withheld_turns names
+    its unit by id only, so its Rede-ID comes from the withheld_units row."""
     tables: dict[str, list[str]] = {}
     for entry in manifest.get("files") or []:
         if entry.get("kind") == "table_csv":
@@ -173,13 +178,14 @@ def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> s
     fmt = manifest.get("export_format")
     with_erased = not (type(fmt) is int and fmt < release_changes.ERASED_LIST_FORMAT)
     pairs = [("withheld_units", "withheld_reden")] + ([("withheld_contributions", "withheld_beitraege")] if with_erased else [])
-    for table in ("protocols", *(table for table, _field in pairs)):
+    for table in ("protocols", *(table for table, _field in pairs), "withheld_turns"):
         if len(tables.get(table, [])) != 1:
             return f"the export lists {len(tables.get(table, []))} {table} tables, not one; export it again"
     reading = "protocols"
     try:
         numbers = {row["id"]: row["document_number"] for row in _csv_rows(generation_dir / tables["protocols"][0])}
         exported_by_table: dict[str, dict[str, dict[str, str]]] = {}
+        units: dict[str, dict[str, Any]] = {}
         for table, field in pairs:
             reading = table
             compared = ("reason", release_changes.WOULD_BE) if field == "withheld_reden" else ("reason",)
@@ -187,7 +193,15 @@ def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> s
             for row in _csv_rows(generation_dir / tables[table][0]):
                 unit = {"document_number": numbers.get(row["protocol_id"]), "rede_id": row["rede_id"]}
                 exported[release_changes._withheld_key(unit)] = {name: row[name] for name in compared}
+                if table == "withheld_units":
+                    units[row["id"]] = unit
             exported_by_table[table] = exported
+        reading = "withheld_turns"
+        exported_nested = {
+            release_changes._nested_key({**units[row["withheld_unit_id"]], "marker": int(row["marker"])})
+            for row in _csv_rows(generation_dir / tables["withheld_turns"][0])
+            if row[release_changes.WOULD_BE] in _site().dip.WOULD_BE_REDE
+        }
     except (OSError, EOFError, KeyError, ValueError, csv.Error) as exc:
         return f"cannot read the exported {reading} table ({exc}); export it again"
     for table, field in pairs:
@@ -206,6 +220,13 @@ def withheld_export_problem(manifest: dict[str, Any], generation_dir: Path) -> s
         )
         if problems:
             return f"the manifest's {field} does not match the exported {table} rows ({'; '.join(problems)}); export it again"
+    listed_nested = release_changes.nested_list(manifest, "the manifest").keys()
+    problems = [
+        f"only in the {where}: {', '.join(map(release_changes.nested_label, sorted(only)))}"
+        for where, only in (("export", exported_nested - listed_nested), ("manifest", listed_nested - exported_nested)) if only
+    ]
+    if problems:
+        return f"the manifest's withheld_nested_reden does not match the exported withheld_turns rows ({'; '.join(problems)}); export it again"
     return None
 
 
@@ -849,8 +870,21 @@ def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: st
             out(f"  {refusal}")
 
 
+def _step_to_publish(out: Callable[[str], None], typed: list[str], *, pending: bool, keeps_directory: bool) -> None:
+    """The dry run's last lines: this script with the arguments ``typed`` and
+    --publish, the one way to publish that runs every check. It names the Python
+    of this run, since the wrapper's own default (python3) may be one the script
+    refuses. A kept release directory holds today's date, so a later --publish
+    would refuse to reuse it."""
+    settle = 'settle every "--publish would refuse" line above, then ' if pending else ""
+    later = " (today; on a later day remove the release directory first or use a fresh --output-dir)" if keeps_directory else ""
+    wrapper = Path(__file__).resolve().parent / "publish_release.sh"
+    out(f"to publish, {settle}run this{later}:")
+    out(f"PYTHON={shlex.quote(sys.executable)} {shlex.join([str(wrapper), *typed, '--publish'])}")
+
+
 def run_release(
-    args: argparse.Namespace, *, repo_root: Path, run: Callable[..., Any], out: Callable[[str], None], today: date,
+    args: argparse.Namespace, *, typed: list[str], repo_root: Path, run: Callable[..., Any], out: Callable[[str], None], today: date,
     ask_dip: Callable[[int], list[Any]],
 ) -> None:
     if not (args.exports_dir and args.output_dir):
@@ -1044,6 +1078,7 @@ def run_release(
         _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
         if refused:
             raise refused
+        _step_to_publish(out, typed, pending=True, keeps_directory=False)
         return
     release_dir, reused = build_release_directory(
         exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, output_dir=args.output_dir,
@@ -1059,7 +1094,8 @@ def run_release(
     out(f"release directory: {release_dir}" + (" (reusing the existing one: its files match this release)" if reused else ""))
     out("site build: --offline --data-manifest " + f"{release_dir / 'datenstand.json'} --data-base-url {data_base_url or '<where the release directory is served>'}")
     if not args.publish:
-        out("dry run: nothing was published. The command --publish would run:")
+        out("dry run: nothing was published.")
+        out("for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
         out(shlex.join(command))
         out("immutability checks: local tags only (best effort); --publish also asks gh for existing releases and origin for the tag. "
             "A --previous-manifest is checked against origin's release tags and against the datenstand.json that release published.")
@@ -1069,6 +1105,7 @@ def run_release(
             "(TODOS: Site hosting plan). Use a host that keeps the directory layout of the release directory."
         )
         _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
+        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed), keeps_directory=True)
         return
     result, failure = _gh(run, repo_root, command[1:], timeout=GH_CREATE_TIMEOUT)
     if failure:
@@ -1086,13 +1123,14 @@ def main(
     argv: list[str] | None = None, *, repo_root: Path = REPO_ROOT, run: Callable[..., Any] = subprocess.run, today: date | None = None,
     ask_dip: Callable[[int], list[Any]] = dip_v1_protocols,
 ) -> int:
-    args = parse_args(argv)
+    typed = sys.argv[1:] if argv is None else list(argv)
+    args = parse_args(typed)
     today = today or date.today()
     try:
         if args.next_version:
             print(release_version.next_version(today, local_versions(repo_root, run)))
             return 0
-        run_release(args, repo_root=repo_root, run=run, out=print, today=today, ask_dip=ask_dip)
+        run_release(args, typed=typed, repo_root=repo_root, run=run, out=print, today=today, ask_dip=ask_dip)
     except (ReleaseError, release_changes.ChangesError, RuntimeError, OSError) as exc:
         # OSError: git or gh not installed, a full disk; the release directory
         # was already rolled back by build_release_directory.

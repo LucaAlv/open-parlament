@@ -2318,14 +2318,36 @@ def _rebuild_database_from_entries(
     return Rebuilt(replaced=True, facts_report=report)
 
 
-def _withheld_rows(path: Path) -> dict[str, list[dict[str, str | None]]]:
+def _speaker_label(name: str | None, fraktion: str | None) -> str:
+    return str(name or "?") + (f" ({fraktion})" if fraktion else "")
+
+
+def _nested_reden(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The turns of other speakers inside withheld units that count as withheld
+    Reden of their own (``withheld_turns.would_be`` in ``dip.WOULD_BE_REDE``), by
+    sitting, Rede-ID of the unit and marker, as the manifest lists them
+    (``withheld_nested_reden``), plus the turn's speaker."""
+    rows = [
+        {"document_number": str(number), "rede_id": str(rede_id), "marker": int(marker), "speaker": _speaker_label(speaker, fraktion)}
+        for number, rede_id, marker, speaker, fraktion, would_be in conn.execute(
+            "SELECT p.document_number, w.rede_id, t.marker, t.speaker_name, t.fraktion, t.would_be FROM withheld_turns t "
+            "JOIN withheld_units w ON w.id = t.withheld_unit_id JOIN protocols p ON p.id = w.protocol_id")
+        if would_be in dip.WOULD_BE_REDE
+    ]
+    return sorted(rows, key=lambda row: (*_unit_order(row), row["marker"]))
+
+
+def _withheld_rows(path: Path) -> dict[str, list[dict[str, Any]] | None]:
     """The withheld Reden (``withheld_reden``, from withheld_units) and erased
     Beiträge (``withheld_beitraege``, from withheld_contributions) a store holds,
     shaped as a manifest lists them (document_number, rede_id, reason, and for a
     withheld Rede its would_be) plus the speaker and the reason's detail; empty
     lists for a missing store or table. A store before schema 19 has no
-    withheld_units.would_be: its Reden carry None, which the comparison skips."""
-    rows: dict[str, list[dict[str, str | None]]] = {"withheld_reden": [], "withheld_beitraege": []}
+    withheld_units.would_be: its Reden carry None, which the comparison skips.
+    The nested Reden (``withheld_nested_reden``, with the turn's own speaker) are
+    None, not empty, for a store that does not record them: one before schema 20
+    has no withheld_turns.would_be."""
+    rows: dict[str, list[dict[str, Any]] | None] = {"withheld_reden": [], "withheld_beitraege": [], "withheld_nested_reden": []}
     if not path.exists():
         return rows
     conn = facts.open_readonly(path)
@@ -2338,12 +2360,15 @@ def _withheld_rows(path: Path) -> dict[str, list[dict[str, str | None]]]:
                 row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             rows[field] = [
                 {"document_number": str(number), "rede_id": str(rede_id), "reason": str(reason), "detail": str(detail),
-                 "speaker": str(speaker or "?") + (f" ({fraktion})" if fraktion else ""),
+                 "speaker": _speaker_label(speaker, fraktion),
                  **({"would_be": would_be} if field == "withheld_reden" else {})}
                 for number, rede_id, speaker, fraktion, reason, detail, would_be in conn.execute(
                     "SELECT p.document_number, w.rede_id, w.speaker_name, w.fraktion, w.reason, w.reason_detail, "
                     f"{'w.would_be' if with_would_be else 'NULL'} FROM {table} w JOIN protocols p ON p.id = w.protocol_id")
             ]
+        # No rows, so no column, where the table is missing too.
+        turn_columns = {row[1] for row in conn.execute("PRAGMA table_info(withheld_turns)")}
+        rows["withheld_nested_reden"] = _nested_reden(conn) if "would_be" in turn_columns else None
         return rows
     finally:
         conn.close()
@@ -2362,7 +2387,8 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
     the new store adds (with their reason) and releases (with the reason they
     had), the keys whose reason turned to or from ``erased``, the keys whose
     ``would_be`` changed (not capped; none against a store before schema 19),
-    and the erased Beiträge it adds and releases: the sets CHANGES.md lists, read with
+    the nested Reden that newly or no longer count as withheld Reden (not capped;
+    not known against a store before schema 20), and the erased Beiträge it adds and releases: the sets CHANGES.md lists, read with
     ``release_changes.withheld_fields`` from the two stores. A key that moved
     between the two lists says where it is now. One closing line counts the
     units the withheld cap would count against the store this build replaces,
@@ -2404,6 +2430,14 @@ def newly_withheld_lines(previous_path: Path, staged_path: Path) -> list[str]:
         lines.append(f"[summary] {len(changed_would_be)} withheld unit(s) whose would_be changed:")
         lines += [line(unit, f"{unit['reason']}, would_be was {unit['previous_would_be']}, now {unit['would_be']}")
                   for unit in changed_would_be]
+    if fields["withheld_nested_reden_added"] is None:
+        lines.append("[summary] not known which nested turns newly count as withheld Reden: the store this build replaced does "
+                     "not record it (no withheld_turns.would_be)")
+    for name, what in (("withheld_nested_reden_added", "inside withheld units newly counted as withheld Reden"),
+                       ("withheld_nested_reden_removed", "no longer counted as withheld Reden under this key")):
+        if turns := sorted(fields[name] or [], key=lambda turn: (*_unit_order(turn), turn["marker"])):
+            lines.append(f"[summary] {len(turns)} nested turn(s) {what} (withheld_turns):")
+            lines += [f"  {turn['document_number']} {turn['rede_id']} marker {turn['marker']}, {turn['speaker']}" for turn in turns]
     if beitraege_added:
         lines.append(f"[summary] {_erased_beitraege(len(beitraege_added), 'newly ')}, outside every count (ADR 0007):")
         lines += [line(unit, unit["reason"]) for unit in beitraege_added]
@@ -4045,7 +4079,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 39
+EXPORT_FORMAT = 40
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4963,7 +4997,9 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     them (``would_be`` not NULL): a nested whole Rede is a withheld Rede of its
     own Fraktion; an unread turn is in no figure. ``units`` lists every withheld
     unit, whatever it would be, for the manifest and a release's cap;
-    ``unit_count`` is their number."""
+    ``unit_count`` is their number. ``nested_reden`` lists the nested turns
+    counted as withheld Reden, for the manifest and a release's changelog, so
+    ``unit_rede_count`` plus its length is the sum of ``reden_withheld``."""
     sittings_by_year: dict[str, int] = {}
     for year, n in conn.execute("SELECT substr(date, 1, 4), COUNT(*) FROM protocols GROUP BY 1"):
         sittings_by_year[str(year or "unbekannt")] = int(n)
@@ -5038,7 +5074,9 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
     return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "units": units,
             "unit_count": len(units), "unit_rede_count": sum(unit["would_be"] in dip.WOULD_BE_REDE for unit in units),
-            "beitraege": beitraege}
+            "beitraege": beitraege,
+            "nested_reden": [{"document_number": turn["document_number"], "rede_id": turn["rede_id"], "marker": turn["marker"]}
+                             for turn in (_nested_reden(conn) if has_table else [])]}
 
 
 def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -6012,6 +6050,9 @@ def _run_export(
         "withheld_reden": withheld_coverage.pop("units"),
         # Every erased Beitrag by key (ADR 0007, D10), for the same reason.
         "withheld_beitraege": withheld_coverage.pop("beitraege"),
+        # Every nested turn counted as a withheld Rede, by its unit's key and its
+        # marker, so a release names an edited turns reading (ADR 0005, D9).
+        "withheld_nested_reden": withheld_coverage.pop("nested_reden"),
     }
     # The bytes _read_codebook_inputs hashed, so the listed sha256 equals
     # codebook_inputs["LICENSE-DATA.md"], which a release checks against its
