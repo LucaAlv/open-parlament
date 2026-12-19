@@ -270,6 +270,27 @@ class MandateSectionTests(unittest.TestCase):
         self.assertIn(denial, section(unmatched, "Überblick"))
         self.assertNotIn(intro, unmatched)
 
+    # Value: protects=the footer's "nur Angaben aus den genannten Quellen": a page with Stimmen names bundestag.de, one
+    #   without does not; fails_when=the intro leaves out the source of the votes; why_new=the old footer made no claim
+    #   about named sources; seam=render_abgeordnete_detail
+    def test_the_intro_names_the_source_of_the_votes(self):
+        def intro(**fields: Any) -> str:
+            return text_of(re.search(r"<h1>.*?</h1>\s*<p>(.*?)</p>", build.render_abgeordnete_detail(person(**fields)), re.S).group(1))
+
+        votes = [vote("21/5", "yes")]
+        self.assertEqual(intro(mandates=self.BARTSCH, votes=votes),
+                         "Stammdaten aus der DIP-API und abgeordnetenwatch.de, Mandate und Zugehörigkeiten aus den MdB-Stammdaten "
+                         "des Deutschen Bundestages, namentliche Abstimmungen von bundestag.de sowie alle in den erfassten "
+                         "Plenarprotokollen erkannten Reden.")
+        self.assertNotIn("bundestag.de", intro(mandates=self.BARTSCH))
+
+    # Value: protects=the sources page says when a shown end is a day early: only for a Mandat of the same Wahlperiode;
+    #   fails_when=the sentence also covers the constituent day, where the old Mandat keeps its last day; why_new=1,944
+    #   Mandate contradicted the wider sentence; seam=render_sources_page
+    def test_the_sources_page_limits_the_earlier_end_to_one_wahlperiode(self):
+        self.assertIn("Beginnt am letzten Tag eines Mandats in derselben Wahlperiode ein anderes desselben Zusammenschlusses, "
+                      "steht dort der Vortag als Ende.", build.render_sources_page([], features=build.publication_selection()))
+
     # Value: protects=source text never becomes markup; fails_when=a party name is written unescaped; why_new=a new
     #   renderer of store text; seam=render_abgeordnete_detail
     def test_names_are_escaped(self):

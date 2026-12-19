@@ -11369,6 +11369,8 @@ def render_abgeordnete_detail(
     sources = "Stammdaten aus der DIP-API und abgeordnetenwatch.de"
     if mp.get("mandates"):
         sources += ", Mandate und Zugehörigkeiten aus den MdB-Stammdaten des Deutschen Bundestages"
+    if mp.get("votes"):
+        sources += ", namentliche Abstimmungen von bundestag.de"
 
     speeches = []
     for speech in mp.get("speeches") or []:
@@ -12460,8 +12462,8 @@ def render_sources_page(
          'Quelle „Deutscher Bundestag – <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten</a>“. '
          "Der Bundestag nennt die maschinelle Weiterverarbeitung, aber keine Lizenz zur Weiterverbreitung. "
          "Wir berechnen daraus Sitzverteilungen und korrigieren auch Fraktionszuordnungen bei Abstimmungen. "
-         "Auf den Personenseiten zeigen wir daraus Mandate und Zugehörigkeiten. Beginnt am letzten Tag eines Mandats ein "
-         "anderes desselben Zusammenschlusses, steht dort der Vortag als Ende."),
+         "Auf den Personenseiten zeigen wir daraus Mandate und Zugehörigkeiten. Beginnt am letzten Tag eines Mandats in "
+         "derselben Wahlperiode ein anderes desselben Zusammenschlusses, steht dort der Vortag als Ende."),
         ("abgeordnetenwatch.de: Wahlkreis, Bundesland, Geburtsjahr, Beruf, Geschlecht, Profil-ID und Profil-Link",
          '<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.de">CC0 1.0</a>; die Quelle wird ohne Pflicht genannt.'),
         ("Eigene Auswertungen: Zählungen, Zuordnungen, Politikfelder und Personenregister",

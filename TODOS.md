@@ -2461,6 +2461,37 @@ Done when:
 **Priority:** P3
 **Depends on:** A3 (v1 coverage)
 
+### Take the Fraktion of the date in R1, R3 and the head of a Personenseite
+
+**What:** R1 and R3 count a Rede or Stimme for the Fraktion of the person's representative record, and the head of a Personenseite shows that Fraktion too. `mdb_zugehoerigkeiten` gives the one of the date, and `person_registry.mandate_owners` gives the person for an MdB id. Use both. Report every figure that moves, old and new.
+
+**Why:** Split off from "Link `mdb_zugehoerigkeiten` to the MP pages" (2026-12-19), because it moves published figures. Today the head differs from the latest Zugehörigkeit in the table on 8 pages, Sekmen and Pau among them.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
+
+### Mandate on Personenseiten: what the first version leaves open
+
+**What:** Left from the section "Mandate und Zugehörigkeit" and the lists by Wahlperiode (2026-12-19). No current figure or row is wrong because of them.
+
+1. **29 pages say "Nicht zugeordnet".** For 25 of them the MdB-Stammdaten hold the person under the same name.
+   - 8 hold only a placeholder Redner-ID: Träger 999190001, Bähr-Losse 999980100, Hajek 999980101, Höschel 999980102, Warken 999980202, Natterer 999990104, Nordt 999990107 and Gohl 999990110. A reviewed `same_person` entry in `scripts/person_corrections.json` with the real Redner-ID first would join each.
+   - Mende's page holds 11005304, which is Föhr's. His own is 11005303, which no `mps` row has.
+   - 16 have no Redner-ID at all. 7 of these are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen. Träger and Warken above are split the same way.
+   - The other 4 have no entry to assign: Naser, Stefan Glaser and Winter entered after the Stand of 29.04.2026, and Königshaus held no Mandat from WP 18 on.
+2. **`mandate_owners` reads only the first id of a `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 15 entries today put the Redner-ID first.
+3. **"fraktionslos" can be an absence in the file.** `derive` calls a Mandat day without a membership fraktionslos, and the page repeats it. The file of 29.04.2026 has no such day.
+4. **A vote before WP 18** would make the page say that the MdB-Stammdaten name no Mandat in WP 17, although the store just does not load it. The store holds no such vote.
+5. **Votes inside a Wahlperiode are not strictly newest first on 773 pages.** `collect_abgeordnete` appends the votes of a person's records one after the other and sorts only the Reden. The old single list had the same order.
+6. **"Weitere Beiträge" is still one list,** up to 889 links on one page.
+7. **Test gaps:** two Mandate of one person in one Wahlperiode with a gap between them, a person whose only matching name is an older one, and the Mandat dates under the Wahlperiode below 760px. Personenseiten have no automated browser check.
+8. **Print comment:** the comment above `.spark-table::details-content` in `scripts/build_site.py` calls that rule "the site's one opt-in print rule for a details". `.wp-group` in `abgeordnete_styles` is a second one. Name both once the display-fixes branch is merged.
+
+**Effort:** S each
+**Priority:** P3
+**Depends on:** None
+
 ### Store DIP `person_roles` so a Rede without a Zusammenschluss uses the Zugehörigkeit of its Wahlperiode
 
 **What:** ADR 0001 says a Rede whose Plenarprotokoll names no Zusammenschluss counts for the speaker's Zugehörigkeit on the date of the Sitzung. The store keeps no membership history: `mps.person_roles_json` is DIP's `funktion` list, and `compact_person` drops DIP's `person_roles` (fraktion and Wahlperiode per role). The Rede therefore counts for the speaker's party as the store holds it. Keep `person_roles`, and let `derive` pick the role of the Rede's Wahlperiode.
