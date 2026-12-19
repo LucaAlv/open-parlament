@@ -308,6 +308,37 @@ class GoingOnlineTests(DeployTestCase):
         self.deploy("--publish")
         self.assertEqual(self.files(self.web), PAGES)
 
+    # Value: protects=the old versions outlive a mistake made by hand on the server; fails_when=the link names no version, so nothing counts as the one before, and the next upload deletes them all; why_new=red team of 2026-12-19; seam=main with two versions there and the link mistyped, gone, or replaced by the host's folder; no_claim=none
+    def test_no_old_version_is_deleted_when_the_link_names_none(self) -> None:
+        self.web.mkdir()
+        for mistake in ("mistyped", "gone", "folder"):
+            with self.subTest(mistake=mistake):
+                for text in ("gut", f"kaputt {mistake}"):
+                    self.fill({"puls.html": text})
+                    self.deploy("--publish")
+                there = {path.name for path in (self.www / "html-versions").iterdir()}
+                self.web.unlink()
+                if mistake == "mistyped":
+                    self.web.symlink_to("html-versions/20261220T090099Z")
+                elif mistake == "folder":
+                    (self.www / "html-before").rename(self.web)
+                self.fill({"puls.html": f"neu {mistake}"})
+                self.deploy("--publish")
+                self.assertLessEqual(there, {path.name for path in (self.www / "html-versions").iterdir()})
+                self.assertEqual(self.files(self.web)["puls.html"], f"neu {mistake}")
+
+    # Value: protects=the pages online while an upload that was cut off is taken up again; fails_when=a file of the unfinished version, shared with the version online, is written to in place; why_new=red team of 2026-12-19, macOS's rsync on the server empties it; seam=main cut off after the upload, then run with that page changed; no_claim=which rsync the host has
+    def test_taking_up_an_upload_does_not_touch_the_version_online(self) -> None:
+        self.deploy("--publish")
+        first = self.web.resolve()
+        self.fill({"puls.html": "neu"})
+        with mock.patch.dict(os.environ, {"DURING_UPLOAD": f"echo x > '{self.site}/votes/index.html'"}):
+            self.deploy("--publish", expected=2)  # uploaded, not switched over
+        self.fill({"votes/index.html": PAGES["votes/index.html"], "bills/index.html": "<p>Gesetze!</p>"})
+        self.deploy("--publish")
+        self.assertEqual(self.files(first), PAGES)
+        self.assertEqual(self.files(self.web), {**PAGES, "puls.html": "neu", "bills/index.html": "<p>Gesetze!</p>"})
+
     # Value: protects=visitors see a whole version at any moment, and a broken upload is made good by the next; fails_when=a connection lost at any step leaves a mixed or missing site; why_new=home connections drop; seam=main with the stand-in server cut off before and after each call; no_claim=a server that stops in the middle of one script
     def test_a_lost_connection_never_leaves_a_mixed_site(self) -> None:
         new = {**PAGES, "bills/index.html": "<p>Gesetze!</p>", "bundestag.html": "neu"}

@@ -331,9 +331,9 @@ def show_changes(site: Site, server: Server) -> None:
 
 
 def publish(site: Site, server: Server, now: datetime) -> list[str]:
-    """Upload and switch over. Returns the versions to keep: the new one and the one
-    before. An empty list when the site is online already: a second version with the same
-    content would push out the one to go back to."""
+    """Upload and switch over. Returns the versions to keep, the new one and the one
+    before, when older ones may go. Otherwise an empty list: the site was online
+    already, or no version was, so nothing says which one is worth going back to."""
     settings = server.settings
     versions, web = settings.versions, settings.web_folder
     online = server.online()
@@ -342,7 +342,9 @@ def publish(site: Site, server: Server, now: datetime) -> list[str]:
         return []
     incoming = f"{versions}/incoming"
     version = f"{now.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
-    server.run("making the folder for the new version", f"mkdir -p {shlex.quote(incoming)}")
+    # What an upload that stopped left there is used again, but not the files it shares with
+    # the version online: an rsync that writes in place (macOS) would change them there too.
+    server.run("making the folder for the new version", f"mkdir -p {shlex.quote(incoming)}\nfind {shlex.quote(incoming)} -type f -links +1 -exec rm -f {{}} +")
     shared = [f"--link-dest={web}/"] if online != "nothing" else []
     sent = server.send("the upload", site, incoming, *shared)
     there = server.names_in(incoming)
@@ -375,7 +377,7 @@ def publish(site: Site, server: Server, now: datetime) -> list[str]:
     print(f"Published: {len(site.files)} files, {len(re.findall(r'^[<>]f', sent, re.MULTILINE))} of them sent. Version {version}.")
     if online == "folder":
         print(f"What was in {web} before is now in {web}-before.")
-    return [version, online] if VERSION.fullmatch(online) else [version]
+    return [version, online] if VERSION.fullmatch(online) else []
 
 
 def delete_old_versions(server: Server, keep: Sequence[str]) -> None:

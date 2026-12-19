@@ -7,7 +7,7 @@ There is no package manager, no framework, and no build toolchain. Two things ha
 1. `scripts/build_site.py` fetches DIP data (or reads the local cache) and writes plain HTML/JSON/SQLite into `.context/site/`.
 2. `scripts/preview_site.sh` runs that build and serves the output with `python3 -m http.server` on localhost.
 
-`.context/` is gitignored: it is build output and cache, never source.
+`.context/` is gitignored: it is build output and cache, never source. One folder in it cannot be built again: `.context/site-deploy/totals/`, the daily totals copied from the web server (section 7). Keep it when you clear the rest.
 
 **Covered range (v1):** every Sitzung of Wahlperiode 18 to 21 that the DIP catalog lists with Plenarprotokoll XML, from 18/1 (2013-10-22) on. As measured on 2026-11-12 that is 718 Sitzungen: 194 of 245 in WP 18, 206 of 239 in WP 19, 213 of 214 in WP 20 and 105 of 106 in WP 21. The 86 not covered are on the reviewed exclusion list (`data/coverage-exclusions.json`), for these reasons:
 - 70 in WP 18/19 nest turns the parser does not yet take apart, or would count wrongly;
@@ -501,7 +501,7 @@ Without `--publish` it is a dry run. It checks the site, asks the server what is
 4. It refuses what `build_site.py --validate-publication` refuses: a build made with `--include-dev-view`, or a page that shows a path of this computer. This check takes about two minutes over all sittings.
 5. It uploads into a new folder beside the web folder (`<web folder>-versions/`). Only files whose content changed are sent; the others are shared with the version online, so a second version takes little space.
 6. When the new version is complete, the web folder, a symlink, is pointed at it in one step. Visitors see the old version until then (on the very first upload, the site is missing for a moment). If the connection drops, run it again, and it goes on where it stopped.
-7. It keeps the version before and deletes older ones, then copies the daily totals here (below). If the site is the same as the one online, nothing is uploaded and both versions stay; the totals are copied all the same.
+7. It keeps the version before and deletes older ones, then copies the daily totals here (below). If the site is the same as the one online, nothing is uploaded and both versions stay; the totals are copied all the same. If the web folder was not a link to a version, for example after a typing mistake in the command below, it deletes no version in that run.
 
 To go back to the version before, log in to the server and point the link at it (`ls` the `-versions` folder for the name; `html` is the name of the web folder):
 
