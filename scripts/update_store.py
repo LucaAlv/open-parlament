@@ -27,12 +27,14 @@ if __name__ == "__main__":
     require_supported_python()
 
 import argparse
+import ctypes
 import fcntl
 import hashlib
 import itertools
 import json
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -62,6 +64,7 @@ HELD = 3
 #: What an update is checked with. A commit to one of these runs a held update again.
 CHECKED_INPUTS = ("scripts", "docs/data-methods.md", "LICENSE-DATA.md", "CITATION.cff")
 HELD_LINE = "**Held: the store is unchanged.**"
+ACCEPTED_LINE = "**Accepted: the store was replaced.**"
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
 JOB_LABEL = "org.open-parlament.store-update"
 #: Shows its one argument as a macOS notification.
@@ -76,7 +79,7 @@ ALERT_AFTER = timedelta(days=3)
 
 
 class UpdateError(RuntimeError):
-    """Why a run could not finish. The store is as it was."""
+    """Why a run could not finish. ``Update.outcome`` says which store is in place."""
 
     def __init__(self, message: str, *, quiet: bool = False) -> None:
         super().__init__(message)
@@ -168,11 +171,14 @@ class Tools:
             raise UpdateError(f"a cached report cannot be read: {exc}") from exc
         acquirable, waiting, *_held = build_site.incomplete_sitting_protocols(
             entries, kept, scan_pages=build_site.BACKFILL_VOTE_SCAN_PAGES, replaced=replaced)
-        stored = {number_of(entry["report"]["protocol"]["dokumentnummer"]) for entry in entries} - replaced
+        cached = {number_of(entry["report"]["protocol"]["dokumentnummer"]) for entry in entries}
+        # A failed rebuild leaves the report of a sitting the store does not hold. The replay persists it.
+        unpersisted = cached - {number_of(number) for number in sittings(site)}
+        stored = cached - replaced - unpersisted
         numbers = [number_of(protocol["dokumentnummer"]) for protocol in acquirable]
-        return Missing(new=[number for number in numbers if number not in stored],
+        return Missing(new=[*(number for number in numbers if number not in stored), *sorted(unpersisted - set(numbers))],
                        again=[number for number in numbers if number in stored],
-                       waiting=[number_of(protocol["dokumentnummer"]) for protocol in waiting])
+                       waiting=[number for protocol in waiting if (number := number_of(protocol["dokumentnummer"])) not in unpersisted])
 
     def code(self) -> Code:
         commit = build_revision.resolve_commit(REPO_ROOT)
@@ -200,8 +206,10 @@ class Tools:
                 cwd=REPO_ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
             ).returncode
 
-    def notify(self, text: str) -> None:
-        self.system(*NOTIFY, text)
+    def notify(self, text: str) -> bool:
+        """Show ``text`` to the owner. Whether the system took it."""
+        failed, _output = self.system(*NOTIFY, text)
+        return not failed
 
 
 def store_path(site: Path) -> Path:
@@ -212,9 +220,16 @@ def private_dir(site: Path) -> Path:
     return person_registry.private_dir(store_path(site))
 
 
+def stammdaten_files(site: Path) -> dict[str, str]:
+    """Name and hash of the cached MdB-Stammdaten a store is built with. Nothing
+    else in the private directory belongs to the store: it holds the lock, work
+    files and a report that can be made again."""
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(private_dir(site).glob("mdb-stammdaten.*"))}
+
+
 def fingerprint(site: Path) -> str:
-    """One hash over the store and every cached file beside it, so a cache
-    someone filled counts as a change too. The exports are made from them."""
+    """One hash over the store, every cached file beside it and the MdB-Stammdaten,
+    so a cache someone filled counts as a change too. The exports are made from them."""
     digest = hashlib.sha256()
     data = site / "data"
     for path in sorted(data.rglob("*")):
@@ -223,6 +238,8 @@ def fingerprint(site: Path) -> str:
             continue
         with path.open("rb") as file:
             digest.update(f"{name}\0{hashlib.file_digest(file, 'sha256').hexdigest()}\n".encode())
+    for private, content in stammdaten_files(site).items():
+        digest.update(f"private/{private}\0{content}\n".encode())
     return digest.hexdigest()
 
 
@@ -231,13 +248,54 @@ def remove_site(site: Path) -> None:
     shutil.rmtree(private_dir(site), ignore_errors=True)
 
 
+def inode(directory: Path) -> int | None:
+    """What tells a directory from another one that takes its name."""
+    try:
+        return directory.stat().st_ino
+    except FileNotFoundError:
+        return None
+
+
+def make_room(site: Path) -> None:
+    """Remove a copy whose place another one takes."""
+    remove_site(site)
+    if site.exists() or private_dir(site).exists():
+        raise UpdateError(f"could not remove the old copy {site}; delete it and {private_dir(site)} by hand")
+
+
+def exchange(one: Path, other: Path) -> None:
+    """Let two directories trade places in one step, so that both paths hold a
+    whole directory at every moment. An OSError, also from a file system that
+    cannot do it, means that neither moved."""
+    paths = os.fsencode(one), os.fsencode(other)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        failed = libc.renamex_np(*paths, 2)  # RENAME_SWAP
+    else:
+        here = -100  # AT_FDCWD
+        failed = libc.renameat2(here, paths[0], here, paths[1], 2)  # RENAME_EXCHANGE
+    if failed:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(one), None, str(other))
+
+
+def sync(path: Path) -> None:
+    """Wait until a file, or the names in a directory, would outlast a power cut."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        if sys.platform == "darwin":  # os.fsync there leaves the data in the drive's cache
+            fcntl.fcntl(handle, fcntl.F_FULLFSYNC)
+        else:
+            os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
 def clone_site(source: Path, target: Path) -> None:
     """Copy a site directory and its private directory, sharing blocks where the
     file system can, so a copy of several GB costs little."""
     flags = ["-cR"] if sys.platform == "darwin" else ["-R", "--reflink=auto"]
-    remove_site(target)
-    if target.exists() or private_dir(target).exists():
-        raise UpdateError(f"could not remove the old copy {target}; delete it by hand")
+    make_room(target)
     for old, new in ((private_dir(source), private_dir(target)), (source, target)):
         if old.exists():
             result = subprocess.run(["cp", *flags, str(old), str(new)], capture_output=True, text=True)
@@ -250,11 +308,34 @@ def sittings(site: Path) -> set[str]:
         return {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
 
 
-def counts(site: Path) -> dict[str, int]:
+def counts(site: Path) -> dict[str, int | None]:
+    """Rows by the name the report gives them; None for a table an older schema lacks."""
     with closing(sqlite_open.open_readonly(store_path(site))) as conn:
-        return {name: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        return {name: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] if table in tables else None
                 for name, table in (("Sittings", "protocols"), ("Reden", "speeches"), ("Beiträge", "contributions"),
                                     ("Votes", "votes"), ("Withheld Reden", "withheld_units"))}
+
+
+def skipped_sittings(log: str) -> dict[str, str] | None:
+    """The sittings a failed build did not acquire, and why, when its log ends with
+    the summary that says so (``build_site.acquisition_summary_lines``). None for a
+    build that failed otherwise, also one DIP stopped answering: the sittings after
+    the stop were never tried."""
+    lines = log.splitlines()
+    starts = [index for index, line in enumerate(lines) if re.fullmatch(r"\[summary\] \d+ of \d+ sitting\(s\) not acquired:", line)]
+    if not starts:
+        return None
+    skipped = {}
+    for line in lines[starts[-1] + 1:]:
+        reason, _, numbers = line.strip().partition(": ")
+        if reason == "Fix" or not line.strip():
+            continue
+        if not re.fullmatch(r"[a-z_]+", reason):
+            return None
+        if reason != "excluded":
+            skipped.update(dict.fromkeys(numbers.split(", "), reason))
+    return skipped or None
 
 
 def old_schema(site: Path) -> bool:
@@ -283,10 +364,14 @@ class Update:
         self.problems: list[str] = []
         #: What --publish would refuse, or what this run left out. It holds nothing.
         self.notes: list[str] = []
+        #: Sittings of the store that the build could not fetch again, and why. The store keeps what it has of them.
+        self.unfetched: dict[str, str] = {}
         #: What sittings fetched again gained, every older value standing.
         self.gained: list[str] = []
         #: Whether this run's copy is in the store's place.
         self.swapped = False
+        #: Whether this run finished a swap an earlier one began.
+        self.repaired = False
 
     def load_state(self) -> None:
         try:
@@ -317,10 +402,13 @@ class Update:
         lines = (self.logs / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()
         return "\n".join([line for line in lines if line.strip() and "[redner-id]" not in line][-count:])
 
+    def stopped(self, name: str, code: int) -> UpdateError:
+        return UpdateError(f"the step {name} stopped (exit {code}):\n{self.last_lines(name)}\nLog: {self.logs / f'{name}.log'}")
+
     def require(self, name: str, *command: str) -> None:
         code = self.step(name, *command)
         if code:
-            raise UpdateError(f"the step {name} stopped (exit {code}):\n{self.last_lines(name)}\nLog: {self.logs / f'{name}.log'}")
+            raise self.stopped(name, code)
 
     @contextmanager
     def locked(self) -> Iterator[None]:
@@ -335,10 +423,10 @@ class Update:
 
     @contextmanager
     def alone(self) -> Iterator[None]:
-        """The only run over the site; a swap that a crash stopped is repaired first."""
+        """The only run over the site; a swap an earlier run left unfinished is finished first."""
         with self.locked():
-            self.repair_swap()
             self.load_state()
+            self.repair_swap()
             if not store_path(self.site).is_file():
                 raise UpdateError(f"there is no store at {store_path(self.site)}; build one first (README.md, section 2)")
             yield
@@ -354,39 +442,46 @@ class Update:
         held = self.state.get("held") or {}
         same = held.get("question") == question
         if same and not fresh and not self.reindex_due(held):
+            if not held.get("announced") and self.tools.notify(f"The store update of {held['at'][:10]} needs a decision. The store is unchanged. See {self.root / 'report.md'}"):
+                self.save_state(held={**held, "announced": True})
             print(f"[update-store] the update of {held['at'][:10]} still waits for a decision: {self.root / 'report.md'}")
             return 0
         self.prepare_candidate(base, fresh)
-        self.fetch(missing)
+        missing = self.fetch(missing)
         self.check(missing)
         if self.tools.code().inputs != code.inputs:
             raise UpdateError("scripts/ changed while this run was working, so its result was not put in place. The next run checks it again.")
         fetched = ", ".join([*missing.new, *missing.again])
         before, after = counts(self.site), counts(self.candidate)
         if self.problems:
-            self.write_report(HELD_LINE, missing, before, after)
+            self.write_report(self.report(HELD_LINE, missing, before, after))
             # Before the state: a crash in between alerts twice rather than never.
-            if not same or held.get("problems") != self.problems:
-                self.tools.notify(f"The store update ({fetched}) needs a decision. The store is unchanged. See {self.root / 'report.md'}")
-            self.save_state(held={"question": question, "candidate": fingerprint(self.candidate), "at": self.now.isoformat(), "problems": self.problems})
+            announced = same and held.get("problems") == self.problems and held.get("announced") or self.tools.notify(
+                f"The store update ({fetched}) needs a decision. The store is unchanged. See {self.root / 'report.md'}")
+            self.save_state(held={"question": question, "candidate": fingerprint(self.candidate), "at": self.now.isoformat(),
+                                  "problems": self.problems, "announced": announced})
             print(f"[update-store] held, the store is unchanged: {self.root / 'report.md'}")
             return HELD
-        self.swap(base)
-        self.write_report("**Done: the store was replaced.**", missing, before, after)
+        self.swap(base, self.report("**Done: the store was replaced.**", missing, before, after))
         if missing.new or self.gained:
             self.tools.notify(f"Store updated: {fetched}." + (" Something is left to do before publishing; see the report." if self.notes else ""))
         return 0
 
     def accept(self) -> int:
+        if self.repaired:
+            return 0
         held = self.state.get("held")
         if not held or not self.candidate.exists():
             raise UpdateError("no update waits for a decision")
         if fingerprint(self.candidate) != held["candidate"]:
             raise UpdateError(f"{self.candidate} changed since it was checked; run the update again")
-        self.swap(held["question"]["base"])
-        report = self.root / "report.md"
-        report.write_text(report.read_text(encoding="utf-8").replace(HELD_LINE, "**Accepted: the store was replaced.**"), encoding="utf-8")
-        self.failure.unlink(missing_ok=True)
+        question = held["question"]
+        try:
+            report = (self.root / "report.md").read_text(encoding="utf-8").replace(HELD_LINE, ACCEPTED_LINE)
+        except FileNotFoundError:
+            report = (f"# Store update {held['at'][:16].replace('T', ' ')} UTC\n\n{ACCEPTED_LINE}\n\n"
+                      f"Sittings to fetch: {', '.join([*question['new'], *question['again']])}\n\nThe full report of this update was gone.\n")
+        self.swap(question["base"], report)
         print(f"[update-store] the update of {held['at'][:10]} is in place; the store before it is in {self.previous}")
         return 0
 
@@ -396,7 +491,7 @@ class Update:
         if not fresh and self.state.get("candidate_base") == base and store_path(self.candidate).is_file():
             print(f"[update-store] going on with {self.candidate}")
         else:
-            self.save_state(candidate_base=None)
+            self.save_state(candidate_base=None, fetched=[])
             with person_registry.writer_lock(store_path(self.site)):
                 clone_site(self.site, self.candidate)
             self.save_state(candidate_base=base)
@@ -426,9 +521,12 @@ class Update:
 
     def due(self, missing: Missing) -> bool:
         last = self.since(self.state.get("last_update"))
-        return bool(missing.new) or bool(missing.again) and (last is None or last >= RETRY_AFTER)
+        # A replaced file of a stored sitting that the last finished update could not fetch is not worth a run each night.
+        return bool(set(missing.new) - set(self.state.get("tried") or [])) or bool(missing.new or missing.again) and (last is None or last >= RETRY_AFTER)
 
-    def fetch(self, missing: Missing) -> None:
+    def fetch(self, missing: Missing) -> Missing:
+        """Fetch into the candidate. Returns ``missing`` without the sittings of the
+        store that could not be fetched again: those are tried anew after RETRY_AFTER at the latest."""
         # The build drops cached person records after dip_cache.PERSON_MAX_AGE_DAYS, and the
         # gate rebuilds the list of persons from them. The lists also spare a request per person.
         newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
@@ -438,10 +536,20 @@ class Update:
         if old_schema(self.candidate):  # the online build refuses one; only a replay upgrades it
             self.require("upgrade", *replay)
         again = [flag for number in sorted(self.unindexed_in(self.candidate)) for flag in ("--dossier-document-number", number)]
-        self.require("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)
+        fetched = set(self.state.get("fetched") or [])  # by an earlier run, into this same copy
+        code = self.step("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)
+        if code:
+            skipped = skipped_sittings((self.logs / "update.log").read_text(encoding="utf-8", errors="replace"))
+            if skipped is None or not skipped.keys() <= sittings(self.site) | fetched:
+                raise self.stopped("update", code)
+            self.unfetched = {number: reason for number, reason in skipped.items() if number not in fetched}
+        missing = replace(missing, new=[number for number in missing.new if number not in self.unfetched],
+                          again=[number for number in missing.again if number not in self.unfetched])
+        self.save_state(unfetched=sorted(self.unfetched), fetched=sorted(fetched.union(missing.new, missing.again)))
         # The fetch reads only the new files. The replay reads every cached one with
         # today's rules and reviewed lists, so the store comes from one version of the code.
         self.require("replay", *replay)
+        return missing
 
     def check(self, missing: Missing) -> None:
         held = sittings(self.candidate)
@@ -505,33 +613,63 @@ class Update:
         remove_site(trial)
         shutil.rmtree(directory, ignore_errors=True)
 
-    def swap(self, base: str) -> None:
-        """Put the candidate in the store's place, keeping the store as ``previous``."""
+    def swap(self, base: str, report: str) -> None:
+        """Put the candidate in the store's place, keeping the store as ``previous``.
+
+        Only the site directories trade places. The private directory stays: it
+        holds the writer lock, and a build that starts now must meet this one.
+        What is left to do stands in the state first, so that the next command
+        finishes a swap that stops."""
         with person_registry.writer_lock(store_path(self.site)):
             if fingerprint(self.site) != base:
                 raise UpdateError("the store changed while this run was working, so its result was not put in place. The next run starts from the new store.")
-            remove_site(self.previous)
+            if stammdaten_files(self.candidate) != stammdaten_files(self.site):
+                raise UpdateError("the copy was built with other MdB-Stammdaten than the store has, so it was not put in place; start again with run --fresh")
+            self.save_state(swap={"directory": inode(self.candidate), "report": report, "at": self.now.isoformat()})
+            sync(self.state_path)
+            sync(self.root)
             try:
-                self.site.rename(self.previous)
-                private_dir(self.site).rename(private_dir(self.previous))
-                self.candidate.rename(self.site)
-                private_dir(self.candidate).rename(private_dir(self.site))
-            except OSError:
-                self.repair_swap()
-                if self.candidate.exists():
-                    raise
+                exchange(self.candidate, self.site)
+            except OSError as exc:
+                self.save_state(swap=None)
+                raise UpdateError(f"the checked copy could not take the store's place: {exc}") from exc
+            self.finish_swap()
+
+    def finish_swap(self) -> None:
+        """What follows once the copy is in the store's place. The store before it
+        lies in ``candidate`` then, so ``previous`` is removed only now. Every
+        step can be repeated; the state says last that all are done."""
         self.swapped = True
-        self.save_state(last_update=self.now.isoformat(), held=None, candidate_base=None)
+        if self.candidate.exists():
+            make_room(self.previous)
+            self.candidate.rename(self.previous)
+        if private_dir(self.candidate).exists():
+            build_site.stammdaten.crosscheck_path(store_path(self.candidate)).unlink(missing_ok=True)  # it is about the new store
+            shutil.rmtree(private_dir(self.previous), ignore_errors=True)  # made anew if this swap stopped right here before
+            private_dir(self.candidate).rename(private_dir(self.previous))
+        build_site.log_seat_crosscheck(store_path(self.site))
+        swap = self.state["swap"]
+        self.write_report(swap["report"])
+        self.save_state(last_update=swap["at"], tried=self.state.get("unfetched"), held=None, candidate_base=None, swap=None)
 
     def repair_swap(self) -> None:
-        """Finish or undo a swap that stopped between two of its four renames. The
-        private directory goes first, so that a repair that stops is repaired too."""
-        if not self.site.exists() and self.previous.exists():
-            if not private_dir(self.site).exists():
-                private_dir(self.previous).rename(private_dir(self.site))
-            self.previous.rename(self.site)
-        elif not private_dir(self.site).exists() and private_dir(self.candidate).exists() and not self.candidate.exists():
-            private_dir(self.candidate).rename(private_dir(self.site))
+        """Finish a swap that stopped after the copy took the store's place. Which
+        directory was the copy tells it, not which paths exist: a build may have made
+        some. A ``candidate`` that is not the copy is the store from before the swap,
+        also where someone has put another directory at the site since."""
+        swap = self.state.get("swap")
+        if not swap:
+            return
+        if inode(self.site) != swap["directory"] and inode(self.candidate) in (None, swap["directory"]):
+            self.save_state(swap=None)
+            return
+        self.swapped = True
+        with person_registry.writer_lock(store_path(self.site)):
+            self.finish_swap()
+        self.swapped, self.repaired = False, True
+        text = f"The last store update stopped while it replaced the store. This is finished now; the store from before it is in {self.previous}"
+        print(f"[update-store] {text}")
+        self.tools.notify(text)
 
     @property
     def outcome(self) -> str:
@@ -541,19 +679,24 @@ class Update:
         """In a file of its own: report.md may hold what a held update waits for."""
         self.failure.write_text(f"# Store update {self.now:%Y-%m-%d %H:%M} UTC\n\n**Failed. {self.outcome}**\n\n{error}\n", encoding="utf-8")
 
-    def write_report(self, outcome: str, missing: Missing, before: dict[str, int], after: dict[str, int]) -> None:
+    def write_report(self, text: str) -> None:
+        build_site.dip.write_text_atomic(self.root / "report.md", text)
         self.failure.unlink(missing_ok=True)
+
+    def report(self, outcome: str, missing: Missing, before: dict[str, int | None], after: dict[str, int | None]) -> str:
         lines = [f"# Store update {self.now:%Y-%m-%d %H:%M} UTC", "",
                  outcome, "",
-                 f"Fetched: {', '.join([*missing.new, *missing.again])}"]
+                 f"Fetched: {', '.join([*missing.new, *missing.again]) or 'nothing'}"]
         if missing.waiting:
             lines += ["", f"DIP lists without XML yet: {', '.join(missing.waiting)}"]
-        for heading, entries in (("To decide", self.problems), ("Added to sittings the store already held", self.gained), ("Before publishing", self.notes)):
+        for heading, entries in (("To decide", self.problems), ("Added to sittings the store already held", self.gained),
+                                 ("Not fetched again", [f"{number}: {reason}" for number, reason in self.unfetched.items()]), ("Before publishing", self.notes)):
             if entries:
                 lines += ["", f"## {heading}", "", *("- " + entry.replace("\n", "\n  ") for entry in entries)]
         lines += ["", "## Counts", "", "| | before | after |", "|---|---|---|"]
-        lines += [f"| {name} | {before[name]} | {after[name]} |" for name in before]
-        (self.root / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        shown = [["–" if count is None else count for count in side.values()] for side in (before, after)]
+        lines += [f"| {name} | {was} | {now} |" for name, was, now in zip(before, *shown)]
+        return "\n".join(lines) + "\n"
 
 
 def schedule(site: Path, env_file: Path, at: str, tools: Tools) -> int:
@@ -653,7 +796,10 @@ def main(argv: Sequence[str] | None = None, *, tools: Tools | None = None, now: 
         if not isinstance(exc, (UpdateError, person_registry.RegistryError, compare_store_values.CompareError, OSError)):
             traceback.print_exc()
         print(f"error: {exc}", file=sys.stderr)
-        if args.command == "run" and not getattr(exc, "quiet", False):
+        quiet = getattr(exc, "quiet", False)
+        if args.command in ("run", "accept") and not quiet:  # another run at work may have just replaced the store
+            print(update.outcome, file=sys.stderr)
+        if args.command == "run" and not quiet:
             tools.notify(f"The store update failed. {update.outcome} {exc}")
             with suppress(OSError):  # a full disk; the notification is out
                 update.report_failure(exc)
