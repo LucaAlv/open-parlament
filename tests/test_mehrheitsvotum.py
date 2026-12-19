@@ -340,7 +340,7 @@ class LabelTests(unittest.TestCase):
             None,
             None,
         )
-        self.assertIn("nicht abgegeben", page)
+        self.assertIn('<span class="badge vote-badge absent">nicht abgegeben</span>', page)
         self.assertNotIn("Abwesend", page)
 
 

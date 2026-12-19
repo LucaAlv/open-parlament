@@ -1,0 +1,359 @@
+"""Mandate and Zugehörigkeiten on the Personenseite: who gets which MdB-Stammdaten
+entry (``person_registry.mandate_owners``), what ``collect_abgeordnete`` hands on and
+how the page shows it."""
+from __future__ import annotations
+
+import contextlib
+import html
+import io
+import json
+import re
+import unittest
+from typing import Any
+from unittest import mock
+
+import _support  # noqa: F401
+from _registry_fixture import RegistryFixture
+import build_site as build
+import person_registry as registry
+import persist_store as store
+
+STAND = "2026-04-29T08:03:03+00:00"
+FOEHR, MENDE = "Alexander Föhr", "Dirk-Ulrich Mende"
+LABELS = {FOEHR: "foehr", MENDE: "mende"}
+
+
+def stretch(mdb_id: str, name: str, wahlperiode: int, party: str, valid_from: str, valid_until: str | None) -> dict[str, Any]:
+    return {"mdb_id": mdb_id, "name": name, "wahlperiode": wahlperiode, "party": party,
+            "valid_from": valid_from, "valid_until": valid_until}
+
+
+class MandateFixture(RegistryFixture):
+    def load(self, conn, *rows: dict[str, Any]) -> None:
+        store.persist_seat_counts(conn, rows, [], stand=STAND, sha256="0" * 64, now=store.utc_now())
+
+    def collect(self, conn) -> tuple[dict[str, dict[str, Any]], str]:
+        """The collected persons by name, and what the collection logged."""
+        registry.reconcile(conn)
+        log = io.StringIO()
+        with contextlib.redirect_stderr(log):
+            mps, _lookup = build.collect_abgeordnete(conn)
+        return {mp["name"]: mp for mp in mps}, log.getvalue()
+
+
+class MandateJoinTests(MandateFixture, unittest.TestCase):
+    FOEHR_ROW = stretch("11005304", FOEHR, 20, "CDU/CSU", "2023-03-01", "2025-03-26")
+    MENDE_ROW = stretch("11005303", MENDE, 20, "SPD", "2023-01-25", "2025-03-26")
+
+    # Value: protects=neither holder of the shared Redner-ID 11005304 gets the other's Mandat; fails_when=the join trusts
+    #   the number alone, the persist order or the partition's optional profile_owner; why_new=the Stammdaten give
+    #   11005304 to Föhr and 11005303, which no protocol prints, to Mende; seam=collect_abgeordnete
+    def test_a_shared_redner_id_gives_its_mandat_to_the_person_the_stammdaten_name(self):
+        for owner in ({"profile_owner": "foehr"}, {}):
+            for names in ((FOEHR, MENDE), (MENDE, FOEHR)):
+                partition = {"partitions": [{"xml_redner_id": "11005304", "labels": LABELS, **owner}]}
+                with self.subTest(owner=owner, first=names[0]), self.correction_file(partition):
+                    conn = self.open_store(f"{len(owner)}-{names[0]}.sqlite")
+                    for name in names:
+                        self.up(conn, f"speech-{name}", "xml:11005304", name, xml="11005304", mdb=True)
+                    self.load(conn, self.FOEHR_ROW, self.MENDE_ROW)
+                    people, _ = self.collect(conn)
+                    self.assertEqual([(m["mdb_id"], m["valid_from"]) for m in people[FOEHR]["mandates"]],
+                                     [("11005304", "2023-03-01")])
+                    self.assertIsNone(people[MENDE]["mandates"])
+
+    # Value: protects=a number printed for someone the Stammdaten do not name gives nobody a Mandat; fails_when=the
+    #   name check is dropped for ids without a partition; why_new=the next shared Redner-ID is unreviewed when it
+    #   first appears; seam=collect_abgeordnete
+    def test_an_id_printed_for_another_name_matches_nobody(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000001", "Erna Fremd", xml="11000001", mdb=True)
+        self.load(conn, stretch("11000001", "Otto Amt", 20, "SPD", "2021-10-26", None))
+        people, _ = self.collect(conn)
+        self.assertIsNone(people["Erna Fremd"]["mandates"])
+
+    # Value: protects=an id two persons can both claim by name goes to neither; fails_when=the first or last claim
+    #   wins; why_new=two holders of one id can share a given name; seam=collect_abgeordnete
+    def test_an_id_two_persons_claim_goes_to_neither(self):
+        labels = {"Karl Müller": "mueller", "Karl Meier": "meier"}
+        with self.correction_file({"partitions": [{"xml_redner_id": "11000002", "labels": labels}]}):
+            conn = self.open_store()
+            for name in labels:
+                self.up(conn, f"speech-{name}", "xml:11000002", name, xml="11000002", mdb=True)
+            self.load(conn, stretch("11000002", "Karl Müller", 20, "SPD", "2021-10-26", None))
+            people, log = self.collect(conn)
+        self.assertEqual([mp["mandates"] for mp in people.values()], [None, None])
+        self.assertIn("mandates: 0 of 1 MdB ids matched to a person; 1 unmatched: 11000002 Karl Müller", log)
+
+
+class MandateCollectTests(MandateFixture, unittest.TestCase):
+    # Value: protects=one Mandat per Wahlperiode, newest first, with every Zugehörigkeit and the stored exclusive ends;
+    #   fails_when=a switch starts a new Mandat, the Mandat ends with its first stretch, or an open end is closed;
+    #   why_new=the store holds no Mandate, only Zugehörigkeiten; seam=collect_abgeordnete
+    def test_mandates_are_the_unbroken_zugehoerigkeiten_of_a_wahlperiode(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000003", "Petra Wechsel", xml="11000003")
+        self.load(conn,
+                  stretch("11000003", "Petra Wechsel", 20, "SPD", "2021-10-26", "2024-06-01"),
+                  stretch("11000003", "Petra Wechsel", 20, "CDU/CSU", "2024-06-01", "2025-03-26"),
+                  stretch("11000003", "Petra Neuname", 21, "CDU/CSU", "2025-03-25", None))
+        people, _ = self.collect(conn)
+        self.assertEqual(people["Petra Wechsel"]["mandates"], [
+            {"mdb_id": "11000003", "wahlperiode": 21, "valid_from": "2025-03-25", "valid_until": None,
+             "zugehoerigkeiten": [{"party": "CDU/CSU", "valid_from": "2025-03-25", "valid_until": None}]},
+            {"mdb_id": "11000003", "wahlperiode": 20, "valid_from": "2021-10-26", "valid_until": "2025-03-26",
+             "zugehoerigkeiten": [{"party": "SPD", "valid_from": "2021-10-26", "valid_until": "2024-06-01"},
+                                  {"party": "CDU/CSU", "valid_from": "2024-06-01", "valid_until": "2025-03-26"}]},
+        ])
+        self.assertEqual(people["Petra Wechsel"]["mandates_stand"], STAND)
+
+    # Value: protects=a person the protocols know only under a reviewed placeholder Redner-ID still gets the Mandat;
+    #   fails_when=the join reads the printed number alone; why_new=same_person names 999… ids for late arrivals;
+    #   seam=collect_abgeordnete
+    def test_a_person_known_under_a_placeholder_id_gets_the_mandat_of_the_real_one(self):
+        entry = {"ids": ["xml:11000004", "xml:999980004"], "evidence": "test", "reviewed": "2026-11-23"}
+        with self.correction_file({"same_person": [entry]}):
+            conn = self.open_store()
+            self.up(conn, "speech-1", "xml:999980004", "Nora Nachrückerin", xml="999980004")
+            self.load(conn, stretch("11000004", "Nora Nachrückerin", 19, "SPD", "2019-11-01", "2021-10-27"))
+            people, _ = self.collect(conn)
+        self.assertEqual([m["mdb_id"] for m in people["Nora Nachrückerin"]["mandates"]], ["11000004"])
+
+    # Value: protects=the data tell "no sign of a Mandat" ([]) from "a Mandat we cannot show" (null), with and without
+    #   a loaded file; fails_when=both read the same, so the file claims someone held no Mandat; why_new=
+    #   abgeordnete.json is read without the page's wording; seam=collect_abgeordnete
+    def test_an_unknown_mandat_is_null_and_no_sign_of_one_is_an_empty_list(self):
+        for loaded in (True, False):
+            with self.subTest(loaded=loaded):
+                conn = self.open_store(f"{loaded}.sqlite")
+                self.up(conn, "roster-1", "dip:1", "Rita Roster", dip="1", mdb=True)
+                self.vote_up(conn, "v1", "Viktor Votum", "SPD", "https://example.test/viktor")
+                self.up(conn, "speech-1", "xml:999990009", "Gerd Gast", xml="999990009")
+                if loaded:
+                    self.load(conn, stretch("11000005", "Uwe Unbekannt", 20, "SPD", "2021-10-26", None))
+                people, _ = self.collect(conn)
+                self.assertEqual({name: mp["mandates"] for name, mp in people.items()},
+                                 {"Rita Roster": None, "Viktor Votum": None, "Gerd Gast": []})
+                self.assertEqual({mp["mandates_stand"] for mp in people.values()}, {STAND if loaded else None})
+
+    # Value: protects=the build log counts and names the MdB ids that reach no page, and says nothing without a file;
+    #   fails_when=the count is dropped, counts stretches instead of ids, or a build without Stammdaten warns;
+    #   why_new=Done when "the join's unmatched ids are counted in the build log"; seam=collect_abgeordnete
+    def test_the_log_counts_matched_and_unmatched_ids(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000006", "Ada Eins", xml="11000006")
+        _, log = self.collect(conn)
+        self.assertEqual(log, "")
+        self.load(conn,
+                  stretch("11000006", "Ada Eins", 20, "SPD", "2021-10-26", "2025-03-26"),
+                  stretch("11000006", "Ada Eins", 21, "SPD", "2025-03-25", None),
+                  stretch("11000008", "Cleo Drei", 21, "SPD", "2025-03-25", None),
+                  stretch("11000007", "Bea Zwei", 20, "SPD", "2021-10-26", "2025-03-26"),
+                  stretch("11000007", "Bea Zwo", 21, "SPD", "2025-03-25", None))
+        _, log = self.collect(conn)
+        self.assertEqual(log, "mandates: 1 of 3 MdB ids matched to a person; "
+                              "2 unmatched: 11000007 Bea Zwo, 11000008 Cleo Drei\n")
+        with mock.patch.object(build, "UNMATCHED_MANDATES_LISTED", 1):
+            _, log = self.collect(conn)
+        self.assertEqual(log, "mandates: 1 of 3 MdB ids matched to a person; 2 unmatched: 11000007 Bea Zwo and 1 more\n")
+        conn.execute("DELETE FROM mdb_zugehoerigkeiten WHERE mdb_id != '11000006'")
+        _, log = self.collect(conn)
+        self.assertEqual(log, "mandates: 1 of 1 MdB ids matched to a person\n")
+
+
+def mandate(wahlperiode: int, valid_from: str, valid_until: str | None, *zugehoerigkeiten: tuple[str, str, str | None]) -> dict[str, Any]:
+    return {"mdb_id": "11000001", "wahlperiode": wahlperiode, "valid_from": valid_from, "valid_until": valid_until,
+            "zugehoerigkeiten": [{"party": party, "valid_from": von, "valid_until": until} for party, von, until in zugehoerigkeiten]}
+
+
+def person(**fields: Any) -> dict[str, Any]:
+    return {"id": "p-1", "name": "Ada Beispiel", "is_mdb": True, "mandates_stand": STAND, **fields}
+
+
+def text_of(markup: str) -> str:
+    """The words a reader sees, with one space between cells and lines."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+
+
+def section(markup: str, heading: str) -> str | None:
+    """The markup of the page section under ``heading``, or None without one."""
+    return next((body for body in re.findall(r"<section[^>]*>(.*?)</section>", markup, re.S) if f"<h2>{heading}</h2>" in body), None)
+
+
+class MandateSectionTests(unittest.TestCase):
+    HEADING = "Mandate und Zugehörigkeit"
+    ORIGIN = ("Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand 29.04.2026. Erfasst ab der 18. Wahlperiode; "
+              "Änderungen nach diesem Stand fehlen.")
+    SWITCH = "Am Tag eines Wechsels zählt die neue Zugehörigkeit."
+    BARTSCH = [
+        mandate(21, "2025-03-25", None, ("Die Linke", "2025-03-25", None)),
+        mandate(20, "2021-10-26", "2025-03-26", ("Die Linke", "2021-10-26", "2023-12-06"),
+                ("fraktionslos", "2023-12-06", "2024-02-02"), ("Gruppe Die Linke", "2024-02-02", "2025-03-26")),
+    ]
+
+    def shown(self, **fields: Any) -> str | None:
+        body = section(build.render_abgeordnete_detail(person(**fields)), self.HEADING)
+        return None if body is None else text_of(body)
+
+    # Value: protects=each Mandat and Zugehörigkeit with its last day, not the stored exclusive end; fails_when=an end is
+    #   one day late, an open Mandat gets an end, or a stretch is missing; why_new=valid_until is the first day after;
+    #   seam=render_abgeordnete_detail
+    def test_the_table_shows_last_days_and_every_stretch(self):
+        markup = build.render_abgeordnete_detail(person(mandates=self.BARTSCH))
+        table = re.search(r"<tbody>(.*?)</tbody>", section(markup, self.HEADING), re.S).group(1)
+        rows = [[text_of(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)] for row in re.findall(r"<tr>(.*?)</tr>", table, re.S)]
+        self.assertEqual(rows, [
+            ["seit 25.03.2025", "Die Linke"],
+            ["26.10.2021 bis 25.03.2025",
+             "Die Linke bis 05.12.2023 fraktionslos 06.12.2023 bis 01.02.2024 Gruppe Die Linke ab 02.02.2024"],
+        ])
+        self.assertEqual(re.findall(r'<th scope="row">(\d+\.)', table), ["21.", "20."])
+        self.assertIn('<time datetime="2023-12-05">05.12.2023</time>', table)
+
+    # Value: protects=the origin line always, the note on days of change only where there is one; fails_when=the Stand is
+    #   missing or a single Zugehörigkeit speaks of a change; why_new=the plan's text table; seam=render_abgeordnete_detail
+    def test_the_origin_line_and_the_note_on_changes(self):
+        self.assertIn(f"{self.ORIGIN} {self.SWITCH}", self.shown(mandates=self.BARTSCH))
+        single = self.shown(mandates=self.BARTSCH[:1])
+        self.assertIn(self.ORIGIN, single)
+        self.assertNotIn(self.SWITCH, single)
+
+    # Value: protects=a Wahlperiode the page shows votes of but the Stammdaten know no Mandat in is named;
+    #   fails_when=a member who entered after the Stand reads as no member; why_new=Breilmann and Zschau in WP 21;
+    #   seam=render_abgeordnete_detail
+    def test_votes_in_a_wahlperiode_without_a_mandat_are_named(self):
+        votes = [{"vote_id": f"v{n}", "vote": "yes", "date": day, "title": "T", "document_number": number}
+                 for n, (number, day) in enumerate((("21/90", "2026-06-01"), ("20/10", "2022-01-01"), (None, "2022-01-01")))]
+        note = ("Für die 21. Wahlperiode nennen die MdB-Stammdaten dieses Stands kein Mandat; diese Seite führt aber "
+                "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode.")
+        shown = self.shown(mandates=self.BARTSCH[1:], votes=votes)
+        self.assertEqual(shown.count("kein Mandat"), 1)
+        self.assertIn(note, shown)
+        self.assertNotIn("kein Mandat", self.shown(mandates=self.BARTSCH, votes=votes))
+
+    # Value: protects=the three states without a table: not assigned, no file loaded, no sign of a Mandat; fails_when=a
+    #   page claims that someone held no Mandat, or shows an empty table; why_new=29 pages have a Mandat and no entry;
+    #   seam=render_abgeordnete_detail
+    def test_the_states_without_a_table(self):
+        self.assertEqual(self.shown(mandates=None), f"{self.HEADING} Nicht zugeordnet. Dieser Seite ist kein Eintrag der "
+                                                    "MdB-Stammdaten (Stand 29.04.2026) zugeordnet.")
+        self.assertEqual(self.shown(mandates=None, is_mdb=False, mandat_in_protocols=True, mandates_stand=None),
+                         f"{self.HEADING} Nicht verfügbar. Dieser Datenstand enthält keine MdB-Stammdaten.")
+        self.assertIsNone(self.shown(mandates=[], is_mdb=False))
+
+    # Value: protects=the Überblick does not deny Stammdaten the table below it shows, and the intro names the
+    #   MdB-Stammdaten exactly where their rows stand; fails_when=both statements stand on one page; why_new=140 pages
+    #   have Mandate and no biography; seam=render_abgeordnete_detail
+    def test_overview_and_intro_agree_with_the_section(self):
+        denial, intro = "Keine weiteren Stammdaten verfügbar.", "Mandate und Zugehörigkeiten aus den MdB-Stammdaten"
+        bare = build.render_abgeordnete_detail(person(mandates=self.BARTSCH))
+        self.assertIsNone(section(bare, "Überblick"))
+        self.assertNotIn(denial, bare)
+        self.assertIn(intro, bare)
+        self.assertIsNotNone(section(build.render_abgeordnete_detail(person(mandates=self.BARTSCH, birth_year=1958)), "Überblick"))
+        unmatched = build.render_abgeordnete_detail(person(mandates=None))
+        self.assertIn(denial, section(unmatched, "Überblick"))
+        self.assertNotIn(intro, unmatched)
+
+    # Value: protects=source text never becomes markup; fails_when=a party name is written unescaped; why_new=a new
+    #   renderer of store text; seam=render_abgeordnete_detail
+    def test_names_are_escaped(self):
+        markup = build.render_abgeordnete_detail(person(mandates=[mandate(21, "2025-03-25", None, ("<b>A&B</b>", "2025-03-25", None))]))
+        self.assertIn("&lt;b&gt;A&amp;B&lt;/b&gt;", markup)
+        self.assertNotIn("<b>A", markup)
+
+
+def vote(number: str | None, direction: str, day: str = "2025-05-01", title: str = "T") -> dict[str, Any]:
+    return {"vote_id": f"{number}-{title}-{direction}", "vote": direction, "date": day, "title": title, "document_number": number}
+
+
+def speech(number: str | None, heading: str, day: str = "2025-05-01") -> dict[str, Any]:
+    return {"document_number": number, "heading": heading, "date": day, "page": 1}
+
+
+class WahlperiodeGroupTests(MandateFixture, unittest.TestCase):
+    def groups(self, markup: str, heading: str) -> list[tuple[str, bool, str]]:
+        """(summary text, starts open, body) of each Wahlperiode under a page heading."""
+        return [(text_of(summary), "open" in attributes.split(), body) for attributes, summary, body in re.findall(
+            r'<details class="wp-group"([^>]*)><summary>(.*?)</summary>(.*?)</details>', section(markup, heading) or "", re.S)]
+
+    # Value: protects=both lists in one group per Wahlperiode, newest first and alone open, the unknown one last, rows in
+    #   their order; fails_when=a row moves to another group, is dropped or reordered; why_new=a page was one list of up
+    #   to 742 votes; seam=render_abgeordnete_detail
+    def test_lists_are_grouped_by_wahlperiode(self):
+        markup = build.render_abgeordnete_detail(person(
+            mandates=[], speech_count=5,
+            speeches=[speech("21/5", "Rede A"), speech("21/4", "Rede B"), speech(None, "Rede C"), speech("9/9", "Rede D"), speech("20/9", "Rede E")],
+            votes=[vote("21/5", "yes", title="Stimme A"), vote("20/9", "absent", title="Stimme B"), vote("20/8", "no", title="Stimme C")],
+            vote_tally={"yes": 1, "no": 1, "abstain": 0, "absent": 1}))
+        speeches = self.groups(markup, "Reden im Bundestag")
+        self.assertEqual([group[:2] for group in speeches], [
+            ("21. Wahlperiode · 2 Reden", True), ("20. Wahlperiode · 1 Rede", False), ("9. Wahlperiode · 1 Rede", False),
+            ("Wahlperiode unbekannt · 1 Rede", False)])
+        self.assertEqual([re.findall(r"Rede [A-E]", body) for _, _, body in speeches],
+                         [["Rede A", "Rede B"], ["Rede E"], ["Rede D"], ["Rede C"]])
+        votes = self.groups(markup, "Namentliche Abstimmungen")
+        self.assertEqual([group[:2] for group in votes], [
+            ("21. Wahlperiode · 1 Stimme abgegeben", True), ("20. Wahlperiode · 1 Stimme abgegeben, 1 nicht abgegeben", False)])
+        self.assertEqual([re.findall(r"Stimme [A-C]", body) for _, _, body in votes], [["Stimme A"], ["Stimme B", "Stimme C"]])
+        self.assertIn("<summary><h3>21. Wahlperiode", markup)
+
+    # Value: protects=the group counts add up to the figures in the page head; fails_when=nicht abgegebene Stimmen are
+    #   counted as cast or a group is left out; why_new=two counts of one thing on one page; seam=store+renderer
+    def test_group_counts_add_up_to_the_page_head(self):
+        conn = self.open_store()
+        mp_id = self.up(conn, "speech-1", "xml:11000006", "Ada Eins", xml="11000006", party="SPD")
+        sittings = {"pp-20": ("20/9", "2025-02-01"), "pp-21": ("21/1", "2025-03-25")}
+        for protocol_id, (number, day) in sittings.items():
+            conn.execute("INSERT INTO protocols(id, document_number, date, created_at, updated_at) VALUES (?, ?, ?, '', '')",
+                         (protocol_id, number, day))
+        directions = [("pp-20", "yes"), ("pp-20", "no"), ("pp-20", "absent"), ("pp-21", "abstain"), ("pp-21", "absent"), (None, "yes")]
+        for index, (protocol_id, direction) in enumerate(directions):
+            conn.execute("INSERT INTO votes(id, protocol_id, date, title, top_link_step, created_at, updated_at) "
+                         "VALUES (?, ?, '2025-03-25', 'T', 'none', '', '')", (f"v{index}", protocol_id))
+            conn.execute("INSERT INTO vote_members(vote_id, mp_id, vote) VALUES (?, ?, ?)", (f"v{index}", mp_id, direction))
+        people, _ = self.collect(conn)
+        markup = build.render_abgeordnete_detail(people["Ada Eins"])
+        # 2025-03-25 is the last day of WP 20 and the first of WP 21: the sitting's number decides, not the date.
+        self.assertEqual([summary for summary, _, _ in self.groups(markup, "Namentliche Abstimmungen")], [
+            "21. Wahlperiode · 1 Stimme abgegeben, 1 nicht abgegeben",
+            "20. Wahlperiode · 2 Stimmen abgegeben, 1 nicht abgegeben",
+            "Wahlperiode unbekannt · 1 Stimme abgegeben"])
+        self.assertIn("<span>Namentliche Abstimmungen</span><strong>4</strong>", markup)
+
+    # Value: protects=a page without Reden or votes keeps its sentence and gets no empty group; fails_when=grouping
+    #   swallows the empty state; why_new=both lists now go through one helper; seam=render_abgeordnete_detail
+    def test_empty_lists_keep_their_sentence(self):
+        markup = build.render_abgeordnete_detail(person())
+        self.assertNotIn('class="wp-group"', markup)
+        self.assertIn("In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.", markup)
+        self.assertIn("Keine namentlichen Abstimmungen erfasst.", markup)
+
+    # Value: protects=a printed Personenseite holds every row, as it did before the groups; fails_when=the print rule is
+    #   dropped or moved out of @media print; why_new=closed details print closed; seam=abgeordnete_styles;
+    #   no_claim=the rule's effect in a browser (checked by hand)
+    def test_printing_opens_every_group(self):
+        self.assertRegex(build.abgeordnete_styles(),
+                         r"@media print \{[^@]*\.wp-group::details-content \{ content-visibility:visible; display:block; \}")
+
+
+class AbgeordneteJsonTests(MandateFixture, unittest.TestCase):
+    # Value: protects=data/abgeordnete.json holds every collected value, on one line; fails_when=it is indented again
+    #   (35 MB of spaces at full size) or a value is left out; why_new=TODOS "write abgeordnete.json without indent";
+    #   seam=write_abgeordnete_pages
+    def test_the_json_is_compact_and_complete(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000006", "Ada Größe", xml="11000006")
+        self.load(conn, stretch("11000006", "Ada Größe", 20, "SPD", "2021-10-26", None))
+        people, _ = self.collect(conn)
+        mps = list(people.values())
+        (self.root / "site" / "data").mkdir(parents=True)
+        build.write_abgeordnete_pages(self.root / "site", mps)
+        text = (self.root / "site" / "data" / "abgeordnete.json").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(text), mps)
+        self.assertEqual(text.count("\n"), 1)
+        self.assertIn('"name":"Ada Größe","party":', text)
+
+
+if __name__ == "__main__":
+    unittest.main()
