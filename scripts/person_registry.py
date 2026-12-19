@@ -1189,18 +1189,23 @@ def mandate_owners(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
     An MdB id is the number the Plenarprotokoll prints as Redner-ID, so a live
     ``mps`` record claims the Redner-IDs among its ``mp_keys``, a partitioned one
     included. The protocols also print an id for someone else (11005304 is Föhr's
-    and stands on Mende's Reden), so a claim counts only where a name printed for
-    the record shares a word with a name the Stammdaten give the id. An id two
-    persons still claim goes to neither. ``rows`` holds current records only: a
-    stale record claims nothing."""
+    and stands on Mende's Reden), so a claim counts only where the names printed
+    for the record share two words, accents aside, with a name the Stammdaten give
+    the id: a given name alone fits too many people. An id two persons still claim
+    goes to neither. ``rows`` holds current records only: a stale record claims
+    nothing."""
+
+    def words(names: Iterable[str]) -> frozenset[str]:
+        return frozenset().union(*(_name_words(_without_accents(name)) for name in names))
+
     claims: dict[str, set[str]] = {}
     for row in rows:
         claimed = {key.split(":")[1] for key in mp_keys(row) if key.startswith("xml:")} & stammdaten_names.keys()
         if not claimed:
             continue
-        printed = frozenset().union(*map(_name_words, printed_names(row)))
+        printed = words(printed_names(row))
         for mdb_id in claimed:
-            if any(printed & _name_words(name) for name in stammdaten_names[mdb_id]):
+            if any(len(printed & words([name])) >= 2 for name in stammdaten_names[mdb_id]):
                 claims.setdefault(mdb_id, set()).add(person_of[row["id"]])
     return {mdb_id: next(iter(persons)) for mdb_id, persons in claims.items() if len(persons) == 1}
 

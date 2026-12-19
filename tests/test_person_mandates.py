@@ -72,18 +72,44 @@ class MandateJoinTests(MandateFixture, unittest.TestCase):
         people, _ = self.collect(conn)
         self.assertIsNone(people["Erna Fremd"]["mandates"])
 
-    # Value: protects=an id two persons can both claim by name goes to neither; fails_when=the first or last claim
-    #   wins; why_new=two holders of one id can share a given name; seam=collect_abgeordnete
-    def test_an_id_two_persons_claim_goes_to_neither(self):
+    # Value: protects=nobody gets the Mandat of a namesake by given name, whether or not the holder of the id is in the
+    #   store; fails_when=one shared word is enough; why_new=a build of some sittings can hold the wrong speaker alone,
+    #   so a second claim never shows the doubt; seam=collect_abgeordnete
+    def test_a_shared_given_name_alone_claims_no_mandat(self):
         labels = {"Karl Müller": "mueller", "Karl Meier": "meier"}
+        for names in (("Karl Meier",), ("Karl Müller", "Karl Meier")):
+            with self.subTest(names=names), self.correction_file(
+                    {"partitions": [{"xml_redner_id": "11000002", "labels": labels}]}):
+                conn = self.open_store(f"{len(names)}.sqlite")
+                for name in names:
+                    self.up(conn, f"speech-{name}", "xml:11000002", name, xml="11000002", mdb=True)
+                self.load(conn, stretch("11000002", "Karl Müller", 20, "SPD", "2021-10-26", None))
+                people, _ = self.collect(conn)
+                self.assertEqual({name: bool(mp["mandates"]) for name, mp in people.items()},
+                                 {name: name == "Karl Müller" for name in names})
+
+    # Value: protects=an id two persons can both claim by name goes to neither; fails_when=the first or last claim
+    #   wins; why_new=two holders of one id can share both given names; seam=collect_abgeordnete
+    def test_an_id_two_persons_claim_goes_to_neither(self):
+        labels = {"Karl Otto Müller": "mueller", "Karl Otto Meier": "meier"}
         with self.correction_file({"partitions": [{"xml_redner_id": "11000002", "labels": labels}]}):
             conn = self.open_store()
             for name in labels:
                 self.up(conn, f"speech-{name}", "xml:11000002", name, xml="11000002", mdb=True)
-            self.load(conn, stretch("11000002", "Karl Müller", 20, "SPD", "2021-10-26", None))
+            self.load(conn, stretch("11000002", "Karl Otto Müller", 20, "SPD", "2021-10-26", None))
             people, log = self.collect(conn)
         self.assertEqual([mp["mandates"] for mp in people.values()], [None, None])
-        self.assertIn("mandates: 0 of 1 MdB ids matched to a person; 1 unmatched: 11000002 Karl Müller", log)
+        self.assertIn("mandates: 0 of 1 MdB ids matched to a person; 1 unmatched: 11000002 Karl Otto Müller", log)
+
+    # Value: protects=a person keeps the Mandat when the Protokoll and the Stammdaten differ only by an accent;
+    #   fails_when=the surname must match letter for letter; why_new=the two print Ahmetović differently;
+    #   seam=collect_abgeordnete
+    def test_an_accent_does_not_cost_the_mandat(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000003", "Adis Ahmetović", xml="11000003", mdb=True)
+        self.load(conn, stretch("11000003", "Adis Ahmetovic", 20, "SPD", "2021-10-26", None))
+        people, _ = self.collect(conn)
+        self.assertTrue(people["Adis Ahmetović"]["mandates"])
 
     # Value: protects=a record this build did not read claims no Mandat; fails_when=the pooled stale evidence enters the
     #   join, where a reviewed same_person entry still leads from its DIP id to the Redner-ID; why_new=collect_abgeordnete
