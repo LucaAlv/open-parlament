@@ -5,7 +5,8 @@ sitting, keyed ``(protocol, vote_id, top_id, top_occurrence)``: ``top_id`` as
 persist stores it (``derive.clean_text``), ``top_occurrence`` counting the TOPs of
 the sitting with that ``top_id`` in item order, as the review sheet
 (``scripts/vote_link_review.py``) counts them. ``heading_starts`` (the first
-``HEADING_CHARS`` characters of the cleaned heading, compared as a prefix) and
+``HEADING_CHARS`` characters of the cleaned heading, compared for equality with ``heading_start`` of
+the sitting's heading, so a headingless TOP is pinned as headingless) and
 ``page_start`` (the TOP's first page) tell a shifted TOP from the reviewed one.
 
 ``verdict`` is ``right`` or ``wrong``; ``pattern`` ``A`` to ``D`` (a cause the
@@ -14,8 +15,9 @@ rule handles) or ``-``; ``action``:
 - ``none``: a right link; the rule must make it.
 - ``rule``: a wrong link a pattern of the rule removes; the rule must not make it.
 - ``drop`` and ``flag``: one-off entries that act on the data (owner decision 2).
-  A drop removes a wrong link the rule makes; a flag keeps a link the review
-  could not settle and gives it the entry's ``note``. Both need a ``note`` and a
+  A drop removes a wrong link the rule makes; a flag keeps a right link the review
+  could not settle for certain and gives it the entry's ``note`` (a link the
+  review judged wrong is dropped, never flagged). Both need a ``note`` and a
   dated source (``sheet YYYY-MM-DD``), which the vote page names.
 
 The entries apply after the rule (``apply``, called by ``vote_links.links``) and
@@ -59,7 +61,7 @@ ENTRY_KEYS = frozenset({
     "protocol", "vote_id", "top_id", "top_occurrence", "heading_starts", "page_start",
     "verdict", "pattern", "action", "note", "evidence", "reviewer", "source",
 })
-_PROTOCOL_RE = re.compile(r"\d{2}/\d{1,3}")
+_PROTOCOL_RE = re.compile(r"[1-9][0-9]/[1-9][0-9]{0,2}")
 _SOURCE_RE = re.compile(r"(?:sheet (\d{4}-\d{2}-\d{2})|plan vote-pr-c)")
 _TEXT_LIMIT = 4000
 
@@ -136,7 +138,7 @@ def check(data: Any, where: str = PATH.name) -> list[Entry]:
             raise ReviewedVoteLinksError(f"{label} must have exactly the keys {', '.join(sorted(ENTRY_KEYS))}")
         protocol = _text(raw, "protocol", label, empty=False)
         if not _PROTOCOL_RE.fullmatch(protocol):
-            raise ReviewedVoteLinksError(f"{label}: protocol {protocol!r} is not WP/NR, e.g. 21/45")
+            raise ReviewedVoteLinksError(f"{label}: protocol {protocol!r} is not the canonical WP/NR without leading zeros, e.g. 21/45")
         vote_id = _text(raw, "vote_id", label, empty=False)
         top_id = _text(raw, "top_id", label, empty=False)
         occurrence = raw["top_occurrence"]
@@ -155,7 +157,7 @@ def check(data: Any, where: str = PATH.name) -> list[Entry]:
             raise ReviewedVoteLinksError(f"{label}: pattern {pattern!r} is not one of {', '.join(PATTERNS)}")
         if action not in ACTIONS:
             raise ReviewedVoteLinksError(f"{label}: action {action!r} is not one of {', '.join(ACTIONS)}")
-        if (verdict, action) not in {("right", "none"), ("wrong", "rule"), ("wrong", "drop"), ("right", "flag"), ("wrong", "flag")}:
+        if (verdict, action) not in {("right", "none"), ("wrong", "rule"), ("wrong", "drop"), ("right", "flag")}:
             raise ReviewedVoteLinksError(f"{label}: a {verdict} link cannot have action {action}")
         if (action == "rule") != (pattern != "-"):
             raise ReviewedVoteLinksError(f"{label}: action rule needs a pattern A to D, and only it has one")
@@ -176,9 +178,22 @@ def check(data: Any, where: str = PATH.name) -> list[Entry]:
     return entries
 
 
+def _object(pairs: list[tuple[str, Any]], where: str) -> dict[str, Any]:
+    """A JSON object, refusing a repeated key (``json.loads`` lets the last one win)."""
+    found: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in found:
+            who = ""
+            if isinstance(found.get("protocol"), str) and isinstance(found.get("vote_id"), str):
+                who = f" (entry {found['protocol']} vote {found['vote_id']})"
+            raise ReviewedVoteLinksError(f"{where} repeats the key {key!r} in one object{who}")
+        found[key] = value
+    return found
+
+
 def parse(text: str, where: str = PATH.name) -> list[Entry]:
     try:
-        data = json.loads(text)
+        data = json.loads(text, object_pairs_hook=lambda pairs: _object(pairs, where))
     except (ValueError, RecursionError) as exc:
         raise ReviewedVoteLinksError(f"{where} is not valid JSON ({exc})") from exc
     return check(data, where)
@@ -331,8 +346,8 @@ def apply(protocol: str, items: list[Mapping[str, Any]], placed: Mapping[str, An
             problem = f"the sitting holds no vote {entry.vote_id}"
         elif (position := sitting.position(entry.top_id, entry.top_occurrence)) is None:
             problem = "the sitting holds no such TOP"
-        elif not sitting.tops[position][1].startswith(entry.heading_starts):
-            problem = f"the TOP's heading no longer starts {entry.heading_starts!r}"
+        elif heading_start(sitting.tops[position][1]) != entry.heading_starts:
+            problem = f"the TOP's heading starts {heading_start(sitting.tops[position][1])!r}, not {entry.heading_starts!r}"
         elif sitting.tops[position][2] != entry.page_start:
             problem = f"the TOP starts on page {sitting.tops[position][2]}, not {entry.page_start}"
         elif (entry.vote_id, position) not in sitting.links:
@@ -369,6 +384,10 @@ def sittings_of_rows(protocols: Iterable[tuple], agenda_items: Iterable[tuple], 
         sitting = Sitting(derive.clean_text(document_number), [], set(), set())
         sittings[sitting.protocol] = by_protocol[str(protocol_id)] = sitting
     positions: dict[str, tuple[Sitting, int]] = {}
+    agenda_items = list(agenda_items)
+    for row in agenda_items:
+        if number(row[2]) is None:
+            raise ValueError(f"agenda item {row[0]} has no item_index")
     ordered = sorted(agenda_items, key=lambda row: (str(row[1]), number(row[2])))
     for item_id, protocol_id, _index, top_id, heading, page in ordered:
         sitting = by_protocol[str(protocol_id)]
@@ -404,7 +423,7 @@ def sittings_of_store(conn: Any) -> dict[str, Sitting]:
 
 def problems(entries: Iterable[Entry], sitting: Sitting) -> list[str]:
     """Each entry of ``sitting`` that no longer holds, as a sentence: its vote
-    or TOP is unknown, the TOP's heading or first page differs, a right link is
+    or TOP is unknown, the TOP's heading (as ``heading_start`` reads it) or first page differs, a right link is
     not made, or a wrong one is; a dropped link is made or its record is
     missing; a flagged link is not made, carries another note, or its record is
     missing. Also each note or drop or flag record the sitting holds that no
@@ -424,8 +443,8 @@ def problems(entries: Iterable[Entry], sitting: Sitting) -> list[str]:
             found.append(f"{entry.label}: the sitting holds no such TOP")
             continue
         _top_id, heading, page = sitting.tops[position]
-        if not heading.startswith(entry.heading_starts):
-            found.append(f"{entry.label}: the TOP's heading no longer starts {entry.heading_starts!r}")
+        if heading_start(heading) != entry.heading_starts:
+            found.append(f"{entry.label}: the TOP's heading starts {heading_start(heading)!r}, not {entry.heading_starts!r}")
         elif page != entry.page_start:
             found.append(f"{entry.label}: the TOP starts on page {page}, not {entry.page_start}")
         elif entry.action == "drop":
@@ -475,7 +494,7 @@ def contested(sitting: Sitting) -> dict[str, list[int]]:
 
 def gate(entries: Iterable[Entry], sittings: Mapping[str, Sitting]) -> dict[str, Any]:
     """The release condition over a store or an export: every link of every
-    contested vote has a holding entry with verdict right (or a flag), and no
+    contested vote has a holding entry with verdict right (a flag is right too), and no
     made link has a wrong entry. Returns ``refusals`` (sentences), ``contested``
     (how many votes), ``reviewed`` (entries checked) and ``skipped`` (entries of
     sittings ``sittings`` does not hold)."""
@@ -497,7 +516,7 @@ def gate(entries: Iterable[Entry], sittings: Mapping[str, Sitting]) -> dict[str,
                 where = f"{protocol} vote {vote_id} {key[2]} #{key[3]}"
                 if entry is None:
                     refusals.append(f"{where}: contested link ({sitting.steps.get(vote_id)}, {len(positions)} TOP(s)) has no reviewed entry")
-                elif entry.verdict != "right" and entry.action != "flag":
+                elif entry.verdict != "right":
                     refusals.append(f"{where}: contested link is reviewed {entry.verdict}")
         # Every entry of the sitting that no longer holds, a made wrong link included.
         refusals += sorted(stale)

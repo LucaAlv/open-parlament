@@ -5444,8 +5444,9 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     dropped = sum(1 for entry in entries if entry.action == "drop")
     flagged = sum(1 for entry in entries if entry.action == "flag")
     if dropped or flagged:
-        text += (f" Als Einzelfall entfernt sind {dropped} Verknüpfungen, als nicht sicher geprüft markiert {flagged} "
-                 "(`vote_link_reviews`).")
+        removed = f"ist 1 Verknüpfung entfernt" if dropped == 1 else f"sind {dropped} Verknüpfungen entfernt"
+        marked = "ist 1 markiert" if flagged == 1 else f"sind {flagged} markiert"
+        text += f" Als Einzelfall {removed}, als nicht sicher geprüft {marked} (`vote_link_reviews`)."
     return text
 
 

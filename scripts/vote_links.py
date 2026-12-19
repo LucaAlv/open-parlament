@@ -66,10 +66,6 @@ BASES = ("drucksache_xml", "drucksache_vorgang", "title", "einzelplan", "drucksa
 #: Every value ``votes.top_link_step`` takes: which step decided a vote's TOPs.
 STEPS = ("none", "match", "call", "einzelplan", "narrowed")
 
-#: The steps after the plain match. A vote they decided, or one linked to two or
-#: more TOPs, is contested: the release gate needs a reviewed entry for each link.
-CONTESTED_STEPS = reviewed_vote_links.CONTESTED_STEPS
-
 #: What the rule reads from the parsed XML. A change of it (a new parse field,
 #: another reading of one) bumps this, so every cached report is re-read from its
 #: XML (``build_site.stale_causes``, cause "votes"). 1: ``called_drucksachen``.
