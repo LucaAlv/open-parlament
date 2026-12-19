@@ -164,6 +164,79 @@ class SpecimenTests(unittest.TestCase):
             self.assertEqual([finding.split(": ")[1] for finding in findings], ["developer-feature"])
 
 
+class LinkedAssetTests(unittest.TestCase):
+    """A built page that links an ``assets/`` file that is not there fails the public-output check."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def missing(self) -> list[str]:
+        return [finding for finding in publication.validate_public_output(self.root) if "missing-asset" in finding]
+
+    def page(self, relative: str, markup: str) -> None:
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(markup, encoding="utf-8")
+
+    def test_a_demo_build_with_the_dev_view_links_only_files_that_exist(self) -> None:
+        demo.build_demo(self.root, include_dev_view=True)
+        self.assertEqual(self.missing(), [])
+
+    def test_a_deleted_stylesheet_is_a_finding_for_each_page_that_links_it(self) -> None:
+        demo.build_demo(self.root, include_dev_view=True)
+        (self.root / "assets" / static.names().css).unlink()
+        found = self.missing()
+        self.assertTrue(any(finding.startswith("dev/komponenten.html:") for finding in found), found)
+        self.assertIn(f"(../assets/{static.names().css})", " ".join(found))
+
+    def test_a_path_that_does_not_reach_the_file_from_the_page_is_a_finding(self) -> None:
+        static.write(self.root)
+        css = static.names().css
+        self.page("index.html", f'<link rel="stylesheet" href="assets/{css}">\n')
+        self.page("protocols/a.html", f'<link rel="stylesheet" href="assets/{css}">\n')
+        self.page("protocols/b.html", f'<link rel="stylesheet" href="../../x/assets/{css}">\n')
+        self.page("protocols/c.html", f'<link rel="stylesheet" href="../assets/{css}">\n')
+        self.page("protocols/d.html", '<img src="../assets/nothing.png">\n')
+        found = self.missing()
+        self.assertEqual(
+            [finding.split(" (")[0] for finding in found],
+            ["protocols/a.html:1: missing-asset", "protocols/b.html:1: missing-asset", "protocols/d.html:1: missing-asset"],
+        )
+
+    def test_what_is_no_link_to_a_local_file_is_no_finding(self) -> None:
+        static.write(self.root)
+        css = static.names().css
+        self.page("index.html", "\n".join((
+            '<link rel="stylesheet" href="https://cdn.example/assets/x.css">',
+            '<script src="//cdn.example/assets/x.js"></script>',
+            f'<link rel="stylesheet" href="assets/{css}?v=2#top">',
+            '<p>&lt;a href=&quot;assets/gone.css&quot;&gt; links nothing</p>',
+            '<p data-src="assets/gone.css">x</p>',
+            '<a href="assets-of-all-kinds.html">x</a>',
+            "<a href='other.html'>assets/ are listed on this page</a>",
+        )))
+        self.assertEqual(self.missing(), [])
+
+    # Value: protects=the public-output check ends in findings, not a traceback; fails_when=a malformed link or an over-long name raises out of the asset check.
+    def test_a_malformed_link_beside_an_asset_link_does_not_stop_the_check(self) -> None:
+        for foreign in ("https://[broken", "//[x/assets/a.css", "https://a\u2100b.de/assets/a.css"):
+            with self.subTest(foreign=foreign):
+                self.page("index.html", f'<a href="{foreign}">x</a> <img src="assets/gone.png">\n')
+                self.assertEqual(self.missing(), ["index.html:1: missing-asset (assets/gone.png)"])
+        self.page("index.html", f'<img src="assets/{"a" * 5000}.png">\n')
+        self.assertEqual(len(self.missing()), 1)
+
+    def test_the_publication_check_refuses_a_site_with_a_missing_asset(self) -> None:
+        demo.build_demo(self.root)
+        publication.validate_publication_directory(self.root)
+        index = self.root / "index.html"
+        index.write_text(index.read_text(encoding="utf-8") + '\n<img src="assets/gone.png">\n', encoding="utf-8")
+        with self.assertRaisesRegex(publication.PublicationStateError, "missing-asset"):
+            publication.validate_publication_directory(self.root)
+
+
 class ValidatorTests(unittest.TestCase):
     def test_a_denied_string_in_css_or_js_is_a_finding(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

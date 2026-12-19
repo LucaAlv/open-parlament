@@ -436,7 +436,7 @@ Common options:
 | `--explain-config` | off | Print effective enrichment configuration with provenance, then exit |
 | `--list-features` | deprecated | Compatibility alias for `--list-capabilities` through `0.5.x` |
 | `--include-dev-view` | off | Include developer markup only in a separate, explicit output directory; also writes the component specimen page `dev/komponenten.html` |
-| `--validate-publication PATH` | none | Validate a completed output tree's manifest and presentation surfaces |
+| `--validate-publication PATH` | none | Validate a completed output tree's manifest and presentation surfaces, and that each file under `assets/` a page links in a quoted `href` or `src` exists (`missing-asset`; a font the stylesheet loads is not checked). Every build without `--include-dev-view` runs the same check at its end |
 | `--api-key KEY` | `DIP_API_KEY` | DIP API key for online fetches |
 | `--limit N` | `0` | Acquire only the newest N protocols of `--protocol-wahlperiode`; `0` means no cap. The catalog is always fetched whole |
 | `--protocol-wahlperiode N` | `0` | Acquire only sittings of this Wahlperiode: `--limit` counts its newest protocols and `--backfill-incomplete` acquires only its gaps; `0` means every Wahlperiode. A plain update with `--limit 0` is not narrowed by it. The catalog is always fetched whole |

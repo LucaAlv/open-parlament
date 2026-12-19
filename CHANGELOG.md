@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.14.0] - 2026-12-19
+
+The check that compares two builds of the site now notices a Fraktion colour on the wrong bar or dot and a hover text on the wrong cell or bar. These were the two known gaps that could have hidden a wrong Fraktion in the coming redesign, and they had to close before the first page changes its look. Two smaller checks are stricter as well. No figure moves and no page changes.
+
+### Added
+
+- **A build fails when a page links a style, script or font file that is not there.** The check of a finished site (`--validate-publication`, and the end of every ordinary build) now looks up each file under `assets/` that a page links, and names the page, the line and the link. It reads the links in the pages, not the fonts a stylesheet loads.
+
+### Changed
+
+- **A Fraktion colour that moves to the wrong bar or dot is reported.** `scripts/compare_page_content.py` compares which Fraktion each bar and dot shows, also when a page turns a colour written into the page into a shared style class, as the redesign will do. A mark for a role or for „fraktionslos“ that turns into a Fraktion is reported too. A colour on an empty table cell is not compared yet.
+- **A hover text that moves to another cell or bar is reported.** Before, only the order of the hover texts counted, so one could move to the neighbouring cell without a difference. The report now also shows the text around the place.
+
+### Fixed
+
+- **The page templates split a tag only where a browser does.** A special space typed by mistake, such as a non-breaking one, counted as a separator when the template was checked but not in the browser. A value could then have added attributes to the tag. No template holds such a character.
+
 ## [0.49.13.0] - 2026-12-19
 
 A Member's page now says when the person sat in the Bundestag and for which Fraktion or Gruppe, and it sorts speeches and votes by Wahlperiode. Dietmar Bartsch's page, for example, used to show 161 speeches and 742 roll-call entries in two unbroken lists, and nothing said that he belonged to no group from 06.12.2023 to 01.02.2024. No figure moves: all 563,589 speech and vote rows on the 1,607 pages are the same as before.
