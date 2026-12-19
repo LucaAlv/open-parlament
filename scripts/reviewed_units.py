@@ -14,7 +14,8 @@ entry with a ``kind``:
   Rede before it, a withheld unit read as ``own_words`` stays withheld. With
   ``reads_as`` it may add ``turns`` (owner decision 2026-12-14): an object from
   a marker number, as the parser counts markers in the unit, to what that turn
-  is (one of ``WITHHOLD_READINGS``). It reads every other speaker's turn the
+  is (one of ``TURN_READINGS``: ``WITHHOLD_READINGS`` but ``zu_protokoll``, which
+  the cut check counts nowhere among nested turns). It reads every other speaker's turn the
   unit holds, and may name a later marker of the unit's own Redner where their
   own text holds a Beitrag (an Erwiderung after a Kurzintervention, 18/83
   Mayer); ``validate_dip_protocol.turn_readings`` checks it against the unit.
@@ -174,6 +175,11 @@ UNIT_KINDS = frozenset({"rede", "kurzintervention", "erwiderung", "erklaerung", 
 #: another unit (``own_words``). Fragestunde and Befragung kinds wait for an entry
 #: that needs one.
 WITHHOLD_READINGS = UNIT_KINDS | {"zwischenfrage", "own_words"}
+#: What a nested turn of a withheld unit may be read as (``turns``): every reading but
+#: ``zu_protokoll``. ``protocol_cut`` counts printed written Reden from contributions and
+#: withheld units only, so a nested turn read so would be reported as an unprinted Rede
+#: zu Protokoll where DIP lists it. No entry reads one so; counting it would change the cut rule.
+TURN_READINGS = WITHHOLD_READINGS - {"zu_protokoll"}
 #: A ``<rede>`` that goes on with the Rede before it in its TOP, which the XML ended
 #: at a remark of the chair (ADR 0004, amendment 2026-11-23 on split Reden): the two are one Rede.
 OWN_WORDS = "own_words"
@@ -194,7 +200,13 @@ WITHHOLD_ENTRY_KEYS = ENTRY_KEYS | {"reads_as"}
 #: What each turn of a withheld unit is, by marker (see the module docstring); it
 #: stands only beside ``reads_as``, on a ``withhold`` or an ``erase`` entry.
 TURNS = "turns"
-TURN_MARKER_RE = re.compile(r"^[1-9]\d*$")
+#: ASCII digits only (``\d`` takes others, so ``"13"`` and ``"1٣"`` would be two keys that ``int()`` folds
+#: into one), and at most 4 of them: ``int()`` raises past 4,300 digits, and the largest stored marker is 19.
+TURN_MARKER_RE = re.compile(r"^[1-9][0-9]{0,3}$")
+#: The sentence both places that refuse an erase and a withhold entry for one unit use
+#: (``_check`` and ``validate_dip_protocol.parse_protocol_xml``), so they cannot drift apart.
+ERASE_WITHHOLD_CONFLICT = ("an erasure withholds the unit already; keep the erase entry alone and move the "
+                           "withhold entry's reads_as, and its turns where it has them, onto it")
 NAME_ENTRY_KEYS = ENTRY_KEYS | {"name"}
 LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 #: A Rede before the first Tagesordnungspunkt (``B<n>``) has no item and no
@@ -256,15 +268,19 @@ class ReviewedUnitsError(Exception):
 
 def check_turns(turns: Any, label: str) -> None:
     """The shape of an entry's ``turns``: a nonempty object from marker numbers
-    to readings (``WITHHOLD_READINGS``). Whether it fits its unit is the parser's
-    check (``validate_dip_protocol.turn_readings``)."""
+    (at most 4 digits) to readings (``TURN_READINGS``). Whether it fits its unit
+    is the parser's check (``validate_dip_protocol.turn_readings``)."""
     if not isinstance(turns, dict) or not turns:
         raise ReviewedUnitsError(f"{label}: turns must be an object from marker numbers to readings, and not empty")
     for marker, reading in turns.items():
         if not TURN_MARKER_RE.fullmatch(marker):
-            raise ReviewedUnitsError(f"{label}: turns: marker {marker!r} is not a marker number (1, 2, ...)")
-        if not isinstance(reading, str) or reading not in WITHHOLD_READINGS:
-            raise ReviewedUnitsError(f"{label}: turns: {reading!r} is not one of {', '.join(sorted(WITHHOLD_READINGS))}")
+            shown = marker if len(marker) <= 20 else marker[:20] + "..."
+            raise ReviewedUnitsError(f"{label}: turns: marker {shown!r} is not a marker number (1, 2, ..., at most 4 digits)")
+        if reading == "zu_protokoll":
+            raise ReviewedUnitsError(f"{label}: turns: zu_protokoll is no reading for a nested turn; the cut check counts no "
+                                     "printed written Rede among nested turns")
+        if not isinstance(reading, str) or reading not in TURN_READINGS:
+            raise ReviewedUnitsError(f"{label}: turns: {reading!r} is not one of {', '.join(sorted(TURN_READINGS))}")
 
 
 def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
@@ -379,8 +395,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
     both = sorted(erased & withheld)
     if both:
         raise ReviewedUnitsError(f"{where}: {' '.join(both[0])} has both erase and withhold entries; "
-                                 "an erasure withholds the unit already; keep the erase entry alone and move the "
-                                 "withhold entry's reads_as onto it")
+                                 + ERASE_WITHHOLD_CONFLICT)
     return by_sitting
 
 
@@ -428,8 +443,17 @@ def load(path: Path = PATH) -> dict[str, list[dict[str, str]]]:
     must stop before any sitting is touched call this at startup."""
     path = Path(path)
     if path not in _cache:
+        def no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            # The last of two equal keys would silently win (a marker written twice in turns).
+            seen: set[str] = set()
+            for key, _value in pairs:
+                if key in seen:
+                    raise ReviewedUnitsError(f"{path.name}: the key {key!r} appears twice in one object")
+                seen.add(key)
+            return dict(pairs)
+
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
         except FileNotFoundError as exc:
             # The file is checked in. Read as empty, a deleted or renamed list
             # would release every reviewed Rede on the next repersist (P3c).
