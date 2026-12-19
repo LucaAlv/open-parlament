@@ -213,7 +213,7 @@ It never publishes. `.context/store-update/report.md` says what the last run fet
 python3 scripts/update_store.py run
 ```
 
-**When a check fails,** the store stays as it is, a notification says so, and the report lists what to decide. A speech whose kind differs from DIP's, for example, needs an entry in `scripts/reviewed_units.json`. Commit it (for the daily job, merge it to `main`), and the next run goes on with the held copy, so the sittings in it are not fetched a second time. A held update is also checked again when DIP has a further sitting, and once a day while DIP has not indexed one of its sittings. Otherwise the runs do nothing and send no further notification. If the store or a cached file beside it changed in the meantime, the next run starts over from the store. To put the held copy in place as it is, for example after a replaced protocol file moved figures it should move:
+**When a check fails,** the store stays as it is, a notification says so, and the report lists what to decide. A speech whose kind differs from DIP's, for example, needs an entry in `scripts/reviewed_units.json`. Commit it (for the daily job, merge it to `main`), and the next run goes on with the held copy, so the sittings in it are not fetched a second time. A held update is also checked again when DIP has a further sitting, and once a day while DIP has not indexed one of its sittings. Otherwise the runs do nothing, and they notify again only if macOS did not take the last notification. If the store or a cached file beside it changed in the meantime, the next run starts over from the store. To put the held copy in place as it is, for example after a replaced protocol file moved figures it should move:
 
 ```bash
 python3 scripts/update_store.py accept
@@ -221,7 +221,7 @@ python3 scripts/update_store.py accept
 
 `run --fresh` throws the held copy away and starts again from the store.
 
-A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again after a week. What it gains goes in and is named in the report. A value that changed or disappeared holds the update. If the source does not deliver such a sitting this time, the other sittings still go in, and the report names it and the reason. If DIP stops answering, or the build refuses the file it fetched, the update stops and the store stays as it is.
+A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again after a week. What it gains goes in and is named in the report. A value that changed or disappeared holds the update. If the source does not deliver such a sitting this time, or the replaced file of a sitting the store already holds, the other sittings still go in, and the report names it and the reason; it is tried again after a week. If DIP stops answering, or the build refuses the file it fetched, the update stops and the store stays as it is.
 
 **The daily job (macOS).** This sets up a `launchd` job that runs the update every day at 04:00, or when the Mac next wakes:
 

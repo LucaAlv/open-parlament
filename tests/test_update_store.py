@@ -286,6 +286,65 @@ class RefetchTests(UpdateStoreTestCase):
         self.assertNotIn("21/7", self.report())
         self.assertEqual(self.tools.notices, ["Store updated: 21/110, 21/111."])
 
+    # Value: protects=a stored cut sitting whose replaced file cannot be fetched does not keep the new ones out either, and is tried weekly; fails_when=it counts as new, so every daily run stops, or each night clones and checks the store for nothing; why_new=only sittings to fetch again could be skipped (review, 2026-12-19); seam=main with the build's own summary lines, on three dates; no_claim=that the check counts a replaced file as new (ToolsTests)
+    def test_a_replaced_file_that_cannot_be_fetched_does_not_stop_the_new_ones(self) -> None:
+        self.the_build_skips("21/109")
+        self.tools.missing = update_store.Missing(["21/109", "21/110", "21/111"], [], [])
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.sittings(), sorted(NEW))
+        self.assertIn("Fetched: 21/110, 21/111\n", self.report())
+        self.assertIn("## Not fetched again\n\n- 21/109: source_unavailable\n", self.report())
+        self.tools.missing = update_store.Missing(["21/109"], [], [])
+        self.tools.commands.clear()
+        self.main("run", now=NOW + timedelta(days=6))
+        self.assertEqual(self.tools.commands, [])
+        self.main("run", now=NOW + timedelta(days=7))
+        self.assertEqual(self.tools.steps()[0], "update")
+
+    # Value: protects=an update held while a replaced file could not be fetched goes on saying that it waits; fails_when=the weekly wait for that file hides it behind "nothing to fetch"; why_new=the wait came with the test above; seam=main on three days
+    def test_a_held_update_still_waits_although_a_file_could_not_be_fetched(self) -> None:
+        self.main("run")
+        self.the_build_skips("21/109")
+        self.tools.missing = update_store.Missing(["21/109"], [], [])
+        self.tools.exit_codes["gate"] = 1
+        self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
+        self.assertIn("still waits for a decision", self.main("run", now=NOW + timedelta(days=2))[1])
+
+    # Value: protects=what an earlier run fetched into the held copy stays a gain when the next fetch of that sitting fails; fails_when=it reads as a figure that moved unseen, so the update waits for a person for a false reason; why_new=the failed sitting left the list of those fetched again (review, 2026-12-19); seam=main on two days over two real stores
+    def test_what_the_held_copy_gained_stays_a_gain_when_the_next_fetch_fails(self) -> None:
+        self.fetch_brings(protocols=NEW, votes=[("v9", "2026-03-04", "21/109", "yes", "SPD")])
+        self.tools.missing = update_store.Missing(["21/110", "21/111"], ["21/109"], [])
+        self.tools.exit_codes["gate"] = 1
+        self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+        self.assertEqual(self.main("run")[0], update_store.HELD)
+        self.assertNotIn("moved in", self.report())
+        del self.tools.exit_codes["gate"]
+        self.the_build_skips("21/109")
+        self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+        code, output = self.main("run", now=NOW + timedelta(days=1))
+        self.assertEqual(code, 0, output)
+        self.assertIn("Fetched: 21/110, 21/111, 21/109\n", self.report())
+        self.assertIn("## Added to sittings the store already held\n\n- 21/109", self.report())
+        self.assertNotIn("Not fetched again", self.report())
+
+    # Value: protects=what counts as fetched is what the copy at hand holds, also a new sitting; fails_when=a new sitting in the held copy that cannot be fetched a second time stops the run, or a copy made anew trusts the fetches of the one thrown away; why_new=two mutations survived (review, 2026-12-19); seam=main on two days, with and without --fresh
+    def test_only_the_copy_at_hand_counts_as_fetched(self) -> None:
+        for number, options, expected in (("21/110", (), 0), ("21/110", ("--fresh",), 2), ("21/109", ("--fresh",), update_store.HELD)):
+            with self.subTest(number, options=options):
+                self.setUp()
+                self.fetch_brings(protocols=NEW, votes=[("v9", "2026-03-04", "21/109", "yes", "SPD")])
+                self.tools.missing = update_store.Missing(["21/110", "21/111"], ["21/109"], [])
+                self.tools.exit_codes["gate"] = 1
+                self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+                self.main("run")
+                del self.tools.exit_codes["gate"]
+                self.the_build_skips(number)
+                self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+                code, output = self.main("run", *options, now=NOW + timedelta(days=1))
+                self.assertEqual(code, expected, output)
+
     # Value: protects=a sitting nothing was fetched for may not change; fails_when=what moved in it reads as what the fetch added; why_new=the sitting stays in the list of those fetched again; seam=main over two real stores
     def test_a_sitting_not_fetched_again_may_not_gain_anything(self) -> None:
         self.fetch_brings(protocols=NEW, votes=[("v9", "2026-03-04", "21/109", "yes", "SPD")])
@@ -792,6 +851,16 @@ class InterruptedTests(UpdateStoreTestCase):
         self.tools.exit_codes.clear()
         self.assertEqual(self.main("run")[0], 0)
         self.assertTrue((self.site / "marker").exists())
+
+    # Value: protects=a command refused because a run is at work says nothing about the store, which that run may just have replaced; fails_when=it prints "The store is unchanged" after the exchange; why_new=accept said so (review, 2026-12-19); seam=main called from inside a swap
+    def test_a_refused_second_command_does_not_call_the_store_unchanged(self) -> None:
+        seen, crosscheck = [], update_store.build_site.log_seat_crosscheck
+        with mock.patch.object(update_store.build_site, "log_seat_crosscheck", lambda path: (seen.append((self.main("accept"), self.sittings())), crosscheck(path))):
+            self.assertEqual(self.main("run")[0], 0)
+        (((code, output), found),) = seen
+        self.assertEqual((code, found), (2, sorted(NEW)))
+        self.assertIn("another run is at work", output)
+        self.assertNotIn("unchanged", output)
 
     # Value: protects=two runs never work in one directory; fails_when=a run by hand and the daily job overlap; why_new=the job is unattended; seam=main called while the gate of another run is at work
     def test_a_second_run_at_the_same_time_is_refused(self) -> None:

@@ -352,7 +352,7 @@ class Update:
         self.problems: list[str] = []
         #: What --publish would refuse, or what this run left out. It holds nothing.
         self.notes: list[str] = []
-        #: Sittings to fetch again that the build could not acquire, and why. The store keeps what it has of them.
+        #: Sittings of the store that the build could not fetch again, and why. The store keeps what it has of them.
         self.unfetched: dict[str, str] = {}
         #: What sittings fetched again gained, every older value standing.
         self.gained: list[str] = []
@@ -479,7 +479,7 @@ class Update:
         if not fresh and self.state.get("candidate_base") == base and store_path(self.candidate).is_file():
             print(f"[update-store] going on with {self.candidate}")
         else:
-            self.save_state(candidate_base=None)
+            self.save_state(candidate_base=None, fetched=[])
             with person_registry.writer_lock(store_path(self.site)):
                 clone_site(self.site, self.candidate)
             self.save_state(candidate_base=base)
@@ -509,11 +509,13 @@ class Update:
 
     def due(self, missing: Missing) -> bool:
         last = self.since(self.state.get("last_update"))
-        return bool(missing.new) or bool(missing.again) and (last is None or last >= RETRY_AFTER)
+        # A replaced file of a stored sitting that the last run could not fetch is not worth a run each night.
+        tried = set() if self.state.get("held") else set(self.state.get("unfetched") or [])
+        return bool(set(missing.new) - tried) or bool(missing.new or missing.again) and (last is None or last >= RETRY_AFTER)
 
     def fetch(self, missing: Missing) -> Missing:
-        """Fetch into the candidate. Returns ``missing`` without the sittings to fetch
-        ``again`` that could not be: those are tried anew after RETRY_AFTER."""
+        """Fetch into the candidate. Returns ``missing`` without the sittings of the
+        store that could not be fetched again: those are tried anew after RETRY_AFTER."""
         # The build drops cached person records after dip_cache.PERSON_MAX_AGE_DAYS, and the
         # gate rebuilds the list of persons from them. The lists also spare a request per person.
         newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
@@ -523,16 +525,20 @@ class Update:
         if old_schema(self.candidate):  # the online build refuses one; only a replay upgrades it
             self.require("upgrade", *replay)
         again = [flag for number in sorted(self.unindexed_in(self.candidate)) for flag in ("--dossier-document-number", number)]
+        fetched = set(self.state.get("fetched") or [])  # by an earlier run, into this same copy
         code = self.step("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)
         if code:
             skipped = skipped_sittings((self.logs / "update.log").read_text(encoding="utf-8", errors="replace"))
-            if skipped is None or not skipped.keys() <= set(missing.again):
+            if skipped is None or not skipped.keys() <= sittings(self.site) | fetched:
                 raise self.stopped("update", code)
-            self.unfetched = skipped
+            self.unfetched = {number: reason for number, reason in skipped.items() if number not in fetched}
+        missing = replace(missing, new=[number for number in missing.new if number not in self.unfetched],
+                          again=[number for number in missing.again if number not in self.unfetched])
+        self.save_state(unfetched=sorted(self.unfetched), fetched=sorted(fetched.union(missing.new, missing.again)))
         # The fetch reads only the new files. The replay reads every cached one with
         # today's rules and reviewed lists, so the store comes from one version of the code.
         self.require("replay", *replay)
-        return replace(missing, again=[number for number in missing.again if number not in self.unfetched])
+        return missing
 
     def check(self, missing: Missing) -> None:
         held = sittings(self.candidate)
@@ -775,9 +781,10 @@ def main(argv: Sequence[str] | None = None, *, tools: Tools | None = None, now: 
         if not isinstance(exc, (UpdateError, person_registry.RegistryError, compare_store_values.CompareError, OSError)):
             traceback.print_exc()
         print(f"error: {exc}", file=sys.stderr)
-        if args.command in ("run", "accept"):
+        quiet = getattr(exc, "quiet", False)
+        if args.command in ("run", "accept") and not quiet:  # another run at work may have just replaced the store
             print(update.outcome, file=sys.stderr)
-        if args.command == "run" and not getattr(exc, "quiet", False):
+        if args.command == "run" and not quiet:
             tools.notify(f"The store update failed. {update.outcome} {exc}")
             with suppress(OSError):  # a full disk; the notification is out
                 update.report_failure(exc)
