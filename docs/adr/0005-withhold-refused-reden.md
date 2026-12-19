@@ -41,7 +41,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 
 ## Releases (D5, D9)
 
-- **The run summary** names every Rede a rebuild newly withholds or no longer withholds.
+- **The run summary** names every Rede a rebuild newly withholds or no longer withholds, and every nested Rede that newly or no longer counts.
 - **The release manifest** lists every withheld Rede (`withheld_reden`). A release refuses a manifest without the list, with a malformed one, or with one that differs from the exported `withheld_units` rows; a previous manifest needs it from export format 17 on.
 - **The release manifest also lists every nested Rede that counts** (`withheld_nested_reden`, by Sitzung, Rede-ID of the unit and marker): a turn of another Redner inside a withheld unit that the unit's entry reads as a whole Rede (`withheld_turns.would_be`). A release refuses a manifest without the list, with a malformed one, or with one that differs from the exported `withheld_turns` rows; a previous manifest needs it from export format 40 on. One before that did not say which nested Reden counted, so the changelog says the change is not known.
 - **The changelog** names the ones a release adds and releases, and the nested Reden that newly or no longer count.
