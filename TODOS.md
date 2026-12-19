@@ -2322,24 +2322,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ## Abgeordnete
 
-### Link `mdb_zugehoerigkeiten` to the MP pages
-
-**What:** `mdb_zugehoerigkeiten.mdb_id` is the same number as the protocol XML Redner-ID (`mps.xml_redner_id`; checked on Dobrindt 11003516 and Kraft 11004792). Join the two through the person registry. Each Personenseite then shows its Mandat dates and its Zugehörigkeit history per Wahlperiode, and R1/R3 can take the Fraktion of a Rede's or Stimme's date instead of the representative record's.
-
-Done when:
-- a Personenseite lists its Mandate and Zugehörigkeiten from the store;
-- the join's unmatched ids are counted in the build log.
-
-**Why:** Left out of C1 by design: the seat counts need no person link.
-
-**Context:**
-- **Redner-ID collision:** one Redner-ID can name two people (Completed, "The Bundestag XML gives one Redner-ID to two people (11005304)"). Guard that case.
-- **Government MdBs:** government MdBs without a roster row have Stammdaten rows, which ties in with "List MdBs in a government office as Abgeordnete".
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** None
-
 ### Placeholder Redner ids put one speaker on two Personenseiten
 
 **What:** (2026-11-25, v0.46.53.0: 14 MdBs, Dahmen among them, are joined by a reviewed `same_person` entry, see `docs/source-errors.md` E15. The government members, Bundesrat members and guests are open and can use one once the owner decides on government roles; the figures below predate it.) (Re-measured 2026-11-12 on the fresh 718-sitting store: 93 placeholder records, 89 with Reden; Dahmen 7/37 and Giffey 34 unchanged. The other per-person figures below predate #141.) 98 `mps` records have an `xml:99999…` key, a placeholder-looking Redner id in the Bundestag XML. 86 of them are a person of their own although the same name also has another person, holding 463 Reden and 1,423 other Beiträge. Examples: Svenja Schulze (48 Reden, 262 Beiträge), Dr. Franziska Giffey (34, 119), Klara Geywitz (27, 157), Dr. Janosch Dahmen (7 Reden under `999990105`, 37 on his main page). Measured 2026-11-05 on e7b06f3: the same in a store-less build and an upgraded store, and E4 does not touch it. Since 2026-11-07 the records `xml:999990108`, `xml:999990124`, `xml:999990127`, `xml:999990134` and `xml:999990141` are gone (`docs/source-errors.md` E7, C8). So for Widmann-Mauz, Kramme and Ferlemann this decision was taken ahead of it: their Staatssekretär units are on their main pages, because no record could stay on an id shared with someone else. Object here if that is wrong for them.
@@ -2427,23 +2409,54 @@ Done when:
 **Priority:** P3 ((a) and (b) P2 if an entry is ever revised)
 **Depends on:** None
 
-### Group MP pages by Wahlperiode and write abgeordnete.json without indent
+### Take the Fraktion of the date in R1, R3 and the head of a Personenseite
 
-**What:** Group or page the speech and vote rows on each MP page by Wahlperiode, and write `data/abgeordnete.json` without `indent=2`.
+**What:** R1 and R3 count a Rede or Stimme for the Fraktion of the person's representative record, and the head of a Personenseite shows that Fraktion too. `mdb_zugehoerigkeiten` gives the one of the date, and `person_registry.mandate_owners` gives the person for an MdB id. Use both. Report every figure that moves, old and new.
 
-**Why:** After A3 a long-serving MdB shows up to twelve years of Reden and roll-call votes in one list, and the JSON grows with them (A3 review D9, 2026-10-19). Sizes after A3: measured in the A3 Phase 4 check.
-
-**Context:** MP detail page `render_abgeordnete_detail` (`scripts/build_site.py:9902`); JSON dump `:10102`.
+**Why:** Split off from "Link `mdb_zugehoerigkeiten` to the MP pages" (2026-12-19), because it moves published figures. Today the head differs from the latest Zugehörigkeit in the table on 8 pages, Sekmen and Pau among them.
 
 **Effort:** M
 **Priority:** P3
-**Depends on:** A3 (v1 coverage)
+**Depends on:** None
+
+### Mandate on Personenseiten: what the first version leaves open
+
+**What:** Left from the section "Mandate und Zugehörigkeit" and the lists by Wahlperiode (2026-12-19). No current figure or row is wrong because of them.
+
+1. **29 pages say "Nicht zugeordnet".** For 25 of them the MdB-Stammdaten hold the person under the same name.
+   - 8 hold only a placeholder Redner-ID: Träger 999190001, Bähr-Losse 999980100, Hajek 999980101, Höschel 999980102, Warken 999980202, Natterer 999990104, Nordt 999990107 and Gohl 999990110. A reviewed `same_person` entry in `scripts/person_corrections.json` with the real Redner-ID first would join each.
+   - Mende's page holds 11005304, which is Föhr's. His own is 11005303, which no `mps` row has.
+   - 16 have no Redner-ID at all. 7 of these are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen. Träger and Warken above are split the same way.
+   - The other 4 have no entry to assign: Naser, Stefan Glaser and Winter entered after the Stand of 29.04.2026, and Königshaus held no Mandat from WP 18 on.
+   - Not among the 29: 16 pages that show no section at all although another page under the same name shows the Mandate (the adversarial review of 2026-12-19, matched by name only). They hold only Reden with a Sprechrolle, so `is_mdb` is false and `mandates` is `[]`: Scholz and Pistorius (2 pages each), Svenja Schulze, Faeser, Klöckner, Maas and Altmaier among them. The split is older than the section; see "Placeholder Redner ids put one speaker on two Personenseiten". Check Michael Müller, who may be a namesake.
+2. **`mandate_owners` reads only the first id of a `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 15 entries today put the Redner-ID first.
+3. **"fraktionslos" can be an absence in the file.** `derive` calls a Mandat day without a membership fraktionslos, and the page repeats it. The file of 29.04.2026 has no such day.
+4. **A vote before WP 18** would make the page say that the MdB-Stammdaten name no Mandat in WP 17, although the store just does not load it. The store holds no such vote.
+5. **Votes inside a Wahlperiode are not strictly newest first on 773 pages.** `collect_abgeordnete` appends the votes of a person's records one after the other and sorts only the Reden. The old single list had the same order.
+6. **"Weitere Beiträge" is still one list,** up to 889 links on one page.
+7. **Test gaps:** two Mandate of one person in one Wahlperiode with a gap between them, a person whose only matching name is an older one (of the record or of the Stammdaten), Reden in a Wahlperiode without a Mandat (the note speaks of Stimmen only), and the Mandat dates under the Wahlperiode below 760px. Personenseiten have no automated browser check. Two more: a vote whose sitting number gives no Wahlperiode must not reach the "kein Mandat" note (without the `{"unbekannt"}` guard in `render_mandates_section` the page crashes; the store holds no such vote), and the order of several such notes.
+8. **Print comment:** the comment above `.spark-table::details-content` in `scripts/build_site.py` calls that rule "the site's one opt-in print rule for a details". `.wp-group` in `abgeordnete_styles` is a second one. Name both once the display-fixes branch is merged.
+9. **Browsers without `::details-content` print a closed Wahlperiode as its summary line alone** (`.wp-group` in `abgeordnete_styles`). Before the groups, the page printed every Rede and vote there too. Decide whether that stays as progressive enhancement or a `beforeprint` handler opens the groups; the site's other closed lists with this print rule raise the same question.
+10. **"Wahlperioden" in the Überblick can name a Wahlperiode the table does not, and the other way round** (19 pages). Eva Högl's says 18, 19, 20, the table has her Mandate in 18 and 19; Henning Otte's says 18, 19, 20, the table adds 21. The field is DIP's list and older than the table. A label that names DIP would settle it (`render_abgeordnete_detail`).
+11. **DESIGN.md, "It names what the rows were read from", counts three sources of a person page.** The intro also names bundestag.de (votes) and the Plenarprotokolle, and DIP and abgeordnetenwatch.de share one line there instead of one each. The sentence before this branch ("two sources") had the same fault.
+12. **A Member whose surname changed can lose the Mandat in a small build.** `mandate_owners` gives a Mandat only to a person whose printed name shares two words with the Stammdaten name. A build that holds only one spelling of a changed name then says "Nicht zugeordnet". The owner accepted this gap for the first version (2026-12-19). The full store gives the same 1,473 persons under the old one-word rule and the new one.
+   - Measured on the reference store, taking each printed spelling alone: 11 real holders missed, 1 under the old rule. Neither rule gave a Mandat to a wrong person.
+   - Idea: split double surnames at the hyphen inside the local `words()` helper. That leaves 5 missed: Obermeier/Bartz, Benkstein/Lenk, Krampe/Köstering, Ulrich/Uli Grötsch, and one record printed only as "Dr. h. c.".
+   - The full surname changes need the earlier names. `_mandate_stretches` (`scripts/derive.py`) takes the name on the first day of a membership stretch, so a name that changes inside a stretch is not in the table.
+13. **Two legal texts do not name the new use of the MdB-Stammdaten** (docs audit, 2026-12-19). Nothing in them is false.
+   - `LICENSE-DATA.md` and `LICENSE-DATA.de.md` name seat counts and vote corrections as uses, but not the Mandate on the Personenseiten.
+   - The plan in `docs/adr/0003-licences-and-impressum.md` for an objection by the Bundestag names the seat tables and the vote corrections. The Mandate section and `mandates` in `data/abgeordnete.json` would have to go too.
+14. **The join rule is documented only in code.** `docs/stable-ids.md`, "Registry and matching", should say that an MdB id goes to a person by a shared Redner-ID plus two shared name words, and to neither of two persons who claim it.
+
+**Effort:** S each
+**Priority:** P3
+**Depends on:** None
 
 ### Store DIP `person_roles` so a Rede without a Zusammenschluss uses the Zugehörigkeit of its Wahlperiode
 
 **What:** ADR 0001 says a Rede whose Plenarprotokoll names no Zusammenschluss counts for the speaker's Zugehörigkeit on the date of the Sitzung. The store keeps no membership history: `mps.person_roles_json` is DIP's `funktion` list, and `compact_person` drops DIP's `person_roles` (fraktion and Wahlperiode per role). The Rede therefore counts for the speaker's party as the store holds it. Keep `person_roles`, and let `derive` pick the role of the Rede's Wahlperiode.
 
-**Update 2026-11-01:** `mdb_zugehoerigkeiten` (C1) holds the Zugehörigkeit per day, keyed by the Redner-ID number. With "Link `mdb_zugehoerigkeiten` to the MP pages", the Rede's date can pick it directly, and DIP's `person_roles` are no longer needed for this.
+**Update 2026-11-01:** `mdb_zugehoerigkeiten` (C1) holds the Zugehörigkeit per day, keyed by the Redner-ID number. With "Take the Fraktion of the date in R1, R3 and the head of a Personenseite", the Rede's date can pick it directly, and DIP's `person_roles` are no longer needed for this.
 
 **Why:** Measured 2026-09-29: only 1 Rede (20/109 ID2010905000) has neither a Zusammenschluss nor a Sprechrolle, so the approximation costs almost nothing today; `compare_store_values.py` reports the count so it stays visible.
 
@@ -3189,7 +3202,7 @@ Pre-landing review of 23629a5 (specialists, red team, Claude adversarial; Codex 
 The rule in `derive.refile_vote_members` moved 100 Stimmen in 55 roll-calls (2026-11-05, `docs/plans/e4-refiled-votes-old-new.tsv`). Nothing here moves a known figure:
 1. **`data/bills.json` and a bill page's raw block show the page's `fractions`.** They dump the report's vote as it is, with the `refiled_to` marks beside the counts, so a reader summing `fractions` there gets the Bundestag page's figures, not the store's. No bill page renders group counts. Either give the dump `derive.filed_fractions` or say so in the data docs.
 2. **27 member names (3,073 rows) find no Stammdaten name, and 10 (927 rows) match a name only in another Wahlperiode** (measured 2026-11-05 on the E4 replay, 425,322 rows; the same on the fresh reference store, 2026-11-12). Examples: Dagdelen/Dağdelen, Özoguz/Özoğuz, Merkel "Angela Dorothea"; Wadephul and Kemmer in the second group, with Breilmann and Zschau, who joined after the Stand. They keep the page's group. The cross-check would show a misfiling among them as `shift_between_groups`, and shows none today. A stored link from a vote member to the MdB id (via the registry) would replace the name match.
-3. **`mps.party_id` keeps the page's group on purpose,** because the registry reads it as name-and-party evidence. Passing the corrected group split Pasemann's Reden from his Stimmen and moved Heßenkemper's page in the first replay. So "Fraktion" on a Personenseite can still rest on a misfiled vote row (Kamann, Bülow). Those pages need the Zugehörigkeit from the Stammdaten, which "Link `mdb_zugehoerigkeiten` to the MP pages" covers.
+3. **`mps.party_id` keeps the page's group on purpose,** because the registry reads it as name-and-party evidence. Passing the corrected group split Pasemann's Reden from his Stimmen and moved Heßenkemper's page in the first replay. So "Fraktion" on a Personenseite can still rest on a misfiled vote row (Kamann, Bülow). Those pages need the Zugehörigkeit from the Stammdaten, which "Take the Fraktion of the date in R1, R3 and the head of a Personenseite" covers.
 4. **The panel note is plain body text.** Its look belongs to "Apply DESIGN.md to the site".
 
 **Effort:** S
@@ -3854,6 +3867,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Link `mdb_zugehoerigkeiten` to the MP pages: v0.49.13.0, 2026-12-19, branch `claude/mp-mandates-1607e1`. Each Personenseite lists its Mandate and Zugehörigkeiten since WP 18, and the build log names the ids that match nobody. What it leaves open is under "Mandate on Personenseiten: what the first version leaves open"; R1, R3 and the head have an entry of their own.
+- Group MP pages by Wahlperiode and write abgeordnete.json without indent: v0.49.13.0, 2026-12-19, branch `claude/mp-mandates-1607e1`. Reden and votes stand in one group per Wahlperiode, the newest open; `abgeordnete.json` goes from 225.0 to 190.0 MB.
 - Daten's scroll regions: what the landing review left open: v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. All four items are done. What Daten still lacks is under "Print, titles and Daten: what the display fixes of 2026-12-19 leave open".
 - A page in the dark theme prints light text on white paper: v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. The shared dark rules apply on screen only. Three pages' own dark rules still reach print: "Print, titles and Daten: what the display fixes of 2026-12-19 leave open", item 2.
 - An agenda item with only a label renders an empty heading (2026-12-17): v0.49.11.0 (PR #311), 2026-12-19, branch `claude/display-fixes-1e7847`. The label is the card's title. The same gap outside the card is item 1 of "Print, titles and Daten: what the display fixes of 2026-12-19 leave open".

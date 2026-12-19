@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.13.0] - 2026-12-19
+
+A Member's page now says when the person sat in the Bundestag and for which Fraktion or Gruppe, and it sorts speeches and votes by Wahlperiode. Dietmar Bartsch's page, for example, used to show 161 speeches and 742 roll-call entries in two unbroken lists, and nothing said that he belonged to no group from 06.12.2023 to 01.02.2024. No figure moves: all 563,589 speech and vote rows on the 1,607 pages are the same as before.
+
+### Added
+
+- **Each Member's page lists the person's Mandate since the 18th Wahlperiode.** The new section „Mandate und Zugehörigkeit“ gives the dates of each Mandat and every change of Fraktion or Gruppe. The source is the Bundestag's file of members (MdB-Stammdaten, Stand 29.04.2026). 1,473 pages have the table.
+- **A page says so when the dates are missing.** 29 pages of people who voted or sat as Members read „Nicht zugeordnet“, because no entry of the file could be tied to them. A note also names each Wahlperiode in which someone voted but has no Mandat in the file. Today that is so for Michael Breilmann and Katrin Zschau, who joined after the file's date.
+- **`data/abgeordnete.json` holds the same dates.** New fields are `mandates` and `mandates_stand` for each person, and `document_number` for each vote.
+
+### Changed
+
+- **Speeches and votes stand in groups by Wahlperiode.** The newest group is open and the older ones are closed, each with its count. In current browsers a printed page shows every group; older ones print a closed group as its heading only.
+- **`data/abgeordnete.json` is smaller.** It is written without indentation, so it goes from 225.0 to 190.0 MB although it holds more.
+- **The Quellen page names the new use of the MdB-Stammdaten.** It also says when a page shows the day before as the end of a Mandat: when another Mandat of the same Fraktion or Gruppe begins on that last day, in the same Wahlperiode.
+
 ## [0.49.12.0] - 2026-12-19
 
 The last check before a data release now catches outdated and mistyped entries in the hand-reviewed list of links between roll-call votes and agenda items. Until now some of them got past it. No figure moves. No wrong link was found in the current data, and all 436 entries hold as before.
