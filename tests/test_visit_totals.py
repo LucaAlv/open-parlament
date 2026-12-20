@@ -9,9 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import _support
 import visit_totals
@@ -20,17 +18,17 @@ FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.6; rv:133.0) Gecko/20100101
 GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 
 
-def line(uri: str, *, at: str = "2026-12-18T12:00:00", status: int = 200, agent: str | None = FIREFOX, method: str = "GET") -> str:
-    """One request as Uberspace's manual shows it (u8manual.uberspace.de/web_logs); ``at`` is UTC."""
+def line(uri: str, *, at: str = "2026-12-18T13:00:00.000+0100", status: int = 200, agent: str | None = FIREFOX, method: str = "GET") -> str:
+    """One request as Uberspace's access log holds it: the fields and the form of the time are
+    those of the sample line in its manual (https://u8manual.uberspace.de/web_logs/, 2026-11-10)."""
     headers = {"Accept-Language": ["de-DE"], "Referer": ["https://example.org/?q=geheim"]}
     if agent is not None:
         headers["User-Agent"] = [agent]
-    stamp = datetime.fromisoformat(at).replace(tzinfo=timezone.utc).astimezone(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%dT%H:%M:%S.428%z")
     return json.dumps({
-        "level": "info", "ts": stamp, "logger": "http.log.access", "msg": "handled request",
-        "request": {"client_ip": "203.0.0.0", "remote_ip": "203.0.0.0", "proto": "HTTP/2.0", "method": method,
+        "level": "info", "ts": at, "logger": "http.log.access.op", "msg": "handled request",
+        "request": {"client_ip": "203.0.0.0", "proto": "HTTP/2.0", "method": method,
                     "host": "open-parlament.de", "uri": uri, "headers": headers},
-        "duration": 0.01, "size": 1234, "status": status,
+        "bytes_read": 0, "user_id": "", "duration": 0.01, "size": 1234, "status": status,
     }) + "\n"
 
 
@@ -103,11 +101,11 @@ class VisitTotalsTests(unittest.TestCase):
 
     # Value: protects=each request counts once over all the files the log is cut into; fails_when=a second run adds to the first, a rotated file is left out, or a file that is there plain and packed counts twice; why_new=the job reads the same seven days every time; seam=main run twice over made-up logs; no_claim=the names Uberspace gives rotated files
     def test_rotated_logs_count_once_however_often_the_job_runs(self) -> None:
-        older = line("/puls.html", at="2026-12-18T08:00:00") + line("/puls.html", at="2026-12-18T09:00:00")
-        self.write(line("/puls.html", at="2026-12-18T20:00:00"))
+        older = line("/puls.html", at="2026-12-18T09:00:00.000+0100") + line("/puls.html", at="2026-12-18T10:00:00.000+0100")
+        self.write(line("/puls.html", at="2026-12-18T21:00:00.000+0100"))
         self.write(older, name="access.log.1")
         (self.logs / "access.log.1.gz").write_bytes(gzip.compress(older.encode()))
-        (self.logs / "access.log.2.gz").write_bytes(gzip.compress(line("/votes/", at="2026-12-18T02:00:00").encode()))
+        (self.logs / "access.log.2.gz").write_bytes(gzip.compress(line("/votes/", at="2026-12-18T03:00:00.000+0100").encode()))
         (self.logs / "error.log").write_text("no access log\n")
         for _ in range(2):
             self.run_job()
@@ -115,29 +113,29 @@ class VisitTotalsTests(unittest.TestCase):
 
     # Value: protects=a day's total once its log is gone; fails_when=the half day left in the oldest file replaces the whole day; why_new=the host deletes logs older than seven days; seam=main before and after a log file disappears; no_claim=requests of a day the job never saw
     def test_a_day_whose_log_is_partly_gone_keeps_its_total(self) -> None:
-        self.write(line("/puls.html", at="2026-12-18T08:00:00"), name="access.log.1")
-        self.write(line("/puls.html", at="2026-12-18T20:00:00"), line("/puls.html", at="2026-12-19T08:00:00"))
+        self.write(line("/puls.html", at="2026-12-18T09:00:00.000+0100"), name="access.log.1")
+        self.write(line("/puls.html", at="2026-12-18T21:00:00.000+0100"), line("/puls.html", at="2026-12-19T09:00:00.000+0100"))
         self.run_job()
         (self.logs / "access.log.1").unlink()
-        self.write(line("/puls.html", at="2026-12-18T20:00:00"), *[line("/puls.html", at="2026-12-19T08:00:00")] * 2)
+        self.write(line("/puls.html", at="2026-12-18T21:00:00.000+0100"), *[line("/puls.html", at="2026-12-19T09:00:00.000+0100")] * 2)
         self.run_job()
         self.assertEqual(self.day()["views"], {"puls.html": 2})
         self.assertEqual(self.day("2026-12-19")["views"], {"puls.html": 2})
 
-    # Value: protects=a day is a German calendar day; fails_when=a visit after midnight falls on the day before; why_new=a server may log another zone than the readers'; seam=main over made-up logs; no_claim=none
+    # Value: protects=a day is a German calendar day; fails_when=a visit after midnight falls on the day before; why_new=the log names the offset of its times, which need not be the German one; seam=main over made-up logs; no_claim=none
     def test_a_day_starts_at_german_midnight(self) -> None:
-        self.write(line("/puls.html", at="2026-12-18T23:30:00"), line("/puls.html", at="2026-07-18T22:30:00"))
+        self.write(line("/puls.html", at="2026-12-18T23:30:00.000+0000"), line("/puls.html", at="2026-07-19T00:30:00.000+0200"))
         self.run_job()
         self.assertEqual(sorted(path.name for path in self.totals.iterdir()), ["2026-07-19.json", "2026-12-19.json"])
 
-    # Value: protects=the log of the chosen host can be read at all; fails_when=the time is taken for a number, as Caddy writes it by default, while Uberspace writes a date; why_new=every line was refused, and the log is gone after seven days; seam=main over the line the host's manual prints (u8manual.uberspace.de/web_logs, read 2026-12-20), with the elided browser name filled in; no_claim=that the real log looks like the manual
+    # Value: protects=the log of the chosen host can be read at all; fails_when=the time is taken for a number, as Caddy writes it by default, while Uberspace writes a date; why_new=every line was refused, and the log is gone after seven days, and line() above is our own copy of the form; seam=main over the line the host's manual prints (u8manual.uberspace.de/web_logs, read 2026-12-20), with the elided browser name filled in; no_claim=that the real log looks like the manual
     def test_the_line_of_the_hosts_manual_is_read(self) -> None:
         manual = ('{"level":"info","ts":"2026-07-11T11:02:18.428+0200","logger":"http.log.access.x","msg":"handled request","request":{"client_ip":"192.0.0.0",'
                   '"proto":"HTTP/2.0","method":"GET","host":"isabell.uber.space","uri":"/puls.html","headers":{"User-Agent":["Firefox"]}},"bytes_read":0,'
                   '"user_id":"","duration":0.002604887,"size":512,"status":200}\n')
-        self.write(manual, manual.replace("2026-07-11T11:02:18.428+0200", "2026-07-10T22:30:00.000Z"), manual.replace('"2026-07-11T11:02:18.428+0200"', "1783760538.428"))
+        self.write(manual, manual.replace("2026-07-11T11:02:18.428+0200", "2026-07-10T22:30:00.000Z"))
         self.run_job()
-        self.assertEqual(self.day("2026-07-11")["views"], {"puls.html": 3})
+        self.assertEqual(self.day("2026-07-11")["views"], {"puls.html": 2})
 
     # Value: protects=a changed log format is noticed instead of read as a day without visitors; fails_when=lines the job cannot read are dropped without a word, or one broken line loses the day; why_new=the format is another company's; seam=main's exit code, output and files; no_claim=none
     def test_lines_it_cannot_read_are_reported(self) -> None:
@@ -160,7 +158,7 @@ class VisitTotalsTests(unittest.TestCase):
         self.totals.mkdir(exist_ok=True)
         (self.totals / "2026-12-18.json").write_text("{")
         (self.logs / "access.log.2.gz").write_bytes(b"not packed")
-        self.write(line("/puls.html"), line("/puls.html", at="2026-12-19T08:00:00"))
+        self.write(line("/puls.html"), line("/puls.html", at="2026-12-19T09:00:00.000+0100"))
         output = self.run_job(expected=1)
         self.assertIn("2026-12-18.json", output)
         self.assertIn("access.log.2.gz", output)
@@ -169,7 +167,7 @@ class VisitTotalsTests(unittest.TestCase):
 
     # Value: protects=one damaged log file costs only its own lines; fails_when=the job stops at it and stores nothing until the host deletes it; why_new=review of 2026-12-19, zlib.error is no OSError; seam=main over a packed log with one wrong byte; no_claim=none
     def test_a_damaged_packed_log_does_not_stop_the_job(self) -> None:
-        packed = bytearray(gzip.compress("".join(line(f"/votes/{n}.html", at="2026-12-17T08:00:00") for n in range(200)).encode()))
+        packed = bytearray(gzip.compress("".join(line(f"/votes/{n}.html", at="2026-12-17T09:00:00.000+0100") for n in range(200)).encode()))
         packed[12] ^= 0xFF
         (self.logs / "access.log.2.gz").write_bytes(packed)
         self.write(line("/puls.html"))

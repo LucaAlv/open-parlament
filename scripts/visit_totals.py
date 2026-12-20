@@ -38,8 +38,8 @@ from zoneinfo import ZoneInfo
 #: A day runs from midnight to midnight where most readers are.
 DAY_ZONE = ZoneInfo("Europe/Berlin")
 
-#: The folders of the public site. Only an address that could be a page of the site
-#: is kept by name; anything else a visitor typed may say something about them.
+#: The folders of the public site. Only an address in one of them, or of an HTML file
+#: beside them, is kept by name; anything else a visitor typed may say something about them.
 SITE_FOLDERS = ("abgeordnete", "assets", "bills", "feeds", "protocols", "votes")
 _NAME = r"[A-Za-z0-9_-][A-Za-z0-9._-]*"
 SITE_FILE = re.compile(rf"(?:{'|'.join(SITE_FOLDERS)})/(?:{_NAME}/)*{_NAME}|{_NAME}\.html")
@@ -65,20 +65,16 @@ class Request(NamedTuple):
 
 
 def read_caddy_line(line: bytes) -> Request:
-    """One line of Caddy's access log, a JSON object. Uberspace has the time written
-    as "2026-07-11T11:02:18.428+0200"; Caddy's own default is seconds since 1970.
-    A host with another server needs a function like this one; nothing else here
-    knows the format."""
+    """One line of Caddy's access log, a JSON object, with the time as Uberspace
+    writes it: ``2026-07-11T11:02:18.428+0200`` (its manual, "Web logs"). A host
+    with another log needs a function like this one; nothing else here knows the format."""
     entry = json.loads(line)
     request = entry["request"]
     if not isinstance(entry["status"], int):
         raise TypeError("the status is not a number")
-    time = entry["ts"]
-    # strptime, because fromisoformat reads an offset without a colon only from Python 3.11 on.
-    moment = (datetime.strptime(time, "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(DAY_ZONE) if isinstance(time, str)
-              else datetime.fromtimestamp(time, DAY_ZONE))
     return Request(
-        day=moment.date().isoformat(),
+        # Not fromisoformat: before Python 3.11 it refuses an offset without a colon.
+        day=datetime.strptime(entry["ts"], "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(DAY_ZONE).date().isoformat(),
         method=request["method"],
         path=urllib.parse.unquote(request["uri"].partition("?")[0]),
         status=entry["status"],

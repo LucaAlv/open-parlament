@@ -75,7 +75,7 @@ Comparable sites:
 - Domain vocabulary (Rede vs. Kurzintervention vs. Befragung, Sprechrolle, Abweichler, Wahlperiode, Sitzung mit Dossier, and others) is defined in `CONTEXT.md`, with decisions in `docs/adr/`. Use those definitions rather than inventing new ones.
 - **Licences are decided** (ADR 0003): layered data licence (`LICENSE-DATA.md`, shipped with every export), MIT for code (`LICENSE`), and an Impressum naming a private person. The files, `impressum.html` and `datenschutz.html` are built; the Impressum values (address, e-mail, host, supervisory authority) wait on the owner and a lawyer's answer on the address, and render as marked placeholders until then.
 - **Decided 2026-11-06:** the product name is open-parlament (lower case). Since 2026-11-30 it replaces the working titles in the code, the site, the data and the repository (`LucaAlv/open-parlament`; `docs/plans/rename-open-parlament.md`). There is one site, with shared pages for Sitzungen, Reden, Abgeordnete, Vorgänge and votes, which both angles link into. The Daten page carries downloads, citation, coverage per year, the date of the last review, the changelog and recipes; schema and codebook live in the release's `DATA.md`.
-- **Open decision:** the host provider.
+- **Decided 2026-12-19:** the host provider is Uberspace.
 
 ## Brand Commitments
 

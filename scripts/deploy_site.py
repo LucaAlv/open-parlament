@@ -6,7 +6,9 @@
 
 Only files on a list of public ones are sent (``PUBLIC``). ``data/`` never is: it
 holds text that is withheld from publication. Nothing is sent at all while a
-page lacks the operator's details or links to a file that would not be there.
+page lacks the operator's details or links to a file that would not be there, or
+the publication check of ``build_site.py`` refuses the site (a developer build,
+say). Over the whole site that check takes about two minutes.
 
 A new version goes into a folder of its own beside the web folder. Files that
 did not change are shared with the version online, so only the others are sent.
@@ -48,6 +50,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 import visit_totals
+from publication_state import PublicationStateError, validate_publication_directory
 from update_store import main_checkout
 from visit_totals import SITE_FOLDERS
 
@@ -139,6 +142,11 @@ def problems_of(site: Site) -> list[str]:
         if missing:
             dead[name] = missing
     refusals = []
+    try:  # a developer build is never checked by the builder, and one that failed the check leaves its pages
+        validate_publication_directory(site.folder)
+    except PublicationStateError as exc:
+        first, *more = str(exc).splitlines()
+        refusals.append("\n  ".join((f"the publication check refuses the site: {first}", *more[:8], *(["…"] if len(more) > 8 else []))))
     if unfinished:
         refusals.append(f"the operator's details are missing in {', '.join(unfinished)}: {', '.join(sorted(details))}. "
                         "Build the site with --operator-file (docs/project-documentation.md, \"Operator file\")")
@@ -244,7 +252,7 @@ class Server:
         web, job = self.settings.web_folder, self.settings.job_folder
         parent, name = posixpath.split(web)
         quoted = shlex.quote
-        state, moved, real_web, real_job = self.run("asking the server what is online", f"""
+        answer = self.run("asking the server what is online", f"""
             real() {{  # the path without links, also of a folder that is not there yet
                 path=$1 rest=
                 while [ ! -d "$path" ]; do
@@ -253,29 +261,35 @@ class Server:
                 done
                 echo "$(cd "$path" && pwd -P)$rest"
             }}
-            if [ -L {quoted(web)} ]; then echo "link $(readlink {quoted(web)})"
+            if [ -d {quoted(web)} ] && [ -L {quoted(web)} ]; then echo "link $(readlink {quoted(web)})"
+            elif [ -L {quoted(web)} ]; then echo "dead $(readlink {quoted(web)})"
             elif [ -d {quoted(web)} ]; then echo folder
             elif [ -e {quoted(web)} ]; then echo other
             else echo nothing; fi
             if [ -e {quoted(web + "-before")} ]; then echo yes; else echo no; fi
             echo "$(real {quoted(parent)})/"{quoted(name)}
             real {quoted(job)}""").splitlines()
+        if len(answer) != 4:  # rsync could not work over such a login either
+            raise DeployError("the server answered with more or less than was asked. If its login prints something (~/.bashrc there), "
+                              f"it must not do so for commands. The answer began: {' / '.join(answer)[:200]}")
+        state, moved, real_web, real_job = answer
         if real_job == "dead link":
             raise DeployError(f"job_folder {job} goes through a link on the server that leads nowhere")
-        if any(f"{real_job}/".startswith(f"{public}/") for public in (real_web, f"{real_web}-versions")):
-            raise DeployError(f"job_folder is {real_job} on the server. That lies in the web folder, where everybody could read it")
+        if any(f"{private}/".startswith(f"{public}/") for private in (real_job, f"{real_job}/totals") for public in (real_web, f"{real_web}-versions")):
+            raise DeployError(f"job_folder is {real_job} on the server. It or its folder totals lies in the web folder, where everybody could read it")
         if state == "other":
             raise DeployError(f"{web} on the server is neither a folder nor a link")
         if state == "folder" and moved == "yes":
             raise DeployError(f"{web} is a plain folder, and {web}-before exists already. Look at both on the server and delete or rename one")
-        if not state.startswith("link "):
+        kind, _, target = state.partition(" ")
+        if kind not in ("link", "dead"):
             return state
-        target = state.removeprefix("link ").rstrip("/")
+        target = target.rstrip("/")
         folder, version = posixpath.split(target)
         if folder not in (f"{name}-versions", self.settings.versions) or not VERSION.fullmatch(version):
             raise DeployError(f"{web} is a link to {target}, which this script did not make. If visitors see that folder, "
                               "name it as web_folder; if not, delete the link on the server")
-        return version
+        return version if kind == "link" else "nothing"  # dead: someone deleted the version
 
     def names_in(self, folder: str) -> set[str]:
         listing = self.run(f"listing {folder}", f"cd {shlex.quote(folder)}\nfind . ! -type d")
@@ -287,27 +301,43 @@ def describe(label: str, names: Iterable[str]) -> str:
     return f"  {len(names)} {label}" + (f": {', '.join(names[:8])}{' …' if len(names) > 8 else ''}" if names else "")
 
 
+def differences(site: Site, server: Server) -> tuple[set[str], set[str], set[str]]:
+    """What is new, changed and removed in the site, compared with what is online."""
+    web = server.settings.web_folder
+    # "<f+++++++ name" is a new file, "<fc.T...." one with other content; one that only differs in its time has no c or s.
+    sent = re.findall(r"^[<>]f(\S+) (.*)$", server.send("comparing with the server", site, web, "-n"), re.MULTILINE)
+    return ({name for flags, name in sent if flags.startswith("+")},
+            {name for flags, name in sent if "c" in flags or "s" in flags},
+            server.names_in(web + "/") - site.files.keys())
+
+
 def show_changes(site: Site, server: Server) -> None:
     web = server.settings.web_folder
     if server.online() == "nothing":
         print(f"Nothing is online at {web} yet; all {len(site.files)} files would be sent.")
         return
-    # "<f+++++++ name" is a new file, "<fc.T...." one with other content; one that only differs in its time has no c or s.
-    sent = re.findall(r"^[<>]f(\S+) (.*)$", server.send("comparing with the server", site, web, "-n"), re.MULTILINE)
+    new, changed, removed = differences(site, server)
     print("Compared with what is online:")
-    print(describe("new", (name for flags, name in sent if flags.startswith("+"))))
-    print(describe("changed", (name for flags, name in sent if "c" in flags or "s" in flags)))
-    print(describe("removed", server.names_in(web + "/") - site.files.keys()))
+    print(describe("new", new))
+    print(describe("changed", changed))
+    print(describe("removed", removed))
 
 
 def publish(site: Site, server: Server, now: datetime) -> list[str]:
-    """Upload and switch over. Returns the versions to keep: the new one and the one before."""
+    """Upload and switch over. Returns the versions to keep, the new one and the one
+    before, when older ones may go. Otherwise an empty list: the site was online
+    already, or no version was, so nothing says which one is worth going back to."""
     settings = server.settings
     versions, web = settings.versions, settings.web_folder
     online = server.online()
+    if VERSION.fullmatch(online) and not any(differences(site, server)):
+        print(f"This site is online already, as version {online}. Nothing was uploaded.")
+        return []
     incoming = f"{versions}/incoming"
     version = f"{now.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
-    server.run("making the folder for the new version", f"mkdir -p {shlex.quote(incoming)}")
+    # What an upload that stopped left there is used again, but not the files it shares with
+    # the version online: an rsync that writes in place (macOS) would change them there too.
+    server.run("making the folder for the new version", f"mkdir -p {shlex.quote(incoming)}\nfind {shlex.quote(incoming)} -type f -links +1 -exec rm -f {{}} +")
     shared = [f"--link-dest={web}/"] if online != "nothing" else []
     sent = server.send("the upload", site, incoming, *shared)
     there = server.names_in(incoming)
@@ -340,7 +370,7 @@ def publish(site: Site, server: Server, now: datetime) -> list[str]:
     print(f"Published: {len(site.files)} files, {len(re.findall(r'^[<>]f', sent, re.MULTILINE))} of them sent. Version {version}.")
     if online == "folder":
         print(f"What was in {web} before is now in {web}-before.")
-    return [version, online] if VERSION.fullmatch(online) else [version]
+    return [version, online] if VERSION.fullmatch(online) else []
 
 
 def delete_old_versions(server: Server, keep: Sequence[str]) -> None:
@@ -408,8 +438,9 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     parser.add_argument("--output-dir", type=Path, help="the built site (default: .context/site of the main checkout)")
     parser.add_argument("--settings", type=Path, help="the settings file (default: deploy.json of the main checkout)")
     args = parser.parse_args(argv)
-    folder = (args.output_dir or main_checkout() / ".context" / "site").resolve()
-    settings_path = args.settings or main_checkout() / "deploy.json"
+    checkout = main_checkout()
+    folder = (args.output_dir or checkout / ".context" / "site").resolve()
+    settings_path = args.settings or checkout / "deploy.json"
     try:
         settings = load_settings(settings_path)
         site = read_site(folder)
@@ -417,6 +448,7 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
         if site.left_out:
             print("Left out, because they are not on the list of public files:")
             print("".join(f"  {name}\n" for name in site.left_out), end="")
+        print("Checking the site. Over all sittings this takes about two minutes.", flush=True)
         refusals = problems_of(site)
         sys.stdout.flush()  # a log gets both streams; keep them in order
         for refusal in refusals:
@@ -426,11 +458,13 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
                 raise DeployError("nothing was published")
             if settings is None:
                 raise DeployError(f"there is no settings file {settings_path} (README.md, section 7)")
-            server, work = Server(settings), folder.parent / "site-deploy"
+            # One place whatever folder is sent: every upload goes into the same folder on the server.
+            server, work = Server(settings), checkout / ".context" / "site-deploy"
             with alone(work):
                 keep = publish(site, server, now or datetime.now(timezone.utc))
                 try:
-                    delete_old_versions(server, keep)
+                    if keep:
+                        delete_old_versions(server, keep)
                     send_job(server)
                     fetch_totals(server, work / "totals")
                 except DeployError as exc:

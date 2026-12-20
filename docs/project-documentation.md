@@ -60,7 +60,7 @@ The codebase is intentionally small. There is no package manager or web framewor
         `-- <addon>.py
 ```
 
-Generated preview data lives under `.context/site/` by default. `.context/` is gitignored and should be treated as local build output/cache, not source.
+Generated preview data lives under `.context/site/` by default. `.context/` is gitignored and should be treated as local build output/cache, not source. The exception is `.context/site-deploy/totals/`, the daily totals copied from the web server: they cannot be built again (README section 7).
 
 ## How The Pipeline Works
 
