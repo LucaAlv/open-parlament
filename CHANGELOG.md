@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.18.0] - 2026-12-20
+
+The site can now be put online with one command, which sends only the files meant for the public. Before, the README said to copy the whole build folder to the server, and that folder holds the text of speeches that are withheld from publication. Nothing is online yet, and the script still refuses the current site until the operator's details are filled in and the links into `data/` are settled. No figure moves.
+
+### Added
+
+- **`scripts/deploy_site.py` uploads the site over SSH.** It sends the pages, `assets/` and the week radar in `feeds/`, never `data/`, and names everything it leaves out. Without `--publish` it only shows what would change.
+- **Visitors see the old or the new site, never a mix.** Each upload goes into a folder of its own, and the switch is one step. The version before stays on the server, and the README says how to go back to it.
+- **The upload is refused** while a page lacks the operator's details (it names the missing fields), while a page links to a file that would not be there, when the build holds the developer view, and when a page shows a path of your computer.
+- **`scripts/visit_totals.py` counts page views without keeping visitor data.** It runs on the server once a day and turns the access log into one small file per day: views per page, addresses that were not found, and how much came from programs such as search engines. It stores no IP addresses from the log, browser names or queries. An address someone types is kept as typed if it looks like a page of the site.
+
+### Changed
+
+- **The Datenschutz page describes the server's access log and the daily totals.** It names what the log holds, that it is deleted after seven days, and what stays.
+- **README section 7 explains the upload, its settings and the daily job** instead of the `rsync` command for the whole folder.
+
 ## [0.49.17.0] - 2026-12-19
 
 The daily update now puts the new data store in place in one step, so a build that starts at that moment always finds a complete store. Before, such a build could leave the site folder without a store. Several faults that stopped the update or hid a problem are fixed too. No figure moves.
