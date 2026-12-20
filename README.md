@@ -20,22 +20,21 @@ Wahlperioden 1–17 have no structured XML in the catalog and come after v1 (PRO
 
 ## Daten nutzen (für Forschende und Datenjournalisten)
 
-Jede Auswertung dieser Website beruht auf denselben Rohdaten, die als SQLite-Datei und als CSV veröffentlicht werden. Auf der lokalen Vorschau (`database.html`, Nav-Punkt "Daten") stehen: eine gzippte SQLite-Verteilkopie, 32 CSV.gz-Dateien (eine je Tabelle), das Codebuch `DATA.md`, die Datenlizenz `LICENSE-DATA.md`, ein sha256 pro Datei, ein Datenstand-Band mit Abdeckung, und die bei jedem Build ausgeführten SQL-"Rezepte" mit Kopieren-Button, ihren Ergebniszeilen und je einer Ergebnis-CSV daneben.
+Jede Auswertung dieser Website beruht auf denselben Rohdaten, die als SQLite-Datei und als CSV veröffentlicht werden. Jeder Build schreibt sie nach `.context/site/data/exports/g-<hash>/`: eine gzippte SQLite-Verteilkopie, 34 CSV.gz-Dateien (eine je Tabelle, außer der internen `schema_migrations`), je eine Ergebnis-CSV der SQL-"Rezepte", das Codebuch `DATA.md` und die Datenlizenz `LICENSE-DATA.md`; `datenstand.json` daneben nennt Größe und sha256 jeder Datei. Die Seite "Daten" (`database.html`) zeigt Datenstand, Abdeckung, Schema und die bei jedem Build ausgeführten Rezepte mit ihren Ergebniszeilen. Downloads bietet sie erst an, wenn der Build zu einem Daten-Release gehört (Abschnitt 7); ohne Release sagt sie das.
 
-Drei Wege, lokal an die Daten zu kommen (die Seite selbst zeigt die exakten Dateinamen und Prüfsummen des laufenden Builds):
+Drei Wege, die Dateien eines lokalen Builds zu öffnen:
 
 ```bash
 # Shell (sqlite3)
-curl -LO http://localhost:8000/data/exports/g-<hash>/open-parlament-local.sqlite.gz
-gunzip open-parlament-local.sqlite.gz
+cp .context/site/data/exports/g-<hash>/*.gz .
+gunzip -k open-parlament-local.sqlite.gz
 sqlite3 -header -column open-parlament-local.sqlite
 ```
 
 ```python
 # Python stdlib
-import gzip, shutil, sqlite3, urllib.request
-urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
-with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
+import gzip, shutil, sqlite3
+with gzip.open("open-parlament-local.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
     shutil.copyfileobj(src, dst)
 conn = sqlite3.connect("open-parlament.sqlite")
 ```
@@ -47,7 +46,7 @@ pd.read_sql("SELECT * FROM speeches", conn)
 pd.read_csv("speeches-local.csv.gz", keep_default_na=False, dtype={"mp_id": "string"})
 ```
 
-SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Formel-Escaping (in Tabellenkalkulationen als Text importieren). Einen versionierten Release über GitHub Releases bereitet `scripts/publish_release.sh` vor (Trockenlauf als Voreinstellung; jeder Export enthält die Datenlizenz als `LICENSE-DATA.md`). Bisher wurde kein Release veröffentlicht, und die Links der Seite setzen die Verzeichnisstruktur des Release-Verzeichnisses voraus, die GitHub-Release-URLs nicht abbilden (offen, TODOS „Site hosting plan“). Die Daten stehen unter den geschichteten Bedingungen von [LICENSE-DATA.md](LICENSE-DATA.md) (je Quelle eine Schicht: DIP-Nutzungsbedingungen, Deutscher Bundestag, CC0 1.0, CC BY 4.0), der Code unter MIT ([LICENSE](LICENSE)); jeder Export enthält `LICENSE-DATA.md` (die Seite „Daten“ verlinkt die Datei; ein einzeln geladenes CSV enthält sie nicht), und die Seite „Quellen und Methode“ zeigt die Schichten unter „Lizenz und Weiterverwendung“.
+SQLite ist die maßgebliche Quelle; die CSVs sind ein wörtlicher Export ohne Formel-Escaping (in Tabellenkalkulationen als Text importieren). Einen versionierten Release über GitHub Releases bereitet `scripts/publish_release.sh` vor (Trockenlauf als Voreinstellung; jeder Export enthält die Datenlizenz als `LICENSE-DATA.md`). Bisher wurde kein Release veröffentlicht. Die Daten stehen unter den geschichteten Bedingungen von [LICENSE-DATA.md](LICENSE-DATA.md) (je Quelle eine Schicht: DIP-Nutzungsbedingungen, Deutscher Bundestag, CC0 1.0, CC BY 4.0), der Code unter MIT ([LICENSE](LICENSE)); jeder Export enthält `LICENSE-DATA.md` (mit einem Release verlinkt die Seite „Daten“ die Datei; ein einzeln geladenes CSV enthält sie nicht), und die Seite „Quellen und Methode“ zeigt die Schichten unter „Lizenz und Weiterverwendung“.
 
 ### Lizenz
 
@@ -497,7 +496,7 @@ Without `--publish` it is a dry run. It checks the site, asks the server what is
 
 1. It collects the files on a list of public ones (`PUBLIC` in the script): the pages, `assets/` and the week radar in `feeds/`. Everything else stays on this computer and is named in the output. **`data/` is never uploaded:** the cached reports (`data/plenarprotokoll-*.json`) and the build store hold text that is withheld from publication. Never copy the output directory to a server by hand.
 2. It refuses while a page lacks the operator's details (`data-operator-missing`) and names the missing fields. Build the site with `--operator-file` ([docs/project-documentation.md](docs/project-documentation.md), "Operator file").
-3. It refuses while a page links to a file that would not be there. Today `overview.html`, `sources.html` and `database.html` link into `data/`. `--allow-dead-data-links` publishes with those links dead, and the output still names them; any other dead link is always refused.
+3. It refuses while a page links to a file that would not be there. A build without a data release has no link into `data/`; its Daten page says that the files come with the first release. The check covers links within the site, not links to GitHub.
 4. It refuses what `build_site.py --validate-publication` refuses, for example a build made with `--include-dev-view`, or a page that shows a path of this computer. This check takes about two minutes over all sittings.
 5. It uploads into a new folder beside the web folder (`<web folder>-versions/`). Only files whose content changed are sent; the others are shared with the version online, so a second version takes little space.
 6. When the new version is complete, the web folder, a symlink, is pointed at it in one step. Visitors see the old version until then (on the very first upload, the site is missing for a moment). If the connection drops before the switch, run it again, and it goes on where it stopped. If it drops after the switch, the new version is online, and a version that should have been deleted stays until the next upload that changes something.
@@ -508,6 +507,14 @@ To go back to the version before, log in to the server and point the link at it 
 ```bash
 cd /var/www/virtual/NAME && ln -sfn html-versions/20261220T090000Z html
 ```
+
+**Download links.** They point to the files of a data release on GitHub. Build the site from that release's `datenstand.json` with its address. The last part of the address is the release's tag, and the build refuses it if the manifest is a local export or belongs to another release. `scripts/publish_release.sh` prints the line with both values filled in:
+
+```bash
+python3 scripts/build_site.py --offline --data-manifest release/data-2026.12.20/datenstand.json --data-base-url https://github.com/LucaAlv/open-parlament/releases/download/data-2026.12.20/
+```
+
+Leave both out, and the pages offer no downloads. The build cannot tell whether the release is online, so publish the release first.
 
 **Settings.** The script reads `deploy.json` in the main checkout (gitignored; `--settings` names another file):
 

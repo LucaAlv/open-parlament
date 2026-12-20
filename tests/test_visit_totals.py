@@ -128,6 +128,15 @@ class VisitTotalsTests(unittest.TestCase):
         self.run_job()
         self.assertEqual(sorted(path.name for path in self.totals.iterdir()), ["2026-07-19.json", "2026-12-19.json"])
 
+    # Value: protects=the log of the chosen host can be read at all; fails_when=the time is taken for a number, as Caddy writes it by default, while Uberspace writes a date; why_new=every line was refused, and the log is gone after seven days, and line() above is our own copy of the form; seam=main over the line the host's manual prints (u8manual.uberspace.de/web_logs, read 2026-12-20), with the elided browser name filled in; no_claim=that the real log looks like the manual
+    def test_the_line_of_the_hosts_manual_is_read(self) -> None:
+        manual = ('{"level":"info","ts":"2026-07-11T11:02:18.428+0200","logger":"http.log.access.x","msg":"handled request","request":{"client_ip":"192.0.0.0",'
+                  '"proto":"HTTP/2.0","method":"GET","host":"isabell.uber.space","uri":"/puls.html","headers":{"User-Agent":["Firefox"]}},"bytes_read":0,'
+                  '"user_id":"","duration":0.002604887,"size":512,"status":200}\n')
+        self.write(manual, manual.replace("2026-07-11T11:02:18.428+0200", "2026-07-10T22:30:00.000Z"))
+        self.run_job()
+        self.assertEqual(self.day("2026-07-11")["views"], {"puls.html": 2})
+
     # Value: protects=a changed log format is noticed instead of read as a day without visitors; fails_when=lines the job cannot read are dropped without a word, or one broken line loses the day; why_new=the format is another company's; seam=main's exit code, output and files; no_claim=none
     def test_lines_it_cannot_read_are_reported(self) -> None:
         self.write(line("/puls.html"), '{"ts": 1', "\n", '203.0.0.0 - - "GET /"\n', "null\n", '{"ts": "x", "request": {}}\n',
@@ -141,6 +150,7 @@ class VisitTotalsTests(unittest.TestCase):
     def test_a_log_without_browser_names_is_reported(self) -> None:
         self.write(line("/puls.html", agent=None), line("/votes/", agent=None))
         self.assertIn("no request names its browser", self.run_job(expected=1))
+        self.assertEqual(list(self.totals.iterdir()), [])
 
     # Value: protects=a job set up wrong says so; fails_when=a wrong folder or a log that is switched off ends like a day without visitors; why_new=the access log is off until it is switched on; seam=main's exit code and output; no_claim=none
     def test_a_missing_log_or_a_broken_totals_file_is_reported(self) -> None:

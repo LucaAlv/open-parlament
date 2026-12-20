@@ -121,8 +121,8 @@ def read_site(folder: Path) -> Site:
     return Site(folder, files, left_out)
 
 
-def problems_of(site: Site, *, allow_data_links: bool) -> tuple[list[str], list[str]]:
-    """What forbids publishing the site, and what to know all the same."""
+def problems_of(site: Site) -> list[str]:
+    """What forbids publishing the site."""
     absent = [name for name in REQUIRED if name not in site.files]
     if absent:
         raise DeployError(f"{site.folder} is not the whole site: {', '.join(absent)} missing")
@@ -141,7 +141,7 @@ def problems_of(site: Site, *, allow_data_links: bool) -> tuple[list[str], list[
         missing = Counter({target: number for target, number in targets.items() if target not in site.files})
         if missing:
             dead[name] = missing
-    refusals, notes = [], []
+    refusals = []
     try:  # a developer build is never checked by the builder, and one that failed the check leaves its pages
         validate_publication_directory(site.folder)
     except PublicationStateError as exc:
@@ -150,20 +150,13 @@ def problems_of(site: Site, *, allow_data_links: bool) -> tuple[list[str], list[
     if unfinished:
         refusals.append(f"the operator's details are missing in {', '.join(unfinished)}: {', '.join(sorted(details))}. "
                         "Build the site with --operator-file (docs/project-documentation.md, \"Operator file\")")
-    data_only = False
     for name, missing in dead.items():
-        into_data = all(target.startswith("data/") for target in missing)
         example = next(iter(missing))
-        here = " (the file is here, but not on the list of public files)" if not into_data and (site.folder / example).exists() else ""
-        text = f"{name}: {sum(missing.values())} links to files that would not be there, such as {example}{here}"
-        if into_data and allow_data_links:
-            notes.append(text)
-        else:
-            refusals.append(text)
-            data_only = data_only or into_data
-    if data_only:
-        refusals.append("data/ is never sent. To publish with dead links into it all the same: --allow-dead-data-links")
-    return refusals, notes
+        here = " (the file is here, but not on the list of public files)" if (site.folder / example).exists() else ""
+        refusals.append(f"{name}: {sum(missing.values())} links to files that would not be there, such as {example}{here}")
+    if any(target.startswith("data/") for missing in dead.values() for target in missing):
+        refusals.append("data/ is never sent. Build the site again: its pages link to a data release (--data-base-url) or to no file at all (README.md, section 7)")
+    return refusals
 
 
 def link_target(page: str, link: bytes) -> str | None:
@@ -398,9 +391,13 @@ def fetch_totals(server: Server, target: Path) -> None:
     """Copy the daily totals here. A day the server no longer has stays, and so does a larger count."""
     folder = f"{server.settings.job_folder}/totals"
     quoted = shlex.quote(folder)
-    if not server.run("looking for the daily totals", f"if [ -d {quoted} ]; then ls {quoted}; fi").strip():
-        print("There are no daily totals yet. The server counts them once the daily job is set up there (README.md, section 7). "
-              f"If it is set up and has run, see {server.settings.job_folder}/totals.log on the server.")
+    found = server.run("looking for the daily totals", f"if [ -d {quoted} ]; then echo folder; ls {quoted}; fi").split()
+    if not found:
+        print("There are no daily totals yet. The server counts them once the daily job is set up there (README.md, section 7).")
+        return
+    if found == ["folder"]:
+        print(f"The daily job ran on the server but kept no totals. Look at what it wrote to {server.settings.job_folder}/totals.log there: "
+              "the access log is deleted after a few days, and what was not counted by then is lost.")
         return
     broken, copied = [], []
     with tempfile.TemporaryDirectory() as copy:
@@ -440,7 +437,6 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     parser.add_argument("--publish", action="store_true", help="upload and switch over; without it nothing is changed anywhere")
     parser.add_argument("--output-dir", type=Path, help="the built site (default: .context/site of the main checkout)")
     parser.add_argument("--settings", type=Path, help="the settings file (default: deploy.json of the main checkout)")
-    parser.add_argument("--allow-dead-data-links", action="store_true", help="publish although pages link to files in data/, which is never sent")
     args = parser.parse_args(argv)
     checkout = main_checkout()
     folder = (args.output_dir or checkout / ".context" / "site").resolve()
@@ -453,9 +449,7 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
             print("Left out, because they are not on the list of public files:")
             print("".join(f"  {name}\n" for name in site.left_out), end="")
         print("Checking the site. Over all sittings this takes about two minutes.", flush=True)
-        refusals, notes = problems_of(site, allow_data_links=args.allow_dead_data_links)
-        for note in notes:
-            print(f"warning: {note}")
+        refusals = problems_of(site)
         sys.stdout.flush()  # a log gets both streams; keep them in order
         for refusal in refusals:
             print(f"error: {refusal}", file=sys.stderr)

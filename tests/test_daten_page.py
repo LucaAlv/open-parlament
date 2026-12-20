@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import copy
 import html
+import json
 import re
 import sys
 import tempfile
@@ -16,6 +17,10 @@ import build_site as b
 import persist_store as pulse_store
 from features import all_selection
 
+
+
+#: Where the files of a data release lie, flat, as GitHub serves them.
+RELEASE = "https://github.com/LucaAlv/open-parlament/releases/download/data-2026.12.20/"
 
 
 class _ScrollRegionFinder(HTMLParser):
@@ -75,7 +80,7 @@ class DatenPageTests(unittest.TestCase):
         self.manifest, self.lookup = build_manifest(self.tmp)
         self.html = b.render_database_page(
             self.manifest,
-            data_base_url="data/exports/",
+            data_base_url=RELEASE,
             mp_lookup=self.lookup,
             document_numbers={"20/100", "20/101"},
             bill_slugs={"bill-vg-1"},
@@ -87,7 +92,7 @@ class DatenPageTests(unittest.TestCase):
         def provenance(commit: str) -> str:
             html = b.render_database_page(
                 dict(self.manifest, commit=commit),
-                data_base_url="data/exports/",
+                data_base_url=RELEASE,
                 mp_lookup=self.lookup,
                 document_numbers=set(),
                 bill_slugs=set(),
@@ -102,17 +107,17 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(odd=odd):
                 self.assertRegex(provenance(odd), rf"Commit {odd}.*Änderungen")
 
-    # Value: protects=the download panel shows the manifest's licence string with its "LICENSE-DATA.md" mention linked to this generation's copy and keeps the sources.html#lizenz link, and a manifest without a licence shows only the placeholder pointer; fails_when=the string is dropped, the file link points at the repository or another generation, or the placeholder shows beside a real string; why_new=step 4 of the Impressum/licence plan; seam=render_daten_downloads; no_claim=the string's content
-    def test_the_licence_line_links_the_generation_licence_file(self) -> None:
-        def licence_line(manifest, base="data/exports/") -> str:
-            html = b.render_daten_downloads(manifest, data_base_url=base, is_remote=False)
+    # Value: protects=the download panel shows the manifest's licence string with its "LICENSE-DATA.md" mention linked to the release's copy and keeps the sources.html#lizenz link, and a manifest without a licence shows only the placeholder pointer; fails_when=the string is dropped, the file link points at the repository or another release, or the placeholder shows beside a real string; why_new=step 4 of the Impressum/licence plan; seam=render_daten_downloads; no_claim=the string's content
+    def test_the_licence_line_links_the_release_licence_file(self) -> None:
+        def licence_line(manifest, base=RELEASE) -> str:
+            html = b.render_daten_downloads(manifest, data_base_url=base)
             return re.search(r'<p class="licence-line">(.*?)</p>', html, re.S).group(1)
 
         short = b.default_license_text()
-        for base in ("data/exports/", "https://example.org/releases/v-test/"):
+        for base in ("https://example.org/data-2026.11.01/", RELEASE):
             with self.subTest(base=base):
                 line = licence_line(dict(self.manifest, license=short), base)
-                href = f'{base}{self.manifest["generation"]}/LICENSE-DATA.md'
+                href = f"{base}LICENSE-DATA.md"
                 self.assertIn(f'Details in <a href="{href}">LICENSE-DATA.md</a>.', line)
                 self.assertIn('<a href="sources.html#lizenz">', line)
                 self.assertNotIn("siehe Quellen und Methode", line)
@@ -180,7 +185,7 @@ class DatenPageTests(unittest.TestCase):
     def test_document_link_absent_when_document_number_unknown(self) -> None:
         html = b.render_database_page(
             self.manifest,
-            data_base_url="data/exports/",
+            data_base_url=RELEASE,
             mp_lookup=self.lookup,
             document_numbers=set(),
             bill_slugs=set(),
@@ -194,7 +199,7 @@ class DatenPageTests(unittest.TestCase):
     def test_proceeding_link_absent_when_slug_unknown(self) -> None:
         html = b.render_database_page(
             self.manifest,
-            data_base_url="data/exports/",
+            data_base_url=RELEASE,
             mp_lookup=self.lookup,
             document_numbers={"20/100", "20/101"},
             bill_slugs=set(),
@@ -271,15 +276,15 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(recipe=recipe["id"]):
                 self.assertIn(f"<pre><code>{html.escape(recipe['sql'], quote=True)}</code></pre>", self.html)
 
-    def test_new_artifact_links_use_local_or_remote_generation_and_table_count(self) -> None:
+    def test_artifact_links_use_the_release_address_and_table_count(self) -> None:
         self.assertIs(b.validate_manifest(self.manifest, "fixture"), self.manifest)
-        for base in ("data/exports/", "https://example.org/releases/v-test/"):
+        for base in ("https://example.org/data-2026.11.01/", RELEASE):
             with self.subTest(base=base):
-                page = b.render_database_page(self.manifest, data_base_url=base, is_remote=base.startswith("https"))
+                page = b.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
                 self.assertEqual(len(artifacts), 8)
                 for file in artifacts:
-                    self.assertIn(f'href="{base}{self.manifest["generation"]}/{file["name"]}"', page)
+                    self.assertIn(f'href="{base}{file["name"]}"', page)
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
                 table_count = sum(file["kind"] == "table_csv" for file in self.manifest["files"])
                 self.assertIn(f"CSV-Tabellen ({table_count})", page)
@@ -501,12 +506,9 @@ class DatenPageTests(unittest.TestCase):
             html,
         )
 
-    def test_local_build_state_line(self) -> None:
-        self.assertIn("Rohdaten &middot; lokaler Build", self.html)
-
-    def test_remote_manifest_state_line_is_escaped_exactly_once(self) -> None:
+    def test_release_state_line_is_escaped_exactly_once(self) -> None:
         manifest = dict(self.manifest, tag="release & <preview>")
-        html = b.render_daten_downloads(manifest, data_base_url="https://example.org/d/", is_remote=True)
+        html = b.render_daten_downloads(manifest, data_base_url="https://example.org/d/")
         self.assertIn("Rohdaten &middot; Release release &amp; &lt;preview&gt;", html)
         self.assertNotIn("&amp;amp;", html)
 
@@ -521,6 +523,57 @@ class DatenUnavailablePageTests(unittest.TestCase):
         html = b.render_database_unavailable_page(all_selection(), reason="data export needs SQLite 3.35+ (found 3.30.0)")
         self.assertIn("SQLite 3.35", html)
         self.assertNotIn("keine SQLite-Datei exportiert", html)
+
+
+class ReleaseLinkTests(unittest.TestCase):
+    """What the pages link to with the address of a data release, and without one."""
+
+    def pages(self, base: str | None, tag: str) -> dict[str, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / "site"
+            (output_dir / "data").mkdir(parents=True)
+            manifest, lookup = build_manifest(Path(tmp))
+            names = json.dumps(manifest["files"]).replace("-local.", f"-{tag}.")
+            recipes = json.dumps(manifest["recipes"]).replace("-local.", f"-{tag}.")
+            manifest = {**manifest, "tag": tag, "files": json.loads(names), "recipes": json.loads(recipes)}
+            self.names = [file["name"] for file in manifest["files"]]
+            self.tables = sum(file["kind"] == "table_csv" for file in manifest["files"])
+            b.render_site(output_dir=output_dir, database_path=Path(tmp) / "pulse.sqlite", protocols=[], entries=[],
+                          abg_mps=[], mp_lookup=lookup, manifest=manifest, data_base_url=base)
+            return {path.name: path.read_text(encoding="utf-8") for path in output_dir.glob("*.html")}
+
+    # Value: protects=every download link names a file as GitHub serves it, directly under the release's address; fails_when=a link, the curl line or the Python example carries the g-<hash> folder, a file of the release has no link, or an example names a "-local" file; why_new=release assets are flat, so every link with the folder was a 404; seam=the pages render_site writes; no_claim=that the release exists
+    def test_with_a_release_every_file_is_linked_flat(self) -> None:
+        pages = self.pages(RELEASE, "2026.12.20")
+        links = set(re.findall(r'href="(https://github\.com/[^"]*/releases/[^"]*)"', pages["database.html"]))
+        self.assertEqual(links, {RELEASE + name for name in self.names})
+        self.assertIn(f"curl -LO {RELEASE}open-parlament-2026.12.20.sqlite.gz", pages["database.html"])
+        self.assertIn(f'url = "{RELEASE}open-parlament-2026.12.20.sqlite.gz"', pages["database.html"])
+        self.assertIn('pd.read_csv("speeches-2026.12.20.csv.gz"', pages["database.html"])
+        self.assertIn("Rohdaten &middot; Release 2026.12.20", pages["database.html"])
+        self.assertIn(f'href="{RELEASE}open-parlament-2026.12.20.sqlite.gz"', pages["sources.html"])
+        self.assertIn('ist auf der Seite <a href="database.html">Daten</a> verlinkt', pages["sources.html"])
+        self.assertIn("werden als SQLite-Datei veröffentlicht", pages["sources.html"])
+        self.assertIn("Downloads, Datenstand", pages["index.html"])
+        for name, page in pages.items():
+            with self.subTest(page=name):
+                self.assertNotIn("-local.", page)
+                self.assertNotRegex(page, r'href="(?:\./)?data/')
+
+    # Value: protects=without a release no page links to, or describes how to fetch, a file that is nowhere online, and the Daten page says when the files come; fails_when=a link into data/, a "-local" file name, a download example or the word "herunterladen" remains, or the page loses coverage, recipes or schema with them; why_new=data/ is never uploaded, so every such link was dead on the public site; seam=the pages render_site writes; no_claim=wording beyond the sentence on the first release
+    def test_without_a_release_no_page_offers_a_file(self) -> None:
+        pages = self.pages(None, "local")
+        for name, page in pages.items():
+            with self.subTest(page=name):
+                for promise in ('href="data/', "-local.", "curl -LO", "#loslegen", "herunterl", "Ergebnis als CSV", "Downloads, Datenstand", "SQLite-Datei enthält",
+                                'Daten</a> verlinkt'):
+                    self.assertNotIn(promise, page)
+        daten = pages["database.html"]
+        self.assertIn(f"erscheinen mit der ersten Datenveröffentlichung: eine SQLite-Datei, {self.tables} CSV-Tabellen und", daten)
+        self.assertNotIn("als SQLite-Datei und als CSV", daten)
+        self.assertIn("erscheinen als SQLite-Datei mit der ersten Datenveröffentlichung", pages["sources.html"])
+        for kept in ("Plenarprotokolle", 'id="recipe-r1-', "Beziehungen", 'href="sources.html#lizenz"'):
+            self.assertIn(kept, daten)
 
 
 class RenderSiteDatenWiringTests(unittest.TestCase):
@@ -540,7 +593,7 @@ class RenderSiteDatenWiringTests(unittest.TestCase):
                 abg_mps=[],
                 mp_lookup=lookup,
                 manifest=manifest,
-                data_base_url="data/exports/",
+                data_base_url=RELEASE,
             )
             content = (output_dir / "database.html").read_text(encoding="utf-8")
             self.assertIn(manifest["files"][0]["sha256"], content)
@@ -599,7 +652,7 @@ def write_browser_fixture(output: Path) -> None:
         manifest, lookup = build_manifest(Path(tmp))
         page = b.render_database_page(
             manifest,
-            data_base_url="data/exports/",
+            data_base_url=RELEASE,
             mp_lookup=lookup,
             document_numbers={"20/100", "20/101"},
             bill_slugs={"bill-vg-1"},

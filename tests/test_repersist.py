@@ -1012,7 +1012,7 @@ class RepersistTests(unittest.TestCase):
         # test here, and the fixture MPs carry profile URLs the renderer refuses.
         with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(err), contextlib.redirect_stdout(
             io.StringIO()
-        ), mock.patch.object(build, "run_data_pipeline", return_value=(None, None, [], None, False)) as pipeline, mock.patch.object(
+        ), mock.patch.object(build, "run_data_pipeline", return_value=(None, None, [], None)) as pipeline, mock.patch.object(
             build, "render_site", return_value=self.output_dir / "index.html"
         ) as render:
             code = build.main()

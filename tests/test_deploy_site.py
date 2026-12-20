@@ -159,16 +159,18 @@ class RefusalTests(DeployTestCase):
         self.assertFalse(self.web.exists())
         self.assertEqual(self.calls(), 0)
 
-    # Value: protects=no page goes online with a link to a file that is not there; fails_when=a link into data/ or to a missing page is sent without a word; why_new=data/ stays here while three pages link into it; seam=main's exit code and output; no_claim=links a script builds in the browser
+    # Value: protects=no page goes online with a link to a file that is not there; fails_when=a link into data/ or to a missing page is sent without a word; why_new=data/ stays here, and no option may put a link into it online; seam=main's exit code and output; no_claim=links a script builds in the browser
     def test_dead_links_are_refused_and_named(self) -> None:
         self.fill({"database.html": '<a href="data/exports/g-1/votes.csv.gz">CSV</a><a href="data/open-parlament.sqlite">DB</a>'})
         output = self.deploy("--publish", expected=2)
         self.assertIn("database.html: 2 links", output)
-        self.assertIn("--allow-dead-data-links", output)
+        self.assertIn("data/ is never sent", output)
+        self.assertIn("--data-base-url", output)
+        self.fill({"database.html": "<h1>Daten</h1>", "bills/index.html": '<a href="/votes/weg.html">weg</a><a href="../protocols/plenarprotokoll-21-1.json">x</a>'})
+        output = self.deploy("--publish", expected=2)
+        self.assertIn("bills/index.html: 2 links", output)
+        self.assertNotIn("data/ is never sent", output)
         self.assertEqual(self.calls(), 0)
-        self.assertIn("database.html: 2 links", self.deploy("--publish", "--allow-dead-data-links"))
-        self.fill({"bills/index.html": '<a href="/votes/weg.html">weg</a><a href="../protocols/plenarprotokoll-21-1.json">x</a>'})
-        self.assertIn("bills/index.html: 2 links", self.deploy("--publish", "--allow-dead-data-links", expected=2))
 
     # Value: protects=a page with developer sections or a path of this computer never goes online; fails_when=the publication check every ordinary build ends with is not asked, so a build made with --include-dev-view, or one that failed the check, is sent; why_new=review of 2026-12-19, only dev/ was left out; seam=main's exit code and output with and without --publish; no_claim=what the publication check itself looks for
     def test_a_site_the_publication_check_refuses_is_refused(self) -> None:
@@ -449,9 +451,12 @@ class TotalsTests(DeployTestCase):
     # Value: protects=the daily totals, which exist only on the server, are copied here with each upload; fails_when=they are not fetched, a day the server lost is deleted here, or a smaller count replaces a larger; why_new=the raw log is gone after seven days; seam=main with a real rsync, the local totals folder; no_claim=a disk failure here
     def test_the_totals_are_copied_back(self) -> None:
         remote, local = self.home / "open-parlament" / "totals", self.work / ".context" / "site-deploy" / "totals"
-        self.assertIn("no daily totals yet", self.deploy("--publish"))
-        remote.mkdir()  # as the job leaves it when it could not count anything
-        self.assertIn("open-parlament/totals.log", self.deploy("--publish"))
+        self.assertIn("once the daily job is set up", self.deploy("--publish"))
+        remote.mkdir()  # the job ran, and kept nothing: nobody reads its log on the server
+        output = self.deploy("--publish")
+        self.assertIn("kept no totals", output)
+        self.assertIn("open-parlament/totals.log", output)
+        self.assertNotIn("is set up", output)
         (remote / "2026-12-18.json").write_text(self.day("2026-12-18", 5))
         (remote / "2026-12-19.json").write_text(self.day("2026-12-19", 7))
         self.assertIn("2 days copied, the newest 2026-12-19", self.deploy("--publish"))

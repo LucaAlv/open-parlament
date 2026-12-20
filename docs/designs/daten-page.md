@@ -330,6 +330,9 @@ server so downloads work on `localhost`.
   GitHub assets are flat while the page links `<base URL><generation>/<file>`, so a GitHub
   release URL as `--data-base-url` does not resolve yet (open hosting decision). The README
   §7 hosting paragraph named here has not been written.
+  *Status update 2026-12-19:* both gaps are closed. A link is `<base URL><file>`, the
+  release script prints the release's GitHub address, and `--data-base-url` has no
+  default: without a release the pages offer no downloads (README §7).
   *Status update 2026-11-01:* `LICENSE-DATA.md` now exists at the repository root and is
   carried by every export (export format 12), so `--publish` no longer refuses for a
   missing file; it refuses an export whose licence string is not the short string of the

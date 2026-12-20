@@ -5420,8 +5420,7 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
 def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
-    so the tag and the repository are named, not a download URL: GitHub release
-    assets are flat and the site links <base><generation>/<file> (scripts/publish_release.py)."""
+    so the tag and the repository are named, not a download URL."""
     if manifest["tag"] == "local":
         return ["Eine unveränderliche Downloadreferenz wurde diesem Export nicht mitgegeben; beim Zitieren die tatsächlich archivierte Release-Referenz ergänzen. Dieser Export besitzt keinen Versions-DOI."]
     tag = release_version.tag_for(manifest["tag"])
@@ -6145,27 +6144,39 @@ def _truncate(text: str, limit: int) -> tuple[str, str | None]:
     return text[: limit - 1].rstrip() + "…", text
 
 
-# The URL of one file of the manifest's generation (unescaped).
-def generation_file_href(manifest: dict[str, Any], data_base_url: str, name: str) -> str:
-    return f"{data_base_url}{manifest['generation']}/{name}"
+# The URL of one file of a data release (unescaped). GitHub serves a release's
+# files flat, so the g-<hash> folder they have on disk is not part of it.
+def release_file_href(data_base_url: str, name: str) -> str:
+    return f"{data_base_url}{name}"
 
 
 # The manifest was written by export_distribution_data or passed
 # validate_manifest: its files list the sqlite first, exactly one codebook and one licence file.
-def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str, is_remote: bool) -> str:
+# Without data_base_url there is no release to download from, and the panel says so.
+def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str | None) -> str:
+    if data_base_url is None:
+        licence = manifest.get("license")
+        tables = sum(file["kind"] == "table_csv" for file in manifest["files"])
+        return f"""
+      <div class="download-panel">
+        <span class="eyebrow">Rohdaten</span>
+        <p>Die Dateien zum Herunterladen erscheinen mit der ersten Datenveröffentlichung: eine SQLite-Datei, {pulse_html.format_count(tables, "CSV-Tabelle", "CSV-Tabellen")} und das Datenwörterbuch.</p>
+        <p class="licence-line">{f"{pulse_html.esc(licence)} &middot; " if licence else ""}<a href="sources.html#lizenz">Lizenzschichten</a></p>
+      </div>
+    """
     sqlite_file = manifest["files"][0]
-    href = generation_file_href(manifest, data_base_url, sqlite_file["name"])
+    href = release_file_href(data_base_url, sqlite_file["name"])
     csv_files = [file for file in manifest["files"] if file["kind"] == "table_csv"]
     (codebook,) = [file for file in manifest["files"] if file["kind"] == "codebook"]
     (license_file,) = [file for file in manifest["files"] if file["kind"] == "license"]
     codebook_link = (
-        f'<p><a href="{pulse_html.esc(generation_file_href(manifest, data_base_url, codebook["name"]))}">Datenwörterbuch (DATA.md)</a>'
-        f' &middot; <a href="{pulse_html.esc(generation_file_href(manifest, data_base_url, license_file["name"]))}">Datenlizenz ({pulse_html.esc(license_file["name"])})</a></p>'
+        f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, codebook["name"]))}">Datenwörterbuch (DATA.md)</a>'
+        f' &middot; <a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">Datenlizenz ({pulse_html.esc(license_file["name"])})</a></p>'
     )
     csv_rows = "".join(
         f"""
         <li class="file">
-          <a href="{pulse_html.esc(generation_file_href(manifest, data_base_url, file['name']))}">{pulse_html.esc(file['name'])}</a>
+          <a href="{pulse_html.esc(release_file_href(data_base_url, file['name']))}">{pulse_html.esc(file['name'])}</a>
           <span>{pulse_html.esc(format_size_de(file['bytes']))}</span>
         </li>
         """
@@ -6173,21 +6184,20 @@ def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str, is_r
     )
     license_text = manifest.get("license") or ""
     # The string names the file ("Details in LICENSE-DATA.md"); that mention
-    # becomes the link to this generation's copy. A manifest without a licence
+    # becomes the link to the release's copy. A manifest without a licence
     # (an older remote one) keeps the pointer to the sources page alone.
     if license_text:
         name = pulse_html.esc(license_file["name"])
-        link = f'<a href="{pulse_html.esc(generation_file_href(manifest, data_base_url, license_file["name"]))}">{name}</a>'
+        link = f'<a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">{name}</a>'
         escaped = pulse_html.esc(license_text)
         license_line = (escaped.replace(name, link, 1) if name in escaped else f"{escaped} ({link})") + (
             ' &middot; <a href="sources.html#lizenz">Lizenzschichten</a>'
         )
     else:
         license_line = '<a href="sources.html#lizenz">Lizenzhinweis: siehe Quellen und Methode</a>'
-    state_line = f"Release {manifest.get('tag') or '?'}" if is_remote else "lokaler Build"
     return f"""
       <div class="download-panel">
-        <span class="eyebrow">Rohdaten &middot; {pulse_html.esc(state_line)}</span>
+        <span class="eyebrow">Rohdaten &middot; Release {pulse_html.esc(manifest['tag'])}</span>
         <a class="button primary" href="{pulse_html.esc(href)}">SQLite herunterladen ({pulse_html.esc(format_size_de(sqlite_file['bytes']))})</a>
         <p class="file-meta">{pulse_html.esc(sqlite_file['name'])} &middot; {pulse_html.esc(format_size_de(sqlite_file['bytes']))} gepackt / {pulse_html.esc(format_size_de(sqlite_file['unpacked_bytes']))} entpackt</p>
         <p class="sha-label">sha256</p>
@@ -6295,7 +6305,7 @@ def render_daten_recipes(
     mp_lookup: dict[str, str],
     document_numbers: set[str],
     bill_slugs: set[str],
-    data_base_url: str = "data/exports/",
+    data_base_url: str | None = None,
 ) -> str:
     blocks = []
     for recipe_row in manifest["recipes"]:
@@ -6367,7 +6377,8 @@ def render_daten_recipes(
         caveat = f'<p class="caveat">{pulse_html.esc(caveat_text)}</p>' if caveat_text else ""
         title_id = f"recipe-{pulse_html.esc(recipe_row['id'])}-title"
         csv_link = (
-            f'<p><a href="{pulse_html.esc(generation_file_href(manifest, data_base_url, recipe_row["file"]))}">Ergebnis als CSV</a></p>'
+            f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, recipe_row["file"]))}">Ergebnis als CSV</a></p>'
+            if data_base_url is not None else ""
         )
         blocks.append(
             f"""
@@ -6730,11 +6741,10 @@ def _daten_page_styles() -> str:
 def render_database_page(
     manifest: dict[str, Any],
     *,
-    data_base_url: str = "data/exports/",
+    data_base_url: str | None = None,
     mp_lookup: dict[str, str] | None = None,
     document_numbers: set[str] | None = None,
     bill_slugs: set[str] | None = None,
-    is_remote: bool = False,
     features: Selection | None = None,
 ) -> str:
     features = features or publication_selection()
@@ -6743,12 +6753,42 @@ def render_database_page(
     bill_slugs = bill_slugs or set()
 
     chips, table_rows_html, relationships_block = render_daten_schema(manifest)
-    downloads_html = render_daten_downloads(manifest, data_base_url=data_base_url, is_remote=is_remote)
+    downloads_html = render_daten_downloads(manifest, data_base_url=data_base_url)
     datenstand_html = render_daten_datenstand(manifest)
     recipes_html = render_daten_recipes(
         manifest, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs,
         data_base_url=data_base_url,
     )
+    # What needs the files: how to open them, and that the recipes can be run on them.
+    lede = "Abdeckung, Schema und geprüfte Abfragen zu den Personen, Reden, Vorgängen und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist."
+    run_it_yourself = loslegen_html = ""
+    if data_base_url is not None:
+        lede = "Alle Personen, Reden, Vorgänge und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist, als SQLite-Datei und als CSV."
+        run_it_yourself = ' Wer die Datei herunterlädt und die SQL <a href="#loslegen">lokal aus</a>führt, bekommt dieselben Zeilen.'
+        loslegen_html = f"""
+      <section class="rule-section loslegen" id="loslegen">
+        <span class="eyebrow">So geht's los</span>
+        <h2>Drei Wege zu den Daten</h2>
+        <p>Shell (sqlite3):</p>
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Shell (sqlite3)"><code>curl -LO {pulse_html.esc(release_file_href(data_base_url, manifest['files'][0]['name']))}
+gunzip {pulse_html.esc(manifest['files'][0]['name'])}
+sqlite3 -header -column {pulse_html.esc(manifest['files'][0]['name'].removesuffix('.gz'))}</code></pre>
+        <p>Python (stdlib):</p>
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Python (stdlib)"><code>import gzip, shutil, sqlite3, urllib.request
+url = "{pulse_html.esc(release_file_href(data_base_url, manifest['files'][0]['name']))}"
+urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
+with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
+    shutil.copyfileobj(src, dst)
+conn = sqlite3.connect("open-parlament.sqlite")
+print(conn.execute("SELECT COUNT(*) FROM protocols").fetchone())</code></pre>
+        <p>Pandas:</p>
+        <pre tabindex="0" role="region" aria-label="Codebeispiel: Pandas"><code>import pandas as pd, sqlite3
+conn = sqlite3.connect("open-parlament.sqlite")
+speeches = pd.read_sql("SELECT * FROM speeches", conn)
+# CSV alternative: pd.read_csv("speeches-{pulse_html.esc(manifest['tag'])}.csv.gz", keep_default_na=False, dtype={{"mp_id": "string"}})</code></pre>
+        <p>SQLite ist die maßgebliche Quelle; die CSV-Dateien sind ein verbatim Export ohne Formel-Escaping &mdash; beim Import in Tabellenkalkulationen als Text behandeln.</p>
+      </section>
+"""
 
     return f"""<!doctype html>
 <html lang="de">
@@ -6770,7 +6810,7 @@ def render_database_page(
         <div>
           <span class="eyebrow">Rohdaten</span>
           <h1>Daten</h1>
-          <p class="lede">Alle Personen, Reden, Vorgänge und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist, als SQLite-Datei und als CSV.</p>
+          <p class="lede">{lede}</p>
         </div>
         {downloads_html}
       </header>
@@ -6781,31 +6821,10 @@ def render_database_page(
       <section class="rule-section">
         <span class="eyebrow">{_recipe_count_word().capitalize()} Abfragen</span>
         <h2>Rezepte</h2>
-        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen stehen rechts daneben. Wer die Datei herunterlädt und die SQL <a href="#loslegen">lokal aus</a>führt, bekommt dieselben Zeilen.</p>
+        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen stehen rechts daneben.{run_it_yourself}</p>
         <div class="recipes">{recipes_html}</div>
       </section>
-      <section class="rule-section loslegen" id="loslegen">
-        <span class="eyebrow">So geht's los</span>
-        <h2>Drei Wege zu den Daten</h2>
-        <p>Shell (sqlite3):</p>
-        <pre tabindex="0" role="region" aria-label="Codebeispiel: Shell (sqlite3)"><code>curl -LO {pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}
-gunzip {pulse_html.esc(manifest['files'][0]['name'])}
-sqlite3 -header -column {pulse_html.esc(manifest['files'][0]['name'].removesuffix('.gz'))}</code></pre>
-        <p>Python (stdlib):</p>
-        <pre tabindex="0" role="region" aria-label="Codebeispiel: Python (stdlib)"><code>import gzip, shutil, sqlite3, urllib.request
-url = "{pulse_html.esc(data_base_url)}{pulse_html.esc(manifest['generation'])}/{pulse_html.esc(manifest['files'][0]['name'])}"
-urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
-with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
-    shutil.copyfileobj(src, dst)
-conn = sqlite3.connect("open-parlament.sqlite")
-print(conn.execute("SELECT COUNT(*) FROM protocols").fetchone())</code></pre>
-        <p>Pandas:</p>
-        <pre tabindex="0" role="region" aria-label="Codebeispiel: Pandas"><code>import pandas as pd, sqlite3
-conn = sqlite3.connect("open-parlament.sqlite")
-speeches = pd.read_sql("SELECT * FROM speeches", conn)
-# CSV alternative: pd.read_csv("speeches-local.csv.gz", keep_default_na=False, dtype={{"mp_id": "string"}})</code></pre>
-        <p>SQLite ist die maßgebliche Quelle; die CSV-Dateien sind ein verbatim Export ohne Formel-Escaping &mdash; beim Import in Tabellenkalkulationen als Text behandeln.</p>
-      </section>
+      {loslegen_html}
       <section class="rule-section">
         <span class="eyebrow">Schema</span>
         <h2>{len(manifest['tables'])} Tabellen</h2>
@@ -6881,6 +6900,7 @@ def render_landing_page(
     *,
     database_page_href: str | None = None,
     data_stand: str | None = None,
+    downloads: bool = False,
     features: Selection | None = None,
     today: date | datetime | None = None,
     week: tuple[int, int] | None = None,
@@ -6942,7 +6962,7 @@ def render_landing_page(
     data = ""
     if database_page_href:
         meta = f'<p class="home-meta">{esc(data_stand)}</p>' if data_stand else ""
-        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>Downloads, Datenstand und {_recipe_count_word()} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
+        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>{"Downloads, " if downloads else ""}Datenstand{"" if downloads else ", Schema"} und {_recipe_count_word()} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
 
     return f"""<!doctype html>
 <html lang="de">
@@ -8373,7 +8393,7 @@ def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_w
 
 def render_front_page(
     entries: list[dict[str, Any]],
-    database_href: str | None = sqlite_open.STORE_RELATIVE.as_posix(),
+    database_href: str | None = None,
     features: Selection | None = None,
     *,
     today: date | datetime | None = None,
@@ -11688,7 +11708,6 @@ def render_overview(
     protocols: list[dict[str, Any]],
     detail_entries: list[dict[str, Any]],
     bill_count: int = 0,
-    database_href: str | None = sqlite_open.STORE_RELATIVE.as_posix(),
     database_page_href: str | None = None,
     features: Selection | None = None,
     excluded_sittings: Collection[dict[str, Any]] = (),
@@ -11697,9 +11716,8 @@ def render_overview(
     # One card per generated dossier, grouped by Wahlperiode: title linking to
     # the dossier page, the four headline metrics from the validation summary, a
     # preview of the four busiest agenda items, and the source links
-    # (XML/PDF/JSON/SQLite) plus a warning count when extraction flagged something.
+    # (XML/PDF) plus a warning count when extraction flagged something.
     cards_by_period: dict[str, list[str]] = {}
-    sqlite_link = f'<a href="{pulse_html.esc(database_href)}">SQLite</a>' if database_href else ""
     database_page_link = (
         f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
     )
@@ -11750,8 +11768,6 @@ def render_overview(
               <ul class="top-preview">{''.join(top_preview)}</ul>
               <div class="session-links">
                 {''.join(source_links)}
-                <a href="data/{pulse_html.esc(entry['report_path'].name)}">JSON</a>
-                {sqlite_link}
                 {warning_html}
               </div>
             </article>
@@ -12336,7 +12352,7 @@ def render_impressum_page(operator: dict[str, Any] | None, features: Selection |
 
 
 def render_datenschutz_page(
-    operator: dict[str, Any] | None, *, data_base_url: str | None = "data/exports/", features: Selection | None = None
+    operator: dict[str, Any] | None, *, data_base_url: str | None = None, features: Selection | None = None
 ) -> str:
     storage_items = "".join(
         f"<li><code>{pulse_html.esc(key)}</code>: {pulse_html.esc(meaning)}.</li>" for key, meaning in DATENSCHUTZ_STORAGE_KEYS
@@ -12502,7 +12518,7 @@ def render_sources_page(
             database_links.append(f'<a href="{pulse_html.esc(database_href)}">SQLite herunterladen</a>')
         database_method_item = (
             "<li><strong>SQLite-Graph</strong><span>"
-            "Die normalisierten Entitäten werden als SQLite-Datei veröffentlicht; "
+            f"Die normalisierten Entitäten {'werden als SQLite-Datei veröffentlicht' if database_href else 'erscheinen als SQLite-Datei mit der ersten Datenveröffentlichung'}; "
             f"{' · '.join(database_links)}."
             "</span></li>"
         )
@@ -12536,7 +12552,7 @@ def render_sources_page(
         "nicht in einem entstellenden Zusammenhang verwendet werden und nicht so, dass Mitglieder des Bundestages, des "
         "Bundesrates, der Bundesregierung oder andere herabgesetzt werden können; diese Bedingung der Quelle gilt für jede "
         "Weiterverwendung.</p>"
-        '<p>Details: <code>LICENSE-DATA.md</code> liegt jedem Export bei und ist auf der Seite <a href="database.html">Daten</a> verlinkt.</p>'
+        f"""<p>Details: <code>LICENSE-DATA.md</code> liegt jedem Export bei{' und ist auf der Seite <a href="database.html">Daten</a> verlinkt' if database_href else ''}.</p>"""
         "</div></li>"
     )
     # Glossary of the DIP vorgangstyp labels shown in the Debattenprofil card on
@@ -12803,7 +12819,6 @@ def render_sources_page(
           <li><strong>Abgeordnetenprofile</strong><span>Jeder Name verlinkt das passende Profil auf abgeordnetenwatch.de. Zugeordnet wird über die Bundestags-Redner-ID, ersatzweise über Name und Fraktion; nur eindeutige Treffer werden verlinkt, mehrdeutige bleiben ohne Link.</span></li>
           <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die direkt im Protokoll verlinkt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
           <li><strong>Abstimmungspanels</strong><span>Werden nur angezeigt, wenn eine namentliche Abstimmung am selben Datum über überlappende Drucksachennummern einem Tagesordnungspunkt zugeordnet werden kann.</span></li>
-          <li><strong>Erzeugtes JSON</strong><span>Jedes Dossier verlinkt den Zwischenbericht als JSON, damit Extraktion und Anreicherung direkt geprüft werden können.</span></li>
           <li id="ki-zusammenfassungen"><strong>KI-Zusammenfassungen</strong><span>Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.</span></li>
           {database_method_item}
           {licence_method_item}
@@ -13179,9 +13194,8 @@ def render_site(
     today: date | datetime | None = None,
     week: tuple[int, int] | None = None,
     manifest: dict[str, Any] | None = None,
-    data_base_url: str = "data/exports/",
+    data_base_url: str | None = None,
     data_export_error: str | None = None,
-    is_remote_manifest: bool = False,
     bill_slugs: set[str] | None = None,
     authoritative_catalog: bool = False,
     catalog_full_fetched_at: str | None = None,
@@ -13227,12 +13241,12 @@ def render_site(
             # they simply cannot contribute trusted acquisition timestamps.
             previous_manifest = None
 
-    # The download link on every other page ("SQLite herunterladen") points at
-    # the distribution copy named in the manifest, never at the build store
-    # itself - the export step is the only writer of a manifest.
+    # The download link on the other pages ("SQLite herunterladen") points at the
+    # distribution copy of the release, never at a file in data/, which is never
+    # uploaded. Without a release address there is no link.
     database_href = None
-    if manifest is not None:
-        database_href = generation_file_href(manifest, data_base_url, manifest["files"][0]["name"])
+    if manifest is not None and data_base_url is not None:
+        database_href = release_file_href(data_base_url, manifest["files"][0]["name"])
     # database.html carries content exactly when a manifest exists (an export
     # from this build, or a --data-manifest override), so that is what the
     # in-page "Daten" links key on.
@@ -13324,6 +13338,7 @@ def render_site(
             entries,
             database_page_href=database_page_href,
             data_stand=data_stand,
+            downloads=database_href is not None,
             features=features,
             today=today,
             week=week,
@@ -13346,7 +13361,6 @@ def render_site(
             protocols,
             entries,
             bill_count=int(bill_output["count"]),
-            database_href=database_href,
             database_page_href=database_page_href,
             features=features,
             excluded_sittings=load_coverage_exclusions(output_dir),
@@ -13372,7 +13386,6 @@ def render_site(
                 mp_lookup=mp_lookup,
                 document_numbers=document_numbers,
                 bill_slugs=bill_slugs or set(),
-                is_remote=is_remote_manifest,
                 features=features,
             ),
             encoding="utf-8",
@@ -13692,6 +13705,22 @@ def resolve_data_base_url(value: str) -> str:
     return value if value.endswith("/") else value + "/"
 
 
+# Nothing else notices download links to files no release has: the upload script
+# checks only links within the site. A release's files end in its version and lie
+# in a folder named data-<version>, so the address and the manifest must agree.
+# The address itself is not shown (resolve_data_base_url says why).
+def require_release_address(data_base_url: str, tag: object) -> None:
+    if not release_version.is_version(tag):
+        raise ValueError(
+            "--data-base-url needs a data release, but this build describes a local export, whose files are nowhere online. "
+            "Add --data-manifest with the release's datenstand.json, or leave the address out (option and "
+            "$OPEN_PARLAMENT_DATA_BASE_URL): the pages then offer no downloads"
+        )
+    folder = release_version.tag_for(tag)
+    if not f"/{data_base_url}".endswith(f"/{folder}/"):
+        raise ValueError(f"--data-base-url does not end in {folder}/, the folder of the release this build describes")
+
+
 def is_url(value: str) -> bool:
     return bool(re.match(r"^https?://", value))
 
@@ -13725,6 +13754,7 @@ def issues_link_label(url: str) -> str:
 # named error instead of a KeyError somewhere inside render_site().
 _MANIFEST_REQUIRED: tuple[tuple[str, type | tuple[type, ...]], ...] = (
     ("export_format", int),
+    ("tag", str),
     ("generated_at", str),
     ("generation", str),
     ("files", list),
@@ -14198,9 +14228,10 @@ def parse_args() -> argparse.Namespace:
         "--data-base-url",
         default=None,
         help=(
-            "Base URL the Daten page's download links are built from. Defaults to "
-            "data/exports/ (or $OPEN_PARLAMENT_DATA_BASE_URL); absolute only for "
-            "https://, http:// or a leading /. No credentials, query, fragment or whitespace."
+            "Address of the data release the download links point to (or $OPEN_PARLAMENT_DATA_BASE_URL). "
+            "It must end in data-<version>/, the version of --data-manifest or --data-tag; "
+            "scripts/publish_release.py prints it. Without it the pages offer no downloads. Absolute only "
+            "for https://, http:// or a leading /. No credentials, query, fragment or whitespace."
         ),
     )
     parser.add_argument(
@@ -14464,10 +14495,8 @@ def license_short_string(text: str, source: str = CODEBOOK_INPUT_FILES["license"
 # parse_args itself), per the DX addendum. getattr() throughout: main() must
 # keep working against the pre-existing test stub that mocks parse_args() with
 # a bare SimpleNamespace lacking these attributes.
-def resolve_data_export_options(args: argparse.Namespace) -> tuple[str, str | None, str, str | None]:
-    base_url_raw = (
-        getattr(args, "data_base_url", None) or os.environ.get("OPEN_PARLAMENT_DATA_BASE_URL") or "data/exports/"
-    )
+def resolve_data_export_options(args: argparse.Namespace) -> tuple[str | None, str | None, str, str | None]:
+    base_url_raw = getattr(args, "data_base_url", None) or os.environ.get("OPEN_PARLAMENT_DATA_BASE_URL") or None
     manifest_raw = data_manifest_source(args)
     license_text = getattr(args, "data_license", None) or os.environ.get("OPEN_PARLAMENT_DATA_LICENSE") or default_license_text()
     issues_url = getattr(args, "data_issues_url", None) or os.environ.get("OPEN_PARLAMENT_DATA_ISSUES_URL")
@@ -14491,8 +14520,12 @@ def refuse_release_beside_manifest_override(tag: str, manifest_raw: str | None) 
 # resolve_data_export_options.
 def validate_data_export_options(args: argparse.Namespace) -> None:
     base_url_raw, manifest_raw, _license_text, _issues_url = resolve_data_export_options(args)
-    resolve_data_base_url(base_url_raw)
-    refuse_release_beside_manifest_override(getattr(args, "data_tag", None) or "local", manifest_raw)
+    tag = getattr(args, "data_tag", None) or "local"
+    refuse_release_beside_manifest_override(tag, manifest_raw)
+    if base_url_raw:
+        data_base_url = resolve_data_base_url(base_url_raw)
+        if not manifest_raw:  # run_data_pipeline asks once the manifest is read
+            require_release_address(data_base_url, tag)
 
 
 # The cited build revision of this checkout (scripts/build_revision.py): a
@@ -14577,9 +14610,9 @@ def run_data_pipeline(
     mp_lookup: dict[str, str],
     catalog: facts.SittingCatalog | None,
     facts_report: dict[str, Any] | None = None,
-) -> tuple[dict[str, Any] | None, str | None, set[str], str, bool]:
+) -> tuple[dict[str, Any] | None, str | None, set[str], str | None]:
     base_url_raw, manifest_raw, license_text, issues_url = resolve_data_export_options(args)
-    data_base_url = resolve_data_base_url(base_url_raw)
+    data_base_url = resolve_data_base_url(base_url_raw) if base_url_raw else None
     tag = getattr(args, "data_tag", None) or "local"
     # Before the facts engine writes its tables: a refusal here wastes nothing.
     refuse_release_beside_manifest_override(tag, manifest_raw)
@@ -14640,14 +14673,14 @@ def run_data_pipeline(
     elif tag != "local":
         raise RuntimeError(f"release {tag} was not exported: there is no store at {database_path}")
 
-    is_remote_manifest = False
     if manifest_raw:
         if is_url(manifest_raw):
             manifest = validate_manifest(load_remote_manifest(manifest_raw), manifest_raw)
-            is_remote_manifest = True
         else:
             manifest = validate_manifest(json.loads(Path(manifest_raw).read_text(encoding="utf-8")), manifest_raw)
-    return manifest, data_export_error, bill_slugs, data_base_url, is_remote_manifest
+    if manifest is not None and data_base_url is not None:
+        require_release_address(data_base_url, manifest["tag"])
+    return manifest, data_export_error, bill_slugs, data_base_url
 
 
 # Entry point: run the whole build and print the path of the generated
@@ -14967,7 +15000,7 @@ def main() -> int:
         log_politikfelder_summary(database_path, vorgang_cache)
         log_seat_crosscheck(database_path)
         try:
-            manifest, data_export_error, bill_slugs, data_base_url, is_remote_manifest = run_data_pipeline(
+            manifest, data_export_error, bill_slugs, data_base_url = run_data_pipeline(
                 args=args,
                 output_dir=output_dir,
                 database_path=database_path,
@@ -15003,7 +15036,6 @@ def main() -> int:
             manifest=manifest,
             data_base_url=data_base_url,
             data_export_error=data_export_error,
-            is_remote_manifest=is_remote_manifest,
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
             operator=operator,
@@ -15328,7 +15360,7 @@ def main() -> int:
     log_seat_crosscheck(database_path)
     sitzungskalender.refresh_if_due(output_dir)
     try:
-        manifest, data_export_error, bill_slugs, data_base_url, is_remote_manifest = run_data_pipeline(
+        manifest, data_export_error, bill_slugs, data_base_url = run_data_pipeline(
             args=args,
             output_dir=output_dir,
             database_path=database_path,
@@ -15359,7 +15391,6 @@ def main() -> int:
         manifest=manifest,
         data_base_url=data_base_url,
         data_export_error=data_export_error,
-        is_remote_manifest=is_remote_manifest,
         bill_slugs=bill_slugs,
         authoritative_catalog=True,
         catalog_full_fetched_at=catalog_full_fetched_at,

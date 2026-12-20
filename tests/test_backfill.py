@@ -123,7 +123,7 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(sys, "argv", argv),
             mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as fetch,
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
-            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)) as pipeline,
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
             mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {}) as refresh,  # never reach DIP from a test
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
@@ -484,7 +484,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 mock.patch.object(build, "fetch_protocols", return_value=catalog),
                 mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
                 mock.patch.object(build, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
-                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                 mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -537,7 +537,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 mock.patch.object(build, "fetch_protocols", return_value=catalog),
                 mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
                 mock.patch.object(build, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
-                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                 mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -573,7 +573,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 mock.patch.object(build, "fetch_protocols", return_value=catalog),
                 mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
                 mock.patch.object(build, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
-                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                 mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -592,7 +592,7 @@ class BackfillSelectionTests(unittest.TestCase):
             mock.patch.object(build, "fetch_protocols", return_value=catalog),
             mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
             mock.patch.object(build, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
-            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
             mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -718,7 +718,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 mock.patch.object(build, "fetch_protocols", return_value=catalog),
                 mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
                 mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
-                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                 mock.patch.object(build, "render_site", return_value=output_dir / "index.html") as render,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                 mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -767,7 +767,7 @@ class BackfillSelectionTests(unittest.TestCase):
                     mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
                     mock.patch.object(build, "refresh_vorgang_cache"),
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
-                    mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+                    mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                     mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                     mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
                     mock.patch.object(build.facts, "open_readonly"),
@@ -860,7 +860,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 "report": report_for(int(protocol["dokumentnummer"].split("/")[1]), acquisition=COMPLETE_VOTES)}),
             mock.patch.object(build, "refresh_vorgang_cache"),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
-            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), "data/exports/", False)),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
             mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
             mock.patch.object(build.facts, "open_readonly"),
