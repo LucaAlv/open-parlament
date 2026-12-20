@@ -354,8 +354,11 @@ class TotalsTests(DeployTestCase):
     # Value: protects=the daily totals, which exist only on the server, are copied here with each upload; fails_when=they are not fetched, a day the server lost is deleted here, or a smaller count replaces a larger; why_new=the raw log is gone after seven days; seam=main with a real rsync, the local totals folder; no_claim=a disk failure here
     def test_the_totals_are_copied_back(self) -> None:
         remote, local = self.home / "open-parlament" / "totals", self.site.parent / "site-deploy" / "totals"
-        self.assertIn("no daily totals yet", self.deploy("--publish"))
-        remote.mkdir()
+        self.assertIn("once the daily job is set up", self.deploy("--publish"))
+        remote.mkdir()  # the job ran, and kept nothing: nobody reads its log on the server
+        output = self.deploy("--publish")
+        self.assertIn("kept no totals", output)
+        self.assertNotIn("is set up", output)
         (remote / "2026-12-18.json").write_text(self.day("2026-12-18", 5))
         (remote / "2026-12-19.json").write_text(self.day("2026-12-19", 7))
         self.assertIn("2 days copied, the newest 2026-12-19", self.deploy("--publish"))

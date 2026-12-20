@@ -20,7 +20,7 @@ Wahlperioden 1–17 have no structured XML in the catalog and come after v1 (PRO
 
 ## Daten nutzen (für Forschende und Datenjournalisten)
 
-Jede Auswertung dieser Website beruht auf denselben Rohdaten, die als SQLite-Datei und als CSV veröffentlicht werden. Jeder Build schreibt sie nach `.context/site/data/exports/g-<hash>/`: eine gzippte SQLite-Verteilkopie, 34 CSV.gz-Dateien (eine je Tabelle), je eine Ergebnis-CSV der SQL-"Rezepte", das Codebuch `DATA.md` und die Datenlizenz `LICENSE-DATA.md`; `datenstand.json` daneben nennt Größe und sha256 jeder Datei. Die Seite "Daten" (`database.html`) zeigt Datenstand, Abdeckung, Schema und die bei jedem Build ausgeführten Rezepte mit ihren Ergebniszeilen. Downloads bietet sie erst an, wenn der Build zu einem Daten-Release gehört (Abschnitt 7); ohne Release sagt sie das.
+Jede Auswertung dieser Website beruht auf denselben Rohdaten, die als SQLite-Datei und als CSV veröffentlicht werden. Jeder Build schreibt sie nach `.context/site/data/exports/g-<hash>/`: eine gzippte SQLite-Verteilkopie, 34 CSV.gz-Dateien (eine je Tabelle, außer der internen `schema_migrations`), je eine Ergebnis-CSV der SQL-"Rezepte", das Codebuch `DATA.md` und die Datenlizenz `LICENSE-DATA.md`; `datenstand.json` daneben nennt Größe und sha256 jeder Datei. Die Seite "Daten" (`database.html`) zeigt Datenstand, Abdeckung, Schema und die bei jedem Build ausgeführten Rezepte mit ihren Ergebniszeilen. Downloads bietet sie erst an, wenn der Build zu einem Daten-Release gehört (Abschnitt 7); ohne Release sagt sie das.
 
 Drei Wege, die Dateien eines lokalen Builds zu öffnen:
 
@@ -519,15 +519,15 @@ Leave both out, and the pages offer no downloads. The build cannot tell whether 
 
 ```json
 {
-  "host": "NAME.uber.space",
+  "host": "SERVER.uberspace.de",
   "user": "NAME",
   "web_folder": "/var/www/virtual/NAME/html"
 }
 ```
 
-`port` (default 22; Hetzner uses 222) and `job_folder` (default `open-parlament`, in the home folder on the server) are optional. The server must accept your SSH key, and you must have logged in once by hand (`ssh NAME@NAME.uber.space`) so that the Mac knows it; the script never asks for a password. A plain web folder that is already there is renamed to `<web folder>-before` on the first upload. A link the script did not make is refused. The web folder must not lie inside another public folder, because the version before lies beside it and would be readable there. `job_folder` must lie outside the web folder, which the script checks.
+`host` is the server's own name and `user` the account's name, both on the Datasheet page of Uberspace's dashboard. `port` (default 22; Hetzner uses 222) and `job_folder` (default `open-parlament`, in the home folder on the server) are optional. The server must accept your SSH key, and you must have logged in once by hand (`ssh NAME@SERVER.uberspace.de`) so that the Mac knows it; the script never asks for a password. A plain web folder that is already there is renamed to `<web folder>-before` on the first upload. A link the script did not make is refused. The web folder must not lie inside another public folder, because the version before lies beside it and would be readable there. `job_folder` must lie outside the web folder, which the script checks.
 
-**Daily totals.** The server writes an access log and deletes it after seven days. `scripts/visit_totals.py` turns it into one small file per day. The file holds the views of each page, the addresses that were not found, and how many views came from programs that say they are one, such as search engines, or that name no browser. They hold no IP address, browser name, query or referrer. Bots that pose as a browser count as readers, so treat the numbers as a rough guide. Every upload puts the script on the server and copies the totals to `.context/site-deploy/totals/`. They are the only lasting record, and between uploads they exist only on the server. On Uberspace, switch the log on once:
+**Daily totals.** The server writes an access log and deletes it after seven days. `scripts/visit_totals.py` turns it into one small file per day. The files hold the views of each page, the addresses that were not found, and how many views came from programs that say they are one, such as search engines, or that name no browser. They hold no IP address, browser name, query or referrer. Bots that pose as a browser count as readers, so treat the numbers as a rough guide. Every upload puts the script on the server and copies the totals to `.context/site-deploy/totals/`. They are the only lasting record, and between uploads they exist only on the server. On Uberspace, switch the log on once:
 
 ```bash
 uberspace web log enable caddy-access

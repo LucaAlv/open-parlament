@@ -361,8 +361,13 @@ def fetch_totals(server: Server, target: Path) -> None:
     """Copy the daily totals here. A day the server no longer has stays, and so does a larger count."""
     folder = f"{server.settings.job_folder}/totals"
     quoted = shlex.quote(folder)
-    if not server.run("looking for the daily totals", f"if [ -d {quoted} ]; then ls {quoted}; fi").strip():
+    found = server.run("looking for the daily totals", f"if [ -d {quoted} ]; then echo folder; ls {quoted}; fi").split()
+    if not found:
         print("There are no daily totals yet. The server counts them once the daily job is set up there (README.md, section 7).")
+        return
+    if found == ["folder"]:
+        print(f"The daily job ran on the server but kept no totals. Look at what it wrote to {server.settings.job_folder}/totals.log there: "
+              "the access log is deleted after a few days, and what was not counted by then is lost.")
         return
     broken, copied = [], []
     with tempfile.TemporaryDirectory() as copy:

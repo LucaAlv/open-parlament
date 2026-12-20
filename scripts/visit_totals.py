@@ -65,14 +65,20 @@ class Request(NamedTuple):
 
 
 def read_caddy_line(line: bytes) -> Request:
-    """One line of Caddy's access log, a JSON object. A host with another server
-    needs a function like this one; nothing else here knows the format."""
+    """One line of Caddy's access log, a JSON object. Uberspace has the time written
+    as "2026-07-11T11:02:18.428+0200"; Caddy's own default is seconds since 1970.
+    A host with another server needs a function like this one; nothing else here
+    knows the format."""
     entry = json.loads(line)
     request = entry["request"]
     if not isinstance(entry["status"], int):
         raise TypeError("the status is not a number")
+    time = entry["ts"]
+    # strptime, because fromisoformat reads an offset without a colon only from Python 3.11 on.
+    moment = (datetime.strptime(time, "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(DAY_ZONE) if isinstance(time, str)
+              else datetime.fromtimestamp(time, DAY_ZONE))
     return Request(
-        day=datetime.fromtimestamp(entry["ts"], DAY_ZONE).date().isoformat(),
+        day=moment.date().isoformat(),
         method=request["method"],
         path=urllib.parse.unquote(request["uri"].partition("?")[0]),
         status=entry["status"],
@@ -101,8 +107,8 @@ def read_logs(folder: Path, problems: list[str]) -> Iterator[Request]:
             try:
                 for number, line in enumerate(log):
                     if number == 0:
-                        # A file being packed is there twice. Its first line tells: the time
-                        # in it is exact to the microsecond.
+                        # A file being packed is there twice. Its first line tells: it holds the
+                        # time to the millisecond and how long the answer took.
                         if line in seen:
                             break
                         seen.add(line)
