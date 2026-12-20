@@ -551,6 +551,7 @@ class ReleaseLinkTests(unittest.TestCase):
         self.assertIn('pd.read_csv("speeches-2026.12.20.csv.gz"', pages["database.html"])
         self.assertIn("Rohdaten &middot; Release 2026.12.20", pages["database.html"])
         self.assertIn(f'href="{RELEASE}open-parlament-2026.12.20.sqlite.gz"', pages["sources.html"])
+        self.assertIn('ist auf der Seite <a href="database.html">Daten</a> verlinkt', pages["sources.html"])
         for name, page in pages.items():
             with self.subTest(page=name):
                 self.assertNotIn("-local.", page)
@@ -561,7 +562,8 @@ class ReleaseLinkTests(unittest.TestCase):
         pages = self.pages(None, "local")
         for name, page in pages.items():
             with self.subTest(page=name):
-                for promise in ('href="data/', "-local.", "curl -LO", "#loslegen", "herunterl", "Ergebnis als CSV", "Downloads, Datenstand", "SQLite-Datei enthält"):
+                for promise in ('href="data/', "-local.", "curl -LO", "#loslegen", "herunterl", "Ergebnis als CSV", "Downloads, Datenstand", "SQLite-Datei enthält",
+                                'Daten</a> verlinkt'):
                     self.assertNotIn(promise, page)
         daten = pages["database.html"]
         self.assertIn("erscheinen mit der ersten Datenveröffentlichung", daten)

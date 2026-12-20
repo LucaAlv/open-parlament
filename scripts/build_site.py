@@ -12553,7 +12553,7 @@ def render_sources_page(
         "nicht in einem entstellenden Zusammenhang verwendet werden und nicht so, dass Mitglieder des Bundestages, des "
         "Bundesrates, der Bundesregierung oder andere herabgesetzt werden können; diese Bedingung der Quelle gilt für jede "
         "Weiterverwendung.</p>"
-        '<p>Details: <code>LICENSE-DATA.md</code> liegt jedem Export bei und ist auf der Seite <a href="database.html">Daten</a> verlinkt.</p>'
+        f"""<p>Details: <code>LICENSE-DATA.md</code> liegt jedem Export bei{' und ist auf der Seite <a href="database.html">Daten</a> verlinkt' if database_href else ''}.</p>"""
         "</div></li>"
     )
     # Glossary of the DIP vorgangstyp labels shown in the Debattenprofil card on
