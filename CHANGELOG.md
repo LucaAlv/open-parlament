@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.19.0] - 2026-12-20
+
+The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
+
+### Added
+
+- **Download links that work on GitHub.** Build the site with `--data-manifest` and `--data-base-url`, and every file of the data release is linked on the Daten page. The build refuses an address that belongs to another release, or a build that describes local data only.
+
+### Changed
+
+- **Without a data release, the Daten page offers no files.** It keeps the coverage, the schema and the checked queries with their results, and says that the files appear with the first release. The sources page says the same, and the start page no longer promises downloads.
+- **The overview links each sitting to the Bundestag's own XML and PDF only.** The links to our working file and to the whole database, repeated for every sitting, are gone.
+- **The release script prints the finished build command** with the address of the release on GitHub, the site the data came from and the Python in use. Its option `--base-url` is gone.
+- **The option `--allow-dead-data-links` of the upload script is gone.** No page links into `data/` any more, and an upload with such a link is always refused.
+
+### Fixed
+
+- **An upload now tells a daily job that kept no counts from a job that was never set up.** Both gave the same message before, and the access log is deleted after a few days.
+
 ## [0.49.18.0] - 2026-12-20
 
 The site can now be put online with one command, which sends only the files meant for the public. Before, the README said to copy the whole build folder to the server, and that folder holds the text of speeches that are withheld from publication. Nothing is online yet, and the script still refuses the current site until the operator's details are filled in and the links into `data/` are settled. No figure moves.
