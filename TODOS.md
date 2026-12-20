@@ -2595,6 +2595,23 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P2
 **Depends on:** None
 
+### Readable Tagesordnungspunkt titles on the Dossier
+
+**What:** Find a better style for the name and description of each Tagesordnungspunkt on the Dossier pages. Today `render_html` prints the whole `heading` in one bold 21px `<h2>` (`.top-card`), so a TOP with several sub-items is one block of bold text. Example: `protocols/plenarprotokoll-21-114.html#top-4` (Tagesordnungspunkt 3, sub-items a to d on organ donation). The wording of the record stays; only its presentation is open.
+
+**Why:** Owner, 2026-12-20: restating the record is right in principle, but the block is neither good-looking nor, more importantly, readable. It is common: of 8,309 TOPs in the reports under `.context/site/data`, 3,246 headings are over 300 characters, 1,499 over 600, and the longest is 48,266 (19/236, "Tagesordnungspunkte 45, 14 und Zusatzpunkt 6").
+
+**Context:**
+- The source has the structure and the parser drops it. The Protokoll XML prints a TOP's heading as separate `<p>`s: `T_NaS` (the procedural text, with the a), b) and – markers), `T_fett` (the subject title) and `T_Drs` (the Drucksachen of that part). `validate_dip_protocol.py` collects the `T_NaS`, `T_fett` and `T_ohne_NaS` texts in `heading_lines` and joins them with spaces into one `heading`. Splitting that string again by regex would be guesswork; keeping the paragraphs with their class would not.
+- `T_fett` does not always hold the subject: for the Gesetzentwurf in 21/114 a) the title stands inside the `T_NaS` sentence.
+- `DESIGN.md` ("Long words and long titles") already sets an official title over about 140 characters in `body`, not in a heading, and never cuts it on its own page. It has no rule for a TOP with sub-items; that needs a decision with the owner.
+- `render_html.agenda_topic` and `strip_heading_boilerplate` already make a short topic (the DIP Vorgang title, else the heading without its opener) for other views. A possible short title above the full wording.
+- Related, not the same: "LLM five-word topic label per Tagesordnungspunkt" makes a short label for ranking rows and does not change this block.
+
+**Effort:** M (S for the type style alone; more if the parser keeps the paragraphs, which changes the report and perhaps the store)
+**Priority:** P1
+**Depends on:** None for the parser side. The style fits with step 6 (Dossiers) of `docs/plans/render-layer-and-order.md`, "Apply DESIGN.md to the site"
+
 ### Persist or prove the vote outcome and Abweichler count
 
 **What:**
