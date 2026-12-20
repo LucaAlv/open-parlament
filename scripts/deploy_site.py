@@ -282,8 +282,8 @@ class Server:
         state, moved, real_web, real_job = answer
         if real_job == "dead link":
             raise DeployError(f"job_folder {job} goes through a link on the server that leads nowhere")
-        if any(f"{real_job}/".startswith(f"{public}/") for public in (real_web, f"{real_web}-versions")):
-            raise DeployError(f"job_folder is {real_job} on the server. That lies in the web folder, where everybody could read it")
+        if any(f"{private}/".startswith(f"{public}/") for private in (real_job, f"{real_job}/totals") for public in (real_web, f"{real_web}-versions")):
+            raise DeployError(f"job_folder is {real_job} on the server. It or its folder totals lies in the web folder, where everybody could read it")
         if state == "other":
             raise DeployError(f"{web} on the server is neither a folder nor a link")
         if state == "folder" and moved == "yes":
@@ -399,7 +399,8 @@ def fetch_totals(server: Server, target: Path) -> None:
     folder = f"{server.settings.job_folder}/totals"
     quoted = shlex.quote(folder)
     if not server.run("looking for the daily totals", f"if [ -d {quoted} ]; then ls {quoted}; fi").strip():
-        print("There are no daily totals yet. The server counts them once the daily job is set up there (README.md, section 7).")
+        print("There are no daily totals yet. The server counts them once the daily job is set up there (README.md, section 7). "
+              f"If it is set up and has run, see {server.settings.job_folder}/totals.log on the server.")
         return
     broken, copied = [], []
     with tempfile.TemporaryDirectory() as copy:

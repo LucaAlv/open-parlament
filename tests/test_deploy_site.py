@@ -415,6 +415,14 @@ class SettingsTests(DeployTestCase):
             self.deploy("--publish")
         self.assertTrue((self.home / "stats/tage/visit_totals.py").exists())
 
+    # Value: protects=the totals folder itself is not the public one; fails_when=the web folder is the folder "totals" inside the job folder, so the job writes into the site and the next upload drops its only copy; why_new=Codex review of 2026-12-20, only the job folder was compared; seam=main before and after a first version is online; no_claim=none
+    def test_a_web_folder_where_the_totals_go_is_refused(self) -> None:
+        web = self.home / "open-parlament" / "totals"
+        self.settings.write_text(json.dumps({"host": "server.example.org", "user": "op", "web_folder": str(web)}))
+        for args in ((), ("--publish",)):
+            self.assertIn("job_folder", self.deploy(*args, expected=2))
+        self.assertFalse(web.parent.exists())
+
     # Value: protects=a server whose login prints a line is said in words; fails_when=the answer is taken apart by line number and the run ends in a traceback; why_new=review of 2026-12-19, bash reads .bashrc for a command over SSH too; seam=main with a stand-in server that greets; no_claim=that Uberspace prints anything
     def test_a_server_that_prints_a_greeting_is_reported(self) -> None:
         program = self.work / "bin" / "ssh"
@@ -442,7 +450,8 @@ class TotalsTests(DeployTestCase):
     def test_the_totals_are_copied_back(self) -> None:
         remote, local = self.home / "open-parlament" / "totals", self.work / ".context" / "site-deploy" / "totals"
         self.assertIn("no daily totals yet", self.deploy("--publish"))
-        remote.mkdir()
+        remote.mkdir()  # as the job leaves it when it could not count anything
+        self.assertIn("open-parlament/totals.log", self.deploy("--publish"))
         (remote / "2026-12-18.json").write_text(self.day("2026-12-18", 5))
         (remote / "2026-12-19.json").write_text(self.day("2026-12-19", 7))
         self.assertIn("2 days copied, the newest 2026-12-19", self.deploy("--publish"))
