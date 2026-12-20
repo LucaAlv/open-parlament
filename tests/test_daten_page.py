@@ -537,6 +537,7 @@ class ReleaseLinkTests(unittest.TestCase):
             recipes = json.dumps(manifest["recipes"]).replace("-local.", f"-{tag}.")
             manifest = {**manifest, "tag": tag, "files": json.loads(names), "recipes": json.loads(recipes)}
             self.names = [file["name"] for file in manifest["files"]]
+            self.tables = sum(file["kind"] == "table_csv" for file in manifest["files"])
             b.render_site(output_dir=output_dir, database_path=Path(tmp) / "pulse.sqlite", protocols=[], entries=[],
                           abg_mps=[], mp_lookup=lookup, manifest=manifest, data_base_url=base)
             return {path.name: path.read_text(encoding="utf-8") for path in output_dir.glob("*.html")}
@@ -552,6 +553,8 @@ class ReleaseLinkTests(unittest.TestCase):
         self.assertIn("Rohdaten &middot; Release 2026.12.20", pages["database.html"])
         self.assertIn(f'href="{RELEASE}open-parlament-2026.12.20.sqlite.gz"', pages["sources.html"])
         self.assertIn('ist auf der Seite <a href="database.html">Daten</a> verlinkt', pages["sources.html"])
+        self.assertIn("werden als SQLite-Datei veröffentlicht", pages["sources.html"])
+        self.assertIn("Downloads, Datenstand", pages["index.html"])
         for name, page in pages.items():
             with self.subTest(page=name):
                 self.assertNotIn("-local.", page)
@@ -566,7 +569,9 @@ class ReleaseLinkTests(unittest.TestCase):
                                 'Daten</a> verlinkt'):
                     self.assertNotIn(promise, page)
         daten = pages["database.html"]
-        self.assertIn("erscheinen mit der ersten Datenveröffentlichung", daten)
+        self.assertIn(f"erscheinen mit der ersten Datenveröffentlichung: eine SQLite-Datei, {self.tables} CSV-Tabellen und", daten)
+        self.assertNotIn("als SQLite-Datei und als CSV", daten)
+        self.assertIn("erscheinen als SQLite-Datei mit der ersten Datenveröffentlichung", pages["sources.html"])
         for kept in ("Plenarprotokolle", 'id="recipe-r1-', "Beziehungen", 'href="sources.html#lizenz"'):
             self.assertIn(kept, daten)
 

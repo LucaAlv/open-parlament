@@ -5420,8 +5420,7 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
 def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
-    so the tag and the repository are named, not a download URL: GitHub release
-    assets are flat and the site links <base><generation>/<file> (scripts/publish_release.py)."""
+    so the tag and the repository are named, not a download URL."""
     if manifest["tag"] == "local":
         return ["Eine unveränderliche Downloadreferenz wurde diesem Export nicht mitgegeben; beim Zitieren die tatsächlich archivierte Release-Referenz ergänzen. Dieser Export besitzt keinen Versions-DOI."]
     tag = release_version.tag_for(manifest["tag"])
@@ -6185,7 +6184,7 @@ def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str | Non
     )
     license_text = manifest.get("license") or ""
     # The string names the file ("Details in LICENSE-DATA.md"); that mention
-    # becomes the link to this generation's copy. A manifest without a licence
+    # becomes the link to the release's copy. A manifest without a licence
     # (an older remote one) keeps the pointer to the sources page alone.
     if license_text:
         name = pulse_html.esc(license_file["name"])
@@ -13718,7 +13717,7 @@ def require_release_address(data_base_url: str, tag: object) -> None:
             "$OPEN_PARLAMENT_DATA_BASE_URL): the pages then offer no downloads"
         )
     folder = release_version.tag_for(tag)
-    if data_base_url.rstrip("/").rsplit("/", 1)[-1] != folder:
+    if not f"/{data_base_url}".endswith(f"/{folder}/"):
         raise ValueError(f"--data-base-url does not end in {folder}/, the folder of the release this build describes")
 
 
@@ -13755,6 +13754,7 @@ def issues_link_label(url: str) -> str:
 # named error instead of a KeyError somewhere inside render_site().
 _MANIFEST_REQUIRED: tuple[tuple[str, type | tuple[type, ...]], ...] = (
     ("export_format", int),
+    ("tag", str),
     ("generated_at", str),
     ("generation", str),
     ("files", list),

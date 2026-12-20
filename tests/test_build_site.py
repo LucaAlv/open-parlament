@@ -3980,6 +3980,10 @@ class BuildClockAndWeekTests(unittest.TestCase):
             entry["report"]["validation_summary"] = {"xml_top_count": 1, "xml_speech_count": 1}
         markup = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("open-parlament", markup)
+        # The footer describes the SQLite file only when there is one to download.
+        self.assertNotIn("Die SQLite-Datei enthält", markup)
+        with_download = build_site.render_front_page(entries, database_href="https://example.org/a.sqlite.gz", today=date(2026, 9, 15), week=(2026, 24))
+        self.assertIn("Die SQLite-Datei enthält", with_download)
         with self.assertRaises(ValueError):
             build_site.render_front_page(entries, database_href=None, week=(2025, 1))
 
@@ -4182,6 +4186,32 @@ class BuildClockAndWeekTests(unittest.TestCase):
             ):
                 self.assertEqual(build_site.main(), 0)
             self.assertEqual(online_render.call_args.kwargs["operator"], expected)
+
+    # Value: protects=the build command the release script prints is accepted, and the release's address reaches render_site on both the offline and the online path; fails_when=main() compares the address with the local tag although a manifest is given, or either render_site call drops data_base_url=, so a release build offers no download and says the files come with the first release, with exit 0; why_new=None is a valid address ("no release"), so a dropped argument fails nowhere, and breaking each of the three left the whole suite green; seam=main with run_data_pipeline and render_site mocked; no_claim=what the pages render from the address
+    def test_main_hands_the_release_address_to_render_site_offline_and_online(self) -> None:
+        base = "https://github.com/LucaAlv/open-parlament/releases/download/data-2026.11.01/"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            _site_store_fixture.build_site_store(root / "offline", [entry])
+            for mode in ("offline", "online"):
+                extra = ["--data-manifest", str(root / "datenstand.json"), "--data-base-url", base, *(["--offline"] if mode == "offline" else [])]
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(root / mode, *extra)),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)),
+                    mock.patch.object(build_site, "render_site", return_value=root / mode / "index.html") as render,
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), 0, stderr.getvalue())
+                    self.assertEqual(render.call_args.kwargs["data_base_url"], base)
 
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]

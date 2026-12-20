@@ -307,10 +307,13 @@ class DryRunTests(ReleaseTestCase):
         self.assertEqual(self.runner.gh(), [])
         self.assertIn("dry run", stdout)
 
-    # Value: protects=the printed instructions name the version, tag, export format, the full site-build flags and the exact gh command with the manifest's commit as target; fails_when=the release's address is wrong or printed without --offline/--data-manifest, a path with a space falls apart, the target is HEAD or a short id, or the immutability caveat is missing; why_new=the site build must use this release's manifest and address or every link 404s; seam=main; no_claim=gh behaviour
+    # Value: protects=the printed instructions name the version, tag, export format, the full site-build flags and the exact gh command with the manifest's commit as target; fails_when=the release's address is wrong or printed without --offline/--data-manifest, a path with a space falls apart, it names another Python or another site than the export came from, the target is HEAD or a short id, or the immutability caveat is missing; why_new=the site build must use this release's manifest and address or every link 404s; seam=main; no_claim=gh behaviour
     def test_dry_run_prints_site_flags_the_gh_command_and_its_caveats(self) -> None:
         self.out = self.work / "a release"
-        code, stdout, _ = self.run_script("--initial")
+        exports = self.work / "a site" / "data" / "exports"
+        shutil.copytree(self.exports, exports)
+        self.write_catalog(path=exports.parent / "plenarprotokoll-catalog.json")
+        code, stdout, _ = self.run_script("--initial", exports=exports)
         self.assertEqual(code, 0)
         release = self.out / f"data-{VERSION}"
         self.assertIn(f"version: {VERSION}", stdout)
@@ -318,7 +321,8 @@ class DryRunTests(ReleaseTestCase):
         self.assertIn(f"export format: {self.manifest['export_format']}", stdout)
         site = next(line for line in stdout.splitlines() if line.startswith("once published, build the site with: "))
         self.assertEqual(shlex.split(site.split(": ", 1)[1]), [
-            "python3", "scripts/build_site.py", "--offline", "--data-manifest", str(release / "datenstand.json"),
+            sys.executable, "scripts/build_site.py", "--offline", "--output-dir", str(self.work / "a site"),
+            "--data-manifest", str(release / "datenstand.json"),
             "--data-base-url", f"https://{REPOSITORY}/releases/download/data-{VERSION}/"])
         create = next(line for line in stdout.splitlines() if line.startswith("gh release create"))
         words = shlex.split(create)

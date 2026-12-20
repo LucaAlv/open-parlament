@@ -1097,8 +1097,10 @@ def run_release(
     for line in header:
         out(line)
     out(f"release directory: {release_dir}" + (" (reusing the existing one: its files match this release)" if reused else ""))
+    # The site the export came from (<site>/data/exports), or the manifest would meet another store.
+    site = ["--output-dir", str(args.exports_dir.parents[1])] if args.exports_dir.parts[-2:] == ("data", "exports") else []
     out("once published, build the site with: " + shlex.join([
-        "python3", "scripts/build_site.py", "--offline", "--data-manifest", str(release_dir / "datenstand.json"),
+        sys.executable, "scripts/build_site.py", "--offline", *site, "--data-manifest", str(release_dir / "datenstand.json"),
         "--data-base-url", f"https://github.com/{repository}/releases/download/{tag}/"]))
     if not args.publish:
         out("dry run: nothing was published.")

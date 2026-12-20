@@ -26,8 +26,8 @@ Drei Wege, die Dateien eines lokalen Builds zu öffnen:
 
 ```bash
 # Shell (sqlite3)
-cp .context/site/data/exports/g-<hash>/open-parlament-local.sqlite.gz .
-gunzip open-parlament-local.sqlite.gz
+cp .context/site/data/exports/g-<hash>/*.gz .
+gunzip -k open-parlament-local.sqlite.gz
 sqlite3 -header -column open-parlament-local.sqlite
 ```
 

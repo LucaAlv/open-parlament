@@ -366,6 +366,8 @@ class MainDataOptionRefusalTests(unittest.TestCase):
             (("--data-base-url", "https://example.org/data-2026.11.01/"), {}, "a local export"),
             ((), {"OPEN_PARLAMENT_DATA_BASE_URL": "https://example.org/data-2026.11.01/"}, "a local export"),
             (("--data-tag", "2026.11.01", "--data-base-url", "https://example.org/data-2026.11.02/"), {}, "data-2026.11.01/"),
+            # Every link would carry the second slash.
+            (("--data-tag", "2026.11.01", "--data-base-url", "https://example.org/data-2026.11.01//"), {}, "does not end in data-2026.11.01/"),
         )
         for extra, env, fragment in cases:
             for mode in ((), ("--offline",)):
@@ -669,6 +671,8 @@ class RunDataPipelineTests(unittest.TestCase):
         cases = {
             "empty object": {},
             "files empty": {"files": []},
+            # The release address is compared with the tag, so a manifest without one must not get that far.
+            "no tag": {"tag": None},
             "path in file name": {"files": [{"name": "../x.gz", "bytes": 1, "unpacked_bytes": 1, "sha256": "a"}]},
             "bad generation": {"generation": "../../etc"},
             # re.match's $ also matches before a final newline, which would split the page's curl line.
