@@ -112,14 +112,15 @@ REPARSE_XML = (
 #: The MdBs of the second E15 round, a literal of its own so that a dropped or
 #: reordered entry fails: (name, Fraktion, DIP id, MdB-Stammdaten id, placeholder
 #: Redner-ID, whether the XML also prints the Stammdaten id). No placeholder: the
-#: XML prints no id of their own.
+#: XML prints no id of their own. No DIP id: DIP holds the person only under a
+#: government office (Träger, Warken), so the store has no MdB roster record.
 GRUENE = "BÜNDNIS 90/DIE GRÜNEN"
 SPLIT_MDBS = [
-    ("Carsten Träger", "SPD", "8159", "11004426", "999190001", True),
+    ("Carsten Träger", "SPD", None, "11004426", "999190001", True),
     ("Bettina Bähr-Losse", "SPD", "1915", "11004640", "999980100", False),
     ("Rainer Hajek", "CDU/CSU", "1923", "11004641", "999980101", False),
     ("Mathias Edwin Höschel", "CDU/CSU", "1929", "11004642", "999980102", False),
-    ("Nina Warken", "CDU/CSU", "8249", "11004437", "999980202", True),
+    ("Nina Warken", "CDU/CSU", None, "11004437", "999980202", True),
     ("Christian Natterer", "CDU/CSU", "7172", "11004961", "999990104", False),
     ("Kristina Nordt", "CDU/CSU", "7187", "11004966", "999990107", False),
     ("Christopher Gohl", "FDP", "7190", "11004968", "999990110", False),
@@ -248,18 +249,18 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
 
     # Value: protects=each of the 17 MdBs is one person, whose page gets the Mandat, and every record keeps its printed id; fails_when=a same_person entry is dropped, names a wrong id or puts an id other than the Stammdaten id first; why_new=8 had a placeholder id only or beside their own and 9 no Redner-ID, so their pages said "Nicht zugeordnet" (docs/source-errors.md E15); seam=none
     def test_the_shipped_entries_give_each_split_mdb_one_person_with_their_mandat(self):
-        roster = [(dip_id, f"{name}, MdB, {party}", party) for name, party, dip_id, *_ in SPLIT_MDBS]
+        roster = [(dip_id, f"{name}, MdB, {party}", party) for name, party, dip_id, *_ in SPLIT_MDBS if dip_id]
         speakers, expected = [], set()
         for name, party, dip_id, mdb_id, placeholder, prints_own in SPLIT_MDBS:
             printed = [placeholder] * bool(placeholder) + [mdb_id] * prints_own
             speakers += [(redner_id, name, party, None) for redner_id in printed]
-            expected.add(frozenset({f"dip:{dip_id}", *(f"xml:{redner_id}" for redner_id in printed)}))
+            expected.add(frozenset({*([f"dip:{dip_id}"] if dip_id else []), *(f"xml:{redner_id}" for redner_id in printed)}))
         conn = self.build(speakers=speakers, roster=roster)
         self.assertEqual(self.grouping(conn), expected)
         self.assertEqual({row[0] for row in conn.execute("SELECT xml_redner_id FROM mps") if row[0]},
                          {speaker_[0] for speaker_ in speakers})
         owners = mandate_owners(conn, {mdb_id: [name] for name, _, _, mdb_id, *_ in SPLIT_MDBS})
-        self.assertEqual(owners, {mdb_id: self.person_of_identity(conn, f"dip:{dip_id}")
+        self.assertEqual(owners, {mdb_id: self.person_of_identity(conn, f"dip:{dip_id}" if dip_id else f"xml:{mdb_id}")
                                   for _, _, dip_id, mdb_id, *_ in SPLIT_MDBS})
 
     # Value: protects=Friemann-Jennert's Rede under the shared 999990108 sits on the person that holds her Mandat, apart from Kramme; fails_when=her entry is dropped or joins the shared id's other speaker; why_new=her id partition names only her DIP id; seam=none
