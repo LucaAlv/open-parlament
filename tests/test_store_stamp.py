@@ -1,0 +1,324 @@
+"""A build stops instead of writing what it read before another process replaced
+the store (TODOS "Scheduled data-release workflow").
+
+Every test runs ``build_site.main``. The other process does what the daily update
+does: it takes the writer lock and lets two site directories trade places
+(``update_store.exchange``).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import _support
+import antrag_text
+import build_site as build
+import person_registry
+import politikfelder
+import update_store
+from test_backfill import COMPLETE_VOTES, catalog_protocol, report_for, write_cached
+
+MODES = {
+    "online": ("--api-key", "k", "--no-abgeordnetenwatch", "--document-number", "21/3"),
+    "--offline --repersist": ("--offline", "--repersist"),
+    "--offline": ("--offline",),
+}
+#: The last thing each mode reads before its first write.
+LAST_READ = {"online": "build_report", "--offline --repersist": "require_vorgang_cache_for_tags", "--offline": "validate_cached_kinds"}
+
+
+class StoreStampTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.work = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.work, ignore_errors=True)
+        self.catalog = [catalog_protocol(f"21/{n}", f"pp-{n}", f"2026-06-{10 + n}") for n in (3, 2, 1)]
+        self.site = self.make_site("site", "first")
+        self.newer = self.make_site("newer", "second")
+        self.database = update_store.store_path(self.site)
+        self.seen: dict[str, bytes] = {}
+
+    def report(self, n: int, text: str) -> dict:
+        report = report_for(n, acquisition={**COMPLETE_VOTES, "records": 1})
+        report["agenda_items"][0]["xml_speakers"][0].update(text=text, paragraphs=[text])
+        return report
+
+    def make_site(self, name: str, text: str) -> Path:
+        """A site with 21/1 to 21/3; ``text`` is what the first Rede of each says."""
+        site = self.work / name
+        for directory in ("protocols", "data"):
+            (site / directory).mkdir(parents=True)
+        cache = politikfelder.empty_cache()
+        cache["dokumentnummern"][text] = []
+        politikfelder.save_cache(site, cache)
+        antrag_text.save_cache(site, {"nummern": {text: []}, "texte": {}})
+        (site / "data" / build.facts.CATALOG_FILENAME).write_text(
+            json.dumps(build.catalog_payload(self.catalog, full_fetched_at=None)), encoding="utf-8")
+        for n in (1, 2, 3):
+            write_cached(site, self.report(n, text))
+        with contextlib.redirect_stderr(io.StringIO()):
+            build.repersist_cached_reports(site, update_store.store_path(site), build.load_cached_protocols(site), vorgang_cache=cache)
+        return site
+
+    def texts(self) -> set[str]:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            return {text for (text,) in conn.execute("SELECT text FROM speeches WHERE rede_id LIKE '%-R1'")}
+
+    def snapshot(self, *also: Path) -> dict[str, str]:
+        """Every file of the site but the request caches, which may be older (they cost requests, no value)."""
+        return {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in [*sorted(self.site.rglob("*")), *also]
+                if path.is_file() and not path.name.startswith(("dip-person-cache", "dip-vorgang-drucksachen"))}
+
+    # What another process does.
+
+    def replace(self) -> None:
+        with person_registry.writer_lock(self.database):
+            update_store.exchange(self.newer, self.site)
+        self.seen = self.snapshot()
+
+    def hold_the_lock(self) -> None:
+        held = person_registry.writer_lock(self.database)
+        held.__enter__()
+        self.addCleanup(held.__exit__, None, None, None)
+        self.seen = self.snapshot()
+
+    @contextlib.contextmanager
+    def acting(self, name: str, action, *, when: str = "after"):
+        """``action`` runs once, before or after the first call of build_site's function ``name``
+        (``build_report`` stands for the fetch of a sitting)."""
+        owner = {"build_report": build.dip, "compute_and_store": build.facts, "load_cache": politikfelder}.get(name, build)
+        real, done = getattr(owner, name), []
+
+        def call(*args, **kwargs):
+            first = not done
+            done.append(name)  # before the action, which may call the function itself
+            if first and when == "before":
+                action()
+            result = real(*args, **kwargs)
+            if first and when == "after":
+                action()
+            return result
+
+        with mock.patch.object(owner, name, call):
+            yield
+        self.assertTrue(done, f"{name} was never called")
+
+    def run_main(self, mode: str, *extra: str, at: str | None = None, action=None, when: str = "after",
+                 patches: tuple = ()) -> tuple[int, str]:
+        """``build_site.main`` in ``mode``, with ``action`` at the function ``at``. DIP, the Daten export
+        and the pages around the dossiers are faked; what reads and writes reports and store is real."""
+        self.fetched = []
+
+        def fetch(args, protocol):
+            self.fetched.append(protocol["dokumentnummer"])
+            args.xml_sink["text"] = "<fetched/>"
+            return self.report(3, "fetched")
+
+        argv = ["build", "--output-dir", str(self.site), *MODES[mode], *extra]
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(build, "fetch_catalog", return_value=(copy.deepcopy(self.catalog), None)),
+            mock.patch.object(build.dip, "build_report", fetch),
+            mock.patch.object(politikfelder, "fetch_targets", return_value=([], [])),
+            mock.patch.object(antrag_text, "fetch_targets", return_value=([], [])),
+            mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
+            mock.patch.object(build.sitzungskalender, "refresh_if_due"),
+            mock.patch.object(build, "export_distribution_data", side_effect=lambda *a, **k: None),
+            mock.patch.object(build, "render_site", return_value=self.site / "index.html") as self.render_site,
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+            mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            contextlib.ExitStack() as stack,
+        ):
+            for patch in patches:
+                stack.enter_context(patch)
+            if at:
+                stack.enter_context(self.acting(at, action, when=when))
+            return build.main(), stderr.getvalue()
+
+    def assert_stopped(self, code: int, stderr: str) -> None:
+        """The build ended with one line that says why, and what the other process put in place stands."""
+        self.assertEqual(code, 1, stderr)
+        self.assertRegex(stderr.splitlines()[-1], r"^(ERROR \[store replaced\]|error): .* was replaced .*Fix: run the same command again")
+        self.assertEqual(self.snapshot(), self.seen)
+        self.render_site.assert_not_called()
+
+    # Value: protects=a build that starts right after an update works with the new store; fails_when=the stamp is older than the first read, so a run that read nothing old is refused; why_new=the stamp is new; seam=main in its three modes over real stores
+    def test_a_store_replaced_before_the_build_reads_is_the_one_it_uses(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode, at="parse_args", action=self.replace)
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(self.texts(), {"second", "fetched"} if mode == "online" else {"second"})
+
+    # Value: protects=the newer store and reports survive a build that read the older ones; fails_when=the first write comes from those reads, at whichever read the store was replaced; why_new=reads came before the lock (TODOS "Scheduled data-release workflow"); seam=main in its three modes, the store replaced after its first and its last read
+    def test_a_store_replaced_while_the_build_reads_stays(self) -> None:
+        for mode, at in [(mode, at) for mode in MODES for at in ("load_cache", LAST_READ[mode])]:
+            with self.subTest(mode, at=at):
+                self.setUp()
+                code, stderr = self.run_main(mode, at=at, action=self.replace)
+                self.assert_stopped(code, stderr)
+                self.assertEqual(self.texts(), {"second"})
+                if at == "load_cache":
+                    self.assertEqual(self.fetched, [])  # no request for a sitting that could not be kept
+
+    # Value: protects=a build that meets a writer at work writes nothing; fails_when=reports or XML are written without the lock; why_new=only the rebuild took it; seam=main in its three modes, the lock held from the last read on
+    def test_a_build_that_meets_another_writer_changes_nothing(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode, at=LAST_READ[mode], action=self.hold_the_lock)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("Another writer", stderr.splitlines()[-1])
+                self.assertEqual(self.snapshot(), self.seen)
+
+    # Value: protects=nobody can replace the store in the middle of a write; fails_when=a step writes without the lock, or takes it twice and stops itself; why_new=the report loops held no lock; seam=main in its three modes, an update tried during each kind of write
+    def test_the_store_cannot_be_replaced_while_the_build_writes(self) -> None:
+        def refused():
+            with self.assertRaisesRegex(person_registry.RegistryError, "Another writer"):
+                self.replace()
+
+        steps = {"online": ("write_report_files", "_rebuild_database_from_entries", "update_coverage_exclusions", "write_classification_diagnostics"),
+                 "--offline --repersist": ("_rebuild_database_from_entries", "write_classification_diagnostics", "write_report_files"),
+                 "--offline": ("write_classification_diagnostics", "write_report_files", "compute_and_store")}
+        for mode, at in [(mode, at) for mode in MODES for at in steps[mode]]:
+            with self.subTest(mode, at=at):
+                self.setUp()
+                code, stderr = self.run_main(mode, at=at, action=refused, when="before")
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(self.texts(), {"first", "fetched"} if mode == "online" else {"first"})
+
+    # Value: protects=the newer site's reports survive a build that already wrote once; fails_when=its next step trusts the first check, or the stamp it renewed is one of the newer store; why_new=each build writes in several holds of the lock; seam=main in its three modes, the store replaced between two of them
+    def test_a_store_replaced_between_two_writes_stays(self) -> None:
+        for mode, at in (("online", "rebuild_database_from_entries"), ("--offline --repersist", "rebuild_database_from_entries"),
+                         ("--offline --repersist", "validate_cached_kinds"), ("--offline", "log_seat_crosscheck")):
+            with self.subTest(mode, at=at):
+                self.setUp()
+                code, stderr = self.run_main(mode, at=at, action=self.replace)
+                self.assert_stopped(code, stderr)
+                self.assertEqual(self.texts(), {"second"})
+
+    # Value: protects=the pages and the catalog of the newer site are not replaced by those of the older one; fails_when=nothing looks between the last locked step and render_site; why_new=render_site holds no lock; seam=main in its three modes, the store replaced during the export; no_claim=a replacement while render_site runs (TODOS)
+    def test_a_store_replaced_before_the_pages_are_written_stays(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode, at="export_distribution_data", action=self.replace)
+                self.assert_stopped(code, stderr)
+
+    # Value: protects=a replay beside the build that changes nothing does not stop it; fails_when=the stamp counts a kept file as a new store; why_new=a replay with unchanged content keeps the file (E9); seam=main in its three modes, a real replay at the last read
+    def test_a_replay_that_keeps_the_store_does_not_stop_the_build(self) -> None:
+        def replay():
+            _entries, rebuilt = build.repersist_cached_reports(
+                self.site, self.database, build.load_cached_protocols(self.site), vorgang_cache=politikfelder.load_cache(self.site))
+            self.assertFalse(rebuilt.replaced)
+
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode, at="load_cached_protocols" if mode != "online" else "build_report", action=replay)
+                self.assertEqual(code, 0, stderr)
+
+    # Value: protects=the newer site stays although the store lies elsewhere and the two processes hold different locks; fails_when=only the store file is compared, or the build's own replacement of the store renews the stamp of the directory too; why_new=--database-path may point outside the output directory; seam=main in its three modes, the directories exchanged at the last read and while the build writes its store
+    def test_a_replaced_output_directory_stops_a_build_whose_store_lies_elsewhere(self) -> None:
+        for mode, at in [(mode, at) for mode in MODES for at in (LAST_READ[mode], "compute_and_store")]:
+            with self.subTest(mode, at=at):
+                self.setUp()
+                store = self.work / "stores" / "elsewhere.sqlite"
+                store.parent.mkdir()
+                shutil.copy(self.database, store)
+                before = store.read_bytes()
+                code, stderr = self.run_main(mode, "--database-path", str(store), at=at, action=self.replace)
+                self.assert_stopped(code, stderr)
+                if at != "compute_and_store":
+                    self.assertEqual(store.read_bytes(), before)
+
+    # Value: protects=the newer site's Vorgang and Drucksache caches; fails_when=an older one is saved over them, so the next replay refuses; why_new=both are saved during the fetch, before any check; seam=main online, the store replaced while DIP answers
+    def test_a_store_replaced_during_the_vorgang_fetch_keeps_its_caches(self) -> None:
+        def answers(result):
+            def answer(*_args, **_kwargs):
+                self.replace()
+                return result
+            return answer
+
+        for name in ("vorgaenge", "nummern", "texte"):
+            with self.subTest(name):
+                self.setUp()
+                patches = {
+                    "vorgaenge": (mock.patch.object(politikfelder, "fetch_targets", return_value=(["1"], [])),
+                                  mock.patch.object(build.dip, "fetch_vorgaenge", side_effect=answers({}))),
+                    "nummern": (mock.patch.object(politikfelder, "fetch_targets", return_value=([], ["21/5"])),
+                                mock.patch.object(build.dip, "resolve_dokumentnummer", side_effect=answers([]))),
+                    "texte": (mock.patch.object(antrag_text, "fetch_targets", return_value=(["21/5"], [])),
+                              mock.patch.object(build.dip, "fetch_drucksache_metadata", side_effect=answers({"21/5": []}))),
+                }[name]
+                code, stderr = self.run_main("online", patches=patches)
+                self.assert_stopped(code, stderr)
+
+    # Value: protects=the same between two real processes; fails_when=the stamp or the lock works only within one; why_new=every test above runs both sides in one process; seam=build_site.main in a process of its own, paused after it read its reports, and update_store.exchange in another
+    def test_two_processes(self) -> None:
+        for mode in ("--offline --repersist", "--offline"):
+            with self.subTest(mode):
+                self.setUp()
+                ready, go = self.work / "ready", self.work / "go"
+                build_process = subprocess.Popen([sys.executable, "-c", textwrap.dedent(f"""
+                    import sys, time
+                    from pathlib import Path
+                    sys.path[:0] = [{str(_support.SCRIPTS)!r}, {str(Path(__file__).parent)!r}]
+                    import _support
+                    import build_site as build
+                    real = build.{LAST_READ[mode]}
+                    def paused(*args, **kwargs):
+                        result = real(*args, **kwargs)
+                        Path({str(ready)!r}).touch()
+                        deadline = time.monotonic() + 60
+                        while not Path({str(go)!r}).exists() and time.monotonic() < deadline:
+                            time.sleep(0.02)
+                        return result
+                    build.{LAST_READ[mode]} = paused
+                    sys.argv = ["build", "--output-dir", {str(self.site)!r}, *{MODES[mode]!r}]
+                    sys.exit(build.main())
+                    """)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+                try:
+                    deadline = time.monotonic() + 60
+                    while not ready.exists() and build_process.poll() is None and time.monotonic() < deadline:
+                        time.sleep(0.02)
+                    self.assertTrue(ready.exists(), "the build ended before it had read its reports")
+                    newer = hashlib.sha256(update_store.store_path(self.newer).read_bytes()).hexdigest()
+                    subprocess.run([sys.executable, "-c", textwrap.dedent(f"""
+                        import sys
+                        from pathlib import Path
+                        sys.path.insert(0, {str(_support.SCRIPTS)!r})
+                        import person_registry, update_store
+                        site = Path({str(self.site)!r})
+                        with person_registry.writer_lock(update_store.store_path(site)):
+                            update_store.exchange(Path({str(self.newer)!r}), site)
+                        """)], check=True)
+                    self.seen = self.snapshot()
+                    go.touch()
+                    output, _ = build_process.communicate(timeout=60)
+                finally:
+                    build_process.kill()
+                    build_process.wait()
+                self.assertEqual(build_process.returncode, 1, output)
+                self.assertIn("ERROR [store replaced]", output)
+                self.assertEqual(self.snapshot(), self.seen)
+                self.assertEqual(hashlib.sha256(self.database.read_bytes()).hexdigest(), newer)
+
+
+if __name__ == "__main__":
+    unittest.main()
