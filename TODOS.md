@@ -2813,7 +2813,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
   - a held update whose only sitting could not be fetched is announced as "The store update () needs a decision";
   - an update that stops (say, DIP stopped answering) does not record which sittings it had fetched into the copy. If the next fetch of one fails, what the copy gained of it holds the update as a move;
   - `skipped_sittings` keeps only the last reason of a sitting that has several. The build writes one today;
-  - no test runs `repair_swap` while a build holds the writer lock (removing the lock there fails no test), and none covers the filter that keeps a cached sitting out of `waiting`.
+  - ~~no test runs `repair_swap` while a build holds the writer lock (removing the lock there fails no test)~~ **Done 2026-12-23.** No test covers the filter that keeps a cached sitting out of `waiting`.
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 

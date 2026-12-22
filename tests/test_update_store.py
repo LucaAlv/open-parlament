@@ -813,6 +813,25 @@ class SwapTests(UpdateStoreTestCase):
                         self.assertEqual(self.sittings(), sorted(OLD))
                     self.assertNotIn("stopped", self.main("run")[1])
 
+    # Value: protects=the repair of a stopped swap waits for a build that is writing; fails_when=repair_swap moves directories without the writer lock; why_new=removing the lock there failed no test (TODOS "Scheduled data-release workflow"); seam=main, stopped right after the exchange, then run while a build holds the lock, then run again
+    def test_a_stopped_swap_is_not_finished_while_a_build_writes(self) -> None:
+        def stop(move):
+            raise KeyboardInterrupt
+
+        with self.around_moves(after=stop), self.assertRaises(KeyboardInterrupt):
+            self.main("run")
+        self.tools.missing = update_store.Missing([], [], [])
+        with person_registry.writer_lock(update_store.store_path(self.site)):
+            code, output = self.main("run")
+        self.assertEqual(code, 2, output)
+        self.assertIn("Another writer", output)
+        self.assertTrue(json.loads((self.store_update / "state.json").read_text())["swap"])
+        self.assertEqual(self.sittings(self.store_update / "candidate"), sorted(OLD))
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("This is finished now", output)
+        self.assert_swapped()
+
     # Value: protects=a move the file system refuses leaves a whole store, and the message says which one; fails_when=the old store is reported as replaced, the new one as unchanged, or nothing finishes the swap; why_new=the first move decides, the others can wait; seam=main run and accept, one move refused, then the next command
     def test_a_refused_move_leaves_a_whole_store_and_says_which(self) -> None:
         for command in ("run", "accept"):
