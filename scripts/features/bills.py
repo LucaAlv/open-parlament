@@ -12,6 +12,7 @@ class BillsComponent(BaseComponent):
             bills,
             ctx.get("mp_lookup"),
             ctx["selection"],
+            coverage=ctx["coverage"],
         )
 
 
