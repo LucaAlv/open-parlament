@@ -233,6 +233,16 @@ class StoreStampTests(unittest.TestCase):
                 code, stderr = self.run_main(mode, at="load_cached_protocols" if mode != "online" else "build_report", action=replay)
                 self.assertEqual(code, 0, stderr)
 
+    # Value: protects=a build that writes new facts into the store goes on to its pages; fails_when=the facts engine does not renew the stamp after its own replacement, so the build takes that for another process; why_new=the facts engine replaces the store too, but keeps the file when no fact changed, as in every test above; seam=main --offline over a store whose facts are gone
+    def test_a_build_that_replaces_the_store_with_new_facts_does_not_stop_itself(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.execute("DELETE FROM facts")
+        before = self.database.stat().st_ino
+        code, stderr = self.run_main("--offline")
+        self.assertEqual(code, 0, stderr)
+        self.assertNotEqual(self.database.stat().st_ino, before)
+        self.render_site.assert_called_once()
+
     # Value: protects=the newer site stays although the store lies elsewhere and the two processes hold different locks; fails_when=only the store file is compared, or the build's own replacement of the store renews the stamp of the directory too; why_new=--database-path may point outside the output directory; seam=main in its three modes, the directories exchanged at the last read and while the build writes its store
     def test_a_replaced_output_directory_stops_a_build_whose_store_lies_elsewhere(self) -> None:
         for mode, at in [(mode, at) for mode in MODES for at in (LAST_READ[mode], "compute_and_store")]:
