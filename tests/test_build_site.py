@@ -3208,7 +3208,7 @@ class VotesArchiveTests(unittest.TestCase):
         item = self._item(1, [vote])
         item["api"] = {"linked_drucksachen": [{"dokumentnummer": "21/1", "herausgeber": "BR", "url": "https://dip.bundestag.de/x"}]}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [item])])
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertIn('href="https://dip.bundestag.de/x">BR-Drs. 21/1</a>', markup)
 
     def test_collect_deduplicates_a_vote_attached_to_two_agenda_items(self) -> None:
@@ -3220,23 +3220,12 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([entry])
         self.assertEqual(len(rows), 1)
 
-    # Value: protects=the archive fits a 375px phone: the Abweichler sentence wraps, the row column may shrink, a long compound title breaks; fails_when=the badge is nowrap again or the column is plain 1fr (measured: 492px, then 407px, then 394px wide at 375px); why_new=no test checked the badge's wrapping; seam=none; no_claim=layout itself (string-level CSS check; the browser measurement was manual)
-    def test_the_abweichler_badge_can_wrap(self) -> None:
-        css = build_site.votes_archive_styles()
-        rule = re.search(r"\.archive-abweichler \{[^}]*\}", css)
-        self.assertIsNotNone(rule)
-        self.assertNotIn("nowrap", rule.group(0))
-        # The phone column may shrink below its content, and a long compound title breaks.
-        self.assertIn(".archive-row { grid-template-columns:minmax(0,1fr); gap:4px; }", css)
-        self.assertRegex(css, r"\.archive-row-body h3 \{[^}]*overflow-wrap:break-word")
-
     def test_render_index_shows_a_live_count_line_instead_of_a_metric_tile(self) -> None:
         vote = {"id": "v1", "date": "2026-06-10", "title": "T", "total": {"yes": 1, "no": 0}}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
-        markup = build_site.render_votes_archive_index(rows)
-        self.assertIn('data-archive-count data-total="1" aria-live="polite"><strong>1</strong> Abstimmungen</p>', markup)
-        self.assertNotIn('class="summary-grid"', markup)
-        self.assertIn("von ${total} Abstimmungen", markup)
+        markup = _site_store_fixture.archive_page(rows)
+        (count,) = Page(markup).select("[data-archive-count]")
+        self.assertEqual((count.text(), count.attrs["data-total"], count.attrs["aria-live"]), ("1 Abstimmung", "1", "polite"))
 
     def test_a_tied_fraktion_has_no_position_and_no_chip(self) -> None:
         # A shared top count is no Mehrheitsvotum, so the Fraktion gets no
@@ -3249,7 +3238,7 @@ class VotesArchiveTests(unittest.TestCase):
         ]}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual(rows[0]["fraction_positions"], {"SPD": "yes", "AfD": "no"})
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertNotIn('data-fraktion-chip="fraktionslos"', markup)
         self.assertIn('data-fraktion-chip="SPD"', markup)
 
@@ -3261,9 +3250,9 @@ class VotesArchiveTests(unittest.TestCase):
         ]}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual(rows[0]["fraction_positions"], {"SPD": "yes"})
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertNotIn('data-fraktion-chip="FDP"', markup)
-        self.assertNotIn('"absent"', markup.split("data-fraktion-positions=")[1].split(">")[0])
+        self.assertNotIn("absent", Page(markup).data("data-fraktion-positions")[0])
 
     def test_ja_plurality_below_half_of_the_votes_is_not_a_ja_majority(self) -> None:
         # The chip stays stricter than the Mehrheitsvotum, which is Ja here.
@@ -3386,7 +3375,7 @@ class VotesArchiveTests(unittest.TestCase):
         })
         # The type of the vote's first Drucksache in the TOP's DIP order (21/1 is listed first there).
         self.assertEqual(row["procedure_type"], "Antrag")
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertLess(markup.index(">21/2</a>"), markup.index(">21/1</a>"))
 
     # Value: protects=data-fraktion-positions lists the Zusammenschlüsse in the order the source gives them, from vote_fractions.rank (R8), so the archive needs no key-order exemption; fails_when=the rank is dropped and the store returns fractions by party id or name; why_new=A4 slice 1; seam=none
@@ -3436,7 +3425,7 @@ class VotesArchiveTests(unittest.TestCase):
         vote = {"id": "v1", "date": "2026-06-10", "title": "Ohne Drucksache"}
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         self.assertEqual((rows[0]["vote"]["document_numbers"], rows[0]["procedure_type"]), ([], "–"))
-        self.assertNotIn("Drucksachen <span", build_site.render_votes_archive_index(rows))
+        self.assertNotIn("Drucksachen", Page(_site_store_fixture.archive_page(rows)).text())
 
     # Value: protects=with no store file the archive is empty, as the Fakten pages are, rather than a crash; fails_when=votes_archive_rows opens a missing file (sqlite creates it, or mode=ro raises); why_new=A4 slice 1 reads the store; seam=none
     def test_no_store_file_gives_an_empty_archive(self) -> None:
@@ -3473,14 +3462,10 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(
             tuple(by_id[key]["abweichler"] for key in ("v1", "v2", "v3", "v4", "v5", "v6")), (1, None, 0, None, None, None)
         )
-        markup = build_site.render_votes_archive_index(rows)
-        self.assertIn('data-abweichler="1"', markup)
-        self.assertIn('data-abweichler="0"', markup)
-        self.assertEqual(markup.count("data-abweichler="), 2)
-        self.assertEqual(markup.count('<span class="archive-abweichler">'), 1)
-        self.assertIn(
-            '<span class="archive-abweichler">1 stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe</span>', markup
-        )
+        markup = _site_store_fixture.archive_page(rows)
+        self.assertCountEqual(Page(markup).data("data-abweichler"), ["1", "0"])
+        self.assertEqual(Page(markup).text().count("anders als die Mehrheit"), 1)
+        self.assertIn("1 stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe", Page(markup).text())
 
     # Value: protects=every archive link lands on exactly one panel of its dossier page (D9); fails_when=render and archive disagree on the anchor or a duplicated vote gets two ids; why_new=no vote anchor before B4; seam=none
     def test_every_archive_link_lands_on_exactly_one_panel(self) -> None:
@@ -3546,7 +3531,7 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         dated = {**rows[0], "politikfelder": ["Gesundheit", "Justiz"]}
         undated = {**rows[0], "vote": {**rows[0]["vote"], "date": None}, "politikfelder": []}
-        first, second = Page(build_site.render_votes_archive_index([dated, undated])).select("[data-row]")
+        first, second = Page(_site_store_fixture.archive_page([dated, undated])).select("[data-row]")
         self.assertEqual([(time.attrs["datetime"], time.text()) for time in first.select("time")], [("2026-06-10", "10.06.2026")])
         self.assertIn("Politikfelder: Gesundheit, Justiz", first.text())
         self.assertEqual(second.select("time"), [])
@@ -3554,9 +3539,9 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertNotIn("Politikfelder", second.text())
 
     def test_render_index_shows_empty_state_message_when_there_are_no_rows(self) -> None:
-        markup = build_site.render_votes_archive_index([])
+        markup = _site_store_fixture.archive_page([])
         self.assertIn("keine namentlichen Abstimmungen erkannt", markup)
-        self.assertNotIn('class="archive-row"', markup)
+        self.assertEqual(Page(markup).select("[data-row]"), [])
 
     def test_render_index_groups_multiple_months_under_separate_headers(self) -> None:
         june = self._entry(
@@ -3566,12 +3551,8 @@ class VotesArchiveTests(unittest.TestCase):
             "2026-05-01", "21/80", [self._item(1, [{"id": "v-may", "date": "2026-05-01", "title": "Mai"}])]
         )
         rows = _site_store_fixture.archive_rows([may, june])
-        markup = build_site.render_votes_archive_index(rows)
-        self.assertEqual(markup.count('class="archive-month"'), 2)
-        self.assertIn("Juni 2026", markup)
-        self.assertIn("Mai 2026", markup)
-        # Reverse-chronological: June's header must appear before May's.
-        self.assertLess(markup.index("Juni 2026"), markup.index("Mai 2026"))
+        markup = _site_store_fixture.archive_page(rows)
+        self.assertEqual([heading.text() for heading in Page(markup).select("h2")], ["Juni 2026", "Mai 2026"])
 
     def test_render_index_shows_one_header_for_several_votes_in_the_same_month(self) -> None:
         entry = self._entry(
@@ -3583,9 +3564,9 @@ class VotesArchiveTests(unittest.TestCase):
             ],
         )
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_site.render_votes_archive_index(rows)
-        self.assertEqual(markup.count('class="archive-month"'), 1)
-        self.assertEqual(markup.count('class="archive-row"'), 2)
+        markup = _site_store_fixture.archive_page(rows)
+        self.assertEqual([heading.text() for heading in Page(markup).select("h2")], ["Juni 2026"])
+        self.assertEqual(len(Page(markup).select("[data-row]")), 2)
 
     def test_render_index_shows_fraktion_chips_and_positions_json_for_filtering(self) -> None:
         vote = {
@@ -3599,14 +3580,10 @@ class VotesArchiveTests(unittest.TestCase):
         }
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertIn('data-fraktion-chip="SPD"', markup)
         self.assertIn('data-fraktion-chip="CDU/CSU"', markup)
-        positions_match = re.search(r"data-fraktion-positions='([^']*)'", markup)
-        self.assertIsNotNone(positions_match)
-        import html as html_lib
-
-        positions = json.loads(html_lib.unescape(positions_match.group(1)))
+        positions = json.loads(Page(markup).data("data-fraktion-positions")[0])
         self.assertEqual(positions["SPD"], "yes")
         self.assertEqual(positions["CDU/CSU"], "no")
 
@@ -3623,7 +3600,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         chip_order = re.findall(r'data-fraktion-chip="([^"]+)"', markup)
         self.assertEqual(chip_order, ["AfD", "SPD", "fraktionslos"])
 
@@ -3631,12 +3608,8 @@ class VotesArchiveTests(unittest.TestCase):
         vote = {"id": "v1", "date": "2026-06-10", "title": "T"}
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_site.render_votes_archive_index(rows)
-        self.assertNotIn('class="archive-filters"', markup)
-        # A concrete chip button has data-fraktion-chip="<name>"; the embedded
-        # filter script also mentions the bare attribute selector, so match on
-        # the quote to tell an actual chip apart from that script text.
-        self.assertNotIn('data-fraktion-chip="', markup)
+        markup = _site_store_fixture.archive_page(rows)
+        self.assertEqual(Page(markup).select("button[aria-pressed]"), [])
 
     def test_render_index_badge_and_docs_render_and_title_links_when_href_is_present(self) -> None:
         vote = {
@@ -3656,23 +3629,13 @@ class VotesArchiveTests(unittest.TestCase):
         }
         entry = self._entry("2026-06-10", "21/82", [item])
         rows = _site_store_fixture.archive_rows([entry])
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertIn('vote-result-accepted vote-result-derived"', markup)
         self.assertIn('>Angenommen <span class="vote-result-note">(berechnet)</span></span>', markup)
         self.assertIn('href="https://dserver.bundestag.de/btd/21/065/2106561.pdf"', markup)
         # votes/index.html sits one level down, so the dossier link climbs out.
-        self.assertIn('<a href="../protocols/plenarprotokoll-21-82.html#vote-v1">T</a>', markup)
-
-    def test_render_index_carries_the_site_foundation_and_a_working_hidden_rule(self) -> None:
-        markup = build_site.render_votes_archive_index([])
-        # Same base stylesheet as bills/abgeordnete: tokens, shell width, header.
-        self.assertIn("--ink:#171a1f", markup)
-        self.assertIn(".shell { max-width:1280px", markup)
-        # display:grid on .archive-row would otherwise beat the UA [hidden] rule
-        # and the Fraktion filter would hide nothing.
-        self.assertIn(".archive-row[hidden], .archive-month[hidden] { display:none; }", markup)
-        # Chip colors are hardcoded for light mode; dark mode needs themed ones.
-        self.assertIn(':root[data-theme="dark"] .chip.is-active { background:var(--surface-2)', markup)
+        self.assertEqual([(link.text(), link.attrs["href"]) for link in Page(markup).select("a.vrow-title")],
+                         [("T", "../protocols/plenarprotokoll-21-82.html#vote-v1")])
 
     def test_render_index_chips_expose_pressed_state_and_months_are_filterable(self) -> None:
         vote = {
@@ -3682,10 +3645,11 @@ class VotesArchiveTests(unittest.TestCase):
             "fractions": [{"name": "SPD", "counts": {"yes": 10, "no": 1, "abstain": 0}}],
         }
         entry = self._entry("2026-06-10", "21/82", [self._item(1, [vote])])
-        markup = build_site.render_votes_archive_index(_site_store_fixture.archive_rows([entry]))
-        self.assertIn('aria-pressed="false" data-fraktion-chip="SPD"', markup)
-        self.assertIn('<h2 class="archive-month" data-month="Juni 2026">', markup)
-        self.assertIn('<article class="archive-row" data-row data-month="Juni 2026"', markup)
+        markup = _site_store_fixture.archive_page(_site_store_fixture.archive_rows([entry]))
+        page = Page(markup)
+        self.assertEqual([chip.attrs["aria-pressed"] for chip in page.select('[data-fraktion-chip="SPD"]')], ["false"])
+        self.assertEqual(page.select("h2")[0].attrs["data-month"], "Juni 2026")
+        self.assertEqual(page.select("[data-row]")[0].attrs["data-month"], "Juni 2026")
 
     def test_outcome_columns_are_labelled_derived_in_the_data_dictionary(self) -> None:
         self.assertEqual(build_site.column_source("votes", "result_raw"), "derived")
@@ -3799,7 +3763,7 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         # A vote whose protocol row is gone (votes.protocol_id is ON DELETE SET NULL) has no dossier to link.
         rows[0]["href"] = None
-        markup = build_site.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertIn("Ohne Link", markup)
         self.assertNotRegex(markup, r'<a href="[^"]*">Ohne Link</a>')
 

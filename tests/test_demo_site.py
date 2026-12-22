@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
+from _page import Page
 import _site_store_fixture
 import build_demo_site as demo
 import build_site as site
@@ -91,10 +92,9 @@ class LegalPagesTests(unittest.TestCase):
         for relative, markup in self.pages.items():
             with self.subTest(page=relative):
                 prefix = "../" * relative.count("/")
-                (span,) = LEGAL_SPAN_RE.findall(markup)
-                self.assertIn(f'href="{prefix}impressum.html"', span)
-                self.assertIn(f'href="{prefix}datenschutz.html"', span)
-                self.assertIn(span, markup.split("<footer")[-1])
+                footer = Page(markup).select("footer")[-1].links()
+                self.assertIn(f"{prefix}impressum.html", footer)
+                self.assertIn(f"{prefix}datenschutz.html", footer)
         for name in ("impressum.html", "datenschutz.html"):
             self.assertTrue((self.output / name).is_file())
         for depth_one in ("protocols/plenarprotokoll-21-84.html", "bills/index.html", "abgeordnete/index.html", "votes/index.html"):
@@ -136,6 +136,8 @@ class LegalPagesTests(unittest.TestCase):
     # Value: protects=the legal links are set off from whatever precedes them in a footer, and the Impressum headings keep "§" on the line of its number; fails_when=a footer reads "Quellen und Methode Impressum · Datenschutz" again, or a heading wraps between "§" and "18"; why_new=TODOS.md Impressum/licence ship findings item 9 and review findings item 13; seam=build_demo; no_claim=layout at a given width
     def test_the_legal_links_have_a_leading_separator_and_paragraph_signs_do_not_wrap(self) -> None:
         for relative, markup in self.pages.items():
+            if Page(markup).select("footer.site-foot"):
+                continue  # the shared footer sets each link apart as a target of its own
             with self.subTest(page=relative):
                 (span,) = LEGAL_SPAN_RE.findall(markup)
                 self.assertTrue(span.startswith('<span class="legal-links">&middot; <a '), span)

@@ -1,4 +1,4 @@
-// Value: protects=the votes archive's inline chip filter (Fraktion and Politikfeld chips, OR within a group, AND across groups, the "x von y" count, the empty note, the month headings and the ?politikfeld= preload) works in a real browser, including the inverted "für den Antrag" path; fails_when=the inline script throws at load, a chip stops filtering, a month heading stays up with no row under it, or the preload keeps an unknown name; why_new=only a hand-run probe (2026-10-09) covered the script, Python tests assert markup but cannot run it; seam=none; no_claim=browser engines other than Chrome/Chromium
+// Value: protects=the votes archive's filter in site.js (Fraktion and Politikfeld chips, OR within a group, AND across groups, the "x von y" count, the empty note, the month headings and the ?politikfeld= preload) works in a real browser, including the inverted "für den Antrag" path, and the styled page fits the width with 44px targets; fails_when=the script throws at load, a chip stops filtering, a month heading stays up with no row under it, or the preload keeps an unknown name; why_new=only a hand-run probe (2026-10-09) covered the script, Python tests assert markup but cannot run it; seam=none; no_claim=browser engines other than Chrome/Chromium
 // Rows (tests/votes_archive_browser_fixture.py), in page order: 1 SPD yes, Verkehr (Mai); 2 CDU/CSU yes, Gesundheit (Mai);
 // 3 inverted, SPD "für den Antrag", Verkehr + Gesundheit (April); 4 SPD tie, CDU/CSU yes, untagged (April).
 (async function (opts) {
@@ -22,14 +22,30 @@
   const shown = (element) => getComputedStyle(element).display !== 'none';
   const visibleRows = () => rows.map(shown);
   const countText = () => count.textContent.replace(/\s+/g, ' ').trim();
-  const pressed = (element) => element.getAttribute('aria-pressed') === 'true' && element.classList.contains('is-active');
-  const unpressed = (element) => element.getAttribute('aria-pressed') === 'false' && !element.classList.contains('is-active');
+  const pressed = (element) => element.getAttribute('aria-pressed') === 'true';
+  const unpressed = (element) => element.getAttribute('aria-pressed') === 'false';
   const expectRows = (expected, step) => {
     const now = visibleRows();
     assert(JSON.stringify(now) === JSON.stringify(expected), `${step}: rows shown ${JSON.stringify(now)}, expected ${JSON.stringify(expected)}`);
   };
   const expectCount = (text, step) => assert(countText() === text, `${step}: count reads "${countText()}", expected "${text}"`);
   assert(document.documentElement.scrollWidth <= window.innerWidth, `horizontal overflow: ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
+
+  await document.fonts.ready;
+  assert(document.styleSheets.length === 1 && getComputedStyle(rows[0]).display === 'grid', 'the shared stylesheet is not applied');
+  const ground = getComputedStyle(document.body).backgroundColor;
+  if (options.ground) assert(ground === options.ground, `the ground is ${ground}, not ${options.ground}`);
+  // A control, a row's title and a link alone on its line are 44px targets; the Drucksachen stand in a sentence.
+  const small = [...document.querySelectorAll('button, .vrow-title, nav a')].filter((item) => item.getClientRects().length && item.getBoundingClientRect().height < 43.95);
+  assert(!small.length, `targets under 44px: ${small.map((item) => item.textContent).join(', ')}`);
+
+  // The fact after a wrapped list of Drucksachen goes on in the list's last line, not on a line of its own.
+  const documents = [...rows[0].querySelectorAll('.doc-link')], next = rows[0].querySelector('b');
+  assert(documents.length === 10 && next, 'the first row lacks its ten Drucksachen or the fact after them');
+  const last = documents.at(-1).getBoundingClientRect(), start = next.getClientRects()[0];
+  if (last.right + 40 < next.parentElement.getBoundingClientRect().right) {
+    assert(start.top < last.bottom, `the fact after the Drucksachen starts ${Math.round(start.top - last.bottom)}px below them`);
+  }
 
   if (options.preload) {
     // ?politikfeld=Verkehr&politikfeld=Nichtda: the known name is pressed on load, the unknown one ignored.
@@ -68,6 +84,11 @@
   assert(shown(empty), 'CDU/CSU + Verkehr: the empty note is hidden although no row matches');
   expectCount('0 von 4 Abstimmungen', 'CDU/CSU + Verkehr');
   assert(!shown(mai) && !shown(april), 'CDU/CSU + Verkehr: a month heading stays up with no row');
+
+  // The way back is a link to the unfiltered page, so it needs no script.
+  const back = empty.querySelector('a');
+  assert(back && new URL(back.href).pathname === location.pathname && !new URL(back.href).search, 'the empty note has no link to the unfiltered list');
+  assert(back.getBoundingClientRect().height >= 43.95, 'the way back is under 44px high');
 
   // 6. Clear: every pressed chip again restores the list.
   cdu.click();

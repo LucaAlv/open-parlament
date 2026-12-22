@@ -1468,16 +1468,15 @@ class RenderTests(unittest.TestCase):
     def test_the_archive_rows_carry_the_votes_politikfelder_and_page_has_chips_and_filter(self) -> None:
         rows = self.archive_rows(cache_of({"v1": vorgang("Gesundheit", "Recht")}))
         self.assertEqual(rows[0]["politikfelder"], ["Gesundheit", "Justiz"])
-        page = build.render_votes_archive_index(rows)
+        page = _site_store_fixture.archive_page(rows)
         self.assertIn('data-politikfeld-chip="Gesundheit"', page)
         self.assertIn('data-politikfeld-chip="Justiz"', page)
         self.assertNotIn('data-politikfeld-chip="Verkehr"', page)  # only fields a vote carries
         self.assertNotIn('data-politikfeld-chip="untagged"', page)
-        self.assertIn("data-politikfelder='[&quot;Gesundheit&quot;, &quot;Justiz&quot;]'", page)
-        self.assertIn("getAll('politikfeld')", page)
+        self.assertEqual([json.loads(value) for value in Page(page).data("data-politikfelder")], [["Gesundheit", "Justiz"]])
         self.assertIn("Politikfelder: Gesundheit, Justiz", Page(page).text())
         # Without script every row stays visible: nothing is hidden in the markup.
-        self.assertNotIn(" hidden>", page.split('data-archive>')[1].split("data-no-results")[0])
+        self.assertEqual([element.tag for element in Page(page).select("[hidden]") if "data-no-results" not in element.attrs], [])
 
     def test_the_archive_offers_untagged_as_a_filter_but_not_as_a_label(self) -> None:
         tagged = self.archive_rows(cache_of({"v1": vorgang("Gesundheit")}))[0]
@@ -1485,11 +1484,11 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(untagged["politikfelder"], [pf.UNTAGGED])
         # A cache miss is not "no Politikfeld": the page shows it as nothing, and the chip does not offer it.
         self.assertEqual(self.archive_rows(None)[0]["politikfelder"], [])
-        page = build.render_votes_archive_index([tagged, untagged])
-        self.assertIn('data-politikfeld-chip="untagged">Ohne Politikfeld</button>', page)
+        page = _site_store_fixture.archive_page([tagged, untagged])
+        self.assertEqual([chip.text() for chip in Page(page).select('[data-politikfeld-chip="untagged"]')], ["Ohne Politikfeld"])
         self.assertEqual(Page(page).text().count("Politikfelder:"), 1)  # the untagged row gets no label
         # With no tag anywhere there is nothing to filter by, so no filter row.
-        self.assertNotIn('data-politikfeld-chip="', build.render_votes_archive_index([untagged]))
+        self.assertNotIn('data-politikfeld-chip="', _site_store_fixture.archive_page([untagged]))
 
     # Value: protects=the front page radar takes its chips from the cache render_site is handed, and votes/index.html from the tags persisted with the store (A4 slice 1, plan R4); fails_when=render_site stops handing vorgang_cache to render_front_page, or the archive reads the render-time cache again instead of vote_politikfelder (then a refreshed cache without a repersist would move the archive and not the store); why_new=the other render tests call render_html, write_report_files, the archive rows and week_topic_rows directly; seam=none
     def test_the_archive_shows_the_persisted_tags_and_the_front_page_the_render_time_cache(self) -> None:
@@ -1524,7 +1523,6 @@ class RenderTests(unittest.TestCase):
         self.assertIn('data-politikfeld-chip="Verkehr"', archive)
         self.assertIn("Politikfelder: Verkehr", Page(archive).text())
         self.assertRegex(front, r"@media \(pointer:coarse\)\s*\{[^}]+\}[^}]*\.radar-filter \.chip\s*\{ min-height:44px; \}")
-        self.assertRegex(archive, r"@media \(pointer:coarse\)\s*\{\s*\.chip\s*\{ min-height:44px; \}")
         # An offline render without the cache keeps the persisted tags on the archive.
         front, archive = pages[True, False]
         self.assertNotIn('data-radar-chip="', front)
