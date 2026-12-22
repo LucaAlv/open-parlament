@@ -39,7 +39,7 @@ This is hard to reverse, and a reader will ask why 20 weeks of WP 21 more count 
 
 ## The minimum for analyses (N9)
 
-A period that holds a cut sitting is thin whatever its share of own words, as a period with an excluded sitting is under ADR 0005: the words after the cut are unknown, so no share can be computed for them. Each analysis applies this at its own grain when it is built; no analysis exists yet.
+A period that holds a cut sitting is thin whatever its share of own words, as a period with an excluded sitting is under ADR 0005: the words after the cut are unknown, so no share can be computed for them. Each analysis applies this at its own grain when it is built. The first is recipe `r7-politikfelder-jahre` (2026-12-23), at the grain of a calendar year within a Wahlperiode: it reads the cut from `protocols.xml_cut` and the withheld words and excluded sittings from the export-only table `sitting_coverage`.
 
 ## Considered Options
 
