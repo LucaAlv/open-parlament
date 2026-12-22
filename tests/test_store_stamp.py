@@ -212,6 +212,13 @@ class StoreStampTests(unittest.TestCase):
                 self.assert_stopped(code, stderr)
                 self.assertEqual(self.texts(), {"second"})
 
+    # Value: protects=the newer store gets no facts computed from the older reports; fails_when=the facts engine writes before anything compares the stamp; why_new=in the test above the newer store's facts are the same, so an unchecked engine writes nothing there; seam=main --offline, the newer store without facts
+    def test_a_newer_store_gets_no_facts_from_older_reports(self) -> None:
+        with contextlib.closing(sqlite3.connect(update_store.store_path(self.newer))) as conn, conn:
+            conn.execute("DELETE FROM facts")
+        code, stderr = self.run_main("--offline", at="log_seat_crosscheck", action=self.replace)
+        self.assert_stopped(code, stderr)
+
     # Value: protects=the pages and the catalog of the newer site are not replaced by those of the older one; fails_when=nothing looks between the last locked step and render_site; why_new=render_site holds no lock; seam=main in its three modes, the store replaced during the export; no_claim=a replacement while render_site runs (TODOS)
     def test_a_store_replaced_before_the_pages_are_written_stays(self) -> None:
         for mode in MODES:
