@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.20.0] - 2026-12-23
+
+One roll-call vote was shown with the wrong outcome. On 30 November 2023 the Bundestag followed its committee and rejected the AfD's motion against the EU buildings directive (Drucksache 20/9305) by 550 to 63. The site said "Beschlussempfehlung: Angenommen" and the data gave the motion's outcome as accepted. Both now say it was rejected. This is the only one of 742 votes that changes: rejected motions and bills go from 326 to 327, accepted ones from 391 to 390.
+
+### Fixed
+
+- **A vote after the point where a Protokoll file stops now gets the decision the Bundestag's documentation system (DIP) records for it.** Some of the Bundestag's files end in the middle of a long sitting. The votes after that point belong to no agenda item in the file, and DIP's record of them was stored but never read. It is now read for every sitting, the same way in the daily update and in a rebuild from stored files.
+
 ## [0.49.19.0] - 2026-12-20
 
 The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
