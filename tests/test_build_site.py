@@ -20,6 +20,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
+from _page import Page
 import build_site
 import facts
 import persist_store as pulse_store
@@ -3538,6 +3539,19 @@ class VotesArchiveTests(unittest.TestCase):
         )
         rows = _site_store_fixture.archive_rows([entry])
         self.assertEqual([row["vote"]["id"] for row in rows], ["b-legacy", "a-legacy"])
+
+    # Value: protects=a row of the votes archive reads its date as "10.06.2026" and names its Politikfelder in words; fails_when=the ISO date is printed again, or a vote without a date breaks the page; why_new=the wording DESIGN.md's list row asks for, settled before the restyle (render plan L5); seam=none
+    def test_an_archive_row_words_its_date_and_politikfelder(self) -> None:
+        vote = {"id": "v1", "date": "2026-06-10", "title": "T"}
+        rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
+        dated = {**rows[0], "politikfelder": ["Gesundheit", "Justiz"]}
+        undated = {**rows[0], "vote": {**rows[0]["vote"], "date": None}, "politikfelder": []}
+        first, second = Page(build_site.render_votes_archive_index([dated, undated])).select("[data-row]")
+        self.assertEqual([(time.attrs["datetime"], time.text()) for time in first.select("time")], [("2026-06-10", "10.06.2026")])
+        self.assertIn("Politikfelder: Gesundheit, Justiz", first.text())
+        self.assertEqual(second.select("time"), [])
+        self.assertIn("ohne Datum", second.text())
+        self.assertNotIn("Politikfelder", second.text())
 
     def test_render_index_shows_empty_state_message_when_there_are_no_rows(self) -> None:
         markup = build_site.render_votes_archive_index([])

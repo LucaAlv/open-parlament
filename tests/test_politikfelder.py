@@ -18,6 +18,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
+from _page import Page
 import build_site as build
 import derive
 import persist_store as pulse_store
@@ -1474,7 +1475,7 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn('data-politikfeld-chip="untagged"', page)
         self.assertIn("data-politikfelder='[&quot;Gesundheit&quot;, &quot;Justiz&quot;]'", page)
         self.assertIn("getAll('politikfeld')", page)
-        self.assertIn('<li class="pf-tag">Gesundheit</li>', page)
+        self.assertIn("Politikfelder: Gesundheit, Justiz", Page(page).text())
         # Without script every row stays visible: nothing is hidden in the markup.
         self.assertNotIn(" hidden>", page.split('data-archive>')[1].split("data-no-results")[0])
 
@@ -1486,7 +1487,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(self.archive_rows(None)[0]["politikfelder"], [])
         page = build.render_votes_archive_index([tagged, untagged])
         self.assertIn('data-politikfeld-chip="untagged">Ohne Politikfeld</button>', page)
-        self.assertEqual(page.count('class="pf-tag"'), 1)  # the untagged row gets no label
+        self.assertEqual(Page(page).text().count("Politikfelder:"), 1)  # the untagged row gets no label
         # With no tag anywhere there is nothing to filter by, so no filter row.
         self.assertNotIn('data-politikfeld-chip="', build.render_votes_archive_index([untagged]))
 
@@ -1521,7 +1522,7 @@ class RenderTests(unittest.TestCase):
         front, archive = pages[True, True]
         self.assertIn('data-radar-chip="Verkehr"', front)
         self.assertIn('data-politikfeld-chip="Verkehr"', archive)
-        self.assertIn('<li class="pf-tag">Verkehr</li>', archive)
+        self.assertIn("Politikfelder: Verkehr", Page(archive).text())
         self.assertRegex(front, r"@media \(pointer:coarse\)\s*\{[^}]+\}[^}]*\.radar-filter \.chip\s*\{ min-height:44px; \}")
         self.assertRegex(archive, r"@media \(pointer:coarse\)\s*\{\s*\.chip\s*\{ min-height:44px; \}")
         # An offline render without the cache keeps the persisted tags on the archive.

@@ -7247,6 +7247,10 @@ def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection |
         title = vote.get("title") or vote.get("topic") or "Ohne Titel"
         title_html = f'<a href="{row["href"]}">{pulse_html.esc(title)}</a>' if row["href"] else pulse_html.esc(title)
         positions_json = json.dumps(row["fraction_positions"], ensure_ascii=False)
+        day = pulse_html.format_date(vote.get("date"))
+        date_html = f'<time datetime="{pulse_html.esc(str(vote["date"])[:10])}">{day}</time>' if day else "<span>ohne Datum</span>"
+        felder = [tag for tag in row["politikfelder"] if tag != politikfelder.UNTAGGED]
+        felder_html = f'<p>Politikfelder: {pulse_html.esc(", ".join(felder))}</p>' if felder else ""
         # Counted only where every group's Einzelstimmen are complete, so a
         # missing badge never stands for zero (plan Slice 1).
         abweichler = row.get("abweichler")
@@ -7261,10 +7265,10 @@ def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection |
             f'<article class="archive-row" data-row data-month="{pulse_html.esc(month)}"{abweichler_attr}'
             f' data-fraktion-positions=\'{pulse_html.esc(positions_json)}\''
             f' data-politikfelder=\'{pulse_html.esc(json.dumps(row["politikfelder"], ensure_ascii=False))}\'>'
-            f'<time>{pulse_html.esc(vote.get("date"))}</time>'
+            f'{date_html}'
             f'<div class="archive-row-body"><h3>{title_html}{badge_html}</h3>'
             f'<p>{pulse_html.esc(row["procedure_type"])}{" · Drucksachen " + docs_html if docs_html else ""}{abweichler_html}</p>'
-            f'{pulse_html.render_politikfeld_tags(row["politikfelder"])}</div>'
+            f"{felder_html}</div>"
             "</article>"
         )
 
@@ -7344,7 +7348,7 @@ def votes_archive_styles() -> str:
     .archive-row-body p { margin:0; font-size:13px; color:var(--muted); }
     .archive-empty { margin-top:16px; color:var(--muted); }
     .archive-abweichler { color:var(--ink); font-weight:650; }
-""" + pulse_html.VOTE_RESULT_BADGE_CSS + pulse_html.DOC_LINK_CSS + pulse_html.POLITIKFELD_CHIP_CSS + """
+""" + pulse_html.VOTE_RESULT_BADGE_CSS + pulse_html.DOC_LINK_CSS + """
     @media (max-width: 640px) {
       /* minmax(0, ...): a long title or chip wraps instead of widening the page. */
       .archive-row { grid-template-columns:minmax(0,1fr); gap:4px; }
