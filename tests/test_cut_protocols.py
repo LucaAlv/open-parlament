@@ -2313,9 +2313,10 @@ class RadarCutTraceTests(unittest.TestCase):
             f"Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes {name}",
             f"Gesetz {name}"), [])
 
-    # Value: protects=a printed heading names a call only by its whole name: an ordinal before it or more of the name
-    #   after it makes another law, the next part of the heading does not; fails_when=a boundary of the name is dropped
-    #   or read too widely; why_new=TODOS as above, (3), the substring match; seam=render_front_page
+    # Value: protects=a printed heading names a call only by its whole name: an ordinal or another law's name before it,
+    #   or more of the name after it, makes another law; the law's short name and the next part of the heading do not;
+    #   fails_when=a boundary of the name is dropped or read too widely; why_new=TODOS as above, (3), the substring
+    #   match; seam=render_front_page
     def test_a_later_printed_top_names_a_call_by_its_whole_name(self):
         bees = "Gesetz zur Förderung der Bienen"
         for heading, titel, traces in (
@@ -2323,13 +2324,34 @@ class RadarCutTraceTests(unittest.TestCase):
                 ("Zweites Gesetz zur Förderung der Bienen", bees, [self.AFTER_CUT]),
                 ("Beratung des Entwurfs eines 2. Gesetzes zur Förderung der Bienen", bees, [self.AFTER_CUT]),
                 ("Entwurf eines Gesetzes zur Förderung der Bienen, der Hummeln und der Wespen", bees, [self.AFTER_CUT]),
-                ("Entwurf eines Gesetzes zur Förderung der Bienen (Bienenförderungsgesetz)", bees, [self.AFTER_CUT]),
-                ("Entwurf eines Gesetzes zur Förderung der Bienen [Bienenförderungsgesetz]", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Änderung des Gesetzes zur Förderung der Bienen", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen – Strafbarkeit des Diebstahls", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 109 und 115)",
+                 "Gesetz zur Änderung des Grundgesetzes", [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen (Bienenförderungsgesetz)", bees, []),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen – Bericht des Haushaltsausschusses", bees, []),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen – zu dem Antrag der Fraktion", bees, []),
                 ("Entwurf eines Gesetzes zur Förderung der Bienen Beschlussempfehlung und Bericht des Ausschusses", bees, []),
                 ("a) Entwurf eines Gesetzes zur Förderung der Bienen b) Beratung des Antrags der Fraktion", bees, []),
                 ("Entwurf eines Zweiten Gesetzes zur Förderung der Bienen", "Zweites " + bees, [])):
             with self.subTest(heading=heading, titel=titel):
                 self.assertEqual(self.called_beside(heading, titel), traces)
+
+    # Value: protects=a call the file prints under its full title is not called „nach dem Abbruch“ for what stands
+    #   around the title; fails_when=a word in -ten that is no ordinal, a two-letter list mark or a „hier:“ note reads
+    #   as part of the name; why_new=the wording of stored headings (19/26, 19/224, 19/49) no other fixture holds;
+    #   seam=render_front_page
+    def test_a_printed_title_names_the_call_whatever_surrounds_it(self):
+        for heading, titel in (
+                ("Beratung der Unterrichtung durch den Wehrbeauftragten Jahresbericht 2017 (59. Bericht)",
+                 "Jahresbericht 2017 (59. Bericht)"),
+                ("aa) Beratung des Antrags der Fraktion DIE LINKE Kükentöten wirklich beenden – Aufzucht männlicher "
+                 "Küken fördern bb) Beratung des Antrags der Fraktion der FDP",
+                 "Kükentöten wirklich beenden - Aufzucht männlicher Küken fördern"),
+                ("Vorschlag für eine Verordnung über den Schutz der Bienen hier: Stellungnahme gegenüber der "
+                 "Bundesregierung", "Vorschlag für eine Verordnung über den Schutz der Bienen")):
+            with self.subTest(heading=heading):
+                self.assertEqual(self.called_beside(heading, titel), [])
 
     # Value: protects=where the later printed heading words the matter differently, a Drucksache of DIP's decision that
     #   it prints names the call, in either spelling of the number, and another Drucksache does not; fails_when=a
@@ -2340,6 +2362,7 @@ class RadarCutTraceTests(unittest.TestCase):
                    "Petitionen")
         titel = "Sammelübersicht 607 des Petitionsausschusses (2. Ausschuss) über Anträge zu Petitionen"
         for printed, decided, traces in (("20/301", "20/301", []), ("20/0301", "20/301", []),
+                                         ("20/301", "20/300, 20/301", []),
                                          ("20/302", "20/301", [self.AFTER_CUT]), ("20/302", None, [self.AFTER_CUT]),
                                          ("", "", [self.AFTER_CUT])):
             with self.subTest(printed=printed, decided=decided):

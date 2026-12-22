@@ -1995,10 +1995,17 @@ _REDE_KEYS = ("xml_speakers", "xml_contributions", "xml_withheld", "xml_withheld
 
 #: The genitive and declension endings a heading and a title differ in ("Gesetzes", "Zweiten" / "Zweites").
 _NAME_ENDING = re.compile(r"(?<=\w{3})(?:es|en|s)$")
-#: What stands before a title when the name is another law's: an ordinal ("Zweiten Gesetzes", "2. Gesetzes").
-_NAME_BEGAN = r"(?<!te[ns] )(?<!\d\. )"
-#: What follows a title when the name goes on: a comma, an opening bracket or a lowercase word ("b)" is none).
-_NAME_GOES_ON = r'(?![)“”"\s]*(?:[,(\[]|[a-zäöüß]{2}))'
+#: A title that names a law, after :func:`vote_links.norm_title` ("zweites gesetz zur …", "jahressteuergesetz 2024").
+_LAW_TITLE = re.compile(r"(?:\w+ )?\w*(?:gesetz|verordnung)\b")
+#: What stands before a law's title when the name is another law's: an ordinal ("Zweiten Gesetzes", "2. Gesetzes") or
+#: the article of a law it amends ("Gesetz zur Änderung des Gesetzes …").
+_NAME_BEGAN = r"(?<!te[ns] )(?<!\d\. )(?<!\bdes )(?<!\bder )"
+#: What a heading prints after a dash when a new part of it starts, not a subtitle of the name.
+_NEXT_PART = r"zu\b|Erste|Zweite|Dritte|Beratung|Bericht|Beschluss|Stellungnahme|Unterrichtung|\w\)|[–-]"
+#: What follows a title when the name goes on: a comma, the articles a law changes ("(Artikel 109)"), a lowercase word
+#: that is no list mark ("bb)") and no "hier:" note, or a subtitle after a dash. A short name in brackets is the same law.
+_NAME_GOES_ON = (r'(?![)“”"\s]*(?:,|[(\[]\s*Art|(?!hier\b|[a-z]{2}\))[a-zäöüß]{2}'
+                 rf'|[–-]\s*(?!{_NEXT_PART})\S))')
 
 
 def _prints_position(item: dict[str, Any], position: dict[str, Any]) -> bool:
@@ -2008,16 +2015,18 @@ def _prints_position(item: dict[str, Any], position: dict[str, Any]) -> bool:
     alike (``vote_links.title_matches``) and it prints a Drucksache the position's
     decision names. A like title alone also fits another law of a similar name."""
     heading, title = item.get("heading"), position.get("titel")
-    words = vote_links.norm_title(title).split()
-    if not words:
+    normed = vote_links.norm_title(title)
+    if not normed:
         return False
-    name = r"[^a-zäöüß0-9]+".join(_NAME_ENDING.sub("", word) + "(?:es|en|s)?" for word in words)
-    if re.search(rf"(?<![\w-]){_NAME_BEGAN}(?i:{name})(?![\w-]){_NAME_GOES_ON}", derive.clean_text(heading)):
+    began = _NAME_BEGAN if _LAW_TITLE.match(normed) else ""
+    name = r"[^a-zäöüß0-9]+".join(_NAME_ENDING.sub("", word) + "(?:es|en|s)?" for word in normed.split())
+    if re.search(rf"(?<![\w-]){began}(?i:{name})(?![\w-]){_NAME_GOES_ON}", derive.clean_text(heading)):
         return True
     printed = {derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)}
-    decided = {derive.canonical_document_number(decision.get("dokumentnummer"))
-               for decision in position.get("beschlussfassung") or []}
-    return bool((printed & decided) - {""}) and vote_links.title_matches(heading, title)
+    # DIP writes a decision's several Drucksachen into one field ("21/568, 21/797").
+    decided = {derive.canonical_document_number(number) for decision in position.get("beschlussfassung") or []
+               for number in validate_dip_protocol._DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))}
+    return bool(printed & decided) and vote_links.title_matches(heading, title)
 
 
 def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
