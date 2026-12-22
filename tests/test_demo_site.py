@@ -344,6 +344,9 @@ class DemoSiteTests(unittest.TestCase):
             self.assertEqual(manifest["domains"]["votes"]["acquisition_state"], "complete")
             self.assertEqual(manifest["domains"]["votes"]["presentation_state"], "domain_empty")
             self.assertTrue(manifest["domains"]["votes"]["attempted"])
+            # render_site hands the store's newest Sitzung to the page, not only "lokaler Build".
+            archive = Page((output / "votes" / "index.html").read_text(encoding="utf-8"))
+            self.assertEqual([line.text() for line in archive.select(".stand")], ["lokaler Build · neueste Sitzung 21/84 vom 12.06.2026"])
 
     # Value: protects=the demo renders from a store built through the production rebuild: it holds the one sitting under the current speech rule with its 14 Reden and 3 Beiträge, its lock and staging stay in .site.private beside the output, and the Abgeordnete pages and the dossier's speaker links come out of it; fails_when=the demo renders store-less again, persists with bare persist_report (no person reconcile), or leaves the private files inside the published tree; why_new=A4 slice 1 needs a store-reading demo before the archive reads only the store; seam=build_demo; no_claim=which persons the reconcile merges
     def test_demo_renders_from_a_store_built_by_the_rebuild(self) -> None:

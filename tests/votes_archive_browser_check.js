@@ -48,12 +48,13 @@
   }
 
   if (options.preload) {
-    // ?politikfeld=Verkehr&politikfeld=Nichtda: the known name is pressed on load, the unknown one ignored.
-    assert(pressed(verkehr) && unpressed(gesundheit) && unpressed(untagged), 'preload: only the Verkehr chip should be pressed');
-    expectRows([true, false, true, false], 'preload');
-    expectCount('2 von 4 Abstimmungen', 'preload');
+    // Each known name in the address is pressed on load, an unknown one ignored: Verkehr alone, or Verkehr and Gesundheit.
+    const both = options.preload.includes('Gesundheit');
+    assert(pressed(verkehr) && pressed(gesundheit) === both && unpressed(untagged), `preload: not exactly ${options.preload.join(' and ')} pressed`);
+    expectRows([true, both, true, false], 'preload');
+    expectCount(`${both ? 3 : 2} von 4 Abstimmungen`, 'preload');
     assert(!shown(empty), 'preload: the empty note shows although rows match');
-    return { rows: rows.length, preloaded: 'Verkehr' };
+    return { rows: rows.length, preloaded: options.preload.join(', ') };
   }
 
   // 1. Initial state.

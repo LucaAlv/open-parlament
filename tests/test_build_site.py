@@ -3763,9 +3763,9 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
         # A vote whose protocol row is gone (votes.protocol_id is ON DELETE SET NULL) has no dossier to link.
         rows[0]["href"] = None
-        markup = _site_store_fixture.archive_page(rows)
-        self.assertIn("Ohne Link", markup)
-        self.assertNotRegex(markup, r'<a href="[^"]*">Ohne Link</a>')
+        page = Page(_site_store_fixture.archive_page(rows))
+        self.assertEqual(page.select("a.vrow-title"), [])
+        self.assertEqual([title.text() for title in page.select("p.vrow-title")], ["Ohne Link"])
 
 
 class BuildClockAndWeekTests(unittest.TestCase):

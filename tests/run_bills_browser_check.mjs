@@ -506,7 +506,11 @@ async function main() {
     for (const [scheme, ground] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(35, 36, 39)']]) {
       await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
       await ws.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      for (const [name, query, options] of [['filter', '', { ground }], ['?politikfeld preload', '?politikfeld=Verkehr&politikfeld=Nichtda', { ground, preload: true }]]) {
+      for (const [name, query, options] of [
+        ['filter', '', { ground }],
+        ['?politikfeld preload', '?politikfeld=Verkehr&politikfeld=Nichtda', { ground, preload: ['Verkehr'] }],
+        ['?politikfeld preload of two', '?politikfeld=Verkehr&politikfeld=Gesundheit', { ground, preload: ['Verkehr', 'Gesundheit'] }],
+      ]) {
         const loaded = ws.waitEvent('Page.loadEventFired');
         await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' + query }); await loaded;
         console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${JSON.stringify(options)})`))}`);

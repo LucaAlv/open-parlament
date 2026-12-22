@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import _site_store_fixture
 from _page import Page
 from _support import FIXTURES
@@ -102,6 +102,16 @@ class RowTests(unittest.TestCase):
 
 
 class FilterTests(unittest.TestCase):
+    # Value: protects=the reader is told what the list holds and how each filter counts, the inverted votes included; fails_when=the intro, a filter's label or a filter's note goes missing or loses its rule; why_new=nothing read these sentences; seam=none
+    def test_the_intro_and_each_filter_say_what_they_count(self) -> None:
+        page = render(row(politikfelder=["Verkehr"], fraction_positions={"SPD": "yes"}))
+        self.assertIn("Jede namentliche Abstimmung der erfassten Sitzungen, neueste zuerst.", page.text())
+        feld, fraktion = [group.text() for group in page.select(".filter")]
+        self.assertIn("Nach Politikfeld", feld)
+        self.assertIn("DIP-Sachgebiet des Vorgangs", feld)
+        self.assertIn("Nach Fraktion (Ja-Mehrheit)", fraktion)
+        self.assertIn("Bei Ablehnungsempfehlungen zählt stattdessen die Nein-Mehrheit als Unterstützung des Antrags.", fraktion)
+
     # Value: protects=a filter that matches nothing says so and offers a way back that works without script; fails_when=the note shows before a filter is set, or its link keeps the filter; why_new=DESIGN.md Gap table, "Filter matches nothing"; seam=none
     def test_no_match_is_a_gap_with_a_link_to_the_unfiltered_list(self) -> None:
         (empty,) = render(row()).select("[data-no-results]")
