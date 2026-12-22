@@ -2198,19 +2198,25 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### Say when a count covers only Sitzungen mit Dossier
 
-**Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier": the Methodik's "Erzeugtes JSON" bullet ("Jedes Dossier verlinkt …", was "Sitzungsseite"), the overview heading "Erzeugte Dossiers" (was "Sitzungsdossiers"), and the internal component label "Dossiers" (was "Protokoll-Dossiers"). A test keeps the avoided names off both pages.
+**Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier" instead of "Sitzungsseite", "Sitzungsdossiers" and "Protokoll-Dossiers".
 
-**What is left:** wherever a published count spans a range for which the catalog lists more Sitzungen than have a Dossier, say so, e.g. "in 60 von 94 Sitzungen (nur Sitzungen mit Dossier)". Audit on main at v0.23.1.0 (2026-10-29):
-- Already disclosed: the Daten Datenstand ("N von M Protokollen im Katalog als Dossier erfasst", `render_daten_datenstand`), the votes archive footer ("… der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier", A4 slice 1), and the catalog's "Erzeugte Dossiers" tile and its "Nur mit Dossier" filter.
-- Not disclosed: the Abgeordnete list's "Reden" column (`render_abgeordnete_index`), the puls.html header and Wochenvergleich, the Fakten pages and Methodik, and the speech counts on the Gesetzesvorhaben pages.
+**Part 2 completed:** 2026-12-23, branch `claude/dossier-coverage-ec36d5`. The Abgeordnete list, the Gesetz pages, puls.html (header, Wochenvergleich, sparkline) and the Methodik say when Sitzungen without a Dossier are missing (`scripts/sitting_coverage.py`). The Fakten pages no longer exist.
 
-**Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`). A build with `--detail-limit` silently reports a subset as if it were the whole Wahlperiode.
+**What is left:** the start page ("KW 50/2026 · 3 Sitzungen erfasst") and the person pages ("21. Wahlperiode · 54 Reden") have the same gap and do not say so. Use the wording of `scripts/sitting_coverage.py`: the week's figures on the start page, the Wahlperiode's on a person page.
 
-**Context:** A3 merged (v0.27.0.0): `render_abgeordnete_index` (`build_site.py:9697`), `coverage_line` in `render_daten_datenstand` (`:5265`) and the Fakten coverage text (`facts.coverage_label`, `fill_caveat`, `facts.py:2464`, `:2480`) exist. Reuse those rather than adding a second coverage phrase.
+**Found by /land on part 2, not fixed.** No default build of the reference store prints a wrong figure or a false sentence because of these:
+1. **`--week` on an older week, predates part 2.** `week_header_facts` never learns whether the shown week is the newest, so `--week 2026-24 --today 2026-12-22` prints "Nicht aktuell: letzte Woche mit Dossier vor 28 Wochen" although KW 50 has three Dossiers. The same sentence is printed for a week two to four weeks old.
+2. **"mit Sitzung" beside "mit Dossier" on the sparkline.** The note reads "Reden je Woche mit Sitzung, letzte 12 Wochen mit Dossier", and the table below it "Verlauf als Tabelle (12 Wochen mit Sitzung)" (`render_html.py`: `SPARKLINE_LABEL`, `render_sparkline_table`; `spark_note` in `render_week_comparison_section`). The approved wording changed only the second half of the note. The label becomes false once a week inside the plotted range has no Dossier at all, which the store does not have today. `tests/test_cut_protocols.py` pins the old text.
+3. **"Kein gemeinsamer Sitzungstag" and "Verlauf aller Sitzungstage"** can be false when a Sitzung of a compared week has no Dossier. "Gezählt sind nur Sitzungen mit Dossier." stands directly before the first.
+4. **Pinned or old inputs.** With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
+5. **Two test gaps.** Dropping `coverage` in `scripts/features/bills.py` or in `write_bill_pages` fails no test, and every Gesetz page would then print the short note. In the Wochenpuls note without a comparison week, `coverage.since(18)` in place of `coverage.week(current_week)` fails no test either: add a case with a gap outside the shown week.
+6. **Old quotes.** `README.md` (`--today` and `--week`) and `docs/designs/puls-wochenradar.md` (header rules) still quote "Letzte Woche mit Sitzung".
 
-**Effort:** S–M
+**Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`).
+
+**Effort:** S
 **Priority:** P3
-**Depends on:** `worktree-a3-plan` merged
+**Depends on:** None
 
 ## Puls
 
@@ -2500,6 +2506,16 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Depends on:** A3 merged
 
 ## Design
+
+### Methodik page: unreadable source cards in dark mode, a label over its text
+
+Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on main too, measured in the demo build at 1280px.
+- In dark mode the `.source-card` boxes on `sources.html` print rgb(230, 237, 243) text on rgb(251, 252, 253).
+- In the list "Wie die Seite sie nutzt" the label "Tagesordnungspunkte" ends 12px inside its text column (`.method-list`).
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
 
 ### Fold `tests/_render_page.py` into `tests/_page.py`
 
