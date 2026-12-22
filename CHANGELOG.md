@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.20.0] - 2026-12-23
+
+When a sitting's official file stops early, the Puls page's weekly radar uses the Bundestag's own database to show that a law was first debated after that point. It could lose such a debate without a word when the file still printed a different law with a similar name. It now leaves a debate out only when the file really prints it. No figure moves: across the 34 sittings whose file stops early, the same 604 entries are kept and the same one is left out, in sitting 19/55.
+
+### Fixed
+
+- **A law with a similar name no longer hides another law's first debate.** A printed bill to change the income tax act and the VAT act used to swallow a later bill to change only the income tax act. The same holds where the printed law is the numbered "Second Act" of that name, amends the named law, or carries a subtitle.
+- **A debate counts as printed only on firm evidence.** Either the printed heading carries the full title, or the titles are alike and both name the same Bundestag document.
+
 ## [0.49.19.0] - 2026-12-20
 
 The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
