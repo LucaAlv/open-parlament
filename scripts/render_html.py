@@ -1993,6 +1993,33 @@ def report_cut(report: dict[str, Any]) -> dict[str, Any] | None:
 _REDE_KEYS = ("xml_speakers", "xml_contributions", "xml_withheld", "xml_withheld_contributions")
 
 
+#: The genitive and declension endings a heading and a title differ in ("Gesetzes", "Zweiten" / "Zweites").
+_NAME_ENDING = re.compile(r"(?<=\w{3})(?:es|en|s)$")
+#: What stands before a title when the name is another law's: an ordinal ("Zweiten Gesetzes", "2. Gesetzes").
+_NAME_BEGAN = r"(?<!te[ns] )(?<!\d\. )"
+#: What follows a title when the name goes on: a comma, an opening bracket or a lowercase word ("b)" is none).
+_NAME_GOES_ON = r'(?![)“”"\s]*(?:[,(\[]|[a-zäöüß]{2}))'
+
+
+def _prints_position(item: dict[str, Any], position: dict[str, Any]) -> bool:
+    """Whether a printed Tagesordnungspunkt is the one a Vorgangsposition names.
+    Either its heading prints the position's whole title, endings aside, and the
+    name neither begins before the title nor goes on after it. Or their titles are
+    alike (``vote_links.title_matches``) and it prints a Drucksache the position's
+    decision names. A like title alone also fits another law of a similar name."""
+    heading, title = item.get("heading"), position.get("titel")
+    words = vote_links.norm_title(title).split()
+    if not words:
+        return False
+    name = r"[^a-zäöüß0-9]+".join(_NAME_ENDING.sub("", word) + "(?:es|en|s)?" for word in words)
+    if re.search(rf"(?<![\w-]){_NAME_BEGAN}(?i:{name})(?![\w-]){_NAME_GOES_ON}", derive.clean_text(heading)):
+        return True
+    printed = {derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)}
+    decided = {derive.canonical_document_number(decision.get("dokumentnummer"))
+               for decision in position.get("beschlussfassung") or []}
+    return bool((printed & decided) - {""}) and vote_links.title_matches(heading, title)
+
+
 def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
     """The Vorgangspositionen DIP lists for a cut sitting (``api_records.vorgangspositionen``)
     that lie after its cut (``protocol_cut.after_cut``), in page order: what was
@@ -2000,10 +2027,9 @@ def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
     without a page.
 
     The cut is the last ``<rede>``, but a file can still print a Tagesordnungspunkt
-    after the one that holds it, without a Rede (19/55). A position whose title
-    matches (``vote_links.title_matches``) the heading of such a later stored
-    Tagesordnungspunkt is left out: it was called in the printed part. Only those
-    later ones are compared, since the title rule also matches wrong ones."""
+    after the one that holds it, without a Rede (19/55). A position that names such
+    a later stored Tagesordnungspunkt (``_prints_position``) is left out: it was
+    called in the printed part. A title that only resembles one stays."""
     cut = (report.get("validation_summary") or {}).get("protocol_cut")
     if not cut or cut.get("page") is None:
         return []
@@ -2012,10 +2038,10 @@ def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
     holding = [n for n, item in enumerate(items)
                if any(isinstance(unit, dict) and unit.get("rede_id") == cut.get("last_rede_id")
                       for key in _REDE_KEYS for unit in item.get(key) or [])]
-    later = [str(item.get("heading") or "") for item in items[holding[-1] + 1:]] if holding else []
+    later = items[holding[-1] + 1:] if holding else []
     positions = [p for p in (report.get("api_records") or {}).get("vorgangspositionen") or [] if isinstance(p, dict)]
     after = [p for p in positions if protocol_cut.after_cut(protocol_cut._place(p), cut_at)
-             and not any(vote_links.title_matches(heading, p.get("titel")) for heading in later)]
+             and not any(_prints_position(item, p) for item in later)]
     return sorted(after, key=lambda p: protocol_cut._place(p) or (0, ""))
 
 

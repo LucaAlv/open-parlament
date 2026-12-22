@@ -2278,6 +2278,80 @@ class RadarCutTraceTests(unittest.TestCase):
         self.assertEqual(self.shown([cut_sitting(before=False)]), [])
         self.assertEqual(self.shown([cut_sitting(before=True)]), [self.AFTER_CUT])
 
+    def called_beside(self, heading, titel, *, printed=(), decided=None):
+        """The traces where V, called at page 105 as ``titel`` and decided on Drucksache ``decided``, follows a cut
+        whose file still prints a Tagesordnungspunkt ``heading`` with the Drucksachen ``printed`` after its last
+        Rede."""
+        from test_build_site import SittingWeekComparisonTests as W
+        position = dip_position("V", "1. Beratung", 105, titel=titel)
+        if decided is not None:
+            position["beschlussfassung"] = [{"beschlusstenor": "Überweisung", "dokumentnummer": decided}]
+        entry = week_entry("2026-05-28", "21/78", protocol_cut=CUT, dip_positions=[position])
+        items = entry["report"]["agenda_items"]
+        items[0]["xml_speakers"][0]["rede_id"] = CUT["last_rede_id"]
+        items.append({**W._item(2, []), "heading": heading,
+                      "xml_drucksachen": [{"dokumentnummer": number} for number in printed]})
+        return self.shown([entry])
+
+    # Value: protects=a call after the cut whose title only resembles a later printed Tagesordnungspunkt (one law of
+    #   the two it amends) keeps its trace; fails_when=the fuzzy title rule alone takes it for the printed one and the
+    #   row reads as new, with no note; why_new=TODOS "What the ship review of the Puls radar cut notes left" (1);
+    #   seam=render_front_page
+    def test_a_call_that_only_resembles_a_later_printed_top_is_after_the_cut(self):
+        self.assertEqual(self.called_beside(
+            "Erste Beratung des Entwurfs eines Gesetzes zur Änderung des Einkommensteuergesetzes und des "
+            "Umsatzsteuergesetzes", "Gesetz zur Änderung des Einkommensteuergesetzes"), [self.AFTER_CUT])
+
+    # Value: protects=19/55's Vorgang 239068, whose Tagesordnungspunkt 16 the file prints after its last Rede without
+    #   a page or a Drucksache, is not called „nach dem Abbruch“; fails_when=the rule asks for a shared number or page;
+    #   why_new=the heading and title are the store's own, the one position it leaves out; seam=render_front_page
+    def test_the_printed_top_of_19_55_is_not_after_the_cut(self):
+        name = ("zur Umsetzung der Richtlinie (EU) 2016/2341 des Europäischen Parlaments und des Rates vom 14. Dezember "
+                "2016 über die Tätigkeiten und die Beaufsichtigung von Einrichtungen der betrieblichen Altersversorgung "
+                "(EbAV) (Neufassung)")
+        self.assertEqual(self.called_beside(
+            f"Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes {name}",
+            f"Gesetz {name}"), [])
+
+    # Value: protects=a printed heading names a call only by its whole name: an ordinal before it or more of the name
+    #   after it makes another law, the next part of the heading does not; fails_when=a boundary of the name is dropped
+    #   or read too widely; why_new=TODOS as above, (3), the substring match; seam=render_front_page
+    def test_a_later_printed_top_names_a_call_by_its_whole_name(self):
+        bees = "Gesetz zur Förderung der Bienen"
+        for heading, titel, traces in (
+                ("Beratung des Entwurfs eines Zweiten Gesetzes zur Förderung der Bienen", bees, [self.AFTER_CUT]),
+                ("Zweites Gesetz zur Förderung der Bienen", bees, [self.AFTER_CUT]),
+                ("Beratung des Entwurfs eines 2. Gesetzes zur Förderung der Bienen", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen, der Hummeln und der Wespen", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen (Bienenförderungsgesetz)", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen [Bienenförderungsgesetz]", bees, [self.AFTER_CUT]),
+                ("Entwurf eines Gesetzes zur Förderung der Bienen Beschlussempfehlung und Bericht des Ausschusses", bees, []),
+                ("a) Entwurf eines Gesetzes zur Förderung der Bienen b) Beratung des Antrags der Fraktion", bees, []),
+                ("Entwurf eines Zweiten Gesetzes zur Förderung der Bienen", "Zweites " + bees, [])):
+            with self.subTest(heading=heading, titel=titel):
+                self.assertEqual(self.called_beside(heading, titel), traces)
+
+    # Value: protects=where the later printed heading words the matter differently, a Drucksache of DIP's decision that
+    #   it prints names the call, in either spelling of the number, and another Drucksache does not; fails_when=a
+    #   similar title is enough, or the numbers are compared as text; why_new=TODOS as above, (1), the shared
+    #   Drucksache; seam=render_front_page
+    def test_a_shared_drucksache_names_a_call_worded_differently(self):
+        heading = ("Beratung der Beschlussempfehlung des Petitionsausschusses (2. Ausschuss) Sammelübersicht 607 zu "
+                   "Petitionen")
+        titel = "Sammelübersicht 607 des Petitionsausschusses (2. Ausschuss) über Anträge zu Petitionen"
+        for printed, decided, traces in (("20/301", "20/301", []), ("20/0301", "20/301", []),
+                                         ("20/302", "20/301", [self.AFTER_CUT]), ("20/302", None, [self.AFTER_CUT]),
+                                         ("", "", [self.AFTER_CUT])):
+            with self.subTest(printed=printed, decided=decided):
+                self.assertEqual(self.called_beside(heading, titel, printed=[printed], decided=decided), traces)
+
+    # Value: protects=a Drucksache two Tagesordnungspunkte share does not name a call of another title;
+    #   fails_when=the shared number alone leaves the call out; why_new=the number is only half of the rule;
+    #   seam=render_front_page
+    def test_a_shared_drucksache_alone_does_not_name_a_call(self):
+        self.assertEqual(self.called_beside("Beratung des Antrags Mehr Bienen in den Städten", "Bericht zur Fischerei",
+                                            printed=["20/301"], decided="20/301"), [self.AFTER_CUT])
+
     # Value: protects=of one Vorgang's several calls after a cut the trace names the earliest by page, whatever order
     #   DIP lists them in; fails_when=positions_after_cut drops its page sort and the trace names a later call;
     #   why_new=every other fixture lists one after-cut position; seam=none; no_claim=DIP's own list order
