@@ -76,6 +76,9 @@ RETRY_AFTER = timedelta(days=7)
 REINDEX_AFTER = timedelta(hours=20)
 #: A DIP nobody could ask is worth an alert once no check got through for this long.
 ALERT_AFTER = timedelta(days=3)
+#: A sitting of the store the source has not delivered again for this long is worth
+#: an alert. One whose file the build refuses is at once: that needs a person.
+UNDELIVERED_ALERT_AFTER = timedelta(days=21)
 
 
 class UpdateError(RuntimeError):
@@ -465,7 +468,19 @@ class Update:
         self.swap(base, self.report("**Done: the store was replaced.**", missing, before, after))
         if missing.new or self.gained:
             self.tools.notify(f"Store updated: {fetched}." + (" Something is left to do before publishing; see the report." if self.notes else ""))
+        self.announce_failing()
         return 0
+
+    def announce_failing(self) -> None:
+        """Say once which sittings of the store keep failing to be fetched again."""
+        failing = self.state["failing"]
+        due = [number for number, reason in self.unfetched.items() if not failing[number]["announced"]
+               and (reason == "source_refused" or (self.since(failing[number]["since"]) or timedelta()) >= UNDELIVERED_ALERT_AFTER)]
+        if due and self.tools.notify(
+                "The store keeps what it has of sittings that could not be fetched again: "
+                + ", ".join(f"{number} ({self.unfetched[number]}, since {failing[number]['since'][:10]})" for number in due)
+                + f". See {self.root / 'report.md'}"):
+            self.save_state(failing={number: {**streak, "announced": streak["announced"] or number in due} for number, streak in failing.items()})
 
     def accept(self) -> int:
         if self.repaired:
@@ -545,7 +560,10 @@ class Update:
             self.unfetched = {number: reason for number, reason in skipped.items() if number not in fetched}
         missing = replace(missing, new=[number for number in missing.new if number not in self.unfetched],
                           again=[number for number in missing.again if number not in self.unfetched])
-        self.save_state(unfetched=sorted(self.unfetched), fetched=sorted(fetched.union(missing.new, missing.again)))
+        # Since when each of them fails without a success in between, and whether an alert said so.
+        streaks = self.state.get("failing") or {}
+        self.save_state(unfetched=sorted(self.unfetched), fetched=sorted(fetched.union(missing.new, missing.again)),
+                        failing={number: streaks.get(number) or {"since": self.now.isoformat(), "announced": False} for number in self.unfetched})
         # The fetch reads only the new files. The replay reads every cached one with
         # today's rules and reviewed lists, so the store comes from one version of the code.
         self.require("replay", *replay)
@@ -690,7 +708,9 @@ class Update:
         if missing.waiting:
             lines += ["", f"DIP lists without XML yet: {', '.join(missing.waiting)}"]
         for heading, entries in (("To decide", self.problems), ("Added to sittings the store already held", self.gained),
-                                 ("Not fetched again", [f"{number}: {reason}" for number, reason in self.unfetched.items()]), ("Before publishing", self.notes)):
+                                 ("Not fetched again", [
+                                     f"{number}: {reason}" + (f". The build does not accept the file; {self.logs / 'update.log'} says why." if reason == "source_refused" else "")
+                                     for number, reason in self.unfetched.items()]), ("Before publishing", self.notes)):
             if entries:
                 lines += ["", f"## {heading}", "", *("- " + entry.replace("\n", "\n  ") for entry in entries)]
         lines += ["", "## Counts", "", "| | before | after |", "|---|---|---|"]

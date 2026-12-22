@@ -257,8 +257,10 @@ def build_dossiers_with_progress(
 ) -> list[dict[str, Any]]:
     """Build dossiers sequentially while emitting human-readable progress to stderr.
 
-    A source refusal stops the build (D4). The sittings of
-    ``--exclude-document-number`` (D2) never reach this loop."""
+    A refused source stops the build (D4) unless the site already holds a report
+    of the sitting: then the sitting is left out like one the source did not
+    deliver, and that report stays. The sittings of ``--exclude-document-number``
+    (D2) never reach this loop."""
     # Dossier building is the slow part of a build (XML download, DIP lookups,
     # roll-call scraping, optionally LLM calls), so each sitting gets a
     # numbered start/finish line on stderr. Failures print the elapsed time
@@ -284,13 +286,16 @@ def build_dossiers_with_progress(
         print(f"[dossiers] [{index}/{total}] {action}: {label}.", file=sys.stderr, flush=True)
         try:
             entry = build_dossier(protocol, existing_report)
-        except dip.DipError as exc:
+        # main has checked the reviewed list itself, so a ReviewedUnitsError here is
+        # about this sitting's file, and so is an unmapped role.
+        except (dip.DipError, derive.SprechrolleError, reviewed_units.ReviewedUnitsError) as exc:
             elapsed = time.monotonic() - started
-            if exc.source_rejected:
-                raise  # D4: no staged store may replace accepted data after source refusal.
-            protocol["dossier_failure_reasons"] = ["source_unavailable"]
+            refused = not isinstance(exc, dip.DipError) or exc.source_rejected
+            if refused and existing_report is None:
+                raise  # D4: a refused new sitting stops the build; nothing stands in for it.
+            protocol["dossier_failure_reasons"] = ["source_refused" if refused else "source_unavailable"]
             print(
-                f"[dossiers] [{index}/{total}] Skipped unavailable {label} after {elapsed:.1f}s: {exc}",
+                f"[dossiers] [{index}/{total}] {'Refused' if refused else 'Skipped unavailable'} {label} after {elapsed:.1f}s: {exc}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -1019,15 +1024,20 @@ def acquisition_summary_lines(
     lines = [f"[summary] {len(skipped)} of {len(protocols)} sitting(s) not acquired:"]
     for reason, numbers in sorted(by_reason.items()):
         lines.append(f"  {reason}: {', '.join(numbers)}")
-    failing = any(reason != "excluded" for reason in by_reason)
+    failing = by_reason.keys() - {"excluded"}
     if dip_stopped:
         lines.append(
             f"  DIP stopped answering ({dip_stopped}); the run asked it nothing more, so the sittings after "
             "the stop were not tried. DIP's block lasts hours: wait before re-running."
         )
-    if failing:
+    if "source_refused" in failing:
+        lines.append(
+            "  Fix: source_refused keeps the cached report; the \"Refused\" line of the sitting above says what the build "
+            "does not accept. Re-running helps only once the parser, a reviewed list or the published file has changed."
+        )
+    if failing - {"source_refused"}:
         lines.append("  Fix: re-run the same command once DIP answers; acquired sittings are kept.")
-    return lines, failing
+    return lines, bool(failing)
 
 
 def _first_numbers(numbers: list[str], limit: int = 3) -> str:
@@ -3848,6 +3858,9 @@ def write_report_and_page(
                 + ", ".join(missing)
                 + ". Fix: increase --summary-max-calls, provide provider credentials, or use --summary-mode auto."
             )
+    # Before anything is written: the rebuild refuses an unmapped role too, but by
+    # then this report would have taken the place of the one that is cached.
+    derive.check_sprechrollen([report])
     if "text" in xml_sink:
         xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
         xml_path.parent.mkdir(parents=True, exist_ok=True)
@@ -14074,7 +14087,7 @@ def parse_args() -> argparse.Namespace:
             "reported or stored. Add a number only after a review of its source: the sitting is recorded in "
             "OUTPUT_DIR/data/coverage-exclusions.json and counted as nicht erfasst (ausgeschlossen). "
             "Every later run, online or offline, keeps a recorded sitting out without the flag. "
-            "Any source refusal of an unlisted sitting still stops the build before the store is replaced. "
+            "A source refusal of an unlisted sitting without a cached report still stops the build before the store is replaced. "
             "Needs an online run; a number DIP does not list is refused."
         ),
     )
@@ -15351,6 +15364,14 @@ def main() -> int:
                 )
     except dip.DipError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 1
+    # A refused new sitting (build_dossiers_with_progress).
+    except derive.SprechrolleError as exc:
+        print(exc if str(exc).startswith("ERROR [") else f"error: {exc}", file=sys.stderr)
+        return 1
+    except reviewed_units.ReviewedUnitsError as exc:
+        print(f"ERROR [reviewed-units]: {exc}. The previous store is untouched. Fix: correct the entry named above in "
+              "scripts/reviewed_units.json (docs/adr/0005-withhold-refused-reden.md), then re-run.", file=sys.stderr)
         return 1
 
     write_classification_diagnostics(output_dir, entries)

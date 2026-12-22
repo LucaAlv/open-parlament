@@ -907,8 +907,9 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
     reply and who gives it; ``sitting`` (``WP/NR``) goes into that message.
     Where the delegate already holds a Rede of the agenda item, no entry can
     record a delegated Erwiderung: an ``erwiderung`` entry makes that Rede its
-    parent. Such a sitting's ``ReviewedUnitsError`` stops the whole run, as
-    every such error does, until an entry kind for a delegated Erwiderung exists.
+    parent. Such a sitting's ``ReviewedUnitsError`` stops the run (an online
+    build keeps the report the site has), until an entry kind for a delegated
+    Erwiderung exists.
     """
     labels: list[RedeLabel] = []
     befragung = BEFRAGUNG in formats
