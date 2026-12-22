@@ -7223,8 +7223,9 @@ def newest_sitting(database_path: Path) -> render_shell.Sitting | None:
         dated = conn.execute("SELECT document_number, date FROM protocols WHERE document_number IS NOT NULL AND date IS NOT NULL").fetchall()
     finally:
         conn.close()
-    newest = max(dated, key=lambda row: (row[1], document_sort_key(row[0])), default=None)
-    return None if newest is None else render_shell.Sitting(newest[0], newest[1])
+    # The day alone: persist takes a date with a time behind it, the Stand line does not.
+    sittings = [render_shell.Sitting(number, day[:10]) for number, day in dated]
+    return max(sittings, key=lambda sitting: (sitting.date, document_sort_key(sitting.number)), default=None)
 
 
 def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None) -> dict[str, Any]:

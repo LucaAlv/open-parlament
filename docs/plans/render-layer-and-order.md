@@ -169,11 +169,12 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 
 | Point | Before | After |
 | --- | --- | --- |
-| Changed lines | | 492 added, 384 removed in 21 files. `scripts/`: 259 added, 269 removed. `tests/`: 233 added, 115 removed |
+| Changed lines, without docs and the review fixes | | 492 added, 384 removed in 21 files. `scripts/`: 259 added, 269 removed. `tests/`: 233 added, 115 removed |
 | Page bytes | 970,794 (59,883 gzipped) | 987,561 (55,764 gzipped). `site.css` 22,266 and `site.js` 4,364 come once for all pages; the script was 1,853 before the filters |
 | Render, median of 15 | 7.9 ms | 17 ms. Reading the rows takes 0.4 to 1.8 s in both and dominates |
-| Content comparison | | No difference in any of the 742 rows. 36 in the frame, each explained below |
+| Content comparison | | No difference in the text, links or data of any of the 742 rows. 36 in the frame, each explained below. The script does not compare heading levels: see "Vote titles" below |
 | Filters | | 278 combinations of buttons clicked on both pages in Chrome: same votes, months and count in every one |
+| First vote at 375 px | 1,006 px from the top | 1,264 px, because every button is now a 44 px target |
 | Browser check | | Passes at 1440, 375 and 320 px, in light and dark: no sideways scroll, 44 px targets, filters, preload by address |
 | Test churn | | 6 added, 25 ported (7 of them only call the page writer now), 3 deleted: two on CSS text and one on script text, whose behaviour the browser check covers |
 | Other pages | | Demo build: 26 of 28 pages byte-identical. The dossier loses one selector that only the archive used |
@@ -183,6 +184,8 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **The 36 differences.** The shell's header, navigation, footer, skip link and theme button (L2). The new Stand line. The count now stands below the filters and each filter's explanation below its buttons. The two filter groups are named by their legend, not by an `aria-label`. "No match" is a gap with the link "Auswahl aufheben" (DESIGN.md Gap). The footer's own links to Sitzungen and Quellen und Methode go, because the shell has both.
 - **Copy change.** The two wordings in the rows, the date as 11.12.2026 and "Politikfelder: …" in words, landed first on the old look, as a commit of its own in the same PR instead of the PR of its own L5 asks for. Undoing them in the new output gave the old page byte for byte, apart from its CSS. The restyle was then compared against that commit.
 - **Filters stay buttons** (owner, 2026-12-22; DESIGN.md Filters).
+- **Vote titles are no longer headings.** The old page had 864 headings, 742 of them the `h3` title of a vote; the new one has 122. The shared list row prints a title as a link in a list item, so a screen reader moves by month or by list item, not from vote to vote by heading. Decide it before the next list page (TODOS.md "Apply DESIGN.md to the site").
+- **Seen by the owner** on 2026-12-22, who then asked for the PR.
 - **Steps that worked,** for the next restyle: write the page with the old code from the reference store into a folder of your own; make the copy change and write it again; restyle and write it a third time; run `scripts/compare_page_content.py` on the second and third; build the demo site from both commits with the same `SOURCE_DATE_EPOCH` and `diff -rq` them for the other pages. None of the false positives listed in TODOS.md ("Page content compare") came up.
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.

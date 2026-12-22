@@ -116,7 +116,7 @@ def _row(row: Mapping[str, Any]) -> Row:
     if row["abweichler"] is not None:
         data["data-abweichler"] = row["abweichler"]
     return Row(
-        date=vote["date"] if format_date(vote.get("date")) else None,
+        date=vote["date"][:10] if format_date(vote.get("date")) else None,  # format_date reads the day alone
         title=vote.get("title") or vote.get("topic") or "Ohne Titel",
         target=href(row["href"]) if row["href"] else None,
         details=_details(row),

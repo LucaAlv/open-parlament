@@ -62,8 +62,21 @@ class FrameTests(unittest.TestCase):
             self.assertEqual(build_site.newest_sitting(store), Sitting("21/10", "2026-06-11"))
             self.assertIsNone(build_site.newest_sitting(Path(tmp) / "missing.sqlite"))
 
+    # Value: protects=a protocol date with a time behind it does not stop the build at the Stand line; fails_when=newest_sitting hands on the raw value, which shell.stand_line refuses; why_new=the Stand line is the first reader that parses the stored date strictly; seam=none; no_claim=an unreadable date, which persist refuses
+    def test_a_protocol_date_with_a_time_is_cut_to_its_day(self) -> None:
+        entry = {"report": {"protocol": {"dokumentnummer": "21/2", "datum": "2026-06-11T00:00:00"}, "agenda_items": []}, "page_path": Path("x.html")}
+        with tempfile.TemporaryDirectory() as tmp:
+            store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable([entry]))
+            self.assertEqual(build_site.newest_sitting(store), Sitting("21/2", "2026-06-11"))
+
 
 class RowTests(unittest.TestCase):
+    # Value: protects=a vote date prints as its day, whatever stands behind it, and an unreadable one as "ohne Datum"; fails_when=the row component gets the raw value and stops the build; why_new=the shared row parses the date strictly, the old page printed it; seam=none
+    def test_an_odd_vote_date_prints_its_day_or_that_it_is_missing(self) -> None:
+        timed, unreadable = render(row(date="2026-06-10T00:00:00"), row(date="2026-13-45")).select("[data-row]")
+        self.assertEqual([(time.attrs["datetime"], time.text()) for time in timed.select("time")], [("2026-06-10", "10.06.2026")])
+        self.assertIn("ohne Datum", unreadable.text())
+
     # Value: protects=source text in a title, type, Politikfeld, Fraktion name or document number prints as text; fails_when=a field reaches the page through trusted() or an unescaped attribute; why_new=the page moved to the markup kit; seam=none
     def test_hostile_source_text_stays_text(self) -> None:
         evil = '"\'><script>alert(1)</script>{x}'
