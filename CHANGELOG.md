@@ -14,7 +14,8 @@ The Abstimmungen page is the first one in the new design. It lists the same vote
 ### Changed
 
 - **The Abstimmungen page uses the shared design.** Its own styles and its own filter script are gone. The two filters stay buttons that can be combined, an exception that `DESIGN.md` now records.
-- **Policy fields stand as words under each vote,** no longer as coloured labels.
+- **Results and policy fields stand as words.** "Angenommen" and "Abgelehnt" are bold text on this page, no longer green and red labels, and the policy fields under a vote have lost their frames.
+- **The page has the new navigation.** Six links are always visible, also on a phone. "Wochenübersicht" is now called "Aktuell", and the pages on sources and on how the Bundestag works moved to the foot of the page. The other pages keep the old header until they move.
 - **Vote titles are links in a list, no longer headings.** Screen readers can no longer jump from vote to vote by heading. Whether they become headings again is decided before the next list page moves.
 
 ## [0.49.19.0] - 2026-12-20
