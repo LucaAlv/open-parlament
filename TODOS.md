@@ -32,7 +32,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
    - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
    - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17), ~~`scripts/compare_page_content.py` and `tests/_page.py`~~ (v0.49.8.0);
-   - step 2, the pilot restyle of `votes/index.html`;
+   - ~~step 2, the pilot restyle of `votes/index.html`~~ (built 2026-12-22, gate results in the plan under L2);
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
    Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Main is at schema 12 and export format 18 (v0.41.0.0), so the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
@@ -2179,7 +2179,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **What:** Problems found while building and landing branch `claude/display-fixes-1e7847` (Daten's scroll regions, dark-theme printing, empty agenda headings, the cut list on paper). All predate it and none moves a figure.
 1. An agenda item with a label but no heading still has an empty title outside its card: the „Meiste Reden“ rows (`render_html.py`, `<span class="row-title">`, 419 rows on 181 sitting pages, with the label beside it), the session summary's `<h3>` (`top-jump` block; no page shows one today) and the Sitzungen cards' `<strong>` (`build_site.py`, `top_preview`). The item card's fallback (heading, else label) fits all three.
-2. Page-local dark rules still reach print on three pages: `.chip` on the votes archive, `.filter-bar input` and `.party-chip` on Abgeordnete, `.metrics div` on Sitzungen (`build_site.py`). The text is dark on white, but chip, tile and border colours differ from the light theme's print. The Personenseiten share `abgeordnete_styles()`, so its rule for `.field, .local-nav a, .source-link` reaches print there too, where it only makes the fill transparent. Wrap them all in `@media screen`, as `global_header_styles` does.
+2. Page-local dark rules still reach print on two pages (the votes archive left with the pilot, 2026-12-22): `.filter-bar input` and `.party-chip` on Abgeordnete, `.metrics div` on Sitzungen (`build_site.py`). The text is dark on white, but chip, tile and border colours differ from the light theme's print. The Personenseiten share `abgeordnete_styles()`, so its rule for `.field, .local-nav a, .source-link` reaches print there too, where it only makes the fill transparent. Wrap them all in `@media screen`, as `global_header_styles` does.
 3. The filled Angenommen/Abgelehnt pills (`render_html.VOTE_RESULT_BADGE_CSS`) are white text on a fill in both themes, so they vanish where the browser prints no backgrounds. A print rule could give them the outlined look of `.vote-result-derived`.
 4. Daten's code blocks (`.loslegen pre`) are cut off at the paper's edge; `white-space:pre-wrap` in its print block would wrap them.
 5. Daten's collapsed relationships table has no column headers, unlike the table above it (`build_site.render_daten_schema`).
@@ -2513,7 +2513,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. No site page uses it yet. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22). Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
@@ -2522,18 +2522,19 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **What the next steps need (recorded 2026-12-17):**
 - **Before the pilot (step 2):**
   - ~~`scripts/compare_page_content.py` and `tests/_page.py` on main.~~ Done in v0.49.8.0. ~~The Fraktion colour and label misses under "Page content compare" come before the pilot relies on an empty compare.~~ Both fixed 2026-12-19 (branch `claude/pilot-prep-041afb`).
-  - A decision on the filters. `DESIGN.md` asks for a native `<select>` from seven options, which would drop today's multi-select (14 Politikfelder, 9 Fraktionen, OR within a group).
-  - A route for nav names, footer and Stand line. The render plan says both that a copy change gets its own PR first (L5) and that these come with the shell (L2).
+  - ~~A decision on the filters.~~ **Decided 2026-12-22 (owner):** they stay buttons that combine, an exception recorded in `DESIGN.md`.
+  - ~~A route for nav names, footer and Stand line.~~ **Settled with the pilot (2026-12-22):** they come with the shell and are explained in the PR; a wording inside the page's content changes first, in a commit of its own.
   - ~~A check that every `assets/` file a built page links exists.~~ **Done 2026-12-19 (branch `claude/pilot-prep-041afb`):** `missing-asset` in `--validate-publication`. It does not follow `url()` in the stylesheet (below).
 - **Before vote pages (step 6a):** the deferred `verdict` and `vote_lead`, with the "berechnet" note for the Vote lead that `DESIGN.md` lacks, and the parts an inverted vote's page must carry (`DESIGN.md`, Vote wall). Until states (a) to (g) below are settled, the components raise `UnsettledVoteState` for a missing count, an `unknown` member vote, a missing outcome or an unstated direction.
 - **Before dossiers (step 6):** `render.static.write` must run where the output directories are created. Dossiers are written before `render_site`, which writes the assets today.
 - **Deferred from the `/land` review of the shared layer (2026-12-18).** None of these is reached by a page today:
-  - **Wording for the owner.** The layer prints words that neither `DESIGN.md` nor the approved plan gives: "Zum Inhalt", the nav labels "Bereiche" and "Über diese Website", the theme button names "Dunkel: dunkles Design einschalten" and "Hell: helles Design einschalten", "Nach den MdB-Stammdaten gezählt. Auf der Bundestag-Seite stehen …" and "ein Strich je angefangene … ". Only `dev/komponenten.html` shows them. Settle them before the pilot.
+  - **Wording for the owner.** The layer prints words that neither `DESIGN.md` nor the approved plan gives: "Zum Inhalt", the nav labels "Bereiche" and "Über diese Website", the theme button names "Dunkel: dunkles Design einschalten" and "Hell: helles Design einschalten", "Nach den MdB-Stammdaten gezählt. Auf der Bundestag-Seite stehen …" and "ein Strich je angefangene … ". **Settled with the pilot (owner accepted the plan, 2026-12-22):** "Zum Inhalt", "Bereiche", "Über diese Website" and the two theme button names, now on `votes/index.html`. The two sentences on counts stay open; only `dev/komponenten.html` shows them.
   - **`Url` and `Attrs` can be built directly.** The source rule in `tests/test_render_markup.py` bans `Html(...)` outside `markup.py`, but not `Url(...)`, `Attrs(...)` or `type(h)(...)`. `Url("javascript:alert(1)")` in a URL field, or `Attrs("onclick=alert(1)")` inside a tag, prints as given. Extend the AST rule to both.
   - **Attributes that carry a URL without being URL positions.** `URL_ATTRIBUTES` in `scripts/render/markup.py` leaves out `<object data>`, `<meta content>` (refresh), SVG `<animate to/values>`, `ping`, `cite` and `background`, so a field there takes any escaped `str`, `javascript:` included. Treat them as URL positions, or refuse fields in them.
-  - **The source rules scan only `scripts/render/`.** Once pages in `build_site.py` or `features/` use the kit, an `Html(...)` there goes unchecked. Widen the rule with the pilot.
+  - **The source rules scan only `scripts/render/`.** Once pages in `build_site.py` or `features/` use the kit, an `Html(...)` there goes unchecked. The pilot's page stands in `scripts/render/pages/`, so the rule covers it; widen it when a file outside imports the kit.
   - **`static._hashed` is cached per process.** A process that rewrites `site.css` (tokens.py, a test) and then calls `static.write` writes the old bytes under the old name. Drop the cache or key it on the file's bytes.
   - **`style="--a:{x};"` is refused** for its trailing semicolon. Cosmetic.
+  - **The filter buttons do nothing without script** (`votes/index.html`, older than the pilot). The list is complete then, but the buttons still show. Hide `.filters` under `@media (scripting: none)`, or show a note as DESIGN.md asks for search.
   - **The Analysen link** on the specimen points at `analysen/index.html`, which does not exist yet. Only dev builds show it, and the link audit never sees a dev build.
 - **Deferred from the `/gstack-ship` review of the shared layer (2026-12-18).** None of these is reached by a page today:
   - ~~**The template scanner takes more characters as whitespace than HTML does.** `_Scanner` in `scripts/render/markup.py` (lines 243, 257, 282, 292, 299, 311) ends tag names, attribute names and unquoted values on `str.isspace()`, which also counts NBSP, `\v` and U+001C to U+001F. HTML counts only tab, LF, FF, CR and space. A literal such as `<a class=y\u00a0title="{x}">` (an NBSP typed with Option+Space) is accepted with `{x}` read as a quoted value, while a browser reads it as part of the unquoted `class` value, so a field value with a space adds attributes (`z onmouseover=…`). No template holds such a character. Fix: test `token in "\t\n\f\r "` and add a test with an NBSP literal. Fix before the pilot.~~ **Done 2026-12-19 (branch `claude/pilot-prep-041afb`):** `_HTML_SPACE` holds the five characters, pinned by `test_only_html_whitespace_separates_tag_parts`.
@@ -2723,13 +2724,13 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
   - Percentages are kept to six significant digits (`:g`), so `33.33330%` equals `33.33331%`. The build writes two decimals, so nothing it makes is lost.
   - `placed_differences` is quadratic: 2.3 s for 8,923 rewritten hrefs, acceptable today.
   - `status-*` comes from `publication_state.PresentationState`, so the script imports a project module (still no third-party one).
-  - No how-to for a restyle author: README "Validate a data correction" explains `compare_store_values.py`, but the build-twice-and-compare steps for this script stand only in its docstring and render plan L5. Add a short recipe with the pilot, once it has shown the steps that work.
+  - ~~No how-to for a restyle author.~~ **Done 2026-12-22:** "Steps that worked" in the render plan, under L2.
 
 **Why:** The tool is the proof that a restyle moved no content. Every miss weakens that proof, and every false positive teaches its reader to skim the output.
 
 **Effort:** M
 **Priority:** P2 (set for the Fraktion colour and label misses, both fixed 2026-12-19; rate the rest again after the pilot)
-**Depends on:** None; the votes archive pilot (render plan step 2) shows which false positives a real restyle meets.
+**Depends on:** None. The votes archive pilot (2026-12-22) met none of the false positives above, and its steps stand in the render plan under L2.
 
 ## Publication
 

@@ -81,7 +81,7 @@ Options:
 | --- | --- | --- | --- | --- |
 | 0 | Surface cuts | one | none | Delete `api-sitzungen.html`, `settings.html` and the Fakt der Woche pages, their nav entries, and the 333 KB sitting list on `sources.html` (Q5, Q7). Also the Fakt references: `features/__init__.py:43`, the landing row B:5736, `test_features.py:21`, the Fakt page tests in `test_facts.py`. This removes `render_catalog_page` (361 lines, linked only from the overview button), `render_settings_page` and the three Fakt renderers before anyone ports or restyles them, and takes the catalog page out of slice 2. Oracle: the cut pages are gone, and elsewhere only the nav and the removed links differ, recorded |
 | 1 | Shared layer (the layer itself v0.49.0.0; `compare_page_content.py` v0.49.8.0) | one | none | L2, plus the common-helpers module and `compare_page_content.py` (L5). No existing page changes. Oracle: normalised full-site diff empty apart from new files under `assets/` and the dev view |
-| 2 | **Pilot:** `votes/index.html` | restyle | 1; Stage 1 "Check that vote links are right" | Already on the store (slice 1). L2 limits what the pilot changes |
+| 2 | **Pilot:** `votes/index.html` (built 2026-12-22, gate results under L2) | restyle | 1; Stage 1 "Check that vote links are right" | Already on the store (slice 1). L2 limits what the pilot changes |
 | 3 | Abgeordnete (index, detail) | move, restyle | 1; Stage 1 registry items | Reads the store, except `publication_domains`, which comes from the JSON-derived manifest. That input moves in slice 9, so the restyle keeps it as it is |
 | 4 | Static pages: `bundestag.html`, Impressum, Datenschutz | restyle | 1 | No figures. They exercise the shell at depth 0 |
 | 5 | Sitzungen (`overview.html`) and the store half of `index.html` | move and port (slice 2), restyle `overview.html` | Stage 1 done in B; the vote outcome decision (L4) | Slice 2 builds `weekly.py` for the landing page (L4). The landing restyle waits for step 12 |
@@ -164,6 +164,26 @@ The reader test (Q16) comes after step 13.
 - whether nested optional fragments read acceptably in the kit (L3's measurement did not cover that).
 
 If the kit proves awkward on a real page, L3 is reopened before page two, not after ten.
+
+**Pilot gate, measured 2026-12-22.** Reference store of 813 sittings, 742 votes in 121 months. "Before" is main at d5dc474.
+
+| Point | Before | After |
+| --- | --- | --- |
+| Changed lines | | 492 added, 384 removed in 21 files. `scripts/`: 259 added, 269 removed. `tests/`: 233 added, 115 removed |
+| Page bytes | 970,794 (59,883 gzipped) | 987,561 (55,764 gzipped). `site.css` 22,266 and `site.js` 4,364 come once for all pages; the script was 1,853 before the filters |
+| Render, median of 15 | 7.9 ms | 17 ms. Reading the rows takes 0.4 to 1.8 s in both and dominates |
+| Content comparison | | No difference in any of the 742 rows. 36 in the frame, each explained below |
+| Filters | | 278 combinations of buttons clicked on both pages in Chrome: same votes, months and count in every one |
+| Browser check | | Passes at 1440, 375 and 320 px, in light and dark: no sideways scroll, 44 px targets, filters, preload by address |
+| Test churn | | 6 added, 25 ported (7 of them only call the page writer now), 3 deleted: two on CSS text and one on script text, whose behaviour the browser check covers |
+| Other pages | | Demo build: 26 of 28 pages byte-identical. The dossier loses one selector that only the archive used |
+
+- **Nested optional fragments read acceptably.** A row has four optional parts (Drucksachen, Abweichler, Politikfelder, link). They are a list that grows by `if` and one `join(facts, " · ")`, one level deep, in 141 lines for the whole page. L3 stays closed. A page with deeper nesting, the dossier, has not been tried.
+- **Two `trusted()` calls,** for the result and the Drucksachen from `features.votes`. The dossier and `puls.html` still call both helpers, so their markup stays and `site.css` carries their rules (`.vote-result`, `.vote-result-note`, `.vote-no-result`, `.doc-link`) until the last of them moves.
+- **The 36 differences.** The shell's header, navigation, footer, skip link and theme button (L2). The new Stand line. The count now stands below the filters and each filter's explanation below its buttons. The two filter groups are named by their legend, not by an `aria-label`. "No match" is a gap with the link "Auswahl aufheben" (DESIGN.md Gap). The footer's own links to Sitzungen and Quellen und Methode go, because the shell has both.
+- **Copy change.** The two wordings in the rows, the date as 11.12.2026 and "Politikfelder: …" in words, landed first on the old look, as a commit of its own in the same PR instead of the PR of its own L5 asks for. Undoing them in the new output gave the old page byte for byte, apart from its CSS. The restyle was then compared against that commit.
+- **Filters stay buttons** (owner, 2026-12-22; DESIGN.md Filters).
+- **Steps that worked,** for the next restyle: write the page with the old code from the reference store into a folder of your own; make the copy change and write it again; restyle and write it a third time; run `scripts/compare_page_content.py` on the second and third; build the demo site from both commits with the same `SOURCE_DATE_EPOCH` and `diff -rq` them for the other pages. None of the false positives listed in TODOS.md ("Page content compare") came up.
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 

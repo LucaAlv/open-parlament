@@ -25,8 +25,8 @@ def button(
 
 
 def button_row(label: str, buttons: Iterable[Html]) -> Html:
-    """The options of one filter. Seven or more are a ``select_field``, unless a
-    reader may combine several, which a select cannot offer (DESIGN.md Filters)."""
+    """Up to six options of one filter; seven or more are a ``select_field``. The
+    votes archive is the one exception (DESIGN.md Filters)."""
     return _BUTTON_ROW.render(label=label, buttons=join(buttons))
 
 

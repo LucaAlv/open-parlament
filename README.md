@@ -544,7 +544,7 @@ Running it more often does no harm, because a day is always counted from the sta
 
 Every link from one page of the site to another is relative, so the pages do not depend on the domain.
 
-`assets/` ships beside the pages and holds the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. No public page links them yet; only the dev view's `dev/komponenten.html` does.
+`assets/` ships beside the pages and holds the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. `votes/index.html` links them, and so does the dev view's `dev/komponenten.html`; every other page still carries its own CSS (`docs/plans/render-layer-and-order.md`).
 
 `feeds/` ships beside the pages as well and is the stable place for machine-readable output of the week radar:
 
