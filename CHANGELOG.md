@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.20.0] - 2026-12-22
+
+The daily count of page views now works on the real web server. Before, it could not read a single line there, because the server writes the browser's name in another place than its manual shows. Every request would have been left out, and the log is gone after seven days. In a trial on the server it read three days of requests without an error. The site itself is not online yet. No figure moves.
+
+### Fixed
+
+- **The daily page-view count reads the server's log as it really is.** It takes the browser's name from the field `user_agent`. A line without that field is still reported instead of being counted wrongly.
+
+### Changed
+
+- **The Datenschutz page names the host of the contact mailbox.** It also says that the daily totals can keep a mistyped address as it was typed, if it looks like a page of the site.
+- **The record of processing covers the website.** It names the host, the contract with it, the shortened access log, the host's own logs with full IP addresses for seven days, and the totals that are kept.
+- **README explains the other web addresses.** All of them lead to the same page on `open-parlament.de`.
+
 ## [0.49.19.0] - 2026-12-20
 
 The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
