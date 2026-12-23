@@ -448,6 +448,96 @@ class ValidateDipProtocolParserTests(unittest.TestCase):
         self.assertIsNone(dip.parse_member_votes(card)[0]["profile_url"])
 
 
+def sitting_xml(top_body: str, number: str = "18/999") -> str:
+    """The fixture sitting with ``top_body`` as an extra TOP, under another number."""
+    wahlperiode, sitting = number.split("/")
+    xml = (FIXTURES / "protocol.xml").read_text(encoding="utf-8")
+    xml = xml.replace('wahlperiode="20" sitzung-nr="999"', f'wahlperiode="{wahlperiode}" sitzung-nr="{sitting}"')
+    return xml.replace("  </sitzungsverlauf>",
+                       f'    <tagesordnungspunkt top-id="Zusatzpunkt 3">{top_body}</tagesordnungspunkt>\n  </sitzungsverlauf>')
+
+
+class PrintedDrucksachenTests(unittest.TestCase):
+    """A TOP's Drucksachen printed as plain text in its heading lines (WP 18, 19 and most of WP 20)."""
+
+    LINK = "https://dserver.bundestag.de/btd/18/012/1801234.pdf"
+
+    def printed(self, top_body: str, number: str = "18/999") -> list[tuple[str, str | None]]:
+        top = dip.parse_protocol_xml(sitting_xml(top_body, number))["agenda_items"][-1]
+        self.assertEqual(top["top_id"], "Zusatzpunkt 3")
+        return [(doc["dokumentnummer"], doc["url"]) for doc in top["drucksachen"]]
+
+    # Value: protects=a TOP of WP 18, 19 and early WP 20 keeps the Drucksachen its Protokoll prints as plain text; fails_when=only <a> elements are read; why_new=600 sittings had no xml row (TODOS "Printed Drucksachen are read only from links"); seam=parse_protocol_xml
+    def test_a_heading_line_gives_its_numbers_without_a_url(self) -> None:
+        self.assertEqual(self.printed('<p klasse="T_NaS">Beratung</p><p klasse="T_Drs">Drucksachen 18/1234, 18/1235</p>'
+                                      '<p klasse="T_fett">Drucksache 18/1300</p>'),
+                         [("18/1234", None), ("18/1235", None), ("18/1300", None)])
+
+    def test_a_number_both_linked_and_printed_is_one_entry_with_the_link(self) -> None:
+        self.assertEqual(self.printed(f'<p klasse="T_Drs">Drucksachen <a href="{self.LINK}">18/1234</a>, 18/1235</p>'
+                                      '<p klasse="T_Drs">Drucksache 18/01234</p>'),
+                         [("18/1234", self.LINK), ("18/1235", None)])
+
+    def test_the_forms_a_printed_line_takes(self) -> None:
+        for text, expected in (
+            ("Drucksache 18/1234 (neu)", ["18/1234"]),
+            ("Drucksachen 18/1234 Nr. 1.2, 18/1235", ["18/1234", "18/1235"]),
+            ("Drucksache 18/ 1234", ["18/1234"]),
+            ("Drucksache18/1234", ["18/1234"]),
+            ("– Drucksache 18/1234 –", ["18/1234"]),
+            ("zu Drucksache 18/1234", ["18/1234"]),
+            ("Drucksachen 447/26, 18/1234", ["18/1234"]),
+            ("Drucksache 447/26", []),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.printed(f'<p klasse="T_Drs">{text}</p>'), [(number, None) for number in expected])
+
+    # Value: protects=no number is filed under a TOP that does not print it as its own: a line inside a Rede mostly announces another TOP, a J paragraph is the chair speaking, a case number is no Drucksache; fails_when=every descendant paragraph or every NN/NNNN is read; why_new=the main failure the plan guards against; seam=parse_protocol_xml
+    def test_a_line_that_is_not_the_tops_own_heading_line_gives_nothing(self) -> None:
+        for body in (
+            '<rede id="R9"><p klasse="redner"><redner id="11001"><name><vorname>Ada</vorname><nachname>Lovelace</nachname>'
+            '<fraktion>SPD</fraktion></name></redner>Ada Lovelace (SPD):</p><p klasse="J">Danke.</p>'
+            '<p klasse="T_Drs">Drucksache 18/1234</p></rede>',
+            '<p klasse="J">Drucksache 18/1234 liegt vor.</p>',
+            '<p klasse="T_fett">Streitverfahren vor dem Bundesverfassungsgericht 2 BvE 2/16</p>',
+            '<p klasse="T_fett">Änderung der Verordnung (EG) Nr. 861/2007 auf Drucksache 18/1234</p>',
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.printed(body), [])
+
+    def test_the_two_listed_misprints_are_corrected_in_their_sitting_only(self) -> None:
+        for number, text, expected in (("18/146", "8/6940", "18/6940"), ("20/208", "22/13168", "20/13168"),
+                                       ("18/147", "8/6940", "8/6940"), ("20/207", "22/13168", "22/13168")):
+            with self.subTest(number=number):
+                self.assertEqual(self.printed(f'<p klasse="T_Drs">Drucksache {text}</p>', number), [(expected, None)])
+
+    # Value: protects=an online build and a replay give a TOP the same DIP positions: a replay never assigns positions again, so a number only printed must not decide one; fails_when=position_matches_top counts a number without a URL; why_new=printed numbers entered top["drucksachen"]; seam=enrich_with_api
+    def test_only_a_linked_number_assigns_a_dip_position(self) -> None:
+        class FakeClient:
+            def list_all(self, path, params):
+                if path != "/vorgangsposition":
+                    return []
+                if "f.vorgang" in params:
+                    return [{"id": "d1", "vorgang_id": "v1", "dokumentart": "Drucksache",
+                             "fundstelle": {"dokumentnummer": "18/1234", "herausgeber": "BT"}}]
+                return [{"id": "p1", "vorgang_id": "v1", "titel": "Ganz anderer Titel",
+                         "fundstelle": {"anfangsseite": 104, "endseite": 104}}]
+
+            def get_json(self, path):
+                raise AssertionError(path)
+
+        def assigned(line: str) -> list[str]:
+            parsed = dip.parse_protocol_xml(sitting_xml(f'<p klasse="T_NaS">Beratung</p><p klasse="T_Drs">Drucksache {line}</p>'))
+            parsed["agenda_items"][-1]["page_range"] = {"start": {"page": 104}, "end": {"page": 104}}
+            with mock.patch("sys.stderr"):
+                enriched = dip.enrich_with_api(FakeClient(), {"id": "x", "dokumentnummer": "18/999", "datum": "2016-01-14"},
+                                               parsed, person_limit=0, vote_scan_pages=0)
+            return [position["vorgang_id"] for position in enriched["agenda_items"][-1]["api"]["positions"]]
+
+        self.assertEqual(assigned(f'<a href="{self.LINK}">18/1234</a>'), ["v1"])
+        self.assertEqual(assigned("18/1234"), [])
+
+
 class PersonCacheTests(unittest.TestCase):
     # Value (D5): protects=a backfill pays one /person request per person, not one per sitting,
     # and never keeps a failed lookup; fails_when=a repeat person is fetched again or a failure

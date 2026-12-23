@@ -703,6 +703,39 @@ def extract_drucksachen(elem: ET.Element) -> list[dict[str, str | None]]:
     return docs
 
 
+#: A heading line that lists a TOP's Drucksachen: "Drucksache 18/1234", "Drucksachen 18/1, 18/2", "zu Drucksache18/3".
+_PRINTED_LINE_RE = re.compile(r"^\W*(?:zu )?Drucksachen? ?[0-9]")
+#: A number in such a line, also with a space at the slash ("18/ 1234"). "447/26" (Bundesrat) and "861/2007" are none.
+_PRINTED_NUMBER_RE = re.compile(r"(?<![0-9/])[0-9]{1,2} ?/ ?[0-9]{1,6}(?![0-9])")
+#: Numbers a sitting misprints, checked against DIP: (sitting, as printed) -> the Drucksache meant (docs/source-errors.md, E19).
+PRINTED_MISPRINTS = {("18/146", "8/6940"): "18/6940", ("20/208", "22/13168"): "20/13168"}
+
+
+def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]]:
+    """The Drucksachen the protocol prints under a TOP: the linked ones
+    (``extract_drucksachen``), then those its own heading lines print as plain
+    text, with no URL. A heading line is a ``T…`` paragraph directly under the
+    TOP that starts with "Drucksache" and a number; one inside a Rede is not
+    read, since most of those announce another TOP. A number already held, in
+    any spelling, is not repeated, so a link wins over the same number in print."""
+    docs = extract_drucksachen(top)
+    seen = {derive.canonical_document_number(doc["dokumentnummer"]) for doc in docs}
+    for paragraph in top.findall("p"):
+        if not (paragraph.attrib.get("klasse") or "").startswith("T"):
+            continue
+        text = elem_text(paragraph)
+        if not _PRINTED_LINE_RE.match(text):
+            continue
+        for match in _PRINTED_NUMBER_RE.findall(text):
+            printed = match.replace(" ", "")
+            number = PRINTED_MISPRINTS.get((sitting, printed), printed)
+            canonical = derive.canonical_document_number(number)
+            if canonical not in seen:
+                docs.append({"dokumentnummer": number, "url": None})
+                seen.add(canonical)
+    return docs
+
+
 def called_drucksachen(top: ET.Element, *, heading: str, speech_count: int) -> list[str]:
     """The Drucksache numbers the chair names in a TOP section with no heading and
     no Rede, where the chair calls a vote debated jointly elsewhere (18/237
@@ -3794,7 +3827,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 "heading": heading,
                 "question_formats": sorted(top_format.formats),
                 "xml_turn_diagnostics": diagnostics,
-                "drucksachen": extract_drucksachen(top),
+                "drucksachen": top_drucksachen(top, sitting),
                 "called_drucksachen": called_drucksachen(top, heading=heading, speech_count=len(speeches)),
                 "ueberweisung": transfer_lines,
                 "page_range": {
@@ -5663,13 +5696,15 @@ def withheld_rede_count(agenda_items: list[dict[str, Any]]) -> int:
 
 
 def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """The ``validation_summary`` keys for Reden and Beiträge, over parsed
-    agenda items."""
+    """The ``validation_summary`` keys for Reden, Beiträge and printed
+    Drucksachen, over parsed agenda items."""
     contributions = [c for top in agenda_items for c in top["contributions"]] + (sitting_contributions or [])
     return {
         "speech_kinds_version": speech_kinds.VERSION,
         # What the vote-link rule reads from this parse (build_site.stale_causes, "votes").
         "vote_inputs_version": vote_links.INPUTS_VERSION,
+        "xml_drucksache_count": sum(len(top["drucksachen"]) for top in agenda_items),
+        "tops_with_xml_drucksachen": sum(1 for top in agenda_items if top["drucksachen"]),
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
         "xml_contribution_counts": speech_kinds.kind_counts(contributions),
         # Withheld units (ADR 0005): outside every count above, own words only. Every
@@ -5816,6 +5851,45 @@ def no_api_fields() -> dict[str, Any]:
     """The ``api`` of an agenda item that matched nothing in DIP."""
     return {"positions": [], "activities_count": 0, "activities": [], "activities_first": [],
             "linked_drucksachen": [], "raw": {"positions": [], "activities": []}}
+
+
+#: How the warnings of ``restate_unmatched_votes`` read, so a replay finds the old ones.
+UNMATCHED_VOTES_WARNING_RE = re.compile(r"namentliche[n]? Abstimmungen .*passten? per Drucksachennummer oder Titel zu ")
+
+
+def restate_unmatched_votes(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """State which namentliche Abstimmungen of the sitting hang on no TOP, from
+    where the report places its votes now: ``unmatched_roll_call_vote_count`` in
+    the summary, ``unmatched_roll_call_vote_ids`` and the warning. Online and on
+    every replay, after ``vote_links.attribute_votes``, so a replay that links a
+    vote no longer says it matched nothing. Counts the votes the list page gave;
+    one whose details could not be fetched is placed nowhere, so the rule says
+    whether it matched. A report without that list (carried forward without a
+    scan) counts the votes it holds. Returns the unmatched votes."""
+    records = report.setdefault("api_records", {})
+    items = report.get("agenda_items") or []
+    held = vote_links.report_votes(report)
+    listed = {derive.vote_identity(vote): vote for vote in records.get("roll_call_vote_candidates") or []} or held
+    linked = {derive.vote_identity(vote) for item in items for vote in derive.item_votes(item)}
+    without_details = [vote for vote_id, vote in listed.items() if vote_id not in held]
+    if without_details:
+        links, _reviews = vote_links.apply_reviews(
+            (report.get("protocol") or {}).get("dokumentnummer"), items, vote_links.top_links(items, without_details),
+            listed_only=True)
+        linked |= {vote_id for vote_id, link in links.items() if link.tops}
+    unmatched = [vote for vote_id, vote in listed.items() if vote_id not in linked]
+    report.setdefault("validation_summary", {})["unmatched_roll_call_vote_count"] = len(unmatched)
+    records["unmatched_roll_call_vote_ids"] = [str(vote["id"]) for vote in unmatched]
+    warnings = [warning for warning in report.get("warnings") or [] if not UNMATCHED_VOTES_WARNING_RE.search(warning)]
+    if unmatched and len(unmatched) == len(listed):
+        warnings.append("Für dieses Sitzungsdatum wurden namentliche Abstimmungen gefunden, aber keine passte per Drucksachennummer oder Titel zu einem TOP.")
+    elif unmatched:
+        warnings.append(
+            f"{len(unmatched)} von {len(listed)} namentlichen Abstimmungen dieses Sitzungsdatums "
+            "passten per Drucksachennummer oder Titel zu keinem TOP."
+        )
+    report["warnings"] = warnings
+    return unmatched
 
 
 def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> None:
@@ -5968,10 +6042,15 @@ def enrich_with_api(
     def position_matches_top(position: dict[str, Any], top: dict[str, Any]) -> bool:
         if not overlaps(top, position):
             return False
+        # Linked numbers only (every link in the XML has a URL): a replay never
+        # assigns positions again, so a number the TOP prints as plain text would
+        # give an online build positions that a replayed report lacks. The rule
+        # may count them once the assignment can be replayed (TODOS.md, "Vote
+        # links: the Vorgang-level side of patterns B and C").
         xml_numbers = {
             str(doc.get("dokumentnummer"))
             for doc in derive.printed_drucksachen(top.get("drucksachen"))
-            if doc.get("dokumentnummer")
+            if doc.get("dokumentnummer") and doc.get("url")
         }
         if xml_numbers:
             return bool(xml_numbers & position_drucksache_numbers(position, vorgang_drucksache_numbers)) or vote_links.title_matches(
@@ -6102,34 +6181,10 @@ def enrich_with_api(
     }, placed=candidate_tops)
     sitting_votes = placed.get("sitting_votes", [])
 
-    attributed_vote_ids = {vote_id for vote_id, link in candidate_tops.items() if link.tops}
-    unmatched_candidates = [candidate for vote_id, candidate in candidate_by_id.items() if vote_id not in attributed_vote_ids]
     # Interpret each vote once from the evidence attributable to its documents
     # and the chair's announcements. A shared vote may have several TOP links;
     # no later TOP can erase evidence. A replay runs the same step.
     interpret_sitting_votes(enriched_tops, sitting_votes, parsed_xml.get("vote_recommendations"))
-    if progress and vote_scan_pages > 0:
-        # Every fetched vote costs two requests (detail page, member list); the
-        # Namenslisten page is one more per build, shared by all sittings.
-        progress(
-            f"Roll-call details: {len(roll_call_cache)} vote(s) fetched "
-            f"({2 * len(roll_call_cache)} requests), {len(unmatched_candidates)} candidate(s) matched no TOP."
-        )
-    if roll_call_candidates and not attributed_vote_ids:
-        warnings.append("Für dieses Sitzungsdatum wurden namentliche Abstimmungen gefunden, aber keine passte per Drucksachennummer oder Titel zu einem TOP.")
-    elif unmatched_candidates:
-        warnings.append(
-            f"{len(unmatched_candidates)} von {len(roll_call_candidates)} namentlichen Abstimmungen dieses Sitzungsdatums "
-            "passten per Drucksachennummer oder Titel zu keinem TOP."
-        )
-    if unmatched_candidates:
-        for candidate in unmatched_candidates:
-            print(
-                f"warning: [{protocol.get('dokumentnummer') or protocol_id}] roll-call vote {candidate['id']} "
-                f"({candidate.get('title')!r}, {candidate.get('document_numbers') or 'no document numbers'}) "
-                "matched no TOP",
-                file=sys.stderr,
-            )
     if roll_call_fetch.scan_end == "budget_exhausted":
         message = (
             f"warning: [{protocol.get('dokumentnummer') or protocol_id}] roll-call scan used all "
@@ -6155,6 +6210,39 @@ def enrich_with_api(
 
     kind_mismatches = speech_kinds.dip_mismatches(printed_kind_counts(parsed_xml), activities)
     warnings.extend(kind_mismatch_warnings(kind_mismatches))
+
+    api_records = {
+        "protocol": protocol,
+        "vorgangspositionen": positions,
+        "aktivitaeten": activities,
+        "persons": person_records,
+        "person_fetch_errors": person_fetch_errors,
+        "roll_call_vote_candidates": roll_call_candidates,
+        "matched_roll_call_votes": list(roll_call_cache.values()),
+        "sitting_votes": sitting_votes,
+        "roll_call_vote_detail_fetch_errors": [
+            {"vote_id": vote_id, "error": str(error)} for vote_id, error in vote_fetch_errors
+        ],
+    }
+    # Last among the warnings, as on a replay (reparse_report_xml, then this).
+    restated = {"protocol": protocol, "agenda_items": enriched_tops, "sitting_votes": sitting_votes,
+                "api_records": api_records, "warnings": warnings}
+    unmatched_candidates = restate_unmatched_votes(restated)
+    warnings = restated["warnings"]
+    if progress and vote_scan_pages > 0:
+        # Every fetched vote costs two requests (detail page, member list); the
+        # Namenslisten page is one more per build, shared by all sittings.
+        progress(
+            f"Roll-call details: {len(roll_call_cache)} vote(s) fetched "
+            f"({2 * len(roll_call_cache)} requests), {len(unmatched_candidates)} candidate(s) matched no TOP."
+        )
+    for candidate in unmatched_candidates:
+        print(
+            f"warning: [{protocol.get('dokumentnummer') or protocol_id}] roll-call vote {candidate['id']} "
+            f"({candidate.get('title')!r}, {candidate.get('document_numbers') or 'no document numbers'}) "
+            "matched no TOP",
+            file=sys.stderr,
+        )
 
     vote_records = len(roll_call_cache)
     if vote_scan_pages <= 0:
@@ -6235,27 +6323,14 @@ def enrich_with_api(
             ),
             "roll_call_vote_candidate_count": len(roll_call_candidates),
             "matched_roll_call_vote_count": len(roll_call_cache),
-            "unmatched_roll_call_vote_count": len(unmatched_candidates),
+            **restated["validation_summary"],
             "roll_call_vote_detail_fetch_error_count": len(vote_fetch_errors),
             "roll_call_scan_end": roll_call_fetch.scan_end,
             "roll_call_scan_pages": vote_scan_pages,
             "contribution_dip_mismatches": kind_mismatches,
         },
         "sampled_people": [compact_person(person) for person in person_records],
-        "api_records": {
-            "protocol": protocol,
-            "vorgangspositionen": positions,
-            "aktivitaeten": activities,
-            "persons": person_records,
-            "person_fetch_errors": person_fetch_errors,
-            "roll_call_vote_candidates": roll_call_candidates,
-            "matched_roll_call_votes": list(roll_call_cache.values()),
-            "sitting_votes": sitting_votes,
-            "roll_call_vote_detail_fetch_errors": [
-                {"vote_id": vote_id, "error": str(error)} for vote_id, error in vote_fetch_errors
-            ],
-            "unmatched_roll_call_vote_ids": [str(candidate["id"]) for candidate in unmatched_candidates],
-        },
+        "api_records": api_records,
         "agenda_items": enriched_tops,
         "sitting_votes": sitting_votes,
         "warnings": warnings,
@@ -6357,8 +6432,6 @@ def build_report(
     if args.limit_tops is not None:
         agenda_items = agenda_items[: args.limit_tops]
 
-    xml_drucksache_count = sum(len(top["drucksachen"]) for top in parsed_xml["agenda_items"])
-    tops_with_xml_drucksachen = sum(1 for top in parsed_xml["agenda_items"] if top["drucksachen"])
     tops_with_api_positions = sum(1 for top in enrichment["agenda_items"] if top["api"]["positions"])
     tops_with_api_drucksachen = sum(1 for top in enrichment["agenda_items"] if top["api"]["linked_drucksachen"])
     acquisition = enrichment.get("acquisition")
@@ -6403,8 +6476,6 @@ def build_report(
         "validation_summary": {
             "xml_top_count": len(parsed_xml["agenda_items"]),
             **contribution_summary(parsed_xml["agenda_items"], parsed_xml.get("sitting_contributions")),
-            "xml_drucksache_count": xml_drucksache_count,
-            "tops_with_xml_drucksachen": tops_with_xml_drucksachen,
             "tops_with_api_positions": tops_with_api_positions,
             "tops_with_api_linked_drucksachen": tops_with_api_drucksachen,
             **enrichment["api_totals"],

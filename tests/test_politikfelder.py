@@ -241,6 +241,32 @@ class AgendaItemTests(unittest.TestCase):
         self.assertEqual(self.tags(top, cache_of(), "21"), (["Bildung", "Soziales"], "einzelplan"))
         self.assertEqual(self.tags(dict(item(heading=""), top_id="Einzelplan 1.7"), cache_of(), "21"), ([pf.UNTAGGED], "untagged"))
 
+    # Value: protects=a budget TOP takes the field of its Einzelplan, not of the budget bill whose Drucksachen it prints, and an online build asks DIP for none of them; fails_when=the numbers are read first (every Einzelplan becomes Wirtschaft & Finanzen); why_new=WP 18-20 TOPs gained printed numbers; seam=tags_for_agenda_item, fetch_targets
+    def test_a_top_that_starts_with_an_einzelplan_takes_its_field_before_the_drucksachen(self) -> None:
+        cache = cache_of({"b": vorgang("Öffentliche Finanzen, Steuern und Abgaben")}, {"20/1000": ["b"]})
+        numbers = ("20/1000", "20/1001")
+        for top in (item(heading="hier: Einzelplan 11 Bundesministerium für Arbeit und Soziales", numbers=numbers),
+                    item(heading="I.4 a) hier: Einzelplan 11 Arbeit", numbers=numbers),
+                    item(heading="b) h ier: Einzelplan 11 Arbeit", numbers=numbers),
+                    item(heading="Einzelplan 11 Arbeit", numbers=numbers),
+                    dict(item(heading="", numbers=numbers), top_id="Einzelplan\xa011"),
+                    dict(item(heading="", numbers=numbers), top_id="I.2 Einzelplan 11")):
+            with self.subTest(heading=top["heading"], top_id=top["top_id"]):
+                self.assertEqual(self.tags(top, cache, "20"), (["Soziales"], "einzelplan"))
+                report = {"protocol": {"dokumentnummer": "20/70"}, "agenda_items": [top]}
+                self.assertEqual(pf.fetch_targets([report], cache_of()), ([], []))
+
+    def test_a_top_that_only_mentions_an_einzelplan_keeps_its_drucksachen(self) -> None:
+        cache = cache_of({"b": vorgang("Verkehr")}, {"20/1000": ["b"]})
+        top = item(heading="32 a) Erste Beratung eines Gesetzes b) Rechnung des Bundesrechnungshofes – Einzelplan 20 –", numbers=("20/1000",))
+        self.assertEqual(self.tags(top, cache, "20"), (["Verkehr"], "drucksache"))
+        report = {"protocol": {"dokumentnummer": "20/106"}, "agenda_items": [top]}
+        self.assertEqual(pf.fetch_targets([report], cache_of()), ([], ["20/1000"]))
+        # A leading Einzelplan the table lacks gives no field, so the numbers still count.
+        unknown = item(heading="Einzelplan 99 Neu", numbers=("20/1000",))
+        self.assertEqual(self.tags(unknown, cache, "20"), (["Verkehr"], "drucksache"))
+        self.assertEqual(pf.fetch_targets([{**report, "agenda_items": [unknown]}], cache_of()), ([], ["20/1000"]))
+
     def test_an_unknown_einzelplan_pair_is_marked(self) -> None:
         top = item(heading="Einzelplan 99 Neu")
         self.assertEqual(self.tags(top, cache_of()), ([pf.UNTAGGED], "einzelplan_unknown"))

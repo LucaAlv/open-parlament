@@ -1646,7 +1646,7 @@ def load_existing_detail_entries(
         else:
             # The rule's placement, never the one the file kept from an older rule:
             # a dossier rendered without a persist shows what the store holds.
-            vote_links.attribute_votes(report)
+            place_cached_votes(report)
         expected_report_path, page_path, slug = report_paths(output_dir, document_number)
         entries.append(
             {
@@ -2479,6 +2479,15 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     return tuple(causes)
 
 
+def place_cached_votes(report: dict[str, Any]) -> None:
+    """``vote_links.attribute_votes`` for a report as cached, before any re-parse.
+    One stale for "votes" lacks links the current parse makes, so a reviewed drop
+    or flag that does not fit it yet is passed over; the placement after the
+    re-parse (``reparse_cached_xml``) applies and checks every entry, and no stale
+    report reaches the store (``require_parsed_reports``)."""
+    vote_links.attribute_votes(report, skip_unfit="votes" in stale_causes(report))
+
+
 def unparsed_reports(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Cached reports that must be re-read from their XML (``stale_causes``)."""
     return [entry for entry in entries if stale_causes(entry["report"])]
@@ -2548,7 +2557,8 @@ def reparse_cached_xml(
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
-    after the re-parse, which can add or renumber TOPs), and interpret them again
+    after the re-parse, which can add or renumber TOPs), say again which of them
+    hang on none (``dip.restate_unmatched_votes``), and interpret them again
     (what each was about and its outcome), with the chair's announcements from
     that XML where it exists.
     Returns how many reports it re-parsed."""
@@ -2563,7 +2573,8 @@ def reparse_cached_xml(
         if not document_number or not path.exists():
             # No XML to read the chair's announcements from: the votes are still
             # re-read from what the report holds, keeping what the XML once gave.
-            vote_links.attribute_votes(report)
+            place_cached_votes(report)
+            dip.restate_unmatched_votes(report)
             dip.interpret_report_votes(report, None)
             continue
         # By object: a re-parse that adds a TOP renumbers the items around it.
@@ -2610,6 +2621,7 @@ def reparse_cached_xml(
         for item in [report, *(report.get("agenda_items") or [])]:
             attach_speaker_profiles(item, profiles.get(id(item), {}), by_redner_id, (report.get("protocol") or {}).get("id"))
         vote_links.attribute_votes(report)
+        dip.restate_unmatched_votes(report)
         dip.interpret_report_votes(report, parsed["vote_recommendations"])
         reparsed += 1
     return reparsed

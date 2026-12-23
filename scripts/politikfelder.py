@@ -497,13 +497,27 @@ def agenda_item_vorgang_ids(item: Mapping[str, Any]) -> list[str]:
     return ids
 
 
-def reads_cited_numbers(vorgang_ids: list[str]) -> bool:
+#: A heading or ``top_id`` that starts with an Einzelplan, after list marks ("a)", "–"), a
+#: TOP number ("I.4", "32") or "hier:" (19/63 prints "h ier:").
+_EINZELPLAN_FIRST_RE = re.compile(r"(?:[a-z]\)|[–-]|[IVX]+(?:\.\d+)?\b|\d+(?:\.\d+)?\b|h ?ier:|\s)*Einzelplan\b")
+
+
+def names_einzelplan_first(item: Mapping[str, Any]) -> bool:
+    """Whether a TOP is the budget debate of an Einzelplan: its heading or ``top_id``
+    starts with one. The Drucksachen it prints are those of the whole budget, so its
+    Einzelplan says more about it. A TOP that names an Einzelplan further on (a
+    Rechnung des Bundesrechnungshofes among other papers) is not one."""
+    return any(_EINZELPLAN_FIRST_RE.match(derive.clean_text(item.get(name))) for name in ("heading", "top_id"))
+
+
+def reads_cited_numbers(item: Mapping[str, Any], vorgang_ids: list[str], wahlperiode: str) -> bool:
     """Whether a TOP's tags may come from the Drucksache numbers it names: only when
-    DIP gives it no Vorgang of its own. A TOP with Vorgänge but no Sachgebiet is not
+    DIP gives it no Vorgang of its own and it is not a budget TOP whose Einzelplan
+    gives a tag (``names_einzelplan_first``). A TOP with Vorgänge but no Sachgebiet is not
     the TOP of the Drucksachen it merely cites (a Sammelübersicht of 17 Vorgänge
     cites dozens of unrelated numbers). ``fetch_targets`` asks for a TOP's numbers
     by the same rule, so no TOP number is fetched that the tagging never reads."""
-    return not vorgang_ids
+    return not vorgang_ids and not (names_einzelplan_first(item) and _einzelplan_tags(item, wahlperiode)[0])
 
 
 def shown(tagging: Tagging) -> list[str]:
@@ -517,7 +531,9 @@ def tags_for_agenda_item(item: Mapping[str, Any], cache: Mapping[str, Any], *, w
     """Tags and source of one Tagesordnungspunkt.
 
     The order is sachgebiet (its Vorgänge), drucksache (the Drucksache numbers
-    it names), einzelplan (its heading), then untagged. A rule that finds no
+    it names), einzelplan (its heading or ``top_id``), then untagged; a TOP that
+    starts with an Einzelplan takes that before the numbers
+    (``reads_cited_numbers``). A rule that finds no
     field falls through to the next, so a Vorgang DIP has not yet given a
     Sachgebiet does not end the search. When nothing yields a tag and a needed
     cache entry is missing, the source is ``not_fetched`` instead of ``untagged``.
@@ -529,7 +545,7 @@ def tags_for_agenda_item(item: Mapping[str, Any], cache: Mapping[str, Any], *, w
     if tags:
         return tags, "sachgebiet"
 
-    if reads_cited_numbers(ids):
+    if reads_cited_numbers(item, ids, wahlperiode):
         numbers = derive.item_document_numbers(item, wahlperiode)
         (number_ids,), numbers_missing = _vorgaenge_of_numbers(numbers, cache)
         missing |= numbers_missing
@@ -713,7 +729,7 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
     may have filled it since), plus the Vorgänge a vote's context reads
     (``report_vote_vorgaenge``) whose record has an empty abstract.
 
-    Numbers: those of every vote, and of every TOP without Vorgänge of its own
+    Numbers: those of every vote, and of every TOP whose tags may come from them
     (``reads_cited_numbers``), that the cache has not resolved, plus the Vorgänge
     already resolved numbers name.
     """
@@ -738,7 +754,7 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
             vorgang_ids = agenda_item_vorgang_ids(item)
             for vorgang_id in vorgang_ids:
                 want_id(vorgang_id)
-            if not reads_cited_numbers(vorgang_ids):
+            if not reads_cited_numbers(item, vorgang_ids, wahlperiode):
                 continue
             for number in derive.item_document_numbers(item, wahlperiode):
                 want_number(number)

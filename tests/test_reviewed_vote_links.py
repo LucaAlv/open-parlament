@@ -10,7 +10,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import _support  # noqa: F401
+import _support
+import build_site
+import vote_links
 import reviewed_vote_links as reviewed
 from reviewed_vote_links import ReviewedVoteLinksError, Sitting
 
@@ -370,6 +372,54 @@ class ApplyTests(unittest.TestCase):
         reviewed.apply("21/45", self.ITEMS, placed, [self.entry(0)])
         self.assertEqual(placed, self.placed())
         self.assertEqual(reviewed.apply("21/45", self.ITEMS, placed, [self.entry(0, protocol="21/44")]), (placed, []))
+
+
+class StaleReportTests(unittest.TestCase):
+    """An acting entry on a link only a printed number makes, met by a report from before those were read."""
+
+    # Value: protects=a verdict on a link only the new parse makes does not stop the run that would re-parse the report; fails_when=load_existing_detail_entries applies the entries strictly to a report stale for "votes"; why_new=the loader places votes before the re-parse; seam=load_existing_detail_entries, reparse_cached_xml
+    def test_a_drop_on_a_link_the_stale_report_lacks_acts_after_the_reparse(self) -> None:
+        import test_vote_links as parity
+
+        case = parity.OnlineReplayParityTests()
+        entry = raw(protocol="20/999", vote_id="1", top_id="Zusatzpunkt 3", heading_starts="Beratung des Antrags", page_start=None,
+                    verdict="wrong", action="drop", note="nicht dazu")
+        entries = reviewed.check({"entries": [entry]})
+        old = _support.stamp_reviewed(case.before_the_change("20/777"))
+        current = copy.deepcopy(old)
+        current["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION
+
+        def load(report: dict) -> dict:
+            with tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                (data / "plenarprotokoll-20-999.json").write_text(json.dumps(report), encoding="utf-8")
+                [loaded] = build_site.load_existing_detail_entries(Path(tmp), [{"dokumentnummer": "20/999"}])
+            return loaded["report"]
+
+        with reviewed.using(entries):
+            loaded = load(old)
+            self.assertEqual([vote["id"] for vote in loaded["sitting_votes"]], ["1"])
+            replayed = case.replay(loaded)
+            links, reviews = vote_links.reviewed_links(replayed)
+            self.assertEqual((links["1"], [review.entry.key for review in reviews]), (({}, "none"), [entries[0].key]))
+            self.assertEqual(replayed["api_records"]["unmatched_roll_call_vote_ids"], ["1"])
+            with self.assertRaisesRegex(ReviewedVoteLinksError, "the rule does not make this link"):
+                load(current)
+        with reviewed.using([]):
+            self.assertEqual(vote_links.links(replayed)["1"], ({2: "drucksache_xml"}, "match"))
+
+    # Value: protects=a stale report without a cached XML is refused with the command that fetches it, not with "delete the entry"; fails_when=the no-XML branch of reparse_cached_xml applies the entries strictly; why_new=sibling path of the loader; seam=reparse_cached_xml
+    def test_a_stale_report_without_xml_is_refused_for_its_xml(self) -> None:
+        import test_vote_links as parity
+
+        entry = raw(protocol="20/999", vote_id="1", top_id="Zusatzpunkt 3", heading_starts="Beratung des Antrags", page_start=None,
+                    verdict="wrong", action="drop", note="nicht dazu")
+        old = [{"report": _support.stamp_reviewed(parity.OnlineReplayParityTests().before_the_change("20/777"))}]
+        with reviewed.using(reviewed.check({"entries": [entry]})), tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build_site.reparse_cached_xml(Path(tmp), old), 0)
+            with self.assertRaisesRegex(build_site.CachedReportError, "no cached XML"):
+                build_site.require_parsed_reports(old)
 
 
 class ReviewParagraphTests(unittest.TestCase):
