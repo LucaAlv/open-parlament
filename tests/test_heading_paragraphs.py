@@ -43,10 +43,12 @@ def paragraphs(item):
 class HeadingParagraphTests(unittest.TestCase):
     def test_every_t_paragraph_is_kept_in_printed_order_and_heading_is_as_before(self):
         item, = fields(p("T_NaS", "Beratung des Antrags") + p("T_fett", "Organspende stärken")
-                       + p("T_Drs", "Drucksache 21/1") + p("T_NaS_NaS", "Ferner") + p("T_E_fett", "Ergänzend"))
+                       + p("T_Drs", "Drucksache 21/1") + p("T_NaS_NaS", "Ferner") + p("T_E_fett", "Ergänzend")
+                       # Any other T_ class too: the XML has rare ones ("T_Ber.+Drs."), and no list names them.
+                       + p("T_Sonst.+Neu", "Selten"))
         self.assertEqual(paragraphs(item), [
             ("T_NaS", "Beratung des Antrags"), ("T_fett", "Organspende stärken"), ("T_Drs", "Drucksache 21/1"),
-            ("T_NaS_NaS", "Ferner"), ("T_E_fett", "Ergänzend")])
+            ("T_NaS_NaS", "Ferner"), ("T_E_fett", "Ergänzend"), ("T_Sonst.+Neu", "Selten")])
         self.assertEqual(item["heading"], "Beratung des Antrags Organspende stärken")
 
     def test_tabs_stay_and_other_whitespace_collapses(self):
