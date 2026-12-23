@@ -256,6 +256,15 @@ A list of places where an official source file says something wrong or files con
 - **Effect on open-parlament until 2026-11-23:** each part counted as a Rede, 13 Reden too many.
 - **Our side:** each is an `own_words` entry of `scripts/reviewed_units.json`, joined by `join_own_words` in `scripts/validate_dip_protocol.py` before any kind is decided (ADR 0004, amendment of 2026-11-23 on split Reden). The Rede keeps its first part's id, or, where the parser made that id, the Bundestag id of the rest, with the page DIP gives the Rede.
 
+### E19. 18/7 and 18/74: the Inhaltsverzeichnis names the wrong quadrant of the page
+
+- **Status:** verified 2026-12-23 on the XML and the PDF of both sittings.
+- **Source:** `https://dserver.bundestag.de/btp/18/18007.xml` lists "Jan Korte (DIE LINKE)" at 364 C (`rid="ID1800703600"`), `https://dserver.bundestag.de/btp/18/18074.xml` "Susann Rüthrich (SPD)" at 7106 D (`rid="ID1807403700"`). The Inhaltsverzeichnis of each PDF prints the same.
+- **What is wrong:** both Reden begin in the lower half of the left column, quadrant B. No `<rede>` in either file carries the `rid`; the Reden stand outside any `<rede>` (E14).
+- **What it should be:** 364 B and 7106 B, as DIP has them.
+- **Scale:** the two found when the entries that name no `<rede>` were checked against the PDF. The quadrants of all other entries are unchecked: where DIP lists exactly one Rede of the person in the sitting, its quadrant differs from the Inhaltsverzeichnis on the same page for 1,038 of 51,853 Reden, and either source can be the wrong one (18/23 Heiko Maas is on 1828 D, where DIP has 1828 B).
+- **Our side:** neither entry gives its Rede a page (`LISTED_PLACE_ERRORS` in `scripts/validate_dip_protocol.py`).
+
 ## Candidates
 
 ### C1. Whole speeches and replies filed inside the previous speaker's `<rede>` (WP 18/19)

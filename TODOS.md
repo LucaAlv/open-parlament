@@ -1625,15 +1625,29 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 ### Reden whose Inhaltsverzeichnis entry prints no page
 
-**What:** After the repeated-title fix (2026-11-17, v0.46.8.0), 416 of 61,284 stored Reden in 7 sittings still have no `source_page` [measured: offline replay of the 801-sitting reference store]. 20/97 (152), 20/210 (134), 19/161 (106) and 20/7 (14) list every Rede in the Inhaltsverzeichnis with an empty page (`<xref pnr="" div="">`, `<seite/>`); 20/85 (5), 19/18 (4) and 19/33 (1) print Reden the Inhaltsverzeichnis does not list.
+**Done (2026-12-23):** `listed_pages` (`scripts/validate_dip_protocol.py`) reads the page and quadrant from an Inhaltsverzeichnis entry that names no `<rede>` of the file, one to one by person inside the Rede's own TOP block. 26 Reden in 14 sittings gained a page, each checked against the PDF; 440 → 414 of 61,786 Reden have none, in 14 sittings instead of 25 [measured: offline replay of the 813-sitting reference store]. The rule is in `docs/data-methods.md` ("Seite einer Rede").
 
-**Why:** A Rede with no page has no citation, and a TOP whose Reden all lack one has no page range for DIP's position matching (36 TOPs with Reden have none).
+**What stays without a page, and why:**
+- 400 Reden in 20/97 (152), 20/210 (130), 19/161 (104) and 20/7 (14): the XML lists them with an empty page (`<xref pnr="" div="">`) and prints no page marker in the Sitzungsverlauf.
+- 5 in 20/85: the XML does not list them, and prints no marker.
+- 6 where several entries of the person could be the Rede: 18/25 and 18/35 Wanka, 18/26 `M3` Volker Beck, 18/83 `M3` Caren Lay, 18/91 and 18/106 Norbert Müller.
+- 2 whose entry prints the wrong quadrant: 18/7 Jan Korte, 18/74 Susann Rüthrich (`docs/source-errors.md` E19).
+- 1 whose entry carries another Rede's id: 19/33 `ID193308600` Radomski.
+- 2 withheld Reden (19/18 `ID191806500`, `ID191806600`) and 76 Beiträge outside a Fragestunde (79 before). The entries of Erklärungen name more than a speaker and are refused; Fragestunde turns never get a page.
+- 36 TOPs with Reden still have no page range for DIP's position matching (37 before).
 
-**Context:** `validate_dip_protocol.py` `parse_toc` / `rid_pages`. The Sitzungsverlauf carries `<a typ="druckseitennummer">` markers, which `written_contributions` already reads for annex Reden (`annex_pages`); the last marker before a `<rede>` could stand in when the Inhaltsverzeichnis has no page. Check the quadrant (the marker has none) and report moved figures.
+**Open: the owner's decision.** Which source, if any, may give the 414 a page?
+- **DIP.** Its activities name 329 of the 414 with exactly one Rede of the person in the sitting, and 85 with several. On the 52,297 Reden with a known page and exactly one DIP Rede, DIP has the same page and quadrant for 50,815 (97.2 %), the same page with another quadrant for 1,038, a page one off for 230 and another page for 214. If that holds for the 414, about 1 in 35 would differ from what the Protokoll prints.
+- **The official PDF.** Its Inhaltsverzeichnis does print the pages the XML leaves empty (looked at in 19/161, 20/7, 20/97 and 20/210), and it is the Protokoll itself. A rough read found one entry for 253 of the Reden that DIP also has once: 246 at DIP's place, 7 not (20/97 Yüksel: 11696 A in the PDF, 11695 D in DIP). It needs a PDF reader, which the build does not have (standard library only), or a reviewed list.
+- **Neither:** the 414 stay without a page.
 
-**Effort:** S
+**Found on the way, not changed here:**
+- The 124 stored Reden the parser splits off another person's `<rede>` (`rede_id` with `:n`) carry the outer Rede's page and quadrant; DIP has none of them there. The Inhaltsverzeichnis often prints their own entry with no id, and `listed_pages` run on them agreed with DIP's page and quadrant in 104 of 112 cases.
+- 74 entries in 5 sittings carry the id of another person's Rede (19/33: 53, 19/162: 16, 19/32: 3, 19/1 and 19/173: 1 each), so 67 stored Reden have another Rede's page; DIP contradicts 66 of them.
+
+**Effort:** S for either source once decided; S for each of the two findings
 **Priority:** P2
-**Depends on:** None
+**Depends on:** The owner's decision for the 414; nothing for the two findings
 
 ### One rule for which Inhaltsverzeichnis block a Rede belongs to (v0.46.8.0 ship review)
 
