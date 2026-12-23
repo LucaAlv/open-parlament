@@ -675,6 +675,7 @@ HEADING_CLASSES = (
                "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
 )
 _DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
+_WAHL_LINE = re.compile(r"\s*Wahl\b")
 
 
 def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
@@ -696,8 +697,9 @@ def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
 def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
     """Those of a TOP's ``heading_paragraphs`` that make its ``heading`` (``HEADING_CLASSES``)."""
     own, deeper = ([p for p in paragraphs if p["klasse"] in classes] for classes in HEADING_CLASSES)
-    # 18/115 prints "Drucksache 18/5219" as T_E_fett.
-    return own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
+    # 18/115 prints "Drucksache 18/5219" as T_E_fett; 18/159 prints the heading of a Wahl as T_Drs.
+    return (own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
+            or [p for p in paragraphs if p["klasse"] == "T_Drs" and _WAHL_LINE.match(p["text"])])
 
 
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:

@@ -87,6 +87,21 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual([item["heading"] for item in (beside, alone, plural)], ["Erste Beratung", "", ""])
         self.assertEqual(paragraphs(alone), [("T_E_fett", "Drucksache 18/5219")])
 
+    def test_a_wahl_printed_as_a_drucksachen_line_is_the_heading_only_without_another(self):
+        # 18/159 Zusatzpunkt 4.
+        wahl = p("T_Drs", "\tWahl der Mitglieder des Kuratoriums")
+        alone, beside = fields(wahl + p("T_Drs", "Drucksache 18/7801"), p("T_NaS_NaS", "Beratung") + wahl)
+        self.assertEqual((alone["heading"], beside["heading"]), ("Wahl der Mitglieder des Kuratoriums", "Beratung"))
+
+    def test_a_drucksache_a_transfer_a_closing_line_and_the_chairs_call_are_no_heading(self):
+        for klasse, text in (("T_Drs", "Drucksache 18/1"), ("T_Drs", "Beschlussempfehlung"), ("T_Drs", "Berichterstattung:"),
+                             ("T_Drs", "Wahlprüfungsausschuss"), ("T_Beratung", "(Schluss: 12.00 Uhr)"),
+                             ("T_Ueberweisung", "Überweisungsvorschlag: Innenausschuss"), ("T_E_Drs", "Drucksache 18/2"),
+                             ("T", "Ich rufe den Tagesordnungspunkt 1 auf:")):
+            with self.subTest(klasse=klasse, text=text):
+                item, = fields(p(klasse, text))
+                self.assertEqual(item["heading"], "")
+
     def test_a_paragraph_after_a_rede_is_kept_and_chair_and_speech_text_are_not(self):
         item, = fields(p("T_NaS", "Beratung") + REDE.format(inner=p("T_fett", "In der Rede"))
                        + p("J", "Ich schließe die Aussprache.") + p("T_fett", "Dritte Beratung"))
