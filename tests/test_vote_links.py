@@ -444,6 +444,13 @@ class AttributeVotesTests(unittest.TestCase):
             ["davor", "1 von 2 namentlichen Abstimmungen dieses Sitzungsdatums passten per Drucksachennummer oder Titel "
              "zu keinem TOP.", "danach"], 1, ["c"]))
 
+    # Value: protects=the other wording of the notice ("1 von 2 …", 28 of 48 sittings that carry one) goes too when its last vote gains a TOP; fails_when=only the sentence for "no vote matched" is recognised as stale; why_new=review of c5e865a; seam=none
+    def test_the_counted_notice_goes_when_its_last_vote_gained_a_top(self) -> None:
+        votes = [vote("1", "Rente", "21/10"), vote("2", "Rente 2", "21/11")]
+        held = self.recorded(votes, ["2"], "1 von 2 namentlichen Abstimmungen dieses Sitzungsdatums passten per "
+                             "Drucksachennummer oder Titel zu keinem TOP.")
+        self.assertEqual(self.stated(vote_links.attribute_votes(held)), (["davor", "danach"], 0, []))
+
     def test_a_vote_that_lost_its_top_on_a_replay_is_reported(self) -> None:
         held = self.recorded([vote("c", "Geschäftsordnungsantrag")], [], "daneben")
         self.assertEqual(self.stated(vote_links.attribute_votes(held)),
