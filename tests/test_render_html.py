@@ -885,6 +885,26 @@ class TopWordingTests(unittest.TestCase):
             "Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung",
             "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums", "(Schluss: 22.23 Uhr)"])
 
+    # Value: protects=what belongs to an item stays in its part after a Drucksache, under a heading line or below its list; fails_when=a branch of the rule goes; why_new=20/149 (hier: Einzelplan 02), 19/233 (Stellungnahme), 19/58 (Ausschuss für …), 18/60 (Tagesordnungspunkt 28 g:), 19/184 (report on two bills); seam=render_html
+    def test_what_goes_on_with_an_item_stays_in_its_part(self) -> None:
+        cases = (
+            ((("T_NaS", "Zweite Beratung des Entwurfs"), ("T_Drs", "Drucksache 20/1"), ("T_fett", "Drucksache 20/2"),
+              ("T_NaS", "hier: Einzelplan 02"), ("T_Drs", "Drucksache 20/3"), ("T_fett", "Stellungnahme des Beirats"),
+              ("T_Drs", "Drucksache 20/4"), ("T_NaS", "Ausschuss für Tourismus")),
+             ["Zweite Beratung des Entwurfs Drucksache 20/2 hier: Einzelplan 02 Stellungnahme des Beirats Ausschuss für Tourismus"]),
+            ((("T_NaS", "Tagesordnungspunkt 28 g:"), ("T_NaS", "Beratung der Beschlussempfehlung"),
+              ("T_NaS", "– Zweite Beratung des Entwurfs")),
+             ["Tagesordnungspunkt 28 g: Beratung der Beschlussempfehlung – Zweite Beratung des Entwurfs",
+              "Zweite Beratung des Entwurfs"]),
+            ((("T_NaS", "– zu dem Antrag"), ("T_NaS", "– zu der Unterrichtung"), ("T_fett", "Bericht der Bundesregierung"),
+              ("T_Drs", "Drucksache 19/1"), ("T_fett", "Beschlussempfehlung und Bericht des Finanzausschusses")),
+             ["– zu dem Antrag – zu der Unterrichtung Bericht der Bundesregierung Beschlussempfehlung und Bericht des Finanzausschusses",
+              "zu dem Antrag", "zu der Unterrichtung Bericht der Bundesregierung"]),
+        )
+        for paragraphs, parts in cases:
+            with self.subTest(first=parts[0]):
+                self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
+
     # Value: protects=text that continues an item after its bold title stays with that item; fails_when=every plain paragraph after a bold one opens a part; why_new=19/107 showed each KOM number over the next proposal, 20/63 the § 96 Bericht outside a), and 320 an Aktuelle Stunde as two items; seam=render_html
     def test_text_after_a_bold_title_stays_with_its_item(self) -> None:
         cases = (
