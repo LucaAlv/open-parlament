@@ -93,6 +93,8 @@
     "tests/sittings_browser_fixture.py": ["tests/test_build_site.py"],
     "tests/abgeordnete_browser_check.js": ["tests/test_build_site.py"],
     "tests/abgeordnete_browser_fixture.py": ["tests/test_build_site.py"],
+    "tests/text_pages_browser_check.js": ["tests/test_text_pages.py"],
+    "tests/text_pages_browser_fixture.py": ["tests/test_text_pages.py"],
     "scripts/build_demo_site.py": ["tests/test_demo_site.py"],
     "scripts/features/facts.py": ["tests/test_features.py", "tests/test_build_site.py"],
     "tests/_site_store_fixture.py": ["tests/test_build_site.py"],

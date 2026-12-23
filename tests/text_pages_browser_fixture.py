@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: side-effect import that puts scripts/ on sys.path, as in the other fixtures
 from render import static
 from render.pages import bundestag, datenschutz, impressum
 
