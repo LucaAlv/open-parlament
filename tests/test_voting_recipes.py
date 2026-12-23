@@ -221,6 +221,18 @@ class VotingRecipeTests(unittest.TestCase):
         self.assertIn("Warum ein Mitglied anders als die übrigen stimmte oder keine Stimme abgab, zeigen diese Zahlen nicht.", caveat)
         self.assertNotIn("nicht in den Daten", caveat)
 
+    # Value: protects=before the first listed day of a Wahlperiode the government of the one before was in office; before a later day
+    #   of the same Wahlperiode (2024-11-07) it was not, and r10 names Regierungsfraktionen there; fails_when=a text says it of every
+    #   listed day, or that every period begins with an appointment; why_new=the list is new; seam=none
+    def test_only_the_first_day_of_a_wahlperiode_follows_a_government_of_the_one_before(self) -> None:
+        self.assertGreater(len(build.REGIERUNGSFRAKTIONEN), len({row[0] for row in build.REGIERUNGSFRAKTIONEN}))
+        text = (build.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
+        self.assertIn("Vor dem ersten genannten Tag einer Wahlperiode war eine Bundesregierung aus der vorigen Wahlperiode im Amt", text)
+        self.assertNotIn("Vor diesen Tagen", text)
+        method = build.RECIPES_BY_ID["r10-mehrheitsvotum-und-ergebnis"]["method"]
+        self.assertIn("ernannt oder die einer Fraktion entlassen wurden", method)
+        self.assertIn("Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine Regierungsfraktionen", method)
+
 
 if __name__ == "__main__":
     unittest.main()

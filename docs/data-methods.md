@@ -158,7 +158,7 @@ Ob ein Ja für oder gegen einen Antrag stand (`votes.inverted`), brauchen `r8` u
 | 20 | 07.11.2024 | Ende der Wahlperiode | BÜNDNIS 90/DIE GRÜNEN, SPD | [Entlassung der FDP-Minister](https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536) |
 | 21 | 06.05.2025 | offen | CDU/CSU, SPD | [Vereidigung](https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998) |
 
-Vor diesen Tagen war eine Bundesregierung aus der vorigen Wahlperiode im Amt; `r10` nennt für diese Abstimmungen keine Regierungsfraktionen. Volker Wissing blieb nach dem 7. November 2024 Minister, war aber aus der FDP ausgetreten. An keinem der genannten Tage gab es eine gespeicherte namentliche Abstimmung.
+Vor dem ersten genannten Tag einer Wahlperiode war eine Bundesregierung aus der vorigen Wahlperiode im Amt; `r10` nennt für Abstimmungen aus dieser Zeit keine Regierungsfraktionen. Volker Wissing blieb nach dem 7. November 2024 Minister, war aber aus der FDP ausgetreten. An keinem der genannten Tage gab es eine gespeicherte namentliche Abstimmung.
 
 ## Abdeckung und bekannte Grenzen
 

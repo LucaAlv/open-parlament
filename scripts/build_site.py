@@ -4989,8 +4989,10 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "method": (
             "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
-            "SQL, vom Tag der Ernennung der Ministerinnen und Minister bis zum Tag vor der nächsten Änderung oder bis zum Ende der "
-            "Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt „Abstimmungsmuster“. Für Abstimmungen davor gibt es keine Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
+            "SQL, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
+            "der nächsten Änderung oder bis zum Ende der Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt "
+            "„Abstimmungsmuster“. Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
+            "Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
             "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
             "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
             "Ergebnis des Antrags (result_scope = application) und ist die Umkehrung belegt (inverted = 1), wird es zurückgedreht. "
