@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.24.0] - 2026-12-23
+
+The data now answers what each party group in the Bundestag speaks about, year by year. A seventh ready-made query gives the share of every policy field in a group's speeches, with the share for the whole chamber beside it. For example, 34.7 % of the characters the SPD group spoke in 2026 fall on economy and finance, against 34.5 % for all groups. Years with gaps in the record are marked: 8 of the 17 periods. No figure moves. The export format goes from 40 to 41, because the export gains a table.
+
+### Added
+
+- **Policy fields per group and year (`r7-politikfelder-jahre`).** The result file holds all 2,114 rows, from 2013 to 2026, and the Daten page shows the first five. A year with sittings of two electoral terms counts as two periods.
+- **Two ways to count an agenda item with several policy fields.** It counts fully in each field, or its characters are split evenly among them. Use the split shares to compare years, because some years carry more fields per item than others.
+- **A mark for periods with gaps (`duenn`).** It is set when more than 2 % of the words are withheld, when a protocol file of the Bundestag breaks off early, or when a sitting is left out.
+- **The table `sitting_coverage`** lists the stored and the withheld words of every sitting, and the sittings left out with their date. The release manifest names that date too.
+
+### Changed
+
+- **The codebook says what the shares can and cannot show.** A policy field belongs to the agenda item, not to what was said, and all groups speak on the same agenda. The shares therefore show how attention changes over time better than what one group emphasises.
+
 ## [0.49.19.0] - 2026-12-20
 
 The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
