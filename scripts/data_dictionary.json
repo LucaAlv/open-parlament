@@ -1588,7 +1588,7 @@
           "license": "eigene-auswertung"
         },
         "result_source": {
-          "meaning": "Woher das Ergebnis stammt; es gilt die erste Quelle, die eines gibt: official (Beschlusstext der Abstimmungsseite auf bundestag.de), dip (in DIP verzeichnete Beschlussfassung, der Abstimmung über genau gleiche Stimmenzahlen und eine gemeinsame Drucksache zugeordnet, ohne gemeinsame Drucksache über Stimmenzahlen, die in der Sitzung nur einmal vorkommen) oder derived (berechnet: mehr Ja als Nein gilt als angenommen). NULL, wo es kein Ergebnis gibt.",
+          "meaning": "Woher das Ergebnis stammt; es gilt die erste Quelle, die eines gibt: official (Beschlusstext der Abstimmungsseite auf bundestag.de), dip (in DIP verzeichnete Beschlussfassung, der Abstimmung über genau gleiche Stimmenzahlen und eine gemeinsame Drucksache zugeordnet, ohne gemeinsame Drucksache über Stimmenzahlen, die in der Sitzung nur einmal vorkommen; genaue Regel unter „Ergebnis einer namentlichen Abstimmung“) oder derived (berechnet: mehr Ja als Nein gilt als angenommen). NULL, wo es kein Ergebnis gibt.",
           "unit": "Quellcode official/dip/derived oder NULL.",
           "source": "Projektregel zur Auswahl der Quelle (scripts/validate_dip_protocol.py, vote_result); siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
@@ -1602,7 +1602,7 @@
         "procedure_type": {
           "meaning": "Art des Verfahrens mit besonderer Mehrheit, zu dem die Abstimmung gehört: constitutional_amendment (Änderung des Grundgesetzes), confidence (Vertrauensfrage), no_confidence (Misstrauensvotum), chancellor_election (Wahl des Bundeskanzlers). Die Angabe gilt dem Verfahren, nicht der einzelnen Abstimmung: Auch ein Änderungsantrag zu einer Grundgesetzänderung trägt sie.",
           "unit": "Textcode constitutional_amendment, confidence, no_confidence oder chancellor_election; NULL, wenn keine Regel greift. NULL heißt nicht, dass die einfache Mehrheit genügte.",
-          "source": "Projektregel (vote_procedure_type) über den Titel des DIP-Vorgangs, unter dem die Beschlussfassung zur Abstimmung steht; ohne verzeichnete Beschlussfassung über den Wortlaut der Abstimmungsliste und den einen Vorgang, der alle Drucksachen der Abstimmung enthält. Kein Feld der Bundestagsquelle.",
+          "source": "Projektregel (vote_procedure_type) über den Titel des DIP-Vorgangs, unter dem die Beschlussfassung zur Abstimmung steht, wobei eine dort verzeichnete absolute Mehrheit eine Änderung des Grundgesetzes ausschließt; ohne verzeichnete Beschlussfassung über den Wortlaut der Abstimmungsliste und den einen Vorgang, der alle Drucksachen der Abstimmung enthält. Kein Feld der Bundestagsquelle.",
           "license": "eigene-auswertung"
         },
         "inverted": {
