@@ -1636,7 +1636,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 - The other 747 sittings were not read against the PDF. Where DIP has exactly one Rede of the person in the sitting, it gives another page than the store for 373 Reden (173 of them one page off), 335 of them in 19/26, 19/112, 19/118, 19/125, 20/80 and 21/109. These are the ones to look at first. In 19/118 the Inhaltsverzeichnis prints page 14524 for 60 Reden, and 13 Tagesordnungspunkte have a range on that page alone.
 - 58 Beiträge outside a Fragestunde have no page (79 before): 24 zu Protokoll, 10 Erwiderungen, 9 Kurzinterventionen, 9 Erklärungen, 6 Ansprachen. The PDF gives a sure place for 32 of the 38 looked up. The owner's decision names Reden only.
 
-**Open: the DIP links of the 80 Tagesordnungspunkte whose page range moved.** A replay (`reparse_report_xml`) leaves the DIP fields of a cached report alone; only `enrich_with_api` matches positions and Aktivitäten by the page range. So the TOPs that gained a range keep 0 positions, and a build from scratch gives other rows than a replay. The number of positions differs in 8 sittings (18/30, 18/42, 18/115, 19/161, 20/7, 20/97, 20/210, 21/30), the number of Aktivitäten or positions in 31: those and 18/2, 18/6, 18/7, 18/10, 18/21, 18/23, 18/25, 18/26, 18/33, 18/35, 18/36, 18/68, 18/72, 18/74, 18/83, 18/88, 18/91, 18/106, 19/18, 19/33, 19/99, 19/162, 20/85. Matching the DIP records in the cached reports against the new ranges gives 129 positions (52 stored), 999 Aktivitäten (467) and at least 369 linked Drucksachen (164); in 20/97 vote 840 then goes to Zusatzpunkt 7 [measured 2026-12-23, replayed 813-sitting store]. Before the first release, match again on replay (the DIP records stand in the cached reports under `api_records`, so this needs no network; 10 Vorgänge are missing from the Vorgang cache) or acquire the 31 sittings again, and report the rows that move.
+**Open: the DIP links of the 80 Tagesordnungspunkte whose page range moved.** A replay (`reparse_report_xml`) leaves the DIP fields of a cached report alone; only `enrich_with_api` matches positions and Aktivitäten by the page range. So the TOPs that gained a range keep 0 positions, and a build from scratch gives other rows than a replay. The number of positions differs in 8 sittings (18/30, 18/42, 18/115, 19/161, 20/7, 20/97, 20/210, 21/30), the number of Aktivitäten or positions in 31: those and 18/2, 18/6, 18/7, 18/10, 18/21, 18/23, 18/25, 18/26, 18/33, 18/35, 18/36, 18/68, 18/72, 18/74, 18/83, 18/88, 18/91, 18/106, 19/18, 19/33, 19/99, 19/162, 20/85. Matching the DIP records in the cached reports against the new ranges gives 129 positions (52 stored), 999 Aktivitäten (467) and at least 369 linked Drucksachen (164); in 20/97 vote 840 then goes to Zusatzpunkt 7 [measured 2026-12-23, replayed 813-sitting store]. Before the first release, match again on replay (the DIP records stand in the cached reports under `api_records`, so this needs no network; 10 Vorgänge are missing from the Vorgang cache) or acquire the 31 sittings again, and report the rows that move. Leave 18/30 out of both until its section "Einzelplan 15" is split: with the heading that branch `claude/lost-headings` restores, the section matches a DIP position, and all 33 Reden of three debates would be filed under Außenpolitik and Verteidigung.
 
 **Open: left by the review of the branch (2026-12-23; no stored figure is wrong).**
 1. **A neighbour who shares a name.** `names_somebody_else` (`scripts/validate_dip_protocol.py`) lets an entry stand when the Redner-ID is right and `shares_a_name` finds one word in common, first names included. If a sitting repeats the shift of 21/30 and "Martin Hess" is printed beside the `<redner>` of Nicole Hess, she takes his page with no report. Only 19/170, 21/34 and 21/53 reach this, with the right page. Release or report such an entry.
@@ -1647,6 +1647,33 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **Effort:** S for the 22 to 33 and the review's five; M for the 373; S plus a run online for the DIP links
 **Priority:** P3
+**Depends on:** None
+
+### Reden that stand under another Tagesordnungspunkt than the Inhaltsverzeichnis names
+
+**What:** Read the sittings where the text and the Inhaltsverzeichnis of the XML disagree about the item of a Rede, against the PDF, and correct the misfiled ones (`item` of a `page` entry in `scripts/reviewed_units.json`, as for 21/30, or a rule for whole sections).
+
+**Why:** A misfiled Rede counts for the wrong Tagesordnungspunkt, on the Dossier, in `agenda_items` and in its Politikfeld. `docs/data-methods.md` names the known cases and says that the rest is unchecked.
+
+**Context:** [measured 2026-12-23 on the 813 XML files, by comparing the `top-id` a `<rede>` stands in with the title of the Inhaltsverzeichnis block that lists it] 1,527 of 80,427 `<rede>`s in 64 sittings are listed under another item that also exists in the file. Most are no error: a debate held on a Tagesordnungspunkt and a Zusatzpunkt together, or a budget section listed under "Tagesordnungspunkt I". Look at these first:
+- 18/60, two whole debates: five Reden on Tagesordnungspunkt 15 stand under "Tagesordnungspunkt 5", and the debate on Tagesordnungspunkt 5 (`ID1806003400` to `ID1806004500`, 10 stored Reden) stands under "Tagesordnungspunkt 19", whose heading is a tax treaty.
+- 18/30: "Einzelplan 15" holds Tagesordnungspunkt 6 and Einzelpläne 11 and 16; ten Reden the Inhaltsverzeichnis lists under Einzelplan 15 stand under "Tagesordnungspunkt 5".
+- One Rede of a section listed elsewhere, as in 21/30: 20/6 `ID20603900`, 20/31 `ID203106300`, 19/4 `ID19401700`, 19/65 `ID196503400`, 19/68 `ID196806300`, 21/6 `ID21614500` and `ID21615200` (21/6 has shifted names, E21, so there the Inhaltsverzeichnis may be the wrong side).
+- Whole sections with a plain number on both sides: 18/33, 18/240, 19/176, 19/221, 19/230, 19/233, 20/14, 20/122, 21/106.
+- 14,175 more are listed under a title that is no `top-id` of the file (mostly a Zusatzpunkt without a section of its own). Not looked at.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
+
+### A demo build test fails at random when other tests leave a database open
+
+**What:** `tests/test_compare_page_content.py`, `DemoBuildTests.test_the_same_pages_with_other_whitespace_report_no_difference_after_parsing`, asserts an empty stderr. Python prints "ResourceWarning: unclosed database" there when it happens to clean up connections other tests left open. Close them (about 170 `sqlite3.connect` calls in `tests/` are not in a `closing`; some are closed by hand), or collect garbage before the call.
+
+**Why:** It fails on main 8f7623d too, with the suite split into six processes [2 of 2 runs on 2026-12-23, one of main]. Split into four, five or eight, or run alone, it passed.
+
+**Effort:** S
+**Priority:** P4
 **Depends on:** None
 
 ### One rule for which Inhaltsverzeichnis block a Rede belongs to (v0.46.8.0 ship review)

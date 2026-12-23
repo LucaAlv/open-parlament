@@ -2,10 +2,12 @@
 print entries with no ``<xref>`` ("Kerstin Kassner (DIE LINKE) 11097 A", 18/115) and entries
 whose ``rid`` is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``)."""
 
+import re
 import unittest
 
 import _support  # noqa: F401  (puts scripts/ on the path)
 
+import build_site
 import reviewed_units
 import validate_dip_protocol as dip
 from test_presidium_kinds import entry, redner, rede
@@ -350,6 +352,15 @@ class ReviewedPageTests(unittest.TestCase):
             reviewed_units.use([good, {**good, 'page': '2043B'}])
         parsed = parse(self.UNLISTED, self.TWO, [good, entry('ID1', HEIN_ID, 'erklaerung', '18/26')])
         self.assertEqual(parsed['agenda_items'][0]['contributions'][0]['source_page'], {'page': 2043, 'quadrant': 'A'})
+
+
+class StatedSourceTests(unittest.TestCase):
+    # Value: protects=sources.html names the PDF as a source of page numbers with the count DATA.md gives, so the two pages of one release never disagree; fails_when=the sentence is dropped or one of the two counts changes alone; why_new=sources.html said every page but seven is from the XML; seam=none
+    def test_the_sources_page_and_data_methods_give_the_same_number_of_pages_from_the_pdf(self) -> None:
+        methods = (_support.SCRIPTS.parent / 'docs' / 'data-methods.md').read_text(encoding='utf-8')
+        count = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
+        page = build_site.render_sources_page([], features=build_site.publication_selection())
+        self.assertIn(f'Bei {count} Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls', page)
 
 
 if __name__ == '__main__':
