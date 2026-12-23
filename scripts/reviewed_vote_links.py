@@ -324,7 +324,7 @@ class Review:
 
 
 def apply(protocol: str, items: list[Mapping[str, Any]], placed: Mapping[str, Any],
-          entries: Iterable[Entry] | None = None) -> tuple[dict[str, Any], list[Review]]:
+          entries: Iterable[Entry] | None = None, *, skip_unfit: bool = False) -> tuple[dict[str, Any], list[Review]]:
     """The drops and flags of ``protocol`` applied to ``placed``, the rule's
     ``vote_links.top_links`` over ``items`` (``vote_links.TopLink`` values): a dropped TOP leaves its vote's
     link set (a vote left with none is a sitting vote, step ``none``); a flagged
@@ -332,7 +332,9 @@ def apply(protocol: str, items: list[Mapping[str, Any]], placed: Mapping[str, An
     ``entries`` default to ``in_force()``. Refuses (``ReviewedVoteLinksError``)
     an acting entry whose vote or TOP the sitting lacks, whose TOP's heading or
     first page differs, or whose link the rule does not make: it must be
-    deleted or corrected before the run can go on."""
+    deleted or corrected before the run can go on. ``skip_unfit`` passes over
+    such an entry instead: a report not yet re-read from its XML can lack the
+    link the entry judges (``build_site.place_cached_votes``)."""
     acting = [entry for entry in (in_force() if entries is None else entries)
               if entry.protocol == protocol and entry.action in ACTING_ACTIONS]
     if not acting:
@@ -354,6 +356,8 @@ def apply(protocol: str, items: list[Mapping[str, Any]], placed: Mapping[str, An
             problem = "the rule does not make this link"
         else:
             problem = None
+        if problem and skip_unfit:
+            continue
         if problem:
             raise ReviewedVoteLinksError(
                 f"{PATH.name}: the {entry.action} entry {entry.label} no longer fits: {problem}; "

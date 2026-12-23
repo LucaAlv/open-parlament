@@ -13,10 +13,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import _support
 import protocol_cut
 import build_site as build
+import facts
 import speech_kinds
 import validate_dip_protocol as dip
 import xml.etree.ElementTree as ET
@@ -357,10 +359,12 @@ class VoteInputsStaleTests(unittest.TestCase):
         current = {"speech_kinds_version": speech_kinds.VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None, "vote_inputs_version": vote_links.INPUTS_VERSION}
         fresh = _support.stamp_reviewed({"protocol": dict(protocol), "validation_summary": dict(current)})
         self.assertEqual(build.stale_causes(fresh), ())
-        old = _support.stamp_reviewed({"protocol": dict(protocol), "validation_summary": {**current, "vote_inputs_version": None}})
-        self.assertEqual(build.stale_causes(old), ("votes",))
+        for before in (None, 1):  # 1: parsed before a TOP's printed Drucksachen were read
+            old = _support.stamp_reviewed({"protocol": dict(protocol), "validation_summary": {**current, "vote_inputs_version": before}})
+            self.assertEqual(build.stale_causes(old), ("votes",), before)
         with self.assertRaises(build.CachedReportError) as caught:
             build.require_parsed_reports([{"report": old}])
+        # pregate-literal: INPUTS_VERSION=1 the 1 is a count of reports; the version comes from the constant
         self.assertIn(f"1 predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION}) (21/7)", str(caught.exception))  # pregate-literal: VERSION=21 the Wahlperiode of 21/7, not the speech rule
         self.assertNotIn("speech-counting rule", str(caught.exception))
 
@@ -474,6 +478,108 @@ class PathsTests(unittest.TestCase):
         build.reuse_existing_dossier_enrichments(fresh, cached, votes=True, profiles=False)
         self.assertEqual(fresh["agenda_items"][0]["votes"], [])
         self.assertEqual([v["id"] for v in fresh["sitting_votes"]], ["12345"])
+
+
+class OnlineReplayParityTests(unittest.TestCase):
+    """One sitting built online, and its report from before printed numbers were read, replayed."""
+
+    XML = (FIXTURES / "protocol.xml").read_text(encoding="utf-8").replace(
+        "  </sitzungsverlauf>",
+        '    <tagesordnungspunkt top-id="Zusatzpunkt 3">\n      <p klasse="T_NaS">Beratung des Antrags</p>\n'
+        '      <p klasse="T_Drs">Drucksachen 20/777, 20/778</p>\n    </tagesordnungspunkt>\n  </sitzungsverlauf>')
+
+    def online(self, *numbers: str, vote_scan_pages: int = 5) -> dict[str, Any]:
+        """The sitting as an online build makes it, with one listed vote per number."""
+        from argparse import Namespace
+        from test_vote_acquisition import FakeClient, fake_detail, list_page, paged
+
+        pages = [list_page(*((str(index), "15.05.2024", number) for index, number in enumerate(numbers, 1)),
+                           ("99", "14.05.2024", "20/1"))]
+        protocol = {"id": "x", "dokumentnummer": "20/999", "datum": "2024-05-15",
+                    "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/20/20999.xml"}}
+        with mock.patch.object(dip, "load_local_env"), mock.patch.object(dip, "ApiClient", return_value=FakeClient()), \
+                mock.patch.object(dip, "fetch_text", return_value=self.XML), \
+                mock.patch.object(dip, "fetch_html", side_effect=paged(pages)), \
+                mock.patch.object(dip, "fetch_roll_call_vote_detail", side_effect=fake_detail), \
+                contextlib.redirect_stderr(io.StringIO()):
+            return dip.build_report(Namespace(api_key="k", sleep=0, person_limit=0, limit_tops=None, vote_scan_pages=vote_scan_pages), protocol)
+
+    def before_the_change(self, *numbers: str) -> dict[str, Any]:
+        with mock.patch.object(dip, "top_drucksachen", side_effect=lambda top, sitting: dip.extract_drucksachen(top)), \
+                mock.patch.object(vote_links, "INPUTS_VERSION", 1):  # pregate-literal: INPUTS_VERSION=1 the old version this report was parsed with, on purpose
+            return json.loads(json.dumps(self.online(*numbers)))
+
+    def replay(self, cached: dict[str, Any]) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            path = build.xml_cache_path(Path(tmp), "20/999")
+            path.parent.mkdir(parents=True)
+            path.write_text(self.XML, encoding="utf-8")
+            self.assertEqual(build.reparse_cached_xml(Path(tmp), [{"report": cached}]), 1)
+        return cached
+
+    def stated(self, sitting: dict[str, Any]) -> dict[str, Any]:
+        summary = sitting["validation_summary"]
+        return {
+            "links": vote_links.links(sitting),
+            "placed": [[v["id"] for v in top["votes"]] for top in sitting["agenda_items"]],
+            "sitting": [v["id"] for v in sitting["sitting_votes"]],
+            "drucksachen": (summary["xml_drucksache_count"], summary["tops_with_xml_drucksachen"]),
+            "unmatched": (summary["unmatched_roll_call_vote_count"], sitting["api_records"]["unmatched_roll_call_vote_ids"]),
+            "warnings": sitting["warnings"],
+            "votes complete": facts.completeness_from_reports([sitting])["20/999"]["votes"],
+        }
+
+    # Value: protects=a replay says of a sitting's votes what an online build says, the links and every figure derived from them; fails_when=reparse_cached_xml keeps the unmatched count, ids and warning (18/115 showed its linked votes and still said none matched) or the Drucksachen count of the old parse; why_new=printed numbers move links on a replay; seam=build_report, reparse_cached_xml
+    def test_a_replay_of_an_old_report_states_what_an_online_build_states(self) -> None:
+        for numbers, unmatched, complete in ((("20/777",), [], True), (("20/777", "20/4000"), ["2"], False),
+                                             (("20/4000", "20/4001"), ["1", "2"], False)):
+            with self.subTest(numbers=numbers):
+                online = self.stated(self.online(*numbers))
+                old = self.before_the_change(*numbers)
+                self.assertEqual(old["validation_summary"]["unmatched_roll_call_vote_count"], len(numbers))
+                self.assertEqual(self.stated(self.replay(old)), online)
+                self.assertEqual(online["unmatched"], (len(unmatched), unmatched))
+                self.assertEqual(online["drucksachen"], (2, 1))
+                self.assertEqual(online["votes complete"], complete)
+        self.assertEqual(online["links"]["1"], ({}, "none"))
+        self.assertEqual(self.stated(self.online("20/777"))["links"]["1"], ({2: "drucksache_xml"}, "match"))
+
+    def test_a_carried_report_without_a_candidate_list_restates_from_its_votes(self) -> None:
+        old = self.before_the_change("20/777", "20/4000")
+        old["api_records"]["roll_call_vote_candidates"] = []
+        stated = self.stated(self.replay(old))
+        self.assertEqual(stated["unmatched"], (1, ["2"]))
+        self.assertEqual([w for w in stated["warnings"] if "passte" in w],
+                         ["1 von 2 namentlichen Abstimmungen dieses Sitzungsdatums passten per Drucksachennummer oder Titel zu keinem TOP."])
+
+    # Value: protects=an online build without a vote scan says of the votes it carries what a replay says; fails_when=the prior unmatched count is copied over votes this run placed again, so facts call a linked sitting incomplete until the next --repersist; why_new=printed numbers link carried votes; seam=reuse_existing_dossier_enrichments, annotate_report_acquisition
+    def test_a_build_without_a_scan_restates_the_votes_it_carries(self) -> None:
+        for numbers, unmatched in ((("20/777",), []), (("20/777", "20/4000"), ["2"])):
+            with self.subTest(numbers=numbers):
+                old = self.before_the_change(*numbers)
+                fresh = self.online(*numbers, vote_scan_pages=0)
+                build.reuse_existing_dossier_enrichments(fresh, old, votes=True, profiles=False)
+                build.annotate_report_acquisition(fresh, old, vote_scan_pages=0, profile_resolver=None, summary_mode="off")
+                stated = self.stated(fresh)
+                self.assertEqual(stated["unmatched"], (len(unmatched), unmatched))
+                self.assertEqual(stated, self.stated(self.replay(json.loads(json.dumps(old)))))
+
+    # Value: protects=a replay restates the unmatched votes of a sitting whose XML is not cached too; fails_when=only the re-parsed branch of reparse_cached_xml restates them; why_new=sibling path of the replay; seam=reparse_cached_xml
+    def test_a_replay_without_a_cached_xml_restates_the_votes_too(self) -> None:
+        report = json.loads(json.dumps(self.online("20/777")))
+        report["validation_summary"]["unmatched_roll_call_vote_count"] = 1
+        report["api_records"]["unmatched_roll_call_vote_ids"] = ["1"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build.reparse_cached_xml(Path(tmp), [{"report": report}]), 0)
+        self.assertEqual(self.stated(report)["unmatched"], (0, []))
+
+    # Value: protects=a listed vote whose details could not be fetched stays matched on a replay, as online; fails_when=the replay counts only the votes placed under a TOP; why_new=restate_unmatched_votes reads the placement; seam=restate_unmatched_votes
+    def test_a_listed_vote_without_details_counts_by_the_rule(self) -> None:
+        old = self.before_the_change("20/777", "20/4000")
+        for holder in (old, old["api_records"]):
+            holder["sitting_votes"] = []
+        old["api_records"]["matched_roll_call_votes"] = []
+        self.assertEqual(self.stated(self.replay(old))["unmatched"], (1, ["2"]))
 
 
 class CarryForwardRepeatedTopTests(unittest.TestCase):

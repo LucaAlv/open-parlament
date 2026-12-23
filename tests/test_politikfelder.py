@@ -213,6 +213,25 @@ class AgendaItemTests(unittest.TestCase):
         top = item(numbers=("21/1", "21/2", "21/3"))
         self.assertEqual(self.tags(top, cache)[0][0], "Gesundheit")
 
+    # Value: protects=a TOP takes no Politikfeld from a bill that is not on it; fails_when=every Vorgang of a collective paper cited as "Nr. 1.3" or "Buchstabe a" counts; why_new=44 TOPs, 18/228 TOP 27 among them, showed fields of unrelated bills; seam=tags_for_agenda_item
+    def test_a_paper_cited_in_part_supports_a_vorgang_but_adds_none(self) -> None:
+        cache = cache_of(
+            {"road": {"sachgebiet": ["Verkehr"]}, "law": {"sachgebiet": ["Recht"]}, "health": {"sachgebiet": ["Gesundheit"]}},
+            {"20/1": ["road"], "20/2": ["law"], "20/3": ["health", "law"]},
+        )
+        top = item(numbers=("20/1", "20/2", "20/3"))
+        self.assertEqual(pf.tags_for_agenda_item(top, cache, wahlperiode="20"), (["Justiz", "Gesundheit", "Verkehr"], "drucksache"))
+        top["xml_drucksachen"][2]["in_part"] = True
+        # "health" is gone; "law" keeps the support that ranks it before "road".
+        self.assertEqual(pf.tags_for_agenda_item(top, cache, wahlperiode="20"), (["Justiz", "Verkehr"], "drucksache"))
+
+    # Value: protects=a TOP whose only Drucksache is a paper cited in part keeps a field; fails_when=such numbers are ignored outright; why_new=boundary of the rule above; seam=tags_for_agenda_item
+    def test_a_paper_cited_in_part_counts_when_no_other_number_names_a_vorgang(self) -> None:
+        cache = cache_of({"law": {"sachgebiet": ["Recht"]}}, {"20/3": ["law"], "20/4": []})
+        top = item(numbers=("20/3", "20/4"))
+        top["xml_drucksachen"][0]["in_part"] = True
+        self.assertEqual(pf.tags_for_agenda_item(top, cache, wahlperiode="20"), (["Justiz"], "drucksache"))
+
     def test_einzelplan_by_wahlperiode_and_number(self) -> None:
         cache = cache_of()
         # Einzelplan 12 is Digitales und Verkehr in WP 20 and Verkehr in WP 21.
@@ -241,6 +260,32 @@ class AgendaItemTests(unittest.TestCase):
         top = dict(item(heading="hier: Einzelplan 17 Bundesministerium für Bildung, Familie"), top_id="Einzelplan 1.7")
         self.assertEqual(self.tags(top, cache_of(), "21"), (["Bildung", "Soziales"], "einzelplan"))
         self.assertEqual(self.tags(dict(item(heading=""), top_id="Einzelplan 1.7"), cache_of(), "21"), ([pf.UNTAGGED], "untagged"))
+
+    # Value: protects=a budget TOP takes the field of its Einzelplan, not of the budget bill whose Drucksachen it prints, and an online build asks DIP for none of them; fails_when=the numbers are read first (every Einzelplan becomes Wirtschaft & Finanzen); why_new=WP 18-20 TOPs gained printed numbers; seam=tags_for_agenda_item, fetch_targets
+    def test_a_top_that_starts_with_an_einzelplan_takes_its_field_before_the_drucksachen(self) -> None:
+        cache = cache_of({"b": vorgang("Öffentliche Finanzen, Steuern und Abgaben")}, {"20/1000": ["b"]})
+        numbers = ("20/1000", "20/1001")
+        for top in (item(heading="hier: Einzelplan 11 Bundesministerium für Arbeit und Soziales", numbers=numbers),
+                    item(heading="I.4 a) hier: Einzelplan 11 Arbeit", numbers=numbers),
+                    item(heading="b) h ier: Einzelplan 11 Arbeit", numbers=numbers),
+                    item(heading="Einzelplan 11 Arbeit", numbers=numbers),
+                    dict(item(heading="", numbers=numbers), top_id="Einzelplan\xa011"),
+                    dict(item(heading="", numbers=numbers), top_id="I.2 Einzelplan 11")):
+            with self.subTest(heading=top["heading"], top_id=top["top_id"]):
+                self.assertEqual(self.tags(top, cache, "20"), (["Soziales"], "einzelplan"))
+                report = {"protocol": {"dokumentnummer": "20/70"}, "agenda_items": [top]}
+                self.assertEqual(pf.fetch_targets([report], cache_of()), ([], []))
+
+    def test_a_top_that_only_mentions_an_einzelplan_keeps_its_drucksachen(self) -> None:
+        cache = cache_of({"b": vorgang("Verkehr")}, {"20/1000": ["b"]})
+        top = item(heading="32 a) Erste Beratung eines Gesetzes b) Rechnung des Bundesrechnungshofes – Einzelplan 20 –", numbers=("20/1000",))
+        self.assertEqual(self.tags(top, cache, "20"), (["Verkehr"], "drucksache"))
+        report = {"protocol": {"dokumentnummer": "20/106"}, "agenda_items": [top]}
+        self.assertEqual(pf.fetch_targets([report], cache_of()), ([], ["20/1000"]))
+        # A leading Einzelplan the table lacks gives no field, so the numbers still count.
+        unknown = item(heading="Einzelplan 99 Neu", numbers=("20/1000",))
+        self.assertEqual(self.tags(unknown, cache, "20"), (["Verkehr"], "drucksache"))
+        self.assertEqual(pf.fetch_targets([{**report, "agenda_items": [unknown]}], cache_of()), ([], ["20/1000"]))
 
     def test_an_unknown_einzelplan_pair_is_marked(self) -> None:
         top = item(heading="Einzelplan 99 Neu")
@@ -941,6 +986,14 @@ class FetchTests(unittest.TestCase):
         ]}
         ids, numbers = pf.fetch_targets([report], cache_of({"V1": vorgang()}))
         self.assertEqual((ids, numbers), (["V1"], ["21/124"]))
+
+    # Value: protects=an online build does not ask DIP again for the Vorgänge of a number that names more than MAX_NUMBER_FANOUT, which neither a tag nor a vote's prose reads; fails_when=fetch_targets walks every resolved number, so the 295 lists of oral questions and petitions add 139 batches to each update, DIP goes silent and the new sitting's numbers are never looked up; why_new=printed Drucksachen brought those lists in; seam=none
+    def test_fetch_targets_leaves_the_vorgaenge_of_a_wide_number_alone(self) -> None:
+        wide = [f"w{i}" for i in range(pf.MAX_NUMBER_FANOUT + 1)]
+        report = {"protocol": {"dokumentnummer": "21/5"}, "sitting_votes": [{"id": "s", "document_numbers": ["21/7", "21/8"]}],
+                  "agenda_items": [item(1, numbers=("21/7", "21/8"))]}
+        cache = cache_of({v: vorgang() for v in wide}, {"21/7": wide, "21/8": wide[1:]})
+        self.assertEqual(pf.fetch_targets([report], cache), (wide[1:], []))
 
     # Value: protects=a paced caller's list_all pauses before every page after the first, so one lookup (two requests) stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a lookup is two requests; seam=none
     def test_list_all_pauses_between_pages(self) -> None:
