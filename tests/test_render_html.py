@@ -964,6 +964,29 @@ class TopWordingTests(unittest.TestCase):
                     "Zweite Beratung", "dritten Beratung", "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
                 self.assertEqual([p.text() for p in head.select(".top-subject")], ["Prostitution", "Dritte Beratung der Eingabe"])
 
+    # Value: protects=a correction of an earlier sitting is not shown under the item that happened to be last, and its own text stays with it; fails_when=only a Drucksache sets "Berichtigung" apart, it is set as a subject, or its text opens a part; why_new=20/8 showed it as the subject of a Regierungserklärung, 19/123, 19/135, 19/141, 19/161 and 20/80 as that of an Aktuelle Stunde; 18/204 prints the text in the heading; seam=render_html
+    def test_a_correction_at_the_end_of_a_sitting_is_a_part_of_its_own(self) -> None:
+        text = "202. Sitzung, Seite 20240 D, erster Absatz, ist wie folgt zu lesen"
+        cases = (
+            ((("T_fett", "Aktuelle Stunde"), ("T_NaS", "auf Verlangen der Fraktion der FDP"), ("T_fett", "Grundrente"),
+              ("T_Beratung", "(Schluss: 16.51 Uhr)"), ("T_fett", "Berichtigung")),
+             ["Aktuelle Stunde auf Verlangen der Fraktion der FDP Grundrente", "Berichtigung"], ["Aktuelle Stunde", "Grundrente"]),
+            ((("T_NaS", "Abgabe einer Regierungserklärung"), ("T_fett", "Berichtigungen")),
+             ["Abgabe einer Regierungserklärung", "Berichtigungen"], []),
+            ((("T_fett", "Einzelplan 23"), ("T_Drs", "Drucksache 18/9202"), ("T_fett", "Berichtigung"), ("T_NaS", text)),
+             ["Einzelplan 23", f"Berichtigung {text}"], ["Einzelplan 23"]),
+            ((("T_NaS", "Beratung des Antrags"), ("T_fett", "Berichtigung des Haushaltsplans")),
+             ["Beratung des Antrags Berichtigung des Haushaltsplans"], ["Berichtigung des Haushaltsplans"]),
+        )
+        for paragraphs, parts, subjects in cases:
+            with self.subTest(first=parts[0]):
+                head, _ = self._head(paragraphs)
+                self.assertEqual(self._parts(head), parts)
+                self.assertEqual([p.text() for p in head.select(".top-subject")], subjects)
+        head, _ = self._head((("T_fett", "Berichtigung"),))
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Berichtigung"])
+        self.assertFalse(head.select(".top-parts"))
+
     # Value: protects=an unmarked item that is itself a list of dash entries is not shown as an entry of the item before it; fails_when=every dash joins the open part; why_new=in 19 places of the store, such as 21/37 TOP 37, a bill stood as a – entry of the bill before it; seam=render_html
     def test_a_list_of_bills_after_an_item_without_one_starts_its_own_part(self) -> None:
         head, _ = self._head((

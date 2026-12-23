@@ -2491,6 +2491,10 @@ _TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Bera
 #: prints it bold among the speeches, so it is no title and no part of the item above it.
 _TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung", re.IGNORECASE)
 
+#: What closes some sittings: a correction to the record of an earlier one, printed bold after
+#: the last item. It is no title either, and its own text can follow it.
+_TOP_CORRECTION = re.compile(r"Berichtigung(?:en)?")
+
 #: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
 TOP_TITLE_CHARS = 140
 
@@ -2530,6 +2534,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         marker, dash = match["marker"].strip(), match["dash"]
         reference = bool(_TOP_REFERENCE.match(text))
         reading = bool(_TOP_READING.fullmatch(text))
+        apart = reading or bool(_TOP_CORRECTION.fullmatch(text))
         # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
         # almost none (0), 20 only some: there only a report leaves an entry, once it can
         # be on several.
@@ -2542,7 +2547,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
                 entry = None
             if (
                 0 < column < part_column
-                or reading
+                or apart
                 or (after_reference and not reference and not _TOP_SAME_ITEM.match(text))
                 or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
             ):
@@ -2558,7 +2563,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
             entry, entry_column, entries = {"marker": dash, "content": []}, column, entries + 1
             part["content"].append(entry)
         (entry or part)["content"].append({
-            "subject": subject and not reference and not reading,
+            "subject": subject and not reference and not apart,
             "text": text[match.end():],
         })
         # The next item can follow a reading as it follows a Drucksache.
