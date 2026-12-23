@@ -2,7 +2,7 @@
 
 Built 2026-12-23 on `claude/join-split-mdbs-c3911b` (cut from main d5dc474). TODOS.md "Placeholder Redner ids put one speaker on two Personenseiten" and "Mandate on Personenseiten: what the first version leaves open", item 1; the MdB parts of both.
 
-Baseline: a clone of the 813-sitting reference store, replayed with `--offline --repersist` by main's code and corrections file (sha256 `30974933…`). Result: a second clone replayed the same way on this branch (sha256 `77355b0f…`).
+Baseline: a clone of the 813-sitting reference store, replayed with `--offline --repersist` by a full copy of main's code and corrections file (sha256 `30974933…`). The replay left the store's content unchanged, so the old figures are the reference store's. Result: a second clone replayed the same way on this branch (sha256 `77355b0f…`).
 
 ## Why they were apart
 
@@ -44,7 +44,7 @@ The entries carry it per person. In short:
 | Zeki Gökhan | 11004972, DIP 7218 | 0 | 0 | 3 | `person-v1-e366…` |
 | Maika Friemann-Jennert | 11004967, DIP 7189 | 1 | 0 | 35 | `p-002185` |
 
-The Stimmen column counts roll-call records. A page's "Namentliche Abstimmungen" counts cast votes: 675 for Träger, 615 for Warken, 0 for Alpers (73 not cast).
+The Stimmen column counts roll-call records. A page's "Namentliche Abstimmungen" counts cast votes: 675 for Träger, 615 for Warken, 0 for Alpers (73 not cast) and Foullong (7 not cast).
 
 ## Figures that move
 
@@ -65,13 +65,14 @@ Unchanged: Reden (61,786), Beiträge (46,742), `vote_members`, `votes`, `vote_fr
 
 ## Grouping
 
-- **Only Träger's and Warken's records changed person.** Each new group is the union of six old ones: the speaker records of both ids and four roll-call records (name and party, three bundestag.de profiles), 685 and 675 Stimmen of which were on persons without a page.
+- **Only Träger's and Warken's records changed person.** Each new group is the union of six old ones: the speaker records of both ids and four roll-call records (name and party, three bundestag.de profiles). The roll-call records carry 685 and 675 Stimmen, which stood on persons without a page.
 - **Without history:** `match_rows` over the replayed store's live records gives exactly the stored grouping, and `mandate_owners` over it matches the same 1,488 MdB ids.
+- **From scratch:** a clone without its store file, replayed by this branch's code, holds the same Reden, Beiträge, Stimmen and `erste-reden` values. It lacks 11 DIP roster records and one row for an unknown voter, because an offline build keeps roster records only from an existing store. Among the records both stores hold, the grouping is the same but for Jan Wenzel Schmidt, whose join runs over one of the missing records. Four of group B (Alpers, Gamanov, Pofalla, Foullong) need theirs, so a first build needs DIP's roster; the joins of group A do not.
 - **Second replay:** same `person_records` grouping, aliases and page count.
 
 ## Review checklist (docs/agents/review-checklist.md)
 
-Data and documents only; no function changed. Items on sibling paths, derived columns, input shape and interrupted runs apply to code and have nothing new to ask. Checked: order and history (above); claims (`docs/source-errors.md` E15, `docs/data-methods.md`, `docs/stable-ids.md`, `scripts/data_dictionary.json`); neighbour binding (the evidence and second reading; 17 joins made, none else). No browser check: no rendering code changed. The full gate and a from-scratch build were not run.
+Data and documents only; no function changed. Items on sibling paths, derived columns, input shape and interrupted runs apply to code and have nothing new to ask. Checked: order and history (above); claims (`docs/source-errors.md` E15, `docs/data-methods.md`, `docs/stable-ids.md`, `scripts/data_dictionary.json`); neighbour binding (the evidence and second reading; 17 joins made, none else). No browser check: no rendering code changed. The full test suite passes; the store gate (`scripts/validate_store_gate.py`) was not run.
 
 ## Left open
 
