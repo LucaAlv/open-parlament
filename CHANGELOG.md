@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.24.0] - 2026-12-23
+
+The working file of each sitting now keeps an agenda item's heading line by line as the Bundestag prints it, with the procedure, the title and the document numbers apart. Before, some of these lines were joined into one string and the rest were dropped, so nothing said where part b) begins or which line is the title. The sitting pages look the same for now, and a later change will use the lines to make long headings readable. No figure moves: the joined heading is the same for all 8,309 agenda items in 813 sittings.
+
+### Added
+
+- **Each printed line of an agenda item's heading, with its kind.** The sitting's JSON file lists them in order as `heading_paragraphs`, with the tabs that show which part belongs to which, where the print has them. Lines that stand inside a speech are left out. The list is empty for 366 agenda items. In five of them (sittings 19/1, 19/9 and 19/19) the heading stands only inside a speech.
+
+### Changed
+
+- **On the pages of bills, the block "Erfasste Quelldaten" now includes the new list.** It prints whole agenda items, and so does `data/bills.json`, which grows from 607.9 to 612.7 MB.
+- **Sitting files made before this version are read again from their XML.** Run the build once with `--offline --repersist`, or wait for the next daily update. A build that meets an old file says so.
+
 ## [0.49.23.0] - 2026-12-23
 
 The Abstimmungen page is the first one in the new design. It lists the same votes with the same links as before, now with the shared frame, colours and fonts that the other pages get later. Dates read 11.12.2026 instead of 2026-12-11, and the page names the newest sitting in its data. No figure moves.

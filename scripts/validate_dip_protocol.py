@@ -66,6 +66,11 @@ SUMMARY_CHUNK_MIN = 3
 SUMMARY_CHUNK_MAX = 5
 SUMMARY_CHUNK_CHARS = 900
 SUMMARY_SCHEMA_VERSION = 1
+#: A TOP's ``heading_paragraphs``: the ``T_`` <p> children it prints, each with its
+#: ``klasse`` and its text, tabs kept. A change of the list (which paragraphs, or how
+#: their text reads) bumps this, so every cached report is re-read from its XML
+#: (``build_site.stale_causes``, cause "heading"). 1: the list.
+HEADING_PARAGRAPHS_VERSION = 1
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -658,6 +663,30 @@ def iso_date(value: str | None) -> str | None:
 
 def elem_text(elem: ET.Element | None) -> str:
     return protocol_text.printed_text(elem)
+
+
+def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
+    """The heading paragraphs of a TOP (its ``T_`` <p> children that hold text), in
+    printed order, those after a Rede included. Tabs stay, as they show the nesting
+    and part a marker ("a)", "–") from its text; other whitespace collapses."""
+    paragraphs = []
+    for paragraph in top.findall("p"):
+        klass = paragraph.get("klasse", "")
+        if not klass.startswith("T_"):
+            continue
+        printed = "".join(protocol_text.printed_parts(paragraph))
+        text = "\t".join(protocol_text.collapse_whitespace(part) for part in printed.split("\t")).rstrip()
+        if text:
+            paragraphs.append({"klasse": klass, "text": text})
+    return paragraphs
+
+
+def joined_heading(paragraphs: list[dict[str, str]]) -> str:
+    """The one-line ``heading`` of a TOP's ``heading_paragraphs``. Some sittings put
+    the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph (20/143, 20/159)
+    and no T_NaS/T_fett one: it is the heading then."""
+    lines = [p["text"] for p in paragraphs if p["klasse"] in {"T_NaS", "T_fett", "T_ohne_NaS"}]
+    return clean_text(" ".join(lines or [p["text"] for p in paragraphs if p["klasse"] == "T_ZP_NaS"]))
 
 
 def child_text(elem: ET.Element, path: str) -> str:
@@ -3394,27 +3423,10 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
-        heading_lines: list[str] = []
-        zusatz_lines: list[str] = []
-        transfer_lines: list[str] = []
-        for paragraph in top.findall("p"):
-            klass = paragraph.attrib.get("klasse", "")
-            if klass in {"T_NaS", "T_fett", "T_ohne_NaS"}:
-                text = elem_text(paragraph)
-                if text:
-                    heading_lines.append(text)
-            elif klass == "T_ZP_NaS":
-                text = elem_text(paragraph)
-                if text:
-                    zusatz_lines.append(text)
-            elif klass == "T_Ueberweisung":
-                text = elem_text(paragraph)
-                if text:
-                    transfer_lines.append(text)
-
-        # Some sittings put the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph
-        # (20/143, 20/159) and no T_NaS/T_fett one: it is the heading then.
-        heading = clean_text(" ".join(heading_lines or zusatz_lines))
+        printed_heading = heading_paragraphs(top)
+        heading = joined_heading(printed_heading)
+        transfer_lines = [text for paragraph in top.findall("p")
+                          if paragraph.get("klasse") == "T_Ueberweisung" and (text := elem_text(paragraph))]
         top_format = speech_kinds.top_format(heading, top.attrib.get("top-id"), seen_formats)
         loose_diagnostics = mark_loose_markers(top, top_format.formats, loose_keys, loose_entries, matched_loose,
                                                sitting, split_parts)
@@ -3792,6 +3804,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 "top_id": top.attrib.get("top-id"),
                 "top_source": top.get("top_source"),
                 "heading": heading,
+                "heading_paragraphs": printed_heading,
                 "question_formats": sorted(top_format.formats),
                 "xml_turn_diagnostics": diagnostics,
                 "drucksachen": extract_drucksachen(top),
@@ -5623,6 +5636,7 @@ def xml_top_fields(top: dict[str, Any]) -> dict[str, Any]:
         **({"top_source": top["top_source"]} if top.get("top_source") else {}),
         "top_id": top["top_id"],
         "heading": top["heading"],
+        "heading_paragraphs": [dict(p) for p in top["heading_paragraphs"]],
         "page_range": top["page_range"],
         "xml_drucksachen": top["drucksachen"],
         # The numbers the chair names in a section without heading and Rede (vote_links step 2).
@@ -5680,6 +5694,7 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         "speech_kinds_version": speech_kinds.VERSION,
         # What the vote-link rule reads from this parse (build_site.stale_causes, "votes").
         "vote_inputs_version": vote_links.INPUTS_VERSION,
+        "heading_paragraphs_version": HEADING_PARAGRAPHS_VERSION,
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
         "xml_contribution_counts": speech_kinds.kind_counts(contributions),
         # Withheld units (ADR 0005): outside every count above, own words only. Every

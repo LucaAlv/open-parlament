@@ -406,6 +406,17 @@ class DemoSiteTests(unittest.TestCase):
                 self.assertEqual(demo.main(), 1)
             self.assertIn("extract_demo_fixture.py", stderr.getvalue())
 
+    # Value: protects=a fixture without the current heading paragraphs stamp is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "heading" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    def test_a_fixture_without_the_heading_paragraphs_version_is_refused_by_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = json.loads(demo.DEFAULT_FIXTURE.read_text(encoding="utf-8"))
+            report["validation_summary"].pop("heading_paragraphs_version", None)
+            fixture = root / "old.json"
+            fixture.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(demo.DemoFixtureError, r"before the current heading paragraphs"):
+                demo.build_demo(root / "site", fixture)
+
     # Value: protects=a missing scripts/reviewed_units.json stops the demo build with a message and exit 1
     #   before the store is touched, not a traceback from the stale-report check; fails_when=main does not
     #   call reviewed_units.load() first; why_new=TODOS "Withheld-Reden PRs A and B" B robustness; seam=reviewed_units.load patched

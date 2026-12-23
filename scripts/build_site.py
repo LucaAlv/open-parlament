@@ -2464,7 +2464,9 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     records one, so its absence proves nothing about the list), "votes" when it
     was parsed before the vote-link rule read what it reads now from the XML
     (``vote_links.INPUTS_VERSION``), "cut" when it was read before the rule
-    that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16).
+    that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
+    "heading" when its ``heading_paragraphs`` are missing or read another way
+    (``dip.HEADING_PARAGRAPHS_VERSION``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2478,6 +2480,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("votes")
     if summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
         causes.append("cut")
+    if summary.get("heading_paragraphs_version") != dip.HEADING_PARAGRAPHS_VERSION:
+        causes.append("heading")
     return tuple(causes)
 
 
@@ -2499,6 +2503,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("reviewed", "were parsed under other entries of scripts/reviewed_units.json than it holds now"),
         ("votes", f"predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION})"),
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
+        ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
