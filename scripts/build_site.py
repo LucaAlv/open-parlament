@@ -1831,14 +1831,14 @@ class StoreStamp:
     def _store_now(self) -> tuple[int, ...] | None:
         try:
             info = self._database_path.stat()
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             return None
         return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
     def _directory_now(self) -> tuple[int, int] | None:
         try:
             info = self._output_dir.stat()
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             return None
         return info.st_dev, info.st_ino
 
@@ -14758,6 +14758,8 @@ def run_data_pipeline(
         print("export: skipped (--data-manifest overrides the manifest; pass --force-export to export anyway)", file=sys.stderr)
     elif database_path.exists():
         exports_dir = output_dir / "data" / "exports"
+        if stamp is not None:
+            stamp.require_unchanged()  # with ``facts_report`` handed in, nothing above has looked
         try:
             manifest = export_distribution_data(
                 database_path,

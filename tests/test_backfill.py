@@ -465,6 +465,7 @@ class RefusedSourceTests(unittest.TestCase):
                 self.assertEqual(self.xml.read_text(encoding="utf-8"), "<old/>")
                 self.assertIn("[summary] 1 of 2 sitting(s) not acquired:\n  source_refused: 21/1\n", stderr)
                 self.assertNotIn("once DIP answers", stderr)
+                self.assertNotIn("store is untouched", stderr)  # it was replaced
 
     # Value: protects=a new sitting nobody can vouch for stops the run with one line and leaves nothing of it on disk; fails_when=the refusal escapes as a traceback, or its report stays in data/ and blocks the next replay; why_new=an unmapped role was found only at the rebuild, after the report was written; seam=main over a real store, dip.build_report faked
     def test_a_refused_new_sitting_ends_the_run_with_one_error_line(self) -> None:

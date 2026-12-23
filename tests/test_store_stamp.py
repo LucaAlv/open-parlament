@@ -137,7 +137,7 @@ class StoreStampTests(unittest.TestCase):
             mock.patch.object(antrag_text, "fetch_targets", return_value=([], [])),
             mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
             mock.patch.object(build.sitzungskalender, "refresh_if_due"),
-            mock.patch.object(build, "export_distribution_data", side_effect=lambda *a, **k: None),
+            mock.patch.object(build, "export_distribution_data", side_effect=lambda *a, **k: None) as self.export,
             mock.patch.object(build, "render_site", return_value=self.site / "index.html") as self.render_site,
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             mock.patch.object(sys, "stdout", new_callable=io.StringIO),
@@ -200,6 +200,16 @@ class StoreStampTests(unittest.TestCase):
                 self.assertRegex(stderr.splitlines()[-1], r"(?i)^error.* is not a directory; remove it and rerun")
                 self.assertEqual(self.snapshot(), before)
 
+    # Value: protects=a mistyped --database-path ends in one line; fails_when=the stamp lets the NotADirectoryError out; why_new=the stamp reads the path before any other check; seam=main in its offline modes
+    def test_a_store_path_below_a_file_ends_the_build_with_one_error_line(self) -> None:
+        for mode in ("--offline", "--offline --repersist"):
+            with self.subTest(mode):
+                self.setUp()
+                (file := self.site / "a-file").touch()
+                code, stderr = self.run_main(mode, "--database-path", str(file / "x.sqlite"))
+                self.assertEqual(code, 1, stderr)
+                self.assertRegex(stderr.splitlines()[-1], r"^(error|ERROR \[repersist\]): ")
+
     # Value: protects=nobody can replace the store in the middle of a write; fails_when=a step writes without the lock, or takes it twice and stops itself; why_new=the report loops held no lock; seam=main in its three modes, an update tried during each kind of write
     def test_the_store_cannot_be_replaced_while_the_build_writes(self) -> None:
         def refused():
@@ -232,6 +242,15 @@ class StoreStampTests(unittest.TestCase):
             conn.execute("DELETE FROM facts")
         code, stderr = self.run_main("--offline", at="log_seat_crosscheck", action=self.replace)
         self.assert_stopped(code, stderr)
+
+    # Value: protects=the Daten export of the newer site is not replaced by one with the older build's counts; fails_when=nothing looks between the last locked step and the export; why_new=with the facts handed in, the export was the first thing after the swap; seam=main in its three modes
+    def test_a_store_replaced_before_the_export_keeps_its_export(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode, at="log_seat_crosscheck", action=self.replace)
+                self.assert_stopped(code, stderr)
+                self.export.assert_not_called()
 
     # Value: protects=the pages and the catalog of the newer site are not replaced by those of the older one; fails_when=nothing looks between the last locked step and render_site; why_new=render_site holds no lock; seam=main in its three modes, the store replaced during the export; no_claim=a replacement while render_site runs (TODOS)
     def test_a_store_replaced_before_the_pages_are_written_stays(self) -> None:
