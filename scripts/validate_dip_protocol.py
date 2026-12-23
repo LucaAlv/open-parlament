@@ -32,7 +32,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterable, Literal, NamedTuple
 
 import derive
 import publication_state as publication
@@ -668,9 +668,9 @@ def elem_text(elem: ET.Element | None) -> str:
 #: Where a heading is printed: the first group that yields a line wins, in printed order. The second holds
 #: the line of a Zusatzpunkt, which is all that some sittings print of a Befragung or Fragestunde (20/143,
 #: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
-#: in those and only its Zusatzpunkt as T_ZP_NaS.
+#: in those and only its Zusatzpunkt as T_ZP_NaS. <top-titel> stands only in 18/1 and 18/2.
 HEADING_CLASSES = (
-    frozenset({"T_NaS", "T_fett", "T_ohne_NaS"}),
+    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"}),
     frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
                "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
 )
@@ -678,20 +678,26 @@ _DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
 _WAHL_LINE = re.compile(r"\s*Wahl\b")
 
 
-def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
-    """The heading paragraphs of a TOP (its ``T_`` <p> children that hold text), in
-    printed order, those after a Rede included. Tabs stay, as they show the nesting
-    and part a marker ("a)", "–") from its text; other whitespace collapses."""
-    paragraphs = []
-    for paragraph in top.findall("p"):
-        klass = paragraph.get("klasse", "")
-        if not klass.startswith("T_"):
+def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
+    """The ``T_`` <p> and <top-titel> among the elements that hold text, each with its ``klasse``
+    ("top-titel" for the latter) and its text. Tabs stay; other whitespace collapses."""
+    lines = []
+    for element in elements:
+        klass = element.get("klasse", "") if element.tag == "p" else element.tag
+        if klass != "top-titel" and not (element.tag == "p" and klass.startswith("T_")):
             continue
-        printed = "".join(protocol_text.printed_parts(paragraph))
+        printed = "".join(protocol_text.printed_parts(element))
         text = "\t".join(protocol_text.collapse_whitespace(part) for part in printed.split("\t")).rstrip()
         if text:
-            paragraphs.append({"klasse": klass, "text": text})
-    return paragraphs
+            lines.append({"klasse": klass, "text": text})
+    return lines
+
+
+def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
+    """The heading paragraphs of a TOP (its ``T_`` <p> and <top-titel> children that hold text), in printed
+    order, those after a Rede included. Tabs stay, as they show the nesting and part a marker ("a)", "–")
+    from its text."""
+    return _printed_lines(top)
 
 
 def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:

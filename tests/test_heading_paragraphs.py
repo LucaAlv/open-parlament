@@ -102,6 +102,16 @@ class HeadingParagraphTests(unittest.TestCase):
                 item, = fields(p(klasse, text))
                 self.assertEqual(item["heading"], "")
 
+    def test_a_top_titel_element_is_kept_and_is_the_heading(self):
+        # 18/1 and 18/2 print every heading so.
+        titel = "<top-titel>Beschlussfassung über die </top-titel><top-titel>–\tGeschäftsordnung  des Bundestages </top-titel>"
+        alone, beside = fields(titel + "<top-titel> </top-titel>", titel + p("T_Beratung", "(Schluss: 12.00 Uhr)"))
+        lines = [("top-titel", "Beschlussfassung über die"), ("top-titel", "–\tGeschäftsordnung des Bundestages")]
+        self.assertEqual(paragraphs(alone), lines)
+        self.assertEqual(paragraphs(beside), lines + [("T_Beratung", "(Schluss: 12.00 Uhr)")])
+        for item in (alone, beside):
+            self.assertEqual(item["heading"], "Beschlussfassung über die – Geschäftsordnung des Bundestages")
+
     def test_a_paragraph_after_a_rede_is_kept_and_chair_and_speech_text_are_not(self):
         item, = fields(p("T_NaS", "Beratung") + REDE.format(inner=p("T_fett", "In der Rede"))
                        + p("J", "Ich schließe die Aussprache.") + p("T_fett", "Dritte Beratung"))
