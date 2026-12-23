@@ -317,6 +317,8 @@ def _strata_counts(rows: Iterable[Mapping[str, str]]) -> dict[str, int]:
 VERDICT_COLUMNS = {"verdict": "verdict", "pattern": "pattern", "action": "action", "evidence": "evidence", "reviewer": "reviewer"}
 #: The columns ``--entries`` reads from a filled sheet.
 ENTRY_COLUMNS = ("protocol", "vote_id", "top_id", "top_occurrence", *VERDICT_COLUMNS)
+#: A column a filled sheet may add: the note of a ``drop`` or ``flag``, which the vote page shows and neither goes without.
+NOTE_COLUMN = "note"
 
 
 def build_sheet(output_dir: Path, seed: int, sample_vorgang: int, sample_xml: int,
@@ -409,14 +411,15 @@ def _verdict_cells(entry: reviewed.Entry | None) -> dict[str, str]:
 
 def read_filled_sheet(path: Path) -> list[dict[str, str]]:
     """The rows of a filled sheet (``#`` lines skipped), each with the
-    ``ENTRY_COLUMNS``, whitespace collapsed."""
+    ``ENTRY_COLUMNS`` and its note ("" without that column), whitespace collapsed."""
     try:
         with path.open(encoding="utf-8", newline="") as handle:
             reader = csv.DictReader((line for line in handle if not line.startswith("#")), delimiter="\t")
             missing = [column for column in ENTRY_COLUMNS if column not in (reader.fieldnames or [])]
             if missing:
                 raise ReviewInputError(f"{path} lacks the column(s) {', '.join(missing)}")
-            return [{column: _cell(row[column]) for column in ENTRY_COLUMNS} for row in reader]
+            return [{**{column: _cell(row[column]) for column in ENTRY_COLUMNS}, NOTE_COLUMN: _cell(row.get(NOTE_COLUMN))}
+                    for row in reader]
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
         raise ReviewInputError(f"the sheet {path} cannot be read: {exc}") from exc
 
@@ -441,7 +444,7 @@ def sheet_entries(rows: Iterable[Mapping[str, str]], source: str, sittings: Mapp
         raw.append({"protocol": row["protocol"], "vote_id": row["vote_id"], "top_id": row["top_id"],
                     "top_occurrence": int(row["top_occurrence"]), "heading_starts": reviewed.heading_start(heading),
                     "page_start": page, "verdict": row["verdict"], "pattern": row["pattern"], "action": row["action"],
-                    "note": "", "evidence": row["evidence"], "reviewer": row["reviewer"], "source": source})
+                    "note": row[NOTE_COLUMN], "evidence": row["evidence"], "reviewer": row["reviewer"], "source": source})
     try:
         return reviewed.check({"entries": raw}, where)
     except reviewed.ReviewedVoteLinksError as exc:
