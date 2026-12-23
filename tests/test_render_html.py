@@ -954,14 +954,15 @@ class TopWordingTests(unittest.TestCase):
                 head, _ = self._head((
                     ("T_NaS", "a) Zweite und dritte Beratung des Entwurfs"), ("T_Drs", "Drucksache 18/8556"),
                     ("T_NaS", "b) Beratung der Beschlussempfehlung"), ("T_NaS", "– zu dem Antrag der Fraktion"), ("T_fett", "Prostitution"),
-                    before, ("T_fett", "Zweite Beratung"), ("T_fett", "dritten Beratung"),
+                    before, ("T_fett", "Zweite Beratung"), ("T_fett", "dritten Beratung"), ("T_fett", "Schlussabstimmung"),
                     ("T_NaS", "Beratung des nächsten Antrags"), ("T_fett", "Dritte Beratung der Eingabe")))
                 rest = "" if before[0] == "T_Drs" else " Regulierung vorlegen"
                 self.assertEqual(self._parts(head), [
                     "Zweite und dritte Beratung des Entwurfs",
                     f"Beratung der Beschlussempfehlung – zu dem Antrag der Fraktion Prostitution{rest}",
                     f"zu dem Antrag der Fraktion Prostitution{rest}",
-                    "Zweite Beratung", "dritten Beratung", "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
+                    "Zweite Beratung", "dritten Beratung", "Schlussabstimmung",
+                    "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
                 self.assertEqual([p.text() for p in head.select(".top-subject")], ["Prostitution", "Dritte Beratung der Eingabe"])
 
     # Value: protects=a correction of an earlier sitting is not shown under the item that happened to be last, and its own text stays with it; fails_when=only a Drucksache sets "Berichtigung" apart, it is set as a subject, or its text opens a part; why_new=20/8 showed it as the subject of a Regierungserklärung, 19/123, 19/135, 19/141, 19/161 and 20/80 as that of an Aktuelle Stunde; 18/204 prints the text in the heading; seam=render_html

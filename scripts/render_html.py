@@ -2487,9 +2487,10 @@ _TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|S
 #: What opens an item of its own even where no Drucksache is printed before it.
 _TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Beratung\b|Wahlvorschl[aä]ge?\b")
 
-#: A reading as the chair calls it later in the sitting ("dritten Beratung"). The Protokoll
-#: prints it bold among the speeches, so it is no title and no part of the item above it.
-_TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung", re.IGNORECASE)
+#: A reading or final vote as the chair calls it later in the sitting ("dritten Beratung").
+#: The Protokoll prints it bold among the speeches, so it is no title and no part of the item
+#: above it.
+_TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung|Schlussabstimmung", re.IGNORECASE)
 
 #: What closes some sittings: a correction to the record of an earlier one, printed bold after
 #: the last item. It is no title either, and its own text can follow it.
