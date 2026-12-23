@@ -3241,6 +3241,11 @@ Done when the chart and the recipe give the same numbers on the same release, an
 
 **Coverage to measure again:** on that store, tagged TOPs hold 91.8, 95.5, 94.5 and 95.2 % of the Reden characters of WP 18 to 21. **Measure this and the figures above again once the two changes to the Politikfeld tags that were in progress on 2026-12-23 are merged: one adds tags to TOPs without one, the other removes some.** No code or published text holds these numbers.
 
+**Left by the ship of recipe r7 (2026-12-23), P3, S:**
+1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
+2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
+3. *`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23. It passes alone and in the full run. Not caused by r7.
+
 **What:** Using the Politikfeld tags, show per Zusammenschluss and per period the share of its Reden (and of its speaking time by characters) that falls under each Politikfeld, and how the share of each Politikfeld in the whole plenary changes over time. Ship as a recipe first, then as a page next to the term series. The page declares a minimum coverage (decision N9, 2026-11-09) and marks a period below it as thin, not drawn as complete. The owner sets the number once the coverage gate has measured the withheld share by words.
 
 **Why:** This answers "which party has which priorities" and "how does attention to a topic change" (PRODUCT.md) from the agenda side, without depending on vocabulary. The term series answers it from the language side. The two complement each other.
