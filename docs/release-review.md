@@ -4,6 +4,7 @@ A main release becomes stable when the owner has run every step below on it and 
 
 **Inputs.**
 - The candidate's release directory `data-<version>/`, checked with `shasum -a 256 -c SHA256SUMS`. Its SQLite is the asset `open-parlament-<version>.sqlite.gz`.
+- The store gate receipt the candidate was published with (`--gate-receipt`, `docs/release-policy.md`): every entry of its `checks` is `true`, its `store_sha256` is the `source_sha256` of the candidate's `datenstand.json`, and its `commit` begins with the `commit` there.
 - The last stable's release directory (none for the first).
 - The source XML of the candidate's sittings: `data/xml/` of the site output directory the release was built from.
 - CPP-BT's newest speech metadata from Zenodo (`CPP-BT_<date>_DE_CSV_Reden_Metadaten.zip`, concept DOI 10.5281/zenodo.4542661, CC0). Download it with the owner's approval, and record its version and SHA-256 in the review record. Never commit it.

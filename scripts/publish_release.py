@@ -6,7 +6,7 @@ Typical use (see scripts/publish_release.sh for the wrapper):
     scripts/publish_release.sh --next-version        # e.g. 2026.11.01
     python scripts/build_site.py ... --data-tag 2026.11.01   # builds the export
     scripts/publish_release.sh --exports-dir <site>/data/exports \
-        --output-dir release --initial
+        --output-dir release --initial --gate-receipt <receipt>
 
 The default is a dry run: it checks the export, writes the release directory
 (``<output-dir>/data-<version>/``) and ends with the step that publishes: this
@@ -20,9 +20,11 @@ is final, ``source_defect`` or ``not_narrowable`` (ADR 0005, "Coverage and the
 bar"), every v1 sitting DIP lists with XML is in the export or on its
 exclusion record (read from the catalog the build left next to the exports
 directory, or ``--catalog``, and then from DIP itself, which needs ``DIP_API_KEY``:
-the saved catalog is as old as the store), and every contested vote link of the export is
+the saved catalog is as old as the store), every contested vote link of the export is
 reviewed (``scripts/reviewed_vote_links.json`` as the export's commit holds it;
-docs/plans/vote-pr-c.md, section 5). This script never pushes, tags or uploads by itself; the only command
+docs/plans/vote-pr-c.md, section 5), and the store gate passed for the export's store at
+its commit (``--gate-receipt``, written by ``validate_store_gate.py``; docs/release-policy.md).
+This script never pushes, tags or uploads by itself; the only command
 that writes to a remote is the ``gh release create`` of ``--publish``.
 
 The release is refused unless its export was built with a release tag, from a
