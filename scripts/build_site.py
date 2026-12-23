@@ -10450,12 +10450,11 @@ def ingest_mdb_roster(
 ) -> dict[str, int]:
     """Fetch the MdBs of each legislative period in ``wahlperioden`` from DIP
     /person and upsert one is_mdb=1 row per person, optionally enriched with
-    abgeordnetenwatch biographical data. Makes the Abgeordnete list complete
-    rather than limited to speakers seen in ingested protocols.
+    abgeordnetenwatch biographical data. It gives each MdB a biography and a
+    page; who sits today is read from the roll calls (_current_members).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
-    JSON list of them, so a WP 18 leaver keeps a roster row and a page while the
-    index of the newest period lists only its members (collect_abgeordnete).
+    JSON list of them, so a WP 18 leaver keeps a roster row and a page.
     ``is_mdb`` stays the roster-source flag (biography authority, ever_mdb); it
     does not mean "member now"."""
     stats = {"fetched": 0, "mdb": 0, "enriched": 0, "skipped_no_id": 0, "superseded": 0}
@@ -11490,7 +11489,7 @@ def render_abgeordnete_index(
     <header class="page-header">
       <div>
         <h1>Abgeordnete</h1>
-        <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
+        <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
       </div>
       <div class="follow-summary">
         <span class="eyebrow">Angezeigt</span>

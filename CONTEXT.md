@@ -71,7 +71,7 @@ Joining records from different sources into one Person: by a shared Personenkenn
 _Avoid_: deduplication (the records are not copies), merging on a guess to fill a page
 
 **Personenseite**:
-The page for one Person who has given at least one Rede or has held a Mandat in any build (a page, once earned, stays available). Only a Person with a current Mandat is shown as an Abgeordnete or Abgeordneter; everyone else is shown as a Redner, with the Sprechrolle they spoke in.
+The page for one Person who has given at least one Rede or has held a Mandat in any build (a page, once earned, stays available). Only a Person with a current Mandat is shown as an Abgeordnete or Abgeordneter; a Person whose Mandat ended is shown as a früheres Mitglied des Bundestages; everyone else is shown as a Redner. The page names the Sprechrolle a Person spoke in. What counts as a current Mandat is in docs/data-methods.md ("Wer heute im Bundestag sitzt").
 _Avoid_: calling every Personenseite an Abgeordnetenprofil, "Abgeordnete" as the heading for all Redner
 
 ### Sittings and their records

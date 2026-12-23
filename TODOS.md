@@ -2422,24 +2422,27 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3 ((a) and (b) P2 if an entry is ever revised)
 **Depends on:** None
 
-### Take the Fraktion of the date in R1, R3 and the head of a Personenseite
+### Take the Fraktion of the date in R1
 
-**What:** R1 and R3 count a Rede or Stimme for the Fraktion of the person's representative record, and the head of a Personenseite shows that Fraktion too. `mdb_zugehoerigkeiten` gives the one of the date, and `person_registry.mandate_owners` gives the person for an MdB id. Use both. Report every figure that moves, old and new.
+**What:** R1 counts the Reden of a Person and Wahlperiode under the Fraktion of the person's representative record. `mdb_zugehoerigkeiten` gives the one of the date, and `person_registry.mandate_owners` gives the person for an MdB id. Use both. Report every figure that moves, old and new.
 
-**Why:** Split off from "Link `mdb_zugehoerigkeiten` to the MP pages" (2026-12-19), because it moves published figures. Before the roll-call names were joined, the head differed from the latest Zugehörigkeit in the table on 8 pages, Sekmen and Pau among them. Since 2026-12-23 Sekmen's reads CDU/CSU, and those of Hollnagel, Nüßlein and Pasemann read "fraktionslos", their last status, where they read AfD, CDU/CSU and AfD (`docs/plans/person-matching/report.md`).
+**Why:** 134 of 2,898 rows of R1 without its LIMIT carry a label that is not, or not only, the Fraktion on the dates of the Reden (counted once on 2026-12-23 on a store of 813 sittings, not rechecked). Example: Helferich in WP 20 stands as AfD, and all his 64 Reden there were given as fraktionslos.
 
-**Effort:** M
+**Context:** The head of a Personenseite and the Abgeordnete list show the latest Zugehörigkeit since 2026-12-24 (`build_site._latest_zugehoerigkeit`). R3 needs nothing: it groups by the group each Stimme counts for (`vote_members.party_id`). R1 was left out because `claude/voting-patterns` changes the lines beside it in `RECIPES`; build it once that branch is merged.
+
+**Effort:** S
 **Priority:** P3
-**Depends on:** None
+**Depends on:** `claude/voting-patterns` merged
 
 ### Mandate on Personenseiten: what the first version leaves open
 
 **What:** Left from the section "Mandate und Zugehörigkeit" and the lists by Wahlperiode (2026-12-19). No current figure or row is wrong because of them.
 
-1. **5 pages say "Nicht zugeordnet"** (29 before the 17 joins of 2026-12-23, `docs/plans/split-mdbs/report.md`; 12 before the roll-call names were joined through the MdB-Stammdaten, `docs/plans/person-matching/report.md`).
+1. **13 pages say "Nicht zugeordnet"** (5 before the 8 MdBs without a Rede got a page on 2026-12-24, see the last point; 29 before the 17 joins of 2026-12-23, `docs/plans/split-mdbs/report.md`; 12 before the roll-call names were joined through the MdB-Stammdaten, `docs/plans/person-matching/report.md`).
    - Mende's page holds 11005304, which is Föhr's. His own is 11005303, which no `mps` row has; the partition needs `own_ids`. The entry is written and waits for the owner: `docs/plans/person-matching/proposed-joins.json`.
-   - ~~7 are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen.~~ **Done 2026-12-23** (one page each). The headings of Hollnagel, Nüßlein and Pasemann now read "fraktionslos" until "Take the Fraktion of the date in R1, R3 and the head of a Personenseite" is done.
+   - ~~7 are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen.~~ **Done 2026-12-23** (one page each). The headings of Hollnagel, Nüßlein and Pasemann read "Früheres Mitglied des Bundestages · zuletzt fraktionslos" since 2026-12-24, their last status.
    - The other 4 have no entry to assign: Naser, Stefan Glaser and Winter entered after the Stand of 29.04.2026, and Königshaus held no Mandat from WP 18 on.
+   - 8 MdBs known from roll calls alone (Trabert, who sits today, Krüger-Leißner, Edathy, Hinz, Jost, Herdan, Wetterich and Florian Jäger) have a page since 2026-12-24. Each fits exactly one MdB of the file (`person_registry._fitting_mdb_ids`), but `mandate_owners` gives a Mandat only to a holder of the Redner-ID, which the Plenarprotokoll never printed for them. Letting it read that fit would fill their section.
    - Not among them: 16 pages that show no section at all although another page under the same name shows the Mandate (the adversarial review of 2026-12-19, matched by name only). They hold only Reden with a Sprechrolle, so `is_mdb` is false and `mandates` is `[]`: Scholz and Pistorius (2 pages each), Svenja Schulze, Faeser, Klöckner, Maas and Altmaier among them. The split is older than the section; see "Placeholder Redner ids put one speaker on two Personenseiten". Michael Müller is no namesake: DIP gives the Rede of the Regierender Bürgermeister in 19/203 to the person of the MdB (7435).
 2. **A record without the Redner-ID gets it only as the first id of its `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 32 entries today put the Redner-ID first, and a test holds the shipped file to it.
 3. **"fraktionslos" can be an absence in the file.** `derive` calls a Mandat day without a membership fraktionslos, and the page repeats it. The file of 29.04.2026 has no such day.
@@ -2469,7 +2472,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 **What:** ADR 0001 says a Rede whose Plenarprotokoll names no Zusammenschluss counts for the speaker's Zugehörigkeit on the date of the Sitzung. The store keeps no membership history: `mps.person_roles_json` is DIP's `funktion` list, and `compact_person` drops DIP's `person_roles` (fraktion and Wahlperiode per role). The Rede therefore counts for the speaker's party as the store holds it. Keep `person_roles`, and let `derive` pick the role of the Rede's Wahlperiode.
 
-**Update 2026-11-01:** `mdb_zugehoerigkeiten` (C1) holds the Zugehörigkeit per day, keyed by the Redner-ID number. With "Take the Fraktion of the date in R1, R3 and the head of a Personenseite", the Rede's date can pick it directly, and DIP's `person_roles` are no longer needed for this.
+**Update 2026-11-01:** `mdb_zugehoerigkeiten` (C1) holds the Zugehörigkeit per day, keyed by the Redner-ID number. With "Take the Fraktion of the date in R1", the Rede's date can pick it directly, and DIP's `person_roles` are no longer needed for this.
 
 **Why:** Measured 2026-09-29: only 1 Rede (20/109 ID2010905000) has neither a Zusammenschluss nor a Sprechrolle, so the approximation costs almost nothing today; `compare_store_values.py` reports the count so it stays visible.
 
@@ -2477,19 +2480,20 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3
 **Depends on:** None
 
-### List MdBs in a government office as Abgeordnete
+### The three groups of the Abgeordnete list: what the first version leaves open
 
-**What:** DIP's `funktion` holds only a person's current office, so 48 WP 21 MdBs whose office is Parl. Staatssekretär (27), Bundesminister (8), Staatsminister (7), Vizepräsident(in) (4) or another government one are not in the roster: the Abgeordnete list has 589 of about 630. Their Mandat shows in DIP only as a `person_roles` entry with a `fraktion` for the Wahlperiode, and not even that for some (Merz, Dobrindt, Dorothee Bär, Wadephul: roles end at WP 20 on 2026-10-30), so DIP alone cannot list all of them; the Bundestag's MdB-Stammdaten (MDB_STAMMDATEN XML, with MDBWP_VON/BIS) can, and would also give Mandat end dates.
+**What:** Left from the list by roll call (2026-12-24, `build_site._current_members`). No row or figure is wrong because of them.
+1. **16 of the 106 rows under "Weitere Rednerinnen und Redner" are the second or third page of somebody in a list above** (14 names, matched by name: Scholz, Pistorius, Klöckner, Faeser, Svenja Schulze, Krings, Ramelow, Maas and others). The page says that this happens. They go when the joins of `docs/plans/person-matching/proposed-joins.json` are applied ("Placeholder Redner ids put one speaker on two Personenseiten").
+2. **The Fraktion buttons name the Fraktionen of the current members only,** so former MdBs of the FDP or the Gruppe BSW cannot be filtered. It was so before.
+3. **Between two roll calls a newcomer stands in neither list,** and in the third one only after a first Rede. The page gives the day of its list and says that later changes are missing.
+4. **The names in the export keep the roll-call order** for an MdB who never spoke ("Trabert, Gerhard" in `mps.display_name`, so in recipe r3 as well); the Personenseite turns it round (`registry.given_name_first`).
+5. **The Überblick on a Personenseite still prints DIP's "Funktionen" and "Wahlperioden"** without naming DIP (item 10 of "Mandate on Personenseiten").
 
-**Why:** They are MdBs (CONTEXT.md) and the list says it is complete.
+**Why:** Item 1 shows one person twice on one page. Items 2 to 5 are gaps a reader can run into.
 
-**Update 2026-11-01:** the MdB-Stammdaten are now in the store (C1). `mdb_zugehoerigkeiten` has a row for every Mandat from WP 18 on, these 48 included, with Mandat dates. The roster rule can take membership from there instead of DIP's `person_roles`; the registry join for party-less Sprechrolle records is still needed.
-
-**Context:** Tried 2026-10-30 with the `person_roles` rule (637 listed) and backed out: the registry's name guesses match on (name, party), and a Rede given as a member of the Bundesregierung has no party, so 29 of the 48 split into an Abgeordnete row without Reden and a separate Redner page with them (5 such splits before). Needs, first, a registry rule that joins a party-less Sprechrolle record to a roster record of the same name (`person_registry.match_rows`, A.2 territory: guard namesakes), then the roster rule (`derive.is_mdb_funktion` plus the Fraktion role, display name = the name segment of DIP's `titel`, Fraktion from the role when the top-level field is empty).
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** None
+**Effort:** S each
+**Priority:** P3
+**Depends on:** Item 1: the owner's decision on the joins
 
 ### Apply the voter-link patch after refetching the WP 18/19 roll-call lists
 
@@ -3361,7 +3365,7 @@ Pre-landing review of 23629a5 (specialists, red team, Claude adversarial; Codex 
 The rule in `derive.refile_vote_members` moved 100 Stimmen in 55 roll-calls (2026-11-05, `docs/plans/e4-refiled-votes-old-new.tsv`). Nothing here moves a known figure:
 1. **`data/bills.json` and a bill page's raw block show the page's `fractions`.** They dump the report's vote as it is, with the `refiled_to` marks beside the counts, so a reader summing `fractions` there gets the Bundestag page's figures, not the store's. No bill page renders group counts. Either give the dump `derive.filed_fractions` or say so in the data docs.
 2. **27 member names (3,073 rows) find no Stammdaten name, and 10 (927 rows) match a name only in another Wahlperiode** (measured 2026-11-05 on the E4 replay, 425,322 rows; the same on the fresh reference store, 2026-11-12). Examples: Dagdelen/Dağdelen, Özoguz/Özoğuz, Merkel "Angela Dorothea"; Wadephul and Kemmer in the second group, with Breilmann and Zschau, who joined after the Stand. They keep the page's group. The cross-check would show a misfiling among them as `shift_between_groups`, and shows none today. A stored link from a vote member to the MdB id (via the registry) would replace the name match.
-3. **`mps.party_id` keeps the page's group on purpose,** because the registry reads it as name-and-party evidence. Passing the corrected group split Pasemann's Reden from his Stimmen and moved Heßenkemper's page in the first replay. So "Fraktion" on a Personenseite can still rest on a misfiled vote row (Kamann, Bülow). Those pages need the Zugehörigkeit from the Stammdaten, which "Take the Fraktion of the date in R1, R3 and the head of a Personenseite" covers.
+3. **`mps.party_id` keeps the page's group on purpose,** because the registry reads it as name-and-party evidence. Passing the corrected group split Pasemann's Reden from his Stimmen and moved Heßenkemper's page in the first replay. ~~So "Fraktion" on a Personenseite can still rest on a misfiled vote row (Kamann, Bülow).~~ **Done 2026-12-24:** the head shows the latest Zugehörigkeit of the Stammdaten. R1 still reads `mps.party_id` ("Take the Fraktion of the date in R1").
 4. **The panel note is plain body text.** Its look belongs to "Apply DESIGN.md to the site".
 
 **Effort:** S
@@ -4038,6 +4042,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- List MdBs in a government office as Abgeordnete, and the head of a Personenseite in "Take the Fraktion of the date in R1, R3 and the head of a Personenseite": 2026-12-24, branch `claude/current-members`. The list holds the 630 MdBs of the newest roll call (588 before) under their latest Fraktion, and former MdBs and other speakers follow in two more tables. What it leaves open is under "The three groups of the Abgeordnete list".
 - "What the ship review of the Puls radar cut notes left (2026-12-18)", items 1 and 3: v0.49.21.0, 2026-12-23, branch `claude/radar-after-cut-dd03c9`. A DIP call after a cut is left out of the radar's trace only where a later printed Tagesordnungspunkt prints its whole title, or a like title and a Drucksache of its decision (`render_html._prints_position`). The reference store's result stays: 604 calls kept, 1 left out (19/55). What the rule still gets wrong is under (7) and (8) of that entry.
 - Check the totals job, the processing record and the host's own logs against the real Uberspace account: v0.49.20.0, 2026-12-22, branch `claude/pensive-sammet-3a162e`. What is left before the first upload is under "Site hosting plan".
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").
