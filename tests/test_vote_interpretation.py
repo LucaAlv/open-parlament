@@ -468,6 +468,62 @@ class DipDecisionEvidenceTests(unittest.TestCase):
         dip.interpret_report_votes(first, [])
         self.assertEqual(first, json.loads(json.dumps(item)))
 
+    # Vote 883 (20/141): the Protokoll file stops before the vote (docs/source-errors.md E16), so DIP's
+    # Vorgangsposition on it stands in the sitting's list and under no TOP. Figures and note verbatim.
+    CUT_NOTE = "550:63:0 (Annahme der Beschlussempfehlung auf Ablehnung)"
+
+    def cut_ballot(self, **fields: object) -> dict:
+        return self.ballot(**{"id": "883", "title": "EU-Gebäuderichtlinie (Beschlussempfehlung)",
+                              "document_numbers": ["20/9305", "20/9559"], "total": {"yes": 550, "no": 63, "abstain": 0, "absent": 123},
+                              "official_result": "accepted", "result_raw": "accepted", "result_source": "official",
+                              "result_scope": "proposition", **fields})
+
+    def replay_cut(self, ballot: dict, positions: object = None, tops: list[dict] | None = None) -> dict:
+        report = {"agenda_items": tops or [], "sitting_votes": [ballot], "api_records": {"vorgangspositionen": positions}}
+        dip.interpret_report_votes(report, [])
+        return ballot
+
+    def test_a_decision_no_top_holds_is_read_from_the_sittings_positions(self) -> None:
+        position = {"id": "645378", "titel": "EU-Gebäuderichtlinie stoppen", "beschlussfassung": [decision(self.CUT_NOTE, "20/9305")]}
+        item = self.replay_cut(self.cut_ballot(), [position])
+        self.assertIs(item["inverted"], True)
+        self.assertEqual(item["inversion_source"], "bundestag-dip-beschlussfassung")
+        self.assertEqual(item["inversion_excerpt"], f"Drucksache 20/9305: {self.CUT_NOTE}")
+        self.assertEqual(derive.vote_outcome(item), "rejected")
+        self.assertEqual((item["result_raw"], item["result_source"], item["result_scope"]), ("accepted", "official", "proposition"))
+
+    def test_the_sittings_positions_count_a_repeated_decision_once_and_a_second_one_as_a_rival(self) -> None:
+        held = {"beschlussfassung": [decision(self.CUT_NOTE, "20/9305")]}
+        top = {"votes": [], "api": {"raw": {"positions": [held]}}}
+        for label, positions, expected in (
+            ("the same decision", [held], True),
+            ("another with that tally", [{"beschlussfassung": [decision(self.CUT_NOTE, "20/1")]}], None),
+        ):
+            with self.subTest(label):
+                item = self.replay_cut(self.cut_ballot(document_numbers=[]), positions, [copy.deepcopy(top)])
+                self.assertIs(item["inverted"], expected)
+
+    def test_a_missing_or_malformed_list_of_the_sittings_positions_adds_nothing(self) -> None:
+        top = {"votes": [], "api": {"raw": {"positions": [{"beschlussfassung": [decision(self.CUT_NOTE, "20/9305")]}]}}}
+        for label, records in (("no api_records", None), ("no list", {}), ("null", {"vorgangspositionen": None}),
+                               ("junk", {"vorgangspositionen": ["not a position", None, 7, {"beschlussfassung": 5}]})):
+            with self.subTest(label):
+                for tops, expected in (([], None), ([copy.deepcopy(top)], True)):
+                    ballot = self.cut_ballot()
+                    report = {"agenda_items": tops, "sitting_votes": [ballot], "api_records": records}
+                    dip.interpret_report_votes(report, [])
+                    self.assertIs(ballot["inverted"], expected)
+
+    def test_the_sittings_positions_give_decisions_and_no_procedure_type(self) -> None:
+        # A TOP ties the position's Vorgang to the vote's Drucksache, so a title read from
+        # the sitting's list would reach the procedure type.
+        top = {"votes": [], "api": {"linked_drucksachen": [{"vorgang_id": "305897", "dokumentnummer": "20/9305"}]}}
+        position = {"vorgang_id": "305897", "titel": "Entwurf eines Gesetzes zur Änderung des Grundgesetzes",
+                    "beschlussfassung": [decision(self.CUT_NOTE, "20/9305")]}
+        item = self.replay_cut(self.cut_ballot(), [position], [top])
+        self.assertIs(item["inverted"], True)
+        self.assertIsNone(item["procedure_type"])
+
 
 class ContradictoryOfficialResultTests(unittest.TestCase):
     """bundestag.de's roll-call box can name the Antrag where the ballot was on the
@@ -782,6 +838,34 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         for item in (v for top in saved["agenda_items"] for v in top["votes"] if v["id"] == "9002"):
             self.assertEqual((item["inverted"], item["inversion_source"], item["inversion_excerpt"]),
                              (True, "bundestag-dip-beschlussfassung", f"Drucksache 20/7777: {note}"))
+
+    def test_a_decision_no_top_holds_reads_the_same_online_and_on_replay(self) -> None:
+        # Vote 883's shape: no TOP of the (cut) Protokoll names the vote or its DIP position.
+        note = "550:63:0 (Annahme der Beschlussempfehlung auf Ablehnung)"
+        positions = self.client.list_all("/vorgangsposition", {})
+        positions.append({"id": "645378", "titel": "Keine weitere Wohnkostenbelastung - EU-Gebäuderichtlinie stoppen",
+                          "beschlussfassung": [{"abstimm_ergebnis_bemerkung": note, "dokumentnummer": "20/9305"}]})
+        self.candidates.append({"id": "883", "date": "2024-03-14", "title": "EU-Gebäuderichtlinie (Beschlussempfehlung)",
+                                "description": "Beschlussempfehlung des Ausschusses zu dem Antrag der Fraktion der AfD",
+                                "document_numbers": ["20/9305", "20/9559"],
+                                "total": {"yes": 550, "no": 63, "abstain": 0, "absent": 123}})
+        parsed = dip.parse_protocol_xml(PROTOCOL_XML)
+        online = self.enrich(parsed)
+        self.assertNotIn("645378", [str(position.get("id")) for top in online["agenda_items"]
+                                    for position in ((top.get("api") or {}).get("raw") or {}).get("positions") or []])
+        (ballot,) = [v for v in online["sitting_votes"] if v["id"] == "883"]
+        values = {key: ballot.get(key) for key in INTERPRETATION_KEYS}
+        self.assertEqual((values["inverted"], values["inversion_source"], values["inversion_excerpt"]),
+                         (True, "bundestag-dip-beschlussfassung", f"Drucksache 20/9305: {note}"))
+        saved = json.loads(json.dumps({key: online[key] for key in ("agenda_items", "sitting_votes", "api_records")}))
+        copies = [v for v in (*saved["sitting_votes"], *saved["api_records"]["sitting_votes"],
+                              *saved["api_records"]["matched_roll_call_votes"]) if v["id"] == "883"]
+        for item in copies:
+            for key in INTERPRETATION_KEYS:
+                item.pop(key, None)
+        dip.interpret_report_votes(saved, parsed["vote_recommendations"])
+        for item in copies:
+            self.assertEqual({key: item.get(key) for key in INTERPRETATION_KEYS}, values)
 
 
 FIELDS = ("inverted", "inversion_source", "inversion_excerpt", "result_raw", "result_source", "result_scope", "debate_url")
