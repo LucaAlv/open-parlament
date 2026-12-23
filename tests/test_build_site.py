@@ -5238,6 +5238,23 @@ class WeekRadarPageTests(unittest.TestCase):
             radar,
         )
 
+    # Value: protects=a radar row and an "Außerdem" entry name the item as the Protokoll and the linked card do, not by its place in the file; fails_when=the label is built from the index ("Tagesordnungspunkt 1" for the card "Tagesordnungspunkt 22" in 21/116); why_new=the fixtures gave every item a top_id equal to its index; seam=none
+    def test_radar_names_an_item_by_its_printed_label(self) -> None:
+        entries = [self._entry("2026-06-10", "21/82", [
+            {**self._item(1, [("SPD", 100)] * 3, [self._pos("K1", "KI-Antrag")]), "top_id": "Tagesordnungspunkt 22"},
+            {**self._item(2, [("SPD", 100)] * 2, [self._pos("K2", "Bahn-Antrag")]), "top_id": "Zusatzpunkt 5"},
+            {**self._item(3, [("SPD", 100)], [self._pos("K3", "Wald-Antrag")]), "top_id": None},
+            {**self._item(4, []), "top_id": "Tagesordnungspunkt 2", "heading": "Fragestunde",
+             "question_formats": ["fragestunde"], "xml_contributions": [{"kind": "fragestunde_frage"}]},
+        ])]
+        radar = self._section(self._render(entries), "radar")
+        self.assertEqual(re.findall(r'radar-open"><a href="[^"]*#(top-\d+)">([^<]*)</a>', radar), [
+            ("top-1", "Mi 10.06. · Tagesordnungspunkt 22 · Debatte im Protokoll öffnen"),
+            ("top-2", "Mi 10.06. · Zusatzpunkt 5 · Debatte im Protokoll öffnen"),
+            ("top-3", "Mi 10.06. · Debatte im Protokoll öffnen"),
+        ])
+        self.assertIn("(Mi 10.06., TOP 2)", radar)
+
     def test_ausserdem_line_formats_only(self) -> None:
         entries = [self._entry("2026-06-10", "21/82", [
             {

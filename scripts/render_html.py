@@ -2678,6 +2678,7 @@ def week_topic_rows(
                         "href": f"{dossier_href}#top-{source_index(item.get('index'))}",
                         "datum": protocol.get("datum"),
                         "index": source_index(item.get("index")),
+                        "top_id": item.get("top_id"),
                     }
                 )
                 continue

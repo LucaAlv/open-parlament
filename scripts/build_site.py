@@ -8226,7 +8226,7 @@ def render_radar_row(
     if row["has_votes"]:
         badge_html = '<a class="badge radar-badge" href="bundestag.html#abstimmen">namentlich abgestimmt</a>'
 
-    foot_parts = [pulse_html.format_sitting_date(row["datum"]), f"Tagesordnungspunkt {row['index']}", "Debatte im Protokoll öffnen"]
+    foot_parts = [pulse_html.format_sitting_date(row["datum"]), derive.clean_text(row["top_id"]), "Debatte im Protokoll öffnen"]
     foot_html = f'<p class="radar-open"><a href="{href}">{" · ".join(esc(part) for part in foot_parts if part)}</a></p>'
 
     width = row["speech_count"] / peak * 100 if peak else 0.0
@@ -8325,7 +8325,8 @@ def render_radar_also(radar: dict[str, Any]) -> str:
     esc = pulse_html.esc
     formats = []
     for item in radar["formats"]:
-        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), f"TOP {item['index']}") if p)
+        label = re.sub(r"^Tagesordnungspunkt(?= )", "TOP", derive.clean_text(item["top_id"]))
+        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), label) if p)
         counts = pulse_html.format_question_counts(item["speech_count"], item["contribution_counts"])
         share = f" · {pulse_html.format_percent(item['share'])}" if item["speech_count"] else ""
         formats.append(
