@@ -853,12 +853,15 @@ class TopWordingTests(unittest.TestCase):
         self.assertEqual(self._parts(head), [
             "Beratung des Antrags der Fraktion der SPD Industriekultur fördern hier: Verhaltenskodex",
             "Beratung des Antrags der Fraktion der FDP Bosnien und Herzegowina"])
-        head, _ = self._head((
+        printed = (
             ("T_NaS", "\t\tb)\tBeratung des Antrags der Fraktion Die Linke"), ("T_fett", "\t\t\tFreie Kulturorte stärken"),
-            ("T_ZP_NaS", "\tZP 2\tBeratung des Antrags der Fraktion der SPD"), ("T_fett", "\t\tRundfunk stärken")))
-        self.assertEqual(self._parts(head), [
-            "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken", "Rundfunk stärken"])
-        self.assertNotIn("ZP 2", head.text())
+            ("T_ZP_NaS", "\tZP 2\tBeratung des Antrags der Fraktion der SPD"), ("T_fett", "\t\tRundfunk stärken"))
+        for paragraphs in (printed, [(klasse, " ".join(text.split())) for klasse, text in printed]):
+            with self.subTest(tabs="\t" in paragraphs[0][1]):
+                head, _ = self._head(paragraphs)
+                self.assertEqual(self._parts(head), [
+                    "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken", "Rundfunk stärken"])
+                self.assertNotIn("ZP 2", head.text())
 
     # Value: protects=the tabs the Protokoll prints decide what stands under a – or an a); fails_when=an unmarked paragraph stays in the entry before it although it is printed further left; why_new=37 of 5,987 unmarked paragraphs in tabbed TOPs stand elsewhere without them, and every newer protocol prints tabs; seam=render_html
     def test_the_printed_tabs_decide_what_belongs_to_an_entry(self) -> None:

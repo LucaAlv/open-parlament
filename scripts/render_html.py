@@ -2491,7 +2491,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     paragraphs = item.get("heading_paragraphs") or []
     heading = derive.clean_text(item.get("heading"))
     classes = validate_dip_protocol.heading_classes(paragraphs)
-    if not heading or validate_dip_protocol.joined_heading(paragraphs) != heading:
+    if validate_dip_protocol.joined_heading(paragraphs) != heading:
         return []
     if len(heading) <= TOP_TITLE_CHARS and sum(p["klasse"] in classes for p in paragraphs) == 1:
         return []
