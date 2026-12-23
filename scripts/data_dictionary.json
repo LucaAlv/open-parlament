@@ -29,7 +29,7 @@
           "license": "eigene-metadaten-zuordnung"
         },
         "source": {
-          "meaning": "Herkunft der Dokumentverknüpfung: xml für im Protokoll genannte Drucksache, api für DIP-verknüpfte Drucksache.",
+          "meaning": "Herkunft der Dokumentverknüpfung: xml für eine Drucksache, die das Protokoll unter dem Tagesordnungspunkt verlinkt oder in dessen Überschriftszeilen als Text druckt (sieben gelistete Druckfehler sind berichtigt; docs/data-methods.md), api für DIP-verknüpfte Drucksache.",
           "unit": "Textcode xml oder api.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Dokument-/Vorgangsreferenz mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
