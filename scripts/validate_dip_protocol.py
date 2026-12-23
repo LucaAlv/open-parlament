@@ -4310,10 +4310,10 @@ def dip_decisions_on_vote(
     """The decisions DIP records on this ballot, and whether they may say what it was
     on. Its exact tally and a shared Drucksache prove which vote a decision speaks of.
     Without a shared one the tally alone must do, so it must occur once among the
-    sitting's decisions and once among its votes: enough for a vote with no document
-    numbers (638). Where the vote names other Drucksachen than the decision (469 lists
-    the bill, DIP the Änderungsantrag), that gives the outcome but not the subject, and
-    nothing where the decision's Drucksache is another vote's (300).
+    sitting's decisions and once among its votes, and the decision's Drucksache must
+    not be another vote's (300). That is enough for a vote with no document numbers
+    (638). Where the vote names other Drucksachen than the decision (469 lists the
+    bill, DIP the Änderungsantrag), it gives the outcome but not the subject.
     A count the vote does not give is unknown: it equals no decision's count, and a
     rival vote missing a count may still be the one the decision speaks of."""
     def tally_of(candidate: dict[str, Any]) -> tuple[int | None, ...]:
@@ -4331,7 +4331,7 @@ def dip_decisions_on_vote(
         return shared, True
     if len(fitting) != 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
         return [], False
-    if numbers and any(fitting[0].numbers & set(other.get("document_numbers") or []) for other in sitting_votes):
+    if any(fitting[0].numbers & set(other.get("document_numbers") or []) for other in sitting_votes):
         return [], False
     return fitting, not numbers
 

@@ -4091,8 +4091,8 @@ _TABLE_SOURCE_DERIVED = (
 )
 
 
-# The outcome is mostly computed here from the counts (vote_result); only a
-# minority is read off bundestag.de's Beschluss text, so the column is derived.
+# The outcome is chosen here from three sources (vote_result), and DIP's word on
+# the Vorlage is turned into the ballot's, so the column is derived.
 _COLUMN_SOURCE_DERIVED = {
     ("votes", "result_raw"),
     ("votes", "result_source"),
