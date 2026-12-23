@@ -372,7 +372,6 @@ def initialize(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS proceeding_positions (
           id TEXT PRIMARY KEY NOT NULL,
           proceeding_id TEXT REFERENCES proceedings(id) ON DELETE CASCADE,
-          agenda_item_id TEXT REFERENCES agenda_items(id) ON DELETE SET NULL,
           position_type TEXT,
           proceeding_type TEXT,
           title TEXT,
@@ -404,6 +403,16 @@ def initialize(conn: sqlite3.Connection) -> None:
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(herausgeber, document_number)
+        );
+
+        -- DIP lists one position under every Tagesordnungspunkt it was debated
+        -- with (the Haushaltsgesetz under several Einzelpläne): one row per item,
+        -- rank its place in that item's DIP list, from 1.
+        CREATE TABLE IF NOT EXISTS agenda_item_positions (
+          agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
+          proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
+          rank INTEGER NOT NULL,
+          PRIMARY KEY (agenda_item_id, proceeding_position_id)
         );
 
         CREATE TABLE IF NOT EXISTS agenda_item_documents (
@@ -736,6 +745,7 @@ def initialize(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_contributions_mp ON contributions(mp_id);
         CREATE INDEX IF NOT EXISTS idx_contributions_agenda_item ON contributions(agenda_item_id);
         CREATE INDEX IF NOT EXISTS idx_positions_proceeding ON proceeding_positions(proceeding_id);
+        CREATE INDEX IF NOT EXISTS idx_agenda_item_positions_position ON agenda_item_positions(proceeding_position_id);
         CREATE INDEX IF NOT EXISTS idx_vote_proceedings_proceeding ON vote_proceedings(proceeding_id);
         CREATE INDEX IF NOT EXISTS idx_vote_members_mp ON vote_members(mp_id);
         CREATE INDEX IF NOT EXISTS idx_vote_members_party ON vote_members(party_id);
@@ -1452,7 +1462,7 @@ def persist_positions(
     vorgang_cache: dict[str, Any] | None = None,
 ) -> None:
     cached_vorgaenge = (vorgang_cache or {}).get("vorgaenge") or {}
-    for position in (item.get("api") or {}).get("positions") or []:
+    for rank, position in enumerate((item.get("api") or {}).get("positions") or [], 1):
         proceeding_id = clean(position.get("vorgang_id"))
         position_id = clean(position.get("id"))
         if proceeding_id:
@@ -1488,14 +1498,13 @@ def persist_positions(
         conn.execute(
             """
             INSERT INTO proceeding_positions(
-              id, proceeding_id, agenda_item_id, position_type, proceeding_type,
+              id, proceeding_id, position_type, proceeding_type,
               title, document_kind, activity_count, document_number, page, page_start,
               page_end, pdf_url, xml_url, mitberaten_json, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               proceeding_id = excluded.proceeding_id,
-              agenda_item_id = excluded.agenda_item_id,
               position_type = excluded.position_type,
               proceeding_type = excluded.proceeding_type,
               title = excluded.title,
@@ -1513,7 +1522,6 @@ def persist_positions(
             (
                 position_id,
                 proceeding_id,
-                agenda_item_id,
                 clean(position.get("vorgangsposition")),
                 clean(position.get("vorgangstyp")),
                 clean(position.get("titel")),
@@ -1529,6 +1537,11 @@ def persist_positions(
                 now,
                 now,
             ),
+        )
+        conn.execute(
+            "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
+            "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
+            (agenda_item_id, position_id, rank),
         )
 
 

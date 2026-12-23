@@ -103,6 +103,8 @@ Einen Fehler, den mindestens zwei geprüfte Verknüpfungen teilen, behebt die Re
 
 Unter 64 zufällig gezogenen einfachen Verknüpfungen (eine Abstimmung, ein Tagesordnungspunkt, über eine Drucksache) fand die Prüfung keinen Fehler; die Fehlerquote der nicht geprüften einfachen Verknüpfungen liegt damit bei 95 % Sicherheit unter 4,6 %. Die Regel für den Aufruf (Schritt 2) fand außerhalb der Stichprobe 2 weitere falsche Verknüpfungen und band beide Abstimmungen an ihren Abschnitt. Vor einer Veröffentlichung braucht jede Verknüpfung einer Abstimmung, die ein späterer Schritt einordnete oder die die Regel mit mehreren Tagesordnungspunkten verknüpft, einen geprüften Eintrag in `scripts/reviewed_vote_links.json`; entfernt ein Eintrag eine von mehreren Verknüpfungen, braucht jede verbleibende weiterhin ihren.
 
+**Vorgänge und Tagesordnungspunkte.** Eine Zeile in `agenda_item_positions` verknüpft einen Tagesordnungspunkt mit einer Vorgangsposition, die DIP zu dieser Beratung führt. Eine Position kann unter mehreren Tagesordnungspunkten einer Sitzung stehen; im Bestand vom 2026-12-19 sind das 80 von 11.590 Positionen, vor allem solche der Haushaltsgesetze und Finanzpläne, die der Bundestag nach Einzelplänen berät. Unter einem Tagesordnungspunkt können umgekehrt mehrere Vorgänge stehen. Wer Reden je Vorgang zählt, zählt eine Rede dann für jeden von ihnen.
+
 ## Sitzzahlen
 
 > **Zugehörigkeit**: “An MdB's membership in one Zusammenschluss over a date range. An MdB has at most one Zugehörigkeit at any date, and none while fraktionslos.”

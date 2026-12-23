@@ -159,7 +159,8 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, etwa Gesetzgebungsverfahren, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
-    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API.",
+    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position in der DIP-Liste des Tagesordnungspunkts. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), fehlt (no_passage) oder der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -4546,7 +4547,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "       substr(MIN(printf('%09d', " + _sitting_number_sql("p") + ") || p.document_number), 10) AS erste_drucksache\n"
             "FROM proceedings pr\n"
             "JOIN proceeding_positions pp ON pp.proceeding_id = pr.id\n"
-            "JOIN agenda_items ai ON ai.id = pp.agenda_item_id\n"
+            "JOIN agenda_item_positions link ON link.proceeding_position_id = pp.id\n"
+            "JOIN agenda_items ai ON ai.id = link.agenda_item_id\n"
             "JOIN speeches s ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "GROUP BY pr.id, wahlperiode\n"
@@ -4563,9 +4565,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "sitzungen", "meaning": "Anzahl unterschiedlicher Sitzungen dieser Wahlperiode mit verknüpftem TOP und mindestens einer Rede zu diesem Vorgang.", "align": "num"},
         ),
         "depends_on": None,
-        "caveat": "Je Wahlperiode gezählt, die jüngste zuerst.",
+        "caveat": (
+            "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
+            "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
+            "berät, werden alle Reden zu diesen Einzelplänen zugerechnet."
+        ),
         "method": (
-            "Nur Verknüpfungen über proceeding_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
+            "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
             "Wahlperioden erscheint mit einer Zeile je Wahlperiode. Die erste Sitzung ist die mit der kleinsten "
             "Sitzungsnummer als Zahl (21/99 vor 21/100). Reihenfolge: Wahlperiode absteigend, dann Reden, dann "
             "Sitzungen absteigend, dann Kennung. " + _WP_LIMIT_METHOD + " Die CSV folgt der SQL-Projektion; das HTML "

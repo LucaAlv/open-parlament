@@ -44,6 +44,23 @@ def add_vote(conn: sqlite3.Connection, vote_id: str, *agenda_items: str) -> None
         conn.execute("INSERT INTO agenda_item_votes (agenda_item_id, vote_id, basis) VALUES (?, ?, 'drucksache_xml')", (item_id, vote_id))
 
 
+def add_position(conn: sqlite3.Connection, position_id: str, *agenda_items: str) -> None:
+    """A DIP position of Vorgang pr1 under each of `agenda_items`."""
+    conn.execute(
+        "INSERT INTO proceeding_positions (id, proceeding_id, created_at, updated_at) VALUES (?, 'pr1', ?, ?)",
+        (position_id, STAMP, STAMP),
+    )
+    for item_id in agenda_items:
+        conn.execute("INSERT INTO agenda_item_positions (agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, 1)", (item_id, position_id))
+
+
+def add_speech(conn: sqlite3.Connection, number: str, item_id: str) -> None:
+    conn.execute(
+        "INSERT INTO speeches (id, protocol_id, agenda_item_id, sequence, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
+        (f"s-{item_id}", f"p{number}", item_id, STAMP, STAMP),
+    )
+
+
 class RecipeProtocolOrderTests(unittest.TestCase):
     def test_a_vote_in_two_sittings_belongs_to_the_numerically_first_one(self) -> None:
         conn = store()
@@ -79,17 +96,23 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         add_sitting(conn, "21/99", "a99")
         conn.execute("INSERT INTO proceedings (id, title, created_at, updated_at) VALUES ('pr1', 'T', ?, ?)", (STAMP, STAMP))
         for item_id in ("a100", "a99"):
-            conn.execute(
-                "INSERT INTO proceeding_positions (id, proceeding_id, agenda_item_id, created_at, updated_at) VALUES (?, 'pr1', ?, ?, ?)",
-                (f"pp-{item_id}", item_id, STAMP, STAMP),
-            )
-            conn.execute(
-                "INSERT INTO speeches (id, protocol_id, agenda_item_id, sequence, created_at, updated_at) "
-                "VALUES (?, ?, ?, 1, ?, ?)",
-                (f"s-{item_id}", "p" + ("21/100" if item_id == "a100" else "21/99"), item_id, STAMP, STAMP),
-            )
+            add_position(conn, f"pp-{item_id}", item_id)
+            add_speech(conn, "21/100" if item_id == "a100" else "21/99", item_id)
         row = conn.execute(build.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
         self.assertEqual((row["erste_drucksache"], row["sitzungen"]), ("21/99", 2))
+
+    # Value: protects=r5 counts the Reden of every Tagesordnungspunkt a DIP position lies under, each Rede once, though two positions of the Vorgang share an item; fails_when=r5 reads one item per position, so a Finanzplan debated with 18 Einzelpläne counts the last one's Reden; why_new=13 Vorgänge were undercounted (Finanzplan 2026 bis 2030: 79 of 363 Reden); seam=recipe r5
+    def test_a_position_under_several_items_counts_the_reden_of_each(self) -> None:
+        conn = store()
+        self.addCleanup(conn.close)
+        add_sitting(conn, "21/99", "a1", "a2", "a3")
+        conn.execute("INSERT INTO proceedings (id, title, created_at, updated_at) VALUES ('pr1', 'T', ?, ?)", (STAMP, STAMP))
+        add_position(conn, "pp-1", "a1", "a2")
+        add_position(conn, "pp-2", "a2")
+        for item_id in ("a1", "a2", "a3"):
+            add_speech(conn, "21/99", item_id)
+        row = conn.execute(build.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
+        self.assertEqual((row["reden"], row["sitzungen"]), (2, 1))
 
 
 if __name__ == "__main__":

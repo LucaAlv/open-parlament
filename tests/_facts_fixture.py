@@ -228,21 +228,24 @@ def seed_weeks(
                             )
                             conn.execute(
                                 """
-                                INSERT INTO proceeding_positions(id, proceeding_id, agenda_item_id,
+                                INSERT INTO proceeding_positions(id, proceeding_id,
                                                                  proceeding_type, title, mitberaten_json,
                                                                  created_at, updated_at)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
                                 """,
                                 (
-                                    str(9000000 + index * 10000 + item_index * 10 + offset),
+                                    position_id := str(9000000 + index * 10000 + item_index * 10 + offset),
                                     proceeding_id,
-                                    agenda_item_id,
                                     proceeding_type,
                                     title,
                                     json.dumps(item.get("mitberaten", []) if offset == 0 else []),
                                     now,
                                     now,
                                 ),
+                            )
+                            conn.execute(
+                                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?)",
+                                (agenda_item_id, position_id, offset + 1),
                             )
 
                 speaker = spec.get("speaker", DEFAULT_SPEAKER)

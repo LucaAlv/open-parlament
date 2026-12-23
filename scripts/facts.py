@@ -105,18 +105,19 @@ WITHHELD_NO_TOPIC = "no_topic"
 WITHHELD_BELOW_FLOOR = "below_floor"
 
 # The lead proceeding of an agenda item: a Gesetzgebung position first, then the
-# lowest proceeding_positions.id. A simplified form of topic_identity's rule (it
+# lowest proceeding_positions.id, among all positions DIP lists under the item
+# (agenda_item_positions). A simplified form of topic_identity's rule (it
 # reads no ``mitberaten`` twins and has no equal_weight case; TODOS.md, "One
 # rule for a Tagesordnungspunkt's Thema"), so the two can name different Themen. Shared
 # verbatim by the two metrics that name a topic; each metric's ``sql`` stays a
 # complete, runnable statement because it is what the week page shows.
 LEAD_POSITION_CTE = (
     "WITH ranked_positions AS (\n"
-    "  SELECT pp.agenda_item_id AS agenda_item_id, pp.title AS title,\n"
+    "  SELECT link.agenda_item_id AS agenda_item_id, pp.title AS title,\n"
     "         (CASE WHEN pp.proceeding_type = 'Gesetzgebung' THEN 0 ELSE 1 END) * 100000000000\n"
     "           + CAST(pp.id AS INTEGER) AS ord\n"
-    "  FROM proceeding_positions pp\n"
-    "  WHERE pp.agenda_item_id IS NOT NULL AND TRIM(COALESCE(pp.title, '')) <> ''\n"
+    "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
+    "  WHERE TRIM(COALESCE(pp.title, '')) <> ''\n"
     "),\n"
     "lead_position AS (\n"
     "  SELECT agenda_item_id, title, MIN(ord) AS ord FROM ranked_positions GROUP BY agenda_item_id\n"
@@ -133,16 +134,16 @@ LEAD_POSITION_CTE = (
 # only when nothing else is there: derive.debated_vorgang is the same rule.
 SINGLE_VORGANG_CTE = (
     "WITH item_vorgaenge AS (\n"
-    "  SELECT pp.agenda_item_id AS agenda_item_id, pp.proceeding_id AS vorgang_id,\n"
+    "  SELECT link.agenda_item_id AS agenda_item_id, pp.proceeding_id AS vorgang_id,\n"
     "         pp.title AS title, pp.proceeding_type AS proceeding_type\n"
-    "  FROM proceeding_positions pp\n"
-    "  WHERE pp.agenda_item_id IS NOT NULL AND pp.proceeding_id IS NOT NULL\n"
+    "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
+    "  WHERE pp.proceeding_id IS NOT NULL\n"
     "  UNION\n"
-    "  SELECT pp.agenda_item_id, CAST(json_extract(twin.value, '$.id') AS TEXT),\n"
+    "  SELECT link.agenda_item_id, CAST(json_extract(twin.value, '$.id') AS TEXT),\n"
     "         json_extract(twin.value, '$.titel'), json_extract(twin.value, '$.vorgangstyp')\n"
-    "  FROM proceeding_positions pp, json_each(pp.mitberaten_json) twin\n"
-    "  WHERE pp.agenda_item_id IS NOT NULL\n"
-    "    AND TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
+    "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id,\n"
+    "       json_each(pp.mitberaten_json) twin\n"
+    "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
     "),\n"
     "item_counts AS (\n"
     "  SELECT agenda_item_id,\n"
@@ -218,6 +219,8 @@ _MALFORMED_NUMBER = (
 # The metrics over speeches are at version 2 since A1 (2026-09-30): ``speeches``
 # holds Reden only, so Kurzinterventionen, Erwiderungen and the Fragen and
 # Antworten of a Befragung no longer count as Reden and their inputs changed.
+# The three that read an item's DIP positions went up once more on 2026-12-23:
+# a position listed under several items had been stored under the last one only.
 REGISTRY: tuple[dict[str, Any], ...] = (
     {
         "id": "knappste-abstimmung",
@@ -308,7 +311,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "laengste-debatte",
-        "version": 2,
+        "version": 3,
         "title": "Die längste Debatte der Woche",
         "unit": "Zeichen",
         "direction": "max",
@@ -343,7 +346,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "laengste-rede",
-        "version": 2,
+        "version": 3,
         "title": "Die längste Rede der Woche",
         "unit": "Zeichen",
         "direction": "max",
@@ -610,8 +613,10 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
     {
         "id": "meistdiskutierter-vorgang",
         # Version 3 (2026-10-30): only Tagesordnungspunkte about one Vorgang
-        # count; v2 credited a bundled item's Reden to its lead Vorgang.
-        "version": 3,
+        # count; v2 credited a bundled item's Reden to its lead Vorgang. Version 4
+        # (2026-12-23): every item keeps all its positions, so an Einzelplan debated
+        # with Haushaltsgesetz and Finanzplan is bundled wherever DIP lists both.
+        "version": 4,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
         "direction": "max",

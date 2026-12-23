@@ -245,6 +245,27 @@ class ParagraphMigrationTests(unittest.TestCase):
 
 
 class PersistReportTests(unittest.TestCase):
+    # Value: protects=a DIP position listed under several Tagesordnungspunkte (the Haushaltsgesetz under several Einzelpläne) keeps a link to each, with its place in that item's DIP list; fails_when=the position row carries one agenda_item_id and the last item persisted overwrites the others; why_new=80 stored positions had lost 153 of their links; seam=persist_report to SQL
+    def test_one_position_under_three_items_keeps_three_links(self):
+        report = json.loads((FIXTURES / "report.json").read_text())
+        shared = report["agenda_items"][0]["api"]["positions"][0]
+        own = {**shared, "id": "pos-9", "vorgang_id": "v9", "titel": "Einzelplan"}
+        report["agenda_items"].append({**report["agenda_items"][1], "index": 3, "top_id": "T3", "xml_speakers": [], "xml_contributions": []})
+        for item, positions in zip(report["agenda_items"], ([shared], [own, shared], [shared, shared])):
+            item.setdefault("api", {})["positions"] = positions
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            for _refresh in range(2):
+                pulse_store.persist_report(conn, report)
+                rows = conn.execute(
+                    "SELECT ai.top_id, link.proceeding_position_id, link.rank FROM agenda_item_positions link "
+                    "JOIN agenda_items ai ON ai.id = link.agenda_item_id ORDER BY ai.item_index, link.rank"
+                ).fetchall()
+                self.assertEqual([tuple(row) for row in rows],
+                                 [("T1", "pos-1", 1), ("T2", "pos-9", 1), ("T2", "pos-1", 2), ("T3", "pos-1", 1)])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM proceeding_positions").fetchone()[0], 2)
+
     def test_persist_report_writes_expected_graph_and_is_idempotent(self) -> None:
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
 
