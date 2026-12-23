@@ -919,7 +919,7 @@ class TopWordingTests(unittest.TestCase):
         self.assertEqual([p.text() for p in head.select(".top-subject")], [
             "Getrennt leben", "Wohl des Kindes", "Wahl der Mitglieder des Beirats"])
 
-    # Value: protects=text that continues an item after its bold title stays with that item; fails_when=every plain paragraph after a bold one opens a part; why_new=19/107 showed each KOM number over the next proposal, 20/63 the § 96 Bericht outside a), and 320 an Aktuelle Stunde as two items; seam=render_html
+    # Value: protects=text that continues an item after its bold title stays with that item; fails_when=every plain paragraph after a bold one opens a part; why_new=19/107 showed each KOM number over the next proposal, 20/63 the § 96 Bericht outside a), 320 an Aktuelle Stunde as two items, and 19/68 TOP 29 the title of f) under a false b); seam=render_html
     def test_text_after_a_bold_title_stays_with_its_item(self) -> None:
         cases = (
             ((("T_NaS", "Beratung der Beschlussempfehlung"), ("T_fett", "zu dem Vorschlag zum Kraftverkehr"), ("T_NaS", "KOM(2017) 281 endg."),
@@ -933,6 +933,11 @@ class TopWordingTests(unittest.TestCase):
               "Beratung der Unterrichtung Alterssicherungsbericht und Gutachten des Sozialbeirats"]),
             ((("T_fett", "Aktuelle Stunde"), ("T_NaS", "auf Verlangen der Fraktion der AfD"), ("T_fett", "Industriepolitik")),
              ["Aktuelle Stunde auf Verlangen der Fraktion der AfD Industriepolitik"]),
+            ((("T_NaS", "f) Beratung des Antrags"), ("T_fett", "zu dem Vorschlag für eine Richtlinie"), ("T_fett", "hier: a) Stellungnahme"),
+              ("T_fett", "b) Politischer Dialog"), ("T_fett", "Mehr Verbraucherschutz"), ("T_Drs", "Drucksache 19/6105"),
+              ("T_NaS", "ZP 9 a) Beratung des Antrags"), ("T_fett", "Tiefenprüfung"), ("T_Drs", "Drucksache 19/6063"), ("T_fett", "b) Einzelplan 19")),
+             ["Beratung des Antrags zu dem Vorschlag für eine Richtlinie hier: a) Stellungnahme b) Politischer Dialog Mehr Verbraucherschutz",
+              "Beratung des Antrags Tiefenprüfung", "Einzelplan 19"]),
             ((("T_NaS", "– zu dem Antrag"), ("T_fett", "Entlastung"), ("T_NaS", "– zu der Unterrichtung"), ("T_fett", "Bemerkungen"),
               ("T_NaS", "– Weitere Prüfungsergebnisse –")),
              ["– zu dem Antrag Entlastung – zu der Unterrichtung Bemerkungen – Weitere Prüfungsergebnisse –",

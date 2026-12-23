@@ -2532,7 +2532,10 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         subject = paragraph["klasse"] == "T_fett"
         text = derive.clean_text(paragraph["text"])
         match = _TOP_MARKER.match(text)
-        marker, dash = match["marker"].strip(), match["dash"]
+        marker, dash, start = match["marker"].strip(), match["dash"], match.end()
+        if part and marker and subject and after_subject and not after_reference:
+            # "b)" printed bold right below "hier: a)" (19/68): a list inside the title, no item.
+            marker, dash, start = "", None, 0
         reference = bool(_TOP_REFERENCE.match(text))
         reading = bool(_TOP_READING.fullmatch(text))
         apart = reading or bool(_TOP_CORRECTION.fullmatch(text))
@@ -2553,7 +2556,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
                 or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
             ):
                 part = None
-        elif dash and not entries and after_reference and _TOP_NEW_ITEM.match(text[match.end():]):
+        elif dash and not entries and after_reference and _TOP_NEW_ITEM.match(text[start:]):
             # The first of several bills, after an item that has no dash of its own.
             part = None
         if marker or not part:
@@ -2565,7 +2568,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
             part["content"].append(entry)
         (entry or part)["content"].append({
             "subject": subject and not reference and not apart,
-            "text": text[match.end():],
+            "text": text[start:],
         })
         # The next item can follow a reading as it follows a Drucksache.
         after_subject, after_reference = subject, reference or reading
