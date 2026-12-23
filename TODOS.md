@@ -2165,7 +2165,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - **Non-ASCII digits.** `_document_number_order` and `period_sort_key` test `str.isdigit()`, which accepts digits such as "²", and then call `int()`, which fails on them. A record entry like "18/²0" would stop the render. `facts.wahlperiode` raises ValueError rather than FactsError on "²/1". No real number has such a digit.
 - **Print while filtered.** A page printed with one Wahlperiode chosen prints only that group, and only the count line („214 von 806 Sitzungen mit Dossier“) says so on paper. The print rule hides the buttons but keeps the filter's hiding rules. Decide whether print shows every group or names the chosen Wahlperiode (ship review of 2026-12-18).
 - **Demo builder and a malformed record.** `render_site` now loads the exclusion record itself. `scripts/build_demo_site.py` calls it without `coverage_exclusions_readable`, and `CoverageExclusionsError` is not in `PIPELINE_ERRORS`, so a malformed `data/coverage-exclusions.json` in a demo output directory ends in a traceback rather than the named error. The demo output holds no record today. Load the record once in the caller and pass it in, or catch the error in the demo builder (ship review of 2026-12-18).
-- **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white, and `.warn` keeps its light-mode `#8a4a00`.
+- **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white. ~~`.warn` keeps its light-mode `#8a4a00`.~~ Done 2026-12-23, with the „Öffnen“ button.
 - **Test hygiene.** `test_without_exclusions_the_page_is_silent_about_them` only bans two words. Two CSS tests match the stylesheet with regexes, and the browser check's print step covers what they miss. `PeriodOrderTests._protocol` is no longer used.
 - **Wording.** In `docs/project-documentation.md`, the `overview.html` row says the filter appears with "more than one" Wahlperiode. One Wahlperiode plus "unbekannt" also gets it.
 - **Outline contrast.** The light-mode button outline (#85878C) is 3.38:1 on `--paper` #f7f8fa. DESIGN.md gives slip-edge 3.59:1, on its own paper colour.
@@ -2186,7 +2186,15 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 7. The Wochenradar's last fallback title „Tagesordnungspunkt <index>“ (`render_html.py`, `lead_title`) prints the item's position in the file, which reads like the Bundestag's own number.
 8. 11 agenda cards are titled „Geschaeftsordnung“, the spelling stored in the label. It stood in the eyebrow before and is now the `<h2>`. Check the source's spelling before changing the label or its display.
 10. Browsers without `::details-content` still print three closed lists as their summary line alone: the dossier's `.cut-list` (`render_html.py`), the Puls `.spark-table` and the Sitzungen page's `.excluded-sittings` (`build_site.py`). The comments there accept this as progressive enhancement; decide whether it stays so or a `beforeprint` handler should open them.
-11. Two vote pills on the sitting pages have too little contrast in the light theme, on screen and in print: white on the fill is 4.24:1 for „enthalten“ (`.vote-abstain`) and 3.69:1 for „nicht abgegeben“ (`.vote-absent`), under the 4.5:1 that text this size needs (`render_html.py`).
+11. Two vote pills on the sitting pages have too little contrast in the light theme, on screen and in print: white on the fill is 4.24:1 for „enthalten“ (`.vote-abstain`) and 3.69:1 for „nicht abgegeben“ (`.vote-absent`), under the 4.5:1 that text this size needs (`render_html.py`). In print this holds only when backgrounds are printed; without them see item 13.
+
+Found by the review of `claude/display-correctness` (2026-12-23). None prints a false figure or sentence; 12 to 14 predate that branch.
+
+12. A Rede under an agenda item without a heading is titled only „Tagesordnungspunkt“ on the Personenseiten: 4,439 rows on 1,043 pages, e.g. the Reden under „Einzelplan 10“ on 21/93. `render_abgeordnete_detail` (`build_site.py`) falls back to that word instead of the label, as `listed_label_and_title` does elsewhere. The query in `collect_abgeordnete` does not select `ai.top_id`; adding it also adds a field to `data/abgeordnete.json`.
+13. The four vote counts beside the result pill (`.vote-pill`: ja, nein, enthalten, nicht abgegeben, `render_html.py`) print pale grey, 2.3:1, where the browser prints no backgrounds, e.g. TOP 13 of 21/37. The print rule in `VOTE_RESULT_BADGE_CSS` covers only `.vote-result`; the counts could get the same outline.
+14. The badge „Aus Plenarprotokollen“ on puls.html is 1.55:1 in dark mode. The shared dark rule sets the text colour of `.feature-state` (`render_html.py`), but its light fill (`build_site.py`) has no dark rule.
+15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`build_site.py`).
+16. No test reads the label beside a heading in „Meiste Reden“ (`<span class="row-top">`, `render_html.py`). With it always empty, 7,877 of 8,296 rows would lose their label and 1,098 rendering tests still pass. One assertion on an item with a label and a heading would do, next to the row without a heading in `tests/test_render_html.py`.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
@@ -2205,6 +2213,11 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **What is left: pinned or old inputs** (found by /land on part 2). No default build of the reference store prints a wrong figure or a false sentence because of these. With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
 
 **Seen while fixing points 1 to 3 (2026-12-23), not fixed:** with an older `--week`, the head of puls.html still links that week's last Protokoll as "Neuestes Protokoll" (`build_site.py`). "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
+
+**Found by the review of `claude/display-correctness` (2026-12-23), not fixed.** No printed figure or sentence on the site is false because of these:
+1. **Three Personenseiten show an incomplete Wahlperiode without its line.** For a speaker who is not an MdB, the Überblick prints `mp["wahlperioden"]` (e.g. "19, 20, 21"), but `person_coverage_text` (`build_site.py`) reads only the Reden, Beiträge, Stimmen, the DIP roster and the Mandate. Three speakers from the Bundesrat have all their Reden in WP 20, so their pages do not say that WP 21 (116 of 119 Sitzungen, two pages) or WP 18 (244 of 245, one page) has gaps. Adding `mp.get("wahlperioden")` to `periods` covers it; decide whether the line should speak of a Wahlperiode without a Rede here.
+2. **The README is too broad about `--week`.** It says a chosen week "always" reads "Ausgewählte Woche: vor N Wochen" while a newer one has a Dossier. `week_header_facts` does so only from two weeks on: `--week 2026-45` prints no age with `--today 2026-11-12` and "Woche läuft" with `--today 2026-11-07`. `docs/designs/puls-wochenradar.md` has it right ("from two weeks on").
+3. **One sparkline note has no test.** When both compared weeks have the same Sitzungstage, the last `spark_note` in `render_week_comparison_section` (`build_site.py`) can go back to "Reden je Woche mit Sitzung" and no rendering test fails. Add the case to `test_wochenvergleich_claims_only_sitzungen_mit_dossier`.
 
 **Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`).
 
@@ -2504,7 +2517,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### ~~Methodik page: unreadable source cards in dark mode, a label over its text~~
 
-**Done (2026-12-23, branch `claude/display-correctness`):** the `.source-card` boxes take the dark theme's second surface, and the label column of `.method-list` is 190px wide, as the two glossaries on the page already had it.
+**Done (2026-12-23, branch `claude/display-correctness`):** the `.source-card` boxes take the dark theme's second surface, and the label column of `.method-list` is 190px wide, as the two glossaries on the page already had it. What that does to the licence table: "Print, titles and Daten", item 15.
 
 ### Fold `tests/_render_page.py` into `tests/_page.py`
 
