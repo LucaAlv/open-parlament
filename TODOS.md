@@ -2154,6 +2154,75 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** None
 
+### Split a section that holds several debates
+
+**What:** Give each debate of a `<tagesordnungspunkt>` that holds several its own Tagesordnungspunkt, with its own heading, Politikfelder and vote links.
+
+**Why:** The heading of the first debate stands over all Reden of the section, on the Dossier and on the Personenseiten, and the section has one set of Politikfelder. In 18/30 item 11 (top-id "Einzelplan 15") the EUFOR RCA heading is right for seven of 33 Reden (`ID1803004300` to `ID1803004800`). The other 26 belong to Einzelplan 11 and Einzelplan 16.
+
+**Context:**
+- **18/30 item 11:** the heading, the Politikfelder of the EUFOR RCA debate (Außenpolitik, Verteidigung) and roll-call vote 261 go to the part that ends with `ID1803004900`. The Geschäftsbereich Arbeit und Soziales begins with `ID1803005000`, the next one with `ID1803005900`. Do not fetch 18/30 again before the split: the DIP positions its heading then matches would file all 33 Reden under Außenpolitik and Verteidigung.
+- **Others:** a search for sections in which the chair goes on to another item before a later `<rede>` finds 39 (2026-12-23). Among them are 18/29 item 2 (Tagesordnungspunkt 4, then Einzelplan 14), 18/26 item 15 (Tagesordnungspunkt 13, then 14) and the budget weeks that print a whole day in one section (18/42 item 3, 60 `<rede>`). Some of the 39 are no case: in 20/42, 20/120, 20/24, 21/23, 21/93 and 21/113 a Redner names the Einzelplan in a Rede. Each needs reading.
+- `adopt_opening_debate` and `adopt_reden_outside_tops` in `scripts/validate_dip_protocol.py` already make Tagesordnungspunkte the XML lacks, marked `top_source`. A split moves `item_index` for the items after it, so check `replay_top_map` and the reviewed vote links of the sitting.
+
+**Effort:** L
+**Priority:** P2
+**Depends on:** None
+
+### Fetch nine sittings again, whose new headings match DIP positions
+
+**What:** Fetch 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9 and 19/19 once more online (`--document-number`, first into a copy of the store) and report the figures that move. Not 18/30, until its section is split.
+
+**Why:** `enrich_with_api.position_matches_top` gives a Tagesordnungspunkt without a linked Drucksache its DIP Vorgangspositionen by page and title, and it runs only online. The 30 Tagesordnungspunkte whose heading changed on 2026-12-23 have no position after a replay, but 16 of them would have some after a fetch. Until then a replayed store and a freshly fetched one differ there. Do it before the first data release.
+
+**Context:** Measured 2026-12-23 with the DIP answers cached in the reports, not with a new request:
+
+| Figure | After the replay | After a fetch |
+|---|---|---|
+| `proceeding_positions` | 11,590 | 36 more |
+| 18/10 TOP 2 | untagged | Außenpolitik, Verteidigung; vote 250 linked |
+| 18/63 TOP 5 | untagged | Wirtschaft & Finanzen, Außenpolitik |
+| 18/106 TOP 16 | untagged | Energie & Klima, Wirtschaft & Finanzen, Außenpolitik |
+| 18/112 TOP 9 | untagged | Gesundheit |
+| 18/115 TOP 13 | untagged | Innere Sicherheit, Migration; votes 346 to 349 linked |
+| 18/1 TOP 2, 5 and 6; 18/2 TOP 1 and 2; 18/112 TOP 17; 19/9 TOP 1 | untagged | not known: their Vorgänge are not in the cache |
+| Gesetze (`bills`) | 1,514 | 1,516 (Vorgänge 66245 and 63690), and 3 more gain a sitting; the four Gesetze of 18/63 are not counted here |
+
+One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also take the position "Wahl" of the Vorgang "Wahl der Bundeskanzlerin", which belongs to TOP 1. `claude/printed-drucksachen-96d00d` links votes 346 to 349 by the printed numbers; measure again after it lands.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** The DIP key, and the owner's go, since it changes the reference store
+
+### Join the openers that filled TOP headings leave out
+
+**What:** Decide whether `heading` also takes the `T_ZP_NaS` line and the lines of the deeper classes where the Tagesordnungspunkt has first-level lines (`HEADING_CLASSES` in `scripts/validate_dip_protocol.py`: the first group that yields a line wins).
+
+**Why:** The heading then lacks the opener of a sub-item. 21/114 TOP 4 shows "Öffentlich-rechtlichen Rundfunk … stärken" without "ZP 2 Beratung des Antrags …".
+
+**Context:** Measured 2026-12-23: 931 headings would change, four votes would gain a Tagesordnungspunkt (350, 351, 648, 650), no Politikfeld would move on a replay, and an online fetch would change the DIP positions of 132 Tagesordnungspunkte. Each vote link needs a reviewed entry. The change needs a reading of its own, since a joined line can also be a later call. The Dossier entry "Readable Tagesordnungspunkt titles on the Dossier" meets the same openers on the page.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
+
+### TOP headings: small points the fix of 2026-12-23 leaves open
+
+**What:**
+1. **Headings that are none.** Seven Tagesordnungspunkte have only a reading the chair calls as their heading ("Dritte Beratung", "Zweite Beratung", "dritten Beratung"): 18/130 TOP 19 to 22, 18/225 Zusatzpunkt 2, 19/68 TOP 25 c, 19/105 Zusatzpunkt 16a. Two have only "Berichtigung": 19/113 TOP 1 and 21/28 item 13 (Einzelplan 30).
+2. **A closing line in a heading.** Six headings of Wahlperiode 18 end with the line "(Schluss: … Uhr)", which is printed there as `T_NaS`: 18/224 TOP 2, 18/225 TOP 27, 18/227 TOP 2, 18/228 TOP 33, 18/230 TOP 2, 18/231 TOP 36.
+3. **Lines inside a `<rede>` stored as spoken text.** 35 `T_` lines are stored so. 27 are list items of written speeches and belong there. Eight are not words of the speaker: the two heading lines of 19/9 (`ID19900100`, 47 of 4,482 characters, so the Dossier shows them in the heading and in the Ansprache), five interjections counted in Reden (18/122 `ID1812201600`, 18/124 `ID1812400200`, 18/127 `ID1812705400` twice, 18/233 `ID1823307900`) and the closing line of 18/245 in `ID1824502300`. A rule for them moves the characters of four Reden.
+4. **18/228 TOP 10 stays without a heading.** It prints "Beschlussempfehlung und Bericht …" as `T_Ueberweisung`, without the subject. The class otherwise holds transfers.
+5. **Positions not stored.** Ten Tagesordnungspunkte whose heading did not change match DIP positions they do not hold: 18/42 item 1, 19/98 item 10, 19/149 item 11, 19/221 item 17, 19/227 item 5, 19/233 items 6 and 8, 19/234 item 6, 20/11 item 1, 20/14 item 7. The cause is not known.
+6. **`ueberweisung`.** Nothing reads this key of the parsed agenda item.
+7. **The stale-report warning.** `build_site.warn_unparsed_reports` says Reden counts may mix rule versions for every cause. That is not so for `votes` and `heading`.
+
+**Why:** Found while the lost headings were read (docs/source-errors.md, E20). Point 3 moves stored characters; the others are wording, missing context or unused code.
+
+**Effort:** S each
+**Priority:** P3
+**Depends on:** None
+
 ## Protokoll-Dossier
 
 ### Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open
@@ -2634,17 +2703,6 @@ Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on 
 **Effort:** M (S for the type style alone; more if the parser keeps the paragraphs, which changes the report and perhaps the store)
 **Priority:** P1
 **Depends on:** None (the parser side is built). The style fits with step 6 (Dossiers) of `docs/plans/render-layer-and-order.md`, "Apply DESIGN.md to the site"
-
-### A TOP heading printed only in other paragraph classes is empty
-
-**What:** 57 TOPs have an empty `heading` although `T_` paragraphs stand directly in them. 35 of them print only the sitting's closing line "(Schluss: … Uhr)" (`T_Beratung`) and 8 only Drucksachen, Überweisung and closing lines, but 13 in Wahlperiode 18 lose their real heading: in 12 it stands in `T_NaS_NaS`, `T_ohne_NaS_NaS` or `T_E_fett` (e.g. 18/10 TOP 2, 18/100 TOP 30, 18/112 TOP 9 and 17), in 18/159 Zusatzpunkt 4 in a `T_Drs` ("Wahl der … Mitglieder des Kuratoriums des Deutschen Instituts für Menschenrechte"). The 57th, 18/1 TOP 6, prints "Nationalhymne". Five more TOPs lose their heading because it stands only inside a `<rede>`: 19/1 TOP 1 ("Eröffnung der Sitzung durch den Alterspräsidenten"), 19/9 TOP 1 ("Vereinbarte Debatte / 55 Jahre Élysée-Vertrag") and 19/19 TOP 2, 3 and 4 (the oaths of the Bundeskanzlerin and the Bundesminister, and the "Bekanntgabe der Bildung der Bundesregierung").
-
-**Why:** the Dossier shows no heading for them, and vote links and Politikfelder match on `heading`.
-
-**Context:** `heading_paragraphs` in the report already holds the text of the 13, but not of the five: `validate_dip_protocol.heading_paragraphs` reads only the TOP's direct children. The XML prints 837 `T_` paragraphs inside a `<rede>`, and many are a closing line or the call of the next TOP (18/180, first TOP: "ZP 9 – …"), so they cannot simply be added. A fix changes `heading` (`joined_heading`), so it needs its own replay and a list of the figures it moves. Two smaller ones seen on the way: nothing reads the parsed `ueberweisung` key, and `build_site.warn_unparsed_reports` says Reden counts may mix rule versions for every stale cause, also for `votes` and `heading`, where that is not so.
-
-**Priority:** P2
-**Depends on:** None
 
 ### Persist or prove the vote outcome and Abweichler count
 
@@ -4035,6 +4093,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- A TOP heading printed only in other paragraph classes is empty: 2026-12-23, branch `claude/lost-headings`. 27 Tagesordnungspunkte get the heading the Protokoll prints and three that showed only their Zusatzpunkt get their own (`docs/source-errors.md`, E20). Vote 261 gains its Tagesordnungspunkt, and 18/30 item 11 goes from Gesundheit to `untagged`. Corrections to the entry: 18/1 TOP 6 is "Wahl der Stellvertreter des Präsidenten", not "Nationalhymne", and 18/2 Zusatzpunkte 1 and 2 have headings. What it leaves open: "Split a section that holds several debates", "Fetch nine sittings again, whose new headings match DIP positions", "Join the openers that filled TOP headings leave out" and "TOP headings: small points the fix of 2026-12-23 leaves open".
 - "What the ship review of the Puls radar cut notes left (2026-12-18)", items 1 and 3: v0.49.21.0, 2026-12-23, branch `claude/radar-after-cut-dd03c9`. A DIP call after a cut is left out of the radar's trace only where a later printed Tagesordnungspunkt prints its whole title, or a like title and a Drucksache of its decision (`render_html._prints_position`). The reference store's result stays: 604 calls kept, 1 left out (19/55). What the rule still gets wrong is under (7) and (8) of that entry.
 - Check the totals job, the processing record and the host's own logs against the real Uberspace account: v0.49.20.0, 2026-12-22, branch `claude/pensive-sammet-3a162e`. What is left before the first upload is under "Site hosting plan".
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").

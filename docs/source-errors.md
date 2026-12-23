@@ -256,6 +256,21 @@ A list of places where an official source file says something wrong or files con
 - **Effect on open-parlament until 2026-11-23:** each part counted as a Rede, 13 Reden too many.
 - **Our side:** each is an `own_words` entry of `scripts/reviewed_units.json`, joined by `join_own_words` in `scripts/validate_dip_protocol.py` before any kind is decided (ADR 0004, amendment of 2026-11-23 on split Reden). The Rede keeps its first part's id, or, where the parser made that id, the Bundestag id of the rest, with the page DIP gives the Rede.
 
+### E20. WP 18 and 19: 30 Tagesordnungspunkte print their heading in the wrong element or paragraph class
+
+- **Status:** verified 2026-12-23 on the 813 XML files of the reference store; read by the parser since then.
+- **Source:** for example `https://dserver.bundestag.de/btp/18/18010.xml`, Tagesordnungspunkt 2: "– Beratung der Beschlussempfehlung und des Berichts des Auswärtigen Ausschusses …" stands in `<p klasse="T_ohne_NaS_NaS">` and "Fortsetzung der Entsendung bewaffneter deutscher Streitkräfte …" in `<p klasse="T_E_fett">`, the classes of a second level, though no first level is printed.
+- **What is wrong:** of the 7,913 Tagesordnungspunkte with a heading, 7,860 print it in `<p>` of the classes `T_NaS`, `T_fett` or `T_ohne_NaS` that stand directly in the `<tagesordnungspunkt>`, and 23 have only the line of a Zusatzpunkt (`T_ZP_NaS`). The other 30 print theirs elsewhere:
+  - **Only in the classes of a deeper level, 12:** 18/3 Zusatztagesordnungspunkt 4; 18/10 Tagesordnungspunkt 2; 18/30 "Einzelplan 15"; 18/54 Tagesordnungspunkt 25; 18/60 Tagesordnungspunkt 15; 18/70 Tagesordnungspunkt III; 18/100 Tagesordnungspunkt 30; 18/106 Tagesordnungspunkt 16; 18/112 Tagesordnungspunkte 9 and 17; 18/115 Tagesordnungspunkte 13 and 36.
+  - **In those classes, beside the line of a Zusatzpunkt (`T_ZP_NaS`), 3:** 18/63 Tagesordnungspunkt 5; 18/88 Tagesordnungspunkt 23; 18/103 Tagesordnungspunkt 23.
+  - **In the class of a Drucksachen line (`T_Drs`), 1:** 18/159 Zusatzpunkt 4, "Wahl der vom Deutschen Bundestag zu benennenden Mitglieder des Kuratoriums des Deutschen Instituts für Menschenrechte …".
+  - **In `<top-titel>` instead of `<p>`, 9:** 18/1 Tagesordnungspunkte 2 to 6 and all four items of 18/2. No other file has this element.
+  - **Inside the first `<rede>`, 5:** 19/1 Tagesordnungspunkt 1; 19/9 Tagesordnungspunkt 1; 19/19 Tagesordnungspunkte 2, 3 and 4.
+- **Also wrong in 18/30:** the section with the top-id "Einzelplan 15" holds three debates. The first is the Beratung of the EUFOR RCA Antrag (18/1081), whose heading the section prints, `<rede>` `ID1803004300` to `ID1803004900`. The Geschäftsbereich Arbeit und Soziales (Einzelplan 11) begins with `ID1803005000`, and Einzelplan 16 follows. None of the three is Einzelplan 15.
+- **What it should be:** the heading in the first-level classes, directly in the `<tagesordnungspunkt>`; in 18/30 one `<tagesordnungspunkt>` for each of the three debates.
+- **Effect on open-parlament until 2026-12-23:** 27 of the 30 had no heading, and 18/63, 18/88 and 18/103 showed only their Zusatzpunkt. All 33 Reden of the 18/30 section counted under Gesundheit, and roll-call vote 261 (EUFOR RCA) stood under no Tagesordnungspunkt.
+- **Our side:** `validate_dip_protocol.heading_paragraphs` and `heading_lines` read these places (`docs/project-documentation.md`). In 18/30 the EUFOR RCA heading stands over all 33 Reden and is right for seven of them (`ID1803004300` to `ID1803004800`); the section is untagged. Splitting it: TODOS.md, "Split a section that holds several debates".
+
 ## Candidates
 
 ### C1. Whole speeches and replies filed inside the previous speaker's `<rede>` (WP 18/19)
