@@ -19,15 +19,29 @@
     if (print) assert(style(heading).breakAfter === 'avoid', `"${heading.textContent}" may end a printed page without its text`);
   }
 
-  // The column. "ch" is the zero of the paragraph's own font.
+  // The column: no block is wider than the measure, and the measure holds about 68 characters. Counted, because
+  // "ch" is the zero of the font, which is wider than an average letter.
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position:absolute;width:var(--measure)';
+  document.body.append(probe);
+  const measure = probe.getBoundingClientRect().width;
+  probe.remove();
   for (const item of all('.lead, .prose, .basis')) {
-    const probe = document.createElement('span');
-    probe.style.cssText = 'position:absolute;width:68ch';
-    document.body.append(probe);
-    const limit = probe.getBoundingClientRect().width;
-    probe.remove();
-    assert(item.getBoundingClientRect().width <= limit + 0.6, `text is wider than 68ch: ${item.textContent.slice(0, 60)}`);
+    assert(item.getBoundingClientRect().width <= measure + 0.6, `text is wider than the measure: ${item.textContent.slice(0, 60)}`);
   }
+  const characters = [];
+  for (const paragraph of all('.lead, .prose p')) {
+    const lines = new Map(), texts = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) for (let at = 0; at < node.length; at += 1) {
+      range.setStart(node, at); range.setEnd(node, at + 1);
+      const box = range.getClientRects()[0];
+      // Half a line of 17px text apart is another line; a link or <code> in the line sits a few px off.
+      if (box) { const line = Math.round((box.top + box.bottom) / 2 / 13.6); lines.set(line, (lines.get(line) || 0) + 1); }
+    }
+    characters.push(...[...lines.values()].slice(0, -1));
+  }
+  const typical = characters.sort((a, b) => a - b)[characters.length >> 1];
+  assert(typical <= 72, `a line of running text holds ${typical} characters, not about 68`);
 
   // Every link alone in its place is a 44px target. Links inside a sentence are none.
   const targets = all('.brand, .theme, nav a, .contents a, .basis a, .prose a[href^="mailto:"]');
@@ -55,5 +69,5 @@
     const top = target.getBoundingClientRect().top, atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
     assert(Math.abs(top) < 2 || (atEnd && top > 0 && top < innerHeight), `"${link.textContent}" leaves its section ${Math.round(top)}px from the top`);
   }
-  return { sections: sections.length, targets: targets.length, contents: listed.length };
+  return { sections: sections.length, targets: targets.length, contents: listed.length, characters: typical };
 })

@@ -166,7 +166,7 @@
 :root {
   --cg: 2px;        /* gap between cards */
   --enth-w: 1.5px;  /* outline of a white card */
-  --measure: 68ch;
+  --measure: 50ch;  /* about 68 characters: "ch" is the zero, wider than an average letter */
   --page: 1120px;
 }
 @media (max-width: 760px) {

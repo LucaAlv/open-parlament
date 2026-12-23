@@ -265,7 +265,7 @@ The `display` size is for the single verdict of a detail page. It stops at 4.5re
 
 ## Layout
 
-Strict grid, left-aligned, maximum content width 1120px, with a 16px gutter at phone width. Running text stays within about 68 characters; data may take the full width. A slip holding running text hugs that measure instead of leaving a white field beside it.
+Strict grid, left-aligned, maximum content width 1120px, with a 16px gutter at phone width. Running text stays within about 68 characters (`--measure`, 50ch: `ch` is the width of the zero, which is wider than an average letter); data may take the full width. A slip holding running text hugs that measure instead of leaving a white field beside it.
 
 Grouping comes from whitespace first: 72px between sections, 32px at phone width. A hairline separates items and rows, and one line in `text-muted` stays under a table's header. A box must mean something: a slip is the record, and a dashed box is a gap.
 
@@ -376,7 +376,7 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Reading a speech.** One slip per Rede, hugging the measure: the origin line with protocol and page, name in `name-large` with the Fraktion bar, paragraphs in `body`. A Zwischenfrage or Kurzintervention stays inside the Rede, indented between hairlines under a small heading saying what it is and who asked, with a note that it is not counted as a Rede. Above the slips, a list of the speakers in order, each a full target with Fraktion and page. Never a box inside the slip. An Ansprache (ADR 0004) is a slip of its own in document order, with origin line and name but no Fraktion bar, under a small heading "Ansprache" with the printed role and the note that it is not counted as a Rede; in the speaker list it shows "Ansprache" where a Rede shows the Fraktion.
 
-**Long text pages.** *Proposed 2026-12-23, awaiting the owner's approval.* So arbeitet der Bundestag, Impressum and Datenschutz are text this site wrote. They stand on the ground, use only tokens and forms from this file, and carry no Stand line, because they show no figure from the dataset.
+**Long text pages.** So arbeitet der Bundestag, Impressum and Datenschutz are text this site wrote. They stand on the ground, use only tokens and forms from this file, and carry no Stand line, because they show no figure from the dataset.
 - **Lead.** The first paragraph under the page head, in `body` and full ink like the rest, within the measure.
 - **Contents list.** On a page whose sections other pages link. It stands under the lead, one link per line in page order, each a full target with the normal underline. No bullets, no heading of its own and no box.
 - **Sections.** `heading-2`, 12px, then paragraphs in `body` with 12px between them, within the measure. The normal section space separates them, not a line or a box. In print a heading stays with its text.
@@ -485,8 +485,8 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Field | `.field` | ground | `--target`, 1px `--edge`, `note` label | No fill |
 | Table | `table.data`, `.tablewrap` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour |
 | Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
-| Text page | `.lead`, `.contents`, `.text`, `.basis`, `.product` | ground | `body`, `heading-2`, `note`, `reference`, `--target`, `--s3`, `--s5`, 68ch | Proposed, see Long text pages. `.product` keeps the site's name on one line in a sentence |
-| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, 68ch | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
+| Text page | `.lead`, `.contents`, `.text`, `.basis`, `.product` | ground | `body`, `heading-2`, `note`, `reference`, `--target`, `--s3`, `--s5`, the measure | See Long text pages. `.product` keeps the site's name on one line in a sentence |
+| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, the measure | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
 | Small multiples | `.panels`, `.panel` | ground | 2px `--c`, 1px `--ghost` | **Not built yet.** 3 columns, 2 from 761 to 1000px, 1 up to 760px |
 | Fraktion bar | `.fbar` | either | 4px by 0.78em, `--c` | Always beside the name |
 
@@ -552,4 +552,5 @@ Name to slug: CDU/CSU `cdu`; AfD `afd`; SPD `spd`; BÜNDNIS 90/DIE GRÜNEN `grue
 | 2026-12-17 | In a strip, a kind with at least one vote is at least 3px wide. Owner decision | One vote of 736 would be under half a pixel on a phone. The printed counts stay exact |
 | 2026-12-17 | The ballot sentence in the key has fixed wording, and above a list of strips only its second half stands. Owner decision | This file asked for the sentence and gave none. A strip's segment is not one member |
 | 2026-12-22 | The filters on Abstimmungen stay buttons, against the rule of seven or more. Owner decision | Two selects would drop "Verkehr or Digitales", which the page offers today. The price is height: at 375 px the first vote starts at 1,264 px, against about 830 px with selects in the mock-up |
-| 2026-12-23 | Long text pages get rules: lead, contents list, bullets, Rechtsgrundlage line, no hyphens from the browser. **Proposed, awaiting the owner's approval** | This file had none, and step 4 of the render plan needed them. They reuse the origin line's form, the link target and the section space instead of adding a new one |
+| 2026-12-23 | Long text pages get rules: lead, contents list, bullets, Rechtsgrundlage line, no hyphens from the browser. Owner approved | This file had none, and step 4 of the render plan needed them. They reuse the origin line's form, the link target and the section space instead of adding a new one |
+| 2026-12-23 | The measure is 50ch, was 68ch. Owner decision | 68ch held about 94 characters a line, because `ch` is the width of the zero. The rule of about 68 characters stands and the value now meets it, on every page that uses `site.css` |

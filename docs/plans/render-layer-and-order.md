@@ -190,7 +190,7 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 
 **Step 4, measured 2026-12-23.** "Before" is main at 8f7623d. The pages read no store, so the demo build with an invented operator shows them whole.
 - **Text.** Every heading, paragraph, list item and link of the three pages is the same, character by character, with and without an operator file. `scripts/compare_page_content.py` reports 16, 13 and 13 differences, all in the frame: header, navigation, footer, skip link and theme button, and the footer now marks the page. The note on the two law sources moved from the page's own footer into the shell's.
-- **Rules for long text** were missing in `DESIGN.md`. They stand there as "Long text pages", proposed.
+- **Rules for long text** were missing in `DESIGN.md`. They stand there as "Long text pages", approved by the owner on 2026-12-23.
 - **Browser check.** 1280, 375 and 320 px, light, dark and print. Printing showed that a heading could end a page without its text, and the first version showed that the browser's hyphens put "abgeordneten-watch.de" and "DS-GVO" on the page. Both are settled in `site.css`.
 - **Other pages.** The demo build differs only in the build time and the stylesheet's name. `votes/index.html` from the reference store (742 votes) is identical apart from that name.
 
