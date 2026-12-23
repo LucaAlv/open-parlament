@@ -1,0 +1,194 @@
+"""The page of a Rede whose Inhaltsverzeichnis entry does not name its Rede-ID: WP 18 and 19
+print entries with no ``<xref>`` ("Kerstin Kassner (DIE LINKE) 11097 A", 18/115) and entries
+whose ``rid`` is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``)."""
+
+import unittest
+
+import _support  # noqa: F401  (puts scripts/ on the path)
+
+import reviewed_units
+import validate_dip_protocol as dip
+from test_presidium_kinds import entry, redner, rede
+
+HEIN = redner('11000001', 'Hein', 'DIE LINKE', first='Rosemarie', printed='Rosemarie Hein (DIE LINKE):')
+BECK = redner('11000002', 'Beck', 'BÜNDNIS 90/DIE GRÜNEN', first='Volker', printed='Volker Beck (BÜNDNIS 90/DIE GRÜNEN):')
+OTHER = redner('11000003', 'Gast', 'CDU/CSU', first='Bernd', printed='Bernd Gast (CDU/CSU):')
+CHAIR = '<name>Vizepräsidentin Petra Pau: </name>'
+SPEECH = '<p>Frau Präsidentin! Liebe Kolleginnen und Kollegen! Eine Rede zur Sache mit Inhalt.</p>'
+
+
+def anchor(page):
+    number, quadrant = page.split()
+    return f'<a href="S{number}" typ="druckseitennummer"><seite>{number}</seite> <seitenbereich>{quadrant}</seitenbereich></a>'
+
+
+def listed(text, page, rid=None, redner_id=None):
+    """One ``<ivz-eintrag>`` as WP 18 and 19 print it."""
+    tag = f'<redner id="{redner_id}"><name><nachname>x</nachname></name></redner>' if redner_id else ''
+    place = anchor(page)
+    if rid:
+        number, quadrant = page.split()
+        place = f'<xref ref-type="rede" rid="{rid}" pnr="{number}" div="{quadrant}">{place}</xref>'
+    return f'<ivz-eintrag><ivz-eintrag-inhalt>{tag}{text} </ivz-eintrag-inhalt>{place}</ivz-eintrag>'
+
+
+def block(title, *entries):
+    return f'<ivz-block><ivz-block-titel>{title}:</ivz-block-titel>{"".join(entries)}</ivz-block>'
+
+
+def top(top_id, *body):
+    return f'<tagesordnungspunkt top-id="{top_id}"><p klasse="T_NaS">Beratung des Antrags</p>{"".join(body)}</tagesordnungspunkt>'
+
+
+def parse(blocks, tops, entries=()):
+    reviewed_units.use(list(entries))
+    try:
+        return dip.parse_protocol_xml(
+            '<dbtplenarprotokoll wahlperiode="18" sitzung-nr="26"><vorspann><inhaltsverzeichnis>' + ''.join(blocks)
+            + '</inhaltsverzeichnis></vorspann><sitzungsverlauf>' + ''.join(tops) + '</sitzungsverlauf></dbtplenarprotokoll>')
+    finally:
+        reviewed_units.use([])
+
+
+def pages(parsed):
+    return {speech['rede_id']: speech['source_page'] for item in parsed['agenda_items'] for speech in item['speeches']}
+
+
+T5 = 'Tagesordnungspunkt 5'
+REST = rede('ID2', OTHER, SPEECH)
+REST_LISTED = listed('Bernd Gast (CDU/CSU)', '2044 B', rid='ID2')
+
+
+class ListedPageTests(unittest.TestCase):
+    # Value: protects=the page the Inhaltsverzeichnis prints for a Rede in an entry that names no Rede-ID; fails_when=only
+    #   <xref rid> entries are read; why_new=new rule; seam=none
+    def test_an_entry_without_a_rede_id_gives_the_rede_of_that_person_its_page(self):
+        parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 A'), REST_LISTED)],
+                       [top(T5, rede('ID1', HEIN, SPEECH), REST)])
+        self.assertEqual(pages(parsed), {'ID1': {'page': 2043, 'quadrant': 'A'}, 'ID2': {'page': 2044, 'quadrant': 'B'}})
+        self.assertEqual(parsed['agenda_items'][0]['page_range'],
+                         {'start': {'page': 2043, 'quadrant': 'A'}, 'end': {'page': 2044, 'quadrant': 'B'}})
+
+    # Value: protects=the form of 18/26, where the entry's rid is the id of no <rede>, and the marker one page before it
+    #   does not overrule the entry; fails_when=such an entry counts as another Rede's, or the marker's page is stored;
+    #   why_new=new rule; seam=none
+    def test_an_entry_whose_rede_id_no_rede_has_gives_its_page_even_one_page_after_the_marker(self):
+        marked = SPEECH.replace('Eine Rede', '<a id="S2042" name="S2042" typ="druckseitennummer"/>Eine Rede')
+        parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 A', rid='ID1802602900', redner_id='11000001'), REST_LISTED)],
+                       [top(T5, rede('ID0', BECK, marked), rede('ID1', HEIN, SPEECH), REST)])
+        self.assertEqual(pages(parsed), {'ID0': None, 'ID1': {'page': 2043, 'quadrant': 'A'}, 'ID2': {'page': 2044, 'quadrant': 'B'}})
+
+    # Value: protects=a minister's entry, which prints the role short, and a role that ran into the page anchor (18/33);
+    #   fails_when=only Fraktionen are compared, or the anchor's page is read from its <seite>; why_new=new rule; seam=none
+    def test_a_speaker_listed_with_a_role_is_matched_by_name_and_role(self):
+        minister = redner('999990001', 'Gabriel', role='Bundesminister für Wirtschaft und Energie', first='Sigmar',
+                          printed='Sigmar Gabriel, Bundesminister für Wirtschaft und Energie:')
+        run_in = ('<ivz-eintrag><ivz-eintrag-inhalt>Sigmar Gabriel, Bundesminister  </ivz-eintrag-inhalt><a href="SBMWi" '
+                  'typ="druckseitennummer"><seite>BMWi</seite> <seitenbereich>. . . .  2697 C</seitenbereich></a></ivz-eintrag>')
+        for entry_, page in ((listed('Sigmar Gabriel, Bundesminister BMWi', '2697 C'), {'page': 2697, 'quadrant': 'C'}),
+                             (run_in, {'page': 2697, 'quadrant': 'C'}),
+                             (listed('Sigmar Gabriel, Staatsminister BK', '2697 C'), None),
+                             (listed('Sigmar Gabriel (SPD)', '2697 C'), None)):
+            with self.subTest(entry_):
+                parsed = parse([block(T5, entry_, REST_LISTED)], [top(T5, rede('ID1', minister, SPEECH), REST)])
+                self.assertEqual(pages(parsed)['ID1'], page)
+
+    # Value: protects=no page from an entry that belongs to another Rede (19/33 lists Kerstin Radomski under the id of the
+    #   Rede before hers); fails_when=a claimed entry is matched by name; why_new=new rule; seam=none
+    def test_an_entry_that_names_another_rede_is_never_used(self):
+        parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2044 B', rid='ID2'))],
+                       [top(T5, rede('ID1', HEIN, SPEECH), REST)])
+        self.assertIsNone(pages(parsed)['ID1'])
+
+    # Value: protects=no guess between a person's entries, Reden and other turns in one TOP: an entry with no Rede-ID may
+    #   be a Zwischenfrage's; fails_when=the first of several is taken; why_new=new rule; seam=none
+    def test_only_one_entry_for_a_persons_only_turn_gives_a_page(self):
+        hein = listed('Rosemarie Hein (DIE LINKE)', '2043 A')
+        question = (CHAIR + '<p>Erlauben Sie eine Zwischenfrage der Kollegin Hein?</p>' + OTHER + '<p>Ja, bitte.</p>'
+                    + HEIN + '<p>Herr Kollege, warum hat die Bundesregierung dazu nichts gesagt?</p>' + OTHER + '<p>Weil es so ist.</p>')
+        first = rede('ID1', HEIN, SPEECH)
+        for name, blocks, tops in (
+                ('two entries', [block(T5, hein, listed('Rosemarie Hein (DIE LINKE)', '2045 D'), REST_LISTED)], [top(T5, first, REST)]),
+                ('two Reden', [block(T5, hein, REST_LISTED)], [top(T5, first, REST, rede('ID3', HEIN, SPEECH))]),
+                ('a Zwischenfrage', [block(T5, hein, REST_LISTED)], [top(T5, first, rede('ID2', OTHER, SPEECH + question))]),
+                ('a turn in the other TOP of the block', [block(T5, hein, REST_LISTED, listed('Bernd Gast (CDU/CSU)', '2046 B', rid='ID4'))],
+                 [top(T5, first, REST), top('Zusatzpunkt 1', rede('ID3', HEIN, SPEECH), rede('ID4', OTHER, SPEECH))])):
+            with self.subTest(name):
+                got = pages(parse(blocks, tops))
+                self.assertIsNone(got['ID1'])
+                self.assertIsNone(got.get('ID3'))
+                self.assertEqual(got['ID2'], {'page': 2044, 'quadrant': 'B'})
+
+    # Value: protects=the person's identity: the Redner-ID where the entry has one, else full name and Fraktion;
+    #   fails_when=a namesake's page is taken; why_new=new rule; seam=none
+    def test_a_namesake_is_not_the_person(self):
+        for name, entry_ in (('surname only', listed('Hein (DIE LINKE)', '2043 A')), ('first name', listed('Anna Hein (DIE LINKE)', '2043 A')),
+                             ('Fraktion', listed('Rosemarie Hein (SPD)', '2043 A')),
+                             ('Redner-ID', listed('Rosemarie Hein (DIE LINKE)', '2043 A', redner_id='11009999'))):
+            with self.subTest(name):
+                parsed = parse([block(T5, entry_, REST_LISTED)], [top(T5, rede('ID1', HEIN, SPEECH), REST)])
+                self.assertIsNone(pages(parsed)['ID1'])
+
+    # Value: protects=the page of a Rede from an entry that is none, in every form WP 18 to 21 print beside the speaker's
+    #   name; fails_when=the name is searched in the entry instead of being all of it; why_new=new rule; seam=none
+    def test_an_entry_that_is_no_rede_gives_no_page(self):
+        for text in ('Rosemarie Hein (DIE LINKE) (Erklärung nach § 31 GO)', 'Rosemarie Hein (DIE LINKE) ( § 30 GO)',
+                     'Rosemarie Hein (DIE LINKE) (zur Geschäftsordnung)', 'Rosemarie Hein (DIE LINKE) Antwort',
+                     'Zusatzfrage Rosemarie Hein (DIE LINKE)', 'Rosemarie Hein (DIE LINKE) Heike Hänsel (DIE LINKE)',
+                     'Volker Beck (Köln) (BÜNDNIS 90/DIE GRÜNEN) Rosemarie Hein (DIE LINKE)',
+                     'Erklärung nach § 31 GO der Abgeordneten Rosemarie Hein (DIE LINKE) zu den Abstimmungen über',
+                     'Neuabdruck der Kurzintervention der Abgeordneten Rosemarie Hein (DIE LINKE) (38. Sitzung, Tagesordnungspunkt 1)',
+                     'Antrag der Abgeordneten Rosemarie Hein, Sigrid Hupach, weiterer Abgeordneter und der Fraktion DIE LINKE: '
+                     'Kooperationsverbot abschaffen Drucksache 18/588', 'Rosemarie Hein', ''):
+            with self.subTest(text):
+                parsed = parse([block(T5, listed(text, '2043 A'), REST_LISTED)], [top(T5, rede('ID1', HEIN, SPEECH), REST)])
+                self.assertIsNone(pages(parsed)['ID1'])
+
+    # Value: protects=a page from the Rede's own TOP: the block that lists its other Reden, else the block of its title;
+    #   fails_when=the sitting is searched for the name, or a TOP whose Reden the block lists under no id gets no page (18/7 to 18/83);
+    #   why_new=new rule; seam=none
+    def test_only_the_block_of_the_redes_own_top_is_read(self):
+        hein = listed('Rosemarie Hein (DIE LINKE)', '2043 A')
+        page = {'page': 2043, 'quadrant': 'A'}
+        for name, blocks, tops, want in (
+                ('another TOP', [block(T5, REST_LISTED), block('Tagesordnungspunkt 6', hein)], [top(T5, rede('ID1', HEIN, SPEECH), REST)], None),
+                ('by its title', [block(T5, hein)], [top(T5, rede('ID1', HEIN, SPEECH))], page),
+                ('a title two blocks print', [block(T5, hein), block(T5)], [top(T5, rede('ID1', HEIN, SPEECH))], page),
+                ('its Reden under another title', [block('Einzelplan 17', hein, REST_LISTED), block(T5)],
+                 [top(T5, rede('ID1', HEIN, SPEECH), REST)], page)):
+            with self.subTest(name):
+                self.assertEqual(pages(parse(blocks, tops))['ID1'], want)
+
+    # Value: protects=no quadrant the PDF disproves; fails_when=the entries of 18/7 and 18/74 whose quadrant is a misprint
+    #   give their page (docs/source-errors.md E19); why_new=new rule; seam=none
+    def test_an_entry_with_a_misprinted_quadrant_gives_no_page(self):
+        for rid in ('ID1800703600', 'ID1807403700'):
+            with self.subTest(rid):
+                parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 C', rid=rid), REST_LISTED)],
+                               [top(T5, rede('M1', HEIN, SPEECH), REST)])
+                self.assertIsNone(pages(parsed)['M1'])
+
+    # Value: protects=no page where the Sitzungsverlauf contradicts the entry; fails_when=an entry more than one page from
+    #   the last page marker before the Rede is used; why_new=new rule; seam=none
+    def test_a_page_marker_more_than_one_page_away_refuses_the_entry(self):
+        for number, want in ((2041, None), (2042, 2043), (2043, 2043), (2044, 2043), (2045, None)):
+            with self.subTest(number):
+                before = REST.replace('Eine Rede', f'<a id="S{number}" name="S{number}" typ="druckseitennummer"/>Eine Rede')
+                parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 A'), REST_LISTED)],
+                               [top(T5, before, rede('ID1', HEIN, SPEECH))])
+                self.assertEqual((pages(parsed)['ID1'] or {}).get('page'), want)
+
+    # Value: protects=a reviewed join of two <rede> is checked against pages listed by Rede-ID alone; fails_when=a page matched
+    #   by name lets join_own_words accept an entry it refuses today; why_new=new rule; seam=reviewed
+    def test_a_page_matched_by_name_does_not_open_a_reviewed_join(self):
+        host = rede('ID1', OTHER, SPEECH + CHAIR + '<p>Das Wort hat die Kollegin Rosemarie Hein.</p>' + HEIN + SPEECH
+                    + CHAIR + '<p>Frau Kollegin, kommen Sie bitte zum Schluss.</p>')
+        rest = rede('ID2', HEIN, '<p>Ja, gerne. Und damit zum Schluss.</p>')
+        join = {**entry('ID2', '11000001', 'own_words', '18/26'), 'page': '2043A'}
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'the Inhaltsverzeichnis gives no page'):
+            parse([block(T5, listed('Bernd Gast (CDU/CSU)', '2042 B'), listed('Rosemarie Hein (DIE LINKE)', '2044 A', rid='ID2'))],
+                  [top(T5, host, rest)], [join])
+
+
+if __name__ == '__main__':
+    unittest.main()

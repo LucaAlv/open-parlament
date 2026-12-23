@@ -824,6 +824,139 @@ def parse_toc(root: ET.Element) -> list[dict[str, Any]]:
     return toc
 
 
+#: The page and quadrant a page anchor of the Inhaltsverzeichnis prints: "2043 A", and
+#: "BMWi . . . 2697 C" where the role before it ran into the anchor (18/33).
+LISTED_PLACE_RE = re.compile(r"(?<!\d)(\d{1,5}) ([A-D])$")
+#: A speaker alone, as the Inhaltsverzeichnis prints one: "Volker Beck (Köln) (SPD)", with
+#: the Fraktion last, or "Manuela Schwesig, Bundesministerin BMFSFJ", with the role.
+LISTED_SPEAKER_RE = re.compile(r"(?P<name>[^(),]+?)(?: \([^()]+\))?(?: \((?P<fraktion>[^()]+)\)|, (?P<role>.+))")
+
+
+#: The ``rid`` of the entries whose quadrant the PDF disproves (docs/source-errors.md E19):
+#: Jan Korte in 18/7 speaks on 364 B, not 364 C, Susann Rüthrich in 18/74 on 7106 B, not 7106 D.
+LISTED_PLACE_ERRORS = frozenset({"ID1800703600", "ID1807403700"})
+
+
+class ListedSpeaker(NamedTuple):
+    """An Inhaltsverzeichnis entry that names no ``<rede>`` of the file."""
+    redner_id: str | None
+    name: str
+    fraktion: str | None
+    role: str | None
+    page: dict[str, Any] | None
+
+
+def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
+    """The speaker an ``<ivz-eintrag>`` prints, with the page, or None where it prints
+    anything else than one speaker: a Drucksache, an Erklärung, several names."""
+    content = entry.find("ivz-eintrag-inhalt")
+    if content is None:
+        return None
+    redner = content.find("redner")
+    printed = clean_text((content.text or "") + "".join(
+        ("" if child is redner else elem_text(child)) + (child.tail or "") for child in content))
+    match = LISTED_SPEAKER_RE.fullmatch(printed)
+    if match is None:
+        return None
+    places = [LISTED_PLACE_RE.search(clean_text("".join(anchor.itertext())))
+              for anchor in entry.iter("a") if protocol_text.is_page_anchor(anchor)]
+    misprinted = any(xref.get("rid") in LISTED_PLACE_ERRORS for xref in entry.iter("xref"))
+    place = places[0] if len(places) == 1 and not misprinted else None
+    return ListedSpeaker(redner_key(redner), match["name"], match["fraktion"], match["role"],
+                         {"page": int(place[1]), "quadrant": place[2]} if place else None)
+
+
+def is_listed_speaker(listed: ListedSpeaker, speaker: dict[str, Any]) -> bool:
+    """Whether an entry names this speaker: by the Redner-ID where the entry has one,
+    else by the full name and the Fraktion, or the first word of the role, which the
+    Inhaltsverzeichnis prints short ("Bundesministerin BMFSFJ")."""
+    if listed.redner_id is not None:
+        return listed.redner_id == derive.first_redner_id(speaker.get("xml_redner_id"))
+    if listed.name != speaker["display_name"]:
+        return False
+    if listed.fraktion is not None:
+        group = derive.zusammenschluss(listed.fraktion)
+        return group is not None and group == derive.zusammenschluss(speaker.get("fraktion"))
+    return (listed.role or "").split()[:1] == (speaker.get("role") or "").split()[:1]
+
+
+def last_page_marker(root: ET.Element, rede: ET.Element) -> int | None:
+    """The page of the last page marker the Sitzungsverlauf prints before a ``<rede>``."""
+    page = None
+    for node in root.find("sitzungsverlauf").iter():
+        if node is rede:
+            break
+        if protocol_text.is_page_anchor(node):
+            page = page_number(node.get("id"))
+    return page
+
+
+def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[str, Any]],
+                 source_ids: Collection[str]) -> dict[str, dict[str, Any]]:
+    """The pages the Inhaltsverzeichnis prints for those Reden of one TOP, as it stands
+    after ``join_own_words``, that ``rid_pages`` holds no page for. WP 18 and 19 print
+    entries with no ``<xref>`` (18/115 "Kerstin Kassner (DIE LINKE) 11097 A") or with a
+    ``rid`` that is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``;
+    ``source_ids`` holds those that are). Only such an entry counts: one with the id of a
+    ``<rede>`` belongs to that Rede (19/33 lists Kerstin Radomski under another's).
+
+    Read are the blocks that list a ``<rede>`` of the TOP, or where none does those with
+    its title. An entry gives a page only one to one: it is the person's only one there,
+    and the Rede their only turn in the TOPs of those blocks, but for Reden listed by
+    their own id. An entry with no id can stand for a Zwischenfrage as well, and the
+    order of several proves nothing. A page more than one from the last page marker
+    before the Rede is refused; one page off, the marker is what is misplaced (18/26 and
+    18/115, checked in the PDF)."""
+    unlisted = [rede for rede in top.findall("rede") if rede.get("id") not in rid_pages]
+    if not unlisted:
+        return {}
+    blocks = root.findall("./vorspann/inhaltsverzeichnis/ivz-block")
+
+    def own_blocks(item: ET.Element) -> list[ET.Element]:
+        ids = {raw_rede_id(rede.get("id") or "") for rede in item.findall("rede")}
+        title = clean_text(item.get("top-id"))
+        return ([block for block in blocks if any(xref.get("rid") in ids for xref in block.iter("xref"))]
+                or [block for block in blocks if title and toc_block_label(block) == title])
+
+    own = own_blocks(top)
+    entries = [listed for block in own for entry in block.iter("ivz-eintrag")
+               if not any(xref.get("rid") in source_ids for xref in entry.iter("xref"))
+               and (listed := listed_speaker(entry)) is not None]
+    if not entries:
+        return {}
+    turns: list[tuple[ET.Element | None, dict[str, Any]]] = []  # each speaker marker: its <rede>, its speaker
+    for item in root.findall("./sitzungsverlauf/tagesordnungspunkt"):
+        if item is not top and not any(block in own for block in own_blocks(item)):
+            continue
+        for rede in [None, *item.findall("rede")]:
+            markers = item.findall(SPEAKER_MARKER) if rede is None else rede.iter("p")
+            turns += [(rede, speaker) for marker in markers if marker.get("klasse") == protocol_text.KLASSE_REDNER
+                      and (speaker := parse_redner(marker.find("redner"))) is not None]
+    pages: dict[str, dict[str, Any]] = {}
+    for rede in unlisted:
+        speaker = parse_redner(rede.find(f"{SPEAKER_MARKER}/redner"))
+        if speaker is None:
+            continue
+        named = [listed for listed in entries if is_listed_speaker(listed, speaker)]
+        if len(named) != 1 or named[0].page is None:
+            continue
+        person = derive.first_redner_id(speaker.get("xml_redner_id"))
+
+        def same(other: dict[str, Any] | None) -> bool:
+            return other is not None and (other["display_name"] == speaker["display_name"] or (
+                person is not None and derive.first_redner_id(other.get("xml_redner_id")) == person))
+
+        # Any other turn of the person, but in a <rede> of theirs that the Inhaltsverzeichnis lists by its id.
+        if any(same(turn) for host, turn in turns if host is not rede and not (
+                host is not None and host.get("id") in source_ids and host.get("id") in rid_pages
+                and same(parse_redner(host.find(f"{SPEAKER_MARKER}/redner"))))):
+            continue
+        marker = last_page_marker(root, rede)
+        if marker is None or abs(marker - named[0].page["page"]) <= 1:
+            pages[rede.get("id")] = named[0].page
+    return pages
+
+
 def redner_key(redner: ET.Element | None) -> str | None:
     """The person a ``<redner id="...">`` names, or None when it names nobody
     (a merged record's two ids name the first)."""
@@ -3443,6 +3576,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             outer = raw_rede_id(rede.get("id") or "")
             if outer != rede.get("id") and outer in rid_pages:
                 rid_pages.setdefault(rede.get("id"), rid_pages[outer])
+        entry_pages = listed_pages(root, top, rid_pages, inventory)
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         mark_read_units(redes, read_entries, top_format.formats, sitting)
         try:
@@ -3604,7 +3738,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             grant_epoch = 0
             open_exchange = None
             text, paragraphs, unattributed_chars = own_text
-            page_ref = rid_pages.get(rid or "")
+            page_ref = rid_pages.get(rid or "") or entry_pages.get(rid or "")
             if page_ref:
                 pages.append(page_ref)
             unit = {
