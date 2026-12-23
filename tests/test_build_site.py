@@ -2520,7 +2520,7 @@ class WeekRadarDataTests(unittest.TestCase):
         truncated_item["xml_speakers_first"] = truncated_item.pop("xml_speakers")
         truncated = self._entry("2026-06-11", "21/83", [truncated_item])
         stats = pulse_html.week_stats((2026, 24), [truncated])
-        self.assertEqual(stats["speech_count"], 40)
+        self.assertEqual(stats["speech_count"], 40)  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
         self.assertFalse(stats["speakers_complete"])
         self.assertFalse(stats["chars_complete"])
 
@@ -2661,7 +2661,7 @@ class WeekTopicRowsTests(unittest.TestCase):
 
     def test_row_carries_coverage_summary_and_vote_flags(self) -> None:
         item = self._item(1, [("SPD", 100)] * 5, [self._pos("A", "Antrag A")])
-        item["xml_speech_count"] = 40
+        item["xml_speech_count"] = 40  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
         item["xml_speakers_first"] = item.pop("xml_speakers")
         item["llm_summary"] = {"text": "Text", "source_chunks": [{"id": "C1"}]}
         item["votes"] = [{"id": "v1"}]
@@ -2671,7 +2671,7 @@ class WeekTopicRowsTests(unittest.TestCase):
         row, other = radar["rows"]
         self.assertFalse(row["speakers_complete"])
         self.assertEqual(row["party_total"], 5)
-        self.assertEqual(row["speech_count"], 40)
+        self.assertEqual(row["speech_count"], 40)  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
         self.assertEqual(row["summary"]["text"], "Text")
         self.assertTrue(row["has_votes"])
         self.assertTrue(other["speakers_complete"])
@@ -3477,7 +3477,7 @@ class VotesArchiveTests(unittest.TestCase):
         unlisted = {"id": "v5", "date": "2026-06-10", "title": "X", "fractions": fractions, "total": total, "members": members + [
             {"name": "D", "faction": "AfD", "vote": "yes"}, {"name": "E", "faction": "AfD", "vote": "no"}]}
         # Value: protects=a vote whose fraction rows leave Stimmen of its total unaccounted for (a Fraktion missing from rows and Einzelstimmen) gets no archive count; fails_when=the count rests on the groups present and reads 0; why_new=B4 review edge 11 (ship run 3, 2026-10-23); seam=none; no_claim=217 of 217 reference votes cover their total
-        uncovered = {**unanimous, "id": "v6", "title": "Y", "total": {**total, "no": 40}}
+        uncovered = {**unanimous, "id": "v6", "title": "Y", "total": {**total, "no": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Stimmen, not the export format
         rows = _site_store_fixture.archive_rows(
             [self._entry("2026-06-10", "21/82", [self._item(1, [complete, partial, unanimous, no_members, unlisted, uncovered])])]
         )
@@ -5371,11 +5371,11 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
         self.assertFalse(build_site.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
-        mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}
+        mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
         panel = build_site.render_contributions_panel(mp)
         self.assertIn("Weitere Beiträge (keine Reden)", panel)
         self.assertIn("<span>Kurzinterventionen</span><strong>2</strong>", panel)
-        self.assertIn("<span>Fragen in der Befragung der Bundesregierung</span><strong>40</strong>", panel)
+        self.assertIn("<span>Fragen in der Befragung der Bundesregierung</span><strong>40</strong>", panel)  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
         self.assertEqual(build_site.render_contributions_panel({"contribution_counts": {}}), "")
 
 class DossierDatenLinkTests(unittest.TestCase):

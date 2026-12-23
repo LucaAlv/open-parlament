@@ -2,7 +2,7 @@
 
 seed_store(path) builds a small SQLite store covering every recipe, a
 consolidated MP pair, a vote-only person who never gets a page, a NULL
-mp_id speech, a synthetic rede_id, a dash-leading speech (CSV formula-cell
+mp_id speech, a TOP with two Politikfelder and one untagged, a synthetic rede_id, a dash-leading speech (CSV formula-cell
 taste decision), a roll-call vote with a deviating member, one bill
 procedure, and seat counts derived from four Stammdaten records (C1). It returns the ids a test needs to assert against without
 re-deriving them from the seeded rows.
@@ -151,6 +151,13 @@ def seed_store(path: Path) -> dict[str, Any]:
             agenda_item_2 = conn.execute(
                 "SELECT id FROM agenda_items WHERE protocol_id = '5802'"
             ).fetchone()["id"]
+
+            # TOP 1 of the first sitting carries two Politikfelder; the second sitting's has none (r7).
+            conn.executemany(
+                "INSERT INTO agenda_item_politikfelder(agenda_item_id, politikfeld, rank, source) VALUES (?, ?, ?, ?)",
+                [(agenda_item_1, "Wirtschaft & Finanzen", 1, "sachgebiet"), (agenda_item_1, "Soziales", 2, "sachgebiet"),
+                 (agenda_item_2, "untagged", 1, "untagged")],
+            )
 
             # Seven speeches: speaker_mp (2, one with a synthetic rede_id and a
             # dash-leading snippet), other_mp (3, one more on the second

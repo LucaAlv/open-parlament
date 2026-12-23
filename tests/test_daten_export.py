@@ -184,7 +184,7 @@ class ExportHelpersTests(unittest.TestCase):
         for recipe in b.RECIPES:
             for column in recipe["columns"]:
                 with self.subTest(recipe=recipe["id"], column=column["name"]):
-                    self.assertIsNone(re.search(r"\br[1-6]\b", column["meaning"]))
+                    self.assertIsNone(re.search(r"\br\d+\b", column["meaning"]))
 
     def test_format_size_de_uses_german_decimal_comma(self) -> None:
         self.assertEqual(b.format_size_de(512), "512 B")
@@ -406,6 +406,85 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(withheld["unit_rede_count"], 2)
         self.assertEqual(sum(row["reden_withheld"] for row in withheld["by_year"]), 3)
 
+    def sitting_coverage(self, manifest: dict) -> dict[str, tuple]:
+        """document_number -> (protocol_id, date, words_stored, words_withheld, excluded), from the unpacked release file."""
+        packed = (self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]).read_bytes()
+        path = self.tmp / "coverage.sqlite"
+        path.write_bytes(gzip.decompress(packed))
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            return {row[0]: row[1:] for row in conn.execute(
+                "SELECT document_number, protocol_id, date, words_stored, words_withheld, excluded FROM sitting_coverage")}
+
+    # Value (N9, ADR 0005): protects=the release holds, per sitting, the stored and withheld words the thin mark of a period
+    #   is computed from: a nested turn read as a Rede counts, a unit or turn that would be a Beitrag and an unread turn do
+    #   not, a sitting with nothing withheld has 0; fails_when=the table counts by another rule than N9 or leaves out a
+    #   complete sitting; why_new=the counts existed only per year and per affected sitting, in the manifest; seam=export
+    def test_sitting_coverage_holds_the_words_of_every_stored_sitting(self) -> None:
+        import reviewed_units
+        import test_withholding as tw
+        read = tw.by("R2", "11000002", "Zwei", tw.ASKER + "<p>Eine ganze Rede von Gast.</p>" + tw.THIRD + "<p>Kurz dazu.</p>"
+                       + tw.ASKER + "<p>Und noch etwas.</p>")
+        unread = tw.by("R3", "11000003", "Drei", tw.ASKER + "<p>Eine andere Rede von Gast.</p>")
+        beitrag = tw.by("R4", "11000004", "Vier", "<p>Das wäre nur ein Beitrag.</p>")
+        reviewed_units.use([
+            {**tw.entry("R2", "11000002"), "reads_as": "rede", "turns": {"2": "rede", "3": "zwischenfrage", "4": "own_words"}},
+            {**tw.entry("R3", "11000003"), "reads_as": "rede"}, {**tw.entry("R4", "11000004"), "reads_as": "rede"}])
+        self.addCleanup(reviewed_units.use, [])
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, tw.report(dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), read, unread, beitrag))))
+            conn.execute("UPDATE withheld_units SET would_be = 'beitrag' WHERE rede_id = 'R4'")
+            conn.commit()
+            old_id, old_date = conn.execute("SELECT id, date FROM protocols WHERE document_number = '18/7'").fetchone()
+        finally:
+            conn.close()
+        manifest = self.export()
+        # R1 "Rede von Name." is stored (3). Withheld: R2's own words 3, Gast's Rede 5 and its rest 3, R3's own words 3.
+        self.assertEqual(self.sitting_coverage(manifest), {
+            "18/7": (old_id, old_date, 3, 14, 0),
+            "20/100": ("5801", "2024-05-15", 10, 0, 0),
+            "20/101": ("5802", "2024-05-22", 6, 0, 0),
+        })
+        # The per-sitting list fills the table only; the manifest keeps the sittings with something withheld.
+        self.assertNotIn("sittings", manifest["coverage"]["withheld"])
+        self.assertEqual([row["document_number"] for row in manifest["coverage"]["withheld"]["by_sitting"]], ["18/7"])
+
+    # Value (N9): protects=an excluded sitting is a row of the release, with no protocol and no word counts (unknown, not 0),
+    #   and a hand-written date that is no real day is absent instead of placing the sitting in a wrong year;
+    #   fails_when=the row is missing, counts 0 words, or carries "" or "13.03.2014" as its date; why_new=excluded sittings
+    #   stood only in the manifest, out of a query's reach; seam=export
+    def test_sitting_coverage_lists_an_excluded_sitting_without_counts(self) -> None:
+        for given, stored in (("2014-03-13", "2014-03-13"), ("", None), (None, None), ("13.03.2014", None),
+                              ("2014-02-30", None), ("20140313", None), (20140313, None)):
+            with self.subTest(date=given):
+                manifest = self.export(excluded_sittings=[self.excluded("18/20", given)])
+                self.assertEqual(self.sitting_coverage(manifest)["18/20"], (None, stored, None, None, 1))
+                self.assertEqual(manifest["coverage"]["excluded"][0]["date"], stored)
+        without = self.excluded("18/20", None)
+        del without["date"]
+        self.assertIsNone(self.sitting_coverage(self.export(excluded_sittings=[without]))["18/20"][1])
+
+    # Value: protects=correcting only the date in coverage-exclusions.json reaches the release; fails_when=the skip rule
+    #   ignores the date and serves the old generation; why_new=the date became part of the export; seam=export
+    def test_correcting_an_exclusion_date_re_exports(self) -> None:
+        first = self.export(excluded_sittings=[self.excluded("18/20", "2014-03-13")])
+        second = self.export(excluded_sittings=[self.excluded("18/20", "2014-03-14")])
+        self.assertNotEqual(first["generation"], second["generation"])
+        self.assertEqual(self.sitting_coverage(second)["18/20"][1], "2014-03-14")
+
+    # Value: protects=a sitting listed twice, or listed and stored, is refused by its number; fails_when=the export ends in a
+    #   primary-key error or publishes one of two contradicting rows; why_new=the record is hand-editable; seam=export
+    def test_a_sitting_excluded_twice_or_also_stored_is_refused_by_name(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "coverage-exclusions.json lists sitting 18/20 twice"):
+            self.export(excluded_sittings=[self.excluded("18/20", "2014-03-13"), self.excluded(" 18/20 ", "2014-03-13")])
+        with self.assertRaisesRegex(RuntimeError, "coverage-exclusions.json lists sitting 20/100, which the store holds"):
+            self.export(excluded_sittings=[self.excluded("20/100", "2024-05-15")])
+        self.assertFalse((self.exports_dir / "datenstand.json").exists())
+
+    @staticmethod
+    def excluded(number: str, day: object) -> dict:
+        return {"document_number": number, "date": day, "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}
+
     # Value (ADR 0007): protects=an erased Rede and erased Beiträge reach the export with no text in any shipped file
     #   (the SQLite bytes, every CSV, DATA.md), and the export refuses a store whose erased row holds text, since the
     #   export never runs the gate; fails_when=the guard is dropped or reads another query than the gate; why_new=erase kind;
@@ -545,7 +624,11 @@ class ExportDistributionDataTests(unittest.TestCase):
                 with self.subTest(recipe=recipe["id"]):
                     original = b.RECIPES_BY_ID[recipe["id"]]
                     self.assertEqual(recipe["sql"], original["sql"])
-                    self.assertTrue(recipe["sql"].endswith("LIMIT 5;"))
+                    # r7 is a series: a cut one would hide periods.
+                    if recipe["id"] == "r7-politikfelder-jahre":
+                        self.assertNotIn("LIMIT", recipe["sql"])
+                    else:
+                        self.assertTrue(recipe["sql"].endswith("LIMIT 5;"))
                     cursor = conn.execute(recipe["sql"])
                     columns = [column[0] for column in cursor.description]
                     rows = [dict(row) for row in cursor.fetchall()]
@@ -574,6 +657,18 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.assertEqual(list(csv.reader(handle)), [["display_name", "fraktion", "mp_id"], [text, "", ""]])
         self.assertIsNone(recipe["rows"][0]["fraktion"])
         self.assertEqual(recipe["rows"][0]["mp_id"], "")
+
+    # Value: protects=DATA.md says which recipe results are cut by their LIMIT and which hold every row, read from the SQL;
+    #   fails_when=it again says that every query keeps LIMIT 5, so a reader takes r7's series for a top list, or calls the
+    #   columns the page leaves out link ids; why_new=r7 is the first recipe without LIMIT; seam=export
+    def test_the_codebook_says_which_recipes_are_cut(self) -> None:
+        manifest = self.export()
+        intro = (self.exports_dir / manifest["generation"] / "DATA.md").read_text().split("## Veröffentlichte SQL-Rezepte\n\n")[1].split("\n")[0]
+        self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
+                      "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
+        self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre.", intro)
+        self.assertNotIn("Alle Abfragen", intro)
+        self.assertNotIn("Link-IDs", intro)
 
     @staticmethod
     def citation_block(codebook: str) -> str:
@@ -1295,6 +1390,138 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertIn(b.pulse_html.esc(caveat), page)
                 self.assertIn(caveat, "\n".join(b._codebook_recipes(manifest)))
 
+    def r7(self, **overrides) -> list[dict]:
+        return next(r for r in self.export(**overrides)["recipes"] if r["id"] == "r7-politikfelder-jahre")["rows"]
+
+    def change_store(self, *statements: str) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            for statement in statements:
+                conn.execute(statement)
+
+    def add_sitting(self, number: str, day: str | None, *, fraktion: str = "SPD") -> None:
+        """A sitting with one TOP, which has no tag row at all, and one Rede of 50 Zeichen on it."""
+        protocol_id = "p-" + number.replace("/", "-")
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            now = pulse_store.utc_now()
+            conn.execute("INSERT INTO protocols(id, document_number, date, title, xml_header_json, created_at, updated_at)"
+                         " VALUES (?, ?, ?, 'Zusatz', '{}', ?, ?)", (protocol_id, number, day, now, now))
+            conn.execute("INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)"
+                         " VALUES (?, ?, 1, 'T1', 'TOP 1', ?, ?)", ("ai-" + protocol_id, protocol_id, now, now))
+            self._add_speech(conn, protocol_id, "R-" + protocol_id, fraktion=fraktion)
+            conn.execute("INSERT OR REPLACE INTO speech_rule_inputs SELECT id, ?, ?, ? FROM protocols",
+                         (pulse_store.speech_kinds.VERSION, pulse_store.reviewed_units.digest([]), pulse_store.protocol_cut.CUT_RULE_VERSION))
+
+    R7_SHARES = ("anteil_zeichen_prozent", "anteil_zeichen_geteilt_prozent", "anteil_reden_prozent", "plenum_zeichen_prozent",
+                 "plenum_zeichen_geteilt_prozent")
+
+    # Value: protects=r7's shares: a TOP with two Politikfelder counts fully in each and half in each in the split share, a
+    #   TOP without one stands in "untagged" inside the denominator, and a Sprechrolle has rows of its own that count in the
+    #   plenary; fails_when=a tag join multiplies a denominator, untagged Reden leave it, or a group without a Rede on a
+    #   Politikfeld loses its 0 row; why_new=r7; seam=export; no_claim=the real store's figures
+    def test_r7_shares_of_a_top_with_two_politikfelder_an_untagged_one_and_a_sprechrolle(self) -> None:
+        # ai-5801 (Wirtschaft & Finanzen, Soziales): SPD 240, CDU/CSU 100 + 150. ai-5802 (untagged): SPD 90 + 70, CDU/CSU 60.
+        # SPD 400 in all, the plenary 710.
+        def shares(rows, fraktion):
+            return {row["politikfeld"]: tuple(row[name] for name in self.R7_SHARES) for row in rows
+                    if (row["wahlperiode"], row["jahr"], row["fraktion"]) == (20, 2024, fraktion)}
+
+        rows = self.r7()
+        self.assertEqual(shares(rows, "SPD"), {
+            "Wirtschaft & Finanzen": (60.0, 30.0, 33.3, 69.0, 34.5), "Soziales": (60.0, 30.0, 33.3, 69.0, 34.5),
+            "untagged": (40.0, 40.0, 66.7, 31.0, 31.0)})
+        self.assertEqual([(row["fraktion"], row["politikfeld"], row["reden"], row["zeichen"]) for row in rows], [
+            ("CDU/CSU", "Soziales", 2, 250), ("SPD", "Soziales", 1, 240),
+            ("CDU/CSU", "Wirtschaft & Finanzen", 2, 250), ("SPD", "Wirtschaft & Finanzen", 1, 240),
+            ("SPD", "untagged", 2, 160), ("CDU/CSU", "untagged", 1, 60)])
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            self._add_speech(conn, "5801", "R-reg", sprechrolle="bundesregierung")
+        rows = self.r7()
+        self.assertEqual(shares(rows, "Bundesregierung"), {
+            "Wirtschaft & Finanzen": (100.0, 50.0, 100.0, 71.1, 35.5), "Soziales": (100.0, 50.0, 100.0, 71.1, 35.5),
+            "untagged": (0.0, 0.0, 0.0, 28.9, 28.9)})
+        [zero] = [row for row in rows if (row["fraktion"], row["politikfeld"]) == ("Bundesregierung", "untagged")]
+        self.assertEqual((zero["reden"], zero["zeichen"], zero["reden_gruppe"]), (0, 0, 1))
+        self.assertEqual(shares(rows, "SPD")["Soziales"][:3], (60.0, 30.0, 33.3))
+
+    # Value: protects=the split shares are a partition: with one, two and three Politikfelder and a TOP without a tag row
+    #   they add up to 100 % per group and for the plenary, and reden_gruppe is r2's count; fails_when=the integer split
+    #   loses a remainder, a missing tag row drops its Reden, or r7 counts other Reden than r2; why_new=r7; seam=export
+    def test_r7_split_shares_add_up_and_the_groups_are_r2s(self) -> None:
+        self.add_sitting("20/102", "2024-06-05")
+        self.add_sitting("20/103", "2024-06-06", fraktion="CDU/CSU")
+        self.change_store(*(f"INSERT INTO agenda_item_politikfelder VALUES ('ai-p-20-103', '{name}', {rank}, 'sachgebiet')"
+                            for rank, name in enumerate(("Bildung", "Digitales", "Verkehr"), 1)))
+        manifest = self.export()
+        rows = {r["id"]: r["rows"] for r in manifest["recipes"]}
+        r7 = rows["r7-politikfelder-jahre"]
+        for fraktion in ("SPD", "CDU/CSU"):
+            for column in ("anteil_zeichen_geteilt_prozent", "plenum_zeichen_geteilt_prozent"):
+                with self.subTest(fraktion=fraktion, column=column):
+                    of_group = [row[column] for row in r7 if row["fraktion"] == fraktion]
+                    self.assertEqual(len(of_group), 6)
+                    self.assertAlmostEqual(sum(of_group), 100.0, delta=0.05 * len(of_group))
+        # The SPD Rede in 20/102, whose TOP has no tag row: 160 + 50 of 450 Zeichen.
+        [spd] = [row for row in r7 if (row["fraktion"], row["politikfeld"]) == ("SPD", "untagged")]
+        self.assertEqual((spd["reden"], spd["zeichen"], spd["anteil_zeichen_prozent"]), (3, 210, 46.7))
+        # A third of 50 of 360 Zeichen: 4.63 %.
+        [cdu] = [row for row in r7 if (row["fraktion"], row["politikfeld"]) == ("CDU/CSU", "Verkehr")]
+        self.assertEqual((cdu["anteil_zeichen_prozent"], cdu["anteil_zeichen_geteilt_prozent"]), (13.9, 4.6))
+        self.assertEqual({row["fraktion"]: row["reden_gruppe"] for row in r7},
+                         {row["fraktion"]: row["reden"] for row in rows["r2-textanteil-fraktion"]})
+
+    # Value: protects=a year two Wahlperioden share gives a period each, newest first, and an undated sitting keeps its rows
+    #   with an empty year; fails_when=2025 pools WP 20 with WP 21, or NULL never joins NULL and the rows vanish;
+    #   why_new=r7; seam=export
+    def test_r7_periods_are_the_years_within_a_wahlperiode(self) -> None:
+        self.add_sitting("20/110", "2025-02-11")
+        self.add_sitting("21/1", "2025-03-25")
+        self.add_sitting("20/111", None)
+        rows = self.r7()
+        periods = list(dict.fromkeys((row["wahlperiode"], row["jahr"]) for row in rows))
+        self.assertEqual(periods, [(21, 2025), (20, 2025), (20, 2024), (20, None)])
+        for period in ((21, 2025), (20, 2025), (20, None)):
+            with self.subTest(period=period):
+                [row] = [row for row in rows if (row["wahlperiode"], row["jahr"], row["politikfeld"]) == (*period, "untagged")]
+                self.assertEqual((row["reden"], row["zeichen"], row["reden_gruppe"], row["sitzungen"], row["anteil_zeichen_prozent"],
+                                  row["plenum_zeichen_prozent"]), (1, 50, 1, 1, 100.0, 100.0))
+
+    def r7_marks(self, wahlperiode: int, jahr: int, **overrides) -> tuple:
+        [mark] = {(row["duenn"], row["zurueckgehalten_prozent"], row["sitzungen_abgebrochen"], row["sitzungen_ausgeschlossen"], row["sitzungen"])
+                  for row in self.r7(**overrides) if (row["wahlperiode"], row["jahr"]) == (wahlperiode, jahr)}
+        return mark
+
+    # Value (N9, ADR 0006): protects=a period with a cut or an excluded sitting is marked thin and its columns say why, and
+    #   an exclusion without a usable date marks every year of its Wahlperiode rather than none; fails_when=a gap leaves its
+    #   period unmarked, or marks another year; why_new=no analysis applied the mark before; seam=export
+    def test_r7_marks_a_period_with_a_cut_or_an_excluded_sitting(self) -> None:
+        self.add_sitting("20/110", "2025-02-11")
+        self.assertEqual(self.r7_marks(20, 2024), (0, 0.0, 0, 0, 2))
+        for day, marked in (("2024-06-05", (2024,)), ("2023-06-05", ()), (None, (2024, 2025)), ("", (2024, 2025)),
+                            ("13.03.2014", (2024, 2025))):
+            for year, sittings in ((2024, 2), (2025, 1)):
+                with self.subTest(date=day, year=year):
+                    thin = int(year in marked)
+                    self.assertEqual(self.r7_marks(20, year, excluded_sittings=[self.excluded("20/102", day)]), (thin, 0.0, 0, thin, sittings))
+        self.assertEqual(self.r7_marks(20, 2024, excluded_sittings=[self.excluded("19/102", None)]), (0, 0.0, 0, 0, 2))
+        self.change_store("UPDATE protocols SET xml_cut = 1 WHERE id = '5802'")
+        self.assertEqual(self.r7_marks(20, 2024), (1, 0.0, 1, 0, 2))
+        self.assertEqual(self.r7_marks(20, 2025), (0, 0.0, 0, 0, 1))
+
+    # Value (N9): protects=the 98 % minimum itself: 2 % withheld is complete, anything above is thin, compared before
+    #   rounding; fails_when=the comparison is >=, reads the rounded share, or the share's denominator leaves out the
+    #   withheld words; why_new=N9 had no analysis; seam=export
+    def test_r7_marks_a_period_above_two_percent_withheld_words(self) -> None:
+        import test_withholding as tw
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            pulse_store.persist_report(conn, tw.report(dip.parse_protocol_xml(
+                tw.sitting(tw.rede("R1"), tw.rede("R2", "Zwei", tw.REFUSED)), reviewed=[])))
+        # Three words are withheld (R2's own); R1 is the only stored Rede: 3 of 150, then 3 of 149, then 30 of 1,499.
+        for stored, withheld, mark in ((147, 3, (0, 2.0, 0, 0, 1)), (146, 3, (1, 2.01, 0, 0, 1)), (1469, 30, (1, 2.0, 0, 0, 1))):
+            with self.subTest(stored=stored):
+                self.change_store(f"UPDATE speeches SET text = '{'wort ' * stored}' WHERE protocol_id = '18/7'",
+                                  f"UPDATE withheld_units SET word_count = {withheld}")
+                self.assertEqual(self.r7_marks(18, 2015), mark)
+
     # Value (Fraktion stopgap, plan 2.7): protects=no Daten recipe blends Wahlperioden while
     # parties stay keyed by name; fails_when=a recipe row lacks its Wahlperiode, or r2 pools
     # an SPD of WP 18 with the SPD of WP 20 in one share; seam=export_distribution_data.
@@ -1429,7 +1656,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     # does not name it; seam=export_distribution_data + render_daten_datenstand.
     def test_an_excluded_sitting_is_counted_as_not_covered(self) -> None:
         manifest = self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
-        self.assertEqual(manifest["coverage"]["excluded"], [{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
+        self.assertEqual(manifest["coverage"]["excluded"], [{"document_number": "18/84", "date": None, "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
         self.assertNotIn("source_rejected", manifest["coverage"])
         html = b.render_daten_datenstand(manifest)
         # Gate step 4: the page says why the sitting is missing, not just that it is.
@@ -1609,16 +1836,16 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
-    def test_all_thirty_four_csvs_named_and_headered(self) -> None:
+    def test_all_thirty_five_csvs_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 34)
+        self.assertEqual(len(csv_files), 35)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
-            "vote_link_reviews-local.csv.gz",
+            "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -1662,7 +1889,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 40)
+        self.assertEqual(manifest["export_format"], 41)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2247,7 +2474,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_records": ["id"], "persons": ["id"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
-            "schema_migrations": ["version"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
+            "schema_migrations": ["version"], "sitting_coverage": ["document_number"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],
             "vote_documents": ["vote_id", "document_id"], "vote_fractions": ["vote_id", "party_id"],
             "vote_link_reviews": ["vote_id", "protocol", "top_id", "top_occurrence"],

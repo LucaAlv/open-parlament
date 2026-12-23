@@ -3274,6 +3274,20 @@ Done when the chart and the recipe give the same numbers on the same release, an
 
 ### Politikfelder over time: which Zusammenschluss emphasises what
 
+**Recipe half done (2026-12-23):** recipe `r7-politikfelder-jahre` gives the shares per Zusammenschluss, Politikfeld and calendar year within a Wahlperiode, with the whole plenary beside them, and marks a thin period (`duenn`, N9 and ADR 0006). The page next to the term series is still open. It can share `COVERAGE_MINIMUM_PERCENT` (`scripts/build_site.py`) and the table `sitting_coverage`.
+
+**What the page has to know** (reference store of 2026-12-19, 813 sittings):
+- *Attention over time needs the split share.* TOPs carry more Politikfelder in some years than in others, and that alone moves the full-count share. Wirtschaft & Finanzen in the plenary from 20/2024 to 20/2025 rises from 35.3 to 41.3 % counted fully and falls from 24.9 to 20.2 % split.
+- *"Who emphasises what" is answered only weakly.* All groups speak on the same agenda. Over the group-periods with 100 Reden or more, the median distance of a full-count share from the plenary's is 0.4 points (90th percentile 2.3). Bundesregierung, Gruppe BSW and fraktionslose MdBs differ by up to 12 points; without them the 90th percentile is 1.0 and the largest distance 5.7 (Gruppe Die Linke, 20/2024).
+
+**Coverage to measure again:** on that store, tagged TOPs hold 91.8, 95.5, 94.5 and 95.2 % of the Reden characters of WP 18 to 21. **Measure this and the figures above again once the two changes to the Politikfeld tags that were in progress on 2026-12-23 are merged: one adds tags to TOPs without one, the other removes some.** No code or published text holds these numbers.
+
+**Left by the ship of recipe r7 (2026-12-23), P3, S:**
+1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
+2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
+3. *`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23. It passes alone and in the full run. Not caused by r7.
+4. *Two false statements in the docs, both older than r7* (found by the docs audit). `docs/project-documentation.md`, the paragraph "An offline render always reads the store", calls 14 the current store schema; it is 20 (`SCHEMA_VERSION` in `scripts/persist_store.py`). `README.md`, the paragraph "Every online build ends with a `[summary]`", says an excluded sitting is recorded with the reason `excluded`; the record needs one of the four codes in `EXCLUSION_REASONS` (`scripts/build_site.py`), as the README's description of `--exclusion-reason` says.
+
 **What:** Using the Politikfeld tags, show per Zusammenschluss and per period the share of its Reden (and of its speaking time by characters) that falls under each Politikfeld, and how the share of each Politikfeld in the whole plenary changes over time. Ship as a recipe first, then as a page next to the term series. The page declares a minimum coverage (decision N9, 2026-11-09) and marks a period below it as thin, not drawn as complete. The owner sets the number once the coverage gate has measured the withheld share by words.
 
 **Why:** This answers "which party has which priorities" and "how does attention to a topic change" (PRODUCT.md) from the agenda side, without depending on vocabulary. The term series answers it from the language side. The two complement each other.

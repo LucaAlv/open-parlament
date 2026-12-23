@@ -183,6 +183,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_records": "Quellenidentitäten mit dauerhafter Personenzuordnung und Abgleichbelegen.",
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
+    "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
     "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
 }
 
@@ -4077,7 +4078,7 @@ _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_docu
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4184,7 +4185,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 40
+EXPORT_FORMAT = 41
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4294,6 +4295,28 @@ _WP_VOTE_MEANING = (
     "Wahlperiode der Sitzung der Abstimmung: Präfix der Protokollnummer der ersten Sitzung (nach Wahlperiode, dann "
     "Sitzungsnummer als Zahl), deren TOP sie zugeordnet ist, ersatzweise von votes.protocol_id, als Zahl."
 )
+# The group r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
+# the time of the Rede, else the party of the speaker's record.
+_SPEECH_GROUP_SQL = (
+    "CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
+    "                            WHEN 'weitere' THEN 'weitere Sprechrolle'\n"
+    "                            ELSE COALESCE(NULLIF(s.fraktion, ''), pa.name) END"
+)
+_SPEECH_GROUP_MEANING = "Gruppe der Rede: Bundesregierung, Bundesrat oder weitere Sprechrolle nach speeches.sprechrolle, sonst speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung."
+
+# The smallest share of a period's Reden words, in percent, that must be stored
+# for an analysis over time to show the period as complete (N9, owner 2026-11-21).
+COVERAGE_MINIMUM_PERCENT = 98
+_WITHHELD_MAXIMUM_PERCENT = 100 - COVERAGE_MINIMUM_PERCENT
+# r7 splits a Rede among the 1 to 3 Politikfelder of its TOP in whole sixths of
+# a Zeichen, so its sums are integers and no digit depends on the row order.
+assert all(6 % tags == 0 for tags in range(1, politikfelder.MAX_TAGS + 1)), "r7 splits Zeichen in sixths"
+
+
+def _year_sql(column: str) -> str:
+    return f"CAST(substr(NULLIF({column}, ''), 1, 4) AS INTEGER)"
+
+
 # What LIMIT 5 does to a recipe ordered by Wahlperiode first.
 _WP_LIMIT_METHOD = (
     "Die Ausgabe ist auf fünf Zeilen begrenzt; da zuerst nach Wahlperiode absteigend sortiert wird, zeigt sie die "
@@ -4307,10 +4330,12 @@ _WP_LIMIT_METHOD = (
 # within one Wahlperiode; R3 groups by the canonical id, Wahlperiode and
 # Fraktion, so a member who switched Fraktion has one row per Fraktion.
 #
-# Every "hidden" column is selected (it is the link key) but never rendered as
-# its own cell; the "link" on a visible column says which kind of link to try
-# resolving for that row (see resolve_entity_link). "truncate" caps a cell's
-# visible text, keeping the full value in the HTML title attribute. "method"
+# A "hidden" column is selected but never rendered as its own cell: a link key,
+# or a figure only the CSV carries (r7). The "link" on a visible column says
+# which kind of link to try resolving for that row (see resolve_entity_link).
+# "truncate" caps a cell's visible text, keeping the full value in the HTML
+# title attribute. "excerpt" is how many rows the page shows of a result
+# without LIMIT, with a line that names the whole. "method"
 # (counting rule and row order) and each column's "meaning" are written to
 # DATA.md and the manifest only.
 RECIPES: tuple[dict[str, Any], ...] = (
@@ -4378,9 +4403,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "),\n"
             "speech_share AS (\n"
             "  SELECT " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
-            "                            WHEN 'weitere' THEN 'weitere Sprechrolle'\n"
-            "                            ELSE COALESCE(NULLIF(s.fraktion, ''), pa.name) END AS fraktion,\n"
+            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
             "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen,\n"
             "         ROUND(100.0 * SUM(s.char_count) / SUM(SUM(s.char_count)) OVER (PARTITION BY "
             + _wahlperiode_sql("p") + "), 1) AS anteil_prozent\n"
@@ -4400,7 +4423,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "columns": (
             {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
-            {"name": "fraktion", "meaning": "Gruppe der Rede: Bundesregierung, Bundesrat oder weitere Sprechrolle nach speeches.sprechrolle, sonst speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung.", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
             {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Gruppe in dieser Wahlperiode mit Redneraufzeichnung.", "align": "num"},
             {"name": "anteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
             {"name": "sitzanteil_prozent", "meaning": (
@@ -4575,6 +4598,135 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Reihenfolge: Wahlperiode absteigend, dann Abstimmungen absteigend, dann Urheber. " + _WP_LIMIT_METHOD
         ),
     },
+    {
+        "id": "r7-politikfelder-jahre",
+        "title": "Auf welche Politikfelder entfallen die Reden, je Zusammenschluss und Jahr?",
+        "excerpt": 5,
+        "sql": (
+            "WITH rede AS (\n"
+            "  SELECT " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         " + _year_sql("p.date") + " AS jahr,\n"
+            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         s.agenda_item_id, s.char_count AS zeichen\n"
+            "  FROM speeches s\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "),\n"
+            "gruppe AS (\n"
+            "  SELECT wahlperiode, jahr, fraktion, COUNT(*) AS reden, SUM(zeichen) AS zeichen FROM rede GROUP BY 1, 2, 3\n"
+            "),\n"
+            "plenum AS (\n"
+            "  SELECT wahlperiode, jahr, SUM(zeichen) AS zeichen FROM rede GROUP BY 1, 2\n"
+            "),\n"
+            "feld AS (\n"
+            "  SELECT politikfeld FROM agenda_item_politikfelder UNION SELECT 'untagged'\n"
+            "),\n"
+            "zuordnung AS (\n"
+            "  SELECT agenda_item_id, politikfeld, COUNT(*) OVER (PARTITION BY agenda_item_id) AS felder\n"
+            "  FROM agenda_item_politikfelder\n"
+            "),\n"
+            "zelle AS (\n"
+            "  SELECT r.wahlperiode, r.jahr, r.fraktion, COALESCE(z.politikfeld, 'untagged') AS politikfeld,\n"
+            "         COUNT(*) AS reden, SUM(r.zeichen) AS zeichen,\n"
+            "         SUM(r.zeichen * 6 / COALESCE(z.felder, 1)) AS sechstel\n"
+            "  FROM rede r\n"
+            "  LEFT JOIN zuordnung z ON z.agenda_item_id = r.agenda_item_id\n"
+            "  GROUP BY 1, 2, 3, 4\n"
+            "),\n"
+            "plenum_zelle AS (\n"
+            "  SELECT wahlperiode, jahr, politikfeld, SUM(zeichen) AS zeichen, SUM(sechstel) AS sechstel\n"
+            "  FROM zelle GROUP BY 1, 2, 3\n"
+            "),\n"
+            "sitzung AS (\n"
+            "  SELECT " + _wahlperiode_sql("c") + " AS wahlperiode,\n"
+            "         " + _year_sql("c.date") + " AS jahr,\n"
+            "         c.excluded, p.xml_cut, c.words_stored, c.words_withheld\n"
+            "  FROM sitting_coverage c\n"
+            "  LEFT JOIN protocols p ON p.id = c.protocol_id\n"
+            "),\n"
+            "periode AS (\n"
+            "  SELECT pl.wahlperiode, pl.jahr, SUM(si.excluded = 0) AS sitzungen, SUM(si.xml_cut) AS abgebrochen,\n"
+            "         SUM(si.excluded) AS ausgeschlossen, SUM(si.words_withheld) AS zurueckgehalten,\n"
+            "         SUM(si.words_stored) + SUM(si.words_withheld) AS woerter\n"
+            "  FROM plenum pl\n"
+            "  JOIN sitzung si ON si.wahlperiode = pl.wahlperiode\n"
+            "                 AND (si.jahr IS pl.jahr OR (si.excluded = 1 AND si.jahr IS NULL))\n"
+            "  GROUP BY 1, 2\n"
+            ")\n"
+            "SELECT g.wahlperiode, g.jahr, g.fraktion, f.politikfeld,\n"
+            "       COALESCE(z.reden, 0) AS reden, COALESCE(z.zeichen, 0) AS zeichen,\n"
+            "       ROUND(100.0 * COALESCE(z.zeichen, 0) / g.zeichen, 1) AS anteil_zeichen_prozent,\n"
+            "       ROUND(100.0 * COALESCE(z.sechstel, 0) / (6 * g.zeichen), 1) AS anteil_zeichen_geteilt_prozent,\n"
+            "       ROUND(100.0 * COALESCE(z.reden, 0) / g.reden, 1) AS anteil_reden_prozent,\n"
+            "       ROUND(100.0 * COALESCE(pz.zeichen, 0) / pl.zeichen, 1) AS plenum_zeichen_prozent,\n"
+            "       ROUND(100.0 * COALESCE(pz.sechstel, 0) / (6 * pl.zeichen), 1) AS plenum_zeichen_geteilt_prozent,\n"
+            "       g.reden AS reden_gruppe,\n"
+            "       (100 * pe.zurueckgehalten > " + str(_WITHHELD_MAXIMUM_PERCENT) + " * pe.woerter OR pe.abgebrochen > 0 OR pe.ausgeschlossen > 0) AS duenn,\n"
+            "       ROUND(100.0 * pe.zurueckgehalten / pe.woerter, 2) AS zurueckgehalten_prozent,\n"
+            "       pe.abgebrochen AS sitzungen_abgebrochen, pe.ausgeschlossen AS sitzungen_ausgeschlossen, pe.sitzungen\n"
+            "FROM gruppe g\n"
+            "CROSS JOIN feld f\n"
+            "JOIN plenum pl ON pl.wahlperiode = g.wahlperiode AND pl.jahr IS g.jahr\n"
+            "JOIN periode pe ON pe.wahlperiode = g.wahlperiode AND pe.jahr IS g.jahr\n"
+            "LEFT JOIN zelle z ON z.wahlperiode = g.wahlperiode AND z.jahr IS g.jahr AND z.fraktion IS g.fraktion\n"
+            "                 AND z.politikfeld = f.politikfeld\n"
+            "LEFT JOIN plenum_zelle pz ON pz.wahlperiode = g.wahlperiode AND pz.jahr IS g.jahr AND pz.politikfeld = f.politikfeld\n"
+            "ORDER BY g.wahlperiode DESC, g.jahr DESC, COALESCE(pz.zeichen, 0) DESC, f.politikfeld, COALESCE(z.zeichen, 0) DESC, g.fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
+            # Text, so the page prints the year without a thousands separator.
+            {"name": "jahr", "meaning": "Kalenderjahr der Sitzung der Rede (protocols.date); mit der Wahlperiode bildet es den Zeitraum der Zeile. Leer für Sitzungen ohne Datum.", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
+            {"name": "politikfeld", "meaning": "Politikfeld des Tagesordnungspunkts der Rede (agenda_item_politikfelder); untagged für Reden unter TOPs ohne Politikfeld.", "align": "text"},
+            {"name": "reden", "meaning": "Anzahl der Reden der Gruppe im Zeitraum unter TOPs dieses Politikfelds; 0, wenn sie dort keine hielt.", "align": "num", "hidden": True},
+            {"name": "zeichen", "meaning": "Summe von speeches.char_count dieser Reden; Zeichen, keine Zeit.", "align": "num", "hidden": True},
+            {"name": "anteil_zeichen_prozent", "meaning": "Anteil dieses Politikfelds an den Zeichen aller Reden der Gruppe im Zeitraum, Prozent mit einer Nachkommastelle. Ein TOP mit mehreren Politikfeldern zählt in jedem voll.", "align": "num"},
+            {"name": "anteil_zeichen_geteilt_prozent", "meaning": "Wie anteil_zeichen_prozent, aber die Zeichen unter einem TOP mit mehreren Politikfeldern sind zu gleichen Teilen auf sie verteilt; je Gruppe und Zeitraum zusammen 100 % (bis auf Rundung).", "align": "num", "hidden": True},
+            {"name": "anteil_reden_prozent", "meaning": "Anteil dieses Politikfelds an der Anzahl aller Reden der Gruppe im Zeitraum, Prozent mit einer Nachkommastelle; mehrere Politikfelder zählen voll.", "align": "num", "hidden": True},
+            {"name": "plenum_zeichen_prozent", "meaning": "Zum Vergleich: Anteil dieses Politikfelds an den Zeichen der Reden aller Gruppen im Zeitraum, gezählt wie anteil_zeichen_prozent.", "align": "num"},
+            {"name": "plenum_zeichen_geteilt_prozent", "meaning": "Anteil dieses Politikfelds an den Zeichen der Reden aller Gruppen im Zeitraum, verteilt wie anteil_zeichen_geteilt_prozent.", "align": "num", "hidden": True},
+            {"name": "reden_gruppe", "meaning": "Anzahl aller Reden der Gruppe im Zeitraum, über alle Politikfelder und untagged; jede zählt einmal.", "align": "num", "hidden": True},
+            {"name": "duenn", "meaning": (
+                f"1, wenn der Zeitraum dünn belegt ist: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Wörter seiner Reden sind zurückgehalten "
+                "(ungerundet verglichen), eine seiner Protokolldateien bricht vorzeitig ab oder eine seiner Sitzungen ist ausgeschlossen. Sonst 0."
+            ), "align": "num"},
+            {"name": "zurueckgehalten_prozent", "meaning": "Anteil der zurückgehaltenen an allen eigenen Wörtern der Reden des Zeitraums, gespeichert oder zurückgehalten (sitting_coverage), Prozent mit zwei Nachkommastellen.", "align": "num", "hidden": True},
+            {"name": "sitzungen_abgebrochen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, deren Protokolldatei vorzeitig abbricht (protocols.xml_cut = 1).", "align": "num", "hidden": True},
+            {"name": "sitzungen_ausgeschlossen", "meaning": "Anzahl der ausgeschlossenen Sitzungen des Zeitraums (sitting_coverage.excluded = 1); eine ohne gültiges Datum zählt in jedem Jahr ihrer Wahlperiode.", "align": "num", "hidden": True},
+            {"name": "sitzungen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, ohne die ausgeschlossenen.", "align": "num", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Ein Tagesordnungspunkt mit mehreren Politikfeldern zählt in jedem voll, die Anteile einer Gruppe können "
+            "zusammen daher mehr als 100 % ergeben. Wie viele Politikfelder ein TOP trägt, schwankt von Jahr zu Jahr: Für "
+            "Vergleiche über Jahre sind die geteilten Anteile da (anteil_zeichen_geteilt_prozent, "
+            "plenum_zeichen_geteilt_prozent). Das Politikfeld beschreibt den TOP, nicht das Gesagte: Weil alle zur selben "
+            "Tagesordnung sprechen, zeigen die Anteile eher diese als die Schwerpunkte einer Gruppe. untagged sind Reden "
+            "unter TOPs ohne Politikfeld; dieser nicht zugeordnete Anteil schwankt von Jahr zu Jahr und geht nicht in duenn "
+            f"ein. duenn = 1 heißt, dass vom Zeitraum etwas fehlt: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Redewörter sind "
+            "zurückgehalten, eine Protokolldatei bricht vorzeitig ab oder eine Sitzung ist ausgeschlossen."
+        ),
+        "method": (
+            "Ein Zeitraum ist ein Kalenderjahr innerhalb einer Wahlperiode; ein Jahr mit Sitzungen zweier Wahlperioden ergibt "
+            "zwei Zeiträume. Gezählt werden Reden mit Redneraufzeichnung in mps (innerer Join). Der Nenner von "
+            "anteil_zeichen_prozent ist SUM(char_count) über alle diese Reden der Gruppe im Zeitraum, der von "
+            "plenum_zeichen_prozent dieselbe Summe über alle Gruppen; beide enthalten die Reden unter TOPs ohne Politikfeld, "
+            "und jede Rede steht im Nenner einmal. Für jede Gruppe mit einer Rede im Zeitraum steht je Politikfeld eine Zeile, "
+            "auch mit 0. untagged umfasst alle TOPs, für die die feste Regel kein Politikfeld fand; das heißt nicht, dass DIP "
+            "zum Thema kein Sachgebiet führt: Die Regel kann die Verknüpfung zum Vorgang verfehlen, oder dessen DIP-Daten waren "
+            "nicht geladen (agenda_item_politikfelder.source). Bundesregierung, Bundesrat und weitere Sprechrollen sind eigene Zeilen und "
+            "zählen im Plenum mit: Reden von Ministerinnen und Ministern in dieser Rolle stehen nicht in der Zeile ihrer "
+            "Fraktion. Eine Fraktion und eine Gruppe derselben Partei (Die Linke) sind getrennte Zeilen. duenn gilt für den "
+            "Zeitraum, nicht für die einzelne Gruppe, und misst Wörter, während die Anteile Zeichen zählen. Einer "
+            "abgebrochenen Protokolldatei fehlen die letzten Debatten eines langen Sitzungstags. Auch ein Zeitraum ohne duenn "
+            "kann kurz sein (sitzungen) oder für eine Gruppe wenige Reden enthalten (reden_gruppe), und Haushaltswochen "
+            "liegen nur in manchen Zeiträumen. Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend, dann Zeichen "
+            "des Politikfelds im Plenum absteigend, dann Politikfeld, dann Zeichen der Gruppe in diesem Politikfeld "
+            "absteigend, dann Gruppenname."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -4627,7 +4779,7 @@ def _canonical_json(payload: Any) -> str:
 
 
 # Only what the export writes (manifest, CSVs, DATA.md) is hashed: the HTML-only
-# column keys (align, hidden, link, truncate) are rendered from RECIPES at site
+# keys (excerpt, and a column's align, hidden, link, truncate) are rendered from RECIPES at site
 # build time, so changing them must not discard a reusable generation.
 def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
     payload = [
@@ -5066,15 +5218,50 @@ def _document_number_order(number: str) -> list[int]:
     return [int(part) for part in str(number).split("/") if part.isdigit()]
 
 
-def _excluded_coverage(entries: Collection[dict[str, Any]]) -> list[dict[str, str]]:
-    """The exclusion record as the manifest carries it: number, reason code
-    and detail, in sitting order."""
+def _exclusion_day(value: Any) -> str | None:
+    """The date of an exclusion entry as YYYY-MM-DD, None where it is no real
+    day: the record is hand-editable and its loader does not check the date."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def _excluded_coverage(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The exclusion record as the manifest carries it: number, date (None
+    without a usable one), reason code and detail, in sitting order."""
     rows = [
         {"document_number": normalized_document_number(entry.get("document_number")) or str(entry.get("document_number")),
+         "date": _exclusion_day(entry.get("date")),
          "reason": str(entry.get("reason") or ""), "reason_detail": str(entry.get("reason_detail") or "")}
         for entry in entries
     ]
     return sorted(rows, key=lambda row: _document_number_order(row["document_number"]))
+
+
+def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, Any]], excluded: list[dict[str, Any]]) -> None:
+    """Create ``sitting_coverage`` on the distribution copy: one row per stored
+    sitting (``_withheld_coverage``'s ``sittings``) and one per excluded sitting
+    (``_excluded_coverage``), whose word counts are unknown and so NULL."""
+    stored = {row["document_number"] for row in sittings}
+    listed: set[str] = set()
+    for number in (row["document_number"] for row in excluded):
+        if number in stored:
+            raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number}, which the store holds")
+        if number in listed:
+            raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number} twice")
+        listed.add(number)
+    conn.execute(
+        "CREATE TABLE sitting_coverage (document_number TEXT PRIMARY KEY NOT NULL, protocol_id TEXT REFERENCES protocols(id), date TEXT, "
+        "words_stored INTEGER, words_withheld INTEGER, excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)))"
+    )
+    conn.executemany(
+        "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
+        [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
+        + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
 
 
 def _share(withheld: int, stored: int) -> float | None:
@@ -5104,7 +5291,9 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     unit, whatever it would be, for the manifest and a release's cap;
     ``unit_count`` is their number. ``nested_reden`` lists the nested turns
     counted as withheld Reden, for the manifest and a release's changelog, so
-    ``unit_rede_count`` plus its length is the sum of ``reden_withheld``."""
+    ``unit_rede_count`` plus its length is the sum of ``reden_withheld``.
+    ``sittings`` holds the stored and withheld words of every stored sitting,
+    for the table ``sitting_coverage``."""
     sittings_by_year: dict[str, int] = {}
     for year, n in conn.execute("SELECT substr(date, 1, 4), COUNT(*) FROM protocols GROUP BY 1"):
         sittings_by_year[str(year or "unbekannt")] = int(n)
@@ -5168,6 +5357,11 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         {**row, "words_stored": stored_by_protocol.get(number, 0), "share": _share(row["words_withheld"], stored_by_protocol.get(number, 0))}
         for number, row in sorted(sittings.items(), key=lambda item: _document_number_order(item[0]))
     ]
+    all_sittings = [
+        {"document_number": number, "protocol_id": protocol_id, "date": date_text, "words_stored": stored_by_protocol.get(number, 0),
+         "words_withheld": sittings[number]["words_withheld"] if number in sittings else 0}
+        for number, protocol_id, date_text in conn.execute("SELECT document_number, id, date FROM protocols ORDER BY id")
+    ]
     units.sort(key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
     # Erased Beiträge (ADR 0007): listed by key for the release, in no share (a
     # Beitrag is no Rede, and the share is of Reden's own words).
@@ -5177,7 +5371,7 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
             "SELECT p.document_number, w.rede_id, w.reason FROM withheld_contributions w JOIN protocols p ON p.id = w.protocol_id"
         )) if has_erased else (),
         key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
-    return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "units": units,
+    return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "sittings": all_sittings, "units": units,
             "unit_count": len(units), "unit_rede_count": sum(unit["would_be"] in dip.WOULD_BE_REDE for unit in units),
             "beitraege": beitraege,
             "nested_reden": [{"document_number": turn["document_number"], "rede_id": turn["rede_id"], "marker": turn["marker"]}
@@ -5503,8 +5697,17 @@ def _codebook_tables(tables: list[dict[str, Any]], dictionary: dict[str, Any]) -
 
 
 def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
+    cut = [recipe["id"] for recipe in manifest["recipes"] if re.search(r"\bLIMIT \d+;?\s*$", recipe["sql"])]
+    whole = [recipe["id"] for recipe in manifest["recipes"] if recipe["id"] not in cut]
+    extent = []
+    if cut:
+        extent.append(f"Mit einem SQL-`LIMIT` enden {', '.join(cut)}: Ihre CSV enthält nur die obersten Zeilen, eine kurze oder leere belegt deshalb keine Nullwerte in der Gesamtpopulation.")
+    if whole:
+        extent.append(f"Alle Zeilen ihrer Abfrage enthält die CSV von {', '.join(whole)}.")
     lines = ["", "## Veröffentlichte SQL-Rezepte", "",
-             "Die CSVs sind die begrenzten Ergebnislisten der SQL-Rezepte, keine Rohdatenauszüge. Jede enthält alle SQL-Spalten in Projektionsreihenfolge, auch die nur im HTML versteckten Link-IDs. Alle Abfragen behalten ihr SQL-`LIMIT 5`; eine kurze oder leere CSV belegt deshalb keine Nullwerte in der Gesamtpopulation, und ohne Treffer enthält die Datei dennoch ihre Kopfzeile. Die folgende Spaltenreihenfolge ist die maschinelle.", ""]
+             "Die CSVs sind die Ergebnislisten der SQL-Rezepte, keine Rohdatenauszüge. Jede enthält alle SQL-Spalten in Projektionsreihenfolge, auch die im HTML nicht gezeigten. "
+             + "".join(sentence + " " for sentence in extent)
+             + "Ohne Treffer enthält die Datei dennoch ihre Kopfzeile. Die folgende Spaltenreihenfolge ist die maschinelle.", ""]
     files = {file["name"]: file for file in manifest["files"]}
     for recipe in manifest["recipes"]:
         file = files[recipe["file"]]
@@ -5885,6 +6088,10 @@ def _run_export(
         ]
         dist_conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
         _write_accented_names(dist_conn)
+        # Counted once, for this table and for the manifest.
+        withheld_coverage = _withheld_coverage(dist_conn)
+        excluded_coverage = _excluded_coverage(excluded_sittings)
+        _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
@@ -6084,7 +6291,6 @@ def _run_export(
         relationships_count = sum(len(table["foreign_keys"]) for table in tables_info)
         total_rows = sum(table["row_count"] for table in tables_info)
         wahlperioden = _snapshot_coverage(snapshot_conn)
-        withheld_coverage = _withheld_coverage(snapshot_conn)
         cut_coverage = _cut_coverage(snapshot_conn)
     finally:
         snapshot_conn.close()
@@ -6142,7 +6348,7 @@ def _run_export(
             "synthetic_rede_ids": synthetic_rede_ids,
             "split_rede_ids": split_rede_ids,
             "conflicting_votes": conflicting_votes,
-            "excluded": _excluded_coverage(excluded_sittings),
+            "excluded": excluded_coverage,
             "wahlperioden": wahlperioden,
             # N9 (ADR 0005): the withheld share by own words, per year, per
             # Fraktion and year, and per sitting with a withheld Rede.
@@ -6176,7 +6382,7 @@ def _run_export(
 # Fetch a manifest published at a URL (--data-manifest https://...): stdlib
 # urllib, a 10 s timeout, no retries. Only ever called outside --offline. The
 # body is capped so a misbehaving host cannot turn the build into an unbounded
-# read (a real manifest is well under a megabyte).
+# read (a real manifest holds every recipe row, about 1.5 MB with r7).
 MAX_REMOTE_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
@@ -6426,7 +6632,7 @@ def render_daten_recipes(
             header = "".join(f"<th scope=\"col\">{pulse_html.esc(column['name'])}</th>" for column in visible_columns)
             body_rows = []
             link_column = next((column for column in columns if column.get("link")), None)
-            for row in rows:
+            for row in rows[: recipe.get("excerpt")]:
                 link_href = None
                 if link_column:
                     hidden_column = next((c for c in columns if c.get("hidden")), None)
@@ -6480,6 +6686,10 @@ def render_daten_recipes(
             """
         caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"))
         caveat = f'<p class="caveat">{pulse_html.esc(caveat_text)}</p>' if caveat_text else ""
+        excerpt = ""
+        if recipe.get("excerpt") and rows:
+            excerpt = (f'<p class="caveat">Auszug: {pulse_html.format_int(min(recipe["excerpt"], len(rows)))} von {pulse_html.format_int(len(rows))} Zeilen, '
+                       f'{len(visible_columns)} von {len(columns)} Spalten.{" Die CSV enthält alle." if data_base_url is not None else ""}</p>')
         title_id = f"recipe-{pulse_html.esc(recipe_row['id'])}-title"
         csv_link = (
             f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, recipe_row["file"]))}">Ergebnis als CSV</a></p>'
@@ -6495,6 +6705,7 @@ def render_daten_recipes(
               </div>
               <div class="recipe-result">
                 {body}
+                {excerpt}
                 {csv_link}
                 {caveat}
               </div>
@@ -6926,7 +7137,7 @@ speeches = pd.read_sql("SELECT * FROM speeches", conn)
       <section class="rule-section">
         <span class="eyebrow">{_recipe_count_word().capitalize()} Abfragen</span>
         <h2>Rezepte</h2>
-        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen stehen rechts daneben.{run_it_yourself}</p>
+        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen, bei langen Ergebnissen ein Auszug, stehen rechts daneben.{run_it_yourself}</p>
         <div class="recipes">{recipes_html}</div>
       </section>
       {loslegen_html}
