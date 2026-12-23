@@ -13208,7 +13208,8 @@
       "printed": "",
       "source": "pdf",
       "dip": "3182D",
-      "reason": "the Inhaltsverzeichnis entry with this Rede-ID prints another person's name beside this speaker's Redner-ID; the PDF prints the speaker's label there and lists the same place"
+      "item": "Tagesordnungspunkt 5",
+      "reason": "the Inhaltsverzeichnis entry with this Rede-ID prints another person's name beside this speaker's Redner-ID; the PDF prints the speaker's label there and lists the same place, as the last Rede on Tagesordnungspunkt 5; the chair calls Tagesordnungspunkt 6 after it, on p. 3184"
     },
     {
       "sitting": "21/30",

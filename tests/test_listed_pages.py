@@ -312,6 +312,23 @@ class ReviewedPageTests(unittest.TestCase):
             with self.subTest(case), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                 parse(blocks, self.TWO, [entry_])
 
+    # Value: protects=a Rede the XML files under the wrong item stands, counts and gives its page under the one the PDF prints
+    #   it in (21/30 Gottschalk); fails_when=the next item begins on a page of the one before; why_new=TOP 6 of 21/30 began on
+    #   3182 D, two pages before it is called; seam=reviewed
+    def test_an_entry_that_names_the_item_moves_the_rede_there(self):
+        blocks = [block(T5, REST_LISTED), block('Tagesordnungspunkt 6', listed('Volker Beck (BÜNDNIS 90/DIE GRÜNEN)', '2047 C', rid='ID3'))]
+        tops = [top(T5, REST, '<p klasse="J">Ich schließe die Aussprache.</p>'),
+                top('Tagesordnungspunkt 6', rede('ID3', BECK, SPEECH), rede('ID1', HEIN, SPEECH))]
+        parsed = parse(blocks, tops, [reviewed_page('ID1', HEIN_ID, '2045A', item=T5)])
+        self.assertEqual([[speech['rede_id'] for speech in item['speeches']] for item in parsed['agenda_items']], [['ID2', 'ID1'], ['ID3']])
+        self.assertEqual([item['page_range'] for item in parsed['agenda_items']],
+                         [{'start': {'page': 2044, 'quadrant': 'B'}, 'end': {'page': 2045, 'quadrant': 'A'}},
+                          {'start': {'page': 2047, 'quadrant': 'C'}, 'end': {'page': 2047, 'quadrant': 'C'}}])
+        for case, rede_id, item in (('no such item', 'ID1', 'Tagesordnungspunkt 7'), ('already there', 'ID1', 'Tagesordnungspunkt 6'),
+                                    ('no such Rede', 'ID9', T5)):
+            with self.subTest(case), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, f'18/26 {rede_id} .*{item}'):
+                parse(blocks, tops, [reviewed_page(rede_id, HEIN_ID, '2045A', item=item)])
+
     # Value: protects=the rule of docs/data-methods.md for a name on the line between two quadrants, two of three (label, PDF
     #   list, DIP); fails_when=the PDF's list wins alone, as for 20/97 Stegner (label and DIP 11733 D, list 11733 C);
     #   why_new=a wrong quadrant; seam=reviewed list
@@ -325,7 +342,8 @@ class ReviewedPageTests(unittest.TestCase):
         good = reviewed_page('ID1', HEIN_ID, '2043A')
         for case, bad in (('no quadrant', {**good, 'page': '2043'}), ('no page', {**good, 'page': ''}), ('source', {**good, 'source': 'xml'}),
                           ('dip', {**good, 'dip': 'S. 2043'}), ('missing key', {k: v for k, v in good.items() if k != 'printed'}),
-                          ('page equals the misprint', {**good, 'printed': '2043A'}), ('no DIP place for source dip', {**good, 'source': 'dip', 'dip': '2044B'})):
+                          ('page equals the misprint', {**good, 'printed': '2043A'}), ('no DIP place for source dip', {**good, 'source': 'dip', 'dip': '2044B'}),
+                          ('blank item', {**good, 'item': ' '}), ('item of a split part', {**good, 'rede_id': 'ID1:2', 'item': T5})):
             with self.subTest(case), self.assertRaises(reviewed_units.ReviewedUnitsError):
                 reviewed_units.use([bad])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'twice'):

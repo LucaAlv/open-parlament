@@ -121,6 +121,9 @@ entry with a ``kind``:
   PDF disproves (``364C``), empty where it prints none. The build reads no PDF: the entry
   is the record. If the Inhaltsverzeichnis gives another place than ``printed``, the
   entry is stale and stops the run (``validate_dip_protocol.apply_reviewed_pages``).
+  It may add ``item``, the ``top-id`` of the Tagesordnungspunkt whose last Rede it is in
+  the PDF, where the XML files the ``<rede>``, a whole one, under another (21/30):
+  ``validate_dip_protocol.move_misfiled_reden`` puts it there.
 
 ``redner_id`` is the first Redner-ID of that unit's owner marker; an entry whose
 unit the sitting does not hold, or whose owner differs, stops the run
@@ -332,7 +335,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         keys = (NAME_ENTRY_KEYS if name_kind
                 else OPENING_REDE_ENTRY_KEYS if opening and entry["kind"] == "loose_rede"
                 else LOOSE_ENTRY_KEYS if loose_kind
-                else OWN_WORDS_ENTRY_KEYS if own_words else PAGE_ENTRY_KEYS if page_kind else ANNEX_ENTRY_KEYS if annex_kind
+                else OWN_WORDS_ENTRY_KEYS if own_words else PAGE_ENTRY_KEYS | ({"item"} & set(entry)) if page_kind else ANNEX_ENTRY_KEYS if annex_kind
                 else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind
                 else WITHHOLD_ENTRY_KEYS | ({TURNS} if turned else set()) if read_withhold else ENTRY_KEYS)
         if not isinstance(entry, dict) or set(entry) != keys:
@@ -398,6 +401,8 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             if not DIP_PAGES_RE.fullmatch(entry["dip"]) or (entry["source"] == "dip" and entry["page"] not in entry["dip"].split(", ")):
                 raise ReviewedUnitsError(f"{label}: dip {entry['dip']!r} is not DIP's places, e.g. 11695D or 11648B, 11699B, "
                                          "the entry's page among them where DIP is its source")
+            if "item" in entry and not WHOLE_REDE_ID_RE.fullmatch(entry["rede_id"]):
+                raise ReviewedUnitsError(f"{label}: an entry with an item moves a whole source <rede>, not the split part {entry['rede_id']!r}")
         if entry["kind"] in PRESIDIUM_KINDS and not WHOLE_REDE_ID_RE.fullmatch(entry["rede_id"]):
             raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a whole source <rede>, not the split part {entry['rede_id']!r}")
         if name_kind and not NAME_REDE_ID_RE.fullmatch(entry["rede_id"]):

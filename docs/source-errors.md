@@ -280,9 +280,10 @@ A list of places where an official source file says something wrong or files con
 - **Status:** verified 2026-12-23 on the XML and the PDF of both sittings.
 - **Source:** `https://dserver.bundestag.de/btp/21/21006.xml`, `ID21614500` to `ID21616000` (16 entries), and `https://dserver.bundestag.de/btp/21/21030.xml`, `ID213016300` to `ID213017100` (9 entries): the `<redner>` of the entry is the speaker of the `<rede>`, the printed name is somebody else's.
 - **What is wrong:** in 21/6 the names are shifted and id and page are right. In 21/30 the pages are not the Reden's: `ID213016600` Jan Dieren begins on 3187 D. Nothing in the XML tells the two cases apart.
-- **What it should be:** name, id and page of one Rede, as the Inhaltsverzeichnis of each PDF prints them.
-- **Effect on open-parlament until 2026-12-23:** nine units of 21/30 had a wrong page, seven Reden, a Kurzintervention and an Erwiderung.
-- **Our side:** such an entry gives nobody a page. The places come from the PDF (`page` entries of `scripts/reviewed_units.json`).
+- **The cause in 21/30:** the `<rede>` of Kay Gottschalk (`ID213017100`) stands in the wrong item, between two Reden on Tagesordnungspunkt 6. The PDF prints it as the last Rede on Tagesordnungspunkt 5, at 3182 D; the chair calls Tagesordnungspunkt 6 after it, on p. 3184. The names of the Inhaltsverzeichnis keep the printed order, the ids follow the `<rede>`s, so the nine entries from Gottschalk's place on are shifted by one.
+- **What it should be:** name, id and page of one Rede, as the Inhaltsverzeichnis of each PDF prints them, and Gottschalk's `<rede>` in Tagesordnungspunkt 5.
+- **Effect on open-parlament until 2026-12-23:** nine units of 21/30 had a wrong page, seven Reden, a Kurzintervention and an Erwiderung. Gottschalk's Rede counted for Tagesordnungspunkt 6, whose range was 3183 A to 3193 C instead of 3184 B to 3193 C.
+- **Our side:** such an entry gives nobody a page. The places come from the PDF (`page` entries of `scripts/reviewed_units.json`). Gottschalk's entry names the `item` the PDF prints his Rede under, and `move_misfiled_reden` in `scripts/validate_dip_protocol.py` puts it there.
 
 ## Candidates
 

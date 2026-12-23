@@ -1017,6 +1017,28 @@ def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[st
     return pages
 
 
+def move_misfiled_reden(root: ET.Element, entries: Collection[dict[str, str]], sitting: str) -> None:
+    """Put each ``<rede>`` whose ``page`` entry names the ``item`` the PDF prints it under
+    behind the last Rede of that item: the XML of 21/30 files the last Rede on
+    Tagesordnungspunkt 5 in the middle of Tagesordnungspunkt 6 (docs/source-errors.md
+    E21). Runs after every mark that counts elements in document order. A Rede or item
+    the sitting does not hold once, or a Rede that is there already, stops the run."""
+    tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
+    for entry in entries:
+        if "item" not in entry:
+            continue
+        found = [(top, rede) for top in tops for rede in top.findall("rede") if rede.get("id") == entry["rede_id"]]
+        targets = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"] and top.find("rede") is not None]
+        if len(found) != 1 or len(targets) != 1 or found[0][0] is targets[0]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']}): the entry moves it to {entry['item']}, "
+                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items with a Rede, or the Rede is there "
+                "already; the entry is stale or misapplied")
+        (source, rede), target = found[0], targets[0]
+        source.remove(rede)
+        target.insert(list(target).index(target.findall("rede")[-1]) + 1, rede)
+
+
 def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
                          entry_pages: dict[str, dict[str, Any]], matched: set[str], sitting: str) -> None:
     """Give each Rede of one TOP that one of ``entries`` (the sitting's ``page`` entries
@@ -3646,6 +3668,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     except ValueError as exc:
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
+    move_misfiled_reden(root, page_entries.values(), sitting)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
         printed_heading = heading_paragraphs(top)
         heading = joined_heading(printed_heading)
