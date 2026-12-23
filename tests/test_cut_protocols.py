@@ -2152,7 +2152,7 @@ class WeekComparisonCutTests(unittest.TestCase):
                  (2026, 25): [week_entry("2026-06-18", "21/85", protocol_cut=only_written)]}
         table = pulse_html.render_sparkline_table(pulse_html.week_sparkline_points(weeks, (2026, 25)))
         self.assertTrue(table.startswith('<details class="spark-table"><summary>Verlauf als Tabelle '
-                                         '(6 Wochen mit Sitzung)</summary>'))
+                                         '(6 Wochen mit Dossier)</summary>'))
         self.assertIn('<th scope="col">Woche</th><th scope="col" class="num">Reden</th>'
                       '<th scope="col" class="num">Laut DIP fehlende Reden</th>'
                       '<th scope="col">Vorzeitig endende Protokolldateien</th>', table)
@@ -2180,12 +2180,12 @@ class WeekComparisonCutTests(unittest.TestCase):
         start = card.index('<div class="week-spark')
         chart = card[start:card.index("</div>", start)]
         self.assertTrue(chart.startswith(
-            '<div class="week-spark" role="img" aria-label="Reden je Woche mit Sitzung als Säulen; die Werte stehen in '
+            '<div class="week-spark" role="img" aria-label="Reden je Woche mit Dossier als Säulen; die Werte stehen in '
             'der Tabelle „Verlauf als Tabelle“ unter dem Diagramm.">'))
         self.assertNotIn("title=", chart)
         self.assertTrue(card.rstrip().endswith("</details>"))
         table = card[card.index('<details class="spark-table">'):]
-        self.assertIn("(3 Wochen mit Sitzung)", table)
+        self.assertIn("(3 Wochen mit Dossier)", table)
         self.assertEqual(table.count('<th scope="row">'), 3)
         self.assertNotIn("<details class=\"spark-table\" open", card)
 
@@ -2566,7 +2566,7 @@ class SparklineTableHeaderTests(unittest.TestCase):
     def test_the_table_sits_in_a_focusable_scroll_region(self):
         table = self.two_sitting_table()
         self.assertIn('</summary><div class="spark-table-scroll" tabindex="0" role="region" '
-                      'aria-label="Verlauf als Tabelle"><table aria-label="Reden je Woche mit Sitzung">', table)
+                      'aria-label="Verlauf als Tabelle"><table aria-label="Reden je Woche mit Dossier">', table)
         self.assertTrue(table.endswith("</table></div></details>"))
         self.assertNotIn("<section", table)
 

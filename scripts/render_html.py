@@ -2755,7 +2755,7 @@ def render_delta(value: float | None, unit: str = "%", digits: int = 1) -> str:
 
 
 #: The sparkline's accessible name, pointing to the table render_sparkline_table() builds.
-SPARKLINE_LABEL = ("Reden je Woche mit Sitzung als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
+SPARKLINE_LABEL = ("Reden je Woche mit Dossier als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
                    "unter dem Diagramm.")
 
 
@@ -2811,10 +2811,10 @@ def render_sparkline_table(points: list[dict[str, Any]]) -> str:
             cells += (f'<td class="num">{esc(_sparkline_missing_cell(point))}</td>'
                       f'<td>{esc(", ".join(point["cut_sittings"]) or "–")}</td>')
         rows.append(f"<tr>{cells}</tr>")
-    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")})'
+    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Dossier", "Wochen mit Dossier")})'
     return (f'<details class="spark-table"><summary>{esc(summary)}</summary>'
             '<div class="spark-table-scroll" tabindex="0" role="region" aria-label="Verlauf als Tabelle">'
-            f'<table aria-label="Reden je Woche mit Sitzung"><thead><tr>{head}</tr></thead>'
+            f'<table aria-label="Reden je Woche mit Dossier"><thead><tr>{head}</tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
