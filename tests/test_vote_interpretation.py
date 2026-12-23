@@ -999,7 +999,7 @@ class RepairedReportsTests(unittest.TestCase):
         self.repersist()
         (self.output_dir / "data" / "xml" / "plenarprotokoll-20-157.xml").unlink()
         report = json.loads(self.report_path.read_text(encoding="utf-8"))
-        report["validation_summary"] = {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}
+        report["validation_summary"] = {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}
         self.report_path.write_text(json.dumps(report), encoding="utf-8")
         before = self.stored_votes()
         self.repersist()

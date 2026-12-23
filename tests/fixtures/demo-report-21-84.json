@@ -29,6 +29,40 @@
       "index": 1,
       "top_id": "Tagesordnungspunkt 32 a/b",
       "heading": "a) Beratung des Antrags der Abgeordneten Robin Jünger, Ruben Rupp, Alexander Arpaschi, weiterer Abgeordneter und der Fraktion der AfD Deutschland in die KI-Zukunft bringen – Für einen nationalen Aufbruch an die digitale Weltspitze b) Beratung des Antrags der Abgeordneten Robin Jünger, Nicole Höchst, Dr. Michael Kaufmann, weiterer Abgeordneter und der Fraktion der AfD Technologische Souveränität durch deutsches Fachwissen sichern – Staatliche Koordination für ein europäisches KI-Kooperationsprojekt nach Vorbild von Airbus starten",
+      "heading_paragraphs": [
+        {
+          "klasse": "T_NaS",
+          "text": "\t\ta)\tBeratung des Antrags der Abgeordneten Robin Jünger, Ruben Rupp, Alexander Arpaschi, weiterer Abgeordneter und der Fraktion der AfD"
+        },
+        {
+          "klasse": "T_fett",
+          "text": "\t\t\tDeutschland in die KI-Zukunft bringen – Für einen nationalen Aufbruch an die digitale Weltspitze"
+        },
+        {
+          "klasse": "T_Drs",
+          "text": "\t\t\tDrucksache 21/6354"
+        },
+        {
+          "klasse": "T_Ueberweisung",
+          "text": "\t\t\tÜberweisungsvorschlag: Ausschuss für Digitales und Staatsmodernisierung (f) Ausschuss für Wirtschaft und Energie Ausschuss für Arbeit und Soziales Ausschuss für Forschung, Technologie, Raumfahrt und Technikfolgenabschätzung Ausschuss für die Angelegenheiten der Europäischen Union"
+        },
+        {
+          "klasse": "T_NaS",
+          "text": "\t\tb)\tBeratung des Antrags der Abgeordneten Robin Jünger, Nicole Höchst, Dr. Michael Kaufmann, weiterer Abgeordneter und der Fraktion der AfD"
+        },
+        {
+          "klasse": "T_fett",
+          "text": "\t\t\tTechnologische Souveränität durch deutsches Fachwissen sichern – Staatliche Koordination für ein europäisches KI-Kooperationsprojekt nach Vorbild von Airbus starten"
+        },
+        {
+          "klasse": "T_Drs",
+          "text": "\t\t\tDrucksache 21/4833"
+        },
+        {
+          "klasse": "T_Ueberweisung",
+          "text": "\t\t\tÜberweisungsvorschlag: Ausschuss für Forschung, Technologie, Raumfahrt und Technikfolgenabschätzung (f) Ausschuss für Wirtschaft und Energie Ausschuss für Arbeit und Soziales Verkehrsausschuss Ausschuss für die Angelegenheiten der Europäischen Union Ausschuss für Digitales und Staatsmodernisierung"
+        }
+      ],
       "page_range": {
         "start": {
           "page": 10237,
@@ -789,6 +823,7 @@
     "xml_top_count": 1,
     "speech_kinds_version": 23,
     "vote_inputs_version": 1,
+    "heading_paragraphs_version": 1,
     "xml_speech_count": 14,
     "xml_contribution_counts": {
       "erwiderung": 1,
