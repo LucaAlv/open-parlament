@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.25.0] - 2026-12-23
+
+The daily update no longer stops for every sitting because the Bundestag published one changed file it cannot read, and a build can no longer write older data over a store that was replaced while it ran. The daily update has not run yet, so no known data was affected. No figure moves.
+
+### Changed
+
+- **A changed file the build cannot read no longer holds up the new sittings.** If the site already has a report of that sitting, it keeps the report and goes on with the others. It names the sitting as `source_refused` at the end and exits with code 1. A new sitting that cannot be read still stops the update.
+- **The daily update tells you when it cannot fetch a stored sitting again.** After an update that went in, a notification names a sitting whose file was refused the first time it happens, and one the source does not deliver after three weeks. You get it once until the sitting is fetched again.
+
+### Fixed
+
+- **A build stops when another process replaced the store it started from.** It reads its reports first and writes minutes later. If the daily update put a newer store in place in between, the build could write its older reports, or a whole older store, over the newer one without an error. It now stops, leaves the newer store as it is and tells you to run the command again.
+- **A speaker role the build does not know is caught before the sitting is saved.** The new report used to replace the older one first, and only then did the build stop.
+- **A lock folder that cannot be used is reported in one line** instead of a Python traceback.
+
 ## [0.49.24.0] - 2026-12-23
 
 The working file of each sitting now keeps an agenda item's heading line by line as the Bundestag prints it, with the procedure, the title and the document numbers apart. Before, some of these lines were joined into one string and the rest were dropped, so nothing said where part b) begins or which line is the title. The sitting pages look the same for now, and a later change will use the lines to make long headings readable. No figure moves: the joined heading is the same for all 8,309 agenda items in 813 sittings.

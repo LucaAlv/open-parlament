@@ -98,8 +98,31 @@ class DossierProgressTests(unittest.TestCase):
         self.assertIn("Completed 1/2 dossier(s)", stderr.getvalue())
 
 
-    # Value (D4): protects=the abort for any source refusal that reaches acquisition (listed
-    # sittings never do, D2); fails_when=a refusal is skipped; seam=build_dossiers_with_progress.
+    # Value: protects=one refused file of a sitting the site already holds does not keep the other sittings out, whichever way the build refuses it; fails_when=any of the three refusals ends the loop, or the sitting goes unnamed; why_new=a refused old sitting stopped every daily update (TODOS "Scheduled data-release workflow"); seam=build_dossiers_with_progress; no_claim=that the cached report stays (test_backfill)
+    def test_a_refused_file_of_a_cached_sitting_is_left_out(self) -> None:
+        for refusal in (
+            build_site.dip.DipError("21/87: protocol source rejected: why", source_rejected=True),
+            build_site.derive.SprechrolleError("ERROR [sprechrolle]: why"),
+            build_site.reviewed_units.ReviewedUnitsError("why"),
+        ):
+            with self.subTest(type(refusal).__name__):
+                protocols = [{"id": "5805", "dokumentnummer": "21/87"}, {"id": "5806", "dokumentnummer": "21/88"}]
+
+                def build(protocol: dict[str, Any], _existing: dict[str, Any] | None) -> dict[str, Any]:
+                    if protocol["id"] == "5805":
+                        raise refusal
+                    return {"report": {"protocol": protocol}}
+
+                stderr = io.StringIO()
+                with mock.patch("sys.stderr", stderr):
+                    entries = build_site.build_dossiers_with_progress(
+                        protocols, load_existing=lambda _protocol: {"cached": True}, build_dossier=build)
+                self.assertEqual([entry["report"]["protocol"]["id"] for entry in entries], ["5806"])
+                self.assertEqual(protocols[0]["dossier_failure_reasons"], ["source_refused"])
+                self.assertRegex(stderr.getvalue(), r"\[1/2\] Refused BT-PlPr\. 21/87 .*why")
+
+    # Value (D4): protects=the abort for any source refusal of a sitting the site holds no report of (listed
+    # sittings never reach acquisition, D2); fails_when=such a refusal is skipped; seam=build_dossiers_with_progress.
     def test_a_rejected_source_aborts_the_build(self) -> None:
         protocols = [
             {"id": "5805", "dokumentnummer": "18/84"},

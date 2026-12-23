@@ -383,6 +383,64 @@ class RefetchTests(UpdateStoreTestCase):
         self.assertEqual(self.main("run")[0], update_store.HELD)
         self.assertIn("moved in a sitting the store already held: 21/109", self.report())
 
+    # Value: protects=one refused file of an old sitting does not keep the new ones out, and the owner hears of it at once; fails_when=the run stops, or the sitting is named only in the report nobody opens; why_new=a refused file stopped every daily run (TODOS "Scheduled data-release workflow"); seam=main with the build's own summary lines
+    def test_a_refused_file_of_an_old_sitting_does_not_stop_the_new_ones(self) -> None:
+        self.the_build_skips("21/109", reason="source_refused")
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.sittings(), sorted(NEW))
+        self.assertIn(f"## Not fetched again\n\n- 21/109: source_refused. The build does not accept the file; {self.store_update / 'logs' / 'update.log'} says why.\n", self.report())
+        self.assertEqual(len(self.tools.notices), 2)
+        self.assertIn("21/109 (source_refused, since 2026-12-17)", self.tools.notices[1])
+
+    # Value: protects=a new sitting the build refuses stops the run; fails_when=it is left out and the update reads as complete; why_new=the reason is new; seam=main with the build's own summary lines
+    def test_a_refused_new_sitting_stops_the_run(self) -> None:
+        self.the_build_skips("21/110", reason="source_refused")
+        self.assertEqual(self.main("run")[0], 2)
+        self.assertEqual(self.sittings(), sorted(OLD))
+
+    def fetched_again_on_day(self, day, *skipped, reason="source_unavailable"):
+        """A run on ``day`` that only fetches 21/109 again. Returns its notifications."""
+        self.the_build_skips(*skipped, reason=reason)
+        if not skipped:
+            self.tools.exit_codes.clear()
+        self.tools.missing = update_store.Missing([], ["21/109"], [])
+        self.tools.notices.clear()
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=day))[0], 0)
+        return list(self.tools.notices)
+
+    # Value: protects=a sitting the source has not delivered for three weeks reaches the owner, once; fails_when=it is named only in the report, alerts every week, or a success does not start the count over; why_new=no notification named it and none counted (TODOS "Scheduled data-release workflow"); seam=main on eight dates
+    def test_a_sitting_that_keeps_failing_is_announced_once_after_three_weeks(self) -> None:
+        self.main("run")
+        self.assertEqual([self.fetched_again_on_day(day, "21/109") for day in (7, 14, 21)], [[], [], []])
+        (notice,) = self.fetched_again_on_day(28, "21/109")
+        self.assertIn("21/109 (source_unavailable, since 2026-12-24)", notice)
+        self.assertEqual(self.fetched_again_on_day(35, "21/109"), [])
+        self.assertEqual(self.fetched_again_on_day(42), [])
+        self.assertEqual(self.fetched_again_on_day(49, "21/109"), [])
+        self.assertEqual(len(self.fetched_again_on_day(70, "21/109")), 1)
+
+    # Value: protects=an alert macOS did not take is given again; fails_when=the streak counts as announced although nobody saw it; why_new=Tools.notify can fail (review of PR 301, 2026-12-17); seam=main on three dates
+    def test_an_alert_that_was_not_shown_is_given_again(self) -> None:
+        self.main("run")
+        self.tools.notification_shown = False
+        self.assertEqual(len(self.fetched_again_on_day(7, "21/109", reason="source_refused")), 1)
+        self.tools.notification_shown = True
+        self.assertEqual(len(self.fetched_again_on_day(14, "21/109", reason="source_refused")), 1)
+        self.assertEqual(self.fetched_again_on_day(21, "21/109", reason="source_refused"), [])
+
+    # Value: protects=the count starts at the first failure, also in a run that was held; fails_when=a held run loses it, so the alert comes weeks late; why_new=a held run ends before the swap; seam=main on two dates
+    def test_a_failure_in_a_held_run_counts(self) -> None:
+        self.the_build_skips("21/109")
+        self.tools.exit_codes["gate"] = 1
+        self.tools.receipt = {"checks": {"cut_protocols_hold": False, "all_passed": False}}
+        self.assertEqual(self.main("run")[0], update_store.HELD)
+        self.tools.exit_codes.clear()
+        self.tools.receipt = {"checks": {"all_passed": True}}
+        self.tools.revision = update_store.Code("b" * 12, "scripts-2")
+        (notice,) = self.fetched_again_on_day(21, "21/109")
+        self.assertIn("since 2026-12-17", notice)
+
     # Value: protects=every other failed build still stops the run; fails_when=a new sitting is left out, an outage or a failed rebuild passes as a skipped sitting; why_new=they share exit code 1; seam=main with the build's own summary lines, and a log without them
     def test_every_other_failed_build_still_stops_the_run(self) -> None:
         for name, skipped, stopped in (("a new sitting", ["21/109", "21/110"], {}), ("an outage", ["21/109"], {"dip_stopped": "timed out"}),
@@ -754,6 +812,25 @@ class SwapTests(UpdateStoreTestCase):
                     else:
                         self.assertEqual(self.sittings(), sorted(OLD))
                     self.assertNotIn("stopped", self.main("run")[1])
+
+    # Value: protects=the repair of a stopped swap waits for a build that is writing; fails_when=repair_swap moves directories without the writer lock; why_new=removing the lock there failed no test (TODOS "Scheduled data-release workflow"); seam=main, stopped right after the exchange, then run while a build holds the lock, then run again
+    def test_a_stopped_swap_is_not_finished_while_a_build_writes(self) -> None:
+        def stop(move):
+            raise KeyboardInterrupt
+
+        with self.around_moves(after=stop), self.assertRaises(KeyboardInterrupt):
+            self.main("run")
+        self.tools.missing = update_store.Missing([], [], [])
+        with person_registry.writer_lock(update_store.store_path(self.site)):
+            code, output = self.main("run")
+        self.assertEqual(code, 2, output)
+        self.assertIn("Another writer", output)
+        self.assertTrue(json.loads((self.store_update / "state.json").read_text())["swap"])
+        self.assertEqual(self.sittings(self.store_update / "candidate"), sorted(OLD))
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("This is finished now", output)
+        self.assert_swapped()
 
     # Value: protects=a move the file system refuses leaves a whole store, and the message says which one; fails_when=the old store is reported as replaced, the new one as unchanged, or nothing finishes the swap; why_new=the first move decides, the others can wait; seam=main run and accept, one move refused, then the next command
     def test_a_refused_move_leaves_a_whole_store_and_says_which(self) -> None:
