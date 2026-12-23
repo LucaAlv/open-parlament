@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import date
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 from sitting_coverage import UNKNOWN, SittingCoverage
 
 TODAY = date(2026, 12, 22)
