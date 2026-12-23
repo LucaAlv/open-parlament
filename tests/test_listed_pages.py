@@ -22,9 +22,9 @@ def anchor(page):
     return f'<a href="S{number}" typ="druckseitennummer"><seite>{number}</seite> <seitenbereich>{quadrant}</seitenbereich></a>'
 
 
-def listed(text, page, rid=None, redner_id=None):
-    """One ``<ivz-eintrag>`` as WP 18 and 19 print it."""
-    tag = f'<redner id="{redner_id}"><name><nachname>x</nachname></name></redner>' if redner_id else ''
+def listed(text, page, rid=None, redner_id=None, tagged=None):
+    """One ``<ivz-eintrag>`` as WP 18 and 19 print it; ``tagged`` is the name inside its ``<redner>``."""
+    tag = f'<redner id="{redner_id}"><name><nachname>{tagged or text.split(" (")[0]}</nachname></name></redner>' if redner_id else ''
     place = anchor(page)
     if rid:
         number, quadrant = page.split()
@@ -93,12 +93,12 @@ class ListedPageTests(unittest.TestCase):
                 parsed = parse([block(T5, entry_, REST_LISTED)], [top(T5, rede('ID1', minister, SPEECH), REST)])
                 self.assertEqual(pages(parsed)['ID1'], page)
 
-    # Value: protects=no page from an entry that belongs to another Rede (19/33 lists Kerstin Radomski under the id of the
-    #   Rede before hers); fails_when=a claimed entry is matched by name; why_new=new rule; seam=none
+    # Value: protects=no page from an entry that belongs to another Rede of the same person; fails_when=an entry with the id of a
+    #   <rede> counts as unclaimed; why_new=new rule; seam=none
     def test_an_entry_that_names_another_rede_is_never_used(self):
         parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2044 B', rid='ID2'))],
-                       [top(T5, rede('ID1', HEIN, SPEECH), REST)])
-        self.assertIsNone(pages(parsed)['ID1'])
+                       [top(T5, rede('ID1', HEIN, SPEECH), rede('ID2', HEIN, SPEECH))])
+        self.assertEqual(pages(parsed), {'ID1': None, 'ID2': {'page': 2044, 'quadrant': 'B'}})
 
     # Value: protects=no guess between a person's entries, Reden and other turns in one TOP: an entry with no Rede-ID may
     #   be a Zwischenfrage's; fails_when=the first of several is taken; why_new=new rule; seam=none
@@ -197,6 +197,67 @@ class ListedPageTests(unittest.TestCase):
             with self.subTest(joined):
                 parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 A'))], [top(T5, *parts)], joined)
                 self.assertEqual(pages(parsed), want)
+
+
+GAST_ID, BECK_ID, HEIN_ID = '11000003', '11000002', '11000001'
+
+
+class OtherPersonsEntryTests(unittest.TestCase):
+    """An entry whose ``rid`` is the id of a ``<rede>`` somebody else gives (19/33, 19/162: the ids shifted by one)."""
+
+    def one(self, speaker, entry, body=SPEECH):
+        return pages(parse([block(T5, entry)], [top(T5, rede('ID1', speaker, body))]))['ID1']
+
+    # Value: protects=Kerstin Radomski's page in 19/33, printed under the id of the Rede before hers; fails_when=an entry stays with
+    #   the id it carries; why_new=her Rede had none; seam=none
+    def test_an_entry_under_another_redes_id_gives_its_speaker_the_page(self):
+        parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2044 B', rid='ID2', redner_id=HEIN_ID))],
+                       [top(T5, rede('ID2', OTHER, SPEECH), rede('ID1', HEIN, SPEECH))])
+        self.assertEqual(pages(parsed), {'ID2': None, 'ID1': {'page': 2044, 'quadrant': 'B'}})
+
+    # Value: protects=each Rede has the page of the entry that names its speaker where the ids are shifted by one, and the first
+    #   one, which no entry names, has none; fails_when=the page goes by the rid alone; why_new=67 wrong pages; seam=none
+    def test_a_rede_takes_the_page_of_the_entry_that_names_its_speaker(self):
+        entries = [listed('Volker Beck (BÜNDNIS 90/DIE GRÜNEN)', '2043 A', rid='ID1', redner_id=BECK_ID),
+                   listed('Bernd Gast (CDU/CSU)', '2044 B', rid='ID2', redner_id=GAST_ID)]
+        parsed = parse([block(T5, *entries)], [top(T5, rede('ID1', HEIN, SPEECH), rede('ID2', BECK, SPEECH), rede('ID3', OTHER, SPEECH))])
+        self.assertEqual(pages(parsed), {'ID1': None, 'ID2': {'page': 2043, 'quadrant': 'A'}, 'ID3': {'page': 2044, 'quadrant': 'B'}})
+        self.assertEqual(parsed['agenda_items'][0]['page_range'],
+                         {'start': {'page': 2043, 'quadrant': 'A'}, 'end': {'page': 2044, 'quadrant': 'B'}})
+
+    # Value: protects=somebody else is told by the Redner-ID, a shared surname or not (18/237 lists Sebastian Hartmann for Michael
+    #   Hartmann), and with no id by the full name and Fraktion; fails_when=the surname decides; why_new=new rule; seam=none
+    def test_a_namesake_is_somebody_else(self):
+        for case, entry_ in (('another id', listed('Rainer Hein (DIE LINKE)', '2043 A', rid='ID1', redner_id=BECK_ID)),
+                             ('no id, another first name', listed('Rainer Hein (DIE LINKE)', '2043 A', rid='ID1')),
+                             ('no id, another Fraktion', listed('Rosemarie Hein (SPD)', '2043 A', rid='ID1'))):
+            with self.subTest(case):
+                self.assertIsNone(self.one(HEIN, entry_))
+
+    # Value: protects=a right page is not lost to a name printed another way, a merged record, one person under two Redner-IDs
+    #   (19/1 Buschmann), or an entry that names nobody; fails_when=any difference counts; why_new=the scan's variants; seam=none
+    def test_another_spelling_of_the_same_speaker_keeps_the_page(self):
+        aken = redner('11000001', 'Aken', 'DIE LINKE', first='Jan', printed='Jan van Aken (DIE LINKE):')
+        bayaz = redner('11000001', 'Özoğuz', 'SPD', first='Aydan', printed='Aydan Özoğuz (SPD):')
+        merged = redner('11000001 999990074', 'SchulzeSchulze', 'SPDSPD', first='SvenjaSvenja', printed='Svenja Schulze (SPD):')
+        for case, speaker, entry_ in (
+                ('particle', aken, listed('Jan van Aken (DIE LINKE)', '2043 A', rid='ID1', redner_id=HEIN_ID)),
+                ('no diacritic, no space', bayaz, listed('AydanÖzoguz (SPD)', '2043 A', rid='ID1', redner_id=HEIN_ID)),
+                ('merged record', merged, listed('Svenja Schulze (SPD)', '2043 A', rid='ID1', redner_id='999990074')),
+                ('another first name under the same id', HEIN, listed('Rainer Hein (DIE LINKE)', '2043 A', rid='ID1', redner_id=HEIN_ID)),
+                ('two ids', HEIN, listed('Rosemarie Hein (DIE LINKE)', '2043 A', rid='ID1', redner_id='11009999')),
+                ('no name', HEIN, listed('(152. Sitzung, Tagesordnungspunkt 14)', '2043 A', rid='ID1')),
+                ('no text', HEIN, listed('', '2043 A', rid='ID1')),
+                ('unclosed Fraktion', HEIN, listed('Rosemarie Hein (DIE', '2043 A', rid='ID1', redner_id=HEIN_ID))):
+            with self.subTest(case):
+                self.assertEqual(self.one(speaker, entry_), {'page': 2043, 'quadrant': 'A'})
+
+    # Value: protects=an entry that carries one person's Redner-ID and prints another's name gives neither a page: the place is
+    #   the first one's in 21/6 and the second one's in 21/30; fails_when=either half is believed; why_new=25 entries; seam=none
+    def test_an_entry_that_contradicts_itself_gives_no_page(self):
+        entry_ = listed('Volker Beck (BÜNDNIS 90/DIE GRÜNEN)', '2043 A', rid='ID1', redner_id=HEIN_ID, tagged='Hein')
+        parsed = parse([block(T5, entry_)], [top(T5, rede('ID1', HEIN, SPEECH), rede('ID2', BECK, SPEECH))])
+        self.assertEqual(pages(parsed), {'ID1': None, 'ID2': None})
 
 
 if __name__ == '__main__':

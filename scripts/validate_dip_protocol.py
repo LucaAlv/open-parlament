@@ -23,6 +23,7 @@ import shlex
 import socket
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -846,17 +847,46 @@ class ListedSpeaker(NamedTuple):
     page: dict[str, Any] | None
 
 
-def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
-    """The speaker an ``<ivz-eintrag>`` prints, with the page, or None where it prints
-    anything else than one speaker: a Drucksache, an Erklärung, several names."""
+def listed_text(entry: ET.Element) -> tuple[ET.Element | None, str]:
+    """The ``<redner>`` of an ``<ivz-eintrag>`` and the words printed beside it."""
     content = entry.find("ivz-eintrag-inhalt")
     if content is None:
-        return None
+        return None, ""
     redner = content.find("redner")
-    printed = clean_text((content.text or "") + "".join(
+    return redner, clean_text((content.text or "") + "".join(
         ("" if child is redner else elem_text(child)) + (child.tail or "") for child in content))
+
+
+#: Words of a printed name that are no name of their own.
+NAME_PARTICLES = frozenset({"von", "van", "der", "den", "vom", "zum", "zur", "und", "graf", "freiherr"})
+
+
+def shares_a_name(one: str, other: str) -> bool:
+    """Whether two printed names have a word in common, read without diacritics and
+    spaces ("AydanÖzoguz", "Aydan Özoğuz"); True where either prints none, which
+    proves nothing."""
+    def words(name: str) -> list[str]:
+        plain = unicodedata.normalize("NFKD", re.sub(r"\([^()]*\)?", " ", name).split(",")[0].casefold())
+        return re.findall(r"[^\W\d_]+", "".join(char for char in plain if not unicodedata.combining(char)))
+
+    pair = [words(one), words(other)]
+    names = [[word for word in found if len(word) > 2 and word not in NAME_PARTICLES] for found in pair]
+    return not all(names) or any(word in "".join(pair[1 - side]) for side in (0, 1) for word in names[side])
+
+
+def tagged_name(redner: ET.Element | None) -> str:
+    """The first and last name inside a ``<redner>``."""
+    name = redner.find("name") if redner is not None else None
+    return f"{child_text(name, 'vorname')} {child_text(name, 'nachname')}" if name is not None else ""
+
+
+def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
+    """The speaker an ``<ivz-eintrag>`` prints, with the page, or None where it prints
+    anything else than one speaker: a Drucksache, an Erklärung, several names, or one
+    person's name beside another's ``<redner>`` (21/6, 21/30)."""
+    redner, printed = listed_text(entry)
     match = LISTED_SPEAKER_RE.fullmatch(printed)
-    if match is None:
+    if match is None or not shares_a_name(printed, tagged_name(redner)):
         return None
     places = [LISTED_PLACE_RE.search(clean_text("".join(anchor.itertext())))
               for anchor in entry.iter("a") if protocol_text.is_page_anchor(anchor)]
@@ -878,6 +908,40 @@ def is_listed_speaker(listed: ListedSpeaker, speaker: dict[str, Any]) -> bool:
         group = derive.zusammenschluss(listed.fraktion)
         return group is not None and group == derive.zusammenschluss(speaker.get("fraktion"))
     return (listed.role or "").split()[:1] == (speaker.get("role") or "").split()[:1]
+
+
+def names_somebody_else(entry: ET.Element, redner: ET.Element | None) -> bool:
+    """Whether an entry names another person than the speaker of this ``<redner>``:
+    another name altogether, whatever the ids say; else another Redner-ID, unless the
+    full name and the Fraktion or role are the speaker's (19/1 prints Marco Buschmann
+    under two); else, where either has no id, another full name, Fraktion or role."""
+    if redner is None:
+        return False
+    tag, printed = listed_text(entry)
+    if not shares_a_name(printed, f"{tagged_name(redner)} {redner.tail or ''}"):
+        return True
+    ids = [set((element.get("id") or "").split()) if element is not None else set() for element in (tag, redner)]
+    if ids[0] & ids[1]:
+        return False
+    listed = listed_speaker(entry)
+    if listed is None:
+        return all(ids)
+    return not is_listed_speaker(listed._replace(redner_id=None), parse_redner(redner))
+
+
+def release_misfiled_entries(root: ET.Element) -> None:
+    """Take the ``rid`` off each Inhaltsverzeichnis entry that names somebody else than
+    the speaker of the ``<rede>`` it points to (docs/source-errors.md E20): 19/33 and
+    19/162 print a run of ids shifted by one. Its page is not that Rede's; the entry
+    then counts as one with no id (``listed_pages``)."""
+    speakers: dict[str | None, list[ET.Element | None]] = {}
+    for rede in root.iter("rede"):
+        speakers.setdefault(rede.get("id"), []).append(rede.find(f"{SPEAKER_MARKER}/redner"))
+    for entry in root.iterfind("./vorspann/inhaltsverzeichnis/ivz-block//ivz-eintrag"):
+        for xref in entry.iter("xref"):
+            found = speakers.get(xref.get("rid"))
+            if found and all(names_somebody_else(entry, redner) for redner in found):
+                del xref.attrib["rid"]
 
 
 def last_page_marker(root: ET.Element, rede: ET.Element) -> int | None:
@@ -3535,6 +3599,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     statuses: dict[str, str] = {}
     split_parts: set[str] = set()
     exclude_annex_reden_in_verlauf(root, statuses)
+    release_misfiled_entries(root)
     adopt_reden_outside_tops(root)
     toc = parse_toc(root)
     rid_pages: dict[str, dict[str, Any]] = {}
