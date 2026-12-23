@@ -1010,8 +1010,8 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                             advice = (f"its Redner already holds Rede {earlier} in this agenda item, which an erwiderung "
                                       "entry would make the parent of the answer and of the Kurzintervention: list it as "
                                       "rede only if it is a Rede; if it is a reply, no entry can record it yet: add none "
-                                      "and record the case in TODOS.md (until then a replay stops as a whole here, and so "
-                                      "does an online build that has no cached report of the sitting)")
+                                      "and record the case in TODOS.md (until then this error stops the whole run, except "
+                                      "an online build that has a cached report of the sitting)")
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
                         f"(Redner-ID {_redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")
