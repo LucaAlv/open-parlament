@@ -10583,11 +10583,12 @@ def _parse_listish(value: Any) -> list[Any]:
 
 
 def has_abgeordnete_page(mp: dict[str, Any]) -> bool:
-    """An MdB, a person the registry gives a page, or anyone who spoke or
-    contributed in a sitting (so cross-links from protocol and bill speaker
-    lists never dangle, even for ministers)."""
+    """A current or former MdB, a person the registry gives a page, or anyone who
+    spoke or contributed in a sitting (so cross-links from protocol and bill
+    speaker lists never dangle, even for ministers)."""
     return bool(
         mp.get("is_mdb")
+        or mp.get("membership")
         or mp.get("has_page")
         or (mp.get("speech_count") or 0) > 0
         or (mp.get("contribution_count") or 0) > 0
@@ -10661,6 +10662,66 @@ def _collect_mandates(
     for held in by_person.values():
         held.sort(key=lambda mandate: (mandate["wahlperiode"], mandate["valid_from"]), reverse=True)
     return by_person, stand[0] if stand else None
+
+
+def _roll_call_members(conn: sqlite3.Connection, wahlperiode: int, person_of: Mapping[str, str]) -> tuple[set[str], str | None]:
+    """The persons on the newest namentliche Abstimmung of ``wahlperiode``, and its
+    day; nobody and None before the first one. Its list names every MdB of that day,
+    those who cast no vote too. A list that is shorter than the totals the page
+    states is passed over: it would make the missing MdBs former ones."""
+    for vote_id, day, number, stated in conn.execute(
+        "SELECT v.id, v.date, p.document_number, v.yes_count + v.no_count + v.abstain_count + v.absent_count "
+        "FROM votes v JOIN protocols p ON p.id = v.protocol_id "
+        "WHERE v.date IS NOT NULL ORDER BY v.date DESC, LENGTH(v.id) DESC, v.id DESC"
+    ):
+        if _protocol_wahlperiode(number) != str(wahlperiode):
+            continue
+        listed = [person_of[row[0]] for row in conn.execute("SELECT mp_id FROM vote_members WHERE vote_id = ?", (vote_id,))]
+        if listed and len(listed) == stated:
+            return set(listed), day
+    return set(), None
+
+
+def _current_members(
+    conn: sqlite3.Connection, person_of: Mapping[str, str], mandates: Mapping[str, list[dict[str, Any]]],
+    stand: str | None, roster: Mapping[str, set[int]],
+) -> tuple[set[str], dict[str, Any] | None]:
+    """Who sits in the Bundestag today, and what says so: the one definition of a
+    current MdB. It is the list of the newest namentliche Abstimmung of the newest
+    Wahlperiode. Before the first one: the open Mandate of the MdB-Stammdaten, and
+    whom DIP lists as MdB without an entry there; without an open Mandat, whom DIP
+    lists. ``mandates`` and ``roster`` (DIP's Wahlperioden as MdB) are by person."""
+    periods = {int(period) for (number,) in conn.execute("SELECT document_number FROM protocols")
+               if (period := _protocol_wahlperiode(number)).isdigit()}
+    periods.update(mandate["wahlperiode"] for held in mandates.values() for mandate in held)
+    periods.update(number for numbers in roster.values() for number in numbers)
+    if not periods:
+        return set(), None
+    newest = max(periods)
+    voters, day = _roll_call_members(conn, newest, person_of)
+    if voters:
+        return voters, {"source": "roll_call", "wahlperiode": newest, "date": day}
+    seated = {person for person, held in mandates.items()
+              if any(mandate["wahlperiode"] == newest and mandate["valid_until"] is None for mandate in held)}
+    listed = {person for person, numbers in roster.items() if newest in numbers}
+    if seated and stand:
+        return seated | (listed - mandates.keys()), {"source": "stammdaten", "wahlperiode": newest, "date": stand[:10]}
+    return listed, {"source": "dip", "wahlperiode": newest, "date": None} if listed else None
+
+
+def _latest_zugehoerigkeit(
+    mandates: list[dict[str, Any]], stand: str | None, last_vote: tuple[str, str, str] | None,
+) -> str | None:
+    """The Fraktion or Gruppe a person belonged to last, or "fraktionslos": that of
+    the last day the MdB-Stammdaten prove (the end of the last Mandat, the Stand
+    while it is open), or of ``last_vote`` (day, vote id, party) when that is later.
+    None without either."""
+    if mandates and stand:
+        last = mandates[0]["zugehoerigkeiten"][-1]
+        # An end is the first day the file no longer covers.
+        if not last_vote or (last_vote[0] < last["valid_until"] if last["valid_until"] else last_vote[0] <= stand[:10]):
+            return last["party"]
+    return last_vote[2] if last_vote else None
 
 
 def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]], dict[str, str]]:
@@ -10759,13 +10820,16 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
 
     # All roll-call votes cast by an MP, newest first. Feeds the "Namentliche
     # Abstimmungen" list and the participation tally.
+    # The newest one that gives a Fraktion is a sign of the latest Zugehörigkeit.
     votes_by_mp: dict[str, list[dict[str, Any]]] = {}
+    last_vote_by_mp: dict[str, tuple[str, str, str]] = {}
     for row in conn.execute(
         """
         SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url,
-               p.document_number
+               p.document_number, pa.name AS party
         FROM vote_members vm
         JOIN votes v ON vm.vote_id = v.id
+        LEFT JOIN parties pa ON pa.id = vm.party_id
         LEFT JOIN protocols p ON p.id = v.protocol_id
         WHERE vm.mp_id IS NOT NULL
         ORDER BY v.date DESC
@@ -10782,12 +10846,22 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "document_number": row["document_number"],
             }
         )
+        if row["date"] and row["party"] not in (None, "Unbekannt"):
+            vote = (row["date"], row["vote_id"], row["party"])
+            last_vote_by_mp[row["mp_id"]] = max(vote, last_vote_by_mp.get(row["mp_id"], vote))
 
     assignments = {row["id"]: row["person_id"] for row in conn.execute("SELECT id, person_id FROM mps")}
     mandates_by_person, mandates_stand = _collect_mandates(conn, rows, assignments)
+    # The DIP roster's periods of each person as an MdB.
+    roster_by_person: dict[str, set[int]] = {}
+    for row in rows:
+        if row["is_mdb"]:
+            roster_by_person.setdefault(assignments[row["id"]], set()).update(
+                int(number) for number in _parse_listish(row["wahlperiode"]) if str(number).isdigit())
+    members_today, membership_basis = _current_members(conn, assignments, mandates_by_person, mandates_stand, roster_by_person)
     current_person_ids = set(assignments.values())
     page_eligible = set()
-    for namespace in ("speech", "contribution"):
+    for namespace in ("speech", "contribution", "vote-member"):  # only an MdB votes
         page_eligible.update(row[0] for row in conn.execute(
             "SELECT DISTINCT person_id FROM person_bindings WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))))
     historical = []
@@ -10865,12 +10939,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             for r in members
             for unit in (*speeches_by_mp.get(r["id"], []), *contribution_links_by_mp.get(r["id"], []))
         ]
-        # The DIP roster's periods of this person as an MdB; who is a member now
-        # is derived from them below.
-        roster_wahlperioden = sorted({
-            int(number) for r in members if r["is_mdb"]
-            for number in _parse_listish(r["wahlperiode"]) if str(number).isdigit()
-        })
+        roster_wahlperioden = sorted(roster_by_person.get(cid, ()))
         # A profile page with unprinted rows also names the open cut sittings of
         # the Wahlperioden the person belongs to, and calls its count a floor.
         unprinted_rows = [unit for r in members for unit in unprinted_by_mp.get(r["id"], [])]
@@ -10891,25 +10960,48 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "unindexed": sorted(number for number, _day, unindexed in open_here if unindexed),
             }
         sprechrollen = Counter(unit["sprechrolle"] for unit, _ in spoken if unit.get("sprechrolle"))
-        counted_for = {
-            None if unit.get("sprechrolle") else (unit.get("fraktion") or r.get("party"))
-            for unit, r in spoken
-        }
+        spoken_as_mdb = [
+            unit for unit, r in spoken
+            if not unit.get("sprechrolle") and (unit.get("fraktion") or r.get("party")) not in (None, "Unbekannt")
+        ]
         # The accents another printing adds to the heading, read like the
         # recipes' label: from mps rows, and from stale evidence only when the
         # person has no row.
         shown = first("display_name")
+        if any(r["id"] in votes_by_mp and r["display_name"] == shown for r in members):
+            shown = registry.given_name_first(shown)  # a roll call prints "surname, given name"
         printings = [name for r in ([r for r in members if r["id"] in mps_row_ids] or members)
                      for name in registry.printed_names(r)]
         is_mdb = any(r["is_mdb"] for r in members)
-        mandat_in_protocols = bool(merged_votes) or bool(counted_for - {None, "Unbekannt"})
+        mandat_in_protocols = bool(merged_votes or spoken_as_mdb)
+        # The Wahlperioden of a proven Mandat. The MdB-Stammdaten name every MdB, so
+        # DIP's list, which counts some offices too, stands in only without them.
+        held = mandates_by_person.get(cid) or []
+        mandate_wahlperioden = {mandate["wahlperiode"] for mandate in held}
+        mandate_wahlperioden.update(
+            int(period) for vote in merged_votes if (period := _protocol_wahlperiode(vote["document_number"])).isdigit())
+        if mandates_stand is None:
+            mandate_wahlperioden.update(roster_wahlperioden)
+        membership = None
+        if cid in members_today:
+            membership = "current"
+        elif membership_basis and mandate_wahlperioden:
+            # Whoever may sit in the Bundestag by now is no former MdB: someone with a
+            # sign of a Mandat after the day of the basis, and where DIP alone is the
+            # basis, someone it does not list (it leaves out MdBs in some offices).
+            since = membership_basis["date"]
+            days = [mandate["valid_from"] for mandate in held] + [unit["date"] or "" for unit in spoken_as_mdb]
+            if (bool(roster_wahlperioden) if since is None else all(day <= since for day in days)):
+                membership = "former"
         mp = {
             "id": cid,
             "has_page": cid in page_eligible,
             "sprechrollen": [derive.SPRECHROLLE_LABELS.get(side, side) for side, _ in sprechrollen.most_common()],
             "mandat_in_protocols": mandat_in_protocols,
             "name": registry.clean_mp_name(registry.accented_label(shown, printings) or shown),
-            "party": first("party"),
+            "party": _latest_zugehoerigkeit(
+                held, mandates_stand, max((last_vote_by_mp[r["id"]] for r in members if r["id"] in last_vote_by_mp), default=None),
+            ) or first("party"),
             "title": first("title"),
             "function": _parse_listish(first("function")),
             "wahlperioden": _parse_listish(first("wahlperiode")),
@@ -10923,9 +11015,14 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             "aw_politician_id": first("aw_politician_id"),
             "is_mdb": is_mdb,
             "roster_wahlperioden": roster_wahlperioden,
+            # "current", "former", or null: no Mandat since WP 18 is proven, or it is
+            # unknown whether it lasts. The basis is what says who sits today.
+            "membership": membership,
+            "membership_basis": membership_basis,
+            "mandate_wahlperioden": sorted(mandate_wahlperioden),
             # null: a Mandat is known, but no MdB-Stammdaten entry is matched (or no
             # file is loaded); []: nothing here says the person ever held one.
-            "mandates": mandates_by_person.get(cid) or (None if is_mdb or mandat_in_protocols else []),
+            "mandates": held or (None if is_mdb or mandat_in_protocols else []),
             "mandates_stand": mandates_stand,
             "speech_count": len(merged_speeches),
             "total_chars": sum(s["char_count"] for s in merged_speeches),
@@ -10943,12 +11040,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             for r in members:
                 for key in registry.mp_keys(r):
                     lookup[key] = cid
-
-    # "Current MdB" is membership in the newest period the roster lists, not
-    # is_mdb, which every roster row of WP 18 onward carries.
-    newest = max((number for mp in mps for number in mp["roster_wahlperioden"]), default=None)
-    for mp in mps:
-        mp["current_mdb"] = newest is not None and newest in mp["roster_wahlperioden"]
 
     key_owners = {}
     for row in rows:
