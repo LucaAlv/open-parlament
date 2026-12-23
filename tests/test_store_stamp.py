@@ -186,6 +186,20 @@ class StoreStampTests(unittest.TestCase):
                 self.assertIn("Another writer", stderr.splitlines()[-1])
                 self.assertEqual(self.snapshot(), self.seen)
 
+    # Value: protects=a build that cannot use its lock directory says so in one line and writes nothing; fails_when=the OSError of the lock directory escapes as a traceback; why_new=the first lock was taken by the rebuild or the facts engine, whose handlers catch it, and is now taken before them; seam=main in its three modes, a file where the private directory belongs
+    def test_an_unusable_lock_directory_ends_the_build_with_one_error_line(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                private = person_registry.private_dir(self.database)
+                shutil.rmtree(private)
+                private.write_text("not a directory", encoding="utf-8")
+                before = self.snapshot()
+                code, stderr = self.run_main(mode)
+                self.assertEqual(code, 1, stderr)
+                self.assertRegex(stderr.splitlines()[-1], r"(?i)^error.* is not a directory; remove it and rerun")
+                self.assertEqual(self.snapshot(), before)
+
     # Value: protects=nobody can replace the store in the middle of a write; fails_when=a step writes without the lock, or takes it twice and stops itself; why_new=the report loops held no lock; seam=main in its three modes, an update tried during each kind of write
     def test_the_store_cannot_be_replaced_while_the_build_writes(self) -> None:
         def refused():

@@ -1857,8 +1857,13 @@ class StoreStamp:
     @contextlib.contextmanager
     def locked(self) -> Iterator[None]:
         """The writer lock over an unchanged store. Neither blocking nor reentrant:
-        no rebuild, facts engine or second ``locked`` inside."""
-        with registry.writer_lock(self._database_path):
+        no rebuild, facts engine or second ``locked`` inside. A lock directory that
+        cannot be used is a RegistryError too, which main prints as one line."""
+        with contextlib.ExitStack() as held:
+            try:
+                held.enter_context(registry.writer_lock(self._database_path))
+            except OSError as exc:
+                raise registry.RegistryError(str(exc)) from exc
             self.require_unchanged()
             yield
 
@@ -14810,7 +14815,7 @@ def main() -> int:
         return _build()
     except StoreReplacedError as exc:
         print(f"ERROR [store replaced]: {exc}", file=sys.stderr)
-    except registry.RegistryError as exc:  # another writer holds the lock
+    except registry.RegistryError as exc:  # another writer holds the lock, or it cannot be taken
         print(f"error: {exc}", file=sys.stderr)
     return 1
 
