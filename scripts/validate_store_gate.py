@@ -324,6 +324,14 @@ def store_counts(database_path: Path) -> dict[str, Any]:
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'withheld_contributions'").fetchone() is not None
         counts["withheld_contributions"] = (conn.execute("SELECT COUNT(*) FROM withheld_contributions").fetchone()[0]
                                             if has_erased else None)
+        # The items a DIP position lies under (schema 21); None in a store from before them.
+        has_links = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agenda_item_positions'").fetchone() is not None
+        counts["agenda_item_positions"] = (conn.execute("SELECT COUNT(*) FROM agenda_item_positions").fetchone()[0]
+                                           if has_links else None)
+        # What the DIP lists on disk fill (persist_store.fill_missing_metadata).
+        counts["documents_without_type"] = conn.execute("SELECT COUNT(*) FROM documents WHERE document_type IS NULL").fetchone()[0]
+        counts["proceedings_without_type"] = conn.execute("SELECT COUNT(*) FROM proceedings WHERE proceeding_type IS NULL").fetchone()[0]
         counts["persons"] = conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
         # Schema 10 stores a total the source did not give as NULL, not 0.
         counts["votes_without_total"] = conn.execute(

@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 import reviewed_units
 import speech_kinds
 import derive
+import dip_cache
 import dip_text
 import person_registry as registry
 import politikfelder
@@ -2160,7 +2161,7 @@ def persist_vote_context(
     ``report_vote_vorgaenge`` the vote panel reads. A Vorgang only a vote names gets
     a proceedings row with the cached titel (D12); on a row a TOP already wrote, the
     titel fills only an empty title, so a position's title stays. The Vorgangstyp is
-    left to the positions: filling it here would move existing cells (D10)."""
+    left to ``fill_missing_metadata``, once every position has had its say (D10)."""
     cache = vorgang_cache or politikfelder.empty_cache()
     records = cache.get("vorgaenge") or {}
     contexts = politikfelder.report_vote_vorgaenge(report, cache)
@@ -2186,6 +2187,36 @@ def persist_vote_context(
                 (vote_id, proceeding_id, rank),
             )
         conn.execute("UPDATE votes SET context_state = ? WHERE id = ?", (context.state, vote_id))
+
+
+def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, bulk_dir: Path | None) -> None:
+    """Fill what the sittings' own DIP answers left NULL, once every report is
+    persisted, so the result does not depend on their order; a filled cell stays.
+
+    - Title and Vorgangstyp of a Vorgang no position names, only a linked
+      Drucksache or a roll call: the Vorgang cache.
+    - Type, date and title of a Drucksache only the XML or a roll call names: the
+      DIP lists staged in ``bulk_dir`` (``dip_cache.bulk_drucksache_values``), each
+      only where they agree on one value. ``bulk_dir`` None asks for no fill; a
+      folder that is not there is a warning, the cells stay NULL."""
+    records = (vorgang_cache or {}).get("vorgaenge") or {}
+    for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
+        record = records.get(proceeding_id) or {}
+        conn.execute("UPDATE proceedings SET title = COALESCE(title, ?), proceeding_type = COALESCE(proceeding_type, ?) WHERE id = ?",
+                     (clean(record.get("titel")), clean(record.get("vorgangstyp")), proceeding_id))
+    if bulk_dir is None:
+        return
+    wanted = {row[0] for row in conn.execute("SELECT id FROM documents WHERE document_type IS NULL OR date IS NULL OR title IS NULL")}
+    if not wanted:
+        return
+    if not bulk_dir.is_dir():
+        print(f"warning: [documents] {len(wanted)} Drucksachen lack a type, date or title and {bulk_dir} is not there to fill them "
+              "from. Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty cells", file=sys.stderr)
+        return
+    for key, values in dip_cache.bulk_drucksache_values(bulk_dir, wanted).items():
+        only = {field: next(iter(seen)) if len(seen) == 1 else None for field, seen in values.items()}
+        conn.execute("UPDATE documents SET document_type = COALESCE(document_type, ?), date = COALESCE(date, ?), title = COALESCE(title, ?) WHERE id = ?",
+                     (only["drucksachetyp"], only["datum"], only["titel"], key))
 
 
 def persist_vote_passages(

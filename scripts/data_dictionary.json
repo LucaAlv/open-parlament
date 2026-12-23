@@ -376,19 +376,19 @@
           "license": "dip"
         },
         "document_type": {
-          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei nur aus Protokoll-XML oder Abstimmungsliste bekannten Nummern.",
+          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei Nummern, die nur aus Protokoll-XML oder Abstimmungsliste bekannt sind und zu denen auch die DIP-Liste der Drucksachen keinen eindeutigen Typ nennt.",
           "unit": "DIP-Drucksachentyp als Text.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "date": {
-          "meaning": "Datum der Drucksache laut DIP-API; bei nur aus Nummer oder XML-Verweis bekannten Dokumenten kann es fehlen.",
+          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen eines nennen.",
           "unit": "Kalenderdatum YYYY-MM-DD.",
           "source": "DIP-API: date aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "title": {
-          "meaning": "Titel, unter dem die Bundestags-/Bundesratsdrucksache geführt wird.",
+          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste einer nur aus Protokoll-XML oder Abstimmungsliste bekannten Drucksache mehrere Titel gibt.",
           "unit": "Drucksachentitel als Text.",
           "source": "DIP-API: title aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"

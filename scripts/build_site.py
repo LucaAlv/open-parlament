@@ -1986,7 +1986,8 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
                                   today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
-                                  without_stammdaten=False, stamp: StoreStamp | None = None) -> Rebuilt:
+                                  without_stammdaten=False, dip_bulk_dir: Path | None = None,
+                                  stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
 
     Holds the writer lock; carries the person registry and previous facts forward;
@@ -2008,6 +2009,9 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
     cached file.
 
+    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
+    title of a Drucksache (``persist_store.fill_missing_metadata``).
+
     ``stamp`` is the store ``entries`` were read beside: another one in its place
     raises StoreReplacedError before anything is staged."""
     # One spelling for the lock, the staging directory and the swap: a rebuild
@@ -2021,7 +2025,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
                 vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
-                without_stammdaten=without_stammdaten)
+                without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
             return rebuilt
@@ -2199,6 +2203,7 @@ def _rebuild_database_from_entries(
     vorgang_cache: dict[str, Any] | None = None,
     excluded_document_numbers: Collection[str] = (),
     without_stammdaten: bool = False,
+    dip_bulk_dir: Path | None = None,
 ) -> Rebuilt:
     """Body of rebuild_database_from_entries (see its docstring); the caller holds the writer lock."""
     excluded = {normalized_document_number(number) for number in excluded_document_numbers}
@@ -2368,6 +2373,7 @@ def _rebuild_database_from_entries(
         registry.reconcile(store)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
+        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir)
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
@@ -3332,7 +3338,8 @@ def repersist_cached_reports(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
         today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
-        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten, stamp=stamp,
+        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
+        dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
     )
     with stamp.locked():
         write_classification_diagnostics(output_dir, cached)
@@ -15539,6 +15546,7 @@ def _build() -> int:
                     vorgang_cache=vorgang_cache,
                     excluded_document_numbers=listed,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME,
                     stamp=stamp,
                 ).facts_report
             except derive.SprechrolleError as exc:
