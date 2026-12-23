@@ -201,7 +201,8 @@ Page anatomy, top to bottom (wireframe: docs/designs/puls-wochenradar-sketch.png
    listed week). It is the one part of the header that follows
    the reader's date (Europe/Berlin, a tiny inline script); the no-script text is computed
    for the build date. Not amber and not a chip: the amber flag stays reserved for "Nicht
-   aktuell". The rest of the page keeps "Woche mit Sitzung"; "Sitzungswoche" is right here
+   aktuell". The age in the header and the range under the sparkline say "Woche mit
+   Dossier"; the rest of the page keeps "Woche mit Sitzung". "Sitzungswoche" is right here
    because the calendar plans whole weeks, not sitting days. Code: `scripts/sitzungskalender.py`.
 3. **Themen der Woche** (full width). Eyebrow + h2 "Worüber am meisten gesprochen wurde"
    + one-line method note. Rows ranked by speech count across every sitting of the
