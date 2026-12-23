@@ -18,17 +18,14 @@ FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.6; rv:133.0) Gecko/20100101
 GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 
 
-def line(uri: str, *, at: str = "2026-12-18T13:00:00.000+0100", status: int = 200, agent: str | None = FIREFOX, method: str = "GET") -> str:
-    """One request as Uberspace's access log holds it: the fields and the form of the time are
-    those of the sample line in its manual (https://u8manual.uberspace.de/web_logs/, 2026-11-10)."""
-    headers = {"Accept-Language": ["de-DE"], "Referer": ["https://example.org/?q=geheim"]}
-    if agent is not None:
-        headers["User-Agent"] = [agent]
+def line(uri: str, *, at: str = "2026-12-18T13:00:00.000+0100", status: int = 200, agent: str = FIREFOX, method: str = "GET") -> str:
+    """One request as Uberspace's access log holds it: the fields, and the empty browser name of a
+    request without one, are those of lines read on the server on 2026-12-20. The sample in its
+    manual (https://u8manual.uberspace.de/web_logs/, 2026-11-10) has the name in the headers instead."""
     return json.dumps({
-        "level": "info", "ts": at, "logger": "http.log.access.op", "msg": "handled request",
-        "request": {"client_ip": "203.0.0.0", "proto": "HTTP/2.0", "method": method,
-                    "host": "open-parlament.de", "uri": uri, "headers": headers},
-        "bytes_read": 0, "user_id": "", "duration": 0.01, "size": 1234, "status": status,
+        "level": "info", "ts": at, "logger": "http.log.access.log198", "msg": "handled request",
+        "request": {"client_ip": "203.0.0.0", "proto": "HTTP/2.0", "method": method, "host": "open-parlament.de", "uri": uri},
+        "bytes_read": 0, "user_id": "", "duration": 0.01, "size": 1234, "status": status, "user_agent": agent, "asteroid": "op",
     }) + "\n"
 
 
@@ -66,12 +63,12 @@ class VisitTotalsTests(unittest.TestCase):
     def test_recognisable_bots_are_counted_apart(self) -> None:
         self.write(
             line("/puls.html"), line("/puls.html", agent=GOOGLEBOT), line("/puls.html", agent="curl/8.7.1"),
-            line("/puls.html", agent="python-requests/2.32"), line("/puls.html", agent=""), line("/puls.html", agent=None),
+            line("/puls.html", agent="python-requests/2.32"), line("/puls.html", agent=""),
             line("/votes/alt.html", status=404), line("/votes/alt.html", status=404, agent=GOOGLEBOT),
         )
         self.run_job()
         day = self.day()
-        self.assertEqual((day["views"], day["views_by_bots"]), ({"puls.html": 1}, 5))
+        self.assertEqual((day["views"], day["views_by_bots"]), ({"puls.html": 1}, 4))
         self.assertEqual((day["not_found"], day["not_found_by_bots"]), ({"votes/alt.html": 1}, {"votes/alt.html": 1}))
 
     # Value: protects=the promise of datenschutz.html that the totals hold no visitor data; fails_when=an address, a query, a referrer, a browser name or free text typed into the address bar reaches a totals file; why_new=the totals are kept for good; seam=main over made-up logs, the files read as text; no_claim=that a name someone puts into an address shaped like a page of the site is recognised
@@ -87,7 +84,7 @@ class VisitTotalsTests(unittest.TestCase):
         day = self.day()
         self.assertEqual((day["not_found"], day["not_found_elsewhere"]), ({"votes/gibt-es-nicht.html": 1}, 10))
         text = (self.totals / "2026-12-18.json").read_text(encoding="utf-8")
-        for private in ("203.0", "198.51", "198-51", "example.org", "geheim", "Mozilla", "de-DE", "erika", "Erika"):
+        for private in ("203.0", "198.51", "198-51", "example.org", "geheim", "Mozilla", "erika", "Erika"):
             self.assertNotIn(private, text)
 
     # Value: protects=a totals file stays small whatever a scanner asks for; fails_when=each made-up address gets a line of its own for good; why_new=anyone can send requests; seam=main over made-up logs; no_claim=none
@@ -99,17 +96,18 @@ class VisitTotalsTests(unittest.TestCase):
         self.assertEqual(len(day["not_found"]), 200)
         self.assertEqual(sum(day["not_found"].values()) + day["not_found_elsewhere"], 503)
 
-    # Value: protects=each request counts once over all the files the log is cut into; fails_when=a second run adds to the first, a rotated file is left out, or a file that is there plain and packed counts twice; why_new=the job reads the same seven days every time; seam=main run twice over made-up logs; no_claim=the names Uberspace gives rotated files
+    # Value: protects=each request counts once over all the files the log is cut into; fails_when=a second run adds to the first, a rotated file is left out, or a file that is there plain and packed counts twice; why_new=the job reads the same seven days every time; seam=main run twice over made-up logs, one under the name the server gave a rotated file (read 2026-12-22); no_claim=that the host keeps this name
     def test_rotated_logs_count_once_however_often_the_job_runs(self) -> None:
         older = line("/puls.html", at="2026-12-18T09:00:00.000+0100") + line("/puls.html", at="2026-12-18T10:00:00.000+0100")
         self.write(line("/puls.html", at="2026-12-18T21:00:00.000+0100"))
         self.write(older, name="access.log.1")
         (self.logs / "access.log.1.gz").write_bytes(gzip.compress(older.encode()))
         (self.logs / "access.log.2.gz").write_bytes(gzip.compress(line("/votes/", at="2026-12-18T03:00:00.000+0100").encode()))
+        self.write(line("/votes/", at="2026-12-18T02:00:00.000+0100"), name="access-2026-12-18T00-00-00.000-time.log")
         (self.logs / "error.log").write_text("no access log\n")
         for _ in range(2):
             self.run_job()
-            self.assertEqual(self.day()["views"], {"puls.html": 3, "votes/index.html": 1})
+            self.assertEqual(self.day()["views"], {"puls.html": 3, "votes/index.html": 2})
 
     # Value: protects=a day's total once its log is gone; fails_when=the half day left in the oldest file replaces the whole day; why_new=the host deletes logs older than seven days; seam=main before and after a log file disappears; no_claim=requests of a day the job never saw
     def test_a_day_whose_log_is_partly_gone_keeps_its_total(self) -> None:
@@ -128,27 +126,28 @@ class VisitTotalsTests(unittest.TestCase):
         self.run_job()
         self.assertEqual(sorted(path.name for path in self.totals.iterdir()), ["2026-07-19.json", "2026-12-19.json"])
 
-    # Value: protects=the log of the chosen host can be read at all; fails_when=the time is taken for a number, as Caddy writes it by default, while Uberspace writes a date; why_new=every line was refused, and the log is gone after seven days, and line() above is our own copy of the form; seam=main over the line the host's manual prints (u8manual.uberspace.de/web_logs, read 2026-12-20), with the elided browser name filled in; no_claim=that the real log looks like the manual
-    def test_the_line_of_the_hosts_manual_is_read(self) -> None:
-        manual = ('{"level":"info","ts":"2026-07-11T11:02:18.428+0200","logger":"http.log.access.x","msg":"handled request","request":{"client_ip":"192.0.0.0",'
-                  '"proto":"HTTP/2.0","method":"GET","host":"isabell.uber.space","uri":"/puls.html","headers":{"User-Agent":["Firefox"]}},"bytes_read":0,'
-                  '"user_id":"","duration":0.002604887,"size":512,"status":200}\n')
-        self.write(manual, manual.replace("2026-07-11T11:02:18.428+0200", "2026-07-10T22:30:00.000Z"))
+    # Value: protects=the log of the chosen host can be read at all; fails_when=the job expects the form of the host's manual, which has the browser's name in the headers, or takes the time for a number; why_new=every line was refused, and the log is gone after seven days, and line() above is our own copy of the form; seam=main over a line copied from the server on 2026-12-20, with another shortened address, account and page; no_claim=that the host keeps this form
+    def test_a_line_of_the_real_server_is_read(self) -> None:
+        real = ('{"level":"info","ts":"2026-12-20T16:34:04.726+0100","logger":"http.log.access.log198","msg":"handled request","request":{"client_ip":"192.0.0.0",'
+                '"proto":"HTTP/2.0","method":"GET","host":"isabell.uber.space","uri":"/puls.html"},"bytes_read":0,"user_id":"","duration":0.009841078,"size":66187,'
+                '"status":200,"user_agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15","asteroid":"isabell"}\n')
+        self.write(real, real.replace("2026-12-20T16:34:04.726+0100", "2026-12-19T23:30:00.000Z"))
         self.run_job()
-        self.assertEqual(self.day("2026-07-11")["views"], {"puls.html": 2})
+        self.assertEqual(self.day("2026-12-20")["views"], {"puls.html": 2})
 
     # Value: protects=a changed log format is noticed instead of read as a day without visitors; fails_when=lines the job cannot read are dropped without a word, or one broken line loses the day; why_new=the format is another company's; seam=main's exit code, output and files; no_claim=none
     def test_lines_it_cannot_read_are_reported(self) -> None:
         self.write(line("/puls.html"), '{"ts": 1', "\n", '203.0.0.0 - - "GET /"\n', "null\n", '{"ts": "x", "request": {}}\n',
-                   line("/puls.html").replace('"uri": "/puls.html"', '"uri": null'), line("/puls.html").replace(": 200", ': "200"'))
+                   line("/puls.html").replace('"uri": "/puls.html"', '"uri": null'), line("/puls.html").replace(": 200", ': "200"'),
+                   line("/puls.html").replace('"user_agent"', '"agent"'), line("/puls.html").replace(json.dumps(FIREFOX), "null"))
         output = self.run_job(expected=1)
-        self.assertIn("6 lines of access.log", output)
+        self.assertIn("8 lines of access.log", output)
         self.assertNotIn("203.0", output)
         self.assertEqual(self.day()["views"], {"puls.html": 1})
 
-    # Value: protects=a server that logs no browser names is noticed instead of every reader counting as a bot; fails_when=the host drops that field from its log; why_new=the totals would show no reader for good; seam=main's exit code and output; no_claim=none
+    # Value: protects=a server that logs no browser names is noticed instead of every reader counting as a bot; fails_when=the host leaves that field empty in its log; why_new=the totals would show no reader for good; seam=main's exit code and output; no_claim=none
     def test_a_log_without_browser_names_is_reported(self) -> None:
-        self.write(line("/puls.html", agent=None), line("/votes/", agent=None))
+        self.write(line("/puls.html", agent=""), line("/votes/", agent=""))
         self.assertIn("no request names its browser", self.run_job(expected=1))
         self.assertEqual(list(self.totals.iterdir()), [])
 

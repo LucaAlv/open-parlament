@@ -7,7 +7,7 @@ Am 14.12.2026 hat der Betreiber entschieden, die Anfrage an die Cyber Law Clinic
 
 Die öffentlichen Fassungen vom 15.12.2026 enthalten keine privaten Kontaktdaten oder Kontoeinstellungen. Die beschlossene Löschfrist für Korrespondenz steht im Verzeichnis. Der Betreiber hält die privaten Angaben und seine Entscheidungen zu verbleibenden Risiken und zur Benennung eines Datenschutzbeauftragten außerhalb von Git fest. Die Prüfung umfasst die gemeinsame Muss-Liste für den nichtöffentlichen Bereich. Etwaige Ergänzungen der zuständigen Landesaufsicht sind beim Betreiber zu berücksichtigen.
 
-Anfragen nimmt auch ohne Website das [vertrauliche Formular auf GitHub](https://github.com/LucaAlv/open-parlament/security/advisories/new) und die Adresse info-open-parlament@proton.me an (seit 17.12.2026). Ein öffentliches Issue eignet sich dafür nicht. Hosting, Zugriffsprotokolle der eigenen Website und das DOI-Archiv werden erst vor dem jeweiligen Betriebsbeginn einbezogen.
+Anfragen nimmt auch ohne Website das [vertrauliche Formular auf GitHub](https://github.com/LucaAlv/open-parlament/security/advisories/new) und die Adresse info-open-parlament@proton.me an (seit 17.12.2026). Ein öffentliches Issue eignet sich dafür nicht. Hosting und Zugriffsprotokolle der eigenen Website stehen seit dem 22.12.2026 im Verzeichnis (T6). Die Schwellenwertprüfung ist vor der Veröffentlichung der Website zu wiederholen. Das DOI-Archiv wird erst vor seinem Betriebsbeginn einbezogen.
 
 ## Historische Entwürfe
 
