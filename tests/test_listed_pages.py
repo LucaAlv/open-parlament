@@ -189,6 +189,15 @@ class ListedPageTests(unittest.TestCase):
             parse([block(T5, listed('Bernd Gast (CDU/CSU)', '2042 B'), listed('Rosemarie Hein (DIE LINKE)', '2044 A', rid='ID2'))],
                   [top(T5, host, rest)], [join])
 
+    # Value: protects=the start of a Rede printed as two <rede>, where the Inhaltsverzeichnis can print the place of the second
+    #   half alone (18/98 Valerie Wilms); fails_when=that place is taken for the start; why_new=new rule; seam=reviewed
+    def test_a_rede_joined_from_two_takes_no_page_by_name(self):
+        parts = [rede('ID1', HEIN, SPEECH + CHAIR + '<p>Frau Kollegin, bitte.</p>'), rede('ID2', HEIN, '<p>Ja, gerne. Und damit zum Schluss.</p>')]
+        for joined, want in (([{**entry('ID2', '11000001', 'own_words', '18/26'), 'page': ''}], {'ID1': None}), ([], {'ID1': None, 'ID2': None})):
+            with self.subTest(joined):
+                parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 A'))], [top(T5, *parts)], joined)
+                self.assertEqual(pages(parsed), want)
+
 
 if __name__ == '__main__':
     unittest.main()

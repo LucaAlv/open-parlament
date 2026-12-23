@@ -892,7 +892,7 @@ def last_page_marker(root: ET.Element, rede: ET.Element) -> int | None:
 
 
 def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[str, Any]],
-                 source_ids: Collection[str]) -> dict[str, dict[str, Any]]:
+                 source_ids: Collection[str], joined: Collection[str]) -> dict[str, dict[str, Any]]:
     """The pages the Inhaltsverzeichnis prints for those Reden of one TOP, as it stands
     after ``join_own_words``, that ``rid_pages`` holds no page for. WP 18 and 19 print
     entries with no ``<xref>`` (18/115 "Kerstin Kassner (DIE LINKE) 11097 A") or with a
@@ -904,10 +904,12 @@ def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[st
     its title. An entry gives a page only one to one: it is the person's only one there,
     and the Rede their only turn in the TOPs of those blocks, but for Reden listed by
     their own id. An entry with no id can stand for a Zwischenfrage as well, and the
-    order of several proves nothing. A page more than one from the last page marker
-    before the Rede is refused; one page off, the marker is what is misplaced (18/26 and
-    18/115, checked in the PDF)."""
-    unlisted = [rede for rede in top.findall("rede") if rede.get("id") not in rid_pages]
+    order of several proves nothing. A Rede joined from two ``<rede>`` (``joined``) takes
+    none: its entry can print where the second begins (18/98). A page more than one from
+    the last page marker before the Rede is refused; one page off, the marker is what is
+    misplaced (18/26 and 18/115, checked in the PDF)."""
+    unlisted = [rede for rede in top.findall("rede")
+                if rede.get("id") not in rid_pages and rede.get("id") not in joined]
     if not unlisted:
         return {}
     blocks = root.findall("./vorspann/inhaltsverzeichnis/ivz-block")
@@ -3576,7 +3578,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             outer = raw_rede_id(rede.get("id") or "")
             if outer != rede.get("id") and outer in rid_pages:
                 rid_pages.setdefault(rede.get("id"), rid_pages[outer])
-        entry_pages = listed_pages(root, top, rid_pages, inventory)
+        entry_pages = listed_pages(root, top, rid_pages, inventory, [entry["target_rede_id"] for entry in joined])
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         mark_read_units(redes, read_entries, top_format.formats, sitting)
         try:
