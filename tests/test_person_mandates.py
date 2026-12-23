@@ -342,6 +342,11 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         self.assertEqual([(mp["name"], mp["membership"], build.has_abgeordnete_page(mp)) for mp in mps],
                          [("Dr. Gerhard Trabert", "current", True)])
         self.assertIn(mps[0]["id"], lookup.values())
+        # A page, once earned, stays (CONTEXT.md, Personenseite), also in a build without the roll call.
+        later = self.next_build(conn)
+        registry.reconcile(later)
+        without, _lookup = build.collect_abgeordnete(later)
+        self.assertEqual([(mp["id"], build.has_abgeordnete_page(mp)) for mp in without], [(mps[0]["id"], True)])
 
     # Value: protects=nobody is called a former MdB who may sit in the Bundestag: not someone who entered after the roll call
     #   (a later Mandat in the Stammdaten, a returning MdB's later Rede for a Fraktion, or only DIP's list), nor someone DIP lists for an
@@ -352,8 +357,9 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         conn = self.open_store()
         self.load(conn, stretch("11000031", "Spät Stamm", 21, "SPD", "2026-12-15", None),
                   stretch("11000032", "Otto Amt", 20, "SPD", "2021-10-26", "2025-03-26"),
-                  stretch("11000033", "Rita Rede", 19, "SPD", "2017-10-24", "2021-10-27"))
-        for number, name in (("31", "Spät Stamm"), ("32", "Otto Amt"), ("33", "Rita Rede"), ("35", "Hugo Wehr")):
+                  stretch("11000033", "Rita Rede", 19, "SPD", "2017-10-24", "2021-10-27"),
+                  stretch("11000036", "Stella Still", 19, "SPD", "2017-10-24", "2021-10-27"))
+        for number, name in (("31", "Spät Stamm"), ("32", "Otto Amt"), ("33", "Rita Rede"), ("35", "Hugo Wehr"), ("36", "Stella Still")):
             self.up(conn, f"speech-{number}", f"xml:110000{number}", name, xml=f"110000{number}")
         self.up(conn, "roster-34", "dip:34", "Dora Dip, MdB, SPD", dip="34", mdb=True, party="SPD", wahlperiode=[21])
         self.up(conn, "roster-35", "dip:35", "Hugo Wehr, MdB, FDP", dip="35", mdb=True, party="FDP", wahlperiode=[18])
@@ -365,7 +371,8 @@ class MembershipTests(MandateFixture, unittest.TestCase):
                          "SELECT ?, ?, 'a1', id, ?, ?, ?, '', '' FROM mps WHERE display_name = ?", (name, later, fraktion, side, sequence, name))
         people, _ = self.collect(conn)
         self.assertEqual(self.states(people), {"Spät Stamm": None, "Otto Amt": "former", "Rita Rede": None, "Dora Dip": None,
-                                               "Hugo Wehr": None, "Anna Alt": "current"})
+                                               "Hugo Wehr": None, "Stella Still": "former", "Anna Alt": "current"})
+        self.assertTrue(build.has_abgeordnete_page(people["Stella Still"]), "a row of the list links to a page")
 
     # Value: protects=before the first roll call of a new Wahlperiode the open Mandate and DIP's newcomers say who sits, and
     #   without the Stammdaten DIP alone; a list shorter than the page's totals makes nobody a former MdB; fails_when=the
