@@ -1634,7 +1634,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Open: known wrong places that were not part of this task.**
 - 15 Reden of the 66 sittings whose PDF was read carry the place the Inhaltsverzeichnis misprints. One has the wrong page: 18/83 `ID1808300500` Henning Otte, listed at 7802 C, printed at 7902 C. The others have the wrong quadrant (listed → PDF): 18/17 `ID1801702200` D → C, 18/26 `ID1802601700` and `ID1802602000` B → A, 18/39 `ID1803909000` C → A and `ID1803909300` D → B, 18/43 `ID1804303300` B → A, 18/57 `ID1805701700` D → C, 18/66 `ID1806602800` B → A and `ID1806610800` S → A, 18/91 `ID1809109000` D → C, 18/94 `ID1809403500` C → D and `ID1809406900` B → A, 19/18 `ID191803200` FFF → A, 21/30 `ID213017200` C → D. A `page` entry with `printed` corrects each.
 - The other 747 sittings were not read against the PDF. Where DIP has exactly one Rede of the person in the sitting, it gives another page than the store for 380 Reden (175 of them one page off). These are the ones to look at first.
-- 39 Beiträge outside a Fragestunde have no page. The PDF gives a place for 32 of them. The owner's decision names Reden only.
+- 58 Beiträge outside a Fragestunde have no page (79 before): 24 zu Protokoll, 10 Erwiderungen, 9 Kurzinterventionen, 9 Erklärungen, 6 Ansprachen. The PDF gives a sure place for 32 of the 38 looked up. The owner's decision names Reden only.
 
 **Effort:** S for the 15; M for the 380
 **Priority:** P3
