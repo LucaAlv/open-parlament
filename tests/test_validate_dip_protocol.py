@@ -511,6 +511,15 @@ class PrintedDrucksachenTests(unittest.TestCase):
             with self.subTest(number=number):
                 self.assertEqual(self.printed(f'<p klasse="T_Drs">Drucksache {text}</p>', number), [(expected, None)])
 
+    # Value: protects=20/208 keeps no row for a Drucksache of a Wahlperiode 22; fails_when=the correction reaches plain text only, so the linked 22/13168 stays beside 20/13168; why_new=20/208 prints its misprint as a link to a file of that wrong number; seam=parse_protocol_xml
+    def test_a_linked_misprint_is_corrected_and_loses_its_wrong_link(self) -> None:
+        line = ('<p klasse="T_Drs">Drucksachen <a href="https://dserver.bundestag.de/btd/20/127/2012773.pdf">20/12773</a>, '
+                '<a href="https://dserver.bundestag.de/btd/22/131/2213168.pdf">22/13168</a></p>')
+        right = ("20/12773", "https://dserver.bundestag.de/btd/20/127/2012773.pdf")
+        self.assertEqual(self.printed(line, "20/208"), [right, ("20/13168", None)])
+        self.assertEqual(self.printed(line, "20/207"),
+                         [right, ("22/13168", "https://dserver.bundestag.de/btd/22/131/2213168.pdf")])
+
     # Value: protects=an online build and a replay give a TOP the same DIP positions: a replay never assigns positions again, so a number only printed must not decide one; fails_when=position_matches_top counts a number without a URL; why_new=printed numbers entered top["drucksachen"]; seam=enrich_with_api
     def test_only_a_linked_number_assigns_a_dip_position(self) -> None:
         class FakeClient:

@@ -707,7 +707,7 @@ def printed_drucksachen(docs: Iterable[Mapping[str, Any]] | None) -> list[Mappin
 
 def xml_drucksachen(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """The agenda item's XML Drucksache references that can be Drucksachen: one
-    without a link, or linked to the Bundestag's XML host. A reference whose link
+    without a link (printed as plain text), or linked to the Bundestag's XML host. A reference whose link
     points elsewhere is a number read off a quoted URL in a report cached before
     ``validate_dip_protocol.extract_drucksachen`` checked the host (88/739016 from
     a syriahr.com path in 20/206); persist, the Politikfelder, the dossier and the

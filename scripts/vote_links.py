@@ -9,7 +9,8 @@ decided them, and refuses a report whose placement disagrees with the rule.
 
 **Inputs.** Drucksache numbers compare as Bundestag numbers without leading
 zeros (``derive.canonical_document_number``). A TOP's numbers are those the
-protocol XML prints under it (``xml_drucksachen``) and the Bundestag Drucksachen
+protocol XML links under it or prints in its heading lines (``xml_drucksachen``,
+``validate_dip_protocol.top_drucksachen``) and the Bundestag Drucksachen
 (``herausgeber`` BT) of every DIP Vorgang whose position was assigned to it,
 ``mitberaten`` Vorgänge included (``api.linked_drucksachen``), except the
 Vorgänge a procedural motion (a position "Geschäftsordnungsantrag" or "Antrag

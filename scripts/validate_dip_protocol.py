@@ -717,8 +717,14 @@ def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]
     text, with no URL. A heading line is a ``T…`` paragraph directly under the
     TOP that starts with "Drucksache" and a number; one inside a Rede is not
     read, since most of those announce another TOP. A number already held, in
-    any spelling, is not repeated, so a link wins over the same number in print."""
-    docs = extract_drucksachen(top)
+    any spelling, is not repeated, so a link wins over the same number in print.
+    A listed misprint (``PRINTED_MISPRINTS``) gives the number meant, without the
+    link: 20/208 links its misprint to a file of the wrong number."""
+    docs = [
+        {"dokumentnummer": PRINTED_MISPRINTS[(sitting, doc["dokumentnummer"])], "url": None}
+        if (sitting, doc["dokumentnummer"]) in PRINTED_MISPRINTS else doc
+        for doc in extract_drucksachen(top)
+    ]
     seen = {derive.canonical_document_number(doc["dokumentnummer"]) for doc in docs}
     for paragraph in top.findall("p"):
         if not (paragraph.attrib.get("klasse") or "").startswith("T"):
