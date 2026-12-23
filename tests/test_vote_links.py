@@ -364,6 +364,7 @@ class VoteInputsStaleTests(unittest.TestCase):
             self.assertEqual(build.stale_causes(old), ("votes",), before)
         with self.assertRaises(build.CachedReportError) as caught:
             build.require_parsed_reports([{"report": old}])
+        # pregate-literal: INPUTS_VERSION=1 the 1 is a count of reports; the version comes from the constant
         self.assertIn(f"1 predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION}) (21/7)", str(caught.exception))  # pregate-literal: VERSION=21 the Wahlperiode of 21/7, not the speech rule
         self.assertNotIn("speech-counting rule", str(caught.exception))
 
@@ -505,7 +506,7 @@ class OnlineReplayParityTests(unittest.TestCase):
 
     def before_the_change(self, *numbers: str) -> dict[str, Any]:
         with mock.patch.object(dip, "top_drucksachen", side_effect=lambda top, sitting: dip.extract_drucksachen(top)), \
-                mock.patch.object(vote_links, "INPUTS_VERSION", 1):
+                mock.patch.object(vote_links, "INPUTS_VERSION", 1):  # pregate-literal: INPUTS_VERSION=1 the old version this report was parsed with, on purpose
             return json.loads(json.dumps(self.online(*numbers)))
 
     def replay(self, cached: dict[str, Any]) -> dict[str, Any]:
