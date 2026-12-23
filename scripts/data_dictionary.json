@@ -124,7 +124,7 @@
         "id": {
           "meaning": "Projektkennung dieses Tagesordnungspunkts.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
-          "source": "Projektseitiger Schlüssel aus Protokollkennung und TOP-Reihenfolge.",
+          "source": "Projektseitiger Schlüssel aus Protokollkennung, TOP-Kennung (top_id) und der Stelle unter den Tagesordnungspunkten der Sitzung mit derselben TOP-Kennung.",
           "license": "eigene-metadaten"
         },
         "protocol_id": {
@@ -193,7 +193,7 @@
       "meaning": "Erfasste Beiträge, die keine Rede sind, etwa Kurzinterventionen und Fragen/Antworten.",
       "columns": {
         "id": {
-          "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Markeridentität.",
+          "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Rede-/Markerkennung (rede_id); ohne rede_id (Fragestunde) aus Protokoll, Tagesordnungspunkt und sequence.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "eigene-auswertung-uebernommene-quelldaten"

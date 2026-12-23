@@ -2,7 +2,9 @@
 import hashlib
 import json
 import re
-from typing import Any
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import protocol_text
@@ -65,6 +67,32 @@ def protocol_key(protocol_id: Any) -> str:
     return str(key_text(protocol_id))
 
 
+class AgendaKey(NamedTuple):
+    """What names an agenda item within its sitting: its ``top_id`` as the store
+    keeps it (``key_text``) and which of the sitting's items with that ``top_id``
+    it is, counted from 1 in source index order. The position in the sitting is
+    not part of it, so an item the source gains before this one renames nothing."""
+    top_id: str | None
+    occurrence: int
+
+
+def agenda_keys(items: Iterable[Mapping[str, Any]]) -> list[AgendaKey]:
+    """The key of each of one sitting's agenda items, parallel to ``items``, which
+    must be all of them: a repeated ``top_id`` is told apart by its count alone."""
+    items = list(items)
+    seen: Counter[str | None] = Counter()
+    keys: dict[int, AgendaKey] = {}
+    for position in sorted(range(len(items)), key=lambda position: source_index(items[position].get("index"))):
+        top_id = key_text(items[position].get("top_id"))
+        seen[top_id] += 1
+        keys[position] = AgendaKey(top_id, seen[top_id])
+    return [keys[position] for position in range(len(items))]
+
+
+def agenda_occurrence_id(protocol_id: Any, agenda_key: AgendaKey) -> str:
+    return stable_key("agenda", protocol_key(protocol_id), *agenda_key)
+
+
 def synthetic_rede_id(protocol_id: Any, item_index: Any, sequence: Any) -> str:
     """The rede_id a speech gets when the XML carries none: protocol, source item index, sequence."""
     return f"{protocol_key(protocol_id)}{SYNTHETIC_REDE_ID_SEPARATOR}{item_index}:{sequence}"
@@ -106,13 +134,14 @@ def unprinted_contribution_id(protocol_id: Any, dip_activity_id: Any) -> str:
     return stable_key("unprinted", protocol_key(protocol_id), str(dip_activity_id))
 
 
-def contribution_occurrence_id(protocol_id: Any, item_index: Any, sequence: Any, rede_id: Any) -> str:
+def contribution_occurrence_id(protocol_id: Any, agenda_key: AgendaKey | None, sequence: Any, rede_id: Any) -> str:
     """A Beitrag by its rede id; a Fragestunde turn has none and goes by its
-    source item index and sequence within the item."""
+    agenda item's key and its sequence within the item. ``agenda_key`` is None
+    for a Beitrag outside every agenda item."""
     rede = key_text(rede_id)
     if rede:
         return stable_key("contribution", protocol_key(protocol_id), rede)
-    return stable_key("contribution", protocol_key(protocol_id), int(item_index), int(sequence))
+    return stable_key("contribution", protocol_key(protocol_id), *(agenda_key or ()), int(sequence))
 
 
 def canonical_dip_person_id(value: Any) -> str | None:

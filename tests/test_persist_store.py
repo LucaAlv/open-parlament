@@ -53,6 +53,17 @@ class SchemaGuardTests(unittest.TestCase):
                 conn.close()
             self.assertEqual(before, path.read_bytes())
 
+    # Value: protects=a store from before schema 21, whose agenda_items.id hashes the item's position, is refused with the repersist instruction by its stamped version, since no column tells the two apart; fails_when=require_current_schema reads columns alone, so an export publishes ids that name another item after the next inserted one; why_new=schema 21 changes ids, not only columns; seam=require_current_schema
+    def test_a_schema_20_store_with_positional_agenda_ids_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            pulse_store.initialize(conn)
+            pulse_store.require_current_schema(conn)
+            conn.execute("UPDATE schema_migrations SET version = 20")
+            with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                pulse_store.require_current_schema(conn)
+
 
 def _context_cache(numbers: dict, vorgaenge: dict) -> dict:
     return {"version": 1, "vorgaenge": vorgaenge, "dokumentnummern": numbers}

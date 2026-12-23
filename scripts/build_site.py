@@ -126,8 +126,8 @@ import sitting_coverage
 import sitzungskalender
 import week_radar_feed
 from stable_ids import (
-    KEY_VERSION, canonical_dip_person_id, document_sort_key, key_prefix, roster_occurrence_id, source_index,
-    speech_occurrence_id, speech_rede_id,
+    KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
+    roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -3214,10 +3214,19 @@ def require_vorgang_cache_for_tags(
                     f"Cannot check Politikfelder in {database_path}: incomplete store, tag tables are missing. "
                     "Fix: restore a complete store before replay"
                 )
-            known_tops, known_votes = (
+            tagged_tops, known_votes = (
                 {row[0] for row in conn.execute(f"SELECT DISTINCT {key} FROM {table} WHERE source != 'not_fetched'")}
                 for table, key in (("agenda_item_politikfelder", "agenda_item_id"), ("vote_politikfelder", "vote_id"))
             )
+            # Named by today's rule: a store from before schema 21 keyed a TOP by
+            # its position, and none of those ids is one the replay would write.
+            stored_tops: dict[str, list[dict[str, Any]]] = {}
+            for top, protocol_id, item_index, top_id in conn.execute("SELECT id, protocol_id, item_index, top_id FROM agenda_items"):
+                stored_tops.setdefault(protocol_id, []).append({"id": top, "index": item_index, "top_id": top_id})
+            known_tops = {
+                agenda_occurrence_id(protocol_id, key)
+                for protocol_id, tops in stored_tops.items() for top, key in zip(tops, agenda_keys(tops)) if top["id"] in tagged_tops
+            }
             # A schema-5 store has no context yet, so there is nothing to lose.
             vote_columns = {row[1] for row in conn.execute("PRAGMA table_info(votes)")}
             known_contexts = (
@@ -3251,9 +3260,9 @@ def require_vorgang_cache_for_tags(
         contexts = politikfelder.report_vote_vorgaenge(report, cache)
         passages = antrag_text.report_vote_passages(report, cache, contexts)
         protocol_id = pulse_store.clean((report.get("protocol") or {}).get("id"))
-        for item, (_tags, source) in zip(report.get("agenda_items") or [], item_tags):
+        for key, (_tags, source) in zip(agenda_keys(report.get("agenda_items") or []), item_tags):
             if source == "not_fetched":
-                missing_tops.add(pulse_store.stable_key("agenda", protocol_id, source_index(item.get("index"))))
+                missing_tops.add(agenda_occurrence_id(protocol_id, key))
         for _item, vote in derive.iter_report_votes(report):
             vote_id = pulse_store.clean(vote.get("id"))
             if vote_id:
@@ -4186,7 +4195,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 41
+EXPORT_FORMAT = 43
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.

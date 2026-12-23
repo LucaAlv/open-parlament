@@ -32,14 +32,14 @@ import protocol_text
 import reviewed_end_times
 import validate_dip_protocol
 from stable_ids import (
-    canonical_dip_person_id, contribution_occurrence_id, key_text, document_id, document_issuer,
-    document_number as document_number_canonical,
+    AgendaKey, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, contribution_occurrence_id, key_text,
+    document_id, document_issuer, document_number as document_number_canonical,
     roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, stable_key,
     unprinted_contribution_id, withheld_contribution_id, withheld_occurrence_id, withheld_turn_id,
 )
 
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -129,6 +129,12 @@ def require_current_schema(conn):
         # Schema 3 keyed a document by number and URL; its ids and junctions
         # are re-minted from the cached reports, never migrated in place.
         raise RuntimeError("Old build-store schema (documents keyed by URL). " + UPGRADE_INSTRUCTION)
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone():
+        stamped = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+        if stamped is not None and stamped < 21:
+            # Schema 20: agenda_items.id hashed the item's position in the sitting, so an
+            # item the source gained renamed the ones after it. No column shows it.
+            raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
 
 
 
@@ -1313,13 +1319,14 @@ def persist_agenda_item(
     conn: sqlite3.Connection,
     protocol_id: str,
     item: dict[str, Any],
+    agenda_key: AgendaKey,
     now: str,
 ) -> str:
     page_range = item.get("page_range") or {}
     start_page, start_quadrant = source_page_ref(page_range.get("start"))
     end_page, end_quadrant = source_page_ref(page_range.get("end"))
     item_index = source_index(item.get("index"))
-    agenda_id = stable_key("agenda", protocol_id, item_index)
+    agenda_id = agenda_occurrence_id(protocol_id, agenda_key)
     conn.execute(
         """
         INSERT INTO agenda_items(
@@ -1331,7 +1338,7 @@ def persist_agenda_item(
         (
             agenda_id, protocol_id,
             item_index,
-            clean(item.get("top_id")),
+            agenda_key.top_id,
             clean(item.get("heading")),
             start_page,
             start_quadrant,
@@ -1631,6 +1638,7 @@ def persist_contributions(
     protocol_id: str,
     item: dict[str, Any],
     agenda_item_id: str | None,
+    agenda_key: AgendaKey | None,
     now: str,
     protocol: dict[str, Any] | None = None,
 ) -> None:
@@ -1639,7 +1647,7 @@ def persist_contributions(
         speaker = contribution.get("speaker") or {}
         rede_id = clean(contribution.get("rede_id"))
         contribution_id = contribution_occurrence_id(
-            protocol_id, source_index(item.get("index")), int(contribution["sequence"]), rede_id
+            protocol_id, agenda_key, int(contribution["sequence"]), rede_id
         )
         # A question read out by the Sitzungsleitung whose asker never speaks
         # names a person the XML has no id for: keep the announced name, no MP.
@@ -2287,7 +2295,7 @@ def persist_report(
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
-        persist_contributions(conn, protocol_id, {"index": 0, "xml_contributions": report.get("xml_contributions") or []}, None, now, protocol)
+        persist_contributions(conn, protocol_id, report, None, None, now, protocol)
         persist_withheld_contributions(conn, protocol_id, report.get("xml_withheld_contributions") or [], None, now)
         # The report is a complete snapshot for this sitting. Remove old votes
         # from the sitting that disappeared from the refreshed report; linked
@@ -2301,13 +2309,14 @@ def persist_report(
         for old_vote_id in old_vote_ids:
             conn.execute("DELETE FROM votes WHERE id = ?", (old_vote_id,))
         agenda_ids: dict[int, str] = {}
-        for item in report.get("agenda_items") or []:
-            agenda_item_id = persist_agenda_item(conn, protocol_id, item, now)
+        items = report.get("agenda_items") or []
+        for item, agenda_key in zip(items, agenda_keys(items)):
+            agenda_item_id = persist_agenda_item(conn, protocol_id, item, agenda_key, now)
             agenda_ids[source_index(item.get("index"))] = agenda_item_id
             persist_positions(conn, item, agenda_item_id, now, vorgang_cache)
             persist_agenda_documents(conn, item, agenda_item_id, now)
             persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol)
-            persist_contributions(conn, protocol_id, item, agenda_item_id, now, protocol)
+            persist_contributions(conn, protocol_id, item, agenda_item_id, agenda_key, now, protocol)
             persist_withheld(conn, protocol_id, item, agenda_item_id, now)
             persist_withheld_contributions(conn, protocol_id, item.get("xml_withheld_contributions") or [], agenda_item_id, now)
         for _item, vote in report_vote_pairs:

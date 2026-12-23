@@ -1889,7 +1889,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 41)
+        self.assertEqual(manifest["export_format"], 43)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

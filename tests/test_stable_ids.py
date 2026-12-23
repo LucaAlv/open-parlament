@@ -105,8 +105,8 @@ class StableIDsTests(unittest.TestCase):
         import stable_ids as ids
         self.assertEqual(ids.withheld_turn_id(' 18/7\xa0','R\xa01',2),ids.withheld_turn_id('18/7','R 1',2))
         self.assertEqual(ids.withheld_turn_id('18/7','R 1',2),stable_key('withheld-turn','18/7','R 1',2))
-        functions=(lambda p:ids.speech_occurrence_id(p,'r1'),lambda p:ids.contribution_occurrence_id(p,1,2,'R1'),
-                   lambda p:ids.contribution_occurrence_id(p,1,2,None),lambda p:ids.withheld_occurrence_id(p,'R1'),
+        functions=(lambda p:ids.speech_occurrence_id(p,'r1'),lambda p:ids.contribution_occurrence_id(p,ids.AgendaKey('TOP 1',1),2,'R1'),
+                   lambda p:ids.contribution_occurrence_id(p,ids.AgendaKey('TOP 1',1),2,None),lambda p:ids.withheld_occurrence_id(p,'R1'),
                    lambda p:ids.withheld_turn_id(p,'R1',1),lambda p:ids.withheld_contribution_id(p,'R1'),
                    lambda p:ids.unprinted_contribution_id(p,42))
         for n,function in enumerate(functions):
@@ -124,8 +124,9 @@ class StableIDsTests(unittest.TestCase):
             with self.subTest(protocol=protocol):
                 self.assertTrue(facts.is_synthetic_rede_id(ids.synthetic_rede_id(protocol,3,2),protocol))
                 self.assertFalse(facts.is_synthetic_rede_id('ID1807100',protocol))
-        self.assertEqual(ids.contribution_occurrence_id('18/7',1,2,' R\xa01 '),ids.contribution_occurrence_id('18/7',1,2,'R 1'))
-        self.assertEqual(ids.contribution_occurrence_id('18/7',1,2,' \xa0'),stable_key('contribution','18/7',1,2))
+        key=ids.AgendaKey('TOP 1',1)
+        self.assertEqual(ids.contribution_occurrence_id('18/7',key,2,' R\xa01 '),ids.contribution_occurrence_id('18/7',key,2,'R 1'))
+        self.assertEqual(ids.contribution_occurrence_id('18/7',key,2,' \xa0'),stable_key('contribution','18/7','TOP 1',1,2))
 
     def test_reordering_and_new_sitting_preserve_shared_rows_and_references(self):
         r=report();self.rebuild([r]);before={t:self.rows(t) for t in ('agenda_items','speeches','mps','person_bindings')}
@@ -137,6 +138,39 @@ class StableIDsTests(unittest.TestCase):
                     if field not in ('created_at','updated_at'):
                         self.assertEqual(current[row['id']][field],value,(table,field))
         with sqlite3.connect(self.db) as conn:self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(),[])
+
+    # Value: protects=a Tagesordnungspunkt and a Beitrag without a Rede-ID (Fragestunde) keep their stored id when the source gains an item before them, so a citation keeps naming the same item; fails_when=an id is minted from the item's position in the sitting again, or two items with one top_id share an id; why_new=speech rule 23 moved 210 items and 360 Beiträge onto ids that named others before; seam=none; no_claim=a second item with the same top_id inserted before an existing one takes its number
+    def test_an_inserted_agenda_item_leaves_every_other_id_unchanged(self):
+        def turn(sequence):
+            return {'kind':'fragestunde_frage','rede_id':None,'sequence':sequence,'char_count':5,'text':'Frage',
+                    'speaker':{'display_name':'Ada Example','xml_redner_id':'1','fraktion':'SPD'}}
+        r=report();first=r['agenda_items'][0]
+        first.update(top_id='Tagesordnungspunkt 1',xml_contributions=[turn(2)])
+        r['agenda_items']+=[{'index':n,'top_id':top_id,'heading':heading,'xml_contributions':[turn(1),turn(2)]}
+                            for n,top_id,heading in ((2,'Tagesordnungspunkt 2','Fragestunde'),(3,'Tagesordnungspunkt 2','Fortsetzung'))]
+        def ids():
+            items={row['id']:(row['top_id'],row['heading']) for row in self.rows('agenda_items')}
+            return {i:name for i,name in items.items()},{row['id']:(items[row['agenda_item_id']],row['sequence']) for row in self.rows('contributions')}
+        self.rebuild([r]);items,turns=ids()
+        self.assertEqual((len(items),len(turns)),(3,5))
+        for item in r['agenda_items']:item['index']+=1
+        r['agenda_items'].insert(0,{'index':1,'top_id':'Vor der Tagesordnung','heading':'Zur Geschäftsordnung','xml_contributions':[turn(1)]})
+        self.rebuild([r]);items_after,turns_after=ids()
+        self.assertEqual({i:items_after.get(i) for i in items},items)
+        self.assertEqual({i:turns_after.get(i) for i in turns},turns)
+        self.assertEqual((len(items_after),len(turns_after)),(4,6))
+
+    # Value: protects=the agenda item's key is its top_id by the store's whitespace rule and its place among the items of that top_id in source-index order, whatever order the list has, and the two ids built on it are frozen; fails_when=the count follows the list order, a raw top_id is hashed, or the payload changes and re-mints every id; why_new=the ids were minted from the item index before; seam=none
+    def test_agenda_keys_count_a_repeated_top_id_in_source_order(self):
+        import stable_ids as ids
+        items=[{'index':'3','top_id':'Einzelplan\xa004'},{'index':1,'top_id':' Einzelplan  04 '},{'index':2,'top_id':'TOP 1'},{'index':4}]
+        keys=ids.agenda_keys(items)
+        self.assertEqual(keys,[('Einzelplan 04',2),('Einzelplan 04',1),('TOP 1',1),(None,1)])
+        self.assertEqual(ids.agenda_occurrence_id(' 5806\xa0',keys[0]),stable_key('agenda','5806','Einzelplan 04',2))
+        self.assertEqual(ids.contribution_occurrence_id('5806',keys[0],7,None),stable_key('contribution','5806','Einzelplan 04',2,7))
+        self.assertEqual(ids.contribution_occurrence_id('5806',keys[0],7,'R1'),stable_key('contribution','5806','R1'))
+        # A Beitrag outside every agenda item and without a Rede-ID shares no id with one under an item.
+        self.assertNotEqual(ids.contribution_occurrence_id('5806',None,7,None),ids.contribution_occurrence_id('5806',keys[3],7,None))
 
     def test_synthetic_rede_uses_source_item_index(self):
         r=report();r['agenda_items'][0]['xml_speakers'][0].pop('rede_id');self.rebuild([r])

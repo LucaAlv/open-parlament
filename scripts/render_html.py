@@ -23,7 +23,10 @@ import derive
 import politikfelder
 import protocol_cut
 import antrag_text
-from stable_ids import contribution_occurrence_id, key_text, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
+from stable_ids import (
+    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index, speech_occurrence_id, speech_rede_id,
+    withheld_contribution_id, withheld_occurrence_id,
+)
 from stable_ids import document_issuer, document_number as stable_document_number
 import person_registry as registry
 import publication_state as publication
@@ -2127,20 +2130,24 @@ def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) 
     share an id and a parent link would go to the first. Persist refuses the pair
     (primary key on contributions.id); a --no-persist render refuses it here."""
     seen: set[str] = set()
-    sources = [report, *(report.get("agenda_items") or [])]
-    for source in sources:
+    items = report.get("agenda_items") or []
+    for source, agenda_key in [(report, None), *zip(items, agenda_keys(items))]:
         for c in source.get("xml_contributions") or []:
-            key = contribution_occurrence_id(protocol.get("id"), source_index(source.get("index")), c["sequence"], c.get("rede_id"))
+            key = contribution_occurrence_id(protocol.get("id"), agenda_key, c["sequence"], c.get("rede_id"))
             if key in seen:
                 raise ValueError(f"protocol {protocol.get('id')}: two Beiträge share rede id {key_text(c.get('rede_id'))!r}, so their cards would share one HTML id")
             seen.add(key)
 
 
-def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], mp_lookup: dict[str, str] | None = None) -> str:
+def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], agenda_key: AgendaKey | None,
+                                mp_lookup: dict[str, str] | None = None) -> str:
+    """The cards of the Beiträge of one TOP or, with ``agenda_key`` None, of the
+    sitting outside any TOP. ``agenda_key`` is the item's in ``agenda_keys`` of
+    the whole sitting, so a card's HTML id is the stored ``contributions.id``."""
     cards = []
     for c in item.get("xml_contributions") or []:
         speech_kinds.validate_kind(c["kind"])
-        key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), c["sequence"], c.get("rede_id"))
+        key = contribution_occurrence_id(protocol.get("id"), agenda_key, c["sequence"], c.get("rede_id"))
         speaker = c.get("speaker") or {}
         name = esc(derive.speaker_display_name(speaker) or "Nicht zugeordnet")
         # The registry lookup keys occurrences; never guess a person from a name.
@@ -2173,7 +2180,7 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
             if not containing:
                 for other in item.get("xml_contributions") or []:
                     if key_text(other.get("rede_id")) == parent:
-                        parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], other.get("rede_id"))
+                        parent_key = contribution_occurrence_id(protocol.get("id"), agenda_key, other["sequence"], other.get("rede_id"))
                         containing = f'<a href="#{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
             if not containing:
@@ -3579,6 +3586,7 @@ def render_html(
     for review in vote_links.reviewed_links(report)[1]:
         link_reviews.setdefault(review.entry.vote_id, []).append(review)
     votes_component_ctx["link_reviews"] = link_reviews
+    item_keys = agenda_keys(items)
     stats_by_index = {item["index"]: item_stats(item, protocol) for item in items}
     # Each TOP's Drucksachen once: its section lists them, the header counts them.
     documents_by_index = {item["index"]: top_documents(item) for item in items}
@@ -3740,7 +3748,7 @@ def render_html(
               {render_top_contributions(item)}
               {render_top_withheld(item, protocol)}
               {render_withheld_contributions(item, protocol)}
-              {render_contribution_details(item, protocol, mp_lookup)}
+              {render_contribution_details(item, protocol, item_keys[item_position], mp_lookup)}
               {top_bars}
               <div class="party-block">
                 {render_party_stack(stats['party_counts'], party_total)}
@@ -3801,7 +3809,7 @@ def render_html(
     sitting_contributions_html = (
         '<section class="top-card"><h2>Beiträge ohne gesicherte TOP-Zuordnung</h2>'
         + render_top_contributions(report) + render_withheld_contributions(report, protocol)
-        + render_contribution_details(report, protocol, mp_lookup) + '</section>'
+        + render_contribution_details(report, protocol, None, mp_lookup) + '</section>'
         if report.get("xml_contributions") or report.get("xml_withheld_contributions") else ""
     )
     protocol_dev_sections = (
