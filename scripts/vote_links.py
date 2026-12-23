@@ -9,7 +9,8 @@ decided them, and refuses a report whose placement disagrees with the rule.
 
 **Inputs.** Drucksache numbers compare as Bundestag numbers without leading
 zeros (``derive.canonical_document_number``). A TOP's numbers are those the
-protocol XML prints under it (``xml_drucksachen``) and the Bundestag Drucksachen
+protocol XML links under it or prints in its heading lines (``xml_drucksachen``,
+``validate_dip_protocol.top_drucksachen``) and the Bundestag Drucksachen
 (``herausgeber`` BT) of every DIP Vorgang whose position was assigned to it,
 ``mitberaten`` Vorgänge included (``api.linked_drucksachen``), except the
 Vorgänge a procedural motion (a position "Geschäftsordnungsantrag" or "Antrag
@@ -69,7 +70,16 @@ STEPS = ("none", "match", "call", "einzelplan", "narrowed")
 #: What the rule reads from the parsed XML. A change of it (a new parse field,
 #: another reading of one) bumps this, so every cached report is re-read from its
 #: XML (``build_site.stale_causes``, cause "votes"). 1: ``called_drucksachen``.
-INPUTS_VERSION = 1
+#: 2: ``xml_drucksachen`` also holds the numbers a TOP prints as plain text
+#: (``validate_dip_protocol.top_drucksachen``).
+INPUTS_VERSION = 2
+
+
+def predates_inputs(report: Mapping[str, Any]) -> bool:
+    """Whether ``report`` was parsed before the rule read what it reads now
+    (``INPUTS_VERSION``). Until its re-parse it can lack links a reviewed entry
+    judges, so whoever reads it as cached passes ``skip_unfit``."""
+    return (report.get("validation_summary") or {}).get("vote_inputs_version") != INPUTS_VERSION
 
 
 class TopLink(NamedTuple):
@@ -326,29 +336,39 @@ def report_votes(report: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def apply_reviews(protocol: Any, items: list[Mapping[str, Any]], placed: Mapping[str, TopLink],
-                  entries: Iterable[Any] | None = None, *, listed_only: bool = False) -> tuple[dict[str, TopLink], list[Any]]:
+                  entries: Iterable[Any] | None = None, *, listed_only: bool = False,
+                  skip_unfit: bool = False) -> tuple[dict[str, TopLink], list[Any]]:
     """The drop and flag entries of sitting ``protocol`` applied to ``placed``,
     the rule's links over ``items`` (``reviewed_vote_links.apply``): the links
     and the ``Review`` of every entry applied. ``entries`` default to the ones
-    in force. An entry that no longer fits stops the run.
+    in force. An entry that no longer fits stops the run, or is passed over
+    with ``skip_unfit`` (a report that waits for its re-parse).
 
     ``listed_only`` applies only the entries whose vote ``placed`` holds: the
     online fetch places the votes it listed this run, before cached ones are
     carried forward, so a skipped or failed scan must not read as a stale
     entry. The placement of the whole report afterwards (``attribute_votes``)
-    applies and checks every entry."""
+    checks every entry, or again only these while the report's votes are
+    incomplete (``reviewed_links``)."""
     if listed_only:
         entries = [entry for entry in (reviewed_vote_links.in_force() if entries is None else entries)
                    if entry.vote_id in placed]
-    return reviewed_vote_links.apply(derive.clean_text(protocol), items, placed, entries)
+    return reviewed_vote_links.apply(derive.clean_text(protocol), items, placed, entries, skip_unfit=skip_unfit)
 
 
-def reviewed_links(report: Mapping[str, Any], entries: Iterable[Any] | None = None) -> tuple[dict[str, TopLink], list[Any]]:
+def reviewed_links(report: Mapping[str, Any], entries: Iterable[Any] | None = None, *,
+                   skip_unfit: bool = False) -> tuple[dict[str, TopLink], list[Any]]:
     """``top_links`` for every vote of ``report`` (``report_votes``) with the
-    drops and flags of its sitting applied (``apply_reviews``)."""
+    drops and flags of its sitting applied (``apply_reviews``). While the
+    votes were not all fetched (``acquisition.votes`` says ``not_requested``,
+    ``partial`` or ``failed``), an entry whose vote is missing is passed over: it is
+    the vote that is missing, not the entry that is stale. The store gate and the
+    release still refuse such a sitting (``reviewed_vote_links.problems``)."""
     items = report.get("agenda_items") or []
+    votes_state = ((report.get("acquisition") or {}).get("votes") or {}).get("acquisition_state")
     return apply_reviews((report.get("protocol") or {}).get("dokumentnummer"), items,
-                         top_links(items, report_votes(report).values()), entries)
+                         top_links(items, report_votes(report).values()), entries,
+                         listed_only=(votes_state or "complete") != "complete", skip_unfit=skip_unfit)
 
 
 def links(report: Mapping[str, Any], entries: Iterable[Any] | None = None) -> dict[str, TopLink]:
@@ -370,7 +390,8 @@ def _vote_order(report: Mapping[str, Any], votes: Mapping[str, Any]) -> list[str
     return ordered + [vote_id for vote_id in votes if vote_id not in named]
 
 
-def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None = None) -> dict[str, Any]:
+def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None = None, *,
+                    skip_unfit: bool = False) -> dict[str, Any]:
     """Place every vote of ``report`` under the TOPs ``links`` gives it and the
     rest in ``report["sitting_votes"]``, each list in ``_vote_order``. A copy
     already in the right place stays as it is, so a replay that keeps a link
@@ -378,9 +399,12 @@ def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None
     as the online run puts one fetched vote under every TOP it links to.
     ``placed`` is ``links(report)`` when the caller has run the rule already
     (the online run, over the list candidates); it must cover every vote.
+    ``skip_unfit`` is ``apply_reviews``' option.
     Returns ``report``."""
     votes = report_votes(report)
-    placed = {vote_id: link.tops for vote_id, link in (links(report) if placed is None else placed).items()}
+    if placed is None:
+        placed = reviewed_links(report, skip_unfit=skip_unfit)[0]
+    placed = {vote_id: link.tops for vote_id, link in placed.items()}
     order = _vote_order(report, votes)
     # A list is written only where it holds a vote or the report has the key, so a
     # report already placed by the rule leaves this unchanged (persist runs it on
