@@ -4186,7 +4186,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 41
+EXPORT_FORMAT = 42
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4324,6 +4324,48 @@ _WP_LIMIT_METHOD = (
     "obersten Zeilen der jüngsten Wahlperiode und ältere Wahlperioden nur, wenn die jüngste weniger als fünf Zeilen hat."
 )
 
+# The rows of vote_fractions that are no Zusammenschluss (derive.NO_ZUSAMMENSCHLUSS).
+_NO_ZUSAMMENSCHLUSS_SQL = "(" + ", ".join(f"'{name}'" for name in sorted(derive.NO_ZUSAMMENSCHLUSS)) + ")"
+
+# r8 to r10 mark a share over fewer namentliche Abstimmungen than this: below it
+# one Abstimmung moves the share by more than 3.3 percentage points.
+FEW_VOTES = 30
+
+# The Fraktionen whose parties hold ministries in a Bundesregierung formed in the
+# Wahlperiode (CONTEXT.md, Regierungsfraktion), from the day the ministers were
+# appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
+# end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
+# list ministries for WP 21 only and only for ministers who are MdBs, so a
+# change is entered here by hand with its source, here and in the table of
+# docs/data-methods.md, and the Stand below moves. A day of a Wahlperiode no row
+# covers has none: a government still in office from the Wahlperiode before was
+# not formed by this Bundestag.
+REGIERUNGSFRAKTIONEN = (
+    # https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202
+    (18, "2013-12-17", None, ("CDU/CSU", "SPD")),
+    # https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772
+    (19, "2018-03-14", None, ("CDU/CSU", "SPD")),
+    # https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148
+    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD")),
+    # The three FDP ministers were dismissed on 2024-11-07; Volker Wissing stayed after leaving the FDP.
+    # https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536
+    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD")),
+    # https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998
+    (21, "2025-05-06", None, ("CDU/CSU", "SPD")),
+)
+# The day somebody last checked that the open row still holds.
+REGIERUNGSFRAKTIONEN_STAND = "23.12.2026"
+_REGIERUNG_VALUES_SQL = ",\n".join(
+    f"    ({wahlperiode}, '{von}', {repr(bis) if bis else 'NULL'}, '{fraktion}')"
+    for wahlperiode, von, bis, fraktionen in REGIERUNGSFRAKTIONEN for fraktion in fraktionen
+)
+
+_FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
+_SELECTION_CAVEAT = (
+    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht; wie sonst "
+    "abgestimmt wurde, etwa per Handzeichen, ist je Fraktion nicht gespeichert."
+)
+
 # The recipes executed at build time against the distribution copy and
 # rendered next to their SQL (design doc appendix, amended per the eng
 # addendum: R1/R3 join mp_canonical). R1 groups by the canonical id and
@@ -4332,7 +4374,7 @@ _WP_LIMIT_METHOD = (
 # Fraktion, so a member who switched Fraktion has one row per Fraktion.
 #
 # A "hidden" column is selected but never rendered as its own cell: a link key,
-# or a figure only the CSV carries (r7). The "link" on a visible column says
+# or a figure only the CSV carries (r7 to r10). The "link" on a visible column says
 # which kind of link to try resolving for that row (see resolve_entity_link).
 # "truncate" caps a cell's visible text, keeping the full value in the HTML
 # title attribute. "excerpt" is how many rows the page shows of a result
@@ -4726,6 +4768,239 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "liegen nur in manchen Zeiträumen. Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend, dann Zeichen "
             "des Politikfelds im Plenum absteigend, dann Politikfeld, dann Zeichen der Gruppe in diesem Politikfeld "
             "absteigend, dann Gruppenname."
+        ),
+    },
+    {
+        "id": "r8-gleiches-mehrheitsvotum",
+        "title": "Wie oft hatten zwei Fraktionen oder Gruppen dasselbe Mehrheitsvotum?",
+        "excerpt": 10,
+        "sql": (
+            "WITH abstimmung AS (\n"
+            "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode\n"
+            "  FROM votes v\n"
+            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
+            "),\n"
+            "votum AS (\n"
+            "  SELECT a.id, a.date, a.wahlperiode, pa.name AS fraktion, f.leading_vote AS votum\n"
+            "  FROM abstimmung a\n"
+            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
+            "  JOIN parties pa ON pa.id = f.party_id\n"
+            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
+            "),\n"
+            "paar AS (\n"
+            "  SELECT x.wahlperiode, x.date, x.fraktion AS fraktion_a, y.fraktion AS fraktion_b,\n"
+            "         x.votum = y.votum AS gleich,\n"
+            "         x.votum <> y.votum AND 'abstain' NOT IN (x.votum, y.votum) AS gegensatz\n"
+            "  FROM votum x\n"
+            "  JOIN votum y ON y.id = x.id AND y.fraktion > x.fraktion\n"
+            ")\n"
+            "SELECT wahlperiode, fraktion_a, fraktion_b,\n"
+            "       COUNT(gleich) AS abstimmungen,\n"
+            "       ROUND(100.0 * SUM(gleich) / COUNT(gleich), 1) AS gleich_prozent,\n"
+            "       ROUND(100.0 * SUM(gegensatz) / COUNT(gleich), 1) AS ja_gegen_nein_prozent,\n"
+            "       SUM(gleich) AS gleich, SUM(gegensatz) AS ja_gegen_nein,\n"
+            "       COUNT(gleich) - SUM(gleich) - SUM(gegensatz) AS eine_enthaltung,\n"
+            "       COUNT(*) - COUNT(gleich) AS ohne_mehrheitsvotum,\n"
+            "       COUNT(gleich) < " + str(FEW_VOTES) + " AS wenige_abstimmungen,\n"
+            "       COUNT(DISTINCT date) AS tage, MIN(date) AS erste_abstimmung, MAX(date) AS letzte_abstimmung\n"
+            "FROM paar\n"
+            "GROUP BY wahlperiode, fraktion_a, fraktion_b\n"
+            "ORDER BY wahlperiode DESC, fraktion_a, fraktion_b;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
+            {"name": "fraktion_a", "meaning": _FRAKTION_MEANING + "; jedes Paar steht einmal, die im Alphabet frühere zuerst.", "align": "text"},
+            {"name": "fraktion_b", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
+            {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen beide ein Mehrheitsvotum (Ja, Nein oder Enthaltung) hatten.", "align": "num"},
+            {"name": "gleich_prozent", "meaning": "Anteil der Abstimmungen mit demselben Mehrheitsvotum beider, auch Enthaltung, Prozent mit einer Nachkommastelle; leer ohne eine solche Abstimmung.", "align": "num"},
+            {"name": "ja_gegen_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen die eine mehrheitlich Ja und die andere mehrheitlich Nein stimmte, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen mit genau einer mehrheitlichen Enthaltung.", "align": "num"},
+            {"name": "gleich", "meaning": "Anzahl der Abstimmungen mit demselben Mehrheitsvotum.", "align": "num", "hidden": True},
+            {"name": "ja_gegen_nein", "meaning": "Anzahl der Abstimmungen mit Ja gegen Nein.", "align": "num", "hidden": True},
+            {"name": "eine_enthaltung", "meaning": "Anzahl der Abstimmungen, in denen genau eine der beiden sich mehrheitlich enthielt.", "align": "num", "hidden": True},
+            {"name": "ohne_mehrheitsvotum", "meaning": "Anzahl der Abstimmungen, in denen beide als Fraktion oder Gruppe vorkommen, aber mindestens eine kein Mehrheitsvotum hatte (Gleichstand oder niemand gab eine Stimme ab); nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
+            {"name": "tage", "meaning": "Anzahl der Tage, an denen beide gemeinsam in einer Abstimmung vorkommen; Abstimmungen eines Tages gehören oft zum selben Vorhaben.", "align": "num", "hidden": True},
+            {"name": "erste_abstimmung", "meaning": "Tag der ersten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
+            {"name": "letzte_abstimmung", "meaning": "Tag der letzten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Das Mehrheitsvotum ist die Stimme (Ja, Nein oder Enthaltung), die die meisten Mitglieder abgaben. Dasselbe Mehrheitsvotum heißt nicht dieselbe Begründung und keine Absprache: Zwei Fraktionen können denselben "
+            "Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " Fraktionen und Gruppen einer "
+            "Wahlperiode bestanden nicht alle gleich lang; Anteile mit verschiedenem Nenner beruhen auf verschiedenen Abstimmungen."
+        ),
+        "method": (
+            "Verglichen wird vote_fractions.leading_vote, das Mehrheitsvotum: die Stimme, die die meisten Mitglieder unter Ja, "
+            "Nein und Enthaltung abgaben. Bei Gleichstand oder ohne abgegebene Stimme gibt es keines, und die Abstimmung zählt "
+            "für das Paar nicht. Eine Mindestgröße gibt es nicht. Fraktionslose Mitglieder und solche ohne erkennbaren "
+            "Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei (Die Linke, "
+            "20. Wahlperiode) sind getrennte Zeilen; vom Ende der Fraktion Die Linke bis zur Anerkennung der Gruppen Die Linke "
+            "und BSW zählen ihre Mitglieder als fraktionslos. Gleichnamige Fraktionen verschiedener Wahlperioden werden nie "
+            "zusammengezählt. Ob ein Ja für oder gegen einen Antrag stand (votes.inverted), spielt keine Rolle: Alle stimmten "
+            "über denselben Gegenstand ab, eine Umkehrung träfe beide. Paare ohne gemeinsame Abstimmung haben keine Zeile. "
+            "Reihenfolge: Wahlperiode absteigend, dann die Namen; keine Rangliste."
+        ),
+    },
+    {
+        "id": "r9-einheitliche-stimmen",
+        "title": "Wie oft gaben alle Abstimmenden einer Fraktion oder Gruppe dieselbe Stimme ab?",
+        "excerpt": 5,
+        "sql": (
+            "WITH abstimmung AS (\n"
+            "  SELECT v.id, " + _wahlperiode_sql("p") + " AS wahlperiode\n"
+            "  FROM votes v\n"
+            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
+            "),\n"
+            "summe AS (\n"
+            "  SELECT a.wahlperiode, pa.name AS fraktion, f.leading_vote, f.total_count AS mitglieder,\n"
+            "         f.yes_count > 0 AND f.no_count > 0 AS ja_und_nein,\n"
+            "         MAX(f.yes_count, f.no_count, f.abstain_count) AS haeufigste,\n"
+            "         f.yes_count + f.no_count + f.abstain_count AS stimmen\n"
+            "  FROM abstimmung a\n"
+            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
+            "  JOIN parties pa ON pa.id = f.party_id\n"
+            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
+            ")\n"
+            "SELECT wahlperiode, fraktion,\n"
+            "       SUM(stimmen > 0) AS abstimmungen,\n"
+            "       ROUND(100.0 * SUM(stimmen > 0 AND haeufigste = stimmen) / NULLIF(SUM(stimmen > 0), 0), 1) AS einheitlich_prozent,\n"
+            "       ROUND(100.0 * SUM(ja_und_nein) / NULLIF(SUM(stimmen > 0), 0), 1) AS ja_und_nein_prozent,\n"
+            "       ROUND(100.0 * SUM(CASE WHEN leading_vote IS NOT NULL THEN haeufigste END)\n"
+            "             / SUM(CASE WHEN leading_vote IS NOT NULL THEN stimmen END), 1) AS wie_mehrheit_prozent,\n"
+            "       ROUND(1.0 * SUM(stimmen) / NULLIF(SUM(stimmen > 0), 0), 1) AS stimmen_je_abstimmung,\n"
+            "       SUM(stimmen > 0 AND haeufigste = stimmen) AS einheitlich, SUM(ja_und_nein) AS ja_und_nein,\n"
+            "       SUM(stimmen > 0 AND leading_vote IS NULL) AS gleichstand, SUM(stimmen = 0) AS ohne_stimme,\n"
+            "       MIN(mitglieder) AS mitglieder_min, MAX(mitglieder) AS mitglieder_max,\n"
+            "       SUM(stimmen > 0) < " + str(FEW_VOTES) + " AS wenige_abstimmungen\n"
+            "FROM summe\n"
+            "GROUP BY wahlperiode, fraktion\n"
+            "ORDER BY wahlperiode DESC, fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
+            {"name": "fraktion", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
+            {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen mindestens ein Mitglied Ja, Nein oder Enthaltung abgab.", "align": "num"},
+            {"name": "einheitlich_prozent", "meaning": "Anteil der Abstimmungen, in denen alle abgegebenen Stimmen gleich waren (nur Ja, nur Nein oder nur Enthaltung), Prozent mit einer Nachkommastelle. Eine einzige andere Stimme genügt, damit eine Abstimmung nicht als einheitlich zählt.", "align": "num"},
+            {"name": "ja_und_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen Mitglieder sowohl mit Ja als auch mit Nein stimmten, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen, in denen neben Enthaltungen nur Ja- oder nur Nein-Stimmen vorkamen.", "align": "num", "hidden": True},
+            {"name": "wie_mehrheit_prozent", "meaning": "Anteil der einzelnen Stimmen, die dem Mehrheitsvotum entsprachen, an allen abgegebenen Stimmen der Abstimmungen mit Mehrheitsvotum, Prozent mit einer Nachkommastelle; hängt weniger von der Größe ab als einheitlich_prozent.", "align": "num"},
+            {"name": "stimmen_je_abstimmung", "meaning": "Mittlere Anzahl abgegebener Stimmen (Ja, Nein, Enthaltung) je gezählter Abstimmung, eine Nachkommastelle.", "align": "num", "hidden": True},
+            {"name": "einheitlich", "meaning": "Anzahl der Abstimmungen mit nur einer Art von Stimme.", "align": "num", "hidden": True},
+            {"name": "ja_und_nein", "meaning": "Anzahl der Abstimmungen mit Ja- und Nein-Stimmen.", "align": "num", "hidden": True},
+            {"name": "gleichstand", "meaning": "Anzahl der gezählten Abstimmungen ohne Mehrheitsvotum, weil zwei Stimmen gleich oft vorkamen.", "align": "num", "hidden": True},
+            {"name": "ohne_stimme", "meaning": "Anzahl der Abstimmungen, in denen kein Mitglied eine Stimme abgab; nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "mitglieder_min", "meaning": "Kleinste Mitgliederzahl laut Abstimmungsliste (vote_fractions.total_count) in einer Abstimmung der Wahlperiode.", "align": "num", "hidden": True},
+            {"name": "mitglieder_max", "meaning": "Größte Mitgliederzahl laut Abstimmungsliste in einer Abstimmung der Wahlperiode.", "align": "num", "hidden": True},
+            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Je mehr Mitglieder abstimmen, desto eher weicht eines ab: einheitlich_prozent lässt sich zwischen einer "
+            "großen Fraktion und einer kleinen Gruppe nicht direkt vergleichen; wie_mehrheit_prozent, der Anteil der einzelnen "
+            "Stimmen wie die Mehrheit, hängt weniger davon ab. Warum jemand anders stimmt oder keine Stimme abgibt, steht nicht "
+            "in den Daten. "
+            + _SELECTION_CAVEAT
+        ),
+        "method": (
+            "Gezählt wird aus den Summen je Fraktion und Gruppe (vote_fractions), ohne nicht abgegebene Stimmen: Sie sagen nichts "
+            "über Anwesenheit oder Meinung. Eine Enthaltung neben Ja-Stimmen macht eine Abstimmung uneinheitlich, ist aber keine "
+            "Abweichung im Sinn von r3-abweichler; ja_und_nein ist deshalb die engere Zählung. Auch sie zählt keine "
+            "Abweichungen: Wo die Mehrheit sich enthielt oder es kein Mehrheitsvotum gab, ist weder Ja noch Nein eine. Es zählen auch Abstimmungen ohne "
+            "Mehrheitsvotum (gleichstand), nur nicht in wie_mehrheit_prozent. Fraktionslose Mitglieder und solche "
+            "ohne erkennbaren Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei sind "
+            "getrennte Zeilen, gleichnamige Fraktionen verschiedener Wahlperioden ebenso. Reihenfolge: Wahlperiode absteigend, "
+            "dann der Name; keine Rangliste."
+        ),
+    },
+    {
+        "id": "r10-mehrheitsvotum-und-ergebnis",
+        "title": "Bei welchen Fraktionen und Gruppen entsprach das Mehrheitsvotum dem Ergebnis?",
+        "excerpt": 5,
+        "sql": (
+            "WITH regierung(wahlperiode, von, bis, fraktion) AS (\n"
+            "  VALUES\n" + _REGIERUNG_VALUES_SQL + "\n"
+            "),\n"
+            "abstimmung AS (\n"
+            "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         CASE WHEN v.result_raw IS NULL OR v.abweichler_count IS NULL THEN NULL\n"
+            "              WHEN (v.result_raw = 'accepted') <> (v.inverted IS 1 AND v.result_scope IS 'application') THEN 'yes'\n"
+            "              ELSE 'no' END AS ergebnis\n"
+            "  FROM votes v\n"
+            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
+            "),\n"
+            "stimme AS (\n"
+            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.von,\n"
+            "         f.leading_vote IS NOT NULL AND f.leading_vote = a.ergebnis AS wie_ergebnis\n"
+            "  FROM abstimmung a\n"
+            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
+            "  JOIN parties pa ON pa.id = f.party_id\n"
+            "  LEFT JOIN regierung r ON r.wahlperiode = a.wahlperiode AND r.fraktion = pa.name\n"
+            "                       AND a.date >= r.von AND (r.bis IS NULL OR a.date < r.bis)\n"
+            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
+            "),\n"
+            "muster AS (\n"
+            "  SELECT DISTINCT id, wahlperiode, date, ergebnis,\n"
+            "         MAX(von) OVER je AS von,\n"
+            "         group_concat(CASE WHEN von IS NOT NULL THEN fraktion END, ', ') OVER je AS regierungsfraktionen,\n"
+            "         group_concat(CASE WHEN wie_ergebnis THEN fraktion END, ', ') OVER je AS fraktionen_wie_ergebnis,\n"
+            "         COUNT(von) OVER je AS regierend, COUNT(CASE WHEN wie_ergebnis THEN von END) OVER je AS regierend_wie_ergebnis\n"
+            "  FROM stimme\n"
+            "  WINDOW je AS (PARTITION BY id ORDER BY fraktion ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)\n"
+            "),\n"
+            "abschnitt AS (\n"
+            "  SELECT wahlperiode, von, COUNT(ergebnis) AS abstimmungen, COUNT(*) - COUNT(ergebnis) AS ohne_ergebnis,\n"
+            "         MIN(date) AS erste_abstimmung, MAX(date) AS letzte_abstimmung\n"
+            "  FROM muster\n"
+            "  GROUP BY wahlperiode, von\n"
+            ")\n"
+            "SELECT m.wahlperiode, m.von AS regierung_seit, m.regierungsfraktionen, m.fraktionen_wie_ergebnis,\n"
+            "       CASE WHEN m.regierend = 0 THEN NULL WHEN m.regierend_wie_ergebnis = m.regierend THEN 'alle'\n"
+            "            WHEN m.regierend_wie_ergebnis = 0 THEN 'keine' ELSE 'einige' END AS regierungsfraktionen_wie_ergebnis,\n"
+            "       COUNT(*) AS abstimmungen, ROUND(100.0 * COUNT(*) / a.abstimmungen, 1) AS anteil_prozent,\n"
+            "       a.abstimmungen AS abstimmungen_abschnitt, a.ohne_ergebnis, a.erste_abstimmung, a.letzte_abstimmung,\n"
+            "       a.abstimmungen < " + str(FEW_VOTES) + " AS wenige_abstimmungen\n"
+            "FROM muster m\n"
+            "JOIN abschnitt a ON a.wahlperiode = m.wahlperiode AND a.von IS m.von\n"
+            "WHERE m.ergebnis IS NOT NULL\n"
+            "GROUP BY m.wahlperiode, m.von, m.regierungsfraktionen, m.fraktionen_wie_ergebnis\n"
+            "ORDER BY m.wahlperiode DESC, m.von DESC, COUNT(*) DESC, m.fraktionen_wie_ergebnis;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
+            {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
+            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der im SQL eingetragenen Liste; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
+            {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, stimmte mehrheitlich anders, enthielt sich mehrheitlich oder hatte kein Mehrheitsvotum.", "align": "text"},
+            {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
+            {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
+            {"name": "anteil_prozent", "meaning": "Anteil an abstimmungen_abschnitt, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "abstimmungen_abschnitt", "meaning": "Nenner: Anzahl der Abstimmungen des Abschnitts mit bekanntem Ergebnis und vollständigen Gruppensummen.", "align": "num", "hidden": True},
+            {"name": "ohne_ergebnis", "meaning": "Anzahl der Abstimmungen des Abschnitts ohne bekanntes Ergebnis (votes.result_raw NULL) oder mit unvollständigen Gruppensummen (votes.abweichler_count NULL); nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "erste_abstimmung", "meaning": "Tag der ersten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
+            {"name": "letzte_abstimmung", "meaning": "Tag der letzten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
+            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Das Muster zeigt, wessen Mehrheitsvotum dem Ergebnis entsprach, nicht, wer es herbeigeführt oder abgesprochen hat: "
+            "Auch wer einen Antrag aus anderen Gründen ablehnt, steht bei einer Ablehnung auf der Seite des Ergebnisses. "
+            "Welche Fraktionen regierten, steht in keiner Tabelle: Die Liste im SQL ist von Hand gepflegt (Stand "
+            + REGIERUNGSFRAKTIONEN_STAND + ", Quellen in DATA.md). "
+            + _SELECTION_CAVEAT
+        ),
+        "method": (
+            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
+            "SQL, vom Tag der Ernennung der Ministerinnen und Minister bis zum Tag vor der Änderung; die Zeiträume mit ihren "
+            "Quellen nennt der Abschnitt „Abstimmungsmuster“. Für "
+            "Abstimmungen davor gibt es keine Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
+            "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
+            "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
+            "Ergebnis des Antrags (result_scope = application) und ist die Umkehrung belegt (inverted = 1), wird es zurückgedreht. "
+            "Ohne amtliches Ergebnis ist es aus Ja und Nein berechnet (result_source = derived), außer wo die Titel der Abstimmung, "
+            "ihrer Drucksachen oder ihrer Vorgänge auf eine Änderung des Grundgesetzes oder eine Vertrauensfrage deuten "
+            "(votes.procedure_type), weil dort eine andere Mehrheit nötig sein kann: Diese zählen in ohne_ergebnis, auch einzelne, "
+            "für die die einfache Mehrheit genügt. Abschnitte mit wenige_abstimmungen = 1 "
+            "beschreiben einzelne Abstimmungen, keine Regelmäßigkeit. Mehrheitsvotum, Fraktionslose und "
+            "die Trennung von Fraktion und Gruppe wie in r8-gleiches-mehrheitsvotum. Reihenfolge: Wahlperiode absteigend, dann "
+            "Abschnitt absteigend, dann Abstimmungen absteigend, dann die Namen."
         ),
     },
 )

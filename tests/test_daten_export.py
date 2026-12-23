@@ -624,9 +624,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 with self.subTest(recipe=recipe["id"]):
                     original = b.RECIPES_BY_ID[recipe["id"]]
                     self.assertEqual(recipe["sql"], original["sql"])
-                    # r7 is a series: a cut one would hide periods.
-                    if recipe["id"] == "r7-politikfelder-jahre":
-                        self.assertNotIn("LIMIT", recipe["sql"])
+                    # A recipe shown as an excerpt keeps every row in its CSV: a cut series or matrix would hide periods or pairs.
+                    if original.get("excerpt"):
+                        self.assertNotRegex(recipe["sql"], r"LIMIT \d+;$")
                     else:
                         self.assertTrue(recipe["sql"].endswith("LIMIT 5;"))
                     cursor = conn.execute(recipe["sql"])
@@ -666,7 +666,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         intro = (self.exports_dir / manifest["generation"] / "DATA.md").read_text().split("## Veröffentlichte SQL-Rezepte\n\n")[1].split("\n")[0]
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
-        self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre.", intro)
+        self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -1889,7 +1890,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 41)
+        self.assertEqual(manifest["export_format"], 42)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
