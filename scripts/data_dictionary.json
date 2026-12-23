@@ -818,7 +818,7 @@
       }
     },
     "proceeding_positions": {
-      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs.",
+      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs. Positionen einer Gesetzgebung stehen hier auch ohne Zeile in agenda_item_positions: Ihnen ist kein Tagesordnungspunkt zugeordnet, die zugehörigen Reden sind also nicht bekannt.",
       "columns": {
         "id": {
           "meaning": "Unveränderte DIP-API-Kennung der Vorgangsposition.",
@@ -940,7 +940,7 @@
           "license": "dip"
         },
         "sachgebiet": {
-          "meaning": "Unveränderte DIP-Sachgebietsliste aus dem zwischengespeicherten Vorgang, nur für Vorgänge mit einer Position in einem gespeicherten Tagesordnungspunkt; leere JSON-Liste, wenn der Cache für diesen Vorgang kein Sachgebiet hat; NULL, wenn der Vorgang nicht im Cache steht oder nur über eine Abstimmung oder eine verknüpfte Drucksache in den Store kam.",
+          "meaning": "Unveränderte DIP-Sachgebietsliste aus dem zwischengespeicherten Vorgang, nur für Vorgänge mit einer gespeicherten Vorgangsposition (proceeding_positions); leere JSON-Liste, wenn der Cache für diesen Vorgang kein Sachgebiet hat; NULL, wenn der Vorgang nicht im Cache steht oder nur über eine Abstimmung oder eine verknüpfte Drucksache in den Store kam.",
           "unit": "JSON-Text einer Liste von Sachgebietsbezeichnungen oder NULL.",
           "source": "DIP-API: sachgebiet aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"

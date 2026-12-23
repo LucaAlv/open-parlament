@@ -179,7 +179,7 @@ One parliamentary procedure as DIP records it, such as a Gesetzgebung or an Antr
 _Avoid_: bill (only Gesetzgebung is legislation), proceeding in public text, crediting a bundled Tagesordnungspunkt's Reden to one of its Vorgänge
 
 **Vorgangsposition**:
-One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang.
+One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang. DIP names the Sitzung and the pages, not the Tagesordnungspunkt; the project assigns that. A Vorgangsposition of a Gesetzgebung stays in the data when none can be assigned, and then nobody can say which Reden belong to it.
 _Avoid_: position (unqualified), treating it as a Vorgang
 
 **Vorgangstyp**:
@@ -191,7 +191,7 @@ A Vorgang that is deliberated together with another in the same Vorgangsposition
 _Avoid_: treating the pair as one Gesetzgebung, listing the same debate twice side by side
 
 **Plenarstelle**:
-One Tagesordnungspunkt, in one Sitzung, at which a Vorgang was dealt with, pointing into that Sitzung's Dossier. A Vorgang has one Plenarstelle per Tagesordnungspunkt, however many of its Vorgangspositionen that Tagesordnungspunkt carries.
+One Tagesordnungspunkt, in one Sitzung, at which a Vorgang was dealt with, pointing into that Sitzung's Dossier. A Vorgang has one Plenarstelle per Tagesordnungspunkt, however many of its Vorgangspositionen that Tagesordnungspunkt carries. A Beratung without an assigned Tagesordnungspunkt is not a Plenarstelle; a Gesetzesvorhaben page lists it with its pages and links the Sitzung.
 _Avoid_: Fundstelle (DIP's page reference in a Drucksache or Plenarprotokoll), Debatte
 
 **Drucksache**:
