@@ -1380,14 +1380,14 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 
 ### Apply the v1 surface list
 
-**What:** Cut `api-sitzungen.html` (WP 1–17 metadata goes to the release through slice 2, the exclusion list to `overview.html`) and `settings.html`. Remove the 333 KB sitting list from `sources.html`. Take Fakt der Woche off `puls.html`, the nav and its archive pages, ~~and its `facts` tables out of the release~~ (done 2026-11-27, v0.46.60.0, export format 29; `docs/plans/facts-out-of-export.md`). Once the pages are gone, also drop the sentences on the Daten page (intro and transformation note) that say the download lacks the Fakt der Woche tables, or reread them. Set the nav to Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen (once it exists), Daten, and the footer to Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz. Drop the "Erfasste Quelldaten" block in slice 7, after checking no field readers need exists only there. Shorten the Daten page.
+**What:** Cut `api-sitzungen.html` (WP 1–17 metadata goes to the release through slice 2, the exclusion list to `overview.html`) and `settings.html`. Remove the 333 KB sitting list from `sources.html`. Take Fakt der Woche off `puls.html`, the nav and its archive pages, ~~and its `facts` tables out of the release~~ (done 2026-11-27, v0.46.60.0, export format 29; `docs/plans/facts-out-of-export.md`). Once the pages are gone, also drop the sentences on the Daten page (intro and transformation note) that say the download lacks the Fakt der Woche tables, or reread them. Set the nav to Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen (once it exists), Daten, and the footer to Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz. ~~Drop the "Erfasste Quelldaten" block in slice 7, after checking no field readers need exists only there.~~ (done 2026-12-23, `docs/plans/v1-scope-review.md`, "Q7 check"). Shorten the Daten page.
 
 **Why:** Decisions Q5, Q6, Q7, Q10.
 
 **Order (2026-11-10, `docs/plans/render-layer-and-order.md`):**
 - ~~The page cuts (`api-sitzungen.html`, `settings.html`, the Fakt pages and their references, the `sources.html` sitting list) are step 0, before any port or restyle.~~ **Done 2026-11-30 (branch `claude/surface-cuts`):** the three pages, their renderers, the `facts` site component and the Fakten nav entry and home row are gone; `overview.html` loses the catalog button, `sources.html` the "Erzeugte Sitzungsdatensätze" table, and the Daten lede its Fakt sentence. Oracle on the 806-sitting store (offline render of main 29a858d against the branch, both `--today 2026-11-30`): apart from the nav on every page, only those removals, two timestamps and the build-revision string differ; the export's source SHA-256 and every data file are unchanged. Kept on purpose: the Daten page's transformation note ("die Tabellen zum Fakt der Woche entfernt") is the manifest's `transformation` field and stays true while the build store holds those tables. The facts engine still computes into the build store, and `--backfill-incomplete` reads its gaps; "Rebuild Fakt der Woche" decides its future. An output directory rendered before this change keeps its old `fakt/`, `api-sitzungen.html` and `settings.html` (no build writes or removes them now): delete them by hand once, before any deploy.
 - The nav change comes with the new page shell (step 1).
-- The "Erfasste Quelldaten" block goes in slice 7.
+- ~~The "Erfasste Quelldaten" block goes in slice 7.~~ Done 2026-12-23.
 - The Daten page comes at step 10.
 
 **Effort:** M
@@ -2334,6 +2334,16 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Depends on:** Approach B; a bill/timeline page; the LLM topic-label item
 
 ## Gesetzesvorhaben
+
+### Gesetzesvorhaben: decisions and committees into the store
+
+**What:** Give the store columns or tables for three DIP fields of a Vorgangsposition: `beschlussfassung` (decision, vote type, majority, tally, Drucksachen, page), `ueberweisung` (committees, lead committee) and `abstract` (DIP's note on the step). The Gesetzesvorhaben pages show them in the Verlauf from the report's raw DIP records (`build_site.position_details`); the store and the data release lack them. It needs a new schema number and export format, for every Vorgangstyp the store holds: the decisions on Anträge and Entschließungsanträge stand on no page since the raw block went.
+
+**Why:** Decision Q7 says a field readers need moves into the store when the raw block goes. "What did the Bundestag decide on this law" is a question the release cannot answer today outside namentliche Abstimmungen.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
 
 
 ## Abgeordnete
@@ -3363,7 +3373,7 @@ Pre-landing review of 23629a5 (specialists, red team, Claude adversarial; Codex 
 ### E4 re-filing: what it leaves open
 
 The rule in `derive.refile_vote_members` moved 100 Stimmen in 55 roll-calls (2026-11-05, `docs/plans/e4-refiled-votes-old-new.tsv`). Nothing here moves a known figure:
-1. **`data/bills.json` and a bill page's raw block show the page's `fractions`.** They dump the report's vote as it is, with the `refiled_to` marks beside the counts, so a reader summing `fractions` there gets the Bundestag page's figures, not the store's. No bill page renders group counts. Either give the dump `derive.filed_fractions` or say so in the data docs.
+1. ~~**`data/bills.json` and a bill page's raw block show the page's `fractions`.**~~ **Done 2026-12-23:** the raw copy is gone from both. They dumped the report's vote as it is, with the `refiled_to` marks beside the counts, so a reader summing `fractions` there gets the Bundestag page's figures, not the store's. No bill page renders group counts. 
 2. **27 member names (3,073 rows) find no Stammdaten name, and 10 (927 rows) match a name only in another Wahlperiode** (measured 2026-11-05 on the E4 replay, 425,322 rows; the same on the fresh reference store, 2026-11-12). Examples: Dagdelen/Dağdelen, Özoguz/Özoğuz, Merkel "Angela Dorothea"; Wadephul and Kemmer in the second group, with Breilmann and Zschau, who joined after the Stand. They keep the page's group. The cross-check would show a misfiling among them as `shift_between_groups`, and shows none today. A stored link from a vote member to the MdB id (via the registry) would replace the name match.
 3. **`mps.party_id` keeps the page's group on purpose,** because the registry reads it as name-and-party evidence. Passing the corrected group split Pasemann's Reden from his Stimmen and moved Heßenkemper's page in the first replay. So "Fraktion" on a Personenseite can still rest on a misfiled vote row (Kamann, Bülow). Those pages need the Zugehörigkeit from the Stammdaten, which "Take the Fraktion of the date in R1, R3 and the head of a Personenseite" covers.
 4. **The panel note is plain body text.** Its look belongs to "Apply DESIGN.md to the site".

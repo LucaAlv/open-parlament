@@ -9265,12 +9265,6 @@ def is_gesetzgebung(position: dict[str, Any]) -> bool:
     return str(position.get("vorgangstyp") or "") == "Gesetzgebung"
 
 
-# The set of Drucksache numbers attached to a bill, used to match roll-call
-# votes to it.
-def doc_numbers(docs: list[dict[str, Any]]) -> set[str]:
-    return {str(doc.get("dokumentnummer")) for doc in docs if doc.get("dokumentnummer")}
-
-
 # The Vorgänge on an agenda item that are not Gesetzgebungen, one row each with
 # the Drucksachen DIP links to it. Sharing an agenda item is all they have in
 # common with a Gesetzgebung there: nothing here says one accompanies another.
@@ -9313,7 +9307,6 @@ def collect_bill_pages(
     bills: dict[str, dict[str, Any]] = {}
     speaker_counts: dict[str, dict[str, dict[str, Any]]] = {}
     seen_speeches: dict[str, set[str]] = {}
-    seen_agenda_items: dict[str, set[tuple[Any, Any]]] = {}
     item_votes: dict[str, set[str]] = {}
     # id(event) -> where it came from, for BILL_EVENT_ORIGIN_RANK; kept out of
     # the event itself because bills.json publishes the whole record.
@@ -9332,6 +9325,11 @@ def collect_bill_pages(
         report = entry["report"]
         protocol = report.get("protocol") or {}
         protocol_href = f"../protocols/{entry['page_path'].name}"
+        dip_positions = {
+            str(position.get("id")): position
+            for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
+            if isinstance(position, dict)
+        }
         for item in report.get("agenda_items") or []:
             api = item.get("api") or {}
             linked_docs = api.get("linked_drucksachen") or []
@@ -9396,7 +9394,6 @@ def collect_bill_pages(
                         "events": [],
                         "votes": [],
                         "other_votes": [],
-                        "raw": {"agenda_items": []},
                     },
                 )
                 bill["related"].extend(row for row in related if row["vorgang_id"] != vorgang_id)
@@ -9424,12 +9421,6 @@ def collect_bill_pages(
                     "speech_count": item.get("xml_speech_count") or 0,
                 }
                 bill["protocol_refs"].append(ref)
-                # Several DIP positions can repeat one agenda item; keep its raw copy once.
-                agenda_key = (protocol_href, source_index(item["index"]) if item.get("index") is not None else id(item))
-                if agenda_key not in seen_agenda_items.setdefault(key, set()):
-                    seen_agenda_items[key].add(agenda_key)
-                    bill["raw"]["agenda_items"].append({"protocol": protocol, "item": item})
-
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
                 for doc in position_docs:
@@ -9453,6 +9444,7 @@ def collect_bill_pages(
                         "title": first_value(position.get("titel"), item.get("heading")),
                         "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
                         "url": ref["href"],
+                        "details": position_details(dip_positions.get(str(position.get("id")), {})),
                     }
                 )
 
@@ -9541,8 +9533,9 @@ def collect_bill_pages(
         )
         for speaker in bill["speakers"]:
             speaker["speeches"].sort(key=lambda ref: str(ref.get("protocol_date") or ""), reverse=True)
-        # Two votes of one day can share a title (an Änderungsantrag, the law).
-        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source", "vote_id"))
+        # Two votes of one day can share a title (an Änderungsantrag, the law), and
+        # the Einzelpläne of a Haushaltsgesetz are steps of one name on one TOP.
+        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source", "vote_id", "details"))
         # On a date tie the procedurally later step leads (BILL_STEP_RANK); the
         # stable sort keeps insertion order among equal ranks.
         bill["events"].sort(key=lambda event: (str(event.get("date") or ""), step_rank(event)), reverse=True)
@@ -9555,6 +9548,33 @@ def collect_bill_pages(
     # list does not reshuffle when the script runs.
     by_title = sorted(bills.values(), key=lambda bill: (_title_sort_key(bill.get("title")), str(bill.get("id") or "")))
     return sorted(by_title, key=lambda bill: str(bill.get("latest_date") or ""), reverse=True)
+
+
+def position_details(position: Mapping[str, Any]) -> tuple[str, ...]:
+    """What DIP records about one step of a Vorgang besides its name and page, one
+    line each: every decision, the committees of an Überweisung, and DIP's note.
+    ``position`` is the raw Vorgangsposition; the store keeps none of the three."""
+    lines = []
+    for decision in position.get("beschlussfassung") or []:
+        # DIP puts some notes in brackets of its own: "(zu Artikel 125c GG)".
+        note = str(decision.get("abstimm_ergebnis_bemerkung") or "").strip()
+        note = re.sub(r"^\(([^()]*)\)$", r"\1", note)
+        text = ", ".join(str(part) for part in (decision.get("beschlusstenor"), decision.get("abstimmungsart"), decision.get("mehrheit"), note) if part)
+        if decision.get("dokumentnummer"):
+            text += f" ({decision['dokumentnummer']})"
+        if decision.get("seite"):
+            text += f", S. {decision['seite']}"
+        lines.append(f"Beschluss laut DIP: {text}")
+    committees = []
+    for referral in position.get("ueberweisung") or []:
+        marks = ", ".join(part for part in ("federführend" if referral.get("federfuehrung") else "", str(referral.get("ueberweisungsart") or "")) if part)
+        committees.append(f"{referral.get('ausschuss') or 'Ausschuss nicht erfasst'}{f' ({marks})' if marks else ''}")
+    if committees:
+        lines.append(f"Ausschüsse laut DIP: {'; '.join(committees)}")
+    note = " ".join(str(position.get("abstract") or "").split())
+    if note:
+        lines.append(f"Vermerk in DIP: {note}")
+    return tuple(lines)
 
 
 def law_vote_rows(votes: votes_feature.LinkedVotes, vote_ids: Iterable[str]) -> list[dict[str, Any]]:
@@ -9570,17 +9590,6 @@ def _title_sort_key(title: Any) -> list[Any]:
     # Digit runs compare by length then digits: numeric order without int(), which
     # refuses very long runs.
     return [(0, len(part.lstrip("0")), part.lstrip("0")) if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", text) if part]
-
-
-# Collapsed raw-JSON block used in the "Quellen und Daten" section of a bill page.
-def render_bill_json_details(title: str, payload: Any) -> str:
-    text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-    return (
-        '<details class="raw-block">'
-        f"<summary>{pulse_html.esc(title)}</summary>"
-        f"<pre>{pulse_html.esc(text)}</pre>"
-        "</details>"
-    )
 
 
 # Overview enhancement: static rows -> metadata matches -> ordered page.
@@ -9955,32 +9964,6 @@ def bill_styles() -> str:
       font-style:normal;
       overflow-wrap:anywhere;
     }
-    .raw-block {
-      margin-top:12px;
-      border:1px solid #dfe5ed;
-      border-radius:8px;
-      background:#fbfcfd;
-      overflow:hidden;
-    }
-    .raw-block summary {
-      min-height:34px;
-      padding:8px 10px;
-      cursor:pointer;
-      color:var(--blue);
-      font-size:13px;
-      font-weight:700;
-    }
-    .raw-block pre {
-      max-height:420px;
-      overflow:auto;
-      margin:0;
-      padding:10px;
-      border-top:1px solid #e6ebf2;
-      font-size:12px;
-      line-height:1.45;
-      white-space:pre-wrap;
-      overflow-wrap:anywhere;
-    }
     footer { padding-top:24px; color:var(--muted); font-size:12px; }
     @media (max-width: 900px) {
       .page-header, .content-grid { grid-template-columns:1fr; }
@@ -10063,15 +10046,13 @@ def bill_page_styles() -> str:
     .bill-speaker-name { font-weight:650; }
     .bill-speaker-role { margin-top:3px; }
     .bill-speaker-count { margin-top:5px; font-size:14px; color:var(--muted); }
-    .bill-page .bill-document-meta { font-size:14px; }
+    .bill-page :is(.bill-document-meta,.bill-step-fact) { font-size:14px; }
     .bill-speaker-speeches { margin-top:5px; }
     .bill-speaker-speeches summary, .bill-speech-links a { min-height:44px; padding:10px 0; font-size:14px; line-height:1.5; }
     .bill-speaker-speeches summary { cursor:pointer; color:var(--blue); }
     .bill-speech-links a { display:block; }
     .bill-more-speakers { margin-top:16px; }
-    .bill-more-speakers summary, .bill-page .raw-block summary { min-height:44px; cursor:pointer; font-size:16px; line-height:1.5; padding:10px 0; color:var(--blue); }
-    .bill-page .raw-block { background:var(--panel); border-color:var(--line); }
-    .bill-page .raw-block summary { padding:10px; }
+    .bill-more-speakers summary { min-height:44px; cursor:pointer; font-size:16px; line-height:1.5; padding:10px 0; color:var(--blue); }
     .bill-term-link { text-decoration-line:underline; text-decoration-style:dotted; text-underline-offset:4px; }
     .bill-tooltip {
       position:fixed; z-index:20; width:max-content; max-width:min(320px,calc(100vw - 24px));
@@ -10275,7 +10256,8 @@ def render_bill_detail(
                 label = "Quelle nicht verknüpft"
             distinct_title = str(event.get("title") or "")
             title_html = f'<p>{pulse_html.esc(distinct_title)}</p>' if distinct_title and distinct_title != bill.get("title") else ""
-            event_rows.append(f'<li><strong>{term(kind, tip_id=f"event-{event_index}")}</strong>{title_html}<p>{label}</p></li>')
+            details = "".join(f'<p class="bill-step-fact">{pulse_html.esc(line)}</p>' for line in event.get("details") or ())
+            event_rows.append(f'<li><strong>{term(kind, tip_id=f"event-{event_index}")}</strong>{title_html}{details}<p>{label}</p></li>')
             event_index += 1
         date_label = pulse_html.format_date(date_iso) or "Datum nicht erfasst"
         date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
@@ -10425,7 +10407,6 @@ def render_bill_detail(
         <section class="panel" id="quellen"><h2>Quellen und Daten</h2>
           <p>DIP-Vorgang: {pulse_html.esc(bill.get('vorgang_id') or 'nicht erfasst')}. Die Übersicht zeigt nur die in den ausgewerteten Sitzungen verknüpften Quellen.</p>
           <p><a href="../sources.html">Quellen und Methode</a> · {term('Gesetzgebung', tip_id='law-definition')}</p>
-          {render_bill_json_details('Erfasste Quelldaten', bill)}
         </section>
       </div>
     </main>

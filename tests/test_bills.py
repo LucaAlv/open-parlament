@@ -209,8 +209,6 @@ class CollectTests(unittest.TestCase):
             refs = speaker["speeches"]
             self.assertEqual([ref["protocol_date"] for ref in refs], ["2026-01-15", "2026-01-15", "2026-01-10"])
             self.assertEqual(len({ref["href"] for ref in refs}), 3)
-            # Two positions of one agenda item keep one raw copy of that item.
-            self.assertEqual(len(bill["raw"]["agenda_items"]), 2)
             markup = build.render_bill_detail(bill)
             self.assertIn("3 Reden ansehen", markup)
             for ref in refs:
@@ -277,7 +275,7 @@ class CollectTests(unittest.TestCase):
         ranks = re.findall(r'data-rank="(\d+)"', build.render_bills_index(build.collect_bill_pages([older, same_day])))
         self.assertEqual(ranks, [str(i) for i in range(len(ordered))])
 
-    # Value: protects=odd source data cannot crash or silently merge bill records: a very long digit run in a title, and two sittings whose reports lack a protocol id, each keep their own raw agenda item; fails_when=the title key goes back to int() or the raw dedupe keys on protocol id; why_new=the order and dedupe tests used well-formed ids and short numbers; seam=none
+    # Value: protects=odd source data cannot crash or silently merge bill records: a very long digit run in a title, and two sittings whose reports lack a protocol id, each keep their own Plenarstelle; fails_when=the title key goes back to int() or the dedupe keys on protocol id; why_new=the order and dedupe tests used well-formed ids and short numbers; seam=none
     def test_long_digit_titles_and_id_less_sittings_neither_crash_nor_merge(self) -> None:
         long_number = "9" * 5000
         self.assertLess(build._title_sort_key("Gesetz 10"), build._title_sort_key(f"Gesetz {long_number}"))
@@ -286,7 +284,6 @@ class CollectTests(unittest.TestCase):
         for sitting in (first, second):
             sitting["report"]["protocol"].pop("id", None)
         bill = build.collect_bill_pages([first, second])[0]
-        self.assertEqual(len(bill["raw"]["agenda_items"]), 2)
         self.assertEqual(len(bill["protocol_refs"]), 2)
 
     def test_search_metadata_folds_accents_and_sharp_s(self) -> None:
@@ -457,6 +454,56 @@ class VoteListTests(unittest.TestCase):
         self.assertIn("Weitere namentliche Abstimmungen am selben Tagesordnungspunkt", section.text())
         alone = build.render_bill_detail(dict(self.bills()["9001"], other_votes=[]))
         self.assertNotIn("Weitere namentliche Abstimmungen", alone)
+
+
+class SourceDataTests(unittest.TestCase):
+    """The page once ended in a dump of its raw records ("Erfasste Quelldaten")."""
+
+    # Value: protects=no bill page and no row of data/bills.json carries the text of a Rede, least of all of a withheld one, or a single member's vote; fails_when=the raw agenda items come back into the page or the file; why_new=the dump held the text of 31 withheld Reden (scope review Q7); seam=none
+    def test_neither_the_page_nor_bills_json_carries_raw_records(self) -> None:
+        sitting = entry([GESETZ], DOCS)
+        sitting["report"]["protocol"]["id"] = "p1"
+        item = sitting["report"]["agenda_items"][0]
+        item["xml_speakers"] = [{"rede_id": "ID1", "speaker": {"display_name": "Ada Example"}, "text": "GESPROCHEN", "char_count": 10}]
+        item["xml_withheld"] = [{"rede_id": "ID2", "reason": "test", "text": "ZURUECKGEHALTEN"}]
+        item["votes"] = [{"id": "1", "title": "x", "members": [{"name": "EINZELSTIMME", "vote": "yes"}]}]
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "data").mkdir()
+            build.write_bill_pages(Path(tmp), build.collect_bill_pages([sitting]))
+            written = {path.name: path.read_text(encoding="utf-8") for path in Path(tmp).rglob("*") if path.is_file()}
+        self.assertEqual(set(written), {"bill-100.html", "index.html", "bills.json"})
+        for name, text in written.items():
+            for absent in ("GESPROCHEN", "ZURUECKGEHALTEN", "EINZELSTIMME", "raw-block", "Erfasste Quelldaten", '"raw"'):
+                self.assertFalse(absent in text, f"{absent} in {name}")
+
+    # Value: protects=what only the dump held and a reader needs stands in the Verlauf: DIP's decision with vote type, tally, Drucksachen and page, the committees of an Überweisung with the lead one and a withdrawn one marked, and DIP's note on the step; fails_when=a step loses one of them, or "Aufhebung der Überweisung" reads as an Überweisung; why_new=none of the three is on another page or in the release; seam=none
+    def test_the_verlauf_gives_the_decision_the_committees_and_the_note_of_a_step(self) -> None:
+        sitting = entry([GESETZ], DOCS)
+        sitting["report"]["api_records"] = {"vorgangspositionen": [dict(
+            GESETZ, abstract="Zusammengeführt mit 21/99",
+            beschlussfassung=[
+                {"beschlusstenor": "Ablehnung des Änderungsantrags", "abstimmungsart": "Namentliche Abstimmung",
+                 "abstimm_ergebnis_bemerkung": "117:482:4", "dokumentnummer": "21/110", "seite": "24003B"},
+                {"beschlusstenor": "Annahme <b>der</b> Vorlage", "mehrheit": "Zweidrittelmehrheit", "dokumentnummer": "21/100, 21/105"},
+                {"beschlusstenor": "Überweisung"},
+            ],
+            ueberweisung=[
+                {"ausschuss": "Innenausschuss", "ausschuss_kuerzel": "InnenA", "federfuehrung": True},
+                {"ausschuss": "Haushaltsausschuss", "federfuehrung": False, "ueberweisungsart": "gemäß § 96 Geschäftsordnung BT"},
+                {"ausschuss": "Rechtsausschuss", "federfuehrung": False, "ueberweisungsart": "Aufhebung der Überweisung"},
+            ],
+        ), None, "junk"]}
+        [bill] = build.collect_bill_pages([sitting])
+        timeline = Page(build.render_bill_detail(bill)).select('section[id="verlauf"]')[0]
+        [step] = [row for row in timeline.select("li") if "1. Beratung" in row.text()]
+        self.assertEqual([line.text() for line in step.select("p.bill-step-fact")], [
+            "Beschluss laut DIP: Ablehnung des Änderungsantrags, Namentliche Abstimmung, 117:482:4 (21/110), S. 24003B",
+            "Beschluss laut DIP: Annahme <b>der</b> Vorlage, Zweidrittelmehrheit (21/100, 21/105)",
+            "Beschluss laut DIP: Überweisung",
+            "Ausschüsse laut DIP: Innenausschuss (federführend); Haushaltsausschuss (gemäß § 96 Geschäftsordnung BT); "
+            "Rechtsausschuss (Aufhebung der Überweisung)",
+            "Vermerk in DIP: Zusammengeführt mit 21/99",
+        ])
 
 
 class PageTests(unittest.TestCase):
