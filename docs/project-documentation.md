@@ -36,6 +36,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- dip_text.py                  # DIP abstracts and committee names as display text
     |-- person_corrections.json
     |-- facts.py
+    |-- sitting_coverage.py          # which Sitzungen of a range have a Dossier, and how the pages word a gap
     |-- dip_cache.py                 # cross-run DIP caches (Vorgang Drucksachen, /person records)
     |-- prefetch_dip_bulk.py         # fills those caches for a closed Wahlperiode from a few bulk DIP lists
     |-- update_store.py              # fetch new sittings into a clone, check it, put it in the store's place; schedule sets up the daily job (README 4b)
@@ -169,7 +170,7 @@ Important generated files:
 | `feeds/week-radar.json` | The week radar as data, written on every build: the shown week and the 11 weeks with a Sitzung before it, newest first, with the ranked rows, the Redeanteil as `fraktion`/`sprechrolle` counts and links relative to the site root. `schema_version` 1: fields are only added; a rename or removal raises it. Scanned by the publication check. See README §7 |
 | `feeds/week-radar.xml` | RSS 2.0 feed of the same weeks, one item per finished week (GUID like `2026-W43`). Written only when `OPEN_PARLAMENT_SITE_URL` is an absolute `https://` URL ending in `/` with no user or password, whitespace or control character; a build without it, or with an invalid value, deletes an older feed. Scanned by the publication check |
 | `overview.html` | "Sitzungen" page: one card per sitting with a Dossier, grouped by Wahlperiode, newest first, with a Wahlperiode filter (`?wahlperiode=20` opens it filtered) when the build holds more than one, and the excluded sittings of `data/coverage-exclusions.json` with number, date and reason |
-| `sources.html` | Sources/method page |
+| `sources.html` | Sources/method page. "Nur Sitzungen mit Dossier" states, per Wahlperiode since the 18th, how many of the Sitzungen the cached catalog dates before the build date have a Dossier (`scripts/sitting_coverage.py`); without an authoritative catalog it says the number missing is not known |
 | `database.html` | "Daten" page: download panel (it links files only with a release address, `--data-base-url`; without one it says they come with the first data release), Datenstand, the executed SQL recipes, schema and foreign-key reference, or a clear SQLite-too-old explanation |
 | `data/features.json` | Schema-v2 publication manifest with fixed presentation and acquisition states |
 | `data/plenarprotokoll-catalog.json` | The whole DIP protocol catalog as of the last online build (`{"authoritative": true, "fetched_at": …, "protocols": […]}`); completeness is judged against it, so only an online build writes it. A build fetches it in full (48 DIP requests) when it is missing or its last full fetch (`full_fetched_at`) is more than 7 days old; otherwise the closed Wahlperioden and the Sonderdrucke come from the cache and only the newest Wahlperiode (plus any closed one whose sittings still disagree on having XML) is fetched, and the merge is used only when it adds up to DIP's total count |

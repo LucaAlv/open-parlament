@@ -122,6 +122,7 @@ import build_revision
 import confidential_requests
 import release_changes
 import release_version
+import sitting_coverage
 import sitzungskalender
 import week_radar_feed
 from stable_ids import (
@@ -7560,6 +7561,32 @@ def _speakers_note(stats: dict[str, Any]) -> str:
     )
 
 
+#: How many weeks the sparkline's coverage line names before "und N weitere".
+COVERAGE_WEEKS_SHOWN = 5
+
+
+def sparkline_coverage_note(
+    points: list[dict[str, Any]],
+    coverage: sitting_coverage.SittingCoverage,
+    compared: tuple[tuple[int, int], tuple[int, int]],
+) -> str:
+    """The plotted range's weeks that miss a Dossier, newest first, those the
+    chart skips for having none included. The two compared weeks are left out:
+    the line under the heading names their gaps. "" without a gap or a catalogue."""
+    if not points:
+        return ""
+    gaps = [
+        f"{pulse_html.week_label(week)}: {share.ratio()}"
+        for week, share in coverage.incomplete_weeks(points[0]["week"], points[-1]["week"])
+        if week not in compared
+    ]
+    if not gaps:
+        return ""
+    more = f" und {len(gaps) - COVERAGE_WEEKS_SHOWN} weitere" if len(gaps) > COVERAGE_WEEKS_SHOWN else ""
+    text = f"Nicht jede Sitzung hat ein Dossier: {'; '.join(gaps[:COVERAGE_WEEKS_SHOWN])}{more}."
+    return f'\n          <p class="week-note">{pulse_html.esc(text)}</p>'
+
+
 def render_week_comparison_section(
     comparison: dict[str, Any] | None,
     weeks: dict[tuple[int, int], list[dict[str, Any]]],
@@ -7568,6 +7595,7 @@ def render_week_comparison_section(
     current_stats: dict[str, Any] | None = None,
     features: Selection | None = None,
     returning: list[dict[str, Any]] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     votes_card = ""
     if current_stats is not None and current_week is not None and features is not None and "votes" in features:
@@ -7598,13 +7626,14 @@ def render_week_comparison_section(
                 )
             # The card's figures are the shown week's alone, so its note names that week.
             figures_where = f"in den Werten aus {pulse_html.week_label(current_week)}"
+            coverage_note = "" if coverage.week(current_week).complete else f" {sitting_coverage.COUNTED_SENTENCE}"
             cards = f"""
       <div class="week-grid">
         <article class="week-card">
           <h3>Wochenpuls</h3>
           <div class="week-metrics">{"".join(metric_cells)}</div>
           {week_cut_note(weeks[current_week], figures_where, "dieser Woche", tops=True)}
-          <p class="week-note">Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung.</p>
+          <p class="week-note">Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung.{coverage_note}</p>
         </article>
         <article class="week-card">
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
@@ -7690,11 +7719,20 @@ def render_week_comparison_section(
             "der erzeugten Auswertungen."
         )
 
+    current_share = coverage.week(current["week"])
+    previous_share = coverage.week(previous["week"])
+
+    def side(share: sitting_coverage.Share, count: int) -> str:
+        # The note after the sentence says what the figures cover, once for both weeks.
+        return share.ratio() if share.incomplete else pulse_html.format_count(count, "Sitzung", "Sitzungen")
+
     sittings_note = (
-        f"{current['sitting_count']} Sitzung{'' if current['sitting_count'] == 1 else 'en'} "
+        f"{side(current_share, current['sitting_count'])} "
         f"({pulse_html.esc(', '.join(d for d in current['documents'] if d))}) gegenüber "
-        f"{previous['sitting_count']} Sitzung{'' if previous['sitting_count'] == 1 else 'en'} in {pulse_html.esc(previous['label'])}."
+        f"{side(previous_share, previous['sitting_count'])} in {pulse_html.esc(previous['label'])}."
     )
+    if not (current_share.complete and previous_share.complete):
+        sittings_note += f" {sitting_coverage.COUNTED_SENTENCE}"
     if basis == "weekdays":
         days = comparison["weekdays"]
         day_label = (
@@ -7744,6 +7782,7 @@ def render_week_comparison_section(
     spark_cut_note = week_cut_note(
         [entry for point in points for entry in weeks[point["week"]]], "in diesem Verlauf", "der gezeigten Wochen",
         tail=pulse_html.sparkline_cut_legend(points))
+    spark_coverage_note = sparkline_coverage_note(points, coverage, (current["week"], previous["week"]))
     # The Debattenprofil compares whole weeks, so both weeks' cut sittings are named.
     top_cut_note = week_cut_top_note(weeks[previous["week"]] + weeks[current["week"]], "beider Wochen")
 
@@ -7764,7 +7803,7 @@ def render_week_comparison_section(
           <div class="week-metrics">{"".join(metric_cells)}</div>
           {now_cut_note}
           {pulse_html.render_sparkline(points)}
-          <p class="week-note">{pulse_html.esc(spark_note)}, letzte {pulse_html.format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")} bis {pulse_html.esc(current["label"])}.</p>
+          <p class="week-note">{pulse_html.esc(spark_note)}, letzte {pulse_html.format_count(len(points), "Woche mit Dossier", "Wochen mit Dossier")} bis {pulse_html.esc(current["label"])}.</p>{spark_coverage_note}
           {spark_cut_note}
           {pulse_html.render_sparkline_table(points)}
         </article>
@@ -7983,6 +8022,7 @@ def week_header_facts(
     week_entries: list[dict[str, Any]],
     week: tuple[int, int],
     today: date,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> dict[str, Any]:
     """Eyebrow, h1 and the facts sentence of the page header.
 
@@ -7991,10 +8031,11 @@ def week_header_facts(
     sitting of a finished week), so the build clock decides and the clock label
     is always "Auswertung vom". A past week within one ISO week of today reads
     "Stand: ..."; anything older leads with its age ("Letzte Woche mit
-    Sitzung: vor N Wochen"), and past STALE_AFTER_WEEKS the age moves to a
+    Dossier: vor N Wochen"), and past STALE_AFTER_WEEKS the age moves to a
     "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None). Returns
     {"eyebrow", "h1", "facts", "running", "warning", "stale"}; `facts` is HTML
-    with every date in a <time> element.
+    with every date in a <time> element. Its count of Sitzungen names those
+    ``coverage`` misses.
     """
     label = pulse_html.week_label(week)
     monday = date.fromisocalendar(week[0], week[1], 1)
@@ -8008,14 +8049,15 @@ def week_header_facts(
         f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} in "
         f"{pulse_html.format_count(stats['top_count'], 'Tagesordnungspunkt', 'Tagesordnungspunkten')}"
     )
-    sittings = pulse_html.format_count(stats["sitting_count"], "Sitzung", "Sitzungen")
+    share = coverage.week(week)
+    sittings = share.sittings(stats["sitting_count"])
     clock = time_html(today.isoformat(), pulse_html.format_date(today.isoformat()))
 
     if running:
         return {
             "eyebrow": "Wochenübersicht",
             "h1": f"Was der Bundestag in {label} bisher verhandelt hat",
-            "facts": f"{counts} · Stand {clock}: {sittings} erfasst, Woche l&auml;uft",
+            "facts": f"{counts} · Stand {clock}: {sittings}{' erfasst' if share.complete else ''}, Woche l&auml;uft",
             "running": True,
             "warning": warning,
             "stale": None,
@@ -8057,7 +8099,7 @@ def week_header_facts(
     return {
         "eyebrow": "Wochenübersicht",
         "h1": f"Was der Bundestag in {label} verhandelt hat",
-        "facts": f"Letzte Woche mit Sitzung: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
+        "facts": f"Letzte Woche mit Dossier: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
         "running": False,
         "warning": warning,
         "stale": None,
@@ -8491,6 +8533,7 @@ def render_front_page(
     week: tuple[int, int] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     sitzungskalender_cache: dict[str, Any] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
     today = resolve_today(today)
@@ -8532,7 +8575,7 @@ def render_front_page(
     if earlier and pulse_html.week_span(earlier[-1], selected_week) <= pulse_html.MAX_WEEK_GAP:
         comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier[-1], weeks[earlier[-1]]))
 
-    header = week_header_facts(stats, week_entries, selected_week, today)
+    header = week_header_facts(stats, week_entries, selected_week, today, coverage)
     if header["warning"]:
         print(header["warning"], file=sys.stderr)
     if not stats["speech_count"]:
@@ -8556,7 +8599,7 @@ def render_front_page(
 
     newest_href = pulse_html.esc(dossier_href(week_entries[-1]))
     stale_flag = (
-        f'<p class="stale-flag">Nicht aktuell: letzte Woche mit Sitzung vor {header["stale"]} Wochen</p>'
+        f'<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor {header["stale"]} Wochen</p>'
         if header["stale"]
         else ""
     )
@@ -8581,7 +8624,8 @@ def render_front_page(
     next_sitting_script = sitzungskalender.NEXT_SITTING_SCRIPT if next_sitting_html else ""
     radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week))
     week_compare_html = render_week_comparison_section(
-        comparison, weeks, selected_week, current_stats=stats, features=features, returning=returning
+        comparison, weeks, selected_week, current_stats=stats, features=features, returning=returning,
+        coverage=coverage,
     )
     store_note = (
         " Die SQLite-Datei enthält MPs, Parteien, Vorgänge, Reden und Abstimmungen als verknüpfte Datensätze."
@@ -10122,11 +10166,24 @@ def _document_citation(doc: dict[str, Any]) -> str:
     return f"{'Plenarprotokoll' if protocol else 'Drucksache'} {number} (Kammer nicht erfasst)"
 
 
+def bill_coverage_sentence(bill: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
+    """What the Reden of one Gesetz leave out: the Sitzungen of its Wahlperiode
+    without a Dossier. A Gesetz whose Beratungen name no Wahlperiode, or several,
+    gets the sentence without figures as long as any Sitzung is missing."""
+    periods = {wahlperiode_of({"dokumentnummer": ref.get("protocol_number")}) for ref in bill.get("protocol_refs") or []}
+    periods.discard(None)
+    if len(periods) == 1:
+        period = periods.pop()
+        return coverage.wahlperiode(period).sentence(f"der {period}. Wahlperiode")
+    return "" if coverage.since(V1_FIRST_WAHLPERIODE).complete else sitting_coverage.COUNTED_SENTENCE
+
+
 # PAGE: bills/bill-<slug>.html. DOM order stays readable without scripts.
 def render_bill_detail(
     bill: dict[str, Any],
     mp_lookup: dict[str, str] | None = None,
     features: Selection | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
     term = pulse_html.render_parliamentary_term
@@ -10245,6 +10302,8 @@ def render_bill_detail(
     latest = next((event for event in bill.get("events") or [] if event.get("date") == bill.get("latest_date") and event.get("kind") == bill.get("latest_step")), {})
     source_link = f' · <a href="{pulse_html.esc(_bill_event_href(latest["url"]))}">Quelle öffnen</a>' if latest.get("url") else ""
     authors = pulse_html.esc(", ".join(bill.get("introduced_by") or []) or "nicht erfasst")
+    coverage_sentence = bill_coverage_sentence(bill, coverage)
+    coverage_note = f"\n          <p>{pulse_html.esc(coverage_sentence)}</p>" if coverage_sentence else ""
     sections = (("verlauf", "Verlauf"), ("plenarstellen", "Beratungen im Plenum"), ("redner", "Rednerinnen und Redner"),
                 ("abstimmungen", "Abstimmungen"), ("dokumente", "Dokumente"), ("quellen", "Quellen und Daten"))
     anchors = "".join(f'<a href="#{id}">{label}</a>' for id, label in sections)
@@ -10276,7 +10335,7 @@ def render_bill_detail(
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>
-          <p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>
+          <p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>{coverage_note}
           <p>Angegeben ist die {term('Fraktion', tip_id='speaker-fraktion')} oder {term('Sprechrolle', tip_id='speaker-role')} im Protokoll. Die Reden am gemeinsamen Tagesordnungspunkt können mehrere Vorhaben betreffen.</p>
           {speaker_list}
         </section>
@@ -10315,6 +10374,7 @@ def write_bill_pages(
     bills: list[dict[str, Any]],
     mp_lookup: dict[str, str] | None = None,
     features: Selection | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> dict[str, Any]:
     features = features or publication_selection()
     bills_dir = output_dir / "bills"
@@ -10324,7 +10384,7 @@ def write_bill_pages(
         if stale_page.name not in expected_pages:
             stale_page.unlink()
     for bill in bills:
-        (bills_dir / f"{bill['slug']}.html").write_text(render_bill_detail(bill, mp_lookup, features), encoding="utf-8")
+        (bills_dir / f"{bill['slug']}.html").write_text(render_bill_detail(bill, mp_lookup, features, coverage), encoding="utf-8")
     (bills_dir / "index.html").write_text(render_bills_index(bills, features), encoding="utf-8")
     data_path = output_dir / "data" / "bills.json"
     data_path.write_text(json.dumps(bills, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -10924,6 +10984,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
 # filter chips and the vote/speech row layouts on top of it.
 def abgeordnete_styles() -> str:
     return bill_styles() + """
+    .coverage-note { margin:12px 0 0; color:var(--muted); font-size:14px; }
     .filter-bar {
       display:flex;
       flex-wrap:wrap;
@@ -11183,6 +11244,7 @@ def render_abgeordnete_index(
     mps: list[dict[str, Any]],
     features: Selection | None = None,
     publication_domains: dict[str, Any] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
     # Only members of the newest roster period are listed; earlier members of
@@ -11281,6 +11343,8 @@ def render_abgeordnete_index(
             _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
         )
     )
+    coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
+    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_sentence)}</p>\n    ' if coverage_sentence else ""
     return f"""<!doctype html>
 <html lang="de">
 <head>
@@ -11309,7 +11373,7 @@ def render_abgeordnete_index(
       <div class="metric"><span>Mit Reden</span><strong>{pulse_html.esc(with_speeches)}</strong></div>
       <div class="metric"><span>Reden gesamt</span><strong>{pulse_html.esc(total_speeches)}</strong></div>
     </section>
-    {notices}
+    {coverage_note}{notices}
     <div class="filter-bar">
       <input type="search" data-mp-search placeholder="Nach Name, Wahlkreis oder Bundesland suchen…" aria-label="Abgeordnete suchen">
       <div class="party-filters" role="group" aria-label="Nach Fraktion filtern">{party_chips}</div>
@@ -11676,6 +11740,7 @@ def write_abgeordnete_pages(
     mps: list[dict[str, Any]],
     features: Selection | None = None,
     publication_domains: dict[str, Any] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> dict[str, Any]:
     features = features or publication_selection()
     abg_dir = output_dir / "abgeordnete"
@@ -11697,7 +11762,7 @@ def write_abgeordnete_pages(
         for alias in mp.get("aliases", []):
             target = pulse_html.esc(f"{mp['id']}.html")
             _write_person_page(abg_dir, alias, f'<!doctype html><html lang="de"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={target}"><link rel="canonical" href="{target}"><title>Person</title><a href="{target}">Zur Person</a></html>')
-    _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains))
+    _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains, coverage))
     data_path = output_dir / "data" / "abgeordnete.json"
     data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     listed = sum(1 for mp in mps if mp.get("current_mdb"))
@@ -12548,12 +12613,29 @@ def render_datenschutz_page(
 # ---------------------------------------------------------------------------
 
 
+def coverage_method_text(coverage: sitting_coverage.SittingCoverage) -> str:
+    """The Methodik's rule on Sitzungen without a Dossier, with the figures of
+    each Wahlperiode where the catalogue is known."""
+    rule = (
+        "Ein Dossier ist unsere Auswertung einer Sitzung auf Grundlage ihres Plenarprotokolls. Zahlen zu Reden, "
+        f"Tagesordnungspunkten und Abstimmungen umfassen {sitting_coverage.ONLY_WITH_DOSSIER}. "
+        "Eine Sitzung ohne Dossier zählt nicht als null, sie fehlt."
+    )
+    periods = coverage.per_wahlperiode(V1_FIRST_WAHLPERIODE)
+    if not periods or any(share.total is None for _number, share in periods):
+        return f"{rule} Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."
+    dated = f" vom {coverage.catalog_day}" if coverage.catalog_day else ""
+    figures = ", ".join(f"{number}. Wahlperiode {share.ratio()}" for number, share in periods)
+    return f"{rule} Laut DIP-Katalog{dated} gibt es ein Dossier für: {figures}."
+
+
 def render_sources_page(
     entries: list[dict[str, Any]],
     database_href: str | None = None,
     database_page_href: str | None = None,
     features: Selection | None = None,
     publication_manifest: dict[str, Any] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
     latest = entries[0]["report"].get("protocol", {}) if entries else {}
@@ -12906,6 +12988,7 @@ def render_sources_page(
         <h2>Wie die Seite sie nutzt</h2>
         <ul class="method-list">
           <li><strong>Tagesordnungspunkte</strong><span>Aus der Tagesordnungspunkt-Struktur des Plenarprotokoll-XML gelesen. Die parlamentarische Gliederung bildet die Themen-Grenze.</span></li>
+          <li><strong>Nur Sitzungen mit Dossier</strong><span>{pulse_html.esc(coverage_method_text(coverage))}</span></li>
           <li><strong>Was als Rede zählt</strong><span>Eine Rede ist ein Redebeitrag zu einem Tagesordnungspunkt. Kurzinterventionen, Erwiderungen, mündliche Erklärungen nach §§ 30 bis 32 der Geschäftsordnung sowie die Fragen und Antworten der Befragung der Bundesregierung und der Fragestunde zählen nicht als Reden, sondern als eigene Beiträge (Tabelle „contributions“ der Daten); die Eingangsberichte einer Befragung sind Reden. Ansprachen des Präsidiums oder von Gästen, etwa bei Gedenkstunden oder zur Eröffnung einer Wahlperiode, sind keine Reden und zählen für keine Fraktion. Sitzungsleitung zählt nie, auch wenn das Protokoll sie als eigene Rede druckt; ebenso wenig der Wahlvorschlag einer Fraktion, die Annahme einer Wahl, die Antwort auf einen Eid und eine Wortmeldung, die nur einen Antrag zur Geschäftsordnung stellt. Für Zeichenzahlen zählt nur der Text der Rede.</span></li>
           <li><strong>Meiste Reden</strong><span>Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. Beiträge, die keine Reden sind, gehen nicht ein.</span></li>
           <li><strong>Redner und Fraktionen</strong><span>Aus den Redner-Knoten im XML-Protokoll gelesen. Regierungsrollen werden angezeigt, wenn das XML eine Rolle statt einer Fraktion liefert.</span></li>
@@ -13266,6 +13349,31 @@ def derive_feature_readiness(
 # ---------------------------------------------------------------------------
 
 
+def build_sitting_coverage(
+    entries: list[dict[str, Any]], catalog: facts.SittingCatalog | None, today: date
+) -> sitting_coverage.SittingCoverage:
+    """Which Sitzungen since the first covered Wahlperiode have a Dossier in this
+    build. ``entries`` is the list the store is rebuilt from. ``catalog`` is the
+    authoritative one or None; one that lists no Sitzung says nothing either."""
+    dossiers = []
+    for protocol in map(entry_protocol, entries):
+        number = normalized_document_number(protocol.get("dokumentnummer"))
+        dossiers.append((number, wahlperiode_of(protocol), pulse_html._parse_datum(protocol.get("datum"))))
+    if catalog is None or not catalog.sittings:
+        return sitting_coverage.SittingCoverage.build(dossiers, None, today)
+    listed = []
+    for sitting in catalog.sittings:
+        number = sitting["document_number"]
+        wahlperiode = facts.wahlperiode(number)
+        if wahlperiode >= V1_FIRST_WAHLPERIODE:
+            listed.append((number, wahlperiode, pulse_html._parse_datum(sitting["date"])))
+    # fetched_at is UTC; the day shown is the one in Berlin.
+    _display, fetched = format_datenstand_timestamp(str(catalog.fetched_at or ""))
+    return sitting_coverage.SittingCoverage.build(
+        dossiers, listed, today, catalog_day=pulse_html.format_date(fetched)
+    )
+
+
 # Write every page of the site that is not a per-sitting dossier.
 #
 # By the time this runs, all data work is done: `entries` are the built dossiers,
@@ -13365,6 +13473,7 @@ def render_site(
             )
             + "\n",
         )
+    coverage = build_sitting_coverage(entries, facts.load_sitting_catalog(catalog_path), today)
     components = {
         component.feature.id: component
         for component in feature_loader.load(features, include_dev_view=include_dev_view)
@@ -13381,6 +13490,7 @@ def render_site(
         "document_numbers": document_numbers,
         "bill_slugs": bill_slugs or set(),
         "vorgang_cache": vorgang_cache,
+        "coverage": coverage,
     }
     # Visitor-facing areas are always present. They render honest empty states
     # when the corresponding enrichment data has not been acquired yet.
@@ -13443,6 +13553,7 @@ def render_site(
             entries, database_href=database_href, features=features, today=today, week=week,
             vorgang_cache=vorgang_cache,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
+            coverage=coverage,
         ),
         encoding="utf-8",
     )
@@ -13468,6 +13579,7 @@ def render_site(
             database_page_href=database_page_href,
             features=features,
             publication_manifest=publication_manifest,
+            coverage=coverage,
         ),
         encoding="utf-8",
     )

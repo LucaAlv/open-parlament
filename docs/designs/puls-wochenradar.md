@@ -71,9 +71,9 @@ receipts." Today the page answers "how much"; after this it answers "what".
    Woche läuft". Past week within one ISO week: "Stand: 3 Sitzungen, letztes
    Protokoll 21/84 verteilt am 15.06.2026 · Auswertung vom 15.09.2026". Older, up to
    four ISO weeks (an ordinary sitting break): the eyebrow stays "Wochenübersicht" and
-   the line leads with the age, "Letzte Woche mit Sitzung: vor 3 Wochen · …" (ISO-week
+   the line leads with the age, "Letzte Woche mit Dossier: vor 3 Wochen · …" (ISO-week
    difference). Older than that (`STALE_AFTER_WEEKS`): the age moves to a flag right
-   after the h1, outside it, "Nicht aktuell: letzte Woche mit Sitzung vor 13 Wochen",
+   after the h1, outside it, "Nicht aktuell: letzte Woche mit Dossier vor 13 Wochen",
    and the facts line drops it. The clock label is always "Auswertung vom", never
    "Datenstand" (a stale cache rebuilt offline can hold one sitting of a week that is over;
    the data cannot tell, so the page never claims "abgeschlossen"). A `verteildatum`-based
@@ -201,7 +201,8 @@ Page anatomy, top to bottom (wireframe: docs/designs/puls-wochenradar-sketch.png
    listed week). It is the one part of the header that follows
    the reader's date (Europe/Berlin, a tiny inline script); the no-script text is computed
    for the build date. Not amber and not a chip: the amber flag stays reserved for "Nicht
-   aktuell". The rest of the page keeps "Woche mit Sitzung"; "Sitzungswoche" is right here
+   aktuell". The age in the header and the range under the sparkline say "Woche mit
+   Dossier"; the rest of the page keeps "Woche mit Sitzung". "Sitzungswoche" is right here
    because the calendar plans whole weeks, not sitting days. Code: `scripts/sitzungskalender.py`.
 3. **Themen der Woche** (full width). Eyebrow + h2 "Worüber am meisten gesprochen wurde"
    + one-line method note. Rows ranked by speech count across every sitting of the

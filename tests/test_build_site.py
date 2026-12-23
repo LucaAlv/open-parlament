@@ -30,6 +30,7 @@ import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
 import protocol_cut
 import vote_links
+from sitting_coverage import SittingCoverage
 
 
 
@@ -938,7 +939,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             if features is not None:
                 kwargs["features"] = features
-            build_site.render_site(**kwargs, today=date(2026, 9, 15))
+            # Every listed Sitzung has its Dossier: the pages carry no coverage note.
+            build_site.render_site(**kwargs, today=date(2026, 9, 15), authoritative_catalog=True)
             return (output_dir / "puls.html").read_text(encoding="utf-8")
 
     def test_render_site_puts_newest_sitting_first(self) -> None:
@@ -1052,7 +1054,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             '<a href="protocols/plenarprotokoll-21-84.html"><time datetime="2026-06-12">Fr 12.06.</time> · 21/84</a>',
             header,
         )
-        self.assertIn('<p class="stale-flag">Nicht aktuell: letzte Woche mit Sitzung vor 14 Wochen</p>', header)
+        self.assertIn('<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor 14 Wochen</p>', header)
         self.assertIn(
             '<p class="week-facts">1 Rede in 1 Tagesordnungspunkt · 1 Sitzung, '
             'letztes Protokoll 21/84 verteilt am <time datetime="2026-06-15">15.06.2026</time> · '
@@ -4944,6 +4946,7 @@ class WeekRadarPageTests(unittest.TestCase):
                 features=features or all_selection(),
                 today=today or self.TODAY,
                 week=week,
+                coverage=complete_coverage(entries if entries is not None else self._week()),
             )
 
     @staticmethod
@@ -4987,12 +4990,13 @@ class WeekRadarPageTests(unittest.TestCase):
         markup = self._render(today=date(2026, 7, 7))
         header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
         self.assertIn('<span class="eyebrow">Wochenübersicht</span>', header)
-        self.assertIn("Letzte Woche mit Sitzung: vor 4 Wochen · 29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll 21/84 vom", header)
+        self.assertIn("Letzte Woche mit Dossier: vor 4 Wochen · 29 Reden in 9 Tagesordnungspunkten · 3 Sitzungen, letztes Protokoll 21/84 vom", header)
         self.assertIn('Auswertung vom <time datetime="2026-07-07">07.07.2026</time>', header)
         self.assertNotIn("stale-flag", header)
         # A build dated before the week renders as a past week and warns.
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            early = build_site.render_front_page(self._week(), database_href=None, today=date(2026, 6, 1))
+            early = build_site.render_front_page(
+                self._week(), database_href=None, today=date(2026, 6, 1), coverage=complete_coverage(self._week()))
         self.assertIn("Stand: 3 Sitzungen", early)
         self.assertIn("warning: [puls] Auswertung liegt vor der ausgewählten Woche", stderr.getvalue())
 
@@ -5002,7 +5006,7 @@ class WeekRadarPageTests(unittest.TestCase):
         header = re.search(r'<header class="page-header">(.*?)</header>', stale, re.S).group(1)
         self.assertIn(
             '<h1>Was der Bundestag in KW 24/2026 verhandelt hat</h1>'
-            '<p class="stale-flag">Nicht aktuell: letzte Woche mit Sitzung vor 5 Wochen</p>',
+            '<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor 5 Wochen</p>',
             header,
         )
         facts_line = re.search(r'<p class="week-facts">(.*?)</p>', header, re.S).group(1)
@@ -5430,6 +5434,232 @@ class AgendaItemReuseKeyTests(unittest.TestCase):
             with self.subTest(index=index):
                 self.assertEqual(build_site.agenda_item_reuse_keys({"top_id": "TOP 1", "index": index}), ["top:TOP 1"])
         self.assertEqual(build_site.agenda_item_reuse_keys({"top_id": "TOP 1", "index": " 03 "}), ["top:TOP 1", "index:3"])
+
+
+def coverage_of(dossiers: dict[str, str], missing: dict[str, str] | None, today: date = date(2026, 12, 22)) -> SittingCoverage:
+    """A coverage from {Dokumentnummer: ISO day}: the Dossiers, and the listed
+    Sitzungen without one (None: a build without a catalogue)."""
+    def rows(sittings: dict[str, str]) -> list[tuple[str, int, date]]:
+        return [(number, int(number.split("/")[0]), date.fromisoformat(day)) for number, day in sittings.items()]
+
+    return SittingCoverage.build(rows(dossiers), None if missing is None else rows(dossiers) + rows(missing), today)
+
+
+def complete_coverage(entries: list[dict[str, Any]]) -> SittingCoverage:
+    """The coverage of a build in which every listed Sitzung has its Dossier."""
+    rows = []
+    for entry in entries:
+        protocol = entry["report"]["protocol"]
+        day = pulse_html._parse_datum(protocol.get("datum"))
+        rows.append((protocol.get("dokumentnummer") or "", 21, day))
+    return SittingCoverage.build(rows, rows, date(2026, 12, 22))
+
+
+class SittingCoveragePagesTests(unittest.TestCase):
+    """Each page says when its counts leave out a Sitzung without a Dossier."""
+
+    DOSSIERS = {"18/19": "2014-03-12", "20/1": "2021-10-26", "21/115": "2026-12-10", "21/116": "2026-12-11"}
+    COMPLETE = coverage_of(DOSSIERS, {})
+    GAP = coverage_of(DOSSIERS, {"18/20": "2014-03-13", "21/117": "2026-12-16"})
+
+    def setUp(self) -> None:
+        patcher = mock.patch.object(sys, "stderr", new_callable=io.StringIO)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    # Value: protects=the Abgeordnete list says which Sitzungen its Reden cover, in figures when the catalogue is known; fails_when=the line is missing on an incomplete build, stands on a complete one, or a call without a coverage passes as complete; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_abgeordnete_index_names_the_missing_sitzungen(self) -> None:
+        def after_tiles(**kwargs: Any) -> str:
+            markup = build_site.render_abgeordnete_index([], default_selection(), **kwargs)
+            return markup.split('<section class="summary-grid">')[1].split('<div class="filter-bar">')[0].split("</section>")[1]
+
+        self.assertIn(
+            '<p class="coverage-note">Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).</p>',
+            after_tiles(coverage=self.GAP),
+        )
+        self.assertIn('<p class="coverage-note">Gezählt sind nur Sitzungen mit Dossier.</p>', after_tiles())
+        self.assertNotIn("Dossier", after_tiles(coverage=self.COMPLETE))
+
+    # Value: protects=render_site judges coverage by the cached authoritative catalogue and by nothing else; fails_when=protocols (filled from the Dossiers offline) or an old or empty catalogue is taken as complete, or a listed Sitzung before WP 18 or dated today counts as missing; why_new=an offline build without a catalogue would read "N von N"; seam=none
+    def test_render_site_takes_the_figures_from_an_authoritative_catalogue_only(self) -> None:
+        protocols = [CurrentPulseOrderTests._protocol(number, str(i), day) for i, (number, day) in enumerate(self.DOSSIERS.items())]
+        extra = [CurrentPulseOrderTests._protocol(number, number, day) for number, day in (
+            ("17/250", "2013-06-28"), ("18/20", "2014-03-13"), ("21/117", "2026-12-16"), ("21/118", "2026-12-22"))]
+        listed = [{"dokumentnummer": p["dokumentnummer"], "datum": p["datum"]} for p in protocols + extra]
+        note = "Gezählt sind nur Sitzungen mit Dossier."
+        for name, catalog, expected in (
+            ("authoritative", {"authoritative": True, "protocols": listed},
+             "Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier)."),
+            ("none", None, note),
+            ("old list", listed, note),
+            ("not authoritative", {"authoritative": False, "protocols": listed}, note),
+            ("empty", {"authoritative": True, "protocols": []}, note),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                output_dir = CurrentPulseOrderTests._output_dir(tmp)
+                if catalog is not None:
+                    (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+                build_site.render_site(
+                    output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite", protocols=protocols,
+                    entries=[CurrentPulseOrderTests._entry(output_dir, p) for p in protocols], abg_mps=[], mp_lookup={},
+                    today=date(2026, 12, 22),
+                )
+                index = (output_dir / "abgeordnete" / "index.html").read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r'<p class="coverage-note">(.*?)</p>', index), [expected])
+
+
+class MethodikCoverageTests(unittest.TestCase):
+    RULE = (
+        "<li><strong>Nur Sitzungen mit Dossier</strong><span>Ein Dossier ist unsere Auswertung einer Sitzung auf Grundlage "
+        "ihres Plenarprotokolls. Zahlen zu Reden, Tagesordnungspunkten und Abstimmungen umfassen nur Sitzungen mit Dossier. "
+        "Eine Sitzung ohne Dossier zählt nicht als null, sie fehlt. "
+    )
+
+    # Value: protects=the Methodik always states the rule, with each Wahlperiode's figures where the catalogue is known; fails_when=the bullet disappears on a complete build, or a build without a catalogue shows figures; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_methodik_states_the_rule_and_the_figures(self) -> None:
+        dossiers = [("18/19", 18, date(2014, 3, 12)), ("21/116", 21, date(2026, 12, 11))]
+        gap = ("18/20", 18, date(2014, 3, 13))
+        today = date(2026, 12, 22)
+        for name, kwargs, tail in (
+            ("gap", {"coverage": SittingCoverage.build(dossiers, [*dossiers, gap], today, catalog_day="17.12.2026")},
+             "Laut DIP-Katalog vom 17.12.2026 gibt es ein Dossier für: 18. Wahlperiode 1 von 2 Sitzungen, 21. Wahlperiode 1 von 1 Sitzung."),
+            ("complete", {"coverage": SittingCoverage.build(dossiers, dossiers, today)},
+             "Laut DIP-Katalog gibt es ein Dossier für: 18. Wahlperiode 1 von 1 Sitzung, 21. Wahlperiode 1 von 1 Sitzung."),
+            ("no catalogue", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
+        ):
+            with self.subTest(name):
+                markup = build_site.render_sources_page([], features=default_selection(), **kwargs)
+                self.assertIn(f"{self.RULE}{tail}</span></li>", markup)
+                self.assertLess(markup.index("Nur Sitzungen mit Dossier</strong>"), markup.index("Was als Rede zählt</strong>"))
+
+    # Value: protects=the catalogue's day is the one in Berlin; fails_when=the UTC day of fetched_at is shown; why_new=fetched_at is stored in UTC, so a fetch after midnight would read as the day before; seam=none
+    def test_catalogue_day_is_the_one_in_berlin(self) -> None:
+        protocol = CurrentPulseOrderTests._protocol("21/116", "1", "2026-12-11")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "stderr", new_callable=io.StringIO):
+            output_dir = CurrentPulseOrderTests._output_dir(tmp)
+            (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(json.dumps(
+                {"authoritative": True, "fetched_at": "2026-12-16T23:30:00Z", "protocols": [protocol]}), encoding="utf-8")
+            build_site.render_site(
+                output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite", protocols=[protocol],
+                entries=[CurrentPulseOrderTests._entry(output_dir, protocol)], abg_mps=[], mp_lookup={}, today=date(2026, 12, 22),
+            )
+            sources = (output_dir / "sources.html").read_text(encoding="utf-8")
+        self.assertIn("Laut DIP-Katalog vom 17.12.2026 gibt es ein Dossier für: 21. Wahlperiode 1 von 1 Sitzung.", sources)
+
+
+class PulsCoverageTests(unittest.TestCase):
+    """puls.html: the header, the Wochenvergleich and the sparkline name what is missing."""
+
+    ONLY = "(nur Sitzungen mit Dossier)"
+    COUNTED = "Gezählt sind nur Sitzungen mit Dossier."
+    WEEK = {"21/82": "2026-06-10", "21/84": "2026-06-12"}  # KW 24
+    BEFORE = {"21/80": "2026-05-21", "21/81": "2026-05-22"}  # KW 21
+
+    def _page(self, dossiers: dict[str, str], missing: dict[str, str] | None, *, today: date = date(2026, 6, 16)) -> str:  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        item = SittingWeekComparisonTests._item(1, [("SPD", 100)])
+        entries = [SittingWeekComparisonTests._entry(day, number, [item]) for number, day in dossiers.items()]
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
+            return build_site.render_front_page(
+                entries, features=default_selection(), today=today, coverage=coverage_of(dossiers, missing, today)
+            )
+
+    @staticmethod
+    def _header(markup: str) -> str:
+        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
+        return re.sub(r"</?time[^>]*>", "", header)
+
+    @staticmethod
+    def _band(markup: str) -> str:
+        return re.search(r'<section class="week-compare".*?</section>', markup, re.S).group(0)
+
+    # Value: protects=the header names the week's missing Sitzungen in every age of the week; fails_when=one branch of week_header_facts prints the bare count on an incomplete build or a note on a complete one; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_header_counts_in_every_age_of_the_week(self) -> None:
+        gap = {"21/83": "2026-06-11"}
+        ages = (
+            ("running", date(2026, 6, 14), "Stand 14.06.2026: {}, Woche l&auml;uft"),
+            ("last", date(2026, 6, 16), "Stand: {}, letztes Protokoll 21/84"),  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+            ("older", date(2026, 6, 23), "Letzte Woche mit Dossier: vor 2 Wochen · 2 Reden in 2 Tagesordnungspunkten · {}, letztes Protokoll 21/84"),
+            ("stale", date(2026, 7, 14), "2 Reden in 2 Tagesordnungspunkten · {}, letztes Protokoll 21/84"),
+        )
+        for age, today, frame in ages:
+            complete = "2 Sitzungen erfasst" if age == "running" else "2 Sitzungen"
+            for missing, sittings in ((gap, f"2 von 3 Sitzungen {self.ONLY}"), (None, f"2 Sitzungen {self.ONLY}"), ({}, complete)):
+                with self.subTest(age=age, sittings=sittings):
+                    header = self._header(self._page(self.WEEK, missing, today=today))
+                    self.assertIn(frame.format(sittings), header)
+                    self.assertEqual("Nicht aktuell: letzte Woche mit Dossier vor 5 Wochen" in header, age == "stale")
+
+    # Value: protects=a newer Sitzungswoche without any Dossier neither counts into the shown week nor lets the page call the shown week the last one with a Sitzung; fails_when=the age says "mit Sitzung" or the newer week's gap reaches the header; why_new=the store of 2026-12-22 has this state; seam=none
+    def test_a_newer_week_without_a_dossier_leaves_the_header_figures_alone(self) -> None:
+        header = self._header(self._page(self.WEEK, {"21/85": "2026-06-17"}, today=date(2026, 6, 23)))
+        self.assertIn("Letzte Woche mit Dossier: vor 2 Wochen", header)
+        self.assertIn(" · 2 Sitzungen, letztes Protokoll 21/84", header)
+        self.assertNotIn("mit Sitzung", header)
+        self.assertNotIn(" von ", header)
+
+    # Value: protects=the line under the Wochenvergleich heading shows each side's own gap; fails_when=one side's gap is dropped or put on the other, or the note is missing with a gap or present without one; why_new=the two weeks can miss Sitzungen independently; seam=none
+    def test_comparison_line_shows_each_sides_own_gap(self) -> None:
+        now, before = {"21/83": "2026-06-11"}, {"21/79": "2026-05-20"}
+        dossiers = {**self.WEEK, **self.BEFORE}
+        for name, missing, expected in (
+            ("current", now, f"2 von 3 Sitzungen (21/82, 21/84) gegenüber 2 Sitzungen in KW 21/2026. {self.COUNTED}"),
+            ("previous", before, f"2 Sitzungen (21/82, 21/84) gegenüber 2 von 3 Sitzungen in KW 21/2026. {self.COUNTED}"),
+            ("both", {**now, **before}, f"2 von 3 Sitzungen (21/82, 21/84) gegenüber 2 von 3 Sitzungen in KW 21/2026. {self.COUNTED}"),
+            ("no catalogue", None, f"2 Sitzungen (21/82, 21/84) gegenüber 2 Sitzungen in KW 21/2026. {self.COUNTED}"),
+            ("complete", {}, "2 Sitzungen (21/82, 21/84) gegenüber 2 Sitzungen in KW 21/2026."),
+        ):
+            with self.subTest(name):
+                band = self._band(self._page(dossiers, missing))
+                self.assertEqual(re.search(r'<p class="week-sub">(.*?)</p>', band).group(1), expected)
+                # The heading's line names both weeks, so the sparkline has nothing to add.
+                self.assertNotIn("Nicht jede Sitzung hat ein Dossier", band)
+
+    def test_the_note_stands_before_the_weekday_sentence(self) -> None:
+        dossiers = {"21/82": "2026-06-10", "21/83": "2026-06-11", "21/80": "2026-05-21"}
+        line = re.search(r'<p class="week-sub">(.*?)</p>', self._band(self._page(dossiers, {"21/81": "2026-05-22"}))).group(1)
+        self.assertEqual(
+            line,
+            f"2 Sitzungen (21/82, 21/83) gegenüber 1 von 2 Sitzungen in KW 21/2026. {self.COUNTED} "
+            "Für Wochenpuls und Redeanteil verglichen: Do beider Wochen.",
+        )
+
+    def test_without_a_comparison_week_the_wochenpuls_carries_the_note(self) -> None:
+        start = "Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung."
+        for missing, note in (({"21/83": "2026-06-11"}, f"{start} {self.COUNTED}"), (None, f"{start} {self.COUNTED}"), ({}, start)):
+            with self.subTest(missing=missing):
+                band = self._band(self._page(self.WEEK, missing))
+                self.assertIn(f'<p class="week-note">{note}</p>', band)
+                self.assertEqual(band.count(self.COUNTED), note.count(self.COUNTED))
+
+    # Value: protects=the chart names the plotted range's weeks with a missing Dossier, those it skips for having none included; fails_when=a week without any Dossier stays silent, a week before the first plotted one or after the shown one is named, or the compared weeks are named twice; why_new=the sparkline draws no bar for a week without a Dossier; seam=none
+    def test_sparkline_names_the_weeks_with_a_gap(self) -> None:
+        dossiers = {**self.WEEK, **self.BEFORE, "21/70": "2026-05-06", "21/60": "2026-04-15"}
+        missing = {
+            "21/50": "2026-04-08",  # KW 15, before the first plotted week
+            "21/71": "2026-05-07",  # KW 19, a second Sitzung of a plotted week
+            "21/75": "2026-05-13",  # KW 20, no Dossier at all
+            "21/79": "2026-05-20",  # KW 21, the comparison week
+            "21/85": "2026-06-17",  # KW 25, after the shown week
+        }
+        band = self._band(self._page(dossiers, missing, today=date(2026, 6, 23)))
+        self.assertIn("letzte 4 Wochen mit Dossier bis KW 24/2026.</p>", band)
+        self.assertIn(
+            '<p class="week-note">Nicht jede Sitzung hat ein Dossier: '
+            "KW 20/2026: 0 von 1 Sitzung; KW 19/2026: 1 von 2 Sitzungen.</p>",
+            band,
+        )
+        for complete in ({}, None):
+            self.assertNotIn("Nicht jede Sitzung", self._band(self._page(dossiers, complete)))
+
+    def test_sparkline_names_five_weeks_and_counts_the_rest(self) -> None:
+        dossiers = {**self.WEEK, **self.BEFORE, "21/10": "2026-03-04"}
+        gaps = ["2026-03-11", "2026-03-18", "2026-03-25", "2026-04-15", "2026-04-22", "2026-04-29", "2026-05-06"]
+        for count, tail in ((5, "KW 13/2026: 0 von 1 Sitzung.</p>"), (6, " und 1 weitere.</p>"), (7, " und 2 weitere.</p>")):
+            with self.subTest(count):
+                missing = {f"21/{11 + i}": day for i, day in enumerate(gaps[7 - count:])}
+                note = re.search(r'<p class="week-note">Nicht jede Sitzung.*?</p>', self._band(self._page(dossiers, missing))).group(0)
+                self.assertEqual(note.count("0 von 1 Sitzung"), 5)
+                self.assertTrue(note.endswith(tail), note)
 
 
 def write_week_comparison_browser_fixture(output: Path) -> None:

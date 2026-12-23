@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.27.0] - 2026-12-23
+
+The site now says when a count leaves out sittings. Its counts cover only sittings that have a Dossier, which is our evaluation of the official transcript, and until now a sitting without one was missing without a word. Since the 18th Wahlperiode that is 4 of 817 sittings: 18/20, and the three from 16 to 18 December 2026. The list of members and 609 of the 1,514 pages on laws now state the gap, and the week overview does so when a week has one. The start page and the pages of single members do not say it yet. No figure moves.
+
+### Added
+
+- **The list of members says how many sittings its speech counts cover:** "Ausgewertet sind 813 von 817 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier)."
+- **A law's page states the gap in its own Wahlperiode:** 244 of 245 sittings on the 349 pages from the 18th, 116 of 119 on the 260 pages from the 21st. A complete Wahlperiode gets no such line.
+- **The sources page explains the rule and gives the figures for each Wahlperiode,** with the date of the Bundestag's own list of sittings behind them. A sitting without a Dossier does not count as zero, it is missing.
+- **The week overview says "2 von 3 Sitzungen"** when a sitting is missing from the week shown, from the week it is compared with, or from a week in the chart.
+
+### Changed
+
+- **The week overview says "Letzte Woche mit Dossier" instead of "Letzte Woche mit Sitzung".** The Bundestag may have met since then, as it did from 16 to 18 December.
+- **A site built without the Bundestag's list of sittings says that it does not know how many are missing,** and never looks complete.
+
 ## [0.49.26.0] - 2026-12-23
 
 The data now answers what each party group in the Bundestag speaks about, year by year. A seventh ready-made query gives the share of every policy field in a group's speeches, with the share for the whole chamber beside it. For example, 34.7 % of the characters the SPD group spoke in 2026 fall on economy and finance, against 34.5 % for all groups. Years with gaps in the record are marked: 8 of the 17 periods. No figure moves. The export format goes from 40 to 41, because the export gains a table.
