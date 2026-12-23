@@ -4336,7 +4336,7 @@ FEW_VOTES = 30
 # appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
 # end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
 # list ministries for WP 21 only and only for ministers who are MdBs, so a
-# change is entered here by hand with its source, here and in the table of
+# change is entered by hand with its source, here and in the table of
 # docs/data-methods.md, and the Stand below moves. A day of a Wahlperiode no row
 # covers has none: a government still in office from the Wahlperiode before was
 # not formed by this Bundestag.
@@ -4362,8 +4362,8 @@ _REGIERUNG_VALUES_SQL = ",\n".join(
 
 _FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
 _SELECTION_CAVEAT = (
-    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht; wie sonst "
-    "abgestimmt wurde, etwa per Handzeichen, ist je Fraktion nicht gespeichert."
+    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht; wie "
+    "Fraktionen und Gruppen sonst abstimmten, etwa per Handzeichen, speichert der Datensatz nicht."
 )
 
 # The recipes executed at build time against the distribution copy and
@@ -4813,25 +4813,26 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "fraktion_b", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
             {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen beide ein Mehrheitsvotum (Ja, Nein oder Enthaltung) hatten.", "align": "num"},
             {"name": "gleich_prozent", "meaning": "Anteil der Abstimmungen mit demselben Mehrheitsvotum beider, auch Enthaltung, Prozent mit einer Nachkommastelle; leer ohne eine solche Abstimmung.", "align": "num"},
-            {"name": "ja_gegen_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen die eine mehrheitlich Ja und die andere mehrheitlich Nein stimmte, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen mit genau einer mehrheitlichen Enthaltung.", "align": "num"},
+            {"name": "ja_gegen_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen die eine das Mehrheitsvotum Ja und die andere das Mehrheitsvotum Nein hatte, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen, in denen genau eine der beiden das Mehrheitsvotum Enthaltung hatte.", "align": "num"},
             {"name": "gleich", "meaning": "Anzahl der Abstimmungen mit demselben Mehrheitsvotum.", "align": "num", "hidden": True},
             {"name": "ja_gegen_nein", "meaning": "Anzahl der Abstimmungen mit Ja gegen Nein.", "align": "num", "hidden": True},
-            {"name": "eine_enthaltung", "meaning": "Anzahl der Abstimmungen, in denen genau eine der beiden sich mehrheitlich enthielt.", "align": "num", "hidden": True},
+            {"name": "eine_enthaltung", "meaning": "Anzahl der Abstimmungen, in denen genau eine der beiden das Mehrheitsvotum Enthaltung hatte.", "align": "num", "hidden": True},
             {"name": "ohne_mehrheitsvotum", "meaning": "Anzahl der Abstimmungen, in denen beide als Fraktion oder Gruppe vorkommen, aber mindestens eine kein Mehrheitsvotum hatte (Gleichstand oder niemand gab eine Stimme ab); nicht im Nenner.", "align": "num", "hidden": True},
             {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
-            {"name": "tage", "meaning": "Anzahl der Tage, an denen beide gemeinsam in einer Abstimmung vorkommen; Abstimmungen eines Tages gehören oft zum selben Vorhaben.", "align": "num", "hidden": True},
+            {"name": "tage", "meaning": "Anzahl der Tage, an denen beide gemeinsam in einer Abstimmung vorkommen; Abstimmungen eines Tages können zum selben Vorhaben gehören.", "align": "num", "hidden": True},
             {"name": "erste_abstimmung", "meaning": "Tag der ersten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
             {"name": "letzte_abstimmung", "meaning": "Tag der letzten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
         ),
         "depends_on": "votes",
         "caveat": (
-            "Das Mehrheitsvotum ist die Stimme (Ja, Nein oder Enthaltung), die die meisten Mitglieder abgaben. Dasselbe Mehrheitsvotum heißt nicht dieselbe Begründung und keine Absprache: Zwei Fraktionen können denselben "
-            "Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " Fraktionen und Gruppen einer "
+            "Das Mehrheitsvotum ist die häufigste der abgegebenen Stimmen einer Fraktion oder Gruppe (Ja, Nein oder Enthaltung), "
+            "auch ohne absolute Mehrheit. Dasselbe Mehrheitsvotum heißt nicht dieselbe Begründung und keine Absprache: Zwei "
+            "Fraktionen können denselben Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " Fraktionen und Gruppen einer "
             "Wahlperiode bestanden nicht alle gleich lang; Anteile mit verschiedenem Nenner beruhen auf verschiedenen Abstimmungen."
         ),
         "method": (
-            "Verglichen wird vote_fractions.leading_vote, das Mehrheitsvotum: die Stimme, die die meisten Mitglieder unter Ja, "
-            "Nein und Enthaltung abgaben. Bei Gleichstand oder ohne abgegebene Stimme gibt es keines, und die Abstimmung zählt "
+            "Verglichen wird vote_fractions.leading_vote, das Mehrheitsvotum: die häufigste Stimme unter Ja, "
+            "Nein und Enthaltung. Bei Gleichstand oder ohne abgegebene Stimme gibt es keines, und die Abstimmung zählt "
             "für das Paar nicht. Eine Mindestgröße gibt es nicht. Fraktionslose Mitglieder und solche ohne erkennbaren "
             "Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei (Die Linke, "
             "20. Wahlperiode) sind getrennte Zeilen; vom Ende der Fraktion Die Linke bis zur Anerkennung der Gruppen Die Linke "
@@ -4886,7 +4887,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "stimmen_je_abstimmung", "meaning": "Mittlere Anzahl abgegebener Stimmen (Ja, Nein, Enthaltung) je gezählter Abstimmung, eine Nachkommastelle.", "align": "num", "hidden": True},
             {"name": "einheitlich", "meaning": "Anzahl der Abstimmungen mit nur einer Art von Stimme.", "align": "num", "hidden": True},
             {"name": "ja_und_nein", "meaning": "Anzahl der Abstimmungen mit Ja- und Nein-Stimmen.", "align": "num", "hidden": True},
-            {"name": "gleichstand", "meaning": "Anzahl der gezählten Abstimmungen ohne Mehrheitsvotum, weil zwei Stimmen gleich oft vorkamen.", "align": "num", "hidden": True},
+            {"name": "gleichstand", "meaning": "Anzahl der gezählten Abstimmungen ohne Mehrheitsvotum, weil keine Stimme allein am häufigsten war.", "align": "num", "hidden": True},
             {"name": "ohne_stimme", "meaning": "Anzahl der Abstimmungen, in denen kein Mitglied eine Stimme abgab; nicht im Nenner.", "align": "num", "hidden": True},
             {"name": "mitglieder_min", "meaning": "Kleinste Mitgliederzahl laut Abstimmungsliste (vote_fractions.total_count) in einer Abstimmung der Wahlperiode.", "align": "num", "hidden": True},
             {"name": "mitglieder_max", "meaning": "Größte Mitgliederzahl laut Abstimmungsliste in einer Abstimmung der Wahlperiode.", "align": "num", "hidden": True},
@@ -4894,18 +4895,18 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "depends_on": "votes",
         "caveat": (
-            "Je mehr Mitglieder abstimmen, desto eher weicht eines ab: einheitlich_prozent lässt sich zwischen einer "
+            "Je mehr Mitglieder abstimmen, desto eher stimmt eines anders: einheitlich_prozent lässt sich zwischen einer "
             "großen Fraktion und einer kleinen Gruppe nicht direkt vergleichen; wie_mehrheit_prozent, der Anteil der einzelnen "
-            "Stimmen wie die Mehrheit, hängt weniger davon ab. Warum jemand anders stimmt oder keine Stimme abgibt, steht nicht "
-            "in den Daten. "
+            "Stimmen, die dem Mehrheitsvotum entsprachen, hängt weniger davon ab. Warum ein Mitglied anders als die übrigen "
+            "stimmte oder keine Stimme abgab, steht nicht in den Daten. "
             + _SELECTION_CAVEAT
         ),
         "method": (
             "Gezählt wird aus den Summen je Fraktion und Gruppe (vote_fractions), ohne nicht abgegebene Stimmen: Sie sagen nichts "
             "über Anwesenheit oder Meinung. Eine Enthaltung neben Ja-Stimmen macht eine Abstimmung uneinheitlich, ist aber keine "
             "Abweichung im Sinn von r3-abweichler; ja_und_nein ist deshalb die engere Zählung. Auch sie zählt keine "
-            "Abweichungen: Wo die Mehrheit sich enthielt oder es kein Mehrheitsvotum gab, ist weder Ja noch Nein eine. Es zählen auch Abstimmungen ohne "
-            "Mehrheitsvotum (gleichstand), nur nicht in wie_mehrheit_prozent. Fraktionslose Mitglieder und solche "
+            "Abweichungen: Wo das Mehrheitsvotum Enthaltung ist oder fehlt, ist weder Ja noch Nein eine. Es zählen auch "
+            "Abstimmungen ohne Mehrheitsvotum (gleichstand), nur nicht in wie_mehrheit_prozent. Fraktionslose Mitglieder und solche "
             "ohne erkennbaren Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei sind "
             "getrennte Zeilen, gleichnamige Fraktionen verschiedener Wahlperioden ebenso. Reihenfolge: Wahlperiode absteigend, "
             "dann der Name; keine Rangliste."
@@ -4968,12 +4969,12 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
             {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
             {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der im SQL eingetragenen Liste; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
-            {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, stimmte mehrheitlich anders, enthielt sich mehrheitlich oder hatte kein Mehrheitsvotum.", "align": "text"},
+            {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, hatte ein anderes Mehrheitsvotum, auch Enthaltung, oder keines.", "align": "text"},
             {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
             {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
             {"name": "anteil_prozent", "meaning": "Anteil an abstimmungen_abschnitt, Prozent mit einer Nachkommastelle.", "align": "num"},
-            {"name": "abstimmungen_abschnitt", "meaning": "Nenner: Anzahl der Abstimmungen des Abschnitts mit bekanntem Ergebnis und vollständigen Gruppensummen.", "align": "num", "hidden": True},
-            {"name": "ohne_ergebnis", "meaning": "Anzahl der Abstimmungen des Abschnitts ohne bekanntes Ergebnis (votes.result_raw NULL) oder mit unvollständigen Gruppensummen (votes.abweichler_count NULL); nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "abstimmungen_abschnitt", "meaning": "Nenner: Anzahl der Abstimmungen des Abschnitts mit bekanntem Ergebnis, deren Gruppensummen zur Namensliste und zur Gesamtzahl passen.", "align": "num", "hidden": True},
+            {"name": "ohne_ergebnis", "meaning": "Anzahl der Abstimmungen des Abschnitts ohne bekanntes Ergebnis (votes.result_raw NULL) oder mit Gruppensummen, die nicht zur Namensliste oder nicht zur Gesamtzahl passen (votes.abweichler_count NULL); nicht im Nenner.", "align": "num", "hidden": True},
             {"name": "erste_abstimmung", "meaning": "Tag der ersten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
             {"name": "letzte_abstimmung", "meaning": "Tag der letzten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
             {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
@@ -4988,16 +4989,15 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "method": (
             "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
-            "SQL, vom Tag der Ernennung der Ministerinnen und Minister bis zum Tag vor der Änderung; die Zeiträume mit ihren "
-            "Quellen nennt der Abschnitt „Abstimmungsmuster“. Für "
-            "Abstimmungen davor gibt es keine Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
+            "SQL, vom Tag der Ernennung der Ministerinnen und Minister bis zum Tag vor der nächsten Änderung oder bis zum Ende der "
+            "Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt „Abstimmungsmuster“. Für Abstimmungen davor gibt es keine Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
             "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
             "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
             "Ergebnis des Antrags (result_scope = application) und ist die Umkehrung belegt (inverted = 1), wird es zurückgedreht. "
             "Ohne amtliches Ergebnis ist es aus Ja und Nein berechnet (result_source = derived), außer wo die Titel der Abstimmung, "
-            "ihrer Drucksachen oder ihrer Vorgänge auf eine Änderung des Grundgesetzes oder eine Vertrauensfrage deuten "
-            "(votes.procedure_type), weil dort eine andere Mehrheit nötig sein kann: Diese zählen in ohne_ergebnis, auch einzelne, "
-            "für die die einfache Mehrheit genügt. Abschnitte mit wenige_abstimmungen = 1 "
+            "ihrer Drucksachen oder ihrer Vorgänge auf eine Änderung des Grundgesetzes, eine Vertrauensfrage, ein "
+            "Misstrauensvotum oder eine Kanzlerwahl deuten (votes.procedure_type), weil dort eine andere Mehrheit nötig sein "
+            "kann: Diese zählen in ohne_ergebnis, auch solche, für die die einfache Mehrheit genügt. Abschnitte mit wenige_abstimmungen = 1 "
             "beschreiben einzelne Abstimmungen, keine Regelmäßigkeit. Mehrheitsvotum, Fraktionslose und "
             "die Trennung von Fraktion und Gruppe wie in r8-gleiches-mehrheitsvotum. Reihenfolge: Wahlperiode absteigend, dann "
             "Abschnitt absteigend, dann Abstimmungen absteigend, dann die Namen."

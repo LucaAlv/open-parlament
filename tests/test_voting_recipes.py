@@ -194,14 +194,15 @@ class VotingRecipeTests(unittest.TestCase):
                     self.assertEqual({row["wenige_abstimmungen"] for row in self.rows(recipe_id)}, {expected})
 
     # Value: protects=the published wording claims no group decision, presence or alliance (CONTEXT.md, Mehrheitsvotum, nicht
-    #   abgegeben, Regierungsfraktion); fails_when=a text says Fraktionslinie, Koalition, abwesend or the like; why_new=r8 to r10; seam=none
+    #   abgegeben, Regierungsfraktion), and no absolute majority: a Mehrheitsvotum is the most frequent Stimme, in vote 636 with 30
+    #   of 65; fails_when=a text says Fraktionslinie, Koalition, abwesend, mehrheitlich or the like; why_new=r8 to r10; seam=none
     def test_the_texts_use_the_neutral_terms(self) -> None:
         recipes = [recipe for recipe in build.RECIPES if recipe["id"].split("-")[0] in {"r8", "r9", "r10"}]
         self.assertEqual(len(recipes), 3)
         for recipe in recipes:
             text = " ".join([recipe["title"], recipe["caveat"], recipe["method"], *(column["meaning"] for column in recipe["columns"])])
             with self.subTest(recipe=recipe["id"]):
-                self.assertIsNone(re.search(r"Linie|disziplin|Koalition|Ampel|Lager|Bündnispartner|abwesend|Geschlossenheit|Rebell|Votum der Fraktion", text))
+                self.assertIsNone(re.search(r"Linie|disziplin|Koalition|Ampel|Lager|Bündnispartner|abwesend|Geschlossenheit|Rebell|Votum der Fraktion|mehrheitlich", text))
 
 
 if __name__ == "__main__":
