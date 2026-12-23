@@ -292,6 +292,142 @@
       ],
       "evidence": "Uda Heller (CDU/CSU). DIP 319 'Uda Carmen Freia Heller, MdB, CDU/CSU' (Wahlperioden 15, 16 and 18) lists 'Uda Heller', CDU/CSU, WP 15 and 18 among its own person_roles. MdB-Stammdaten 11003550 is Uda Heller (CDU, Wahlperioden 15, 16 and 18), the only MdB with the surname Heller, and the Plenarprotokoll XML prints 11003550 'Uda Heller' (CDU/CSU) in WP 18.",
       "reviewed": "2026-11-23"
+    },
+    {
+      "ids": [
+        "xml:11004426",
+        "xml:999190001"
+      ],
+      "evidence": "Carsten Träger (SPD, DIP 8159, Wahlperioden [18, 19, 20, 21]). MdB-Stammdaten know one MdB of this name, 11004426, with a mandate from 2017-12-06 in WP 19. The Plenarprotokoll XML prints this name and no other under both ids: 999190001 in 19/12 to 19/83 (10 sittings, from 2018-02-02, inside the mandate), 11004426 in 18/17 to 21/66; no sitting prints both.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004640",
+        "xml:999980100"
+      ],
+      "evidence": "Bettina Bähr-Losse (SPD, DIP 1915, Wahlperioden [18]). MdB-Stammdaten know one MdB of this name, 11004640, with a mandate from 2016-10-01 in WP 18. The Plenarprotokoll XML prints this name and no other under 999980100: 18/199 to 18/243 (8 sittings, from 2016-11-10, inside the mandate). It never prints 11004640.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004641",
+        "xml:999980101"
+      ],
+      "evidence": "Rainer Hajek (CDU/CSU, DIP 1923, Wahlperioden [18]). MdB-Stammdaten know one MdB of this name, 11004641, with a mandate from 2016-11-01 in WP 18. The Plenarprotokoll XML prints this name and no other under 999980101: 18/212 (1 sitting, from 2017-01-19, inside the mandate). It never prints 11004641.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004642",
+        "xml:999980102"
+      ],
+      "evidence": "Mathias Edwin Höschel (CDU/CSU, DIP 1929, Wahlperioden [18]). MdB-Stammdaten know one MdB of this name, 11004642, with a mandate from 2016-12-07 in WP 18. The Plenarprotokoll XML prints this name and no other under 999980102: 18/228 to 18/233 (2 sittings, from 2017-03-30, inside the mandate). It never prints 11004642.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004437",
+        "xml:999980202"
+      ],
+      "evidence": "Nina Warken (CDU/CSU, DIP 8249, Wahlperioden [18, 19, 20, 21]). MdB-Stammdaten know one MdB of this name, 11004437, with a mandate from 2018-12-05 in WP 19. The Plenarprotokoll XML prints this name and no other under both ids: 999980202 in 19/98 (1 sitting, from 2019-05-09, inside the mandate), 11004437 in 18/15 to 21/109; no sitting prints both.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004961",
+        "xml:999990104"
+      ],
+      "evidence": "Christian Natterer (CDU/CSU, DIP 7172, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004961, with a mandate from 2020-11-11 in WP 19. The Plenarprotokoll XML prints this name and no other under 999990104: 19/212 (1 sitting, from 2021-02-25, inside the mandate). It never prints 11004961.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004966",
+        "xml:999990107"
+      ],
+      "evidence": "Kristina Nordt (CDU/CSU, DIP 7187, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004966, with a mandate from 2021-03-22 in WP 19. The Plenarprotokoll XML prints this name and no other under 999990107: 19/229 to 19/236 (3 sittings, from 2021-05-19, inside the mandate). It never prints 11004966.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004968",
+        "xml:999990110"
+      ],
+      "evidence": "Christopher Gohl (FDP, DIP 7190, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004968, with a mandate from 2021-05-01 in WP 19. The Plenarprotokoll XML prints this name and no other under 999990110: 19/226 to 19/234 (2 sittings, from 2021-05-05, inside the mandate). It never prints 11004968.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004002",
+        "dip:1004"
+      ],
+      "evidence": "Agnes Alpers (DIE LINKE, DIP 1004, Wahlperioden [17, 18]). MdB-Stammdaten know one MdB of this name, 11004002, with the same Fraktion and Wahlperioden and a mandate from 2009-10-27 to 2015-03-02. DIP's first and last activity, 2009-11-24 and 2014-11-25, lie inside it, as do the 73 Stimmen on the DIP record's person (2013-11-28 to 2015-02-27). The Plenarprotokoll XML never prints 11004002.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11003629",
+        "dip:416"
+      ],
+      "evidence": "Bernhard Schulte-Drüggelte (CDU/CSU, DIP 416, Wahlperioden [15, 16, 17, 18]). MdB-Stammdaten know one MdB of this name, 11003629, with the same Fraktion and Wahlperioden and a mandate from 2002-10-17 to 2017-10-24. DIP's first and last activity, 2002-11-13 and 2016-11-08, lie inside it, as do the 211 Stimmen on the DIP record's person (2013-11-28 to 2017-06-30). The Plenarprotokoll XML never prints 11003629.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11005463",
+        "dip:7901"
+      ],
+      "evidence": "Boris Gamanov (AfD, DIP 7901, Wahlperioden [21]). MdB-Stammdaten know one MdB of this name, 11005463, with the same Fraktion and Wahlperioden and a mandate from 2025-03-25, still running. DIP's first and last activity, 2025-06-30 and 2026-12-15, lie inside it, as do the 100 Stimmen on the DIP record's person (2025-06-25 to 2026-12-11). The Plenarprotokoll XML never prints 11005463.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11005319",
+        "dip:7879"
+      ],
+      "evidence": "Johannes F. Kretschmann (BÜNDNIS 90/DIE GRÜNEN, DIP 7879, Wahlperioden [20]). MdB-Stammdaten know one MdB of this name, 11005319, with the same Fraktion and Wahlperioden and a mandate from 2025-01-27 to 2025-03-25. DIP's one activity date, 2025-01-30, lies inside it, as do the 11 Stimmen on the DIP record's person (2025-01-29 to 2025-03-18). The Plenarprotokoll XML never prints 11005319.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11001726",
+        "dip:685"
+      ],
+      "evidence": "Ronald Pofalla (CDU/CSU, DIP 685, Wahlperioden [12, 13, 14, 15, 16, 17, 18]). MdB-Stammdaten know one MdB of this name, 11001726, with the same Fraktion and Wahlperioden and a mandate from 1990-12-20 to 2014-12-31. DIP's first and last activity, 1991-03-21 and 2013-11-08, lie inside it, as do the 69 Stimmen on the DIP record's person (2013-11-28 to 2014-12-18). The Plenarprotokoll XML never prints 11001726.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11005460",
+        "dip:7898"
+      ],
+      "evidence": "Uwe Foullong (DIE LINKE, DIP 7898, Wahlperioden [21]). MdB-Stammdaten know one MdB of this name, 11005460, with the same Fraktion and Wahlperioden and a mandate from 2025-03-25 to 2025-07-31. DIP's first and last activity, 2025-04-17 and 2025-07-28, lie inside it, as do the 7 Stimmen on the DIP record's person (2025-06-25 to 2025-07-10). The Plenarprotokoll XML never prints 11005460.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004960",
+        "dip:7168"
+      ],
+      "evidence": "Wolfgang Wetzel (BÜNDNIS 90/DIE GRÜNEN, DIP 7168, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004960, with the same Fraktion and Wahlperioden and a mandate from 2020-10-21 to 2021-10-26. DIP's first and last activity, 2020-11-04 and 2021-09-20, lie inside it, as do the 62 Stimmen on the DIP record's person (2020-10-29 to 2021-09-07). The Plenarprotokoll XML never prints 11004960.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004972",
+        "dip:7218"
+      ],
+      "evidence": "Zeki Gökhan (DIE LINKE, DIP 7218, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004972, with the same Fraktion and Wahlperioden and a mandate from 2021-08-19 to 2021-10-26. DIP's first and last activity, 2021-08-25 and 2021-09-17, lie inside it, as do the 3 Stimmen on the DIP record's person (2021-08-25 to 2021-09-07). The Plenarprotokoll XML never prints 11004972.",
+      "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004967",
+        "dip:7189"
+      ],
+      "evidence": "Maika Friemann-Jennert (CDU/CSU, DIP 7189, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004967, with the same Fraktion and Wahlperioden and a mandate from 2021-04-07 to 2021-10-26. DIP's one activity date, 2021-05-07, lies inside it, as do the 35 Stimmen on the DIP record's person (2021-04-14 to 2021-09-07). The Plenarprotokoll XML never prints 11004967; her one Rede (19/228) stands under the shared 999990108, whose partition gives her dip:7189.",
+      "reviewed": "2026-12-23"
     }
   ]
 }

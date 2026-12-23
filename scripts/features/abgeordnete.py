@@ -16,6 +16,7 @@ class AbgeordneteComponent(BaseComponent):
             ctx.get("abg_mps") or [],
             ctx["selection"],
             ctx.get("publication_domains"),
+            coverage=ctx["coverage"],
         )
 
 

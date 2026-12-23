@@ -2256,19 +2256,24 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### Say when a count covers only Sitzungen mit Dossier
 
-**Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier": the Methodik's "Erzeugtes JSON" bullet ("Jedes Dossier verlinkt …", was "Sitzungsseite"), the overview heading "Erzeugte Dossiers" (was "Sitzungsdossiers"), and the internal component label "Dossiers" (was "Protokoll-Dossiers"). A test keeps the avoided names off both pages.
+**Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier" instead of "Sitzungsseite", "Sitzungsdossiers" and "Protokoll-Dossiers".
 
-**What is left:** wherever a published count spans a range for which the catalog lists more Sitzungen than have a Dossier, say so, e.g. "in 60 von 94 Sitzungen (nur Sitzungen mit Dossier)". Audit on main at v0.23.1.0 (2026-10-29):
-- Already disclosed: the Daten Datenstand ("N von M Protokollen im Katalog als Dossier erfasst", `render_daten_datenstand`), the votes archive footer ("… der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier", A4 slice 1), and the catalog's "Erzeugte Dossiers" tile and its "Nur mit Dossier" filter.
-- Not disclosed: the Abgeordnete list's "Reden" column (`render_abgeordnete_index`), the puls.html header and Wochenvergleich, the Fakten pages and Methodik, and the speech counts on the Gesetzesvorhaben pages.
+**Part 2 completed:** v0.49.27.0 (2026-12-23). The Abgeordnete list, the Gesetz pages, puls.html (header, Wochenvergleich, sparkline) and the Methodik say when Sitzungen without a Dossier are missing (`scripts/sitting_coverage.py`). The Fakten pages no longer exist.
 
-**Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`). A build with `--detail-limit` silently reports a subset as if it were the whole Wahlperiode.
+**What is left:** the start page ("KW 50/2026 · 3 Sitzungen erfasst") and the person pages ("21. Wahlperiode · 54 Reden") have the same gap and do not say so. Use the wording of `scripts/sitting_coverage.py`: the week's figures on the start page, the Wahlperiode's on a person page.
 
-**Context:** A3 merged (v0.27.0.0): `render_abgeordnete_index` (`build_site.py:9697`), `coverage_line` in `render_daten_datenstand` (`:5265`) and the Fakten coverage text (`facts.coverage_label`, `fill_caveat`, `facts.py:2464`, `:2480`) exist. Reuse those rather than adding a second coverage phrase.
+**Found by /land on part 2, not fixed.** No default build of the reference store prints a wrong figure or a false sentence because of these:
+1. **`--week` on an older week, predates part 2.** `week_header_facts` never learns whether the shown week is the newest, so `--week 2026-24 --today 2026-12-22` prints "Nicht aktuell: letzte Woche mit Dossier vor 28 Wochen" although KW 50 has three Dossiers. The same sentence is printed for a week two to four weeks old.
+2. **"mit Sitzung" beside "mit Dossier" on the sparkline.** The note reads "Reden je Woche mit Sitzung, letzte 12 Wochen mit Dossier", and the table below it "Verlauf als Tabelle (12 Wochen mit Sitzung)" (`render_html.py`: `SPARKLINE_LABEL`, `render_sparkline_table`; `spark_note` in `render_week_comparison_section`). The approved wording changed only the second half of the note. The label becomes false once a week inside the plotted range has no Dossier at all, which the store does not have today. `tests/test_cut_protocols.py` pins the old text.
+3. **"Kein gemeinsamer Sitzungstag" and "Verlauf aller Sitzungstage"** can be false when a Sitzung of a compared week has no Dossier. "Gezählt sind nur Sitzungen mit Dossier." stands directly before the first.
+4. **Pinned or old inputs.** With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
+5. **Three test gaps.** Dropping `coverage` in `scripts/features/bills.py` or in `write_bill_pages` fails no test, and every Gesetz page would then print the short note. In the Wochenpuls note without a comparison week, `coverage.since(18)` in place of `coverage.week(current_week)` fails no test either: add a case with a gap outside the shown week. The Methodik's "no catalogue" case uses the empty `UNKNOWN`; no test has Dossiers without a catalogue, the state of a real build (checked by hand, the text is right).
 
-**Effort:** S–M
+**Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`).
+
+**Effort:** S
 **Priority:** P3
-**Depends on:** `worktree-a3-plan` merged
+**Depends on:** None
 
 ## Puls
 
@@ -2385,7 +2390,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Placeholder Redner ids put one speaker on two Personenseiten
 
-**What:** (2026-11-25, v0.46.53.0: 14 MdBs, Dahmen among them, are joined by a reviewed `same_person` entry, see `docs/source-errors.md` E15. The government members, Bundesrat members and guests are open and can use one once the owner decides on government roles; the figures below predate it.) (Re-measured 2026-11-12 on the fresh 718-sitting store: 93 placeholder records, 89 with Reden; Dahmen 7/37 and Giffey 34 unchanged. The other per-person figures below predate #141.) 98 `mps` records have an `xml:99999…` key, a placeholder-looking Redner id in the Bundestag XML. 86 of them are a person of their own although the same name also has another person, holding 463 Reden and 1,423 other Beiträge. Examples: Svenja Schulze (48 Reden, 262 Beiträge), Dr. Franziska Giffey (34, 119), Klara Geywitz (27, 157), Dr. Janosch Dahmen (7 Reden under `999990105`, 37 on his main page). Measured 2026-11-05 on e7b06f3: the same in a store-less build and an upgraded store, and E4 does not touch it. Since 2026-11-07 the records `xml:999990108`, `xml:999990124`, `xml:999990127`, `xml:999990134` and `xml:999990141` are gone (`docs/source-errors.md` E7, C8). So for Widmann-Mauz, Kramme and Ferlemann this decision was taken ahead of it: their Staatssekretär units are on their main pages, because no record could stay on an id shared with someone else. Object here if that is wrong for them.
+**What:** (2026-11-25, v0.46.53.0: 14 MdBs, Dahmen among them, are joined by a reviewed `same_person` entry, see `docs/source-errors.md` E15. 2026-12-23: the 8 MdBs with a provisional id that were still open, Träger and Warken among them, are joined too, `docs/plans/split-mdbs/report.md`; the MdB part is done. The government members, Bundesrat members and guests are open and can use one once the owner decides on government roles; the figures below predate both.) (Re-measured 2026-11-12 on the fresh 718-sitting store: 93 placeholder records, 89 with Reden; Dahmen 7/37 and Giffey 34 unchanged. The other per-person figures below predate #141.) 98 `mps` records have an `xml:99999…` key, a placeholder-looking Redner id in the Bundestag XML. 86 of them are a person of their own although the same name also has another person, holding 463 Reden and 1,423 other Beiträge. Examples: Svenja Schulze (48 Reden, 262 Beiträge), Dr. Franziska Giffey (34, 119), Klara Geywitz (27, 157), Dr. Janosch Dahmen (7 Reden under `999990105`, 37 on his main page). Measured 2026-11-05 on e7b06f3: the same in a store-less build and an upgraded store, and E4 does not touch it. Since 2026-11-07 the records `xml:999990108`, `xml:999990124`, `xml:999990127`, `xml:999990134` and `xml:999990141` are gone (`docs/source-errors.md` E7, C8). So for Widmann-Mauz, Kramme and Ferlemann this decision was taken ahead of it: their Staatssekretär units are on their main pages, because no record could stay on an id shared with someone else. Object here if that is wrong for them.
 
 **Why:** A reader sees part of a person's Reden on each page, so a page's Reden count is short. This has not been checked against the intent: a comment in `derive.py` reads one such id (`999990013`) as an explicit government role, so the split may be deliberate for some of them, though not obviously for Dahmen, who held no government post. Decide that first, then report the moved person counts and pages old/new.
 
@@ -2407,6 +2412,8 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 7. **A listed id that matches no record is silently inert** (a typo such as `xml:98` for `xml:99`); a count of entries with fewer than two ids in the store would show it. Removing an entry keeps the merge as an alias until a fresh build (docs/stable-ids.md says so; its sentence "an incremental replay and a fresh replay ... group records identically" holds for unchanged corrections).
 8. ~~**Dark mode, predates v0.46.53.0:** on a Personenseite the box "Wahlperioden" (`.field`) prints pale text on white (seen on `p-000650`, 2026-11-25; computed colours rgb(230, 237, 243) on rgb(255, 255, 255)); the buttons "Alle Abgeordnete" and "Bundestag-Profil" are white too. Also predates, seen 2026-11-26 on `p-000300` at 1280px, light and dark: in "Namentliche Abstimmungen" the first titles wrap in a column about 60px wide and break mid-word ("Änderun / g des").~~ **Done v0.49.6.0** (2026-12-18): the three elements take the dark surface on Abgeordnete pages, and vote titles get the full row width.
 9. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
+10. **A test comment from the 17 joins of 2026-12-23** (/land review; no figure or row). A record that itself holds the MdB-Stammdaten number claims it in any order (Träger, Warken); the order of the ids decides for everyone else. The comment on `test_the_shipped_entries_give_each_split_mdb_one_person_with_their_mandat` says it fails when another id stands first; for those two only `test_each_shipped_same_person_entry_starts_with_the_stammdaten_id` does.
+11. **Two wall-clock tests fail under load** (two full runs of 2026-12-23 beside a replay): one in `tests/test_compare_page_content.py` took 20.03 s against a bound of 20, one in `tests/test_listed_units.py` 1.27 s against 1. Both pass alone. CPU time instead of wall-clock time would settle it.
 
 **Why:** Items 1 and 2 are the two ways the new rules could merge two people if a source ever prints such input.
 
@@ -2484,13 +2491,12 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 **What:** Left from the section "Mandate und Zugehörigkeit" and the lists by Wahlperiode (2026-12-19). No current figure or row is wrong because of them.
 
-1. **29 pages say "Nicht zugeordnet".** For 25 of them the MdB-Stammdaten hold the person under the same name.
-   - 8 hold only a placeholder Redner-ID: Träger 999190001, Bähr-Losse 999980100, Hajek 999980101, Höschel 999980102, Warken 999980202, Natterer 999990104, Nordt 999990107 and Gohl 999990110. A reviewed `same_person` entry in `scripts/person_corrections.json` with the real Redner-ID first would join each.
-   - Mende's page holds 11005304, which is Föhr's. His own is 11005303, which no `mps` row has.
-   - 16 have no Redner-ID at all. 7 of these are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen. Träger and Warken above are split the same way.
+1. **12 pages say "Nicht zugeordnet"** (29 before the 17 joins of 2026-12-23, `docs/plans/split-mdbs/report.md`; the MdB-Stammdaten hold 8 of the 12 under the same name).
+   - Mende's page holds 11005304, which is Föhr's. His own is 11005303, which no `mps` row has; the partition needs `own_ids`.
+   - 7 are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen. Joining three of them turns the heading to "fraktionslos" until "Take the Fraktion of the date in R1, R3 and the head of a Personenseite" is done.
    - The other 4 have no entry to assign: Naser, Stefan Glaser and Winter entered after the Stand of 29.04.2026, and Königshaus held no Mandat from WP 18 on.
-   - Not among the 29: 16 pages that show no section at all although another page under the same name shows the Mandate (the adversarial review of 2026-12-19, matched by name only). They hold only Reden with a Sprechrolle, so `is_mdb` is false and `mandates` is `[]`: Scholz and Pistorius (2 pages each), Svenja Schulze, Faeser, Klöckner, Maas and Altmaier among them. The split is older than the section; see "Placeholder Redner ids put one speaker on two Personenseiten". Check Michael Müller, who may be a namesake.
-2. **`mandate_owners` reads only the first id of a `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 15 entries today put the Redner-ID first.
+   - Not among them: 16 pages that show no section at all although another page under the same name shows the Mandate (the adversarial review of 2026-12-19, matched by name only). They hold only Reden with a Sprechrolle, so `is_mdb` is false and `mandates` is `[]`: Scholz and Pistorius (2 pages each), Svenja Schulze, Faeser, Klöckner, Maas and Altmaier among them. The split is older than the section; see "Placeholder Redner ids put one speaker on two Personenseiten". Check Michael Müller, who may be a namesake.
+2. **A record without the Redner-ID gets it only as the first id of its `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 32 entries today put the Redner-ID first, and a test holds the shipped file to it.
 3. **"fraktionslos" can be an absence in the file.** `derive` calls a Mandat day without a membership fraktionslos, and the page repeats it. The file of 29.04.2026 has no such day.
 4. **A vote before WP 18** would make the page say that the MdB-Stammdaten name no Mandat in WP 17, although the store just does not load it. The store holds no such vote.
 5. **Votes inside a Wahlperiode are not strictly newest first on 773 pages.** `collect_abgeordnete` appends the votes of a person's records one after the other and sorts only the Reden. The old single list had the same order.
@@ -2558,6 +2564,16 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Depends on:** A3 merged
 
 ## Design
+
+### Methodik page: unreadable source cards in dark mode, a label over its text
+
+Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on main too, measured in the demo build at 1280px.
+- In dark mode the `.source-card` boxes on `sources.html` print rgb(230, 237, 243) text on rgb(251, 252, 253).
+- In the list "Wie die Seite sie nutzt" the label "Tagesordnungspunkte" ends 12px inside its text column (`.method-list`).
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
 
 ### Fold `tests/_render_page.py` into `tests/_page.py`
 

@@ -512,6 +512,37 @@ class PageTests(unittest.TestCase):
         self.assertIn("Urheber der verknüpften Dokumente", text)
         self.assertEqual(page.data("data-follow-id"), [])
 
+    # Value: protects=a Gesetz says how many Sitzungen of its own Wahlperiode its Reden can come from; fails_when=another Wahlperiode's gap shows on it, a complete Wahlperiode gets a line, or a Gesetz without a Wahlperiode passes as complete while a Sitzung is missing; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_speaker_section_names_the_missing_sitzungen_of_its_wahlperiode(self) -> None:
+        from test_build_site import coverage_of
+        dossiers = {"20/1": "2021-10-26", "21/115": "2026-12-10", "21/116": "2026-12-11"}
+        gap = coverage_of(dossiers, {"21/117": "2026-12-16"})
+        complete = coverage_of(dossiers, {})
+        note = "<p>Gezählt sind nur Sitzungen mit Dossier.</p>"
+        figures = "<p>Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier).</p>"
+        speaker = {"name": "A", "party": "SPD", "speech_count": 1, "char_count": 10}
+
+        def lines(numbers: list[str], speakers: list[dict], **kwargs) -> str:
+            bill = browser_fixture_bills()[0]
+            bill["protocol_refs"] = [{"protocol_number": number} for number in numbers]
+            bill["speakers"] = speakers
+            section = build.render_bill_detail(bill, {}, **kwargs).split('id="redner"')[1].split("</section>")[0]
+            return section.split("Nach Zahl der erfassten Reden.</p>")[1].split("<p>Angegeben ist")[0].strip()
+
+        for speakers in ([speaker], []):
+            for numbers, kwargs, expected in (
+                (["21/115", "21/116"], {"coverage": gap}, figures),
+                (["21/115"], {"coverage": complete}, ""),
+                (["21/115"], {}, note),
+                (["20/1"], {"coverage": gap}, ""),
+                ([], {"coverage": gap}, note),
+                ([], {"coverage": complete}, ""),
+                ([], {}, note),
+                (["20/1", "21/115"], {"coverage": gap}, note),
+            ):
+                with self.subTest(numbers=numbers, speakers=len(speakers), expected=expected):
+                    self.assertEqual(lines(numbers, speakers, **kwargs), expected)
+
     def test_plenary_labels_count_and_link_every_reference_including_without_speeches(self) -> None:
         refs = [
             {"protocol_number": "21/1", "href": "../protocols/plenarprotokoll-21-1.html#top-1", "speech_count": 0},
