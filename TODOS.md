@@ -2346,6 +2346,20 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Depends on:** None
 
 
+### Gesetze without a Tagesordnungspunkt: what is left open
+
+**What:** Since 2026-12-23 every Gesetzgebung DIP records in a stored sitting has rows and a page; 906 of 2,420 stand on no Tagesordnungspunkt (measured on the 813 cached reports). Open:
+1. **Assign their readings.** The match runs online only, so a replay keeps the gaps ("Vote links: the Vorgang-level side of patterns B and C"). A position that gets a Tagesordnungspunkt moves its page by itself; no page code changes.
+2. **460 of the 906 are not in the Vorgang cache,** so they have no abstract and no Sachgebiet. `politikfelder.fetch_targets` asks only for Vorgänge on a Tagesordnungspunkt or behind a vote: add the ids of `validate_dip_protocol.law_positions_without_item`.
+3. **Six Gesetze of December 2026 show no Drucksachen:** the staged DIP lists for WP 21 end in November. A new `scripts/prefetch_dip_bulk.py --drucksachen` run fills them. The page reads the lists at render time, because the store has no link from a Vorgang to a Drucksache outside a Tagesordnungspunkt.
+4. **9 Gesetze lack a namentliche Abstimmung that DIP's decision names with the same tally** (Vorgang and vote: 286269 and 767, 282657 and 756, 283063 and 759, 230291 and 581, 230468 and 501, 301601 and 863 on the Gesetzentwurf itself; 290335 and 815, 232537 and 535 on an Änderungsantrag; 67860 and 370 on the voting procedure). `politikfelder.vote_vorgang_ids` finds no Vorgang for eight of them and two others for 767. The page still shows DIP's decision in the Verlauf. Sitting, tally and Drucksache in `beschlussfassung` could prove the link; the tally alone cannot (votes 1029 and 1030 of 21/99 share 131:446:0).
+
+**Why:** Law pages and `vote_proceedings` are what a reader uses to follow a Gesetz.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** item 1 on the replayable assignment of DIP positions
+
 ## Abgeordnete
 
 ### Placeholder Redner ids put one speaker on two Personenseiten

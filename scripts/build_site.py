@@ -9654,12 +9654,16 @@ def _is_separate_reading(position: Mapping[str, Any], item_pages: list[tuple[int
     return pages is None or not any(span and span[0] <= pages[0] <= span[1] for span in item_pages)
 
 
+def _is_record(value: Any) -> bool:
+    return isinstance(value, dict)
+
+
 def position_details(position: Mapping[str, Any]) -> tuple[str, ...]:
     """What DIP records about one step of a Vorgang besides its name and page, one
     line each: every decision, the committees of an Überweisung, and DIP's note.
     ``position`` is the raw Vorgangsposition; the store keeps none of the three."""
     lines = [f"In DIP als {label} geführt" for field, label in (("nachtrag", "Nachtrag"), ("fortsetzung", "Fortsetzung")) if position.get(field)]
-    for decision in position.get("beschlussfassung") or []:
+    for decision in filter(_is_record, position.get("beschlussfassung") or []):
         # DIP puts some notes in brackets of its own: "(zu Artikel 125c GG)".
         note = str(decision.get("abstimm_ergebnis_bemerkung") or "").strip()
         note = re.sub(r"^\(([^()]*)\)$", r"\1", note)
@@ -9670,7 +9674,7 @@ def position_details(position: Mapping[str, Any]) -> tuple[str, ...]:
             text += f", S. {decision['seite']}"
         lines.append(f"Beschluss laut DIP: {text}")
     committees = []
-    for referral in position.get("ueberweisung") or []:
+    for referral in filter(_is_record, position.get("ueberweisung") or []):
         marks = ", ".join(part for part in ("federführend" if referral.get("federfuehrung") else "", str(referral.get("ueberweisungsart") or "")) if part)
         committees.append(f"{referral.get('ausschuss') or 'Ausschuss nicht erfasst'}{f' ({marks})' if marks else ''}")
     if committees:

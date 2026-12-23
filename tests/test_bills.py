@@ -22,6 +22,7 @@ import build_site as build
 import derive
 import render_html as html
 import validate_dip_protocol as validator
+from features.bills import COMPONENT as BILLS_COMPONENT
 from features.votes import LinkedVotes
 from stable_ids import speech_occurrence_id, synthetic_rede_id
 
@@ -435,6 +436,21 @@ class VoteListTests(unittest.TestCase):
         self.assertEqual([vote["id"] for vote in bills["9002"]["votes"]], ["702"])
         self.assertEqual([vote["id"] for vote in bills["9002"]["other_votes"]], ["704", "703", "701"])
 
+    # Value: protects=the build hands the pages the stored votes and the staged DIP lists; fails_when=the component drops votes= or dip_bulk_dir=, and every page says "Keine namentliche Abstimmung" or "Keine Dokumente"; why_new=the page tests call collect_bill_pages themselves; seam=none
+    def test_the_build_component_passes_the_votes_and_the_staged_lists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sitting, cache = rival_bills_sitting()
+            site = Path(tmp) / "site"
+            path = build_site_store(site, [sitting], vorgang_cache=cache)
+            bulk_folder(site / "data" / "dip-bulk", {"vorgang_id": LOBBYREGISTER, "dokumentnummer": "19/22179", "herausgeber": "BT", "drucksachetyp": "Gesetzentwurf"})
+            BILLS_COMPONENT.write_pages(site, {
+                "entries": [sitting, lobbyregister_entry()], "database_path": path, "selection": build.publication_selection(),
+                "coverage": build.sitting_coverage.UNKNOWN, "collect_bill_pages": build.collect_bill_pages,
+                "write_bill_pages": build.write_bill_pages, "read_law_votes": build.read_law_votes,
+            })
+            self.assertIn("#vote-701", (site / "bills" / "bill-9001.html").read_text(encoding="utf-8"))
+            self.assertIn("BT-Drs. 19/22179", (site / "bills" / f"bill-{LOBBYREGISTER}.html").read_text(encoding="utf-8"))
+
     # Value: protects=the timeline and the overview count carry the main list only, one entry per vote even where two votes of a day share a title; fails_when=a vote on a rival bill enters the timeline and "Zuletzt erfasst", or the Änderungsantrag and the final vote collapse into one entry; why_new=both used to read the TOP's votes; seam=none
     def test_the_timeline_and_the_count_use_the_main_list_only(self) -> None:
         bill = self.bills()["9001"]
@@ -491,6 +507,7 @@ class SourceDataTests(unittest.TestCase):
                  "abstimm_ergebnis_bemerkung": "117:482:4", "dokumentnummer": "21/110", "seite": "24003B"},
                 {"beschlusstenor": "Annahme <b>der</b> Vorlage", "mehrheit": "Zweidrittelmehrheit", "dokumentnummer": "21/100, 21/105"},
                 {"beschlusstenor": "Überweisung"},
+                None,
             ],
             ueberweisung=[
                 {"ausschuss": "Innenausschuss", "ausschuss_kuerzel": "InnenA", "federfuehrung": True},
