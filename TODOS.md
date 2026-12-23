@@ -46,7 +46,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 **Stage 3: further analyses,** each when ready.
 1. "Diskursanalyse: precomputed term series per Zusammenschluss and month". Term lists are confirmed; the neutrality review gates publication.
 2. "Zwischenrufe: parse `<kommentar>` and count reactions per Fraktion".
-3. "Muster" and "Präsenz".
+3. "Präsenz". ("Muster": the recipes are done, 2026-12-23; a page of its own is P4.)
 
 **Later:** AI summaries and the LLM-content items, "Rebuild Fakt der Woche", the XLSX roll-call source, Puls and copy fixes. WP 1–17 come after v1, because the DIP catalog has no structured XML for them.
 
@@ -3007,15 +3007,29 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 ### Muster: agreement matrix, coalition patterns and Geschlossenheit
 
-**What:** Three aggregates over all roll-call votes of WP 21: (1) Fraktion × Fraktion matrix, share of votes where both majorities voted alike (diagonal 100 %); (2) per-vote coalition pattern, which Fraktionen sided with the outcome, with "Koalition" meaning CDU/CSU + SPD; (3) Geschlossenheit per Fraktion, share of votes with a single vote value across all its members (one deviating member = "geteilt"). Ship first as three SQL recipes on the Daten page, then as `muster.html`. Done when the recipes run in the build and the page numbers equal the recipe output.
+**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there and in the table of `docs/data-methods.md`, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` moves. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
 
-**Why:** The only adjacent metric is recipe `r3-abweichler` (`scripts/build_site.py:3664`), per-MP dissent counts. All three aggregates are queries over `vote_fractions`/`vote_members` that already exist; the page is a renderer.
+**Open owner decisions** (built with the default, not approved):
+1. *The word "Regierungsfraktion".* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
+2. *The hand-kept list of governments itself.* Five sourced periods in the SQL of r10. Without it the patterns stay and three columns go (`regierung_seit`, `regierungsfraktionen`, `regierungsfraktionen_wie_ergebnis`), and "coalition patterns" can only be read by hand.
 
-**Context:** Recipes-first is the tracer bullet: the Daten page already executes SQL at build time and shows the result rows, so the numbers are public and checkable before any chart exists. Fraktionslose are excluded from the matrix and the coalition label, as on plenarwatch.
+**Open, P4:**
+- A page `muster.html` that renders the recipe rows. Done when its numbers equal the recipe output.
+- A build warning when a minister in the MdB-Stammdaten belongs to a party the open row does not name (they list ministries from WP 21 on, only for ministers who are MdBs).
+- r10 leaves out a vote whose group sums do not fit its member list or total (`votes.abweichler_count` NULL); r8 and r9 count it from the group sums. No stored vote is one (2026-12-23). Decide when the first appears.
 
-**Effort:** M
+**Priority:** P4
+
+### Votes typed as Grundgesetz amendments that are none
+
+**What:** `special_majority_procedure` (`scripts/validate_dip_protocol.py`) reads the titles of all linked Drucksachen and Vorgänge, so 6 of the 25 votes without a result are no amendment (258, 612, 613, 624, 679, 680; 679 does need the majority of the members), and 6 more are Änderungsanträge, for which the simple majority is enough (307, 308, 465, 467, 468, 469). 11 of the 25 have more Nein than Ja and are rejected under any rule. Done when each vote whose outcome the counts settle has a result.
+
+**Why:** These votes show no outcome and stand in `ohne_ergebnis` of recipe r10. With a result they would enter its patterns. In all 25 every Regierungsfraktion stood on the side of the larger of Ja and Nein, so no exception is hidden today.
+
+**Context:** Older than r10; found while planning it (2026-12-23, store of 813 sittings). Moves `votes.result_raw`, so replay it ("Validate a data correction") and report the figures.
+
+**Effort:** S
 **Priority:** P3
-**Depends on:** Vote outcome badge
 
 ### Debattenberichte: off-agenda topic mentions across a sitting week
 
