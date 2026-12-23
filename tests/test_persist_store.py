@@ -290,6 +290,22 @@ class PersistReportTests(unittest.TestCase):
             self.assertEqual([tuple(row) for row in conn.execute(positions)], stored)
             self.assertEqual([row[0] for row in conn.execute("SELECT proceeding_position_id FROM agenda_item_positions")], ["589007"])
 
+    # Value: protects=a law on a Tagesordnungspunkt keeps the title that position gives it when an unassigned reading of another sitting words it differently; fails_when=the store takes an earlier title of the law (334568 would lose "und weiterer Vorschriften", and recipe r5 with it); why_new=unassigned readings are stored, and the sittings are persisted newest first; seam=persist_report to SQL
+    def test_an_unassigned_reading_does_not_retitle_a_law(self):
+        newer = lobbyregister_entry()["report"]
+        newer["agenda_items"][0]["api"]["positions"] = [validator.compact_position(newer["api_records"]["vorgangspositionen"][0])]
+        older = lobbyregister_entry()["report"]
+        older["protocol"].update(id="5347", dokumentnummer="19/174", datum="2020-09-11")
+        older["agenda_items"] = []
+        older["api_records"]["vorgangspositionen"] = [{**older["api_records"]["vorgangspositionen"][0], "id": "570801", "titel": "Erster Titel"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            for report in (newer, older):
+                pulse_store.persist_report(conn, report)
+            self.assertEqual([row[0] for row in conn.execute("SELECT title FROM proceedings")], [newer["api_records"]["vorgangspositionen"][0]["titel"]])
+            self.assertEqual(conn.execute("SELECT title FROM proceeding_positions WHERE id = '570801'").fetchone()[0], "Erster Titel")
+
     def test_persist_report_writes_expected_graph_and_is_idempotent(self) -> None:
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
 

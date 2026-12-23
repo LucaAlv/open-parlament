@@ -1460,9 +1460,14 @@ def persist_position(
     position: dict[str, Any],
     now: str,
     vorgang_cache: dict[str, Any] | None = None,
+    *,
+    on_item: bool,
 ) -> str | None:
     """Write one position (``compact_position``'s shape) and its Vorgang; returns
-    the position's id, None when it has none."""
+    the position's id, None when it has none. DIP can word a law's title
+    differently from reading to reading: one on no Tagesordnungspunkt
+    (``on_item`` False) only fills an empty title."""
+    title = "excluded.title, proceedings.title" if on_item else "proceedings.title, excluded.title"
     proceeding_id = clean(position.get("vorgang_id"))
     position_id = clean(position.get("id"))
     if proceeding_id:
@@ -1472,11 +1477,11 @@ def persist_position(
         record = ((vorgang_cache or {}).get("vorgaenge") or {}).get(proceeding_id)
         sachgebiet = None if record is None else dumps(record.get("sachgebiet") or [])
         conn.execute(
-            """
+            f"""
             INSERT INTO proceedings(id, title, proceeding_type, sachgebiet, abstract, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
-              title = COALESCE(excluded.title, proceedings.title),
+              title = COALESCE({title}),
               proceeding_type = COALESCE(excluded.proceeding_type, proceedings.proceeding_type),
               sachgebiet = COALESCE(excluded.sachgebiet, proceedings.sachgebiet),
               abstract = COALESCE(excluded.abstract, proceedings.abstract),
@@ -1549,7 +1554,7 @@ def persist_positions(
     vorgang_cache: dict[str, Any] | None = None,
 ) -> None:
     for rank, position in enumerate((item.get("api") or {}).get("positions") or [], 1):
-        position_id = persist_position(conn, position, now, vorgang_cache)
+        position_id = persist_position(conn, position, now, vorgang_cache, on_item=True)
         if position_id:
             conn.execute(
                 "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
@@ -2368,7 +2373,7 @@ def persist_report(
         items = report.get("agenda_items") or []
         # A Gesetz DIP records for the sitting is stored also when no item lists it.
         for position in validate_dip_protocol.law_positions_without_item(report):
-            persist_position(conn, validate_dip_protocol.compact_position(position), now, vorgang_cache)
+            persist_position(conn, validate_dip_protocol.compact_position(position), now, vorgang_cache, on_item=False)
         for item, agenda_key in zip(items, agenda_keys(items)):
             agenda_item_id = persist_agenda_item(conn, protocol_id, item, agenda_key, now)
             agenda_ids[source_index(item.get("index"))] = agenda_item_id
