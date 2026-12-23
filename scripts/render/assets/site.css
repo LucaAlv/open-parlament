@@ -473,7 +473,7 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
 .lead + .contents { margin-top: var(--s4); }
 .contents a { display: inline-flex; align-items: center; min-height: var(--target); }
 .text > .prose { margin-top: var(--s3); hyphens: manual; }
-.text > h2 { break-after: avoid; }
+.text > h2 { break-after: avoid; break-inside: avoid; }
 .prose ul { padding-left: var(--s5); list-style: disc; }
 .prose li + li { margin-top: var(--s2); }
 .prose code { font: var(--t-reference); letter-spacing: var(--ls-reference); }
