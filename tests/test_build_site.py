@@ -1322,49 +1322,91 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("Der vollständige Abgeordnetenkader wurde nicht abgerufen", markup)
         self.assertIn("Profilverknüpfungen konnten nicht abgerufen werden", markup)
 
-    # Value: protects=only a roster MdB is shown as an Abgeordnete; anyone else who spoke is a Redner with the Sprechrolle they spoke in, the Fraktion stays visible when the protocols record a Mandat, and a page kept by registry evidence alone claims no Rede; fails_when=a minister's page shows a Fraktion metric again, a roster-less build hides every MdB's Fraktion, an orphan page says "Redner", or the index lists non-MdBs as Abgeordnete or not at all; why_new=CONTEXT.md (MdB, Personenseite) and review 2026-10-30; seam=none
-    def test_only_mdbs_are_called_abgeordnete(self) -> None:
-        base = {"speeches": [], "votes": [], "vote_tally": {}, "contribution_counts": {}, "contribution_count": 0}
-        mdb = {**base, "id": "p1", "name": "Ada Example", "party": "SPD", "is_mdb": True, "current_mdb": True,
-               "speech_count": 3, "sprechrollen": [], "mandat_in_protocols": True}
-        minister = {**base, "id": "p2", "name": "Bea Minister", "party": None, "is_mdb": False, "speech_count": 5,
-                    "sprechrollen": ["Bundesregierung"], "mandat_in_protocols": False}
-        spoke_as_mdb = {**base, "id": "p3", "name": "Cem Protokoll", "party": "CDU/CSU", "is_mdb": False, "speech_count": 2,
-                        "sprechrollen": [], "mandat_in_protocols": True}
-        orphan = {**base, "id": "p4", "name": "Dora Land", "party": None, "is_mdb": False, "speech_count": 0,
-                  "has_page": True, "sprechrollen": [], "mandat_in_protocols": False}
-        answers_only = {**base, "id": "p5", "name": "Emil Antwort", "party": None, "is_mdb": False, "speech_count": 0,
-                        "contribution_count": 2, "sprechrollen": ["Bundesregierung"], "mandat_in_protocols": False}
+    # Value: protects=who sits today is shown as an Abgeordnete, a minister DIP does not call MdB too, with the Sprechrolle beside the Fraktion; who left is a former member with the last Fraktion; anyone else who spoke is a Redner with the Sprechrolle they spoke in, the Fraktion stays visible when the protocols record a Mandat, and a page kept by registry evidence alone claims no Rede; fails_when=the page or a list goes by is_mdb, a roster-less build hides every MdB's Fraktion, an orphan page says "Redner", or somebody stands in two lists or in none; why_new=Merz stood among the other Redner and Habeck among the current MdBs (2026-12-20); seam=none
+    def test_each_person_is_shown_as_what_they_are_today(self) -> None:
+        basis = {"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}
 
-        page = build_site.render_abgeordnete_detail(minister, default_selection())
-        self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page)
-        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page)
-        self.assertNotIn("<span>Fraktion</span>", page)
-        self.assertIn('href="index.html#weitere-redner"', page)
-        # Without the roster (or for an MdB in a government office) the protocols still give the Fraktion.
-        protocol_page = build_site.render_abgeordnete_detail(spoke_as_mdb, default_selection())
-        self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", protocol_page)
-        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", protocol_page)
-        orphan_page = build_site.render_abgeordnete_detail(orphan, default_selection())
-        self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', orphan_page)
-        self.assertNotIn("Redner", orphan_page)
-        self.assertNotIn("<span>Sprechrolle</span>", orphan_page)
-        mdb_page = build_site.render_abgeordnete_detail(mdb, default_selection())
-        self.assertIn('<span class="eyebrow">SPD</span>', mdb_page)
-        self.assertIn("<span>Fraktion</span><strong>SPD</strong>", mdb_page)
+        def person(key: str, name: str, party: str | None, membership: str | None, speeches: int, **extra: Any) -> dict[str, Any]:
+            return {"speeches": [], "votes": [], "vote_tally": {}, "contribution_counts": {}, "contribution_count": 0, "sprechrollen": [],
+                    "is_mdb": False, "mandat_in_protocols": False, "id": key, "name": name, "party": party, "membership": membership,
+                    "membership_basis": basis, "mandate_wahlperioden": [], "speech_count": speeches, **extra}
 
-        index = build_site.render_abgeordnete_index([mdb, minister, spoke_as_mdb, orphan, answers_only], default_selection())
-        roster, redner = index.split('id="weitere-redner"', 1)
-        self.assertEqual(roster.count("data-mp-row"), 1)
-        self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>1</strong></div>', roster)
-        self.assertIn("<strong data-mp-count>4</strong>", roster)
+        mdb = person("p1", "Ada Example", "SPD", "current", 3, is_mdb=True, mandat_in_protocols=True)
+        minister = person("p6", "Fritz Kanzler", "CDU/CSU", "current", 9, sprechrollen=["Bundesregierung"], mandat_in_protocols=True)
+        left = person("p7", "Robert Weg", "fraktionslos", "former", 4, is_mdb=True, roster_wahlperioden=[20, 21], mandate_wahlperioden=[20],
+                      sprechrollen=["Bundesregierung"], mandat_in_protocols=True)
+        guest = person("p2", "Bea Minister", None, None, 5, sprechrollen=["Bundesregierung"])
+        spoke_as_mdb = person("p3", "Cem Protokoll", "CDU/CSU", None, 2, mandat_in_protocols=True)
+        orphan = person("p4", "Dora Land", None, None, 0, has_page=True)
+        answers_only = person("p5", "Emil Antwort", None, None, 0, contribution_count=2, sprechrollen=["Bundesregierung"])
+
+        def page(mp: dict[str, Any]) -> str:
+            return build_site.render_abgeordnete_detail(mp, default_selection())
+
+        self.assertIn('<span class="eyebrow">SPD</span>', page(mdb))
+        self.assertIn("<span>Fraktion</span><strong>SPD</strong>", page(mdb))
+        self.assertNotIn("<span>Sprechrolle</span>", page(mdb))
+        self.assertIn('<span class="eyebrow">CDU/CSU</span>', page(minister))
+        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(minister))
+        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(minister))
+        self.assertNotIn("#weitere-redner", page(minister))
+        self.assertIn('<span class="eyebrow">Früheres Mitglied des Bundestages · zuletzt fraktionslos</span>', page(left))
+        self.assertIn("<span>Fraktion zuletzt</span><strong>fraktionslos</strong>", page(left))
+        self.assertIn('href="index.html#fruehere-abgeordnete"', page(left))
+        self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page(guest))
+        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(guest))
+        self.assertNotIn("<span>Fraktion</span>", page(guest))
+        self.assertIn('href="index.html#weitere-redner"', page(guest))
+        # Without anything that says who sits today the protocols still give the Fraktion.
+        self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", page(spoke_as_mdb))
+        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(spoke_as_mdb))
+        self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', page(orphan))
+        self.assertNotIn("Redner", page(orphan))
+        self.assertNotIn("<span>Sprechrolle</span>", page(orphan))
+
+        index = build_site.render_abgeordnete_index([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only], default_selection())
+        current, rest = index.split('id="fruehere-abgeordnete"', 1)
+        former, redner = rest.split('id="weitere-redner"', 1)
         # Most Reden first, then Beiträge only; a page kept by registry evidence alone gets no row.
-        self.assertEqual(re.findall(r'<a href="(p\d)\.html">', redner), ["p2", "p3", "p5"])
+        self.assertEqual([re.findall(r'<a href="(p\d)\.html">', part) for part in (current, former, redner)],
+                         [["p1", "p6"], ["p7"], ["p2", "p3", "p5"]])
+        self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>2</strong></div>', current)
+        self.assertIn("<strong data-mp-count>5</strong>", current)
+        self.assertIn("<td>20</td>", former)
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
         empty = build_site.render_abgeordnete_index([mdb], default_selection())
         self.assertIn('id="weitere-redner"', empty)
         self.assertIn("sprach niemand außerhalb der Liste", empty)
+
+    # Value: protects=the list says what it was read from and from which day, and each sentence holds for the rows it covers: the roll call's day, the Stand and DIP before the first one, DIP alone; the number of Fraktionen leaves out "fraktionslos" and a Gruppe; the note on a missing roster stays off a list that did not need it; fails_when=the page names a source it did not use, calls a list current without its day, or a second Personenseite of a listed MdB stands under "in keiner der Listen oben"; why_new=the page said "laut DIP-Personendaten" over a list without Merz, and 16 rows of the third table belong to somebody listed above; seam=none
+    def test_the_abgeordnete_list_names_its_source_and_day(self) -> None:
+        def index(basis: dict[str, Any] | None, *parties: str, **fields: Any) -> str:
+            mps = [{"id": f"p{number}", "name": f"Ada {number}", "party": party, "speech_count": 1, "membership": "current",
+                    "membership_basis": basis, **fields} for number, party in enumerate(parties)]
+            page = build_site.render_abgeordnete_index(mps, default_selection(), {"roster": {"acquisition_state": "not_requested"}})
+            return " ".join(re.sub(r"<[^>]+>", " ", page.split("<body>", 1)[1]).split())
+
+        listed = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", "SPD", "AfD", "fraktionslos", "Gruppe BSW",
+                       votes=[{"vote_id": "1"}], mandates=[{}])
+        self.assertIn("Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom 11.12.2026 stehen. "
+                      "Spätere Ein- und Austritte sind noch nicht berücksichtigt.", listed)
+        self.assertIn("Abgeordnete 5 Fraktionen 2 ", listed)
+        self.assertIn("Mitgliedschaft und Fraktion aus den namentlichen Abstimmungen auf bundestag.de und den MdB-Stammdaten des Deutschen Bundestages", listed)
+        self.assertNotIn("Abgeordnetenkader", listed)
+        self.assertNotIn("bis auf Weiteres", listed)
+        self.assertIn("Das Plenarprotokoll führt einige Personen unter mehreren Redner-IDs.", listed)
+
+        before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{}])
+        self.assertIn("laut den MdB-Stammdaten (Stand 29.04.2029) und, wo diese keinen Eintrag haben, laut DIP. "
+                      "Für die 22. Wahlperiode liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.", before)
+        self.assertNotIn("Abstimmungen auf bundestag.de", before)
+
+        dip = index({"source": "dip", "wahlperiode": 22, "date": None}, "SPD")
+        self.assertIn("Die Mitglieder des Bundestages der 22. Wahlperiode laut DIP, einschließlich ausgeschiedener.", dip)
+        self.assertIn("Der vollständige Abgeordnetenkader wurde nicht abgerufen", dip)
+        self.assertNotIn("Mitgliedschaft und Fraktion aus", dip)
+        self.assertNotIn("Die Mitglieder des Bundestages", index(None))
 
     def test_manifest_preserves_cached_acquisition_times_and_fails_empty_requested_roster(self) -> None:
         previous_time = "2026-08-01T10:00:00Z"

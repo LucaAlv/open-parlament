@@ -11344,6 +11344,22 @@ def _mp_domain_notice(domain: str, state: str) -> str:
     return f'<p class="mp-notice">{pulse_html.esc(copy)}</p>' if copy else ""
 
 
+def _membership_sentence(basis: dict[str, Any] | None) -> str:
+    """Who the list of current MdBs holds, by what says so (``_current_members``)
+    and from which day."""
+    if basis is None:
+        return ""
+    day, wahlperiode = pulse_html.format_date(basis["date"]), f'{basis["wahlperiode"]}. Wahlperiode'
+    return {
+        "roll_call": f"Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom {day} stehen. "
+                     "Spätere Ein- und Austritte sind noch nicht berücksichtigt.",
+        "stammdaten": f"Die Mitglieder des Bundestages laut den MdB-Stammdaten (Stand {day}) und, wo diese keinen Eintrag haben, laut DIP. "
+                      f"Für die {wahlperiode} liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.",
+        "dip": f"Die Mitglieder des Bundestages der {wahlperiode} laut DIP, einschließlich ausgeschiedener. "
+               "Mitglieder mit einem Regierungsamt können fehlen, weil DIP bei ihnen nur das Amt nennt.",
+    }[basis["source"]] + " "
+
+
 def render_abgeordnete_index(
     mps: list[dict[str, Any]],
     features: Selection | None = None,
@@ -11351,13 +11367,12 @@ def render_abgeordnete_index(
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
-    # Only members of the newest roster period are listed; earlier members of
-    # WP 18 onward follow in their own table. People who merely appear as
-    # speakers (ministers, Bundesrat guests) still get a profile page - see
-    # write_abgeordnete_pages - they just do not clutter the roster.
-    listed = [mp for mp in mps if mp.get("current_mdb")]
+    # Three groups: who sits today, former MdBs since WP 18, and everyone else who
+    # spoke (``membership``, collect_abgeordnete).
+    basis = next((mp["membership_basis"] for mp in mps if mp.get("membership_basis")), None)
+    listed = [mp for mp in mps if mp.get("membership") == "current"]
     former = sorted(
-        (mp for mp in mps if mp.get("is_mdb") and not mp.get("current_mdb")),
+        (mp for mp in mps if mp.get("membership") == "former"),
         key=lambda mp: (str(mp.get("name") or "").casefold(), mp["id"]),
     )
     former_rows = "".join(
@@ -11365,7 +11380,7 @@ def render_abgeordnete_index(
             <tr data-former-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
               <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
               <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('roster_wahlperioden') or []))}</td>
+              <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('mandate_wahlperioden') or []))}</td>
               <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
             </tr>
             """
@@ -11380,12 +11395,14 @@ def render_abgeordnete_index(
         else ""
     )
     former_pointer = (
-        f"Wer nur in einer früheren Wahlperiode seit der {V1_FIRST_WAHLPERIODE}. im Bundestag saß, steht unter "
+        f"Wer seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode ein Mandat hatte und nicht mehr im Bundestag sitzt, steht unter "
         '<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>. '
         if former
         else ""
     )
     parties = sorted({mp["party"] for mp in listed if mp.get("party")})
+    fraktionen = [party for party in parties
+                  if party not in derive.NO_ZUSAMMENSCHLUSS and party not in (derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW)]
     party_chips = "".join(
         f'<button class="party-chip" type="button" data-party-filter="{pulse_html.esc(party)}">{pulse_html.esc(party)}</button>'
         for party in parties
@@ -11403,12 +11420,12 @@ def render_abgeordnete_index(
             """
         )
 
-    # Persons who spoke but are no MdB of the roster's Wahlperiode: members of
-    # the Bundesregierung or the Bundesrat without a Mandat, earlier MdBs. Listed
-    # apart so their pages are reachable without calling them Abgeordnete. A page
-    # kept only by registry evidence (no Rede, no Beitrag) is not listed.
+    # Persons who spoke and have no proven Mandat since WP 18: for the Bundesregierung
+    # or the Bundesrat, or an MdB's second Personenseite. Listed apart so their pages
+    # are reachable without calling them Abgeordnete. A page kept only by registry
+    # evidence (no Rede, no Beitrag) is not listed.
     redner = sorted(
-        (mp for mp in mps if not mp.get("is_mdb") and has_spoken(mp)),
+        (mp for mp in mps if not mp.get("membership") and has_spoken(mp)),
         key=lambda mp: (-(mp.get("speech_count") or 0), str(mp.get("name") or "").casefold()),
     )
     redner_rows = []
@@ -11427,9 +11444,9 @@ def render_abgeordnete_index(
     redner_section = (
         '<section class="redner-group" id="weitere-redner">'
         "<h2>Weitere Rednerinnen und Redner</h2>"
-        "<p>Personen, die im Plenum gesprochen haben und in keiner der Listen oben stehen: etwa für die Bundesregierung "
-        f"oder den Bundesrat, oder als Mitglied des Bundestages vor der {V1_FIRST_WAHLPERIODE}. Wahlperiode. Mitglieder des Bundestages, "
-        "die ein Regierungsamt haben, führt DIP ohne die Funktion MdB; sie stehen bis auf Weiteres hier.</p>"
+        f"<p>Hier stehen Seiten von Personen, die im Plenum gesprochen haben und denen kein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode "
+        "zugeordnet ist, etwa von Vertreterinnen und Vertretern der Bundesregierung oder des Bundesrates. Das Plenarprotokoll führt einige "
+        "Personen unter mehreren Redner-IDs. Dann kann hier eine zweite Seite zu jemandem stehen, der auch in einer der Listen oben steht.</p>"
         '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
         + "".join(redner_rows)
         + "</tbody></table>"
@@ -11441,12 +11458,21 @@ def render_abgeordnete_index(
     with_speeches = sum(1 for mp in listed if (mp.get("speech_count") or 0) > 0)
     total_speeches = sum(mp.get("speech_count") or 0 for mp in listed)
     domains = publication_domains or {}
+    # A list read from a roll call is complete without the roster.
+    by_roll_call = basis is not None and basis["source"] == "roll_call"
     notices = "".join(
         (
-            _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
+            "" if by_roll_call else _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
             _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
         )
     )
+    membership_sources = " und ".join(
+        source for source, used in (
+            ("den namentlichen Abstimmungen auf bundestag.de", any(mp.get("votes") for mp in mps)),
+            ("den MdB-Stammdaten des Deutschen Bundestages", any(mp.get("mandates") for mp in mps)),
+        ) if used
+    )
+    membership_origin = f"Mitgliedschaft und Fraktion aus {membership_sources}; " if membership_sources else ""
     coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
     coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_sentence)}</p>\n    ' if coverage_sentence else ""
     return f"""<!doctype html>
@@ -11464,7 +11490,7 @@ def render_abgeordnete_index(
     <header class="page-header">
       <div>
         <h1>Abgeordnete</h1>
-        <p>Die Mitglieder des Bundestages der laufenden Wahlperiode laut DIP-Personendaten, einschließlich ausgeschiedener, ergänzt um abgeordnetenwatch.de-Profile. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
+        <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
       </div>
       <div class="follow-summary">
         <span class="eyebrow">Angezeigt</span>
@@ -11473,7 +11499,7 @@ def render_abgeordnete_index(
     </header>
     <section class="summary-grid">
       <div class="metric"><span>Abgeordnete</span><strong>{pulse_html.esc(len(listed))}</strong></div>
-      <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(parties))}</strong></div>
+      <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(fraktionen))}</strong></div>
       <div class="metric"><span>Mit Reden</span><strong>{pulse_html.esc(with_speeches)}</strong></div>
       <div class="metric"><span>Reden gesamt</span><strong>{pulse_html.esc(total_speeches)}</strong></div>
     </section>
@@ -11485,7 +11511,7 @@ def render_abgeordnete_index(
     {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahlkreis / Bundes&shy;land</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
     {former_section}
     {redner_section}
-    <footer>Personenstammdaten aus der DIP-API; Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>Personenstammdaten aus der DIP-API; {membership_origin}Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {render_abgeordnete_script()}
   {pulse_html.page_scripts(features)}
@@ -11500,13 +11526,12 @@ def has_spoken(mp: dict[str, Any]) -> bool:
 
 
 def redner_details(mp: dict[str, Any]) -> list[str]:
-    """What the protocols say about a Person outside the roster: the
-    Sprechrollen they spoke in, and "Mitglied des Bundestages laut
-    Plenarprotokoll" when a Rede, Beitrag or namentliche Abstimmung records a
-    Mandat. Not "früheres": an MdB in a government office is not in the roster
-    yet (TODOS.md), and without a roster nobody is. The registry's ever_mdb
-    evidence is not used: it was set for Bundesrat members before the exact
-    MdB rule."""
+    """What the protocols say about a Person who is no proven current or former
+    MdB (``membership``): the Sprechrollen they spoke in, and "Mitglied des
+    Bundestages laut Plenarprotokoll" when a Rede, Beitrag or namentliche
+    Abstimmung records a Mandat. Not "früheres": the Mandat can still last. The
+    registry's ever_mdb evidence is not used: it was set for Bundesrat members
+    before the exact MdB rule."""
     details = list(mp.get("sprechrollen") or [])
     if mp.get("mandat_in_protocols"):
         details.append("Mitglied des Bundestages laut Plenarprotokoll")
@@ -11514,7 +11539,7 @@ def redner_details(mp: dict[str, Any]) -> list[str]:
 
 
 def redner_label(mp: dict[str, Any]) -> str:
-    """The eyebrow of a Personenseite outside the roster. A page kept only by
+    """The eyebrow of a Personenseite outside both lists of MdBs. A page kept only by
     registry evidence (no Rede, no Beitrag) does not call its Person a Redner."""
     parts = (["Redner"] if has_spoken(mp) else []) + redner_details(mp)
     return " · ".join(parts) or "Keine Reden erfasst"
@@ -11730,26 +11755,27 @@ def render_abgeordnete_detail(
 
     tally = mp.get("vote_tally") or {}
     participation = tally.get("yes", 0) + tally.get("no", 0) + tally.get("abstain", 0)
-    # Only an MdB is shown as one (CONTEXT.md, Personenseite); everyone else is a
-    # Redner with the Sprechrolle they spoke in.
-    if mp.get("is_mdb"):
-        eyebrow = mp.get("party") or "Fraktion unbekannt"
+    # An MdB is shown as one and a former MdB as a former one (CONTEXT.md,
+    # Personenseite); everyone else is a Redner with the Sprechrolle they spoke in.
+    membership, party = mp.get("membership"), mp.get("party")
+    index_link = '<a href="index.html">Alle Abgeordnete</a>'
+    if membership:
         role_metrics = (
-            f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(mp.get("party") or "—")}</strong></div>'
+            f'<div class="metric"><span>{"Fraktion" if membership == "current" else "Fraktion zuletzt"}</span><strong>{pulse_html.esc(party or "—")}</strong></div>'
             f'<div class="metric"><span>Wahlkreis</span><strong>{pulse_html.esc(mp.get("wahlkreis") or "—")}</strong></div>'
         )
-        back_links = '<a href="index.html">Alle Abgeordnete</a>'
+        if membership == "current":
+            eyebrow, back_links = party or "Fraktion unbekannt", index_link
+        else:
+            eyebrow = "Früheres Mitglied des Bundestages" + (f" · zuletzt {party}" if party else "")
+            back_links = f'<a href="index.html#fruehere-abgeordnete">Frühere Abgeordnete</a>{index_link}'
     else:
         eyebrow = redner_label(mp)
-        role_metrics = ""
-        # The Fraktion the protocols record, so a build without the roster still shows it.
-        if mp.get("mandat_in_protocols") and mp.get("party"):
-            role_metrics += f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(mp["party"])}</strong></div>'
-        if mp.get("sprechrollen"):
-            role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
-        back_links = (
-            '<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else ""
-        ) + '<a href="index.html">Alle Abgeordnete</a>'
+        # The Fraktion the protocols record, where nothing says who sits today.
+        role_metrics = f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(party)}</strong></div>' if mp.get("mandat_in_protocols") and party else ""
+        back_links = ('<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else "") + index_link
+    if mp.get("sprechrollen"):
+        role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
     unprinted = mp.get("unprinted")
     unprinted_note = (
         '<p class="cut-note">' + pulse_html.esc(pulse_html.cut_gap_sentence(
@@ -11869,7 +11895,7 @@ def write_abgeordnete_pages(
     _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains, coverage))
     data_path = output_dir / "data" / "abgeordnete.json"
     data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    listed = sum(1 for mp in mps if mp.get("current_mdb"))
+    listed = sum(1 for mp in mps if mp.get("membership") == "current")
     return {"count": listed, "detail_count": len(detail_mps), "index_path": abg_dir / "index.html"}
 
 
