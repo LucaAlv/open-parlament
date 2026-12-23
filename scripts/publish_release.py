@@ -9,7 +9,8 @@ Typical use (see scripts/publish_release.sh for the wrapper):
         --output-dir release --initial --gate-receipt <receipt>
 
 The default is a dry run: it checks the export, writes the release directory
-(``<output-dir>/data-<version>/``) and ends with the step that publishes: this
+(``<output-dir>/data-<version>/``, all files in one folder, as GitHub serves
+them) and ends with the step that publishes: this
 script with the same arguments and ``--publish``. The ``gh release create`` command
 ``--publish`` runs is printed for information only, since run by hand it skips every
 check below. A later run reuses an existing release directory only when its files
@@ -787,19 +788,32 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
 
 
 def _link_or_copy(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.link(source, target)  # exports are replaced as a whole, never edited in place
     except OSError:
         shutil.copy2(source, target)
 
 
+#: The files a release holds beside those of the export's manifest.
+RELEASE_FILES = ("datenstand.json", "changes.json", "CHANGES.md", "SHA256SUMS")
+
+
+def shared_name_problem(manifest: dict[str, Any]) -> str | None:
+    """Why the files of a release cannot lie in one folder, or None. GitHub
+    serves them without folders, and a reader's file system may not tell
+    ``CHANGES.md`` from ``changes.md``."""
+    seen: dict[str, str] = {}
+    for name in (*RELEASE_FILES, *(entry["name"] for entry in manifest["files"])):
+        if other := seen.get(name.casefold()):
+            return f"two files of this release have the name {name}" + (f" ({other})" if other != name else "") + "; a release holds its files in one folder"
+        seen[name.casefold()] = name
+    return None
+
+
 def _write_checksums(directory: Path) -> None:
-    lines = [
-        f"{_sha256(path)}  {path.relative_to(directory).as_posix()}"
-        for path in sorted(directory.rglob("*"), key=lambda p: p.relative_to(directory).as_posix())
-        if path.is_file() and path.name != "SHA256SUMS"
-    ]
+    """One line per file, by the name GitHub serves it under, so that
+    ``shasum -a 256 -c SHA256SUMS`` holds where a reader downloaded them."""
+    lines = [f"{_sha256(path)}  {path.name}" for path in sorted(directory.iterdir(), key=lambda path: path.name)]
     (directory / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -810,7 +824,7 @@ def staging_problem(staging: Path, manifest: dict[str, Any], manifest_sha256: st
     if _sha256(staging / "datenstand.json") != manifest_sha256:
         changed.append("datenstand.json")
     for entry in manifest["files"]:
-        path = staging / manifest["generation"] / entry["name"]
+        path = staging / entry["name"]
         if not path.is_file() or path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
             changed.append(entry["name"])
     if not changed:
@@ -838,24 +852,29 @@ def directory_difference(existing: Path, built: Path) -> str | None:
 
 
 def build_release_directory(
-    *, exports_dir: Path, manifest: dict[str, Any], manifest_sha256: str, version: str, changes: dict[str, Any], output_dir: Path
+    *, exports_dir: Path, manifest: dict[str, Any], manifest_sha256: str, version: str, changes: dict[str, Any], guide: list[str], output_dir: Path
 ) -> tuple[Path, bool]:
-    """The release directory and whether it already existed. An existing one is
+    """The release directory, all files side by side as GitHub serves them, and
+    whether it already existed. An existing one is
     reused only when its files are exactly the ones this run builds (a dry run
     of the same release on the same day, or a publish whose gh call failed)."""
+    problem = shared_name_problem(manifest)
+    if problem:
+        raise ReleaseError(problem)
     release_dir = output_dir / release_version.tag_for(version)
     output_dir.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(dir=output_dir, prefix=".building-"))
     try:
         shutil.copyfile(exports_dir / "datenstand.json", staging / "datenstand.json")
         for entry in manifest["files"]:
-            _link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / manifest["generation"] / entry["name"])
+            _link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / entry["name"])
         problem = staging_problem(staging, manifest, manifest_sha256)
         if problem:
             raise ReleaseError(problem)
         (staging / "changes.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        (staging / "CHANGES.md").write_text(release_changes.render_markdown(changes), encoding="utf-8")
+        (staging / "CHANGES.md").write_text(release_changes.render_markdown(changes, guide), encoding="utf-8")
         _write_checksums(staging)
+        staging.chmod(0o755)  # mkdtemp makes it 0700, which nobody else could read
         if release_dir.exists() or release_dir.is_symlink():
             difference = directory_difference(release_dir, staging) if release_dir.is_dir() and not release_dir.is_symlink() else "not a directory"
             if difference:
@@ -1066,6 +1085,7 @@ def run_release(
     problem = withheld_cap_problem(changes, args.confirm_withheld)
     if problem:
         raise ReleaseError(problem)
+    guide = release_changes.file_guide(manifest["files"], f"{_site().export_citation(manifest)}, https://github.com/{repository}/releases/tag/{tag}")
     header = [
         f"version: {version}",
         f"tag: {tag}",
@@ -1091,7 +1111,7 @@ def run_release(
             try:
                 built, _ = build_release_directory(
                     exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes,
-                    output_dir=rehearsal,
+                    guide=guide, output_dir=rehearsal,
                 )
             except (ReleaseError, OSError) as exc:
                 # Raised again below, once the notes are out: --publish refuses
@@ -1134,9 +1154,10 @@ def run_release(
         _step_to_publish(out, typed, pending=True, keeps_directory=False)
         return
     release_dir, reused = build_release_directory(
-        exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, output_dir=args.output_dir,
+        exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, guide=guide,
+        output_dir=args.output_dir,
     )
-    files = sorted((path for path in release_dir.rglob("*") if path.is_file()), key=lambda p: p.relative_to(release_dir).as_posix())
+    files = sorted(release_dir.iterdir(), key=lambda path: path.name)
     command = [
         "gh", "release", "create", tag, *map(str, files),
         "--title", f"Daten {version}", "--notes-file", str(release_dir / "CHANGES.md"), "--target", full_commit,

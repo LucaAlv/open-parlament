@@ -8,7 +8,7 @@ Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#ame
 
 ## Two kinds of release
 
-**Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `CHANGES.md`, `changes.json` and `SHA256SUMS`, and `--publish` creates one GitHub release for it.
+**Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `datenstand.json`, `CHANGES.md`, `changes.json` and `SHA256SUMS` in one folder, as GitHub serves them, so `shasum -a 256 -c SHA256SUMS` works on the downloaded files, and `--publish` creates one GitHub release for it.
 - It is published only if every check of the release script passes. One of them asks DIP, at that moment, which sittings it lists: a release waits until every sitting from Wahlperiode 18 on with XML is in the export or on its exclusion record. Another reads the receipt of the store gate (below).
 - Every main release is kept, with its date and checksums.
 - Until "Scheduled data-release workflow" (TODOS.md) is built, each main release is cut by hand. After that, one is cut for each completed Sitzungswoche.
