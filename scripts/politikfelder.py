@@ -212,6 +212,10 @@ EINZELPLAN_TO_POLITIKFELDER: dict[tuple[str, str], tuple[str, ...]] = {
 #: is not an Einzelplan.
 _EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b(?!\.\d)")
 
+#: A heading that opens with a Beratung, after its list marks ("– ", "15 a) ", "ZP 2 ").
+_BERATUNG_RE = re.compile(
+    r"[\W\dIVX]*(?:ZP[\W\d]*)?(?:[a-z]\)\W*)?(?:(?:Erste|Zweite(?: und dritte)?|Dritte) )?Beratung\b")
+
 Tagging = tuple[list[str], str]
 
 
@@ -472,10 +476,15 @@ def _vorgaenge_of_numbers(
 def _einzelplan_tags(item: Mapping[str, Any], wahlperiode: str) -> tuple[list[str], bool]:
     """(tags, a named Einzelplan is not in the table) from the item's heading and
     TOP id. In 117 TOPs of the archive (2026-10-09) the Einzelplan is only in
-    ``top_id`` ("Einzelplan 04") and the heading is empty."""
+    ``top_id`` ("Einzelplan 04") and the heading is empty. A heading that opens with a
+    Beratung and names no Einzelplan is about its own Vorlage, whatever the TOP id says:
+    18/30 files the EUFOR RCA debate under "Einzelplan 15"."""
+    heading = item.get("heading") or ""
+    if _BERATUNG_RE.match(heading) and "Einzelplan" not in heading:
+        return [], False
     tags: list[str] = []
     unknown = False
-    text = f"{item.get('heading') or ''} {item.get('top_id') or ''}"
+    text = f"{heading} {item.get('top_id') or ''}"
     for match in _EINZELPLAN_RE.finditer(text):
         fields = EINZELPLAN_TO_POLITIKFELDER.get((wahlperiode, match.group(1).zfill(2)))
         if fields is None:
