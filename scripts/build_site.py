@@ -1818,7 +1818,8 @@ class StoreStamp:
     compares it in the same hold of the lock as each write. Every writer replaces
     the store by a rename (``_replace_store``) or exchanges the whole directory
     (``update_store.exchange``), so the file's device, inode, size and mtime, and
-    the directory's inode, tell the old from the new.
+    the directory's inode, tell the old from the new. An online build that has saved
+    reports but not yet rebuilt the store changes neither, so it goes unnoticed (TODOS).
 
     With ``--database-path`` outside the output directory an update of that
     directory holds another lock; there only the comparison protects, not the lock."""

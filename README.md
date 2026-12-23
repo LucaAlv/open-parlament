@@ -220,7 +220,7 @@ python3 scripts/update_store.py accept
 
 `run --fresh` throws the held copy away and starts again from the store.
 
-A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again with the next new sitting, or after a week if none comes. What it gains goes in and is named in the report. A value that changed or disappeared holds the update. If the source does not deliver such a sitting this time, or the replaced file of a sitting the store already holds, the other sittings still go in, and the report names it and the reason; it is tried again in the same way. The same holds when the build refuses the file it fetched for such a sitting: the store keeps what it has of it. A notification names a refused sitting the first time, and one the source does not deliver once that has gone on for three weeks; it comes once until the sitting is fetched again. If DIP stops answering, or the build refuses the file of a new sitting, the update stops and the store stays as it is.
+A sitting the last fetch left incomplete, such as one whose vote list was late, is fetched again with the next new sitting, or after a week if none comes. What it gains goes in and is named in the report. A value that changed or disappeared holds the update. If the source does not deliver such a sitting this time, or the replaced file of a sitting the store already holds, the other sittings still go in, and the report names it and the reason; it is tried again in the same way. The same holds when the build refuses the file it fetched for such a sitting: the store keeps what it has of it. After an update that went in, a notification names such a sitting: a refused one the first time, one the source does not deliver once that has gone on for three weeks. It comes once until the sitting is fetched again, also when the reason changes. An update held for a decision names the sitting only in its report. If DIP stops answering, or the build refuses the file of a new sitting, the update stops and the store stays as it is.
 
 **The daily job (macOS).** This sets up a `launchd` job that runs the update every day at 04:00, or when the Mac next wakes:
 
@@ -589,7 +589,7 @@ A Rede in a Sprechrolle ([CONTEXT.md](CONTEXT.md); `<rolle>` in the protocol XML
 - The Bundeskanzler, Bundesminister, Parlamentarische Staatssekretäre, Staatsminister beim Bund, Beauftragte and Koordinatoren der Bundesregierung are the Bundesregierung.
 - The Wehrbeauftragte des Deutschen Bundestages and the Polizeibeauftragte des Bundes are `weitere`.
 
-A role no rule maps stops the persist step (`ERROR [sprechrolle]`), so a new title never lands in a Fraktion's numbers unnoticed. To fix it, add a line to `SPRECHROLLE_RULES` with the side it belongs to, then apply it to the cached reports with `--offline --repersist` (§4c). `tests/test_sprechrolle.py` lists every role the cached reports contained when it was written; add the new one there as well.
+A role no rule maps stops the persist step (`ERROR [sprechrolle]`), so a new title never lands in a Fraktion's numbers unnoticed. To fix it, add a line to `SPRECHROLLE_RULES` with the side it belongs to, then apply it to the cached reports with `--offline --repersist` (§4c). An online build checks the roles of a sitting before it saves anything of it, so a sitting refused there has no new report to replay: run the online build or the update again instead. `tests/test_sprechrolle.py` lists every role the cached reports contained when it was written; add the new one there as well.
 
 ## 9. More documentation
 

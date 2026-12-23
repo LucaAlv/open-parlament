@@ -77,7 +77,8 @@ REINDEX_AFTER = timedelta(hours=20)
 #: A DIP nobody could ask is worth an alert once no check got through for this long.
 ALERT_AFTER = timedelta(days=3)
 #: A sitting of the store the source has not delivered again for this long is worth
-#: an alert. One whose file the build refuses is at once: that needs a person.
+#: an alert. One whose file the build refuses is after the first update that goes in:
+#: that needs a person.
 UNDELIVERED_ALERT_AFTER = timedelta(days=21)
 
 
