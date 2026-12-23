@@ -136,7 +136,7 @@ Das Rezept `r7-politikfelder-jahre` zeigt, auf welche Politikfelder die Reden je
 
 Trägt ein TOP mehrere Politikfelder, zählt er in den vollen Anteilen in jedem; diese Anteile können zusammen mehr als 100 % ergeben und steigen auch dann, wenn die TOPs eines Jahres nur mehr Politikfelder tragen. Die geteilten Anteile verteilen die Zeichen eines solchen TOPs zu gleichen Teilen, ergeben zusammen 100 % (bis auf Rundung) und sind die, die sich über Jahre vergleichen lassen.
 
-Ein Zeitraum ist dünn belegt (`duenn` = 1), wenn weniger als 98 % der eigenen Wörter seiner Reden gespeichert sind, wenn eine seiner Protokolldateien vorzeitig abbricht oder wenn eine seiner Sitzungen ausgeschlossen ist. Die Wörter und die ausgeschlossenen Sitzungen stehen je Sitzung in `sitting_coverage`, einer Tabelle, die nur die Verteilkopie enthält. Eine ausgeschlossene Sitzung ohne gültiges Datum markiert jedes Jahr ihrer Wahlperiode. Sitzungen, die weder gespeichert noch ausgeschlossen sind, etwa noch nicht abgerufene, erkennt die Markierung nicht.
+Ein Zeitraum ist dünn belegt (`duenn` = 1), wenn weniger als 98 % der eigenen Wörter seiner Reden gespeichert sind, wenn eine seiner Protokolldateien vorzeitig abbricht oder wenn eine seiner Sitzungen ausgeschlossen ist. Die Wörter und die ausgeschlossenen Sitzungen stehen je Sitzung in `sitting_coverage`, einer Tabelle, die erst beim Export entsteht. Eine ausgeschlossene Sitzung ohne gültiges Datum markiert jedes Jahr ihrer Wahlperiode. Sitzungen, die weder gespeichert noch ausgeschlossen sind, etwa noch nicht abgerufene, erkennt die Markierung nicht.
 
 ## Abdeckung und bekannte Grenzen
 

@@ -20,7 +20,7 @@ Wahlperioden 1–17 have no structured XML in the catalog and come after v1 (PRO
 
 ## Daten nutzen (für Forschende und Datenjournalisten)
 
-Jede Auswertung dieser Website beruht auf denselben Rohdaten, die als SQLite-Datei und als CSV veröffentlicht werden. Jeder Build schreibt sie nach `.context/site/data/exports/g-<hash>/`: eine gzippte SQLite-Verteilkopie, 35 CSV.gz-Dateien (eine je Tabelle, außer der internen `schema_migrations`), je eine Ergebnis-CSV der SQL-"Rezepte", das Codebuch `DATA.md` und die Datenlizenz `LICENSE-DATA.md`; `datenstand.json` daneben nennt Größe und sha256 jeder Datei. Die Seite "Daten" (`database.html`) zeigt Datenstand, Abdeckung, Schema und die bei jedem Build ausgeführten Rezepte mit ihren Ergebniszeilen. Downloads bietet sie erst an, wenn der Build zu einem Daten-Release gehört (Abschnitt 7); ohne Release sagt sie das.
+Jede Auswertung dieser Website beruht auf denselben Rohdaten, die als SQLite-Datei und als CSV veröffentlicht werden. Jeder Build schreibt sie nach `.context/site/data/exports/g-<hash>/`: eine gzippte SQLite-Verteilkopie, 35 CSV.gz-Dateien (eine je Tabelle, außer der internen `schema_migrations`), je eine Ergebnis-CSV der SQL-"Rezepte", das Codebuch `DATA.md` und die Datenlizenz `LICENSE-DATA.md`; `datenstand.json` daneben nennt Größe und sha256 jeder Datei. Die Seite "Daten" (`database.html`) zeigt Datenstand, Abdeckung, Schema und die bei jedem Build ausgeführten Rezepte mit ihren Ergebniszeilen, bei langen Ergebnissen einem Auszug. Downloads bietet sie erst an, wenn der Build zu einem Daten-Release gehört (Abschnitt 7); ohne Release sagt sie das.
 
 Drei Wege, die Dateien eines lokalen Builds zu öffnen:
 
