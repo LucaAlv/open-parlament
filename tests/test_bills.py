@@ -20,6 +20,7 @@ from _page import Page
 from _site_store_fixture import build_site_store, persistable
 import build_site as build
 import derive
+import persist_store as pulse_store
 import render_html as html
 import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
@@ -435,6 +436,22 @@ class VoteListTests(unittest.TestCase):
         self.assertEqual([vote["id"] for vote in bills["9001"]["other_votes"]], ["704", "702"])
         self.assertEqual([vote["id"] for vote in bills["9002"]["votes"]], ["702"])
         self.assertEqual([vote["id"] for vote in bills["9002"]["other_votes"]], ["704", "703", "701"])
+
+    # Value: protects=a stored vote without a sitting (votes.protocol_id can be NULL) stands in the list without a link; fails_when=the reader drops it and the page crashes on the id vote_proceedings still names; why_new=the store deletes a vote with its sitting's refresh, not with the sitting; seam=none
+    def test_a_vote_without_a_sitting_keeps_its_row(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sitting, cache = rival_bills_sitting()
+            path = build_site_store(Path(tmp) / "site", [sitting], vorgang_cache=cache)
+            conn = pulse_store.connect(path)
+            with conn:
+                conn.execute("UPDATE votes SET protocol_id = NULL WHERE id = '701'")
+            conn.close()
+            bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=build.read_law_votes(path))}
+        section = Page(build.render_bill_detail(bills["9001"])).select('section[id="abstimmungen"]')[0]
+        self.assertIn("BT-PlPr. ohne Nummer", section.text())
+        self.assertNotIn("../protocols/plenarprotokoll-20-500.html#vote-701", section.links())
+        [event] = [event for event in bills["9001"]["events"] if event.get("vote_id") == "701"]
+        self.assertEqual((event["source"], event["url"]), ("", None))
 
     # Value: protects=the build hands the pages the stored votes and the staged DIP lists; fails_when=the component drops votes= or dip_bulk_dir=, and every page says "Keine namentliche Abstimmung" or "Keine Dokumente"; why_new=the page tests call collect_bill_pages themselves; seam=none
     def test_the_build_component_passes_the_votes_and_the_staged_lists(self) -> None:

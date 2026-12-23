@@ -848,7 +848,7 @@ def linked_votes(conn: Any) -> LinkedVotes:
     votes = {}
     for row in conn.execute(
         "SELECT v.id, v.date, v.title, v.description, v.result_source, v.result_scope, v.procedure_type, v.inverted, "
-        "v.application_result, p.document_number FROM votes v JOIN protocols p ON p.id = v.protocol_id"
+        "v.application_result, p.document_number FROM votes v LEFT JOIN protocols p ON p.id = v.protocol_id"
     ):
         votes[row["id"]] = {
             **{key: row[key] for key in ("id", "date", "title", "description", "result_source", "result_scope",

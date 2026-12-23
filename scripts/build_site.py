@@ -9587,7 +9587,7 @@ def collect_bill_pages(
                     "date": vote["date"],
                     "kind": "Namentliche Abstimmung",
                     "title": vote["title"],
-                    "source": f"BT-PlPr. {vote['protocol_number']}",
+                    "source": f"BT-PlPr. {vote['protocol_number']}" if vote["protocol_number"] else "",
                     "url": vote["href"],
                     "vote_id": vote["id"],
                 },
