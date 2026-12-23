@@ -71,9 +71,9 @@ receipts." Today the page answers "how much"; after this it answers "what".
    Woche läuft". Past week within one ISO week: "Stand: 3 Sitzungen, letztes
    Protokoll 21/84 verteilt am 15.06.2026 · Auswertung vom 15.09.2026". Older, up to
    four ISO weeks (an ordinary sitting break): the eyebrow stays "Wochenübersicht" and
-   the line leads with the age, "Letzte Woche mit Sitzung: vor 3 Wochen · …" (ISO-week
+   the line leads with the age, "Letzte Woche mit Dossier: vor 3 Wochen · …" (ISO-week
    difference). Older than that (`STALE_AFTER_WEEKS`): the age moves to a flag right
-   after the h1, outside it, "Nicht aktuell: letzte Woche mit Sitzung vor 13 Wochen",
+   after the h1, outside it, "Nicht aktuell: letzte Woche mit Dossier vor 13 Wochen",
    and the facts line drops it. The clock label is always "Auswertung vom", never
    "Datenstand" (a stale cache rebuilt offline can hold one sitting of a week that is over;
    the data cannot tell, so the page never claims "abgeschlossen"). A `verteildatum`-based
