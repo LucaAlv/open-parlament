@@ -236,6 +236,16 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Effort:** S
 **Priority:** P4
 
+### The project documentation names store schema 14 as the current one
+
+**What:** `docs/project-documentation.md`, in the paragraph on the offline render, says "A store from before the current schema (14) [...] is refused". `scripts/persist_store.py` has `SCHEMA_VERSION = 20`. Drop the number, or name the constant, so that it cannot go stale again.
+
+**Why:** A contributor who reads it takes a store of schema 14 to 19 for a current one. Found by the documentation audit of v0.49.31.0; it predates that release.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ### Withheld reasons are licensed as mixed source data
 
 **What:** in `scripts/data_dictionary.json`, `withheld_units.reason` and `withheld_contributions.reason` carry the licence layer `eigene-auswertung-uebernommene-quelldaten`, though they hold only the project's codes (`speech_kinds.WITHHELD_REASONS`, `ERASED`); `eigene-auswertung` fits. `withheld_contributions.kind` (the parser's Kind) is probably derived, as `unprinted_contributions.kind` is, yet `build_site.column_source` tags it `dip`. The manifest tags of both `reason` columns moved to `derived` on 2026-12-07; `_check_license_layers` accepts either tag under the mixed layer, so nothing fails today.
@@ -1588,6 +1598,18 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Why:** The Dossier shows Drucksachen and Reden of one TOP under another.
 
 **Effort:** M
+**Priority:** P3
+**Depends on:** None
+
+### A Drucksache cited only in part gives the Politikfeld while the other numbers are not fetched
+
+**What:** `politikfelder._vorgaenge_of_numbers` lets a number cited in part ("18/11472 Nr. 1.3") bring in Vorgänge of its own only when no other number names any (`... or ranked` in the last tier). It does not tell "names none" from "not known": when the TOP's other numbers are not in the DIP cache yet, or one of them names more than `MAX_NUMBER_FANOUT` (10) Vorgänge, the paper cited in part gives the Politikfeld with source `drucksache`. The TOP then does not say `not_fetched`, and docs/data-methods.md's rule does not hold for it.
+
+**Context:** With the full cache this happens nowhere: of 484 TOPs with a number cited in part, none takes its field this way [replay of 813 sittings, 2026-12-23]. With a cache that lacks the new numbers it happens at 18/176 TOP 33 and 18/46 TOP 33, and it corrects itself once the numbers are fetched. Fix: use the fallback only when every number cited whole is resolved and names no Vorgang; otherwise return no ids. Test to add: `test_a_paper_cited_in_part_waits_for_an_unfetched_whole_number`.
+
+**Why:** Between a parser update and the next fetch, a TOP can show a Politikfeld of a bill that is not on it.
+
+**Effort:** S
 **Priority:** P3
 **Depends on:** None
 
@@ -4114,7 +4136,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
+- Printed Drucksachen are read only from links: v0.49.31.0, 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - "What the ship review of the Puls radar cut notes left (2026-12-18)", items 1 and 3: v0.49.21.0, 2026-12-23, branch `claude/radar-after-cut-dd03c9`. A DIP call after a cut is left out of the radar's trace only where a later printed Tagesordnungspunkt prints its whole title, or a like title and a Drucksache of its decision (`render_html._prints_position`). The reference store's result stays: 604 calls kept, 1 left out (19/55). What the rule still gets wrong is under (7) and (8) of that entry.
 - Check the totals job, the processing record and the host's own logs against the real Uberspace account: v0.49.20.0, 2026-12-22, branch `claude/pensive-sammet-3a162e`. What is left before the first upload is under "Site hosting plan".
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").
