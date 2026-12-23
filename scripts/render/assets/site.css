@@ -426,7 +426,9 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 
 /* Lists */
 .vrow { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s1) var(--s5); padding-block: var(--s4); border-top: 1px solid var(--hair); }
-.rows > .vrow:last-child { border-bottom: 1px solid var(--hair); }
+.vrow[hidden] { display: none; }
+/* The last row a filter leaves, not the last in the list. */
+.rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 1px solid var(--hair); }
 .vrow > time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
 .vrow-body { display: grid; gap: var(--s3); }
 .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--s6); }
@@ -455,6 +457,8 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
 .share.neutral .share-line i { height: 2px; }
 
 .outcome { font-weight: 600; }
+.note { font: var(--t-note); letter-spacing: var(--ls-note); }
+.note b { font-weight: 600; }
 .tags, .result-count { font: var(--t-note); letter-spacing: var(--ls-note); }
 .facts > div { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0 var(--s5); padding-block: var(--s2); }
 .facts > div + div { border-top: 1px solid var(--hair); }
@@ -509,6 +513,20 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
   letter-spacing: var(--ls-body);
 }
 .field select:hover, .field input:hover { border-color: var(--ink); }
+
+.filters { display: grid; gap: var(--s5); margin-block: var(--s6); }
+.filter { display: grid; gap: var(--s3); }
+.filter .note { max-width: var(--measure); }
+
+/* Markup of features.votes, which the dossier and puls.html also call and style
+   themselves. It goes when the last of them moves here: the result (the word
+   carries it, no pill) and the Drucksachen of a vote. */
+.vote-result { font-weight: 600; }
+.vote-result-note { font-weight: 400; }
+.vote-no-result { color: var(--ink-2); }
+.doc-link { display: inline-block; padding-block: 3px; font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+.doc-link:not(:last-child) { margin-right: var(--s3); }
+.doc-link.muted { color: var(--ink-2); }
 
 /* The specimen page only */
 .example { margin-top: var(--s6); }

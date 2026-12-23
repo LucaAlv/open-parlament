@@ -927,8 +927,9 @@ def persist_only(output_dir: Path, today: str) -> None:
     import antrag_text
     import politikfelder
 
-    roster = cached_roster(output_dir)
     database_path = output_dir / STORE_RELATIVE
+    stamp = site.StoreStamp(database_path, output_dir)  # before the first cache is read
+    roster = cached_roster(output_dir)
     protocols = site.load_cached_protocols(output_dir)
     periods = site.roster_periods(None, protocols)
     vorgang_cache = politikfelder.load_cache(output_dir)
@@ -940,7 +941,7 @@ def persist_only(output_dir: Path, today: str) -> None:
 
     site.repersist_cached_reports(
         output_dir, database_path, protocols, preserve_roster=False, roster_ingest=ingest,
-        today=date.fromisoformat(today), vorgang_cache=vorgang_cache,
+        today=date.fromisoformat(today), vorgang_cache=vorgang_cache, stamp=stamp,
     )
 
 

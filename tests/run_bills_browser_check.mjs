@@ -365,7 +365,7 @@ async function main() {
   if (weekFixture.status !== 0) throw new Error(`week fixture generation failed (${py}): ${weekFixture.error?.message || weekFixture.stderr || weekFixture.stdout}`);
   const radarFixture = spawnSync(py, [path.join(__dirname, 'test_politikfelder.py'), '--browser-fixture', path.join(publicDir, 'radar')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (radarFixture.status !== 0) throw new Error(`radar fixture generation failed (${py}): ${radarFixture.error?.message || radarFixture.stderr || radarFixture.stdout}`);
-  const votesArchiveFixture = spawnSync(py, [path.join(__dirname, 'votes_archive_browser_fixture.py'), path.join(publicDir, 'votes')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  const votesArchiveFixture = spawnSync(py, [path.join(__dirname, 'votes_archive_browser_fixture.py'), path.join(publicDir, 'archive')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (votesArchiveFixture.status !== 0) throw new Error(`votes archive fixture generation failed (${py}): ${votesArchiveFixture.error?.message || votesArchiveFixture.stderr || votesArchiveFixture.stdout}`);
   const sittingsFixture = spawnSync(py, [path.join(__dirname, 'sittings_browser_fixture.py'), path.join(publicDir, 'sittings')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (sittingsFixture.status !== 0) throw new Error(`sittings fixture generation failed (${py}): ${sittingsFixture.error?.message || sittingsFixture.stderr || sittingsFixture.stdout}`);
@@ -502,15 +502,22 @@ async function main() {
   }
   await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: frozenId });
   await checkComponents(origin, frozenDate);
-  for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
-    await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
-    const archiveLoaded = ws.waitEvent('Page.loadEventFired');
-    await ws.call('Page.navigate', { url: origin + '/votes/index.html' }); await archiveLoaded;
-    console.log(`PASS ${label} votes archive filter: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})()`))}`);
-    const archivePreloaded = ws.waitEvent('Page.loadEventFired');
-    await ws.call('Page.navigate', { url: origin + '/votes/index.html?politikfeld=Verkehr&politikfeld=Nichtda' }); await archivePreloaded;
-    console.log(`PASS ${label} votes archive ?politikfeld preload: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})({ preload: true })`))}`);
+  for (const [label, width, height] of [['desktop', 1440, 1000], ['phone', 375, 812], ['narrow phone', 320, 640]]) {
+    for (const [scheme, ground] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(35, 36, 39)']]) {
+      await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+      await ws.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      for (const [name, query, options] of [
+        ['filter', '', { ground }],
+        ['?politikfeld preload', '?politikfeld=Verkehr&politikfeld=Nichtda', { ground, preload: ['Verkehr'] }],
+        ['?politikfeld preload of two', '?politikfeld=Verkehr&politikfeld=Gesundheit', { ground, preload: ['Verkehr', 'Gesundheit'] }],
+      ]) {
+        const loaded = ws.waitEvent('Page.loadEventFired');
+        await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' + query }); await loaded;
+        console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${JSON.stringify(options)})`))}`);
+      }
+    }
   }
+  await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
   await checkSittings(origin + '/sittings/index.html');
   await checkDisplay(origin);
   // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the
