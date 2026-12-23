@@ -2204,6 +2204,8 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **What is left: pinned or old inputs** (found by /land on part 2). No default build of the reference store prints a wrong figure or a false sentence because of these. With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
 
+**Seen while fixing points 1 to 3 (2026-12-23), not fixed:** with an older `--week`, the head of puls.html still links that week's last Protokoll as "Neuestes Protokoll" (`build_site.py`). "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
+
 **Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`).
 
 **Effort:** S
@@ -2860,7 +2862,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
     - G6: `validate_store_gate.persist_only` without `stamp=`, or with one taken after the roster is read;
     - G7: two sittings that fail since different days: an alert names only the one that is due, and each once (`tests/test_update_store.py`);
     - the 21 days before that alert may become 20;
-  - `test_listed_units.test_a_surname_group_of_a_thousand_units` has a limit of one second and failed once while the machine was busy.
+  - ~~`test_listed_units.test_a_surname_group_of_a_thousand_units` has a limit of one second and failed once while the machine was busy.~~ **Done 2026-12-23:** it measures CPU time.
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 
@@ -3287,7 +3289,7 @@ Done when the chart and the recipe give the same numbers on the same release, an
 **Left by the ship of recipe r7 (2026-12-23), P3, S:**
 1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
 2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
-3. *`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23. It passes alone and in the full run. Not caused by r7.
+3. ~~*`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23.~~ **Done 2026-12-23:** it measures CPU time, 0.3 s at a load of 50 where the wall time reached 1.4 s.
 
 **What:** Using the Politikfeld tags, show per Zusammenschluss and per period the share of its Reden (and of its speaking time by characters) that falls under each Politikfeld, and how the share of each Politikfeld in the whole plenary changes over time. Ship as a recipe first, then as a page next to the term series. The page declares a minimum coverage (decision N9, 2026-11-09) and marks a period below it as thin, not drawn as complete. The owner sets the number once the coverage gate has measured the withheld share by words.
 
