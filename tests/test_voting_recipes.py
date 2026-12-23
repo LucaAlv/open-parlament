@@ -204,6 +204,16 @@ class VotingRecipeTests(unittest.TestCase):
             with self.subTest(recipe=recipe["id"]):
                 self.assertIsNone(re.search(r"Linie|disziplin|Koalition|Ampel|Lager|Bündnispartner|abwesend|Geschlossenheit|Rebell|Votum der Fraktion|mehrheitlich", text))
 
+    # Value: protects=what r9 calls the number of members: vote_fractions.total_count, counted after members were moved to the
+    #   Zusammenschluss the MdB-Stammdaten prove, so in WP 19 not what the Bundestag's list says (AfD 87 to 92, listed 84 to 91);
+    #   fails_when=the text sends a reader to the list to check it; why_new=r9; seam=none
+    def test_r9_does_not_call_the_corrected_number_of_members_that_of_the_list(self) -> None:
+        columns = {column["name"]: column["meaning"] for column in build.RECIPES_BY_ID["r9-einheitliche-stimmen"]["columns"]}
+        for name in ("mitglieder_min", "mitglieder_max"):
+            with self.subTest(column=name):
+                self.assertIn("nach der Berichtigung aus den MdB-Stammdaten", columns[name])
+                self.assertNotIn("laut Abstimmungsliste", columns[name])
+
 
 if __name__ == "__main__":
     unittest.main()
