@@ -1,6 +1,6 @@
 """Writes the votes archive page tests/votes_archive_browser_check.js runs against.
 
-Usage: python3 tests/votes_archive_browser_fixture.py <out-dir>   (writes <out-dir>/index.html)
+Usage: python3 tests/votes_archive_browser_fixture.py <site-dir>   (writes <site-dir>/votes/index.html and <site-dir>/assets/)
 
 Not a ``test_*.py`` module, so unittest discovery skips it. The rows come from
 ``_site_store_fixture.archive_rows`` (a store rebuilt from the votes), so ``data-fraktion-positions`` and
@@ -22,6 +22,7 @@ import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
 import politikfelder
+from render import static
 from _support import FIXTURES
 
 # Counts per Fraktion: SPD is "Fraktion A", CDU/CSU "Fraktion B" of the check.
@@ -62,7 +63,8 @@ def build_rows() -> list[dict[str, Any]]:
             id=vote_id,
             date=date_iso,
             title=title,
-            document_numbers=[f"20/{number}00"],
+            # Vote 1 carries enough numbers to fill more than one line on a phone.
+            document_numbers=[f"20/{number}00", *(f"20/{extra}" for extra in range(9001, 9010) if number == 1)],
             fractions=[
                 {"name": "SPD", "counts": dict(spd), "total": sum(spd.values()), "leading_vote": "yes"},
                 {"name": "CDU/CSU", "counts": dict(cdu), "total": sum(cdu.values()), "leading_vote": "no"},
@@ -106,17 +108,19 @@ def write_votes_archive_fixture(output: Path) -> None:
     rows = build_rows()
     # What the check below expects of the rows; fail here, not as a confusing browser error.
     assert [row["vote"]["id"] for row in rows] == ["901", "902", "903", "904"], [row["vote"]["id"] for row in rows]
+    # A fact after the Drucksachen: the check looks at where it starts.
+    rows[0]["abweichler"] = 2
     assert [row["politikfelder"] for row in rows] == [
         ["Verkehr"],
         ["Gesundheit"],
         ["Verkehr", "Gesundheit"],
         [politikfelder.UNTAGGED],
     ], [row["politikfelder"] for row in rows]
-    output.mkdir(parents=True, exist_ok=True)
-    (output / "index.html").write_text(build.render_votes_archive_index(rows), encoding="utf-8")
+    static.write(output)
+    build.write_votes_archive_page(output, rows, build.render_shell.Sitting("20/999", "2024-05-16"))
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit(f"usage: {sys.argv[0]} <out-dir>")
+        sys.exit(f"usage: {sys.argv[0]} <site-dir>")
     write_votes_archive_fixture(Path(sys.argv[1]))

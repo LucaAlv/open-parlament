@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Iterable, NamedTuple
+from typing import Iterable, Mapping, NamedTuple
 
 from render_html import format_date, format_int
 
@@ -20,11 +20,13 @@ LONG_TITLE = 140
 
 _TITLE = Template("state text", '<span {state} data-component="title">{text}</span>')
 _ROWS = Template("items", '<ul class="rows" data-component="rows">{items}</ul>')
-_ROW = Template("iso day title details", '<li class="vrow"><time datetime="{iso}">{day}</time><div class="vrow-body">{title}{details}</div></li>')
+_ROW = Template("state day title details", '<li {state}>{day}<div class="vrow-body">{title}{details}</div></li>')
+_DAY = Template("iso day", '<time datetime="{iso}">{day}</time>')
+_NO_DAY = Template("", "<span>ohne Datum</span>")
 _DETAILS = Template("details", "<div>{details}</div>")
 _ROW_LINK = Template("target title", '<a class="vrow-title" href="{target}">{title}</a>')
 _ROW_TITLE = Template("title", '<p class="vrow-title">{title}</p>')
-_PERIOD = Template("text", '<h2 class="period" data-component="period">{text}</h2>')
+_PERIOD = Template("state text", '<h2 {state} data-component="period">{text}</h2>')
 
 
 def official_title(text: str, *, clamp: bool) -> Html:
@@ -35,20 +37,27 @@ def official_title(text: str, *, clamp: bool) -> Html:
 
 
 class Row(NamedTuple):
-    """``date`` is ISO. ``details`` stands below the title, such as a strip."""
+    """``date`` is ISO, or None where the source gives none. ``details`` stands
+    below the title, such as a strip. ``data`` holds the ``data-*`` attributes a
+    script selects or reads the row by."""
 
-    date: str
+    date: str | None
     title: str
     target: Url | None = None
     details: Html | None = None
+    data: Mapping[str, object] | None = None
+
+
+def _day(value: str) -> Html:
+    iso = date.fromisoformat(value).isoformat()
+    return _DAY.render(iso=iso, day=format_date(iso))
 
 
 def _row(row: Row) -> Html:
-    day = date.fromisoformat(row.date).isoformat()
     title = official_title(row.title, clamp=True)
     return _ROW.render(
-        iso=day,
-        day=format_date(day),
+        state=attrs({"class": "vrow", **(row.data or {})}),
+        day=_NO_DAY.render() if row.date is None else _day(row.date),
         title=_ROW_TITLE.render(title=title) if row.target is None else _ROW_LINK.render(target=row.target, title=title),
         details="" if row.details is None else _DETAILS.render(details=row.details),
     )
@@ -60,8 +69,8 @@ def rows(items: Iterable[Row]) -> Html:
     return _ROWS.render(items=join(_row(item) for item in items))
 
 
-def period_heading(text: str) -> Html:
-    return _PERIOD.render(text=text)
+def period_heading(text: str, *, data: Mapping[str, object] | None = None) -> Html:
+    return _PERIOD.render(state=attrs({"class": "period", **(data or {})}), text=text)
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +134,7 @@ def share_line(name: str, value: int, of: int, text: str, *, fraktion: bool = Fa
 
 _OUTCOME = Template("words", '<b class="outcome" data-component="outcome">{words}</b>')
 _TAGS = Template("label tags", '<p class="tags" data-component="tags">{label}: {tags}</p>')
-_RESULTS = Template("text", '<p class="result-count" data-component="result-count" aria-live="polite">{text}</p>')
+_RESULTS = Template("state text", '<p {state} data-component="result-count" aria-live="polite">{text}</p>')
 _FACTS = Template("items", '<dl class="facts" data-component="facts">{items}</dl>')
 _FACT = Template("term value", "<div><dt>{term}</dt><dd>{value}</dd></div>")
 _PROSE = Template("paragraphs", '<div class="prose" data-component="prose">{paragraphs}</div>')
@@ -144,9 +153,9 @@ def tag_list(label: str, tags: Iterable[str]) -> Html:
     return _TAGS.render(label=label, tags=join(tags, ", "))
 
 
-def result_count(count: int, singular: str, plural: str) -> Html:
+def result_count(count: int, singular: str, plural: str, *, data: Mapping[str, object] | None = None) -> Html:
     """How many entries a filter leaves. Announced when the script changes it."""
-    return _RESULTS.render(text=f"{format_int(count)} {singular if count == 1 else plural}")
+    return _RESULTS.render(state=attrs({"class": "result-count", **(data or {})}), text=f"{format_int(count)} {singular if count == 1 else plural}")
 
 
 def fact_list(facts: Iterable[tuple[str, str | int | Html]]) -> Html:

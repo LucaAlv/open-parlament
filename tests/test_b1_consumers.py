@@ -86,11 +86,6 @@ class SittingVoteConsumerTests(unittest.TestCase):
         self.assertEqual(row["fraction_positions"]["FDP"], "geteilt")
         self.assertEqual(derive.vote_outcome(row["vote"]), "rejected")
 
-    def test_archive_filter_uses_support_for_application(self):
-        script = build.render_votes_archive_script()
-        self.assertIn("positions[name] === 'für den Antrag'", script)
-        self.assertNotIn("positions[name] === 'gegen den Antrag'", script)
-
     def test_unmatched_vote_archives_with_its_panel_anchor(self):
         vote = {"id": 9013, "date": "2026-04-24", "title": "Unzugeordnete Abstimmung"}
         rows = _site_store_fixture.archive_rows([
