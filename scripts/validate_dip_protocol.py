@@ -833,11 +833,6 @@ LISTED_PLACE_RE = re.compile(r"(?<!\d)(\d{1,5}) ([A-D])$")
 LISTED_SPEAKER_RE = re.compile(r"(?P<name>[^(),]+?)(?: \([^()]+\))?(?: \((?P<fraktion>[^()]+)\)|, (?P<role>.+))")
 
 
-#: The ``rid`` of the entries whose quadrant the PDF disproves (docs/source-errors.md E19):
-#: Jan Korte in 18/7 speaks on 364 B, not 364 C, Susann Rüthrich in 18/74 on 7106 B, not 7106 D.
-LISTED_PLACE_ERRORS = frozenset({"ID1800703600", "ID1807403700"})
-
-
 class ListedSpeaker(NamedTuple):
     """An Inhaltsverzeichnis entry that names no ``<rede>`` of the file."""
     redner_id: str | None
@@ -890,8 +885,7 @@ def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
         return None
     places = [LISTED_PLACE_RE.search(clean_text("".join(anchor.itertext())))
               for anchor in entry.iter("a") if protocol_text.is_page_anchor(anchor)]
-    misprinted = any(xref.get("rid") in LISTED_PLACE_ERRORS for xref in entry.iter("xref"))
-    place = places[0] if len(places) == 1 and not misprinted else None
+    place = places[0] if len(places) == 1 else None
     return ListedSpeaker(redner_key(redner), match["name"], match["fraktion"], match["role"],
                          {"page": int(place[1]), "quadrant": place[2]} if place else None)
 
@@ -1021,6 +1015,34 @@ def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[st
         if marker is None or abs(marker - named[0].page["page"]) <= 1:
             pages[rede.get("id")] = named[0].page
     return pages
+
+
+def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
+                         entry_pages: dict[str, dict[str, Any]], matched: set[str], sitting: str) -> None:
+    """Give each Rede of one TOP that one of ``entries`` (the sitting's ``page`` entries
+    by id) lists the page it was read at, in ``entry_pages``. An entry whose speaker is
+    another, or whose ``printed`` is not what the Inhaltsverzeichnis gives the Rede
+    (``rid_pages`` by id, ``entry_pages`` by person), is stale and stops the run."""
+    for rede in redes:
+        rid = rede.get("id") or ""
+        entry = entries.get(rid)
+        if entry is None:
+            continue
+        matched.add(rid)
+        where = f"scripts/reviewed_units.json: {sitting} {rid} ({entry['kind']})"
+        redner = rede.find(f"{SPEAKER_MARKER}/redner")
+        owner = redner_key(redner)
+        if owner != entry["redner_id"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the Rede is owned by Redner-ID {owner}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
+        listed = rid_pages.get(rid) or entry_pages.get(rid)
+        printed = f"{listed['page']}{listed['quadrant'] or ''}" if listed else ""
+        if printed != entry["printed"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the Inhaltsverzeichnis gives {printed or 'nothing'}, the entry says {entry['printed'] or 'nothing'}; "
+                "read the place in the PDF again, and drop the entry if the Inhaltsverzeichnis is right")
+        page = reviewed_units.PAGE_RE.fullmatch(entry["page"])
+        entry_pages[rid] = {"page": int(page.group(1)), "quadrant": page.group(2)}
 
 
 def redner_key(redner: ET.Element | None) -> str | None:
@@ -3582,6 +3604,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     loose_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.LOOSE_KINDS}
     unit_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.UNIT_KINDS}
     own_words_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.OWN_WORDS}
+    page_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.PAGE}
     erase_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.ERASE}
     # A list handed here skips reviewed_units._check, which refuses an erase and a withhold entry for one unit.
     both = sorted(reviewed_entries.keys() & erase_entries.keys())
@@ -3595,6 +3618,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     matched_erase: set[str] = set()
     matched_loose: set[str] = set()
     matched_entries: set[str] = set()
+    matched_pages: set[str] = set()
     inventory = raw_rede_inventory(root)
     statuses: dict[str, str] = {}
     split_parts: set[str] = set()
@@ -3640,6 +3664,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             name_diagnostics.setdefault(id(top), []).extend(joined)
         redes = top.findall("rede")
         entry_pages = listed_pages(root, top, rid_pages, inventory, [entry["target_rede_id"] for entry in joined])
+        apply_reviewed_pages(redes, page_entries, rid_pages, entry_pages, matched_pages, sitting)
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         mark_read_units(redes, read_entries, top_format.formats, sitting)
         try:
@@ -3801,7 +3826,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             grant_epoch = 0
             open_exchange = None
             text, paragraphs, unattributed_chars = own_text
-            page_ref = rid_pages.get(rid or "") or entry_pages.get(rid or "")
+            page_ref = entry_pages.get(rid or "") or rid_pages.get(rid or "")
             if page_ref:
                 pages.append(page_ref)
             unit = {
@@ -4020,7 +4045,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             }
         )
 
-    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries)
+    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries
+                       | set(page_entries) - matched_pages)
     if unmatched:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "

@@ -159,15 +159,6 @@ class ListedPageTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(pages(parse(blocks, tops))['ID1'], want)
 
-    # Value: protects=no quadrant the PDF disproves; fails_when=the entries of 18/7 and 18/74 whose quadrant is a misprint
-    #   give their page (docs/source-errors.md E19); why_new=new rule; seam=none
-    def test_an_entry_with_a_misprinted_quadrant_gives_no_page(self):
-        for rid in ('ID1800703600', 'ID1807403700'):
-            with self.subTest(rid):
-                parsed = parse([block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 C', rid=rid), REST_LISTED)],
-                               [top(T5, rede('M1', HEIN, SPEECH), REST)])
-                self.assertIsNone(pages(parsed)['M1'])
-
     # Value: protects=no page where the Sitzungsverlauf contradicts the entry; fails_when=an entry more than one page from
     #   the last page marker before the Rede is used; why_new=new rule; seam=none
     def test_a_page_marker_more_than_one_page_away_refuses_the_entry(self):
@@ -279,6 +270,61 @@ class SplitRedePageTests(unittest.TestCase):
     def test_a_split_off_rede_with_no_entry_has_no_page(self):
         parsed = parse([block(T5, listed('Bernd Gast (CDU/CSU)', '2042 B', rid='ID1'))], [top(T5, self.HOST)])
         self.assertEqual(pages(parsed), {'ID1': {'page': 2042, 'quadrant': 'B'}, 'ID1:2': None})
+
+
+def reviewed_page(rede_id, redner_id, page, printed='', **fields):
+    """A ``page`` entry: where the PDF of the Protokoll prints the beginning of a Rede."""
+    return {**entry(rede_id, redner_id, 'page', '18/26'), 'page': page, 'printed': printed, 'source': 'pdf', 'dip': page, **fields}
+
+
+class ReviewedPageTests(unittest.TestCase):
+    """``page`` entries of scripts/reviewed_units.json (owner decision of 2026-12-23)."""
+
+    UNLISTED = [block(T5, listed('Bernd Gast (CDU/CSU)', '2044 B', rid='ID2'))]
+    TWO = [top(T5, rede('ID1', HEIN, SPEECH), REST)]
+
+    # Value: protects=a Rede the Inhaltsverzeichnis gives no page has the one read in the PDF, and its TOP begins there;
+    #   fails_when=the entry is not applied, or the range misses it; why_new=new kind; seam=reviewed
+    def test_an_entry_gives_a_rede_its_page(self):
+        parsed = parse(self.UNLISTED, self.TWO, [reviewed_page('ID1', HEIN_ID, '2043A')])
+        self.assertEqual(pages(parsed), {'ID1': {'page': 2043, 'quadrant': 'A'}, 'ID2': {'page': 2044, 'quadrant': 'B'}})
+        self.assertEqual(parsed['agenda_items'][0]['page_range']['start'], {'page': 2043, 'quadrant': 'A'})
+
+    # Value: protects=a place the Inhaltsverzeichnis misprints gives way to the PDF's, printed by id or by name (E19: 18/7,
+    #   18/74); fails_when=the misprint stands; why_new=new kind; seam=reviewed
+    def test_an_entry_corrects_the_place_it_says_is_misprinted(self):
+        for case, printed in (('by id', listed('Rosemarie Hein (DIE LINKE)', '2043 D', rid='ID1')),
+                              ('by name', listed('Rosemarie Hein (DIE LINKE)', '2043 D'))):
+            with self.subTest(case):
+                parsed = parse([block(T5, printed, REST_LISTED)], self.TWO, [reviewed_page('ID1', HEIN_ID, '2043B', '2043D')])
+                self.assertEqual(pages(parsed)['ID1'], {'page': 2043, 'quadrant': 'B'})
+
+    # Value: protects=an entry that no longer fits stops the run: another speaker, no such Rede, or the Inhaltsverzeichnis now
+    #   prints a place the entry does not know of; fails_when=it is passed over or applied; why_new=new kind; seam=reviewed
+    def test_an_entry_that_no_longer_fits_stops_the_run(self):
+        now_listed = [block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 A', rid='ID1'), REST_LISTED)]
+        for case, blocks, entry_, message in (
+                ('another speaker', self.UNLISTED, reviewed_page('ID1', BECK_ID, '2043A'), 'Redner-ID 11000001'),
+                ('no such Rede', self.UNLISTED, reviewed_page('ID9', HEIN_ID, '2043A'), 'ID9'),
+                ('printed now', now_listed, reviewed_page('ID1', HEIN_ID, '2043A'), 'gives 2043A, the entry says nothing'),
+                ('printed otherwise', now_listed, reviewed_page('ID1', HEIN_ID, '2043B', '2043D'), 'gives 2043A, the entry says 2043D'),
+                ('misprint gone', self.UNLISTED, reviewed_page('ID1', HEIN_ID, '2043B', '2043D'), 'gives nothing, the entry says 2043D')):
+            with self.subTest(case), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
+                parse(blocks, self.TWO, [entry_])
+
+    # Value: protects=a malformed entry stops before any sitting is read, and one Rede can have a page beside another entry;
+    #   fails_when=a typo is stored or the second entry counts as a double; why_new=new kind; seam=reviewed
+    def test_the_file_check(self):
+        good = reviewed_page('ID1', HEIN_ID, '2043A')
+        for case, bad in (('no quadrant', {**good, 'page': '2043'}), ('no page', {**good, 'page': ''}), ('source', {**good, 'source': 'xml'}),
+                          ('dip', {**good, 'dip': 'S. 2043'}), ('missing key', {k: v for k, v in good.items() if k != 'printed'}),
+                          ('page equals the misprint', {**good, 'printed': '2043A'}), ('no DIP place for source dip', {**good, 'source': 'dip', 'dip': '2044B'})):
+            with self.subTest(case), self.assertRaises(reviewed_units.ReviewedUnitsError):
+                reviewed_units.use([bad])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'twice'):
+            reviewed_units.use([good, {**good, 'page': '2043B'}])
+        parsed = parse(self.UNLISTED, self.TWO, [good, entry('ID1', HEIN_ID, 'erklaerung', '18/26')])
+        self.assertEqual(parsed['agenda_items'][0]['contributions'][0]['source_page'], {'page': 2043, 'quadrant': 'A'})
 
 
 if __name__ == '__main__':

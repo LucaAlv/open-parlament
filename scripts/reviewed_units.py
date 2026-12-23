@@ -111,6 +111,17 @@ entry with a ``kind``:
   the ``reads_as`` of the ``withhold`` entry it replaces, so the erased unit keeps
   that reading; on a Beitrag's key it refuses (``apply_erasures``).
 
+- ``page`` (owner decision of 2026-12-23): where a Rede begins, for one whose place
+  the Inhaltsverzeichnis of the XML does not give or misprints. It names a unit as
+  the parser emits it, beside any other entry that unit has. The entry adds
+  ``page``, page and quadrant (``11696A``); ``source``, where that was read: ``pdf``,
+  the PDF of the Protokoll, or ``dip``; ``dip``, the place or places DIP gives such
+  units of the person in the sitting (``11695D``, comma-separated), empty where it
+  lists none; and ``printed``, the place the Inhaltsverzeichnis prints for the Rede and the
+  PDF disproves (``364C``), empty where it prints none. The build reads no PDF: the entry
+  is the record. If the Inhaltsverzeichnis gives another place than ``printed``, the
+  entry is stale and stops the run (``validate_dip_protocol.apply_reviewed_pages``).
+
 ``redner_id`` is the first Redner-ID of that unit's owner marker; an entry whose
 unit the sitting does not hold, or whose owner differs, stops the run
 (``validate_dip_protocol``): the list, not the source, needs correcting.
@@ -194,7 +205,11 @@ ANNEX_PARAGRAPHS = "annex_paragraphs"
 ANNEX_KINDS = frozenset({ANNEX_REDE, ANNEX_PARAGRAPHS})
 #: An erasure request (ADR 0007): withheld like ``withhold``, with no text kept.
 ERASE = "erase"
-KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
+#: Where a Rede begins whose place the Inhaltsverzeichnis does not give, or misprints.
+PAGE = "page"
+#: Where a ``page`` entry's place was read.
+PAGE_SOURCES = frozenset({"pdf", "dip"})
+KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE, PAGE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
 ENTRY_KEYS = frozenset({"sitting", "rede_id", "redner_id", "kind", "reason"})
 WITHHOLD_ENTRY_KEYS = ENTRY_KEYS | {"reads_as"}
 #: What each turn of a withheld unit is, by marker (see the module docstring); it
@@ -213,6 +228,7 @@ LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 #: Inhaltsverzeichnis entry by id, so its entry names both.
 OPENING_REDE_ENTRY_KEYS = LOOSE_ENTRY_KEYS | {"item", "page"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
+PAGE_ENTRY_KEYS = ENTRY_KEYS | {"page", "printed", "source", "dip"}
 ANNEX_ENTRY_KEYS = ENTRY_KEYS | {"name", "label"}
 ANNEX_PARAGRAPHS_ENTRY_KEYS = ENTRY_KEYS | {"first", "last", "after"}
 ERASE_POSITIONAL_ENTRY_KEYS = ENTRY_KEYS | {"text_sha256"}
@@ -226,6 +242,7 @@ LOOSE_REDE_ID_RE = re.compile(r"^[MB][1-9]\d*$")
 ANNEX_REDE_ID_RE = re.compile(r"^(?:A[1-9]\d*|(?!A\d+$)[A-Za-z0-9]+)$")
 ANNEX_HOST_ID_RE = re.compile(r"^(?!A\d+$)[A-Za-z0-9]+$")
 PAGE_RE = re.compile(r"^([1-9]\d{0,5})([A-D])$")
+DIP_PAGES_RE = re.compile(r"^(?:[1-9]\d{0,5}[A-D](?:, [1-9]\d{0,5}[A-D])*)?$")
 #: The parser keys an erase entry can name (see the module docstring).
 ERASE_REDE_ID_RE = re.compile(r"^(?:[A-Za-z0-9]+(?::\d+)*|nested:[A-Za-z0-9]+(?::\d+)*:\d+"
                               r"|annex:[1-9]\d*:[1-9]\d*|fragestunde:[1-9]\d*:[1-9]\d*)$")
@@ -297,6 +314,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         loose_kind = isinstance(entry, dict) and entry.get("kind") in LOOSE_KINDS
         opening = loose_kind and str(entry.get("rede_id")).startswith("B")
         own_words = isinstance(entry, dict) and entry.get("kind") == OWN_WORDS
+        page_kind = isinstance(entry, dict) and entry.get("kind") == PAGE
         annex_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_REDE
         paragraphs_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_PARAGRAPHS
         erase_kind = isinstance(entry, dict) and entry.get("kind") == ERASE
@@ -314,7 +332,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         keys = (NAME_ENTRY_KEYS if name_kind
                 else OPENING_REDE_ENTRY_KEYS if opening and entry["kind"] == "loose_rede"
                 else LOOSE_ENTRY_KEYS if loose_kind
-                else OWN_WORDS_ENTRY_KEYS if own_words else ANNEX_ENTRY_KEYS if annex_kind
+                else OWN_WORDS_ENTRY_KEYS if own_words else PAGE_ENTRY_KEYS if page_kind else ANNEX_ENTRY_KEYS if annex_kind
                 else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind
                 else WITHHOLD_ENTRY_KEYS | ({TURNS} if turned else set()) if read_withhold else ENTRY_KEYS)
         if not isinstance(entry, dict) or set(entry) != keys:
@@ -324,7 +342,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         for key in keys - {TURNS}:
             if not isinstance(entry[key], str):
                 raise ReviewedUnitsError(f"{label}: {key} must be a string")
-            if not entry[key].strip() and key != "page" and not (key == "redner_id" and entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER):
+            if not entry[key].strip() and key not in ("page", "printed", "dip") and not (key == "redner_id" and entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER):
                 raise ReviewedUnitsError(f"{label}: {key} must be a nonempty string")
         if not SITTING_RE.fullmatch(entry["sitting"]):
             raise ReviewedUnitsError(f"{label}: sitting {entry['sitting']!r} is not WP/NR, e.g. 18/2")
@@ -367,11 +385,19 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         if entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER:
             if entry["redner_id"]:
                 raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry binds no speaker; its redner_id must be empty")
-        elif not (NAME_REDNER_ID_RE if name_kind else REDNER_ID_RE).fullmatch(entry["redner_id"]):
+        elif not (NAME_REDNER_ID_RE if name_kind or page_kind else REDNER_ID_RE).fullmatch(entry["redner_id"]):
             raise ReviewedUnitsError(f"{label}: redner_id {entry['redner_id']!r} is not a Redner-ID, digits only"
-                                     + (", or dip:<n>" if name_kind else ""))
+                                     + (", or dip:<n>" if name_kind or page_kind else ""))
         if own_words and entry["page"] and not PAGE_RE.fullmatch(entry["page"]):
             raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant, e.g. 9337A, nor empty")
+        if page_kind:
+            if not PAGE_RE.fullmatch(entry["page"]) or entry["page"] == entry["printed"]:
+                raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant other than the printed one, e.g. 11696A")
+            if entry["source"] not in PAGE_SOURCES:
+                raise ReviewedUnitsError(f"{label}: source {entry['source']!r} is not one of {', '.join(sorted(PAGE_SOURCES))}")
+            if not DIP_PAGES_RE.fullmatch(entry["dip"]) or (entry["source"] == "dip" and entry["page"] not in entry["dip"].split(", ")):
+                raise ReviewedUnitsError(f"{label}: dip {entry['dip']!r} is not DIP's places, e.g. 11695D or 11648B, 11699B, "
+                                         "the entry's page among them where DIP is its source")
         if entry["kind"] in PRESIDIUM_KINDS and not WHOLE_REDE_ID_RE.fullmatch(entry["rede_id"]):
             raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a whole source <rede>, not the split part {entry['rede_id']!r}")
         if name_kind and not NAME_REDE_ID_RE.fullmatch(entry["rede_id"]):
@@ -385,6 +411,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         # A zu-Protokoll place can hold several written Reden, one per label.
         key = ((entry["sitting"], entry["rede_id"], entry["name"]) if name_kind
                else (entry["sitting"], entry["rede_id"], "loose marker") if loose_kind
+               else (entry["sitting"], entry["rede_id"], PAGE) if page_kind
                else (entry["sitting"], entry["rede_id"], "annex", entry["label"]) if annex_kind
                else (entry["sitting"], entry["rede_id"], entry["kind"], entry["first"]) if paragraphs_kind
                else (entry["sitting"], entry["rede_id"]))
