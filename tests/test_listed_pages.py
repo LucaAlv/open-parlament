@@ -312,6 +312,13 @@ class ReviewedPageTests(unittest.TestCase):
             with self.subTest(case), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, message):
                 parse(blocks, self.TWO, [entry_])
 
+    # Value: protects=the rule of docs/data-methods.md for a name on the line between two quadrants, two of three (label, PDF
+    #   list, DIP); fails_when=the PDF's list wins alone, as for 20/97 Stegner (label and DIP 11733 D, list 11733 C);
+    #   why_new=a wrong quadrant; seam=reviewed list
+    def test_the_label_and_dip_outvote_the_list_of_the_pdf(self):
+        stegner, = [e for e in reviewed_units.load()['20/97'] if e['rede_id'] == 'ID209713400']
+        self.assertEqual((stegner['page'], stegner['dip']), ('11733D', '11733D'))
+
     # Value: protects=a malformed entry stops before any sitting is read, and one Rede can have a page beside another entry;
     #   fails_when=a typo is stored or the second entry counts as a double; why_new=new kind; seam=reviewed
     def test_the_file_check(self):

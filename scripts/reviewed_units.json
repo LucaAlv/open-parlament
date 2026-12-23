@@ -11213,11 +11213,11 @@
       "rede_id": "ID209713400",
       "redner_id": "11005229",
       "kind": "page",
-      "page": "11733C",
+      "page": "11733D",
       "printed": "",
       "source": "pdf",
       "dip": "11733D",
-      "reason": "the Inhaltsverzeichnis entry of this Rede prints no page; the PDF prints the speaker's label there and lists the same place; DIP gives the other half of the column"
+      "reason": "the Inhaltsverzeichnis entry of this Rede prints no page; the PDF prints the speaker's label there, on the line between the quadrants, and DIP gives the same place; the Inhaltsverzeichnis of the PDF gives 11733C"
     },
     {
       "sitting": "20/97",
