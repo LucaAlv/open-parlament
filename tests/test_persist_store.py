@@ -991,6 +991,28 @@ class VoteResultColumnsTests(unittest.TestCase):
                 conn.close()
 
 
+class PrintedDrucksachenRowsTests(unittest.TestCase):
+    # Value: protects=a number a TOP prints as plain text is one xml row with no url, beside at most one api row of the same document; fails_when=the parser repeats a number or persist needs a url; why_new=WP 18-20 TOPs gained printed numbers; seam=persist_report
+    def test_a_printed_number_is_one_xml_row_without_a_url(self) -> None:
+        import test_vote_links as parity
+
+        report = json.loads(json.dumps(parity.OnlineReplayParityTests().online("20/777")))
+        url = "https://dserver.bundestag.de/btd/20/007/2000778.pdf"
+        report["agenda_items"][2]["api"]["linked_drucksachen"] = [
+            {"dokumentnummer": "20/778", "vorgang_id": "v", "herausgeber": "BT", "url": url}]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "pulse.sqlite")
+            try:
+                pulse_store.persist_report(conn, report)
+                rows = [tuple(row) for row in conn.execute(
+                    "SELECT aid.source, d.document_number, aid.url FROM agenda_item_documents aid "
+                    "JOIN documents d ON d.id = aid.document_id JOIN agenda_items ai ON ai.id = aid.agenda_item_id "
+                    "WHERE ai.top_id = 'Zusatzpunkt 3' ORDER BY aid.source, aid.rank")]
+            finally:
+                conn.close()
+        self.assertEqual(rows, [("api", "20/778", url), ("xml", "20/777", None), ("xml", "20/778", None)])
+
+
 class ArchiveColumnsTests(unittest.TestCase):
     """Schema 10 (A4 slice 1): the order and per-item urls the votes archive reads."""
 

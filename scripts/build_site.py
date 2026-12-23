@@ -176,7 +176,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "vote_documents": "Drucksachen, die bei namentlichen Abstimmungen referenziert wurden.",
     "vote_passages": "Antrag- und Entschließungsantrag-Drucksachen, die für eine namentliche Abstimmung als Zitatquelle geprüft wurden, mit dem DIP-Vorgang ohne Zusammenfassung, für den sie stehen, und Rang; zitiert wird nur ein Dokument mit documents.forderung_state extracted.",
     "vote_proceedings": "DIP-Vorgänge, um die es bei einer namentlichen Abstimmung geht, mit Rang; abgeleitet aus ihren Drucksachen, die höchstens zwei Vorgänge nennen, eingeschränkt auf die Vorgänge ihres Tagesordnungspunkts, wo sie sich überschneiden. Keine Zeile oder unvollständig: siehe votes.context_state (not_fetched: ein Vorgang oder eine Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem hier).",
-    "agenda_item_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je Tagesordnungspunkt, abgeleitet aus dem DIP-Sachgebiet der Vorgänge des Tagesordnungspunkts (siehe proceedings.sachgebiet), bei Bedarf über seine Drucksachen; Rang und Herkunft stehen in der Zeile.",
+    "agenda_item_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je Tagesordnungspunkt, abgeleitet aus dem DIP-Sachgebiet der Vorgänge des Tagesordnungspunkts (siehe proceedings.sachgebiet), bei Bedarf über seine Drucksachen oder seinen Haushalts-Einzelplan (bei einem Punkt, der mit einem Einzelplan beginnt, vor den Drucksachen); Rang und Herkunft stehen in der Zeile.",
     "vote_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je namentlicher Abstimmung, abgeleitet aus dem DIP-Sachgebiet ihrer Drucksachen oder ihrer Tagesordnungspunkte; Rang und Herkunft stehen in der Zeile.",
     "vote_fractions": "Summen je Zusammenschluss und namentlicher Abstimmung; leading_vote ist das Mehrheitsvotum, leer bei Gleichstand oder wenn niemand abgestimmt hat.",
     "vote_members": "Einzelne Stimmen von Abgeordneten je namentlicher Abstimmung.",
@@ -1661,7 +1661,7 @@ def load_existing_detail_entries(
         else:
             # The rule's placement, never the one the file kept from an older rule:
             # a dossier rendered without a persist shows what the store holds.
-            vote_links.attribute_votes(report)
+            place_cached_votes(report)
         expected_report_path, page_path, slug = report_paths(output_dir, document_number)
         entries.append(
             {
@@ -2567,13 +2567,22 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     number = normalized_document_number(protocol.get("dokumentnummer")) or ""
     if protocol.get("reviewed_digest") != reviewed_units.sitting_digest(number):
         causes.append("reviewed")
-    if summary.get("vote_inputs_version") != vote_links.INPUTS_VERSION:
+    if vote_links.predates_inputs(report):
         causes.append("votes")
     if summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
         causes.append("cut")
     if summary.get("heading_paragraphs_version") != dip.HEADING_PARAGRAPHS_VERSION:
         causes.append("heading")
     return tuple(causes)
+
+
+def place_cached_votes(report: dict[str, Any]) -> None:
+    """``vote_links.attribute_votes`` for a report as cached, before any re-parse.
+    One stale for "votes" lacks links the current parse makes, so a reviewed drop
+    or flag that does not fit it yet is passed over; the placement after the
+    re-parse (``reparse_cached_xml``) applies and checks every entry, and no stale
+    report reaches the store (``require_parsed_reports``)."""
+    vote_links.attribute_votes(report, skip_unfit=vote_links.predates_inputs(report))
 
 
 def unparsed_reports(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -2646,7 +2655,8 @@ def reparse_cached_xml(
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
-    after the re-parse, which can add or renumber TOPs), and interpret them again
+    after the re-parse, which can add or renumber TOPs), say again which of them
+    hang on none (``dip.restate_unmatched_votes``), and interpret them again
     (what each was about and its outcome), with the chair's announcements from
     that XML where it exists.
     Returns how many reports it re-parsed."""
@@ -2661,7 +2671,8 @@ def reparse_cached_xml(
         if not document_number or not path.exists():
             # No XML to read the chair's announcements from: the votes are still
             # re-read from what the report holds, keeping what the XML once gave.
-            vote_links.attribute_votes(report)
+            place_cached_votes(report)
+            dip.restate_unmatched_votes(report)
             dip.interpret_report_votes(report, None)
             continue
         # By object: a re-parse that adds a TOP renumbers the items around it.
@@ -2708,6 +2719,7 @@ def reparse_cached_xml(
         for item in [report, *(report.get("agenda_items") or [])]:
             attach_speaker_profiles(item, profiles.get(id(item), {}), by_redner_id, (report.get("protocol") or {}).get("id"))
         vote_links.attribute_votes(report)
+        dip.restate_unmatched_votes(report)
         dip.interpret_report_votes(report, parsed["vote_recommendations"])
         reparsed += 1
     return reparsed
@@ -2850,9 +2862,9 @@ VORGANG_FETCH_MAX_FAILURES = 5
 #: which takes two requests (the second confirms the cursor ended), and the pause
 #: goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
 #: second DIP's edge answered 400 with a bot challenge to the whole API for over
-#: an hour (2026-10-04). The first full fill (about 2,400 numbers) took 1,577 s with
-#: one pause per lookup and takes about 45 minutes with two; later builds fetch
-#: only new numbers.
+#: an hour (2026-10-04). Even at this rate DIP stops answering for an hour or more
+#: after a few hundred requests (2026-12-23), so a first fill (about 9,300 numbers)
+#: takes several builds; each saves what it fetched and the next goes on from there.
 NUMBER_LOOKUP_PAUSE = 0.5
 #: Drucksache-number lookups between two saves of the Vorgang cache.
 CACHE_SAVE_EVERY = 100
@@ -3661,6 +3673,13 @@ def _keep_prior_scan_end(report: dict[str, Any], existing_report: dict[str, Any]
         ):
             if counter in prior_summary:
                 summary[counter] = prior_summary[counter]
+        # The carried votes stand where this run's TOPs put them, so which of them
+        # hang on no TOP is said again, from the votes that scan listed. Without
+        # that list the prior count stays: it may hold votes the report does not.
+        candidates = ((existing_report or {}).get("api_records") or {}).get("roll_call_vote_candidates")
+        if candidates:
+            report.setdefault("api_records", {})["roll_call_vote_candidates"] = copy.deepcopy(candidates)
+            dip.restate_unmatched_votes(report)
 
 
 def annotate_report_acquisition(
@@ -5778,15 +5797,20 @@ VOTE_LINK_REVIEW_MARKER = "<!-- vote-link-review: generated at export from scrip
 
 #: The source of the sample the review drew; a later sheet holds links of sittings added since.
 VOTE_LINK_SAMPLE_SOURCE = "sheet 2026-11-21"
+#: The source of the links reviewed when the rule began to read the Drucksachen a
+#: Plenarprotokoll only prints: links of old sittings, not of sittings added since.
+VOTE_LINK_PRINTED_SOURCE = "sheet 2026-12-23"
 
 
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
-    links the rule change added and those reviewed for sittings added later, all
-    counted from the entries."""
+    links the rule change added, those reviewed for sittings added later and those
+    reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
-    later = [entry for entry in entries if entry.source.startswith("sheet ") and entry.source != VOTE_LINK_SAMPLE_SOURCE]
+    printed = [entry for entry in entries if entry.source == VOTE_LINK_PRINTED_SOURCE]
+    later = [entry for entry in entries if entry.source.startswith("sheet ")
+             and entry.source not in (VOTE_LINK_SAMPLE_SOURCE, VOTE_LINK_PRINTED_SOURCE)]
     right = sum(1 for entry in sheet if entry.verdict == "right")
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
@@ -5809,6 +5833,12 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
                  f"KI-Agenten (Claude Opus): {later_right} richtig, {len(later) - later_right} falsch")
         unmade = sum(1 for entry in later if entry.action == "rule")
         text += f"; die Regel stellt {unmade} davon nicht mehr her." if unmade else "."
+    if printed:
+        printed_right = sum(1 for entry in printed if entry.verdict == "right")
+        text += (f" Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden {len(printed)} Verknüpfungen "
+                 "früherer Sitzungen geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent "
+                 "(Claude Opus) las die Belege, die Projektleitung bestätigte die Urteile: "
+                 f"{printed_right} richtig, {len(printed) - printed_right} falsch.")
     dropped = sum(1 for entry in entries if entry.action == "drop")
     flagged = sum(1 for entry in entries if entry.action == "flag")
     if dropped or flagged:
@@ -13150,7 +13180,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Maßgebliches Protokoll</span>
             <h3>Bundestag Plenarprotokoll XML</h3>
-            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und in der Sitzung genannte Drucksachen werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP.</p>
+            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP.</p>
             <a href="https://search.dip.bundestag.de/api/v1/plenarprotokoll">DIP Plenarprotokoll API</a>
           </article>
           <article class="source-card">
@@ -13188,7 +13218,7 @@ def render_sources_page(
           <li><strong>Meiste Reden</strong><span>Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. Beiträge, die keine Reden sind, gehen nicht ein.</span></li>
           <li><strong>Redner und Fraktionen</strong><span>Aus den Redner-Knoten im XML-Protokoll gelesen. Regierungsrollen werden angezeigt, wenn das XML eine Rolle statt einer Fraktion liefert.</span></li>
           <li><strong>Abgeordnetenprofile</strong><span>Jeder Name verlinkt das passende Profil auf abgeordnetenwatch.de. Zugeordnet wird über die Bundestags-Redner-ID, ersatzweise über Name und Fraktion; nur eindeutige Treffer werden verlinkt, mehrdeutige bleiben ohne Link.</span></li>
-          <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die direkt im Protokoll verlinkt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
+          <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die im Protokoll unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
           <li><strong>Abstimmungspanels</strong><span>Werden nur angezeigt, wenn eine namentliche Abstimmung am selben Datum über überlappende Drucksachennummern einem Tagesordnungspunkt zugeordnet werden kann.</span></li>
           <li id="ki-zusammenfassungen"><strong>KI-Zusammenfassungen</strong><span>Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.</span></li>
           {database_method_item}

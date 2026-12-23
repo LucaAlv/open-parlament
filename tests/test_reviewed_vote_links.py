@@ -10,7 +10,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import _support  # noqa: F401
+import _support
+import build_site
+import vote_links
 import reviewed_vote_links as reviewed
 from reviewed_vote_links import ReviewedVoteLinksError, Sitting
 
@@ -122,10 +124,10 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 436)
+        self.assertEqual(len(entries), 468)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 382, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "plan vote-pr-c": 20})
+                         {("right", "-"): 412, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -372,6 +374,54 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(reviewed.apply("21/45", self.ITEMS, placed, [self.entry(0, protocol="21/44")]), (placed, []))
 
 
+class StaleReportTests(unittest.TestCase):
+    """An acting entry on a link only a printed number makes, met by a report from before those were read."""
+
+    # Value: protects=a verdict on a link only the new parse makes does not stop the run that would re-parse the report; fails_when=load_existing_detail_entries applies the entries strictly to a report stale for "votes"; why_new=the loader places votes before the re-parse; seam=load_existing_detail_entries, reparse_cached_xml
+    def test_a_drop_on_a_link_the_stale_report_lacks_acts_after_the_reparse(self) -> None:
+        import test_vote_links as parity
+
+        case = parity.OnlineReplayParityTests()
+        entry = raw(protocol="20/999", vote_id="1", top_id="Zusatzpunkt 3", heading_starts="Beratung des Antrags", page_start=None,
+                    verdict="wrong", action="drop", note="nicht dazu")
+        entries = reviewed.check({"entries": [entry]})
+        old = _support.stamp_reviewed(case.before_the_change("20/777"))
+        current = copy.deepcopy(old)
+        current["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION
+
+        def load(report: dict) -> dict:
+            with tempfile.TemporaryDirectory() as tmp:
+                data = Path(tmp) / "data"
+                data.mkdir()
+                (data / "plenarprotokoll-20-999.json").write_text(json.dumps(report), encoding="utf-8")
+                [loaded] = build_site.load_existing_detail_entries(Path(tmp), [{"dokumentnummer": "20/999"}])
+            return loaded["report"]
+
+        with reviewed.using(entries):
+            loaded = load(old)
+            self.assertEqual([vote["id"] for vote in loaded["sitting_votes"]], ["1"])
+            replayed = case.replay(loaded)
+            links, reviews = vote_links.reviewed_links(replayed)
+            self.assertEqual((links["1"], [review.entry.key for review in reviews]), (({}, "none"), [entries[0].key]))
+            self.assertEqual(replayed["api_records"]["unmatched_roll_call_vote_ids"], ["1"])
+            with self.assertRaisesRegex(ReviewedVoteLinksError, "the rule does not make this link"):
+                load(current)
+        with reviewed.using([]):
+            self.assertEqual(vote_links.links(replayed)["1"], ({2: "drucksache_xml"}, "match"))
+
+    # Value: protects=a stale report without a cached XML is refused with the command that fetches it, not with "delete the entry"; fails_when=the no-XML branch of reparse_cached_xml applies the entries strictly; why_new=sibling path of the loader; seam=reparse_cached_xml
+    def test_a_stale_report_without_xml_is_refused_for_its_xml(self) -> None:
+        import test_vote_links as parity
+
+        entry = raw(protocol="20/999", vote_id="1", top_id="Zusatzpunkt 3", heading_starts="Beratung des Antrags", page_start=None,
+                    verdict="wrong", action="drop", note="nicht dazu")
+        old = [{"report": _support.stamp_reviewed(parity.OnlineReplayParityTests().before_the_change("20/777"))}]
+        with reviewed.using(reviewed.check({"entries": [entry]})), tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build_site.reparse_cached_xml(Path(tmp), old), 0)
+            with self.assertRaisesRegex(build_site.CachedReportError, "no cached XML"):
+                build_site.require_parsed_reports(old)
+
+
 class ReviewParagraphTests(unittest.TestCase):
     """What DATA.md says about who reviewed the links must match the entries."""
 
@@ -389,7 +439,8 @@ class ReviewParagraphTests(unittest.TestCase):
     def test_the_paragraph_keeps_later_sittings_out_of_the_sample(self) -> None:
         import build_site as b
 
-        later = [entry for entry in reviewed.load() if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c")]
+        later = [entry for entry in reviewed.load()
+                 if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c", "sheet 2026-12-23")]
         self.assertTrue(all(entry.reviewer.startswith("Claude Opus") for entry in later))
         text = b.vote_link_review_paragraph(reviewed.load())
         self.assertIn("408 Verknüpfungen einer Stichprobe", text)
@@ -400,11 +451,24 @@ class ReviewParagraphTests(unittest.TestCase):
         sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
         self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
 
+    # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
+    def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:
+        import build_site as b
+
+        text = b.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden 32 Verknüpfungen früherer Sitzungen "
+                      "geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent (Claude Opus) las die "
+                      "Belege, die Projektleitung bestätigte die Urteile: 30 richtig, 2 falsch.", text)
+        self.assertIn("Als Einzelfall sind 2 Verknüpfungen entfernt, als nicht sicher geprüft sind 0 markiert", text)
+        without = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-23"]
+        self.assertNotIn("gedruckten Drucksachen", b.vote_link_review_paragraph(without))
+
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:
         import build_site as b
 
-        self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(reviewed.load()))
+        quiet = [entry for entry in reviewed.load() if entry.action not in ("drop", "flag")]
+        self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(quiet))
         acting = reviewed.check({"entries": [raw(verdict="wrong", action="drop", note="nicht dazu"),
                                              raw(vote_id="981", action="flag", note="unsicher")]})
         self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft ist 1 markiert",

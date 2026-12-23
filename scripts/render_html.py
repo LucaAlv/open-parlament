@@ -2995,8 +2995,8 @@ def top_documents(item: dict[str, Any]) -> list[tuple[tuple[str, str], str, str 
     then the papers DIP links to the TOP's positions that no XML reference names.
     Persist stores the same two sources per TOP (``persist_agenda_documents``).
     The XML is authoritative, so its link wins for a number both name. WP 18/19
-    and many WP 20 protocols tag no Drucksache in the XML; their TOPs list the
-    DIP papers alone."""
+    and many WP 20 protocols print their Drucksachen without a link; such a
+    number takes the link DIP gives the same paper under the TOP, else it has none."""
     documents: dict[tuple[str, str], tuple[str, str | None]] = {}
     sources = [(doc, "bundestag-xml") for doc in derive.xml_drucksachen(item)]
     sources += [(doc, "bundestag-dip") for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
@@ -3582,8 +3582,9 @@ def render_html(
         report, cache, votes_component_ctx["vote_contexts"]
     )
     # The reviewed drops and flags of the sitting's vote links, which each vote's panel names.
+    # A plain --offline build also renders a report that waits for its re-parse, placed the same way (place_cached_votes).
     link_reviews: dict[str, list[Any]] = {}
-    for review in vote_links.reviewed_links(report)[1]:
+    for review in vote_links.reviewed_links(report, skip_unfit=vote_links.predates_inputs(report))[1]:
         link_reviews.setdefault(review.entry.vote_id, []).append(review)
     votes_component_ctx["link_reviews"] = link_reviews
     item_keys = agenda_keys(items)
