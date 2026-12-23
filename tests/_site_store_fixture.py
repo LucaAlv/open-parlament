@@ -92,3 +92,11 @@ def archive_rows(entries: list[dict[str, Any]], vorgang_cache: dict[str, Any] | 
     with tempfile.TemporaryDirectory() as tmp:
         output_dir = Path(tmp) / "site"
         return site.votes_archive_rows(build_site_store(output_dir, persistable(entries), vorgang_cache=vorgang_cache))
+
+
+def archive_page(rows: list[dict[str, Any]], newest: Any = None) -> str:
+    """The page votes/index.html as the build writes it for ``rows``. ``newest`` is
+    the newest Sitzung for the Stand line, or None as in a build without a store."""
+    with tempfile.TemporaryDirectory() as tmp:
+        written = site.write_votes_archive_page(Path(tmp), rows, newest)
+        return Path(written["index_path"]).read_text(encoding="utf-8")

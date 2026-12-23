@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.24.0] - 2026-12-23
+## [0.49.26.0] - 2026-12-23
 
 The data now answers what each party group in the Bundestag speaks about, year by year. A seventh ready-made query gives the share of every policy field in a group's speeches, with the share for the whole chamber beside it. For example, 34.7 % of the characters the SPD group spoke in 2026 fall on economy and finance, against 34.5 % for all groups. Years with gaps in the record are marked: 8 of the 17 periods. No figure moves. The export format goes from 40 to 41, because the export gains a table.
 
@@ -16,6 +16,81 @@ The data now answers what each party group in the Bundestag speaks about, year b
 ### Changed
 
 - **The codebook says what the shares can and cannot show.** A policy field belongs to the agenda item, not to what was said, and all groups speak on the same agenda. The shares therefore show how attention changes over time better than what one group emphasises.
+
+## [0.49.25.0] - 2026-12-23
+
+The daily update no longer stops for every sitting because the Bundestag published one changed file it cannot read, and a build can no longer write older data over a store that was replaced while it ran. The daily update has not run yet, so no known data was affected. No figure moves.
+
+### Changed
+
+- **A changed file the build cannot read no longer holds up the new sittings.** If the site already has a report of that sitting, it keeps the report and goes on with the others. It names the sitting as `source_refused` at the end and exits with code 1. A new sitting that cannot be read still stops the update.
+- **The daily update tells you when it cannot fetch a stored sitting again.** After an update that went in, a notification names a sitting whose file was refused the first time it happens, and one the source does not deliver after three weeks. You get it once until the sitting is fetched again.
+
+### Fixed
+
+- **A build stops when another process replaced the store it started from.** It reads its reports first and writes minutes later. If the daily update put a newer store in place in between, the build could write its older reports, or a whole older store, over the newer one without an error. It now stops, leaves the newer store as it is and tells you to run the command again.
+- **A speaker role the build does not know is caught before the sitting is saved.** The new report used to replace the older one first, and only then did the build stop.
+- **A lock folder that cannot be used is reported in one line** instead of a Python traceback.
+
+## [0.49.24.0] - 2026-12-23
+
+The working file of each sitting now keeps an agenda item's heading line by line as the Bundestag prints it, with the procedure, the title and the document numbers apart. Before, some of these lines were joined into one string and the rest were dropped, so nothing said where part b) begins or which line is the title. The sitting pages look the same for now, and a later change will use the lines to make long headings readable. No figure moves: the joined heading is the same for all 8,309 agenda items in 813 sittings.
+
+### Added
+
+- **Each printed line of an agenda item's heading, with its kind.** The sitting's JSON file lists them in order as `heading_paragraphs`, with the tabs that show which part belongs to which, where the print has them. Lines that stand inside a speech are left out. The list is empty for 366 agenda items. In five of them (sittings 19/1, 19/9 and 19/19) the heading stands only inside a speech.
+
+### Changed
+
+- **On the pages of bills, the block "Erfasste Quelldaten" now includes the new list.** It prints whole agenda items, and so does `data/bills.json`, which grows from 607.9 to 612.7 MB.
+- **Sitting files made before this version are read again from their XML.** Run the build once with `--offline --repersist`, or wait for the next daily update. A build that meets an old file says so.
+
+## [0.49.23.0] - 2026-12-23
+
+The Abstimmungen page is the first one in the new design. It lists the same votes with the same links as before, now with the shared frame, colours and fonts that the other pages get later. Dates read 11.12.2026 instead of 2026-12-11, and the page names the newest sitting in its data. No figure moves.
+
+### Added
+
+- **The page says how fresh its data is.** A line under the header names the newest sitting in the database and its date, and the browser adds how long ago that was.
+- **A way back when no vote matches.** If the chosen filters leave nothing, the page says so and offers "Auswahl aufheben".
+
+### Changed
+
+- **The Abstimmungen page uses the shared design.** Its own styles and its own filter script are gone. The two filters stay buttons that can be combined, an exception that `DESIGN.md` now records.
+- **Results and policy fields stand as words.** "Angenommen" and "Abgelehnt" are bold text on this page, no longer green and red labels, and the policy fields under a vote have lost their frames.
+- **The page has the new navigation.** Six links are always visible, also on a phone. "Wochenübersicht" is now called "Aktuell", and the pages on sources and on how the Bundestag works moved to the foot of the page. The other pages keep the old header until they move.
+- **Vote titles are links in a list, no longer headings.** Screen readers can no longer jump from vote to vote by heading. Whether they become headings again is decided before the next list page moves.
+
+## [0.49.22.0] - 2026-12-23
+
+One roll-call vote was shown with the wrong outcome. On 30 November 2023 the Bundestag followed its committee and rejected the AfD's motion against the EU buildings directive (Drucksache 20/9305) by 550 to 63. The site said "Beschlussempfehlung: Angenommen" and the data gave the motion's outcome as accepted. Both now say it was rejected. This is the only one of 742 votes that changes: rejected motions and bills go from 326 to 327, accepted ones from 391 to 390.
+
+### Fixed
+
+- **A vote after the point where a Protokoll file stops now gets the decision the Bundestag's documentation system (DIP) records for it.** Some of the Bundestag's files end in the middle of a long sitting. The votes after that point belong to no agenda item in the file, and DIP's record of them was stored but never read. It is now read for every sitting, the same way in the daily update and in a rebuild from stored files.
+
+## [0.49.21.0] - 2026-12-23
+
+When a sitting's official file stops early, the Puls page's weekly radar uses the Bundestag's own database to show that a law was first debated after that point. It could lose such a debate without a word when the file still printed a different law with a similar name. It now leaves a debate out only when the file really prints it. No figure moves: across the 34 sittings whose file stops early, the same 604 entries are kept and the same one is left out, in sitting 19/55.
+
+### Fixed
+
+- **A law with a similar name no longer hides another law's first debate.** A printed bill to change the income tax act and the VAT act used to swallow a later bill to change only the income tax act. The same holds where the printed law is the numbered "Second Act" of that name, amends the named law, or carries a subtitle.
+- **A debate counts as printed only on firm evidence.** Either the printed heading carries the full title, or the titles are alike and both name the same Bundestag document.
+
+## [0.49.20.0] - 2026-12-22
+
+The daily count of page views now works on the real web server. Before, it could not read a single line there, because the server writes the browser's name in another place than its manual shows. Every request would have been left out, and the log is gone after seven days. In a trial on the server it read three days of requests without an error. The site itself is not online yet. No figure moves.
+
+### Fixed
+
+- **The daily page-view count reads the server's log as it really is.** It takes the browser's name from the field `user_agent`. A line without that field is still reported instead of being counted wrongly.
+
+### Changed
+
+- **The Datenschutz page names the host of the contact mailbox.** It also says that the daily totals can keep a mistyped address as it was typed, if it looks like a page of the site.
+- **The record of processing covers the website.** It names the host, the contract with it, the shortened access log, the host's own logs with full IP addresses for seven days, and the totals that are kept.
+- **README explains the other web addresses.** All of them lead to the same page on `open-parlament.de`.
 
 ## [0.49.19.0] - 2026-12-20
 

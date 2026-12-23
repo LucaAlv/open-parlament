@@ -107,7 +107,7 @@ class StaleCachedReportTests(unittest.TestCase):
         # SPD (tie) and CDU/CSU (nobody voted) have none; FDP's Ja is a plurality
         # below half of the votes, which the chip's stricter Ja-Mehrheit rejects.
         self.assertEqual(rows[0]["fraction_positions"], {"FDP": "tie"})
-        markup = build.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertNotIn('data-fraktion-chip="SPD"', markup)
         self.assertNotIn('data-fraktion-chip="CDU/CSU"', markup)
 

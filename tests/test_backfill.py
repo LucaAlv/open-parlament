@@ -8,6 +8,7 @@ catalog plus every cached dossier, refreshing only the acquired sittings.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import io
 import json
@@ -399,6 +400,89 @@ def cut_output(root: Path, xml: bytes = b"<dbtplenarprotokoll/>", **record: str)
     write_cached(output_dir, report)
     build.xml_cache_path(output_dir, "21/1").write_bytes(xml)
     return output_dir
+
+
+
+class RefusedSourceTests(unittest.TestCase):
+    """A fetched file the build refuses: of a sitting the site holds, and of a new one."""
+
+    def setUp(self) -> None:
+        RetainedScopeTests.setUp(self)
+        self.catalog.insert(0, catalog_protocol("21/4", "pp-4", "2026-06-14"))
+        self.xml = self.output_dir / "data" / "xml" / "plenarprotokoll-21-1.xml"
+        self.xml.parent.mkdir()
+        self.xml.write_text("<old/>", encoding="utf-8")
+        self.old_report = self.output_dir / "data" / "plenarprotokoll-21-1.json"
+
+    def rows(self, number: str) -> list[tuple]:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            return conn.execute(
+                "SELECT s.id, s.fraktion, s.text FROM speeches s JOIN protocols p ON p.id = s.protocol_id "
+                "WHERE p.document_number = ? ORDER BY s.id", (number,)).fetchall()
+
+    def run_main(self, source: dict[str, object]) -> tuple[int, str]:
+        """An online build that fetches 21/1 and 21/4; ``source`` says what each file gives."""
+        def build_report(args, protocol):
+            args.xml_sink["text"] = "<new/>"
+            outcome = source[protocol["dokumentnummer"]]
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir),
+                "--document-number", "21/1", "--document-number", "21/4"]
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)),
+            mock.patch.object(build.dip, "build_report", side_effect=build_report),
+            mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+            mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+            mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+        ):
+            return build.main(), stderr.getvalue()
+
+    @staticmethod
+    def with_unmapped_role(n: int) -> dict:
+        report = report_for(n, acquisition={**COMPLETE_VOTES, "records": 1})
+        report["agenda_items"][0]["xml_speakers"][0]["speaker"]["role"] = "Oberaufseher"
+        return report
+
+    # Value: protects=one old sitting whose file is refused keeps its report, XML and rows, and the new sitting still reaches the store; fails_when=the refusal ends the run, the old report is dropped or overwritten, or the run exits 0; why_new=a refused old sitting kept every new one out (TODOS "Scheduled data-release workflow"); seam=main over a real store, dip.build_report faked
+    def test_a_refused_old_sitting_keeps_its_report_while_the_new_one_is_stored(self) -> None:
+        for name, outcome in (
+            ("refused file", build.dip.DipError("21/1: protocol source rejected: why", source_rejected=True)),
+            ("unmapped role", self.with_unmapped_role(1)),
+        ):
+            with self.subTest(name):
+                self.setUp()
+                before = self.rows("21/1"), json.loads(self.old_report.read_text(encoding="utf-8"))
+                code, stderr = self.run_main({"21/1": outcome, "21/4": report_for(4, acquisition=COMPLETE_VOTES)})
+                self.assertEqual(code, 1, stderr)
+                self.assertTrue(self.rows("21/4"))
+                self.assertEqual((self.rows("21/1"), json.loads(self.old_report.read_text(encoding="utf-8"))), before)
+                self.assertEqual(self.xml.read_text(encoding="utf-8"), "<old/>")
+                self.assertIn("[summary] 1 of 2 sitting(s) not acquired:\n  source_refused: 21/1\n", stderr)
+                self.assertNotIn("once DIP answers", stderr)
+                self.assertNotIn("store is untouched", stderr)  # it was replaced
+
+    # Value: protects=a new sitting nobody can vouch for stops the run with one line and leaves nothing of it on disk; fails_when=the refusal escapes as a traceback, or its report stays in data/ and blocks the next replay; why_new=an unmapped role was found only at the rebuild, after the report was written; seam=main over a real store, dip.build_report faked
+    def test_a_refused_new_sitting_ends_the_run_with_one_error_line(self) -> None:
+        for name, outcome, expected in (
+            ("unmapped role", self.with_unmapped_role(4), "ERROR [sprechrolle]: 1 speaker role(s) map to no Sprechrolle"),
+            ("reviewed list", build.reviewed_units.ReviewedUnitsError("reviewed_units.json entry 3: why"), "ERROR [reviewed-units]: reviewed_units.json entry 3: why"),
+        ):
+            with self.subTest(name):
+                self.setUp()
+                before = self.database.read_bytes()
+                code, stderr = self.run_main({"21/1": report_for(1, acquisition=COMPLETE_VOTES), "21/4": outcome})
+                self.assertEqual(code, 1, stderr)
+                self.assertEqual([line for line in stderr.splitlines() if "error" in line.lower()], [stderr.splitlines()[-1]])
+                self.assertIn(expected, stderr.splitlines()[-1])
+                self.assertEqual(self.database.read_bytes(), before)
+                self.assertFalse((self.output_dir / "data" / "plenarprotokoll-21-4.json").exists())
+                self.assertFalse((self.output_dir / "data" / "xml" / "plenarprotokoll-21-4.xml").exists())
 
 
 class BackfillSelectionTests(unittest.TestCase):

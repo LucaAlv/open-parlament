@@ -90,7 +90,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from dataclasses import dataclass
-from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
@@ -125,8 +125,8 @@ import release_version
 import sitzungskalender
 import week_radar_feed
 from stable_ids import (
-    KEY_VERSION, canonical_dip_person_id, key_prefix, roster_occurrence_id, source_index, speech_occurrence_id,
-    speech_rede_id,
+    KEY_VERSION, canonical_dip_person_id, document_sort_key, key_prefix, roster_occurrence_id, source_index,
+    speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -139,8 +139,10 @@ from features import (
 )
 from features import loader as feature_loader
 from features import votes as votes_feature
+from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
+from render.pages import votes_archive
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -258,8 +260,10 @@ def build_dossiers_with_progress(
 ) -> list[dict[str, Any]]:
     """Build dossiers sequentially while emitting human-readable progress to stderr.
 
-    A source refusal stops the build (D4). The sittings of
-    ``--exclude-document-number`` (D2) never reach this loop."""
+    A refused source stops the build (D4) unless the site already holds a report
+    of the sitting: then the sitting is left out like one the source did not
+    deliver, and that report stays. The sittings of ``--exclude-document-number``
+    (D2) never reach this loop."""
     # Dossier building is the slow part of a build (XML download, DIP lookups,
     # roll-call scraping, optionally LLM calls), so each sitting gets a
     # numbered start/finish line on stderr. Failures print the elapsed time
@@ -285,13 +289,16 @@ def build_dossiers_with_progress(
         print(f"[dossiers] [{index}/{total}] {action}: {label}.", file=sys.stderr, flush=True)
         try:
             entry = build_dossier(protocol, existing_report)
-        except dip.DipError as exc:
+        # main has checked the reviewed list itself, so a ReviewedUnitsError here is
+        # about this sitting's file, and so is an unmapped role.
+        except (dip.DipError, derive.SprechrolleError, reviewed_units.ReviewedUnitsError) as exc:
             elapsed = time.monotonic() - started
-            if exc.source_rejected:
-                raise  # D4: no staged store may replace accepted data after source refusal.
-            protocol["dossier_failure_reasons"] = ["source_unavailable"]
+            refused = not isinstance(exc, dip.DipError) or exc.source_rejected
+            if refused and existing_report is None:
+                raise  # D4: a refused new sitting stops the build; nothing stands in for it.
+            protocol["dossier_failure_reasons"] = ["source_refused" if refused else "source_unavailable"]
             print(
-                f"[dossiers] [{index}/{total}] Skipped unavailable {label} after {elapsed:.1f}s: {exc}",
+                f"[dossiers] [{index}/{total}] {'Refused' if refused else 'Skipped unavailable'} {label} after {elapsed:.1f}s: {exc}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -912,8 +919,8 @@ def without_recorded_exclusions(output_dir: Path, entries: list[dict[str, Any]])
 # What the offline render adds to a coverage refusal (A4 slice 0 review, d): an
 # online update into the same directory writes its reports before its staged
 # rebuild swaps the store, and its exclusion record right after, so a render in
-# between sees a gap the update is about to close. The writer lock covers only the rebuild,
-# not the fetch before it, so a lock probe would miss most of that window.
+# between sees a gap the update is about to close. The writer lock covers each write,
+# not the fetches between them, so a lock probe would miss most of that window.
 CONCURRENT_UPDATE_NOTE = (
     "If an online update into this directory is still running, wait for it to finish, then re-run: "
     "it writes its reports before it replaces the store and its exclusions right after."
@@ -1020,15 +1027,20 @@ def acquisition_summary_lines(
     lines = [f"[summary] {len(skipped)} of {len(protocols)} sitting(s) not acquired:"]
     for reason, numbers in sorted(by_reason.items()):
         lines.append(f"  {reason}: {', '.join(numbers)}")
-    failing = any(reason != "excluded" for reason in by_reason)
+    failing = by_reason.keys() - {"excluded"}
     if dip_stopped:
         lines.append(
             f"  DIP stopped answering ({dip_stopped}); the run asked it nothing more, so the sittings after "
             "the stop were not tried. DIP's block lasts hours: wait before re-running."
         )
-    if failing:
+    if "source_refused" in failing:
+        lines.append(
+            "  Fix: source_refused keeps the cached report; the \"Refused\" line of the sitting above says what the build "
+            "does not accept. Re-running helps only once the parser, a reviewed list or the published file has changed."
+        )
+    if failing - {"source_refused"}:
         lines.append("  Fix: re-run the same command once DIP answers; acquired sittings are kept.")
-    return lines, failing
+    return lines, bool(failing)
 
 
 def _first_numbers(numbers: list[str], limit: int = 3) -> str:
@@ -1796,6 +1808,70 @@ class DatabaseRebuildError(Exception):
     previous store stays."""
 
 
+class StoreReplacedError(RuntimeError):
+    """Another process replaced the store, or the output directory, after this
+    build began to read; what the build read is older than what is there now."""
+
+
+class StoreStamp:
+    """Which store and output directory a build reads beside.
+
+    A build reads caches and reports for minutes before it writes, and cannot hold
+    the writer lock that long. So it takes a stamp before its first read and
+    compares it in the same hold of the lock as each write. Every writer replaces
+    the store by a rename (``_replace_store``) or exchanges the whole directory
+    (``update_store.exchange``), so the file's device, inode, size and mtime, and
+    the directory's inode, tell the old from the new. An online build that has saved
+    reports but not yet rebuilt the store changes neither, so it goes unnoticed (TODOS).
+
+    With ``--database-path`` outside the output directory an update of that
+    directory holds another lock; there only the comparison protects, not the lock."""
+
+    def __init__(self, database_path: Path, output_dir: Path) -> None:
+        self._database_path, self._output_dir = Path(database_path).resolve(), Path(output_dir).resolve()
+        self._store, self._directory = self._store_now(), self._directory_now()
+
+    def _store_now(self) -> tuple[int, ...] | None:
+        try:
+            info = self._database_path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+    def _directory_now(self) -> tuple[int, int] | None:
+        try:
+            info = self._output_dir.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        return info.st_dev, info.st_ino
+
+    def require_unchanged(self) -> None:
+        for path, then, now in ((self._database_path, self._store, self._store_now()),
+                                (self._output_dir, self._directory, self._directory_now())):
+            if then != now:
+                raise StoreReplacedError(
+                    f"{path} was replaced by another process while this build was running, so what the build had read "
+                    "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+
+    def renew(self) -> None:
+        """After this build's own replacement of the store, still under the lock.
+        The build never replaces the directory, so its stamp stays the first one."""
+        self._store = self._store_now()
+
+    @contextlib.contextmanager
+    def locked(self) -> Iterator[None]:
+        """The writer lock over an unchanged store. Neither blocking nor reentrant:
+        no rebuild, facts engine or second ``locked`` inside. A lock directory that
+        cannot be used is a RegistryError too, which main prints as one line."""
+        with contextlib.ExitStack() as held:
+            try:
+                held.enter_context(registry.writer_lock(self._database_path))
+            except OSError as exc:
+                raise registry.RegistryError(str(exc)) from exc
+            self.require_unchanged()
+            yield
+
+
 # What a failed data pipeline (export, facts, staged store write) raises: main
 # reports each as one error: line and exit 1, offline and online alike.
 PIPELINE_ERRORS = (RuntimeError, OSError, ValueError, json.JSONDecodeError, DatabaseRebuildError, sqlite3.Error)
@@ -1908,7 +1984,7 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
                                   today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
-                                  without_stammdaten=False) -> Rebuilt:
+                                  without_stammdaten=False, stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
 
     Holds the writer lock; carries the person registry and previous facts forward;
@@ -1928,17 +2004,25 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     and the Stand alike. With no file cached, a store built with one is not
     replaced unless ``without_stammdaten`` (``--without-stammdaten``) says to
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
-    cached file."""
+    cached file.
+
+    ``stamp`` is the store ``entries`` were read beside: another one in its place
+    raises StoreReplacedError before anything is staged."""
     # One spelling for the lock, the staging directory and the swap: a rebuild
     # through a symlink to the store replaces the store, not the link.
     database_path = Path(database_path).resolve()
     try:
         with registry.writer_lock(database_path):
-            return _rebuild_database_from_entries(database_path, entries,
+            if stamp is not None:
+                stamp.require_unchanged()
+            rebuilt = _rebuild_database_from_entries(database_path, entries,
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
                 vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
                 without_stammdaten=without_stammdaten)
+            if stamp is not None:
+                stamp.renew()
+            return rebuilt
     except (registry.RegistryError, sqlite3.Error, OSError, facts.FactsError) as exc:
         raise DatabaseRebuildError(str(exc)) from exc
 
@@ -2463,7 +2547,9 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     records one, so its absence proves nothing about the list), "votes" when it
     was parsed before the vote-link rule read what it reads now from the XML
     (``vote_links.INPUTS_VERSION``), "cut" when it was read before the rule
-    that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16).
+    that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
+    "heading" when its ``heading_paragraphs`` are missing or read another way
+    (``dip.HEADING_PARAGRAPHS_VERSION``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2477,6 +2563,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("votes")
     if summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
         causes.append("cut")
+    if summary.get("heading_paragraphs_version") != dip.HEADING_PARAGRAPHS_VERSION:
+        causes.append("heading")
     return tuple(causes)
 
 
@@ -2498,6 +2586,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("reviewed", "were parsed under other entries of scripts/reviewed_units.json than it holds now"),
         ("votes", f"predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION})"),
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
+        ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2762,7 +2851,7 @@ CACHE_SAVE_EVERY = 100
 
 
 def refresh_vorgang_cache(
-    client: Any, entries: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path
+    client: Any, entries: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path, *, stamp: StoreStamp | None = None
 ) -> dict[str, int]:
     """Fetch the Vorgänge and Drucksache numbers the Politikfelder still need, into
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
@@ -2771,7 +2860,8 @@ def refresh_vorgang_cache(
     Sachgebiet (DIP may have filled it since). Ids go first: when they show the
     API is down, the number lookups are not tried. A failed
     call leaves a cache miss, which the Politikfelder store as ``not_fetched``; the
-    build warns and goes on. Returns the fetch counts.
+    build warns and goes on. Each save checks ``stamp``: an older cache in a newer
+    site would make its next replay refuse. Returns the fetch counts.
     """
     reports = [entry["report"] for entry in entries]
     stats = {"vorgaenge": 0, "vorgaenge_failed": 0, "nummern": 0, "nummern_failed": 0, "shape_errors": 0,
@@ -2786,7 +2876,8 @@ def refresh_vorgang_cache(
 
     def save() -> None:
         try:
-            politikfelder.save_cache(output_dir, cache)
+            with stamp.locked() if stamp is not None else contextlib.nullcontext():
+                politikfelder.save_cache(output_dir, cache)
         except OSError as exc:  # a full disk must not end the build or hide its own error
             print(f"warning: could not save the Vorgang cache: {exc}", file=sys.stderr)
 
@@ -2879,7 +2970,7 @@ def refresh_vorgang_cache(
     # A lookup returns its Vorgang records inline, so no further id pass is needed.
     # Either pass showing the API down skips the later ones.
     if not down and not resolve_numbers(numbers):
-        refresh_drucksache_texts(client, reports, cache, output_dir, stats)
+        refresh_drucksache_texts(client, reports, cache, output_dir, stats, stamp=stamp)
     print(
         f"politikfelder: fetched {stats['vorgaenge']} Vorgänge and {stats['nummern']} Drucksache numbers "
         f"({stats['vorgaenge_failed']} Vorgänge and {stats['nummern_failed']} numbers failed, left retryable; "
@@ -2895,7 +2986,8 @@ def refresh_vorgang_cache(
 
 
 def refresh_drucksache_texts(
-    client: Any, reports: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path, stats: dict[str, int]
+    client: Any, reports: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path, stats: dict[str, int],
+    *, stamp: StoreStamp | None = None,
 ) -> None:
     """Stage 3 of ``refresh_vorgang_cache``: the Antrag texts a vote without a DIP
     abstract quotes (``antrag_text``). First the DIP metadata of the votes'
@@ -2911,7 +3003,8 @@ def refresh_drucksache_texts(
 
     def save() -> None:
         try:
-            antrag_text.save_cache(output_dir, texts_cache)
+            with stamp.locked() if stamp is not None else contextlib.nullcontext():
+                antrag_text.save_cache(output_dir, texts_cache)
         except OSError as exc:
             print(f"warning: could not save the Drucksache text cache: {exc}", file=sys.stderr)
 
@@ -3207,13 +3300,17 @@ def repersist_cached_reports(
     vorgang_cache: dict[str, Any] | None = None,
     roster_ingest: Callable[[sqlite3.Connection], None] | None = None,
     without_stammdaten: bool = False,
+    stamp: StoreStamp | None = None,
 ) -> tuple[list[dict[str, Any]], Rebuilt]:
     """``--offline --repersist``: every cached report into a fresh store, in the
     order an online build persists them, swapped in only if all of them
     persisted. Reden and Beiträge are first re-read from each report's cached
     XML; a report from before A1 without one stops the run. Returns the loaded entries (the render reuses them) and the
     ``Rebuilt`` result. Raises CachedReportError or DatabaseRebuildError
-    with the previous store untouched."""
+    with the previous store untouched, and StoreReplacedError when another
+    process replaced it since ``stamp``. A caller that has read something for this
+    replay already (``protocols``, ``vorgang_cache``) passes the stamp it took before."""
+    stamp = stamp or StoreStamp(database_path, output_dir)
     recorded = recorded_exclusions(output_dir)
     cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True))
     reparse_cached_xml(output_dir, cached)
@@ -3224,9 +3321,10 @@ def repersist_cached_reports(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
         today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
-        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
+        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten, stamp=stamp,
     )
-    write_classification_diagnostics(output_dir, cached)
+    with stamp.locked():
+        write_classification_diagnostics(output_dir, cached)
     return cached, rebuilt
 
 
@@ -3750,7 +3848,10 @@ def write_report_and_page(
     vorgang_drucksachen_cache: dict[str, dict[str, Any]] | None = None,
     save_dip_caches: Callable[[], None] | None = None,
     dip_breaker: dip.DipBreaker | None = None,
+    stamp: StoreStamp | None = None,
 ) -> dict[str, Any]:
+    if stamp is not None:
+        stamp.require_unchanged()  # before the requests this sitting would cost
     features = publication_selection()
     # "reuse" is a mode of *this* script, not of the report builder: tell the
     # builder not to call an LLM, then fill summaries in below from the cached
@@ -3849,19 +3950,23 @@ def write_report_and_page(
                 + ", ".join(missing)
                 + ". Fix: increase --summary-max-calls, provide provider credentials, or use --summary-mode auto."
             )
-    if "text" in xml_sink:
-        xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
-        xml_path.parent.mkdir(parents=True, exist_ok=True)
-        dip.write_text_atomic(xml_path, xml_sink["text"])
-    return write_report_files(
-        report,
-        output_dir,
-        mp_lookup,
-        features,
-        include_dev_view=include_dev_view,
-        database_page_href=database_page_href,
-        vorgang_cache=vorgang_cache,
-    )
+    # Before anything is written: the rebuild refuses an unmapped role too, but by
+    # then this report would have taken the place of the one that is cached.
+    derive.check_sprechrollen([report])
+    with stamp.locked() if stamp is not None else contextlib.nullcontext():
+        if "text" in xml_sink:
+            xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
+            xml_path.parent.mkdir(parents=True, exist_ok=True)
+            dip.write_text_atomic(xml_path, xml_sink["text"])
+        return write_report_files(
+            report,
+            output_dir,
+            mp_lookup,
+            features,
+            include_dev_view=include_dev_view,
+            database_page_href=database_page_href,
+            vorgang_cache=vorgang_cache,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -7311,9 +7416,8 @@ def render_votes_card(stats: dict[str, Any], newest_href: str) -> str:
 # ---------------------------------------------------------------------------
 # PAGE: votes/index.html - every roll-call vote across every sitting
 #
-# Reverse-chronological, grouped by month, with client-side Fraktion chips.
-# Row rendering (badge, linked Drucksachen) reuses features.votes rather than
-# forking the dossier panel's markup.
+# The rows are read here; render/pages/votes_archive.py draws them, and site.js
+# filters them.
 # ---------------------------------------------------------------------------
 
 
@@ -7392,7 +7496,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
         page_href = None
         if entry.document_number:
             _, page_path, _ = report_paths(Path(), entry.document_number)
-            page_href = f"../protocols/{pulse_html.esc(page_path.name)}"
+            page_href = f"../protocols/{page_path.name}"
         rows.append({
             "vote": vote,
             "politikfelder": politikfelder.shown(entry.tagging),
@@ -7403,7 +7507,8 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             "abweichler": vote["abweichler_count"],
             # The vote's own panel (D9), on the dossier the build writes for the
             # sitting under the same slug (report_paths).
-            "href": f"{page_href}#{pulse_html.esc(votes_feature.vote_anchor_id(vote))}" if page_href else None,
+            "href": f"{page_href}#{votes_feature.vote_anchor_id(vote)}" if page_href else None,
+            "month": _month_label(vote.get("date")),
         })
     return sorted(
         rows,
@@ -7422,251 +7527,26 @@ def _month_label(date_iso: str | None) -> str:
     return facts.month_display(f"{year}-{month}")
 
 
-def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection | None = None) -> str:
-    features = features or publication_selection()
-    fraktion_names = sorted(
-        {name for row in rows for name in row["fraction_positions"]},
-        key=lambda value: (value == "fraktionslos", value),
-    )
-    chips = "".join(
-        f'<button type="button" class="chip" aria-pressed="false" data-fraktion-chip="{pulse_html.esc(name)}">{pulse_html.esc(name)}</button>'
-        for name in fraktion_names
-    )
-
-    present = {tag for row in rows for tag in row["politikfelder"]}
-    feld_chips = "".join(
-        f'<button type="button" class="chip" aria-pressed="false" data-politikfeld-chip="{pulse_html.esc(name)}">{pulse_html.esc(name)}</button>'
-        for name in politikfelder.POLITIKFELDER
-        if name in present
-    )
-    if feld_chips and politikfelder.UNTAGGED in present:
-        feld_chips += (
-            '<button type="button" class="chip" aria-pressed="false" '
-            f'data-politikfeld-chip="{politikfelder.UNTAGGED}">Ohne Politikfeld</button>'
-        )
-
-    current_month = None
-    items = []
-    for row in rows:
-        vote = row["vote"]
-        month = _month_label(vote.get("date"))
-        if month != current_month:
-            items.append(f'<h2 class="archive-month" data-month="{pulse_html.esc(month)}">{pulse_html.esc(month)}</h2>')
-            current_month = month
-        badge_html = votes_feature.render_result_badge(vote)
-        docs_html = votes_feature.render_document_links(vote.get("document_numbers") or [], row["document_links"], row.get("document_chambers"))
-        title = vote.get("title") or vote.get("topic") or "Ohne Titel"
-        title_html = f'<a href="{row["href"]}">{pulse_html.esc(title)}</a>' if row["href"] else pulse_html.esc(title)
-        positions_json = json.dumps(row["fraction_positions"], ensure_ascii=False)
-        # Counted only where every group's Einzelstimmen are complete, so a
-        # missing badge never stands for zero (plan Slice 1).
-        abweichler = row.get("abweichler")
-        abweichler_attr = f' data-abweichler="{pulse_html.esc(abweichler)}"' if abweichler is not None else ""
-        abweichler_html = (
-            f' · <span class="archive-abweichler">{pulse_html.esc(pulse_html.format_count(abweichler, "stimmt", "stimmen"))}'
-            " anders als die Mehrheit der eigenen Fraktion oder Gruppe</span>"
-            if abweichler
-            else ""
-        )
-        items.append(
-            f'<article class="archive-row" data-row data-month="{pulse_html.esc(month)}"{abweichler_attr}'
-            f' data-fraktion-positions=\'{pulse_html.esc(positions_json)}\''
-            f' data-politikfelder=\'{pulse_html.esc(json.dumps(row["politikfelder"], ensure_ascii=False))}\'>'
-            f'<time>{pulse_html.esc(vote.get("date"))}</time>'
-            f'<div class="archive-row-body"><h3>{title_html}{badge_html}</h3>'
-            f'<p>{pulse_html.esc(row["procedure_type"])}{" · Drucksachen " + docs_html if docs_html else ""}{abweichler_html}</p>'
-            f'{pulse_html.render_politikfeld_tags(row["politikfelder"])}</div>'
-            "</article>"
-        )
-
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament &middot; Abstimmungen</title>
-  {pulse_html.page_head(features)}
-  <style>{votes_archive_styles()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="votes")}
-    <header class="page-header">
-      <div>
-        <h1>Abstimmungen</h1>
-        <p>Jede namentliche Abstimmung der erfassten Sitzungen, neueste zuerst.</p>
-      </div>
-    </header>
-    <p class="archive-count" data-archive-count data-total="{pulse_html.esc(len(rows))}" aria-live="polite"><strong>{pulse_html.esc(len(rows))}</strong> Abstimmungen</p>
-    {'<section class="archive-filters" aria-label="Nach Politikfeld filtern"><span class="eyebrow">Nach Politikfeld</span><p>Das Politikfeld folgt dem DIP-Sachgebiet des Vorgangs, zu dem die Abstimmung gehört.</p><div class="chip-row">' + feld_chips + '</div></section>' if feld_chips else ''}
-    {'<section class="archive-filters" aria-label="Nach Fraktion filtern"><span class="eyebrow">Nach Fraktion (Ja-Mehrheit)</span><p>Zeigt Abstimmungen mit einer Ja-Mehrheit der gewählten Fraktion. Bei Ablehnungsempfehlungen zählt stattdessen die Nein-Mehrheit als Unterstützung des Antrags.</p><div class="chip-row">' + chips + '</div></section>' if chips else ''}
-    <section class="archive-list" data-archive>
-      {''.join(items) if items else '<p>In den erfassten Sitzungen wurden noch keine namentlichen Abstimmungen erkannt.</p>'}
-      <p class="archive-empty" data-no-results hidden>Keine Abstimmungen f&uuml;r die gew&auml;hlte Auswahl.</p>
-    </section>
-    <footer>Die Liste umfasst die namentlichen Abstimmungen der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier; sie enthält nicht jede Sitzung des DIP. <a href="../overview.html">Sitzungen</a> &middot; <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {render_votes_archive_script()}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
+def newest_sitting(database_path: Path) -> render_shell.Sitting | None:
+    """The store's newest Sitzung, for a page's Stand line; None without a store
+    or without a dated protocol. Of two on one day, the higher number."""
+    if not database_path.exists():
+        return None
+    conn = facts.open_readonly(database_path)
+    try:
+        dated = conn.execute("SELECT document_number, date FROM protocols WHERE document_number IS NOT NULL AND date IS NOT NULL").fetchall()
+    finally:
+        conn.close()
+    # The day alone: persist takes a date with a time behind it, the Stand line does not.
+    sittings = [render_shell.Sitting(number, day[:10]) for number, day in dated]
+    return max(sittings, key=lambda sitting: (sitting.date, document_sort_key(sitting.number)), default=None)
 
 
-def votes_archive_styles() -> str:
-    return bill_styles() + """
-    .archive-count { margin:16px 0 0; color:var(--muted); font-size:14px; }
-    .archive-count strong { color:var(--ink); font-size:18px; }
-    .archive-filters { margin-top:20px; }
-    .chip-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
-    .chip {
-      min-height:30px;
-      padding:4px 11px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:var(--panel);
-      color:#333a45;
-      font:inherit;
-      font-size:13px;
-      font-weight:650;
-      cursor:pointer;
-    }
-    .chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
-    .chip:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-    @media (pointer:coarse) {
-      .chip { min-height:44px; }
-    }
-    :root[data-theme="dark"] .chip { color:var(--ink); }
-    :root[data-theme="dark"] .chip.is-active { background:var(--surface-2); color:var(--blue); }
-    .archive-list { margin-top:20px; display:grid; gap:10px; }
-    .archive-month { margin:18px 0 4px; font-size:15px; color:var(--muted); }
-    .archive-row {
-      display:grid;
-      grid-template-columns:110px minmax(0,1fr);
-      gap:14px;
-      padding:12px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-    }
-    .archive-row[hidden], .archive-month[hidden] { display:none; }
-    .archive-row time { color:var(--muted); font-size:13px; }
-    .archive-row-body h3 { margin:0 0 4px; font-size:15px; overflow-wrap:break-word; }
-    .archive-row-body p { margin:0; font-size:13px; color:var(--muted); }
-    .archive-empty { margin-top:16px; color:var(--muted); }
-    .archive-abweichler { color:var(--ink); font-weight:650; }
-""" + pulse_html.VOTE_RESULT_BADGE_CSS + pulse_html.DOC_LINK_CSS + pulse_html.POLITIKFELD_CHIP_CSS + """
-    @media (max-width: 640px) {
-      /* minmax(0, ...): a long title or chip wraps instead of widening the page. */
-      .archive-row { grid-template-columns:minmax(0,1fr); gap:4px; }
-    }
-"""
-
-
-# Inline script for votes/index.html: toggles the Fraktion and Politikfeld chips
-# (multi-select within a group, both groups must match). A row shows when an
-# active Fraktion supported the Vorlage (for an inverted recommendation, support
-# for the Antrag comes from Nein) and when one of its Politikfelder is active.
-# ``?politikfeld=Migration`` (repeatable) activates a Politikfeld chip on load, so
-# a link from another page can open the archive already filtered.
-def render_votes_archive_script() -> str:
-    return """
-  <script>
-    (() => {
-      const container = document.querySelector('[data-archive]');
-      if (!container) return;
-      const rows = Array.from(container.querySelectorAll('[data-row]')).map((row) => {
-        let positions = {};
-        let felder = [];
-        try {
-          positions = JSON.parse(row.dataset.fraktionPositions || '{}');
-        } catch (err) {
-          positions = {};
-        }
-        try {
-          felder = JSON.parse(row.dataset.politikfelder || '[]');
-        } catch (err) {
-          felder = [];
-        }
-        return { row, positions, felder, month: row.dataset.month };
-      });
-      const headings = Array.from(container.querySelectorAll('h2[data-month]'));
-      const groups = [
-        { chips: Array.from(document.querySelectorAll('[data-fraktion-chip]')), key: 'fraktionChip', active: new Set() },
-        { chips: Array.from(document.querySelectorAll('[data-politikfeld-chip]')), key: 'politikfeldChip', active: new Set() },
-      ];
-      const [fraktion, feld] = groups;
-      const noResults = document.querySelector('[data-no-results]');
-      const count = document.querySelector('[data-archive-count]');
-      const apply = () => {
-        let visible = 0;
-        const visibleMonths = new Set();
-        const fraktionList = Array.from(fraktion.active);
-        const feldList = Array.from(feld.active);
-        rows.forEach(({ row, positions, felder, month }) => {
-          const fraktionOk = fraktionList.length === 0 || fraktionList.some((name) =>
-            positions[name] === 'yes' || positions[name] === 'für den Antrag'
-          );
-          const feldOk = feldList.length === 0 || feldList.some((name) => felder.includes(name));
-          const show = fraktionOk && feldOk;
-          row.hidden = !show;
-          if (show) {
-            visible += 1;
-            visibleMonths.add(month);
-          }
-        });
-        headings.forEach((heading) => {
-          heading.hidden = !visibleMonths.has(heading.dataset.month);
-        });
-        const filtering = fraktion.active.size + feld.active.size > 0;
-        if (noResults) noResults.hidden = visible !== 0 || !filtering;
-        if (count) {
-          const total = count.dataset.total;
-          count.innerHTML = !filtering
-            ? `<strong>${total}</strong> Abstimmungen`
-            : `<strong>${visible}</strong> von ${total} Abstimmungen`;
-        }
-        groups.forEach(({ chips, key, active }) => chips.forEach((chip) => {
-          const on = active.has(chip.dataset[key]);
-          chip.classList.toggle('is-active', on);
-          chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-        }));
-      };
-      groups.forEach(({ chips, key, active }) => chips.forEach((chip) => {
-        chip.addEventListener('click', () => {
-          const value = chip.dataset[key];
-          if (active.has(value)) {
-            active.delete(value);
-          } else {
-            active.add(value);
-          }
-          apply();
-        });
-      }));
-      try {
-        const known = new Set(feld.chips.map((chip) => chip.dataset.politikfeldChip));
-        new URLSearchParams(window.location.search).getAll('politikfeld').forEach((name) => {
-          if (known.has(name)) feld.active.add(name);
-        });
-      } catch (err) {
-        // A URL the browser cannot parse leaves the list unfiltered.
-      }
-      apply();
-    })();
-  </script>
-"""
-
-
-def write_votes_archive_page(
-    output_dir: Path,
-    rows: list[dict[str, Any]],
-    features: Selection | None = None,
-) -> dict[str, Any]:
-    features = features or publication_selection()
-    votes_dir = output_dir / "votes"
-    votes_dir.mkdir(parents=True, exist_ok=True)
-    (votes_dir / "index.html").write_text(render_votes_archive_index(rows, features), encoding="utf-8")
-    return {"count": len(rows), "index_path": votes_dir / "index.html"}
+def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None) -> dict[str, Any]:
+    index_path = output_dir / "votes" / "index.html"
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index_path.write_text(votes_archive.page(rows, newest), encoding="utf-8")
+    return {"count": len(rows), "index_path": index_path}
 
 
 def _speakers_note(stats: dict[str, Any]) -> str:
@@ -12596,7 +12476,8 @@ def render_datenschutz_page(
          "Das Protokoll wird nach sieben Tagen gelöscht.</p>"
          "<p>Aus dem Zugriffsprotokoll bilden wir Tagessummen: wie oft jede Seite aufgerufen wurde, welche Adressen es nicht gab "
          "und wie viele Aufrufe von erkennbaren Programmen wie Suchmaschinen kamen. Die Tagessummen bewahren wir "
-         "dauerhaft auf; sie enthalten weder IP-Adressen noch Browserangaben.</p>"
+         "dauerhaft auf; sie enthalten weder die IP-Adressen der Besucher noch Browserangaben. Eine Adresse, die es nicht gab, "
+         "kann darin so, wie sie eingegeben wurde, stehen bleiben, wenn sie wie eine Seite dieser Website aufgebaut ist.</p>"
          "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, die Website sicher und "
          "fehlerfrei zu betreiben und zu wissen, welche Seiten gelesen werden.</p>"
          f"<p>Wie lange der Hoster darüber hinaus eigene Server-Logs speichert: {_operator_value(operator, 'hosting.log_retention')}. "
@@ -12619,7 +12500,8 @@ def render_datenschutz_page(
          "Ihr Browser die andere Website auf; dort gelten deren Datenschutzbestimmungen.</p>"),
         ("Kontakt",
          f"<p>Wenn Sie per E-Mail schreiben ({_operator_link(operator, 'email', mailto=True)}), werden Ihre "
-         "Adresse und Ihre Nachricht verarbeitet, um Ihr Anliegen zu beantworten. Fehlermeldungen über GitHub "
+         "Adresse und Ihre Nachricht verarbeitet, um Ihr Anliegen zu beantworten. Das Postfach liegt bei unserem "
+         "Hoster Uberspace. Fehlermeldungen über GitHub "
          "Issues sind öffentlich; für sie gelten die Datenschutzbestimmungen von GitHub.</p>"),
         ("Personen in den Daten",
          "<p>Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "
@@ -13523,7 +13405,7 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), features)
+    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), newest_sitting(database_path))
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
@@ -14285,7 +14167,7 @@ def parse_args() -> argparse.Namespace:
             "reported or stored. Add a number only after a review of its source: the sitting is recorded in "
             "OUTPUT_DIR/data/coverage-exclusions.json and counted as nicht erfasst (ausgeschlossen). "
             "Every later run, online or offline, keeps a recorded sitting out without the flag. "
-            "Any source refusal of an unlisted sitting still stops the build before the store is replaced. "
+            "A source refusal of an unlisted sitting without a cached report still stops the build before the store is replaced. "
             "Needs an online run; a number DIP does not list is refused."
         ),
     )
@@ -14758,18 +14640,23 @@ def run_facts_engine(
     entries: list[dict[str, Any]],
     catalog: facts.SittingCatalog | None,
     today: date | None = None,
+    *,
+    stamp: StoreStamp | None = None,
 ) -> dict[str, Any]:
     """Compute the facts for a store no rebuild staged in this build. They are
     computed read-only; a changed snapshot is written into a staged copy that
     replaces the store, so the published store never has a write (or SQLite's
-    rollback journal) beside it."""
+    rollback journal) beside it. ``stamp`` is the store ``entries`` were read
+    beside: another one in its place raises StoreReplacedError."""
     database_path = Path(database_path).resolve()
     with registry.writer_lock(database_path):
+        if stamp is not None:
+            stamp.require_unchanged()
         store = facts.open_readonly(database_path)
         try:
             pulse_store.require_build_store(store, database_path)
             pulse_store.require_current_schema(store)
-            return facts.compute_and_store(
+            report = facts.compute_and_store(
                 store,
                 facts.ALL_REGISTRY,
                 facts.completeness_from_entries(entries),
@@ -14780,6 +14667,9 @@ def run_facts_engine(
             )
         finally:
             store.close()
+        if stamp is not None:
+            stamp.renew()
+        return report
 
 
 def _write_facts_staged(database_path: Path, snapshot: Mapping[str, list[list[Any]]]) -> None:
@@ -14821,6 +14711,7 @@ def run_data_pipeline(
     mp_lookup: dict[str, str],
     catalog: facts.SittingCatalog | None,
     facts_report: dict[str, Any] | None = None,
+    stamp: StoreStamp | None = None,
 ) -> tuple[dict[str, Any] | None, str | None, set[str], str | None]:
     base_url_raw, manifest_raw, license_text, issues_url = resolve_data_export_options(args)
     data_base_url = resolve_data_base_url(base_url_raw) if base_url_raw else None
@@ -14843,6 +14734,7 @@ def run_data_pipeline(
                 entries,
                 catalog,
                 today=resolve_today(getattr(args, "today", None)),
+                stamp=stamp,
             )
         for line in format_incomplete_report(
             facts_report,
@@ -14861,6 +14753,8 @@ def run_data_pipeline(
         print("export: skipped (--data-manifest overrides the manifest; pass --force-export to export anyway)", file=sys.stderr)
     elif database_path.exists():
         exports_dir = output_dir / "data" / "exports"
+        if stamp is not None:
+            stamp.require_unchanged()  # with ``facts_report`` handed in, nothing above has looked
         try:
             manifest = export_distribution_data(
                 database_path,
@@ -14915,6 +14809,16 @@ def open_checked_store(database_path: Path) -> sqlite3.Connection:
 
 
 def main() -> int:
+    try:
+        return _build()
+    except StoreReplacedError as exc:
+        print(f"ERROR [store replaced]: {exc}", file=sys.stderr)
+    except registry.RegistryError as exc:  # another writer holds the lock, or it cannot be taken
+        print(f"error: {exc}", file=sys.stderr)
+    return 1
+
+
+def _build() -> int:
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
@@ -15033,6 +14937,9 @@ def main() -> int:
     if "mp-pages" in features:
         (output_dir / "abgeordnete").mkdir(parents=True, exist_ok=True)
     database_path = args.database_path or output_dir / sqlite_open.STORE_RELATIVE
+    # Before the first cache, catalog or report is read: every write below checks
+    # that the store these reads belong to is still the one in place.
+    stamp = StoreStamp(database_path, output_dir)
     # The Vorgang cache the Politikfelder are derived from, loaded once per
     # build; an online build fills it before it persists.
     try:
@@ -15092,6 +14999,7 @@ def main() -> int:
                     today=resolve_today(getattr(args, "today", None)),
                     vorgang_cache=vorgang_cache,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    stamp=stamp,
                 )
             except derive.SprechrolleError as exc:
                 print(exc, file=sys.stderr)
@@ -15196,18 +15104,19 @@ def main() -> int:
             # The message names its own remedy (re-read the cached XML).
             print(f"ERROR [cached input]: {exc}", file=sys.stderr)
             return 1
-        if not getattr(args, "repersist", False):
-            write_classification_diagnostics(output_dir, cached_entries)
-        entries = rebuild_cached_detail_pages(
-            output_dir,
-            protocols,
-            mp_lookup,
-            features,
-            cached_entries=cached_entries,
-            include_dev_view=args.include_dev_view,
-            database_page_href=dossier_database_page_href(args, database_path),
-            vorgang_cache=vorgang_cache,
-        )
+        with stamp.locked():
+            if not getattr(args, "repersist", False):
+                write_classification_diagnostics(output_dir, cached_entries)
+            entries = rebuild_cached_detail_pages(
+                output_dir,
+                protocols,
+                mp_lookup,
+                features,
+                cached_entries=cached_entries,
+                include_dev_view=args.include_dev_view,
+                database_page_href=dossier_database_page_href(args, database_path),
+                vorgang_cache=vorgang_cache,
+            )
         log_politikfelder_summary(database_path, vorgang_cache)
         log_seat_crosscheck(database_path)
         try:
@@ -15224,12 +15133,14 @@ def main() -> int:
                 # what DIP lists.
                 catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
                 facts_report=rebuilt_facts,
+                stamp=stamp,
             )
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         # Dossier pages are regenerated from the cached JSON reports, then the
         # rest of the site is rendered around them.
+        stamp.require_unchanged()
         index_path = render_site(
             output_dir=output_dir,
             database_path=database_path,
@@ -15445,6 +15356,7 @@ def main() -> int:
                     vorgang_drucksachen_cache=vorgang_drucksachen_cache,
                     save_dip_caches=dip_request_cache.save,
                     dip_breaker=dip_breaker,
+                    stamp=stamp,
                 ),
             )
             # Step 3: persist everything into a freshly rebuilt SQLite store,
@@ -15474,7 +15386,7 @@ def main() -> int:
                 note=" (Dossiers wurden bereits geschrieben, puls.html nicht)",
             ):
                 return 2
-            refresh_vorgang_cache(client, entries, vorgang_cache, output_dir)
+            refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
             if "mdb-stammdaten" in enrichments:
                 # Before the staged rebuild, which reads the cached file.
                 stammdaten.refresh(database_path, since_wahlperiode=V1_FIRST_WAHLPERIODE)
@@ -15500,6 +15412,7 @@ def main() -> int:
                     vorgang_cache=vorgang_cache,
                     excluded_document_numbers=listed,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    stamp=stamp,
                 ).facts_report
             except derive.SprechrolleError as exc:
                 print(exc, file=sys.stderr)
@@ -15515,36 +15428,38 @@ def main() -> int:
             # the record naming what the store still holds, so no render sees an
             # excluded sitting beside counts that include it. Its later readers, the
             # Daten export and the list on overview.html, run after the swap.
-            update_coverage_exclusions(
-                output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
-                reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
-            )
-            # Read only: the published store is written by a staged rebuild alone.
-            store = open_checked_store(database_path)
-            try:
-                # The rebuild persisted exactly these entries; the check holds
-                # the same invariant the offline render refuses on.
-                coverage_gap = store_coverage_gap(store, entries, excluded=listed)
-                if coverage_gap:
-                    print(f"error: {coverage_gap}", file=sys.stderr)
-                    return 1
-                if "mp-pages" in features:
-                    abg_mps, mp_lookup = collect_abgeordnete(store)
-            finally:
-                store.close()
-            database_page_href = dossier_database_page_href(args, database_path)
-            entries = [
-                write_report_files(
-                    entry["report"],
-                    output_dir,
-                    mp_lookup,
-                    features,
-                    include_dev_view=args.include_dev_view,
-                    database_page_href=database_page_href,
-                    vorgang_cache=vorgang_cache,
+            with stamp.locked():
+                update_coverage_exclusions(
+                    output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
+                    reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
                 )
-                for entry in entries
-            ]
+                # Read only: the published store is written by a staged rebuild alone.
+                store = open_checked_store(database_path)
+                try:
+                    # The rebuild persisted exactly these entries; the check holds
+                    # the same invariant the offline render refuses on.
+                    coverage_gap = store_coverage_gap(store, entries, excluded=listed)
+                    if coverage_gap:
+                        print(f"error: {coverage_gap}", file=sys.stderr)
+                        return 1
+                    if "mp-pages" in features:
+                        abg_mps, mp_lookup = collect_abgeordnete(store)
+                finally:
+                    store.close()
+                database_page_href = dossier_database_page_href(args, database_path)
+                entries = [
+                    write_report_files(
+                        entry["report"],
+                        output_dir,
+                        mp_lookup,
+                        features,
+                        include_dev_view=args.include_dev_view,
+                        database_page_href=database_page_href,
+                        vorgang_cache=vorgang_cache,
+                    )
+                    for entry in entries
+                ]
+                write_classification_diagnostics(output_dir, entries)
         # Always flush the profile cache and report resolver statistics, even
         # when the build failed partway through - the cache is what keeps the
         # next run from re-hitting the rate-limited API.
@@ -15563,8 +15478,15 @@ def main() -> int:
     except dip.DipError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    # A refused new sitting (build_dossiers_with_progress).
+    except derive.SprechrolleError as exc:
+        print(exc if str(exc).startswith("ERROR [") else f"error: {exc}", file=sys.stderr)
+        return 1
+    except reviewed_units.ReviewedUnitsError as exc:
+        print(f"ERROR [reviewed-units]: {exc}. The previous store is untouched. Fix: correct the entry named above in "
+              "scripts/reviewed_units.json (docs/adr/0005-withhold-refused-reden.md), then re-run.", file=sys.stderr)
+        return 1
 
-    write_classification_diagnostics(output_dir, entries)
     # Step 4: export the Daten distribution files, then render the rest of the
     # site around the dossiers.
     log_politikfelder_summary(database_path, vorgang_cache)
@@ -15581,10 +15503,12 @@ def main() -> int:
             mp_lookup=mp_lookup,
             catalog=catalog,
             facts_report=rebuilt_facts,
+            stamp=stamp,
         )
     except PIPELINE_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    stamp.require_unchanged()
     index_path = render_site(
         output_dir=output_dir,
         database_path=database_path,

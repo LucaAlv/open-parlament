@@ -65,20 +65,24 @@ class Request(NamedTuple):
 
 
 def read_caddy_line(line: bytes) -> Request:
-    """One line of Caddy's access log, a JSON object, with the time as Uberspace
-    writes it: ``2026-07-11T11:02:18.428+0200`` (its manual, "Web logs"). A host
-    with another log needs a function like this one; nothing else here knows the format."""
+    """One line of Caddy's access log as Uberspace writes it (read on the server on
+    2026-12-20): a JSON object with the time as ``2026-07-11T11:02:18.428+0200`` and
+    the browser's name in ``user_agent``, empty where the request had none. Its manual
+    ("Web logs") still shows the name in ``request.headers``. A host with another log
+    needs a function like this one; nothing else here knows the format."""
     entry = json.loads(line)
     request = entry["request"]
     if not isinstance(entry["status"], int):
         raise TypeError("the status is not a number")
+    if not isinstance(entry["user_agent"], str):
+        raise TypeError("the browser's name is not text")
     return Request(
         # Not fromisoformat: before Python 3.11 it refuses an offset without a colon.
         day=datetime.strptime(entry["ts"], "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(DAY_ZONE).date().isoformat(),
         method=request["method"],
         path=urllib.parse.unquote(request["uri"].partition("?")[0]),
         status=entry["status"],
-        agent=" ".join(request["headers"].get("User-Agent", [])),
+        agent=entry["user_agent"],
     )
 
 
@@ -197,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         days.setdefault(request.day, Day()).add(request)
     if days and not named:
         # Every reader would count as a bot, and the total would stand.
-        problems.append("no request names its browser, so nothing was counted; does the log still hold User-Agent?")
+        problems.append("no request names its browser, so nothing was counted; does the log still hold user_agent?")
         days = {}
     args.totals.mkdir(parents=True, exist_ok=True)
     for date, day in days.items():
