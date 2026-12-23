@@ -207,7 +207,8 @@ class HeadingStaleTests(unittest.TestCase):
 
     def test_a_report_without_the_current_version_is_stale_for_heading(self):
         self.assertEqual(build.stale_causes(self.report()), ())
-        for version in (None, dip.HEADING_PARAGRAPHS_VERSION + 1):
+        # 1: the list before it held <top-titel> and the opening lines of the first <rede>.
+        for version in (None, 1, dip.HEADING_PARAGRAPHS_VERSION + 1):
             with self.subTest(version=version):
                 old = self.report(heading_paragraphs_version=version)
                 self.assertEqual(build.stale_causes(old), ("heading",))

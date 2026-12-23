@@ -66,11 +66,13 @@ SUMMARY_CHUNK_MIN = 3
 SUMMARY_CHUNK_MAX = 5
 SUMMARY_CHUNK_CHARS = 900
 SUMMARY_SCHEMA_VERSION = 1
-#: A TOP's ``heading_paragraphs``: the ``T_`` <p> children it prints, each with its
-#: ``klasse`` and its text, tabs kept. A change of the list (which paragraphs, or how
-#: their text reads) bumps this, so every cached report is re-read from its XML
-#: (``build_site.stale_causes``, cause "heading"). 1: the list.
-HEADING_PARAGRAPHS_VERSION = 1
+#: A TOP's ``heading_paragraphs``: the heading lines it prints, each with its ``klasse``
+#: and its text, tabs kept. A change of the list (which lines, or how their text reads)
+#: or of the ``heading`` joined from it bumps this, so every cached report is re-read
+#: from its XML (``build_site.stale_causes``, cause "heading"). 1: the ``T_`` <p>
+#: children. 2: <top-titel> and the lines that open the first <rede> too; ``heading``
+#: read from the deeper classes too.
+HEADING_PARAGRAPHS_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
