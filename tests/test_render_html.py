@@ -913,6 +913,23 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(first=parts[0]):
                 self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
 
+    # Value: protects=a reading the chair calls later in the sitting is not shown as the title of the item printed before it; fails_when=the bold line "Dritte Beratung" joins an item or is set as a subject; why_new=199 such lines in 142 TOPs, 18/183 TOP 18 showed one under an Antrag that has no third reading; seam=render_html
+    def test_a_reading_called_later_is_no_title_of_the_item_before_it(self) -> None:
+        for before in (("T_Drs", "Drucksache 18/9036"), ("T_NaS", "Regulierung vorlegen")):
+            with self.subTest(before=before[0]):
+                head, _ = self._head((
+                    ("T_NaS", "a) Zweite und dritte Beratung des Entwurfs"), ("T_Drs", "Drucksache 18/8556"),
+                    ("T_NaS", "b) Beratung der Beschlussempfehlung"), ("T_NaS", "– zu dem Antrag der Fraktion"), ("T_fett", "Prostitution"),
+                    before, ("T_fett", "Zweite Beratung"), ("T_fett", "dritten Beratung"),
+                    ("T_NaS", "Beratung des nächsten Antrags"), ("T_fett", "Dritte Beratung der Eingabe")))
+                rest = "" if before[0] == "T_Drs" else " Regulierung vorlegen"
+                self.assertEqual(self._parts(head), [
+                    "Zweite und dritte Beratung des Entwurfs",
+                    f"Beratung der Beschlussempfehlung – zu dem Antrag der Fraktion Prostitution{rest}",
+                    f"zu dem Antrag der Fraktion Prostitution{rest}",
+                    "Zweite Beratung", "dritten Beratung", "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
+                self.assertEqual([p.text() for p in head.select(".top-subject")], ["Prostitution", "Dritte Beratung der Eingabe"])
+
     # Value: protects=the tabs the Protokoll prints decide what stands under a – or an a); fails_when=an unmarked paragraph stays in the entry before it although it is printed further left; why_new=37 of 5,987 unmarked paragraphs in tabbed TOPs stand elsewhere without them, and every newer protocol prints tabs; seam=render_html
     def test_the_printed_tabs_decide_what_belongs_to_an_entry(self) -> None:
         head, _ = self._head((

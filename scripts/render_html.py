@@ -2480,11 +2480,15 @@ _TOP_MARKER = re.compile(
 #: the rest of the committees it goes to. Anything else opens the next item.
 _TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|Stellungnahme\b|Ausschuss für\b")
 
-#: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
-TOP_TITLE_CHARS = 140
-
 #: What opens an item of its own even where no Drucksache is printed before it.
 _TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Beratung\b|Wahlvorschl[aä]ge?\b")
+
+#: A reading as the chair calls it later in the sitting ("dritten Beratung"). The Protokoll
+#: prints it bold among the speeches, so it is no title and no part of the item above it.
+_TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung", re.IGNORECASE)
+
+#: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
+TOP_TITLE_CHARS = 140
 
 
 def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2522,6 +2526,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         marker, dash = match["marker"].strip(), match["dash"]
         # Some protocols print a Drucksache in T_fett too: a reference, not a subject.
         reference = bool(re.match(r"Drucksachen? \d", text))
+        reading = bool(_TOP_READING.fullmatch(text))
         # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
         # almost none (0), 20 only some: there only a report leaves an entry, once it can
         # be on several.
@@ -2534,6 +2539,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
                 entry = None
             if (
                 0 < column < part_column
+                or reading
                 or (after_reference and not reference and not _TOP_SAME_ITEM.match(text))
                 or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
             ):
@@ -2546,10 +2552,11 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
             entry, entry_column, entries = {"marker": dash, "content": []}, column, entries + 1
             part["content"].append(entry)
         (entry or part)["content"].append({
-            "subject": subject and not reference,
+            "subject": subject and not reference and not reading,
             "text": text[match.end():],
         })
-        after_subject, after_reference = subject, reference
+        # The next item can follow a reading as it follows a Drucksache.
+        after_subject, after_reference = subject, reference or reading
     return parts
 
 
