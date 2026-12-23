@@ -1625,29 +1625,20 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 ### Reden whose Inhaltsverzeichnis entry prints no page
 
-**Done (2026-12-23):** `listed_pages` (`scripts/validate_dip_protocol.py`) reads the page and quadrant from an Inhaltsverzeichnis entry that names no `<rede>` of the file, one to one by person inside the Rede's own TOP block. 26 Reden in 14 sittings gained a page, each checked against the PDF; 440 → 414 of 61,786 Reden have none, in 14 sittings instead of 25 [measured: offline replay of the 813-sitting reference store]. The rule is in `docs/data-methods.md` ("Seite einer Rede").
+**Done (2026-12-23):** every one of the 61,786 Reden has a page; 440 had none, and 198 carried a wrong page or quadrant [measured: 813-sitting reference store]. Four steps, described in `docs/data-methods.md` ("Seite einer Rede"):
+- `listed_pages` reads the page from an Inhaltsverzeichnis entry that names no `<rede>` of the file, one to one by person inside the Rede's own TOP block.
+- `release_misfiled_entries` takes the Rede-ID off an entry that names somebody else (99 entries in 7 sittings; `docs/source-errors.md` E20, E21).
+- A Rede split off another person's `<rede>` (`rede_id` with `:n`, 124 Reden) no longer takes that one's page. The PDF disproves the old place for all of them.
+- The owner decided on 2026-12-23 that the official PDF or DIP may supply the rest. 468 `page` entries in `scripts/reviewed_units.json` hold what the PDF prints: 449 Reden with no page, 7 whose listed place is a misprint, 5 Beiträge, 5 withheld units and 2 turns stored as no Rede, whose page counts for the range of their TOP. DIP agrees with 462 of them, has the other half of the column for 5 (20/97) and lists 1 not at all (21/6 `ID21616000`). No page rests on DIP alone.
 
-**What stays without a page, and why:**
-- 400 Reden in 20/97 (152), 20/210 (130), 19/161 (104) and 20/7 (14): the XML lists them with an empty page (`<xref pnr="" div="">`) and prints no page marker in the Sitzungsverlauf.
-- 5 in 20/85: the XML does not list them, and prints no marker.
-- 6 where several entries of the person could be the Rede: 18/25 and 18/35 Wanka, 18/26 `M3` Volker Beck, 18/83 `M3` Caren Lay, 18/91 and 18/106 Norbert Müller.
-- 2 whose entry prints the wrong quadrant: 18/7 Jan Korte, 18/74 Susann Rüthrich (`docs/source-errors.md` E19).
-- 1 whose entry carries another Rede's id: 19/33 `ID193308600` Radomski.
-- 2 withheld Reden (19/18 `ID191806500`, `ID191806600`) and 76 Beiträge outside a Fragestunde (79 before). The entries of Erklärungen name more than a speaker and are refused; Fragestunde turns never get a page.
-- 36 TOPs with Reden still have no page range for DIP's position matching (37 before).
+**Open: known wrong places that were not part of this task.**
+- 15 Reden of the 66 sittings whose PDF was read carry the place the Inhaltsverzeichnis misprints. One has the wrong page: 18/83 `ID1808300500` Henning Otte, listed at 7802 C, printed at 7902 C. The others have the wrong quadrant (listed → PDF): 18/17 `ID1801702200` D → C, 18/26 `ID1802601700` and `ID1802602000` B → A, 18/39 `ID1803909000` C → A and `ID1803909300` D → B, 18/43 `ID1804303300` B → A, 18/57 `ID1805701700` D → C, 18/66 `ID1806602800` B → A and `ID1806610800` S → A, 18/91 `ID1809109000` D → C, 18/94 `ID1809403500` C → D and `ID1809406900` B → A, 19/18 `ID191803200` FFF → A, 21/30 `ID213017200` C → D. A `page` entry with `printed` corrects each.
+- The other 747 sittings were not read against the PDF. Where DIP has exactly one Rede of the person in the sitting, it gives another page than the store for 380 Reden (175 of them one page off). These are the ones to look at first.
+- 39 Beiträge outside a Fragestunde have no page. The PDF gives a place for 32 of them. The owner's decision names Reden only.
 
-**Open: the owner's decision.** Which source, if any, may give the 414 a page?
-- **DIP.** Its activities name 329 of the 414 with exactly one Rede of the person in the sitting, and 85 with several. On the 52,297 Reden with a known page and exactly one DIP Rede, DIP has the same page and quadrant for 50,815 (97.2 %), the same page with another quadrant for 1,038, a page one off for 230 and another page for 214. If that holds for the 414, about 1 in 35 would differ from what the Protokoll prints.
-- **The official PDF.** Its Inhaltsverzeichnis does print the pages the XML leaves empty (looked at in 19/161, 20/7, 20/97 and 20/210), and it is the Protokoll itself. A rough read found one entry for 253 of the Reden that DIP also has once: 246 at DIP's place, 7 not (20/97 Yüksel: 11696 A in the PDF, 11695 D in DIP). It needs a PDF reader, which the build does not have (standard library only), or a reviewed list.
-- **Neither:** the 414 stay without a page.
-
-**Found on the way, not changed here:**
-- The 124 stored Reden the parser splits off another person's `<rede>` (`rede_id` with `:n`) carry the outer Rede's page and quadrant; DIP has none of them there. The Inhaltsverzeichnis often prints their own entry with no id, and `listed_pages` run on them agreed with DIP's page and quadrant in 104 of 112 cases.
-- 74 entries in 5 sittings carry the id of another person's Rede (19/33: 53, 19/162: 16, 19/32: 3, 19/1 and 19/173: 1 each), so 67 stored Reden have another Rede's page; DIP contradicts 66 of them.
-
-**Effort:** S for either source once decided; S for each of the two findings
-**Priority:** P2
-**Depends on:** The owner's decision for the 414; nothing for the two findings
+**Effort:** S for the 15; M for the 380
+**Priority:** P3
+**Depends on:** None
 
 ### One rule for which Inhaltsverzeichnis block a Rede belongs to (v0.46.8.0 ship review)
 

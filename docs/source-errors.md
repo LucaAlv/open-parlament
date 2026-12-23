@@ -256,14 +256,33 @@ A list of places where an official source file says something wrong or files con
 - **Effect on open-parlament until 2026-11-23:** each part counted as a Rede, 13 Reden too many.
 - **Our side:** each is an `own_words` entry of `scripts/reviewed_units.json`, joined by `join_own_words` in `scripts/validate_dip_protocol.py` before any kind is decided (ADR 0004, amendment of 2026-11-23 on split Reden). The Rede keeps its first part's id, or, where the parser made that id, the Bundestag id of the rest, with the page DIP gives the Rede.
 
-### E19. 18/7 and 18/74: the Inhaltsverzeichnis names the wrong quadrant of the page
+### E19. WP 18: the Inhaltsverzeichnis names the wrong place of a Rede
+
+- **Status:** verified 2026-12-23 on the XML and the PDF of each sitting.
+- **Source:** `https://dserver.bundestag.de/btp/18/18007.xml` lists "Jan Korte (DIE LINKE)" at 364 C (`rid="ID1800703600"`), `https://dserver.bundestag.de/btp/18/18074.xml` "Susann Rüthrich (SPD)" at 7106 D (`rid="ID1807403700"`). The Inhaltsverzeichnis of each PDF prints the same. No `<rede>` in either file carries the `rid`; the Reden stand outside any `<rede>` (E14).
+- **What it should be:** 364 B and 7106 B, where the PDF prints the speaker's name and where DIP has the Rede.
+- **Which:** the same with seven Reden printed inside another person's `<rede>`, XML → PDF and DIP: 18/11 Lothar Binding 718 B → 718 D, 18/17 Bettina Kudla 1319 D → 1320 D, 18/29 Doris Wagner 2401 C → 2401 D, 18/30 Albert Rupprecht 2467 D → 2467 C and Kai Gehring 2472 C → 2472 B, 18/34 Volker Beck 2920 B → 2920 C, 18/68 Michaela Engelmeier 6490 D → 6490 C.
+- **Scale:** these nine, and 15 more Reden in the 66 sittings whose PDF was read, which still carry the printed place (TODOS.md, "Reden whose Inhaltsverzeichnis entry prints no page"). The other sittings are unchecked: where DIP lists exactly one Rede of the person in the sitting, its quadrant differs from the Inhaltsverzeichnis on the same page for 1,038 of 51,853 Reden, and either source can be the wrong one (18/23 Heiko Maas is on 1828 D, where DIP has 1828 B).
+- **Our side:** the nine have a `page` entry with the misprinted place (`printed`) in `scripts/reviewed_units.json`.
+
+### E20. 19/32, 19/33, 19/162 and 19/173: Inhaltsverzeichnis entries carry the Rede-ID of another person's Rede
+
+- **Status:** verified 2026-12-23 on the XML of the 813 held sittings and the PDF of the sittings named.
+- **Source:** `https://dserver.bundestag.de/btp/19/19033.xml`: from `ID193303300` to `ID193308500` each entry carries the id of the `<rede>` before the one it names, so `ID193303400` is Peter Altmaier's Rede in the text and somebody else's in the Inhaltsverzeichnis.
+- **Which:** 74 entries: 19/33 (53), 19/162 (16, `ID1916210500` to `ID1916212000`), 19/32 (3: `ID193203800`, `ID193203900`, `ID193204000`), 19/173 (1: `ID1917303600`, the entry of Klaus Ernst, the Rede of Jens Beeck) and 18/237 (1: `ID1823725400`, the entry of Sebastian Hartmann, the text of Michael Hartmann, both SPD).
+- **What it should be:** the id of the Rede of the person the entry names. The page beside the name is that person's in the PDF.
+- **No case:** 19/1 `ID19100700` prints Marco Buschmann under two Redner-IDs (`11002190`, `11004023`). Name, Fraktion and page are his.
+- **Effect on open-parlament until 2026-12-23:** 66 Reden had the page of another Rede, and Kerstin Radomski's in 19/33 had none.
+- **Our side:** `release_misfiled_entries` in `scripts/validate_dip_protocol.py` drops the id of such an entry. It then counts for the person it names (`listed_pages`), or for nobody.
+
+### E21. 21/6 and 21/30: Inhaltsverzeichnis entries print one person's name beside another's Redner-ID
 
 - **Status:** verified 2026-12-23 on the XML and the PDF of both sittings.
-- **Source:** `https://dserver.bundestag.de/btp/18/18007.xml` lists "Jan Korte (DIE LINKE)" at 364 C (`rid="ID1800703600"`), `https://dserver.bundestag.de/btp/18/18074.xml` "Susann Rüthrich (SPD)" at 7106 D (`rid="ID1807403700"`). The Inhaltsverzeichnis of each PDF prints the same.
-- **What is wrong:** both Reden begin in the lower half of the left column, quadrant B. No `<rede>` in either file carries the `rid`; the Reden stand outside any `<rede>` (E14).
-- **What it should be:** 364 B and 7106 B, as DIP has them.
-- **Scale:** the two found when the entries that name no `<rede>` were checked against the PDF. The quadrants of all other entries are unchecked: where DIP lists exactly one Rede of the person in the sitting, its quadrant differs from the Inhaltsverzeichnis on the same page for 1,038 of 51,853 Reden, and either source can be the wrong one (18/23 Heiko Maas is on 1828 D, where DIP has 1828 B).
-- **Our side:** neither entry gives its Rede a page (`LISTED_PLACE_ERRORS` in `scripts/validate_dip_protocol.py`).
+- **Source:** `https://dserver.bundestag.de/btp/21/21006.xml`, `ID21614500` to `ID21616000` (16 entries), and `https://dserver.bundestag.de/btp/21/21030.xml`, `ID213016300` to `ID213017100` (9 entries): the `<redner>` of the entry is the speaker of the `<rede>`, the printed name is somebody else's.
+- **What is wrong:** in 21/6 the names are shifted and id and page are right. In 21/30 the pages are not the Reden's: `ID213016600` Jan Dieren begins on 3187 D. Nothing in the XML tells the two cases apart.
+- **What it should be:** name, id and page of one Rede, as the Inhaltsverzeichnis of each PDF prints them.
+- **Effect on open-parlament until 2026-12-23:** nine units of 21/30 had a wrong page, seven Reden, a Kurzintervention and an Erwiderung.
+- **Our side:** such an entry gives nobody a page. The places come from the PDF (`page` entries of `scripts/reviewed_units.json`).
 
 ## Candidates
 
