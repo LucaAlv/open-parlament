@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from .. import shell
 from ..common import Operator, operator_address, operator_link, operator_value
-from ..components.lists import Bullets, prose, section
+from ..components.lists import Bullets, lead, section
 from ..markup import Html, Template, join
 
 # The sessionStorage keys the pages' scripts write, each on a click only, with what
@@ -57,7 +57,7 @@ def page(operator: Operator, *, data_base_url: str | None = None) -> Html:
     return shell.page(
         title="open-parlament · Datenschutz",
         heading="Datenschutz",
-        body=join((prose(["Welche Daten beim Besuch dieser Website verarbeitet werden."]), *_sections(operator, _download_host(data_base_url)))),
+        body=join((lead("Welche Daten beim Besuch dieser Website verarbeitet werden."), *_sections(operator, _download_host(data_base_url)))),
         active="datenschutz",
     )
 
@@ -85,11 +85,11 @@ def _authority(operator: Operator) -> str | Html:
 def _sections(operator: Operator, download_host: str | None) -> tuple[Html, ...]:
     email = operator_link(operator, "email", mailto=True)
     return (
-        section("Verantwortlicher", prose([_CONTROLLER.render(address=operator_address(operator), email=email)])),
+        section("Verantwortlicher", [_CONTROLLER.render(address=operator_address(operator), email=email)]),
         # What the access log holds and for how long is how Uberspace works (decided
         # 2026-12-19, TODOS "Site hosting plan"); another host needs another text here.
         # What is kept of it: scripts/visit_totals.py.
-        section("Hosting und Server-Logs", prose([
+        section("Hosting und Server-Logs", [
             _HOST.render(provider=operator_value(operator, "hosting.provider"), address=operator_value(operator, "hosting.address")),
             "Aus diesen Angaben entsteht ein Zugriffsprotokoll. Es enthält nur eine gekürzte IP-Adresse: von einer "
             "IPv4-Adresse die ersten beiden ihrer vier Zahlen, von einer IPv6-Adresse die ersten 32 ihrer 128 Bit. "
@@ -101,13 +101,13 @@ def _sections(operator: Operator, download_host: str | None) -> tuple[Html, ...]
             "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, die Website sicher und "
             "fehlerfrei zu betreiben und zu wissen, welche Seiten gelesen werden.",
             _HOST_LOGS.render(retention=operator_value(operator, "hosting.log_retention"), privacy=operator_link(operator, "hosting.privacy_url")),
-        ])),
-        section("Keine Cookies, kein Tracking, keine fremden Inhalte", prose([
+        ]),
+        section("Keine Cookies, kein Tracking, keine fremden Inhalte", [
             "Die Seiten dieser Website setzen keine Cookies und enthalten keine Analyse- oder Tracking-Werkzeuge. Seiten, "
             "Skripte, Stile und Bilder kommen vom selben Server; Schriften, Skripte oder andere Inhalte von "
             "fremden Servern werden nicht geladen." + (_DOWNLOADS.render(host=download_host) if download_host else ""),
-        ])),
-        section("Speicherung in Ihrem Browser", prose([
+        ]),
+        section("Speicherung in Ihrem Browser", [
             "Diese Einstellungen speichert die Website im Sitzungsspeicher Ihres Browsers (sessionStorage), "
             "jeweils erst, wenn Sie den zugehörigen Schalter betätigen:",
             Bullets([_STORED.render(key=key, meaning=meaning) for key, meaning in STORAGE_KEYS]),
@@ -115,14 +115,14 @@ def _sections(operator: Operator, download_host: str | None) -> tuple[Html, ...]
             "den Schalter betätigt haben, oder in einer Kopie dieses Tabs, jeweils solange der Tab geöffnet ist; stellt Ihr Browser geschlossene Tabs oder die "
             "letzte Sitzung wieder her, stellt er sie mit wieder her. Rechtsgrundlage ist §\u00a025 Abs. 2 Nr. 2 TDDDG: Die Speicherung ist "
             "unbedingt erforderlich, um die von Ihnen gewählte Einstellung bereitzustellen.",
-        ])),
-        section("Links auf andere Websites", prose([
+        ]),
+        section("Links auf andere Websites", [
             "Die Seiten verlinken auf andere Websites, etwa bundestag.de, dip.bundestag.de, "
             "abgeordnetenwatch.de und gesetze-im-internet.de. Erst wenn Sie einen solchen Link anklicken, ruft "
             "Ihr Browser die andere Website auf; dort gelten deren Datenschutzbestimmungen.",
-        ])),
-        section("Kontakt", prose([_CONTACT.render(email=email)])),
-        section("Personen in den Daten", prose([
+        ]),
+        section("Kontakt", [_CONTACT.render(email=email)]),
+        section("Personen in den Daten", [
             "Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "
             "Bundestages sowie Angaben wie Geburtsjahr, Beruf und Wahlkreis. Sie stammen aus öffentlichen "
             "Quellen: den Plenarprotokollen und dem DIP des Deutschen Bundestages, den Ergebnissen namentlicher "
@@ -147,6 +147,6 @@ def _sections(operator: Operator, download_host: str | None) -> tuple[Html, ...]
             "Seiten dieser Website; Redner, Seite und Umfang bleiben stehen, damit Zählungen nachprüfbar bleiben. "
             "Veröffentlichte Versionen bleiben unverändert. Das Plenarprotokoll des Deutschen Bundestages selbst "
             "bleibt bei der Quelle öffentlich.",
-        ])),
-        section("Ihre Rechte", prose([_RIGHTS.render(authority=_authority(operator))])),
+        ]),
+        section("Ihre Rechte", [_RIGHTS.render(authority=_authority(operator))]),
     )

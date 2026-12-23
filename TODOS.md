@@ -33,6 +33,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~step 0, the surface cuts~~ (done 2026-11-30, branch `claude/surface-cuts`; see "Apply the v1 surface list");
    - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17), ~~`scripts/compare_page_content.py` and `tests/_page.py`~~ (v0.49.8.0);
    - ~~step 2, the pilot restyle of `votes/index.html`~~ (v0.49.23.0, 2026-12-22, gate results in the plan under L2);
+   - ~~step 4, the restyle of `bundestag.html`, Impressum and Datenschutz~~ (built 2026-12-23, results in the plan under L2);
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
    Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Main is at schema 12 and export format 18 (v0.41.0.0), so the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
@@ -2530,13 +2531,14 @@ Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on 
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22). Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22); `bundestag.html`, `impressum.html` and `datenschutz.html` followed (2026-12-23). Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
 4. **Components.** ~~Vote wall and strip, tally, source line, origin line, gap, slip versus ground, navigation, Stand line~~ (built). Left, each with its first page: the rows `DESIGN.md`'s inventory marks "Not built yet" (Zitieren line, verdict, vote lead, home doors, Daten's release blocks and CSV control, Speech, small multiples and others). Votes pages first: the archive now renders from the store (#133). Do not convert `api-sitzungen.html`, `settings.html`, Fakt der Woche or the AI summary: all are out of v1 (`docs/plans/v1-scope-review.md`).
 
 **What the next steps need (recorded 2026-12-17):**
+- **After step 4 (2026-12-23):** the owner approves or changes the rules under "Long text pages" in `DESIGN.md`, which the three text pages follow. They are marked as proposed there, in the section, the inventory row and the log.
 - **Before the pilot (step 2):**
   - ~~`scripts/compare_page_content.py` and `tests/_page.py` on main.~~ Done in v0.49.8.0. ~~The Fraktion colour and label misses under "Page content compare" come before the pilot relies on an empty compare.~~ Both fixed 2026-12-19 (branch `claude/pilot-prep-041afb`).
   - ~~A decision on the filters.~~ **Decided 2026-12-22 (owner):** they stay buttons that combine, an exception recorded in `DESIGN.md`.

@@ -74,6 +74,13 @@ class TextPageTests(unittest.TestCase):
             self.pages["bundestag.html"].select("footer")[0].text(),
         )
 
+    # Value: protects=the product's name never breaks at its hyphen in running text (DESIGN.md Header); fails_when=a sentence prints it as plain text; why_new=the explainer is the first page on the shared layer that names the product in a sentence; seam=build_demo; no_claim=the line break itself, tests/text_pages_browser_check.js
+    def test_the_product_name_in_a_sentence_is_kept_on_one_line(self) -> None:
+        main = self.pages["bundestag.html"].select("main")[0]
+        named = [span.text() for span in main.select("span.product")]
+        self.assertEqual(named, ["open-parlament"] * main.text().count("open-parlament"))
+        self.assertEqual(len(named), 2)
+
     # Value: protects=the two settings the site stores are a list of their own under the sentence that introduces them; fails_when=the markup drops back to running text; why_new=no other page on the shared layer has a list among its paragraphs; seam=build_demo; no_claim=the wording, tests/test_demo_site.py
     def test_the_stored_settings_are_a_list(self) -> None:
         (listed,) = self.pages["datenschutz.html"].select("main")[0].select("ul")

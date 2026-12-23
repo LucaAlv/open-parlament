@@ -83,7 +83,7 @@ Options:
 | 1 | Shared layer (the layer itself v0.49.0.0; `compare_page_content.py` v0.49.8.0) | one | none | L2, plus the common-helpers module and `compare_page_content.py` (L5). No existing page changes. Oracle: normalised full-site diff empty apart from new files under `assets/` and the dev view |
 | 2 | **Pilot:** `votes/index.html` (built 2026-12-22, gate results under L2) | restyle | 1; Stage 1 "Check that vote links are right" | Already on the store (slice 1). L2 limits what the pilot changes |
 | 3 | Abgeordnete (index, detail) | move, restyle | 1; Stage 1 registry items | Reads the store, except `publication_domains`, which comes from the JSON-derived manifest. That input moves in slice 9, so the restyle keeps it as it is |
-| 4 | Static pages: `bundestag.html`, Impressum, Datenschutz | restyle | 1 | No figures. They exercise the shell at depth 0 |
+| 4 | Static pages: `bundestag.html`, Impressum, Datenschutz (built 2026-12-23, results under L2) | restyle | 1 | No figures. They exercise the shell at depth 0 |
 | 5 | Sitzungen (`overview.html`) and the store half of `index.html` | move and port (slice 2), restyle `overview.html` | Stage 1 done in B; the vote outcome decision (L4) | Slice 2 builds `weekly.py` for the landing page (L4). The landing restyle waits for step 12 |
 | 6 | Dossiers | move, then slices 3, 4 (vote panels), 5, then restyle | "One module that counts Reden and Beiträge" before slice 5 | The speech component needs the paragraphs slice 5 persists (DESIGN.md Speech). Slice 5 also adds position order and position-to-item links (L4) |
 | 6a | New per-vote pages | new | slice 4; DESIGN TODO states (a) to (g) settled with the owner | DESIGN.md has a vote's page (verdict, wall, Zitieren line) that does not exist today. A new page is built on the layer from the store, with no oracle. The dossier panel and the vote lead then link to it |
@@ -187,6 +187,12 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **Vote titles are no longer headings.** The old page had 864 headings, 742 of them the `h3` title of a vote; the new one has 122. The shared list row prints a title as a link in a list item, so a screen reader moves by month or by list item, not from vote to vote by heading. Decide it before the next list page (TODOS.md "Apply DESIGN.md to the site").
 - **Seen by the owner** on 2026-12-22, who then asked for the PR.
 - **Steps that worked,** for the next restyle: write the page with the old code from the reference store into a folder of your own; make the copy change and write it again; restyle and write it a third time; run `scripts/compare_page_content.py` on the second and third; build the demo site from both commits with the same `SOURCE_DATE_EPOCH` and `diff -rq` them for the other pages. None of the false positives listed in TODOS.md ("Page content compare") came up.
+
+**Step 4, measured 2026-12-23.** "Before" is main at 8f7623d. The pages read no store, so the demo build with an invented operator shows them whole.
+- **Text.** Every heading, paragraph, list item and link of the three pages is the same, character by character, with and without an operator file. `scripts/compare_page_content.py` reports 16, 13 and 13 differences, all in the frame: header, navigation, footer, skip link and theme button, and the footer now marks the page. The note on the two law sources moved from the page's own footer into the shell's.
+- **Rules for long text** were missing in `DESIGN.md`. They stand there as "Long text pages", proposed.
+- **Browser check.** 1280, 375 and 320 px, light, dark and print. Printing showed that a heading could end a page without its text, and the first version showed that the browser's hyphens put "abgeordneten-watch.de" and "DS-GVO" on the page. Both are settled in `site.css`.
+- **Other pages.** The demo build differs only in the build time and the stylesheet's name. `votes/index.html` from the reference store (742 votes) is identical apart from that name.
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 

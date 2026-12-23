@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .. import shell
 from ..common import Operator, operator_address, operator_link, operator_value
-from ..components.lists import prose, section
+from ..components.lists import lead, section
 from ..markup import Html, Template, href, join
 
 _EMAIL = Template("email", "E-Mail: {email}")
@@ -22,22 +22,22 @@ def page(operator: Operator) -> Html:
         title="open-parlament · Impressum",
         heading="Impressum",
         body=join((
-            prose(["Anbieterkennzeichnung dieser Website."]),
+            lead("Anbieterkennzeichnung dieser Website."),
             # A no-break space after each "§" keeps the sign on the line of its number.
-            section("Angaben gemäß §\u00a05 DDG und §\u00a018 Abs. 1 MStV", prose([
+            section("Angaben gemäß §\u00a05 DDG und §\u00a018 Abs. 1 MStV", [
                 operator_address(operator),
                 _EMAIL.render(email=operator_link(operator, "email", mailto=True)),
-            ])),
-            section("Verantwortlich für den Inhalt nach §\u00a018 Abs. 2 MStV", prose([
+            ]),
+            section("Verantwortlich für den Inhalt nach §\u00a018 Abs. 2 MStV", [
                 _RESPONSIBLE.render(name=operator_value(operator, "name")),
-            ])),
-            section("Fehler melden und Kontakt", prose([
+            ]),
+            section("Fehler melden und Kontakt", [
                 "Fehler in den Daten und auf der Website werden öffentlich über GitHub Issues gemeldet. "
                 "Die E-Mail-Adresse oben ist nur für Anliegen gedacht, die nicht öffentlich sein sollen: "
                 "Datenschutzanfragen, Berichtigungs- oder Löschwünsche betroffener Personen, Presseanfragen "
                 "und Sicherheitshinweise.",
-            ])),
-            section("Quellen", prose([_SOURCES.render(licence=href("sources.html#lizenz"))])),
+            ]),
+            section("Quellen", [_SOURCES.render(licence=href("sources.html#lizenz"))]),
         )),
         active="impressum",
     )

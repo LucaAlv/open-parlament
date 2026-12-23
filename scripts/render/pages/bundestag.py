@@ -11,8 +11,9 @@ from typing import NamedTuple
 import render_html
 
 from .. import shell
-from ..components.lists import contents, prose, section
-from ..components.provenance import Reference, legal_basis
+from ..common import PRODUCT
+from ..components.lists import contents, lead, section
+from ..components.provenance import Reference
 from ..markup import Html, Template, href, join
 
 GOBT_URL = "https://www.bundestag.de/parlament/aufgaben/rechtsgrundlagen/go_btg"
@@ -34,12 +35,20 @@ _VORLAGEN = Template(
     'bedeuten, erklärt das <a href="{glossary}">Glossar der Vorgangstypen</a>.',
 )
 _NAMENTLICH = Template(
-    "votes",
+    "product votes",
     "Eine namentliche Abstimmung findet statt, wenn eine Fraktion oder fünf Prozent der anwesenden "
     "Mitglieder sie bis zum Beginn der Sitzung verlangen. Jedes Mitglied gibt dann eine "
     "Abstimmungskarte mit seinem Namen ab. Nur bei ihr ist festgehalten, wie jedes einzelne Mitglied "
-    "gestimmt hat; open-parlament zeigt Einzelstimmen deshalb nur für "
+    "gestimmt hat; {product} zeigt Einzelstimmen deshalb nur für "
     '<a href="{votes}">namentliche Abstimmungen</a>.',
+)
+
+_MANDAT = Template(
+    "product",
+    "Die Abgeordneten sind „Vertreter des ganzen Volkes, an Aufträge und Weisungen nicht gebunden "
+    "und nur ihrem Gewissen unterworfen“. Eine Stimme gegen das Mehrheitsvotum des eigenen "
+    "Zusammenschlusses verstößt gegen keine Regel. {product} nennt sie Abweichung und zählt sie, "
+    "ohne sie zu bewerten.",
 )
 
 
@@ -97,7 +106,7 @@ SECTIONS = (
             "Sitzungsvorstand über das Ergebnis auch nach der Gegenprobe nicht einig, werden die Stimmen "
             "gezählt, auf seine Anordnung im sogenannten Hammelsprung: Alle verlassen den Saal und kommen "
             "durch die Tür „Ja“, „Nein“ oder „Enthaltung“ zurück.",
-            _NAMENTLICH.render(votes=href("votes/index.html")),
+            _NAMENTLICH.render(product=PRODUCT, votes=href("votes/index.html")),
             "Beschlossen ist, wofür die Mehrheit der abgegebenen Stimmen stimmt, soweit das Grundgesetz "
             "nichts anderes bestimmt. Stimmengleichheit verneint die Frage, Enthaltungen zählen für die "
             "Mehrheit nicht mit. Manche Beschlüsse brauchen mehr: Eine Änderung des Grundgesetzes etwa "
@@ -109,12 +118,7 @@ SECTIONS = (
     Section(
         "mandat",
         "Freies Mandat",
-        (
-            "Die Abgeordneten sind „Vertreter des ganzen Volkes, an Aufträge und Weisungen nicht gebunden "
-            "und nur ihrem Gewissen unterworfen“. Eine Stimme gegen das Mehrheitsvotum des eigenen "
-            "Zusammenschlusses verstößt gegen keine Regel. open-parlament nennt sie Abweichung und zählt sie, "
-            "ohne sie zu bewerten.",
-        ),
+        (_MANDAT.render(product=PRODUCT),),
         (_gg("38", "Art. 38 Abs. 1 Satz 2 GG"),),
     ),
     Section(
@@ -141,9 +145,9 @@ def page() -> Html:
         title="open-parlament · So arbeitet der Bundestag",
         heading="So arbeitet der Bundestag",
         body=join((
-            prose([LEAD]),
+            lead(LEAD),
             contents((item.title, href(f"#{item.anchor}")) for item in SECTIONS),
-            *(section(item.title, prose(item.paragraphs) + legal_basis(item.basis), anchor=item.anchor) for item in SECTIONS),
+            *(section(item.title, item.paragraphs, basis=item.basis, anchor=item.anchor) for item in SECTIONS),
         )),
         data_note=DATA_NOTE,
         active="bundestag",

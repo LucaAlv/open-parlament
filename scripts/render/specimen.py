@@ -12,10 +12,10 @@ from typing import Iterable
 from . import shell
 from .components.controls import button, button_row, select_field, text_field
 from .components.lists import (
-    Bullets, Row, contents, fact_list, fraktion_name, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
+    Bullets, Row, contents, fact_list, fraktion_name, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
     tag_list, tally,
 )
-from .components.provenance import Part, Reference, beleg, gap, legal_basis, origin_line, reference_slip, slip, source_line
+from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
 from .components.tables import Column, data_table
 from .components.votes import KINDS, Counts, Group, Member, list_key, strip, wall
 from .markup import Html, Template, href, join
@@ -125,11 +125,13 @@ def _lists() -> Html:
 
 def _text() -> Html:
     return _section("text", "Textseite", (
-        ("Inhalt", contents([("Beispielabschnitt", href("#beispielabschnitt")), ("Listen", href("#listen"))])),
-        ("Abschnitt mit Aufzählung und Rechtsgrundlage", section("Beispielabschnitt", join((
-            prose(["Ein Absatz des Beispieltextes, der auf eine Aufzählung führt:", Bullets(["ein Beispielpunkt", "noch ein Beispielpunkt"]), "Ein Absatz danach."]),
-            legal_basis([Reference("Art. 1 Beispielgesetz", href("#text")), Reference("§§ 2, 3 Beispielordnung", href("#text")), Reference("§ 4 Beispielordnung")]),
-        )), anchor="beispielabschnitt")),
+        ("Einleitung und Inhalt", lead("Worum es auf der Beispielseite geht.") + contents([("Beispielabschnitt", href("#beispielabschnitt")), ("Listen", href("#listen"))])),
+        ("Abschnitt mit Aufzählung und Rechtsgrundlage", section(
+            "Beispielabschnitt",
+            ["Ein Absatz des Beispieltextes, der auf eine Aufzählung führt:", Bullets(["ein Beispielpunkt", "noch ein Beispielpunkt"]), "Ein Absatz danach."],
+            basis=[Reference("Art. 1 Beispielgesetz", href("#text")), Reference("§§ 2, 3 Beispielordnung", href("#text")), Reference("§ 4 Beispielordnung")],
+            anchor="beispielabschnitt",
+        )),
     ))
 
 

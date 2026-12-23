@@ -7,6 +7,9 @@ from typing import Mapping
 
 from .markup import Html, Template, href
 
+#: The product's name in a sentence. It never breaks at its hyphen (DESIGN.md Header).
+PRODUCT = Template("", '<span class="product">open-parlament</span>').render()
+
 #: Name as a ``parties`` row carries it (``derive.zusammenschluss``) -> the slug
 #: of its colour. A Gruppe takes the colour of its party (DESIGN.md Colors).
 FRAKTION_SLUGS = {

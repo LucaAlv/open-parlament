@@ -8,6 +8,7 @@ from render_html import format_date, format_int
 
 from ..common import fraktion_slug
 from ..markup import Html, Template, Url, attrs, join
+from .provenance import Reference, legal_basis
 from .unsettled import UnsettledVoteState
 
 #: An official title longer than this is set at reading size, not as a heading.
@@ -141,7 +142,8 @@ _PROSE = Template("paragraphs", '<div class="prose" data-component="prose">{para
 _PARAGRAPH = Template("text", "<p>{text}</p>")
 _BULLETS = Template("items", "<ul>{items}</ul>")
 _BULLET = Template("text", "<li>{text}</li>")
-_SECTION = Template("state title body", '<section {state} data-component="section"><h2>{title}</h2>{body}</section>')
+_LEAD = Template("text", '<p class="lead" data-component="lead">{text}</p>')
+_SECTION = Template("state title body basis", '<section {state} data-component="section"><h2>{title}</h2>{body}{basis}</section>')
 # Safari drops a list whose bullets are hidden, unless its role is named.
 _CONTENTS = Template("items", '<ul class="contents" role="list" data-component="contents">{items}</ul>')
 _CONTENTS_ITEM = Template("target title", '<li><a href="{target}">{title}</a></li>')
@@ -182,9 +184,23 @@ def prose(paragraphs: Iterable[str | Html | Bullets]) -> Html:
     ))
 
 
-def section(title: str, body: Html, *, anchor: str | None = None) -> Html:
-    """A section of a text page. ``anchor`` is the id other pages link."""
-    return _SECTION.render(state=attrs({} if anchor is None else {"id": anchor}), title=title, body=body)
+def lead(text: str | Html) -> Html:
+    """What a text page is about, as its first paragraph."""
+    return _LEAD.render(text=text)
+
+
+def section(
+    title: str, paragraphs: Iterable[str | Html | Bullets], *, basis: Iterable[Reference] = (), anchor: str | None = None,
+) -> Html:
+    """A section of a text page in this site's own words. ``basis`` names the law
+    it rests on, ``anchor`` is the id other pages link."""
+    basis = tuple(basis)
+    return _SECTION.render(
+        state=attrs({"class": "text", **({} if anchor is None else {"id": anchor})}),
+        title=title,
+        body=prose(paragraphs),
+        basis=legal_basis(basis) if basis else "",
+    )
 
 
 def contents(entries: Iterable[tuple[str, Url]]) -> Html:
