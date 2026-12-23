@@ -30,6 +30,7 @@ import speech_kinds
 import protocol_cut
 import vote_links
 import validate_dip_protocol as dip
+from _page import Page
 from _support import FIXTURES
 from _votes_fixture import vote_summary
 
@@ -44,6 +45,12 @@ INTERPRETATION_KEYS = (
     "inverted", "inversion_source", "inversion_excerpt", "procedure_type",
     "result_raw", "result_source", "result_scope",
 )
+
+
+def archive_badge(archive: str, vote_id: str) -> str:
+    """The result as the vote's row on votes/index.html words it."""
+    (row,) = [row for row in Page(archive).select("[data-row]") if any(link.endswith(f"#vote-{vote_id}") for link in row.links())]
+    return row.select("p")[0].text()
 
 
 def vote(vote_id: str, **fields) -> dict:
@@ -1020,11 +1027,10 @@ class RepairedReportsTests(unittest.TestCase):
         self.assertIn("Kubicki", page)
         self.assertIn("Strack-Zimmermann", page)
         # ...and so do the archive rows, where a computed result stays marked.
-        archive = build.render_votes_archive_index(_site_store_fixture.archive_rows(entries))
+        archive = _site_store_fixture.archive_page(_site_store_fixture.archive_rows(entries))
 
         def badge(vote_id: str) -> str:
-            row = re.search(rf'#vote-{vote_id}">.*?</h3>', archive, re.S).group(0)
-            return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row.split("</a>", 1)[1])).strip()
+            return archive_badge(archive, vote_id)
 
         self.assertEqual(badge("906"), "Antrag: Abgelehnt (berechnet)")
         self.assertEqual(badge("811"), "Antrag: Abgelehnt (berechnet)")
@@ -1043,9 +1049,8 @@ class RepairedReportsTests(unittest.TestCase):
                          "application_result = result_raw WHERE id = '906'")
         conn.close()
         self.assertIsNone(derive.abstimmungsgegenstand({"title": VOTES["906"]["title"]}))
-        archive = build.render_votes_archive_index(build.votes_archive_rows(self.database))
-        row = re.search(r'#vote-906">.*?</h3>', archive, re.S).group(0)
-        self.assertIn(">Beschlussempfehlung: Angenommen", row)
+        archive = _site_store_fixture.archive_page(build.votes_archive_rows(self.database))
+        self.assertTrue(archive_badge(archive, "906").startswith("Beschlussempfehlung: Angenommen"))
 
     def test_a_second_repair_changes_nothing(self) -> None:
         self.repersist()

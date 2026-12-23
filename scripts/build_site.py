@@ -125,8 +125,8 @@ import release_version
 import sitzungskalender
 import week_radar_feed
 from stable_ids import (
-    KEY_VERSION, canonical_dip_person_id, key_prefix, roster_occurrence_id, source_index, speech_occurrence_id,
-    speech_rede_id,
+    KEY_VERSION, canonical_dip_person_id, document_sort_key, key_prefix, roster_occurrence_id, source_index,
+    speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -139,8 +139,10 @@ from features import (
 )
 from features import loader as feature_loader
 from features import votes as votes_feature
+from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
+from render.pages import votes_archive
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -7100,9 +7102,8 @@ def render_votes_card(stats: dict[str, Any], newest_href: str) -> str:
 # ---------------------------------------------------------------------------
 # PAGE: votes/index.html - every roll-call vote across every sitting
 #
-# Reverse-chronological, grouped by month, with client-side Fraktion chips.
-# Row rendering (badge, linked Drucksachen) reuses features.votes rather than
-# forking the dossier panel's markup.
+# The rows are read here; render/pages/votes_archive.py draws them, and site.js
+# filters them.
 # ---------------------------------------------------------------------------
 
 
@@ -7181,7 +7182,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
         page_href = None
         if entry.document_number:
             _, page_path, _ = report_paths(Path(), entry.document_number)
-            page_href = f"../protocols/{pulse_html.esc(page_path.name)}"
+            page_href = f"../protocols/{page_path.name}"
         rows.append({
             "vote": vote,
             "politikfelder": politikfelder.shown(entry.tagging),
@@ -7192,7 +7193,8 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             "abweichler": vote["abweichler_count"],
             # The vote's own panel (D9), on the dossier the build writes for the
             # sitting under the same slug (report_paths).
-            "href": f"{page_href}#{pulse_html.esc(votes_feature.vote_anchor_id(vote))}" if page_href else None,
+            "href": f"{page_href}#{votes_feature.vote_anchor_id(vote)}" if page_href else None,
+            "month": _month_label(vote.get("date")),
         })
     return sorted(
         rows,
@@ -7211,251 +7213,26 @@ def _month_label(date_iso: str | None) -> str:
     return facts.month_display(f"{year}-{month}")
 
 
-def render_votes_archive_index(rows: list[dict[str, Any]], features: Selection | None = None) -> str:
-    features = features or publication_selection()
-    fraktion_names = sorted(
-        {name for row in rows for name in row["fraction_positions"]},
-        key=lambda value: (value == "fraktionslos", value),
-    )
-    chips = "".join(
-        f'<button type="button" class="chip" aria-pressed="false" data-fraktion-chip="{pulse_html.esc(name)}">{pulse_html.esc(name)}</button>'
-        for name in fraktion_names
-    )
-
-    present = {tag for row in rows for tag in row["politikfelder"]}
-    feld_chips = "".join(
-        f'<button type="button" class="chip" aria-pressed="false" data-politikfeld-chip="{pulse_html.esc(name)}">{pulse_html.esc(name)}</button>'
-        for name in politikfelder.POLITIKFELDER
-        if name in present
-    )
-    if feld_chips and politikfelder.UNTAGGED in present:
-        feld_chips += (
-            '<button type="button" class="chip" aria-pressed="false" '
-            f'data-politikfeld-chip="{politikfelder.UNTAGGED}">Ohne Politikfeld</button>'
-        )
-
-    current_month = None
-    items = []
-    for row in rows:
-        vote = row["vote"]
-        month = _month_label(vote.get("date"))
-        if month != current_month:
-            items.append(f'<h2 class="archive-month" data-month="{pulse_html.esc(month)}">{pulse_html.esc(month)}</h2>')
-            current_month = month
-        badge_html = votes_feature.render_result_badge(vote)
-        docs_html = votes_feature.render_document_links(vote.get("document_numbers") or [], row["document_links"], row.get("document_chambers"))
-        title = vote.get("title") or vote.get("topic") or "Ohne Titel"
-        title_html = f'<a href="{row["href"]}">{pulse_html.esc(title)}</a>' if row["href"] else pulse_html.esc(title)
-        positions_json = json.dumps(row["fraction_positions"], ensure_ascii=False)
-        # Counted only where every group's Einzelstimmen are complete, so a
-        # missing badge never stands for zero (plan Slice 1).
-        abweichler = row.get("abweichler")
-        abweichler_attr = f' data-abweichler="{pulse_html.esc(abweichler)}"' if abweichler is not None else ""
-        abweichler_html = (
-            f' · <span class="archive-abweichler">{pulse_html.esc(pulse_html.format_count(abweichler, "stimmt", "stimmen"))}'
-            " anders als die Mehrheit der eigenen Fraktion oder Gruppe</span>"
-            if abweichler
-            else ""
-        )
-        items.append(
-            f'<article class="archive-row" data-row data-month="{pulse_html.esc(month)}"{abweichler_attr}'
-            f' data-fraktion-positions=\'{pulse_html.esc(positions_json)}\''
-            f' data-politikfelder=\'{pulse_html.esc(json.dumps(row["politikfelder"], ensure_ascii=False))}\'>'
-            f'<time>{pulse_html.esc(vote.get("date"))}</time>'
-            f'<div class="archive-row-body"><h3>{title_html}{badge_html}</h3>'
-            f'<p>{pulse_html.esc(row["procedure_type"])}{" · Drucksachen " + docs_html if docs_html else ""}{abweichler_html}</p>'
-            f'{pulse_html.render_politikfeld_tags(row["politikfelder"])}</div>'
-            "</article>"
-        )
-
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament &middot; Abstimmungen</title>
-  {pulse_html.page_head(features)}
-  <style>{votes_archive_styles()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="votes")}
-    <header class="page-header">
-      <div>
-        <h1>Abstimmungen</h1>
-        <p>Jede namentliche Abstimmung der erfassten Sitzungen, neueste zuerst.</p>
-      </div>
-    </header>
-    <p class="archive-count" data-archive-count data-total="{pulse_html.esc(len(rows))}" aria-live="polite"><strong>{pulse_html.esc(len(rows))}</strong> Abstimmungen</p>
-    {'<section class="archive-filters" aria-label="Nach Politikfeld filtern"><span class="eyebrow">Nach Politikfeld</span><p>Das Politikfeld folgt dem DIP-Sachgebiet des Vorgangs, zu dem die Abstimmung gehört.</p><div class="chip-row">' + feld_chips + '</div></section>' if feld_chips else ''}
-    {'<section class="archive-filters" aria-label="Nach Fraktion filtern"><span class="eyebrow">Nach Fraktion (Ja-Mehrheit)</span><p>Zeigt Abstimmungen mit einer Ja-Mehrheit der gewählten Fraktion. Bei Ablehnungsempfehlungen zählt stattdessen die Nein-Mehrheit als Unterstützung des Antrags.</p><div class="chip-row">' + chips + '</div></section>' if chips else ''}
-    <section class="archive-list" data-archive>
-      {''.join(items) if items else '<p>In den erfassten Sitzungen wurden noch keine namentlichen Abstimmungen erkannt.</p>'}
-      <p class="archive-empty" data-no-results hidden>Keine Abstimmungen f&uuml;r die gew&auml;hlte Auswahl.</p>
-    </section>
-    <footer>Die Liste umfasst die namentlichen Abstimmungen der Sitzungen in der Datenbank dieses Builds, also nur Sitzungen mit Dossier; sie enthält nicht jede Sitzung des DIP. <a href="../overview.html">Sitzungen</a> &middot; <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {render_votes_archive_script()}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
+def newest_sitting(database_path: Path) -> render_shell.Sitting | None:
+    """The store's newest Sitzung, for a page's Stand line; None without a store
+    or without a dated protocol. Of two on one day, the higher number."""
+    if not database_path.exists():
+        return None
+    conn = facts.open_readonly(database_path)
+    try:
+        dated = conn.execute("SELECT document_number, date FROM protocols WHERE document_number IS NOT NULL AND date IS NOT NULL").fetchall()
+    finally:
+        conn.close()
+    # The day alone: persist takes a date with a time behind it, the Stand line does not.
+    sittings = [render_shell.Sitting(number, day[:10]) for number, day in dated]
+    return max(sittings, key=lambda sitting: (sitting.date, document_sort_key(sitting.number)), default=None)
 
 
-def votes_archive_styles() -> str:
-    return bill_styles() + """
-    .archive-count { margin:16px 0 0; color:var(--muted); font-size:14px; }
-    .archive-count strong { color:var(--ink); font-size:18px; }
-    .archive-filters { margin-top:20px; }
-    .chip-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
-    .chip {
-      min-height:30px;
-      padding:4px 11px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:var(--panel);
-      color:#333a45;
-      font:inherit;
-      font-size:13px;
-      font-weight:650;
-      cursor:pointer;
-    }
-    .chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
-    .chip:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-    @media (pointer:coarse) {
-      .chip { min-height:44px; }
-    }
-    :root[data-theme="dark"] .chip { color:var(--ink); }
-    :root[data-theme="dark"] .chip.is-active { background:var(--surface-2); color:var(--blue); }
-    .archive-list { margin-top:20px; display:grid; gap:10px; }
-    .archive-month { margin:18px 0 4px; font-size:15px; color:var(--muted); }
-    .archive-row {
-      display:grid;
-      grid-template-columns:110px minmax(0,1fr);
-      gap:14px;
-      padding:12px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-    }
-    .archive-row[hidden], .archive-month[hidden] { display:none; }
-    .archive-row time { color:var(--muted); font-size:13px; }
-    .archive-row-body h3 { margin:0 0 4px; font-size:15px; overflow-wrap:break-word; }
-    .archive-row-body p { margin:0; font-size:13px; color:var(--muted); }
-    .archive-empty { margin-top:16px; color:var(--muted); }
-    .archive-abweichler { color:var(--ink); font-weight:650; }
-""" + pulse_html.VOTE_RESULT_BADGE_CSS + pulse_html.DOC_LINK_CSS + pulse_html.POLITIKFELD_CHIP_CSS + """
-    @media (max-width: 640px) {
-      /* minmax(0, ...): a long title or chip wraps instead of widening the page. */
-      .archive-row { grid-template-columns:minmax(0,1fr); gap:4px; }
-    }
-"""
-
-
-# Inline script for votes/index.html: toggles the Fraktion and Politikfeld chips
-# (multi-select within a group, both groups must match). A row shows when an
-# active Fraktion supported the Vorlage (for an inverted recommendation, support
-# for the Antrag comes from Nein) and when one of its Politikfelder is active.
-# ``?politikfeld=Migration`` (repeatable) activates a Politikfeld chip on load, so
-# a link from another page can open the archive already filtered.
-def render_votes_archive_script() -> str:
-    return """
-  <script>
-    (() => {
-      const container = document.querySelector('[data-archive]');
-      if (!container) return;
-      const rows = Array.from(container.querySelectorAll('[data-row]')).map((row) => {
-        let positions = {};
-        let felder = [];
-        try {
-          positions = JSON.parse(row.dataset.fraktionPositions || '{}');
-        } catch (err) {
-          positions = {};
-        }
-        try {
-          felder = JSON.parse(row.dataset.politikfelder || '[]');
-        } catch (err) {
-          felder = [];
-        }
-        return { row, positions, felder, month: row.dataset.month };
-      });
-      const headings = Array.from(container.querySelectorAll('h2[data-month]'));
-      const groups = [
-        { chips: Array.from(document.querySelectorAll('[data-fraktion-chip]')), key: 'fraktionChip', active: new Set() },
-        { chips: Array.from(document.querySelectorAll('[data-politikfeld-chip]')), key: 'politikfeldChip', active: new Set() },
-      ];
-      const [fraktion, feld] = groups;
-      const noResults = document.querySelector('[data-no-results]');
-      const count = document.querySelector('[data-archive-count]');
-      const apply = () => {
-        let visible = 0;
-        const visibleMonths = new Set();
-        const fraktionList = Array.from(fraktion.active);
-        const feldList = Array.from(feld.active);
-        rows.forEach(({ row, positions, felder, month }) => {
-          const fraktionOk = fraktionList.length === 0 || fraktionList.some((name) =>
-            positions[name] === 'yes' || positions[name] === 'für den Antrag'
-          );
-          const feldOk = feldList.length === 0 || feldList.some((name) => felder.includes(name));
-          const show = fraktionOk && feldOk;
-          row.hidden = !show;
-          if (show) {
-            visible += 1;
-            visibleMonths.add(month);
-          }
-        });
-        headings.forEach((heading) => {
-          heading.hidden = !visibleMonths.has(heading.dataset.month);
-        });
-        const filtering = fraktion.active.size + feld.active.size > 0;
-        if (noResults) noResults.hidden = visible !== 0 || !filtering;
-        if (count) {
-          const total = count.dataset.total;
-          count.innerHTML = !filtering
-            ? `<strong>${total}</strong> Abstimmungen`
-            : `<strong>${visible}</strong> von ${total} Abstimmungen`;
-        }
-        groups.forEach(({ chips, key, active }) => chips.forEach((chip) => {
-          const on = active.has(chip.dataset[key]);
-          chip.classList.toggle('is-active', on);
-          chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-        }));
-      };
-      groups.forEach(({ chips, key, active }) => chips.forEach((chip) => {
-        chip.addEventListener('click', () => {
-          const value = chip.dataset[key];
-          if (active.has(value)) {
-            active.delete(value);
-          } else {
-            active.add(value);
-          }
-          apply();
-        });
-      }));
-      try {
-        const known = new Set(feld.chips.map((chip) => chip.dataset.politikfeldChip));
-        new URLSearchParams(window.location.search).getAll('politikfeld').forEach((name) => {
-          if (known.has(name)) feld.active.add(name);
-        });
-      } catch (err) {
-        // A URL the browser cannot parse leaves the list unfiltered.
-      }
-      apply();
-    })();
-  </script>
-"""
-
-
-def write_votes_archive_page(
-    output_dir: Path,
-    rows: list[dict[str, Any]],
-    features: Selection | None = None,
-) -> dict[str, Any]:
-    features = features or publication_selection()
-    votes_dir = output_dir / "votes"
-    votes_dir.mkdir(parents=True, exist_ok=True)
-    (votes_dir / "index.html").write_text(render_votes_archive_index(rows, features), encoding="utf-8")
-    return {"count": len(rows), "index_path": votes_dir / "index.html"}
+def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None) -> dict[str, Any]:
+    index_path = output_dir / "votes" / "index.html"
+    index_path.parent.mkdir(parents=True, exist_ok=True)
+    index_path.write_text(votes_archive.page(rows, newest), encoding="utf-8")
+    return {"count": len(rows), "index_path": index_path}
 
 
 def _speakers_note(stats: dict[str, Any]) -> str:
@@ -13314,7 +13091,7 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), features)
+    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), newest_sitting(database_path))
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.

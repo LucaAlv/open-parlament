@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.23.0] - 2026-12-23
+
+The Abstimmungen page is the first one in the new design. It lists the same votes with the same links as before, now with the shared frame, colours and fonts that the other pages get later. Dates read 11.12.2026 instead of 2026-12-11, and the page names the newest sitting in its data. No figure moves.
+
+### Added
+
+- **The page says how fresh its data is.** A line under the header names the newest sitting in the database and its date, and the browser adds how long ago that was.
+- **A way back when no vote matches.** If the chosen filters leave nothing, the page says so and offers "Auswahl aufheben".
+
+### Changed
+
+- **The Abstimmungen page uses the shared design.** Its own styles and its own filter script are gone. The two filters stay buttons that can be combined, an exception that `DESIGN.md` now records.
+- **Results and policy fields stand as words.** "Angenommen" and "Abgelehnt" are bold text on this page, no longer green and red labels, and the policy fields under a vote have lost their frames.
+- **The page has the new navigation.** Six links are always visible, also on a phone. "Wochenübersicht" is now called "Aktuell", and the pages on sources and on how the Bundestag works moved to the foot of the page. The other pages keep the old header until they move.
+- **Vote titles are links in a list, no longer headings.** Screen readers can no longer jump from vote to vote by heading. Whether they become headings again is decided before the next list page moves.
+
 ## [0.49.22.0] - 2026-12-23
 
 One roll-call vote was shown with the wrong outcome. On 30 November 2023 the Bundestag followed its committee and rejected the AfD's motion against the EU buildings directive (Drucksache 20/9305) by 550 to 63. The site said "Beschlussempfehlung: Angenommen" and the data gave the motion's outcome as accepted. Both now say it was rejected. This is the only one of 742 votes that changes: rejected motions and bills go from 326 to 327, accepted ones from 391 to 390.

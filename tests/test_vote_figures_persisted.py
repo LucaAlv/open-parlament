@@ -268,7 +268,7 @@ class ReadersUseTheColumnsTests(unittest.TestCase):
                 conn.close()
             rows = build.votes_archive_rows(path)
         self.assertEqual(rows[0]["abweichler"], 7)
-        markup = build.render_votes_archive_index(rows)
+        markup = _site_store_fixture.archive_page(rows)
         self.assertIn('<span class="vote-result vote-result-rejected"', markup)
         self.assertNotIn('<span class="vote-result vote-result-accepted"', markup)
 
