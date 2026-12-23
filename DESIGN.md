@@ -374,6 +374,12 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Small multiples.** One panel per Fraktion on a shared axis: a 2px line in the Fraktion's colour, the others as 1px neutral ghost lines, the latest value labelled directly, the name in the panel title. Crosshair and tooltip on hover or touch, plus a table of all values below. Figures are aggregated in Python before they reach a chart.
 
+**Tagesordnungspunkt wording. Proposed, awaiting the owner's approval.** A dossier shows the heading of a Tagesordnungspunkt in the paragraphs the Protokoll prints, never as one block.
+- **When.** A heading that is one paragraph of up to about 140 characters is the card's title (`heading-2`), as before. Every other one is titled by its label ("Tagesordnungspunkt 3"), and the wording stands below it in `body` within 68 characters. No short title is added, because the record prints none.
+- **Parts.** Each sub-item is its own part, 16px apart, with its marker ("a)", "4 a)", "ZP 2") hanging in a column of its own, so all texts of a level start on one line. A dash opens an entry inside a part in the same way. An item printed without a marker starts flush left.
+- **Weight.** The procedural text ("Beratung des Antrags …") is at 400. The subject title, which the Protokoll prints bold, is at 600 in the same size, 4px below. It is the only emphasis; a Drucksache printed bold stays at 400.
+- **Whole.** Nothing folds or is cut, also in print, and markers are text. The Drucksachen of a part are not repeated, since the card lists them below. If the paragraphs do not add up to the stored heading, the card shows the heading in one piece.
+
 **Reading a speech.** One slip per Rede, hugging the measure: the origin line with protocol and page, name in `name-large` with the Fraktion bar, paragraphs in `body`. A Zwischenfrage or Kurzintervention stays inside the Rede, indented between hairlines under a small heading saying what it is and who asked, with a note that it is not counted as a Rede. Above the slips, a list of the speakers in order, each a full target with Fraktion and page. Never a box inside the slip. An Ansprache (ADR 0004) is a slip of its own in document order, with origin line and name but no Fraktion bar, under a small heading "Ansprache" with the printed role and the note that it is not counted as a Rede; in the speaker list it shows "Ansprache" where a Rede shows the Fraktion.
 
 **Controls.** 44px minimum height at every width, 1px `slip-edge` outline (3.59:1), no fill, no colour, pressed state inverted. Every control has hover, focus-visible, pressed and disabled states; disabled uses the muted colour with a dashed outline and is never low-contrast text carrying needed information. One primary form exists, filled ink, for the single main action of a page such as a download.
@@ -477,6 +483,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Table | `table.data`, `.tablewrap` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour |
 | Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
 | Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, 68ch | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
+| Tagesordnungspunkt wording | `.top-parts`, `.top-part`, `.top-marker`, `.top-subject` | ground | `body`, 600 for the subject, `--s4`, `--s1`, 68ch | Proposed. In today's dossier renderer (`render_html.py`), not in `site.css` yet |
 | Small multiples | `.panels`, `.panel` | ground | 2px `--c`, 1px `--ghost` | **Not built yet.** 3 columns, 2 from 761 to 1000px, 1 up to 760px |
 | Fraktion bar | `.fbar` | either | 4px by 0.78em, `--c` | Always beside the name |
 

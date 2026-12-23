@@ -10,6 +10,7 @@ import _support
 from _support import split_media_screen
 from _page import Page
 import render_html as pulse_html
+import validate_dip_protocol as dip
 
 
 class DossierLayoutTests(unittest.TestCase):
@@ -770,6 +771,155 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn("matches('details.speech-card')", script)
         self.assertIn("addEventListener('hashchange', revealSpeech)", script)
         self.assertLess(markup.index(script), markup.index(pulse_html.page_scripts()))
+
+
+class TopWordingTests(unittest.TestCase):
+    """The heading of a Tagesordnungspunkt, laid out in the paragraphs the Protokoll prints."""
+
+    #: 21/114, Tagesordnungspunkt 3, sub-items a and b.
+    ORGANSPENDE = (
+        ("T_NaS", "\t\ta)\t–\tZweite und dritte Beratung des Entwurfs eines Transplantationsgesetzes – Einführung einer Widerspruchsregelung"),
+        ("T_Drs", "\t\t\t\tDrucksache 21/7570"),
+        ("T_NaS", "\t\t\t\tBeschlussempfehlung und Bericht des Ausschusses für Gesundheit (14. Ausschuss)"),
+        ("T_NaS", "\t\t\t–\tBericht des Haushaltsausschusses (8. Ausschuss) gemäß § 96 der Geschäftsordnung"),
+        ("T_NaS", "\t\tb)\tBeratung der Beschlussempfehlung zu dem Antrag weiterer Abgeordneter"),
+        ("T_fett", "\t\t\tFreiwilligkeit der Organspende sichern"),
+        ("T_Drs", "\t\t\tDrucksachen 21/8050, 21/9225"),
+    )
+
+    @staticmethod
+    def _head(paragraphs, *, heading=None, label="Tagesordnungspunkt 3"):
+        """The .top-head of a Dossier whose one TOP prints ``paragraphs``; its heading is the one the parser joins."""
+        item = AttentionRankingTests._item(1, 1)
+        item["top_id"] = label
+        if paragraphs is not None:
+            item["heading_paragraphs"] = [{"klasse": klasse, "text": text} for klasse, text in paragraphs]
+        item["heading"] = heading if heading is not None else dip.joined_heading(item["heading_paragraphs"])
+        head, = Page(AttentionRankingTests._render([item])).select("article.top-card")[0].select(".top-head")
+        return head, item["heading"]
+
+    # Value: protects=a TOP with sub-items shows each a), b) and each – as its own part, titled by its label, with the subject title marked; fails_when=the heading goes back into one <h2>, a marker sticks to its text, or a part swallows its neighbour; why_new=3,246 of 8,309 headings were one bold block; seam=render_html; no_claim=the look (browser)
+    def test_a_top_with_sub_items_shows_each_as_its_own_part(self) -> None:
+        head, heading = self._head(self.ORGANSPENDE)
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Tagesordnungspunkt 3"])
+        self.assertEqual(head.select(".eyebrow")[0].text(), "keine Seitenangabe")
+        self.assertEqual([m.text() for m in head.select(".top-marker")], ["a)", "–", "–", "b)"])
+        first = ("Zweite und dritte Beratung des Entwurfs eines Transplantationsgesetzes – Einführung einer Widerspruchsregelung "
+                 "Beschlussempfehlung und Bericht des Ausschusses für Gesundheit (14. Ausschuss)")
+        second = "Bericht des Haushaltsausschusses (8. Ausschuss) gemäß § 96 der Geschäftsordnung"
+        self.assertEqual([part.text() for part in head.select(".top-part")], [
+            f"– {first} – {second}", first, second,
+            "Beratung der Beschlussempfehlung zu dem Antrag weiterer Abgeordneter Freiwilligkeit der Organspende sichern"])
+        self.assertEqual([p.text() for p in head.select(".top-subject")], ["Freiwilligkeit der Organspende sichern"])
+        self.assertIn(heading, head.text())
+
+    # Value: protects=a report parsed before heading_paragraphs keeps its heading as it was; fails_when=the layout reads the key unguarded or drops the heading; why_new=the demo fixture and older reports lack the key; seam=render_html
+    def test_a_top_without_heading_paragraphs_keeps_its_heading_in_one_title(self) -> None:
+        heading = "a) Beratung des Antrags " + "der Abgeordneten " * 20 + "b) Zweite Beratung"
+        head, _ = self._head(None, heading=heading)
+        self.assertEqual([h2.text() for h2 in head.select("h2")], [heading])
+        self.assertEqual(head.select(".eyebrow")[0].text(), "Tagesordnungspunkt 3 · keine Seitenangabe")
+        self.assertFalse(head.select(".top-parts"))
+
+    # Value: protects=paragraphs outside the heading (Drucksachen, the closing line) never appear as one; fails_when=a TOP with an empty heading gets an empty parts block; why_new=57 TOPs print T_ paragraphs and have no heading; seam=render_html
+    def test_a_top_whose_paragraphs_make_no_heading_is_titled_by_its_label(self) -> None:
+        head, _ = self._head((("T_Beratung", "(Schluss: 18.36 Uhr)"), ("T_Drs", "Drucksache 21/1")))
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Tagesordnungspunkt 3"])
+        self.assertFalse(head.select(".top-parts"))
+        self.assertNotIn("Schluss", head.text())
+
+    # Value: protects=a heading of one paragraph over 140 characters is set in body, a shorter one stays the title; fails_when=the length rule goes, or a short heading leaves the h2; why_new=626 of 1,607 one-paragraph headings are longer; seam=render_html
+    def test_one_long_paragraph_is_set_in_body_and_a_short_one_stays_the_title(self) -> None:
+        long_text = "Beratung der Beschlussempfehlung des Ausschusses " + "für Recht " * 20 + "ohne Betreff"
+        head, _ = self._head((("T_NaS", long_text),))
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Tagesordnungspunkt 3"])
+        self.assertEqual([p.text() for p in head.select(".top-part")[0].select("p")], [long_text])
+        self.assertFalse(head.select(".top-marker"))
+        head, _ = self._head((("T_NaS", "\t\tBefragung der Bundesregierung"),))
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Befragung der Bundesregierung"])
+        self.assertFalse(head.select(".top-parts"))
+
+    @staticmethod
+    def _parts(head):
+        return [part.text() for part in head.select(".top-part")]
+
+    # Value: protects=items the Protokoll prints without a marker are told apart, and a title whose opener the heading leaves out is not shown under the item before it; fails_when=an unmarked paragraph always joins the part above; why_new=19/236 has no marker at all, and 21/114 TOP 4 prints "ZP 2 Beratung …" outside the heading; seam=render_html
+    def test_an_item_without_a_marker_starts_its_own_part(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "Beratung des Antrags der Fraktion der SPD"), ("T_fett", "Industriekultur fördern"),
+            ("T_fett", "hier: Verhaltenskodex"), ("T_Drs", "Drucksache 19/30982"),
+            ("T_NaS", "Beratung des Antrags der Fraktion der FDP"), ("T_fett", "Bosnien und Herzegowina"),
+        ), label="Tagesordnungspunkte 45, 14 und Zusatzpunkt 6")
+        self.assertEqual(self._parts(head), [
+            "Beratung des Antrags der Fraktion der SPD Industriekultur fördern hier: Verhaltenskodex",
+            "Beratung des Antrags der Fraktion der FDP Bosnien und Herzegowina"])
+        head, _ = self._head((
+            ("T_NaS", "\t\tb)\tBeratung des Antrags der Fraktion Die Linke"), ("T_fett", "\t\t\tFreie Kulturorte stärken"),
+            ("T_ZP_NaS", "\tZP 2\tBeratung des Antrags der Fraktion der SPD"), ("T_fett", "\t\tRundfunk stärken")))
+        self.assertEqual(self._parts(head), [
+            "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken", "Rundfunk stärken"])
+        self.assertNotIn("ZP 2", head.text())
+
+    # Value: protects=the tabs the Protokoll prints decide what stands under a – or an a); fails_when=an unmarked paragraph stays in the entry before it although it is printed further left; why_new=37 of 5,987 unmarked paragraphs in tabbed TOPs stand elsewhere without them, and every newer protocol prints tabs; seam=render_html
+    def test_the_printed_tabs_decide_what_belongs_to_an_entry(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "\t\ta)\t–\tErste Beratung"), ("T_NaS", "\t\t\tBericht zu a)"),
+            ("T_NaS", "\t\t\t–\tZweite Beratung"), ("T_NaS", "\t\t\t–\tDritte Beratung"),
+            ("T_NaS", "\t\t\t\tBericht zur dritten"), ("T_NaS", "\t\tBericht zu allem")))
+        self.assertEqual(self._parts(head), [
+            "– Erste Beratung Bericht zu a) – Zweite Beratung – Dritte Beratung Bericht zur dritten",
+            "Erste Beratung", "Zweite Beratung", "Dritte Beratung Bericht zur dritten", "Bericht zu allem"])
+
+    # Value: protects=without tabs a paragraph after two entries, or after an entry's title, is not shown as the last entry's own; fails_when=every unmarked paragraph joins the open entry; why_new=2,332 TOPs of Wahlperiode 18 and most of 19 print no tab; seam=render_html
+    def test_without_tabs_a_report_on_several_entries_stands_below_them(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "– Zweite Beratung"), ("T_NaS", "Bericht zur zweiten"), ("T_NaS", "– Dritte Beratung"),
+            ("T_NaS", "Bericht zu beiden")))
+        self.assertEqual(self._parts(head), [
+            "– Zweite Beratung Bericht zur zweiten – Dritte Beratung Bericht zu beiden",
+            "Zweite Beratung Bericht zur zweiten", "Dritte Beratung"])
+        head, _ = self._head((
+            ("T_NaS", "– zu dem Antrag"), ("T_fett", "Organspende"), ("T_NaS", "Beratung des nächsten Antrags"),
+            ("T_fett", "Alkoholprävention")))
+        self.assertEqual(self._parts(head), [
+            "– zu dem Antrag Organspende", "zu dem Antrag Organspende", "Beratung des nächsten Antrags Alkoholprävention"])
+
+    # Value: protects=only an item's own number, letter or dash is set off, never a number or dash of the wording; fails_when=the marker pattern widens; why_new=titles in the store open with "17. Juni 1953", "20-Jahres-Bilanz" and "– Einzelplan 20 –"; seam=render_html
+    def test_only_an_items_own_number_letter_or_dash_is_a_marker(self) -> None:
+        cases = (
+            ("T_NaS", "35. b) Erste Beratung", "35. b)"), ("T_NaS", "30b)Beratung des Antrags", "30b)"),
+            ("T_NaS", "\tZP 4\ta)\tBeratung des Antrags", "ZP 4 a)"), ("T_NaS", "ZP 3 Erste Beratung", "ZP 3"),
+            ("T_NaS", "22 Beratung der Unterrichtung", "22"), ("T_NaS", "III. a) Erste Beratung", "III. a)"),
+            ("T_NaS", "51 cccc) Zweite Beratung", "51 cccc)"), ("T_NaS", "–zu dem Antrag", "–"),
+            ("T_NaS", "- zu dem Antrag", "-"), ("T_fett", "b) Einzelplan 19", "b)"),
+            ("T_NaS", "17. Juni 1953 – Für Freiheit", None), ("T_fett", "15. Entwicklungspolitischer Bericht", None),
+            ("T_fett", "20-Jahres-Bilanz der Bahnreform", None), ("T_fett", "– Einzelplan 20 –", None),
+            ("T_NaS", "\t\thier:\tEinzelplan 08", None),
+        )
+        for klasse, text, marker in cases:
+            with self.subTest(text=text):
+                head, heading = self._head(((klasse, text), ("T_fett", "Betreff")))
+                self.assertEqual([m.text() for m in head.select(".top-marker")], [marker] if marker else [])
+                self.assertEqual("".join(head.select(".top-parts")[0].text().split()), "".join(heading.split()))
+
+    # Value: protects=the wording is shown only when its paragraphs add up to the heading the report states, and is escaped; fails_when=the layout trusts paragraphs that drop a word, or prints source text raw; why_new=the page must not lose a word of the heading; seam=render_html
+    def test_paragraphs_that_do_not_add_up_to_the_heading_are_not_laid_out(self) -> None:
+        paragraphs = (("T_NaS", "Beratung des Antrags <b> & Co"), ("T_fett", "Organspende"))
+        head, _ = self._head(paragraphs, heading="Beratung des Antrags <b> & Co Organspende stärken")
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Beratung des Antrags <b> & Co Organspende stärken"])
+        self.assertFalse(head.select(".top-parts"))
+        head, _ = self._head(paragraphs)
+        self.assertEqual(self._parts(head), ["Beratung des Antrags <b> & Co Organspende"])
+
+    # Value: protects=only a subject title carries the emphasis; fails_when=a Drucksache printed in T_fett is set like a title; why_new=1,668 of 17,082 T_fett paragraphs hold only a Drucksache (19/236, "Drucksache 19/31069"); seam=render_html
+    def test_a_drucksache_printed_bold_is_not_a_subject_title(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "Beschlussempfehlung und Bericht des Ausschusses für Gesundheit"), ("T_fett", "Drucksache 19/31069"),
+            ("T_NaS", "Beratung der Beschlussempfehlung"), ("T_fett", "Drucksachenwesen reformieren")))
+        self.assertEqual([p.text() for p in head.select(".top-subject")], ["Drucksachenwesen reformieren"])
+        self.assertEqual(self._parts(head), [
+            "Beschlussempfehlung und Bericht des Ausschusses für Gesundheit Drucksache 19/31069",
+            "Beratung der Beschlussempfehlung Drucksachenwesen reformieren"])
 
 
 class CurrentTopHighlightTests(unittest.TestCase):
