@@ -12162,7 +12162,8 @@ def render_datenschutz_page(
          "Das Protokoll wird nach sieben Tagen gelöscht.</p>"
          "<p>Aus dem Zugriffsprotokoll bilden wir Tagessummen: wie oft jede Seite aufgerufen wurde, welche Adressen es nicht gab "
          "und wie viele Aufrufe von erkennbaren Programmen wie Suchmaschinen kamen. Die Tagessummen bewahren wir "
-         "dauerhaft auf; sie enthalten weder IP-Adressen noch Browserangaben.</p>"
+         "dauerhaft auf; sie enthalten weder die IP-Adressen der Besucher noch Browserangaben. Eine Adresse, die es nicht gab, "
+         "kann darin so, wie sie eingegeben wurde, stehen bleiben, wenn sie wie eine Seite dieser Website aufgebaut ist.</p>"
          "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, die Website sicher und "
          "fehlerfrei zu betreiben und zu wissen, welche Seiten gelesen werden.</p>"
          f"<p>Wie lange der Hoster darüber hinaus eigene Server-Logs speichert: {_operator_value(operator, 'hosting.log_retention')}. "
@@ -12185,7 +12186,8 @@ def render_datenschutz_page(
          "Ihr Browser die andere Website auf; dort gelten deren Datenschutzbestimmungen.</p>"),
         ("Kontakt",
          f"<p>Wenn Sie per E-Mail schreiben ({_operator_link(operator, 'email', mailto=True)}), werden Ihre "
-         "Adresse und Ihre Nachricht verarbeitet, um Ihr Anliegen zu beantworten. Fehlermeldungen über GitHub "
+         "Adresse und Ihre Nachricht verarbeitet, um Ihr Anliegen zu beantworten. Das Postfach liegt bei unserem "
+         "Hoster Uberspace. Fehlermeldungen über GitHub "
          "Issues sind öffentlich; für sie gelten die Datenschutzbestimmungen von GitHub.</p>"),
         ("Personen in den Daten",
          "<p>Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "

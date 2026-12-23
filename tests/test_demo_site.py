@@ -226,7 +226,7 @@ class LegalPagesTests(unittest.TestCase):
         page = site.render_datenschutz_page({**COMPLETE_OPERATOR, "hosting.log_retention": "14 Tage"}, data_base_url=None)
         logs = page.split("<h2>Hosting und Server-Logs</h2>")[1].split("</section>")[0]
         for needle in ("Zugriffsprotokoll", "gekürzte IP-Adresse", "nach sieben Tagen gelöscht", "Tagessummen", "wie oft jede Seite aufgerufen wurde",
-                       "weder IP-Adressen noch Browserangaben", "Art. 6 Abs. 1 lit. f DSGVO", "eigene Server-Logs speichert: 14 Tage."):
+                       "weder die IP-Adressen der Besucher noch Browserangaben", "so, wie sie eingegeben wurde", "Art. 6 Abs. 1 lit. f DSGVO", "eigene Server-Logs speichert: 14 Tage."):
             self.assertIn(needle, logs)
         self.assertIn("keine Analyse- oder Tracking-Werkzeuge", page)
 
