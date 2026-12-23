@@ -12854,6 +12854,9 @@ def render_sources_page(
       padding:14px;
       background:#fbfcfd;
     }}
+    @media screen {{
+    :root[data-theme="dark"] .source-card {{ background:var(--surface-2); border-color:var(--line); }}
+    }}
     .source-card p {{ font-size:14px; }}
     .source-card a {{
       display:inline-flex;
@@ -12870,26 +12873,24 @@ def render_sources_page(
     }}
     .method-list li {{
       display:grid;
-      grid-template-columns:150px minmax(0,1fr);
+      grid-template-columns:190px minmax(0,1fr);
       gap:12px;
       padding-bottom:10px;
       border-bottom:1px solid #eef1f5;
       line-height:1.45;
     }}
     .method-list li:last-child {{ border-bottom:0; padding-bottom:0; }}
-    .method-list strong {{ color:#273142; }}
+    /* The labels are long compound nouns, so their column is wide and they may
+       hyphenate instead of running into the text beside them. */
+    .method-list strong {{ color:#273142; hyphens:auto; overflow-wrap:anywhere; }}
     .method-list span, .method-list .licence-layers {{ color:var(--muted); }}
     .licence-layers p {{ margin:0 0 10px; }}
     .licence-layers table {{ width:100%; margin:0 0 10px; border-collapse:collapse; font-size:14px; }}
     .licence-layers th, .licence-layers td {{ padding:6px 8px 6px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; overflow-wrap:anywhere; }}
     .licence-layers tbody th {{ font-weight:600; color:var(--ink); }}
-    /* Glossary entries are link targets from the Debattenprofil on puls.html.
-       Their terms are long compound nouns, so the term column is wider and may
-       hyphenate instead of running into the explanation. */
+    /* Glossary entries are link targets from the Debattenprofil on puls.html. */
     .method-list li {{ scroll-margin-top:16px; }}
     .method-list.glossary {{ margin-top:14px; }}
-    .method-list.glossary li {{ grid-template-columns:190px minmax(0,1fr); }}
-    .method-list.glossary strong {{ hyphens:auto; overflow-wrap:anywhere; }}
     .method-list li:target {{
       background:#eef4ff;
       border-radius:6px;
@@ -12950,7 +12951,7 @@ def render_sources_page(
       .shell {{ padding:18px 14px; }}
       .page-header, .source-grid {{ grid-template-columns:1fr; }}
       h1 {{ font-size:29px; }}
-      .method-list li, .method-list.glossary li {{ grid-template-columns:1fr; gap:3px; }}
+      .method-list li {{ grid-template-columns:1fr; gap:3px; }}
       .status-row {{ grid-template-columns:1fr; }}
       table, thead, tbody, tr, th, td {{ display:block; }}
       thead {{ display:none; }}

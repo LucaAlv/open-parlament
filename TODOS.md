@@ -2503,15 +2503,9 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ## Design
 
-### Methodik page: unreadable source cards in dark mode, a label over its text
+### ~~Methodik page: unreadable source cards in dark mode, a label over its text~~
 
-Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on main too, measured in the demo build at 1280px.
-- In dark mode the `.source-card` boxes on `sources.html` print rgb(230, 237, 243) text on rgb(251, 252, 253).
-- In the list "Wie die Seite sie nutzt" the label "Tagesordnungspunkte" ends 12px inside its text column (`.method-list`).
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
+**Done (2026-12-23, branch `claude/display-correctness`):** the `.source-card` boxes take the dark theme's second surface, and the label column of `.method-list` is 190px wide, as the two glossaries on the page already had it.
 
 ### Fold `tests/_render_page.py` into `tests/_page.py`
 
