@@ -127,6 +127,91 @@ class MandateJoinTests(MandateFixture, unittest.TestCase):
         self.assertIn("mandates: 0 of 1 MdB ids matched", log)
 
 
+class RollCallNameTests(MandateFixture, unittest.TestCase):
+    """Pass 4 of the Namensabgleich through the store: ``reconcile`` reads the
+    MdB-Stammdaten and the days of the roll calls (the rule itself:
+    tests/test_registry_evidence.py, StammdatenNameTests)."""
+    MAAS = stretch("11000010", "Heiko Maas", 19, "SPD", "2017-10-24", "2021-10-27")
+    BIO = "https://www.bundestag.de/abgeordnete/{}/M/maas_heiko-857754?subview=na"
+
+    def ballot(self, conn, vote: str, day: str, name: str, party: str, folder: str) -> str:
+        record = self.vote_up(conn, vote, name, party, self.BIO.format(folder))
+        conn.execute("UPDATE votes SET date = ? WHERE id = ?", (day, vote))
+        return record
+
+    def persist(self, conn, order: int = 1) -> None:
+        """A minister whose Rede prints no Fraktion, his roster record and his two ballots."""
+        steps = [lambda: self.up(conn, "speech-1", "xml:11000010", "Heiko Maas", xml="11000010"),
+                 lambda: self.up(conn, "roster-1", "dip:1984", "Heiko Maas, MdB, SPD", dip="1984", mdb=True, party="SPD"),
+                 lambda: self.ballot(conn, "v1", "2018-02-01", "Maas, Heiko", "SPD", "biografien"),
+                 lambda: self.ballot(conn, "v2", "2020-05-14", "Maas, Dr. h.c. Heiko", "SPD", "biografien20")]
+        for step in steps[::order]:
+            step()
+
+    # Value: protects=Reden, Mandat, biography and Stimmen of one MdB stand on one page, in any persist order;
+    #   fails_when=reconcile does not hand the Stammdaten or the roll-call days to the match, or moves the ballot without
+    #   the roster record it already joined; why_new=Maas had 73 Reden on one page and 319 roll calls on another;
+    #   seam=collect_abgeordnete
+    def test_a_minister_gets_his_stimmen_and_his_roster_record(self):
+        for order in (1, -1):
+            with self.subTest(order=order):
+                conn = self.open_store(f"order{order}.sqlite")
+                self.persist(conn, order)
+                self.load(conn, self.MAAS)
+                people, _ = self.collect(conn)
+                self.assertEqual(list(people), ["Heiko Maas"])
+                maas = people["Heiko Maas"]
+                self.assertEqual((sorted(vote["vote_id"] for vote in maas["votes"]), maas["is_mdb"], [m["mdb_id"] for m in maas["mandates"]]),
+                                 (["v1", "v2"], True, ["11000010"]))
+
+    # Value: protects=the join is a guess: it retires no person key, the page it replaced redirects, a replay groups like a
+    #   fresh build, and without the Stammdaten a replay takes it back; fails_when=the pass runs among the durable merges or
+    #   reads an earlier grouping; why_new=a durable alias would keep a wrong join for good; seam=reconcile
+    def test_the_join_is_recomputed_and_leaves_no_alias(self):
+        first = self.open_store()
+        self.persist(first)
+        registry.reconcile(first)
+        apart = self.grouping(first)
+        old_page = first.execute("SELECT person_id FROM person_records WHERE identity_key = 'dip:1984'").fetchone()[0]
+        replay, fresh = self.next_build(first), self.open_store("fresh.sqlite")
+        for conn in (replay, fresh):
+            self.persist(conn)
+            self.load(conn, self.MAAS)
+            registry.reconcile(conn)
+        self.assertEqual(self.grouping(replay), self.grouping(fresh))
+        self.assertEqual((len(apart), len(self.grouping(fresh))), (3, 1))
+        self.assertEqual(replay.execute("SELECT COUNT(*) FROM person_aliases").fetchone()[0], 0)
+        person = replay.execute("SELECT DISTINCT person_id FROM person_records").fetchone()[0]
+        with contextlib.redirect_stderr(io.StringIO()):
+            mps, _lookup = build.collect_abgeordnete(replay)
+        self.assertEqual([mp["id"] for mp in mps], [person])
+        self.assertIn(old_page, mps[0]["aliases"])
+        without = self.next_build(replay)
+        self.persist(without)
+        registry.reconcile(without)
+        self.assertEqual(self.grouping(without), apart)
+
+    # Value: protects=the build log names every roll-call name no MdB of the Stammdaten fits, and says nothing without a
+    #   file; fails_when=an unmatched name is only counted, or a build without Stammdaten names everybody; why_new=the three
+    #   MdBs who entered after the Stand are the store's only ones, and a wrong or stale file would show here first;
+    #   seam=build_site.log_unmatched_voters
+    def test_the_log_names_the_roll_call_names_no_mdb_fits(self):
+        def logged(totals):
+            log = io.StringIO()
+            with contextlib.redirect_stderr(log):
+                build.log_unmatched_voters(totals)
+            return log.getvalue()
+
+        conn = self.open_store()
+        self.persist(conn)
+        self.ballot(conn, "v2", "2020-05-14", "Neu, Nora", "SPD", "biografien/neu")
+        self.assertEqual(logged(registry.reconcile(conn)), "")
+        self.load(conn, self.MAAS)
+        totals = registry.reconcile(conn)
+        self.assertEqual(logged(totals), "roll-call names: 1 fit no single MdB of the MdB-Stammdaten: Nora Neu\n")
+        self.assertTrue(logged({"voters_unmatched": [f"Ada N{n}" for n in range(42)]}).endswith(", Ada N39 and 2 more\n"))
+
+
 class MandateCollectTests(MandateFixture, unittest.TestCase):
     # Value: protects=one Mandat per Wahlperiode, newest first, with every Zugehörigkeit and the stored exclusive ends;
     #   fails_when=a switch starts a new Mandat, the Mandat ends with its first stretch, or an open end is closed;

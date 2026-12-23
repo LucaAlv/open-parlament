@@ -2364,7 +2364,7 @@ def _rebuild_database_from_entries(
             pulse_store.require_current_speech_rules(store)
         except RuntimeError as exc:
             raise DatabaseRebuildError(str(exc)) from exc
-        registry.reconcile(store)
+        log_unmatched_voters(registry.reconcile(store))
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         store.commit()
@@ -10605,9 +10605,24 @@ def alias_superseded_dip_keys(lookup: dict[str, str]) -> None:
             lookup[f"dip:{superseded}{key[len(plain):]}"] = lookup[key]
 
 
-#: How many unmatched MdB ids the build log names. A full build leaves about 25; a
-#: build of a few sittings leaves most of the Bundestag.
+#: How many unmatched MdB ids or roll-call names the build log names. A full build
+#: leaves 10 ids and 3 names; a build of a few sittings leaves most of the Bundestag's ids.
 UNMATCHED_MANDATES_LISTED = 40
+
+
+def _named(names: list[str]) -> str:
+    """The first ``UNMATCHED_MANDATES_LISTED`` names, and how many more there are."""
+    more = len(names) - UNMATCHED_MANDATES_LISTED
+    return ", ".join(names[:UNMATCHED_MANDATES_LISTED]) + (f" and {more} more" if more > 0 else "")
+
+
+def log_unmatched_voters(totals: Mapping[str, Any]) -> None:
+    """Name the roll-call names that fit no single MdB of the MdB-Stammdaten
+    (``person_registry.match_rows``, pass 4): an MdB who entered after the Stand, a
+    changed name the file does not list, or a namesake. Without a file there are none."""
+    names = totals["voters_unmatched"]
+    if names:
+        print(f"roll-call names: {len(names)} fit no single MdB of the MdB-Stammdaten: {_named(names)}", file=sys.stderr)
 
 
 def _collect_mandates(
@@ -10638,10 +10653,8 @@ def _collect_mandates(
     owners = registry.mandate_owners(rows, person_of, names)
     if names:
         unmatched = [f"{mdb_id} {spellings[-1]}" for mdb_id, spellings in names.items() if mdb_id not in owners]
-        more = len(unmatched) - UNMATCHED_MANDATES_LISTED
-        listed = ", ".join(unmatched[:UNMATCHED_MANDATES_LISTED]) + (f" and {more} more" if more > 0 else "")
         print(f"mandates: {len(owners)} of {len(names)} MdB ids matched to a person"
-              + (f"; {len(unmatched)} unmatched: {listed}" if unmatched else ""), file=sys.stderr)
+              + (f"; {len(unmatched)} unmatched: {_named(unmatched)}" if unmatched else ""), file=sys.stderr)
     by_person: dict[str, list[dict[str, Any]]] = {}
     for mdb_id, person_id in owners.items():
         by_person.setdefault(person_id, []).extend(mandates[mdb_id])

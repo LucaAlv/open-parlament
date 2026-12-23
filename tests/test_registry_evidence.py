@@ -457,22 +457,23 @@ class EvidenceDecisionTests(EvidenceHelpers, unittest.TestCase):
             with self.subTest(url):
                 self.assertEqual(registry.bundestag_member_number(url), expected)
 
-    # Value: protects=the registry reads each record's Wahlperioden from the protocols of the roll calls it voted in; fails_when=vote_wahlperioden stays empty in a real build and the number rule silently falls back to comparing across all Wahlperioden; why_new=A3 Phase 4 owner decision C (2026-10-29); seam=none
+    # Value: protects=the registry reads each record's Wahlperioden and days from the roll calls it voted in, a roll call without a day included; fails_when=vote_wahlperioden or vote_days stays empty in a real build and the number rule silently falls back to comparing across all Wahlperioden; why_new=A3 Phase 4 owner decision C (2026-10-29); seam=none
     def test_vote_evidence_reads_the_wahlperiode_of_each_roll_call(self):
         import sqlite3
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
         conn.executescript("""
             CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT);
-            CREATE TABLE votes (id TEXT PRIMARY KEY, protocol_id TEXT);
+            CREATE TABLE votes (id TEXT PRIMARY KEY, protocol_id TEXT, date TEXT);
             CREATE TABLE vote_members (vote_id TEXT, mp_id TEXT);
             INSERT INTO protocols VALUES ('p20', '20/63'), ('p21', '21/90');
-            INSERT INTO votes VALUES ('x', 'p20'), ('y', 'p21'), ('z', NULL);
+            INSERT INTO votes VALUES ('x', 'p20', '2022-10-20'), ('y', 'p21', '2026-07-01'), ('z', NULL, NULL);
             INSERT INTO vote_members VALUES ('x', 'm1'), ('y', 'm1'), ('z', 'm2');
         """)
-        vote_ids, wahlperioden = registry._vote_evidence(conn)
+        vote_ids, wahlperioden, days = registry._vote_evidence(conn)
         self.assertEqual(vote_ids, {"m1": {"x", "y"}, "m2": {"z"}})
         self.assertEqual(wahlperioden, {"m1": {20, 21}})
+        self.assertEqual(days, {"m1": {"2022-10-20", "2026-07-01"}, "m2": {None}})
 
     # Value: protects=a roll-call record whose name+party is ambiguous between several anchors in one of its buckets joins none, however unambiguous its other bucket is; fails_when=only buckets with exactly one anchor count as candidates; why_new=the pass-3 candidate collection ignored buckets it could not attach in; seam=none
     def test_an_ambiguous_bucket_vetoes_a_roll_call_record_with_several_parties(self):
@@ -667,6 +668,157 @@ class RandomEvidenceTests(EvidenceHelpers, unittest.TestCase):
                         self.assertEqual(snap[2], reference[2])
                 first.close()
                 incremental.close()
+
+
+class StammdatenNameTests(unittest.TestCase):
+    """The last pass of ``match_rows``: roll-call records without an MdB id join the
+    one MdB of the MdB-Stammdaten their printed name and vote days fit."""
+    STAND = "2026-04-29T08:03:03+00:00"
+    BIO = "https://www.bundestag.de/abgeordnete/biografien/E/example_ada-{}?subview=na"
+
+    @staticmethod
+    def record(rid, *names, party=None, votes=None, **ids):
+        """One record; ``votes`` maps the roll calls it voted in to their days."""
+        return dict(id=rid, person_id=rid, live=True, pairs=[[name, party] for name in names], display_name=names[0], party=party,
+                    vote_ids=set(votes or ()), vote_days=set((votes or {}).values()), **ids)
+
+    @classmethod
+    def mandates(cls, *stretches):
+        """``(mdb_id, name, valid_from, valid_until)`` rows as the pass reads them."""
+        return registry.read_mandates([dict(zip(("mdb_id", "name", "valid_from", "valid_until"), row)) for row in stretches], cls.STAND)
+
+    def groups(self, rows, mandates):
+        """The records per person, the same for every order of the rows."""
+        results = set()
+        for order in itertools.islice(itertools.permutations(rows), 24):
+            components, totals = registry.match_rows([dict(row) for row in order], mandates=mandates)
+            results.add((tuple(sorted("".join(sorted(row["id"] for row in members)) for members in components.values())),
+                         tuple(totals["voters_unmatched"])))
+        self.assertEqual(len(results), 1, "the grouping depends on the order of the rows")
+        groups, self.unmatched = results.pop()
+        return list(groups)
+
+    # Value: protects=the Stimmen of an MdB the roll call prints with a title, a second given name, a particle, a hyphen or
+    #   another Zusammenschluss than their Reden stand on their person; fails_when=the pass is dropped or a spelling must
+    #   match letter for letter; why_new=pass 3 needs an equal name and party, so Merkel's 245 and von der Leyen's 318
+    #   roll calls stood on persons without a page; seam=match_rows
+    def test_a_roll_call_spelling_joins_the_mdb_it_names(self):
+        for printed, spoken, listed in (
+            ("Merkel, Dr. Angela Dorothea", ["Dr. Angela Merkel"], "Angela Merkel"),
+            ("Leyen, Dr. Ursula von der", ["Dr. Ursula von der Leyen"], "Ursula von der Leyen"),
+            ("Bulmahn, Dr. h.c. Edelgard", ["Edelgard Bulmahn"], "Edelgard Bulmahn"),
+            ("Kaufmann, Prof. Dr.-Ing. habil. Michael", ["Dr. Michael Kaufmann"], "Michael Kaufmann"),
+            ("Hoffmann, Dr. forest Christoph", ["Dr. Christoph Hoffmann"], "Christoph Hoffmann"),
+            ("Link, Michael", ["Michael Georg Link"], "Michael Georg Link"),
+            ("Santos Firnhaber, Catarina", ["Catarina dos Santos Firnhaber"], "Catarina dos Santos Firnhaber"),
+            ("Alabali Radovan, Reem", ["Reem Alabali Radovan", "Reem Alabali-Radovan"], "Reem Alabali-Radovan"),
+            ("Hinz, Priska", ["Priska Hinz"], "Priska Hinz (Herborn)"),
+            ("Ahmetovic, Adis", ["Adis Ahmetović"], "Adis Ahmetović"),
+        ):
+            with self.subTest(printed):
+                speaker = self.record("s", *spoken, xml_redner_id="11000001")
+                voter = self.record("v", printed, party="CDU/CSU", votes={"1": "2022-05-19", "2": "2024-01-31"})
+                mandates = self.mandates(("11000001", listed, "2021-10-26", "2025-03-26"))
+                self.assertEqual(self.groups([speaker, voter], mandates), ["sv"])
+                self.assertEqual(self.unmatched, ())
+                self.assertEqual(self.groups([speaker, voter], None), ["s", "v"], "without the Stammdaten nothing joins")
+
+    # Value: protects=nobody gets the Stimmen of a namesake; fails_when=one shared word, a surname read as a given name, a
+    #   Wahlkreiszusatz that contradicts, a day outside the Mandat or the file's Stand counts as a fit; why_new=a wrong
+    #   join shows two people as one, which CONTEXT.md ranks worse than a split; seam=match_rows
+    def test_a_name_or_day_that_does_not_fit_joins_nobody(self):
+        held = ("2021-10-26", "2025-03-26")
+        day = {"1": "2022-05-19"}
+        cases = {
+            "another given name": ("Müller, Erna", day, "Karl Müller", held),
+            "another surname": ("Meier, Karl", day, "Karl Müller", held),
+            "one part of a double surname": ("Meier, Karl", day, "Karl Müller-Meier", held),
+            "a double surname the file lacks": ("Müller-Meier, Karl", day, "Karl Meier", held),
+            "a surname that is the other's given name": ("Heinz, Karl", day, "Karl Heinz Müller", held),
+            "surname and given name swapped": ("Peter, Karl", day, "Peter Karl", held),
+            "a surname alone": ("Müller", day, "Karl Müller", held),
+            "another Wahlkreiszusatz": ("Müller (Köln), Karl", day, "Karl Müller (Bonn)", held),
+            "one day before the Mandat": ("Müller, Karl", {"1": "2022-05-19", "2": "2021-10-25"}, "Karl Müller", held),
+            "the first day after the Mandat": ("Müller, Karl", {"1": "2022-05-19", "2": "2025-03-26"}, "Karl Müller", held),
+            "a roll call without a day": ("Müller, Karl", {"1": "2022-05-19", "2": None}, "Karl Müller", held),
+            "only days after the Stand": ("Müller, Karl", {"1": "2026-04-30"}, "Karl Müller", ("2025-03-25", None)),
+        }
+        for label, (printed, votes, listed, days) in cases.items():
+            with self.subTest(label):
+                rows = [self.record("s", listed, xml_redner_id="11000001", party="SPD"), self.record("v", printed, party="CDU/CSU", votes=votes)]
+                self.assertEqual(self.groups(rows, self.mandates(("11000001", listed, *days))), ["s", "v"])
+                self.assertEqual(self.unmatched, (" ".join(reversed(printed.split(", "))),))
+        # Control: a Mandat open at the Stand covers a later roll call of a record the file already proves.
+        rows = [self.record("s", "Karl Müller", xml_redner_id="11000001"),
+                self.record("v", "Müller, Karl", party="SPD", votes={"1": "2026-04-29", "2": "2026-12-11"})]
+        self.assertEqual(self.groups(rows, self.mandates(("11000001", "Karl Müller", "2025-03-25", None))), ["sv"])
+
+    # Value: protects=a roll-call name two MdBs of that day fit joins neither, and joins the one who held a Mandat when the
+    #   other did not; fails_when=the first or the closer name wins, or the days do not decide; why_new=pass 3 never met two
+    #   MdBs behind one spelling; seam=match_rows
+    def test_a_name_two_mdbs_fit_joins_neither(self):
+        rows = [self.record("a", "Karl Otto Müller", xml_redner_id="11000001"), self.record("b", "Karl Emil Müller", xml_redner_id="11000002"),
+                self.record("v", "Müller, Karl", party="SPD", votes={"1": "2022-05-19"})]
+        both = self.mandates(("11000001", "Karl Otto Müller", "2021-10-26", None), ("11000002", "Karl Emil Müller", "2021-10-26", None))
+        self.assertEqual(self.groups(rows, both), ["a", "b", "v"])
+        self.assertEqual(self.unmatched, ("Karl Müller",))
+        later = self.mandates(("11000001", "Karl Otto Müller", "2021-10-26", None), ("11000002", "Karl Emil Müller", "2025-03-25", None))
+        self.assertEqual(self.groups(rows, later), ["av", "b"])
+
+    # Value: protects=a member who changed the surname keeps the Stimmen under every name the Stammdaten list, and one under
+    #   a name they do not list stays apart and is named; fails_when=only the newest name counts, or a shared given name is
+    #   enough; why_new=Obermeier/Bartz and Krampe/Köstering changed theirs; seam=match_rows
+    def test_a_changed_surname_joins_only_under_a_name_the_stammdaten_list(self):
+        rows = [self.record("s", "Julia Bartz", xml_redner_id="11000001"),
+                self.record("v", "Obermeier, Dr. h.c. Julia", party="CDU/CSU", votes={"1": "2016-05-19"})]
+        renamed = self.mandates(("11000001", "Julia Bartz", "2013-10-22", "2015-01-01"), ("11000001", "Julia Obermeier", "2015-01-01", "2017-10-24"))
+        self.assertEqual(self.groups(rows, renamed), ["sv"])
+        self.assertEqual(self.groups(rows, self.mandates(("11000001", "Julia Bartz", "2013-10-22", "2017-10-24"))), ["s", "v"])
+        self.assertEqual(self.unmatched, ("Dr. h.c. Julia Obermeier",))
+
+    # Value: protects=two records in one roll call are never one MdB, and records whose official ids contradict stay apart,
+    #   whichever of them fits the name; fails_when=the pass skips the guards of pass 3, or joins the first of two
+    #   contradicting records; why_new=each MdB casts one Stimme per roll call, and a provisional Redner-ID waits for the
+    #   owner's decision; seam=match_rows
+    def test_a_shared_roll_call_or_a_contradicting_id_joins_nobody(self):
+        mandates = self.mandates(("11000001", "Karl Müller", "2021-10-26", None))
+        speaker = self.record("s", "Karl Müller", xml_redner_id="11000001", dip_person_id="7")
+        def voter(rid, day="2022-05-19", vote="1", **ids):
+            return self.record(rid, "Müller, Dr. h.c. Karl", party="SPD", votes={vote: day}, **ids)
+        cases = {
+            "the MdB's own Stimme in the same roll call": ([speaker, self.record("w", "Müller, Karl", party="AfD", votes={"1": "2022-05-19"}, dip_person_id="7"), voter("v")], ["sw", "v"]),
+            "two records in one roll call": ([speaker, voter("v"), voter("w")], ["s", "v", "w"]),
+            "another DIP id": ([speaker, voter("v", dip_person_id="8")], ["s", "v"]),
+            "another Redner-ID": ([speaker, voter("v", xml_redner_id="999990001")], ["s", "v"]),
+            "two biography numbers in one Wahlperiode": ([speaker, voter("v", profile_url=self.BIO.format(1), vote_wahlperioden={20}),
+                                                          voter("w", vote="2", profile_url=self.BIO.format(2), vote_wahlperioden={20})], ["s", "v", "w"]),
+        }
+        for label, (rows, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.groups(rows, mandates), expected)
+                self.assertTrue(self.unmatched)
+        # Control: records of different roll calls join, each Wahlperiode with a biography number of its own.
+        rows = [speaker, voter("v", profile_url=self.BIO.format(1), vote_wahlperioden={20}), voter("w", vote="2", profile_url=self.BIO.format(2), vote_wahlperioden={21})]
+        self.assertEqual(self.groups(rows, mandates), ["svw"])
+
+    # Value: protects=an MdB id two persons claim takes no Stimmen, and a partition record gives none away; fails_when=the
+    #   first claim wins or the unclaimed reading joins the records past it; why_new=shared Redner-IDs (E7) are the known
+    #   case of two people under one number; seam=match_rows
+    def test_an_mdb_id_two_persons_claim_takes_no_stimmen(self):
+        rows = [self.record("a", "Karl Otto Müller", xml_redner_id="11000001", partition="mueller"),
+                self.record("b", "Karl Otto Meier", xml_redner_id="11000001", partition="meier"),
+                self.record("v", "Müller, Dr. h.c. Karl Otto", party="SPD", votes={"1": "2022-05-19"})]
+        self.assertEqual(self.groups(rows, self.mandates(("11000001", "Karl Otto Müller", "2021-10-26", None))), ["a", "b", "v"])
+        self.assertEqual(self.unmatched, ("Dr. h.c. Karl Otto Müller",))
+
+    # Value: protects=the roll-call records of an MdB who never spoke are one person, and count as matched; fails_when=the
+    #   pass needs a speaker, so the two spellings stay two persons; why_new=8 MdBs of the store have Stimmen and no Rede;
+    #   seam=match_rows
+    def test_the_records_of_an_mdb_without_a_rede_join_each_other(self):
+        rows = [self.record("v", "Trabert, Gerhard", party="Die Linke", votes={"1": "2025-06-25"}),
+                self.record("w", "Trabert, Prof. Dr. h.c. Gerhard", party="Die Linke", votes={"2": "2025-06-26"})]
+        self.assertEqual(self.groups(rows, self.mandates(("11000001", "Gerhard Trabert", "2025-03-25", None))), ["vw"])
+        self.assertEqual(self.unmatched, ())
 
 
 if __name__ == "__main__":
