@@ -348,7 +348,8 @@ def apply_reviews(protocol: Any, items: list[Mapping[str, Any]], placed: Mapping
     online fetch places the votes it listed this run, before cached ones are
     carried forward, so a skipped or failed scan must not read as a stale
     entry. The placement of the whole report afterwards (``attribute_votes``)
-    applies and checks every entry."""
+    checks every entry, or again only these while the report's votes are
+    incomplete (``reviewed_links``)."""
     if listed_only:
         entries = [entry for entry in (reviewed_vote_links.in_force() if entries is None else entries)
                    if entry.vote_id in placed]
@@ -358,10 +359,16 @@ def apply_reviews(protocol: Any, items: list[Mapping[str, Any]], placed: Mapping
 def reviewed_links(report: Mapping[str, Any], entries: Iterable[Any] | None = None, *,
                    skip_unfit: bool = False) -> tuple[dict[str, TopLink], list[Any]]:
     """``top_links`` for every vote of ``report`` (``report_votes``) with the
-    drops and flags of its sitting applied (``apply_reviews``)."""
+    drops and flags of its sitting applied (``apply_reviews``). While the
+    votes were not all fetched (``acquisition.votes`` says ``not_requested``,
+    ``partial`` or ``failed``), an entry whose vote is missing is passed over: it is
+    the vote that is missing, not the entry that is stale. The store gate and the
+    release still refuse such a sitting (``reviewed_vote_links.problems``)."""
     items = report.get("agenda_items") or []
+    votes_state = ((report.get("acquisition") or {}).get("votes") or {}).get("acquisition_state")
     return apply_reviews((report.get("protocol") or {}).get("dokumentnummer"), items,
-                         top_links(items, report_votes(report).values()), entries, skip_unfit=skip_unfit)
+                         top_links(items, report_votes(report).values()), entries,
+                         listed_only=(votes_state or "complete") != "complete", skip_unfit=skip_unfit)
 
 
 def links(report: Mapping[str, Any], entries: Iterable[Any] | None = None) -> dict[str, TopLink]:

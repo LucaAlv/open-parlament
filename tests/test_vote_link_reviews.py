@@ -202,6 +202,27 @@ class PageTests(unittest.TestCase):
         self.assertEqual(text.count("vote-state-note vote-link-review"), 1)
         self.assertIn("Die Zuordnung zu T1 ist nicht sicher geprüft", text)
 
+    # Value: protects=a sitting fetched without all its votes (--no-votes, an old sitting beyond the scanned list pages, a failed detail page) is built, though a reviewed entry names a vote it lacks; fails_when=such an entry reads as stale, so fetching 18/42 or 19/154 ends the whole run and tells the operator to delete a right entry, or an incomplete fetch hides an entry that does not fit a vote the report holds; why_new=the ship review found the stop: votes 282 and 666 are the first entries that act; seam=reviewed_vote_links.using; no_claim=a live roll-call list
+    def test_an_entry_waits_for_its_vote_only_while_the_votes_are_incomplete(self) -> None:
+        def place_and_render(state: str | None, *entries: reviewed.Entry) -> str:
+            report = fixture_report()
+            if state:
+                report.setdefault("acquisition", {}).setdefault("votes", {})["acquisition_state"] = state
+            with reviewed.using(entries):
+                vote_links.attribute_votes(report)
+                self.assertEqual(vote_links.placement_errors(report), [])
+                return page.render_html(report)
+
+        missing, misfit = entry(vote_id="999"), entry(heading_starts="Ein ganz anderer Titel")
+        for state in ("not_requested", "partial", "failed"):
+            with self.subTest(state):
+                self.assertEqual(place_and_render(state, missing, entry(**FLAG)).count("vote-state-note vote-link-review"), 1)
+                with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "heading starts"):
+                    place_and_render(state, misfit)
+        for state in ("complete", None):
+            with self.subTest(state), self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "holds no vote 999"):
+                place_and_render(state, missing)
+
     # Value: protects=a dropped link leaves the bill page of the TOP's Vorgang (plan section 9); fails_when=the bill page reads the vote from a placement the drop did not reach; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_drop_removes_the_vote_from_the_bill_page(self) -> None:
         for entries, expected in (([], ["12345"]), ([entry()], [])):
