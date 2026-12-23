@@ -1655,15 +1655,20 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **Why:** A misfiled Rede counts for the wrong Tagesordnungspunkt, on the Dossier, in `agenda_items` and in its Politikfeld. `docs/data-methods.md` names the known cases and says that the rest is unchecked.
 
-**Context:** [measured 2026-12-23 on the 813 XML files, by comparing the `top-id` a `<rede>` stands in with the title of the Inhaltsverzeichnis block that lists it] 1,527 of 80,427 `<rede>`s in 64 sittings are listed under another item that also exists in the file. Most are no error: a debate held on a Tagesordnungspunkt and a Zusatzpunkt together, or a budget section listed under "Tagesordnungspunkt I". Look at these first:
-- 18/60, two whole debates: five Reden on Tagesordnungspunkt 15 stand under "Tagesordnungspunkt 5", and the debate on Tagesordnungspunkt 5 (`ID1806003400` to `ID1806004500`, 10 stored Reden) stands under "Tagesordnungspunkt 19", whose heading is a tax treaty.
-- 18/30: "Einzelplan 15" holds Tagesordnungspunkt 6 and Einzelpläne 11 and 16; ten Reden the Inhaltsverzeichnis lists under Einzelplan 15 stand under "Tagesordnungspunkt 5".
-- One Rede of a section listed elsewhere, as in 21/30: 20/6 `ID20603900`, 20/31 `ID203106300`, 19/4 `ID19401700`, 19/65 `ID196503400`, 19/68 `ID196806300`, 21/6 `ID21614500` and `ID21615200` (21/6 has shifted names, E21, so there the Inhaltsverzeichnis may be the wrong side).
-- Whole sections with a plain number on both sides: 18/33, 18/240, 19/176, 19/221, 19/230, 19/233, 20/14, 20/122, 21/106.
-- 14,175 more are listed under a title that is no `top-id` of the file (mostly a Zusatzpunkt without a section of its own). Not looked at.
+**Context:** [measured 2026-12-23 on the 813 XML files and the replayed store, by comparing the `top-id` a `<rede>` stands in with the title of the Inhaltsverzeichnis block that lists it] 1,527 of the 80,427 `<rede>`s inside a Tagesordnungspunkt, in 64 sittings, are listed under another item that has a section too, and 14,175 under a title no section has. Most of both are no error: a debate held on a Tagesordnungspunkt and a Zusatzpunkt together, or a budget section listed under "Tagesordnungspunkt I". The errors are among both.
+- **Whole debates under a wrong heading, 222 stored Reden in six sittings** (item in the store <- Inhaltsverzeichnis):
+  - 18/29: Tagesordnungspunkt 4 (a Bundeswehr mandate) <- Einzelplan 14 (11 Reden) and 23 (12); Einzelplan 04 <- Einzelplan 05 (13).
+  - 18/30: Tagesordnungspunkt 5 (Wahl der Kommission Lagerung hoch radioaktiver Abfallstoffe) <- Einzelplan 17 (13) and 15 (12); "Einzelplan 15" <- Tagesordnungspunkt 6 (7), Einzelplan 11 (12) and 16 (14); Einzelplan 09 <- Einzelplan 30 (12).
+  - 18/49: Einzelplan 07 <- Einzelplan 15 (12).
+  - 18/51: Tagesordnungspunkt 3 (Entlastung des Bundesrechnungshofes) <- Einzelplan 10 (14), 17 (13) and 16 (13), and Tagesordnungspunkt 1 (Fortsetzung) (12).
+  - 18/60: Tagesordnungspunkt 5 <- Tagesordnungspunkt 15 (5); Tagesordnungspunkt 19 (a tax treaty) <- Tagesordnungspunkt 5 (10).
+  - 18/121: Tagesordnungspunkt 3 (Entlastung) <- Einzelplan 11 (13), 10 (12) and 17 (12).
+- **One Rede of a section listed elsewhere, as in 21/30:** 20/6 `ID20603900`, 20/31 `ID203106300`, 19/4 `ID19401700`, 19/65 `ID196503400`, 19/68 `ID196806300`, 21/6 `ID21614500` and `ID21615200` (21/6 has shifted names, E21, so there the Inhaltsverzeichnis may be the wrong side).
+- **Unread, a plain number on both sides:** among others 18/18, 18/26, 18/33, 18/95, 18/103, 18/231, 18/240, 19/71, 19/77, 19/141, 19/143, 19/176, 19/186, 19/188, 19/221, 19/224, 19/226, 19/230, 19/232, 19/233, 19/234, 20/14, 20/47, 20/63, 20/122, 21/22, 21/56, 21/78, 21/84, 21/91, 21/106, 21/113. Many will be debates held together.
+- A section that holds several debates has to be split, which adds agenda items and moves Reden, page ranges, vote links and Politikfelder. The debates are told apart by the Inhaltsverzeichnis, as `adopt_reden_outside_tops` already does for 18/44, 18/49 and 18/89.
 
 **Effort:** M
-**Priority:** P2
+**Priority:** P1, before the first data release
 **Depends on:** None
 
 ### A demo build test fails at random when other tests leave a database open
