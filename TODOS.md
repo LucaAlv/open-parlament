@@ -2821,7 +2821,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
   - if another process takes the lock between an online build's rebuild and its next step, the store no longer holds a sitting of `--exclude-document-number`, but `coverage-exclusions.json` does not name it yet. The build exits 1 with "Another writer holds"; that a re-run with the same flags repairs it was not tried;
   - a maintenance page that dserver sends with status 200 is refused as `source_refused`, so the owner is told at once that only a change of the parser, a list or the file helps, although the next fetch would do;
   - `build_site.py --fetch-xml` saves its XML without the writer lock, and so do the request caches of `scripts/dip_cache.py`; an older request cache costs requests, not a value;
-  - ADR 0004 ("stops the whole run") and ADR 0005 ("stops the run") describe a refused sitting without the exception for an online build that has a cached report of it;
   - no test fails when `validate_store_gate.persist_only` leaves out `stamp=`, or when the 21 days are 20;
   - `test_listed_units.test_a_surname_group_of_a_thousand_units` has a limit of one second and failed once while the machine was busy.
 
