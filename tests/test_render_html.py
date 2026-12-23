@@ -947,7 +947,7 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(first=parts[0]):
                 self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
 
-    # Value: protects=a reading the chair calls later in the sitting is not shown as the title of the item printed before it; fails_when=the bold line "Dritte Beratung" joins an item or is set as a subject; why_new=199 such lines in 142 TOPs, 18/183 TOP 18 showed one under an Antrag that has no third reading; seam=render_html
+    # Value: protects=a reading the chair calls later in the sitting is not shown as the title of the item printed before it; fails_when=the bold line "Dritte Beratung" joins an item or is set as a subject; why_new=198 readings in 141 TOPs and the "Schlussabstimmung" of 18/200 TOP 36, 18/183 TOP 18 showed one under an Antrag that has no third reading; seam=render_html
     def test_a_reading_called_later_is_no_title_of_the_item_before_it(self) -> None:
         for before in (("T_Drs", "Drucksache 18/9036"), ("T_NaS", "Regulierung vorlegen")):
             with self.subTest(before=before[0]):
