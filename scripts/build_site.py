@@ -7489,6 +7489,27 @@ def _vote_id_sort_key(vote_id: Any) -> tuple[int, str]:
     return (int(text), "") if text.isdigit() else (-1, text)
 
 
+def vote_panel_href(vote: Mapping[str, Any], document_number: str | None) -> str | None:
+    """The vote's own panel (D9), on the dossier the build writes for the sitting
+    under the same slug (report_paths), from a page one directory down."""
+    if not document_number:
+        return None
+    _, page_path, _ = report_paths(Path(), document_number)
+    return f"../protocols/{page_path.name}#{votes_feature.vote_anchor_id(vote)}"
+
+
+def read_law_votes(database_path: Path) -> votes_feature.LinkedVotes:
+    """The stored votes for the Gesetzesvorhaben pages; empty without a store file
+    (``main`` refuses an offline render without one)."""
+    if not database_path.exists():
+        return votes_feature.LinkedVotes()
+    conn = facts.open_readonly(database_path)
+    try:
+        return votes_feature.linked_votes(conn)
+    finally:
+        conn.close()
+
+
 def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
     """Every roll-call vote in the store, one row per vote id (A4 slice 1).
 
@@ -7516,10 +7537,6 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             for fraction in derive.merge_fractions(vote.get("fractions"))
             if (position := _fraction_position(fraction, vote.get("inverted") is True)) is not None
         }
-        page_href = None
-        if entry.document_number:
-            _, page_path, _ = report_paths(Path(), entry.document_number)
-            page_href = f"../protocols/{page_path.name}"
         rows.append({
             "vote": vote,
             "politikfelder": politikfelder.shown(entry.tagging),
@@ -7528,9 +7545,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             "fraction_positions": fraction_positions,
             "procedure_type": _vote_procedure_type(vote, item, entry.sitting_documents),
             "abweichler": vote["abweichler_count"],
-            # The vote's own panel (D9), on the dossier the build writes for the
-            # sitting under the same slug (report_paths).
-            "href": f"{page_href}#{votes_feature.vote_anchor_id(vote)}" if page_href else None,
+            "href": vote_panel_href(vote, entry.document_number),
             "month": _month_label(vote.get("date")),
         })
     return sorted(
@@ -9286,14 +9301,20 @@ def _related_vorgaenge(positions: list[dict[str, Any]], linked_docs: list[dict[s
 
 # Re-index the built dossiers by legislative procedure.
 #
-# Input: the dossier entries of this build. Output: one normalised bill record
-# per procedure, sorted newest activity first, ready for render_bills_index and
-# render_bill_detail.
-def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str, str] | None = None) -> list[dict[str, Any]]:
+# Input: the dossier entries of this build and the stored votes (read_law_votes;
+# a caller that needs no vote lists leaves them out). Output: one normalised bill
+# record per procedure, sorted newest activity first, ready for
+# render_bills_index and render_bill_detail.
+def collect_bill_pages(
+    detail_entries: list[dict[str, Any]],
+    mp_lookup: dict[str, str] | None = None,
+    votes: votes_feature.LinkedVotes = votes_feature.LinkedVotes(),
+) -> list[dict[str, Any]]:
     bills: dict[str, dict[str, Any]] = {}
     speaker_counts: dict[str, dict[str, dict[str, Any]]] = {}
     seen_speeches: dict[str, set[str]] = {}
     seen_agenda_items: dict[str, set[tuple[Any, Any]]] = {}
+    item_votes: dict[str, set[str]] = {}
     # id(event) -> where it came from, for BILL_EVENT_ORIGIN_RANK; kept out of
     # the event itself because bills.json publishes the whole record.
     event_origin: dict[int, str] = {}
@@ -9315,7 +9336,6 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
             api = item.get("api") or {}
             linked_docs = api.get("linked_drucksachen") or []
             positions = api.get("positions") or []
-            item_votes = item.get("votes") or []
             # What else is on this agenda item next to its Gesetzgebungen:
             # Entschließungsanträge, Anträge and the like. DIP does not say which
             # Gesetzgebung one of them belongs to when an item bundles several
@@ -9375,6 +9395,7 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                         "related": [],
                         "events": [],
                         "votes": [],
+                        "other_votes": [],
                         "raw": {"agenda_items": []},
                     },
                 )
@@ -9435,27 +9456,11 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                     }
                 )
 
-                # Attach roll-call votes from this agenda item, but only when the
-                # vote's Drucksache numbers overlap the bill's - an agenda item
-                # can bundle several procedures, and a vote must not be credited
-                # to the wrong one.
-                numbers = doc_numbers(position_docs)
-                for vote in item_votes:
-                    vote_numbers = set(vote.get("document_numbers") or [])
-                    if numbers and vote_numbers and not (numbers & vote_numbers):
-                        continue
-                    bill["votes"].append(vote)
-                    add_event(
-                        bill,
-                        "vote",
-                        {
-                            "date": first_value(vote.get("date"), protocol.get("datum")),
-                            "kind": "Namentliche Abstimmung",
-                            "title": vote.get("title"),
-                            "source": ", ".join(vote.get("document_numbers") or []),
-                            "url": vote.get("detail_url"),
-                        }
-                    )
+                # The item's roll-call votes; which of them are on this bill is
+                # decided below, from the store's vote_proceedings.
+                item_votes.setdefault(key, set()).update(
+                    votes.of_item.get((str(protocol.get("id")), source_index(item.get("index"))), [])
+                )
 
                 # Tally who spoke about this bill and how much, keyed by the
                 # person the store bound the speech to, else by name+party (two
@@ -9509,7 +9514,24 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        bill["votes"] = unique_records(bill["votes"], ("id",))
+        # A vote is on this bill when the store links it to its Vorgang, wherever
+        # it was called; the other votes of its agenda items are listed apart.
+        own = set(votes.of_vorgang.get(bill["vorgang_id"], []))
+        bill["votes"] = law_vote_rows(votes, own)
+        bill["other_votes"] = law_vote_rows(votes, item_votes.get(key, set()) - own)
+        for vote in bill["votes"]:
+            add_event(
+                bill,
+                "vote",
+                {
+                    "date": vote["date"],
+                    "kind": "Namentliche Abstimmung",
+                    "title": vote["title"],
+                    "source": f"BT-PlPr. {vote['protocol_number']}",
+                    "url": vote["href"],
+                    "vote_id": vote["id"],
+                },
+            )
         bill["introduced_by"] = unique_values(bill["introduced_by"])
         bill["slug"] = bill_slug(bill)
         bill["speakers"] = sorted(
@@ -9519,7 +9541,8 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
         )
         for speaker in bill["speakers"]:
             speaker["speeches"].sort(key=lambda ref: str(ref.get("protocol_date") or ""), reverse=True)
-        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source"))
+        # Two votes of one day can share a title (an Änderungsantrag, the law).
+        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source", "vote_id"))
         # On a date tie the procedurally later step leads (BILL_STEP_RANK); the
         # stable sort keeps insertion order among equal ranks.
         bill["events"].sort(key=lambda event: (str(event.get("date") or ""), step_rank(event)), reverse=True)
@@ -9532,6 +9555,13 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
     # list does not reshuffle when the script runs.
     by_title = sorted(bills.values(), key=lambda bill: (_title_sort_key(bill.get("title")), str(bill.get("id") or "")))
     return sorted(by_title, key=lambda bill: str(bill.get("latest_date") or ""), reverse=True)
+
+
+def law_vote_rows(votes: votes_feature.LinkedVotes, vote_ids: Iterable[str]) -> list[dict[str, Any]]:
+    """The stored votes ``vote_ids`` with the link to their panel, newest first."""
+    rows = [{**votes.votes[vote_id], "href": vote_panel_href(votes.votes[vote_id], votes.votes[vote_id]["protocol_number"])}
+            for vote_id in vote_ids]
+    return sorted(rows, key=lambda vote: (vote["date"] or "", _vote_id_sort_key(vote["id"])), reverse=True)
 
 
 def _title_sort_key(title: Any) -> list[Any]:
@@ -10028,6 +10058,7 @@ def bill_page_styles() -> str:
     .bill-events li:last-child, .bill-documents li:last-child, .bill-speakers li:last-child,
     .bill-votes li:last-child, .bill-debates li:last-child, .bill-related li:last-child { border-bottom:0; padding-bottom:0; }
     .bill-page .bill-event-date { font-size:16px; margin-top:20px; color:var(--muted); }
+    .bill-votes .vote-result { font-weight:600; }
     .bill-speaker-name, .bill-speaker-role, .bill-speaker-count { display:block; }
     .bill-speaker-name { font-weight:650; }
     .bill-speaker-role { margin-top:3px; }
@@ -10167,7 +10198,7 @@ def _bill_event_href(value: Any) -> str:
     href = str(value or "")
     if href.startswith("https://"):
         return pulse_html.source_url(href, "bundestag-dip")
-    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+)", href):
+    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+|vote-[A-Za-z0-9_-]+)", href):
         return href
     raise publication.PublicationStateError("unsafe bill timeline URL")
 
@@ -10186,6 +10217,24 @@ def _document_citation(doc: dict[str, Any]) -> str:
     if chamber:
         return f"{chamber}-{'PlPr.' if protocol else 'Drs.'} {number}"
     return f"{'Plenarprotokoll' if protocol else 'Drucksache'} {number} (Kammer nicht erfasst)"
+
+
+def render_law_votes(votes: list[dict[str, Any]]) -> str:
+    """One vote list of a Gesetzesvorhaben page; "" for none. The description says
+    what was voted on: an Änderungsantrag often carries the law's own title."""
+    rows = []
+    for vote in votes:
+        label = pulse_html.esc(vote.get("title") or "Namentliche Abstimmung")
+        if vote.get("href"):
+            label = f'<a href="{pulse_html.esc(_bill_event_href(vote["href"]))}">{label}</a>'
+        description = f'<p>{pulse_html.esc(vote["description"])}</p>' if vote.get("description") else ""
+        facts_line = " · ".join((
+            pulse_html.format_date(vote.get("date")) or "Datum nicht erfasst",
+            f'BT-PlPr. {pulse_html.esc(vote.get("protocol_number") or "ohne Nummer")}',
+            votes_feature.render_result_badge(vote),
+        ))
+        rows.append(f"<li><strong>{label}</strong>{description}<p>{facts_line}</p></li>")
+    return f'<ul class="bill-votes">{"".join(rows)}</ul>' if rows else ""
 
 
 def bill_coverage_sentence(bill: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
@@ -10311,13 +10360,13 @@ def render_bill_detail(
             top = pulse_html.esc(top_id)
         debates.append(f'<li><strong>{label}</strong><p>{date_label} · {top}</p></li>')
 
-    votes = []
-    for vote in bill.get("votes") or []:
-        label = pulse_html.esc(vote.get("title") or "Namentliche Abstimmung")
-        if vote.get("detail_url"):
-            label = f'<a href="{pulse_html.esc(pulse_html.source_url(vote["detail_url"], "bundestag-roll-call"))}">{label}</a>'
-        date_label = pulse_html.format_date(vote.get("date")) or "Datum nicht erfasst"
-        votes.append(f'<li><strong>{label}</strong><p>{date_label}</p></li>')
+    vote_list = render_law_votes(bill.get("votes") or [])
+    other_votes = render_law_votes(bill.get("other_votes") or [])
+    other_votes_html = (
+        "<h3>Weitere namentliche Abstimmungen am selben Tagesordnungspunkt</h3>"
+        "<p>Diese Abstimmungen fanden an einem Tagesordnungspunkt statt, an dem auch dieses Vorhaben beraten wurde. "
+        f"In den erfassten Daten sind sie diesem Vorhaben nicht zugeordnet.</p>{other_votes}"
+    ) if other_votes else ""
 
     latest_date = pulse_html.format_date(bill.get("latest_date")) or "Datum nicht erfasst"
     latest_step = term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id="latest-event")
@@ -10363,7 +10412,8 @@ def render_bill_detail(
         </section>
         <section class="panel" id="abstimmungen"><h2>Abstimmungen</h2>
           <p>Hier sind nur verknüpfte {term('namentliche Abstimmungen', tip_id='vote-kind')} aufgeführt.</p>
-          {'<ul class="bill-votes">' + ''.join(votes) + '</ul>' if votes else '<p>Keine namentliche Abstimmung in den erfassten Daten verknüpft.</p>'}
+          {vote_list or '<p>Keine namentliche Abstimmung in den erfassten Daten verknüpft.</p>'}
+          {other_votes_html}
         </section>
       </aside>
       <div class="bill-reading-rest">
@@ -13507,6 +13557,7 @@ def render_site(
         "mp_lookup": mp_lookup,
         "collect_bill_pages": collect_bill_pages,
         "write_bill_pages": write_bill_pages,
+        "read_law_votes": read_law_votes,
         "write_abgeordnete_pages": write_abgeordnete_pages,
         "database_path": database_path,
         "document_numbers": document_numbers,

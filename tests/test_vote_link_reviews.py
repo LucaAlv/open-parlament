@@ -193,10 +193,15 @@ class PageTests(unittest.TestCase):
     def test_a_drop_removes_the_vote_from_the_bill_page(self) -> None:
         for entries, expected in (([], ["12345"]), ([entry()], [])):
             report = fixture_report()
-            with reviewed.using(entries):
-                vote_links.attribute_votes(report)
-            [bill] = build.collect_bill_pages([{"report": copy.deepcopy(report), "page_path": Path("p.html")}])
-            self.assertEqual([vote["id"] for vote in bill["votes"]], expected)
+            with tempfile.TemporaryDirectory() as tmp, reviewed.using(entries):
+                path = Path(tmp) / "store.sqlite"
+                conn = pulse_store.connect(path)
+                pulse_store.persist_report(conn, vote_links.attribute_votes(report))
+                conn.close()
+                votes = build.read_law_votes(path)
+            [bill] = build.collect_bill_pages([{"report": copy.deepcopy(report), "page_path": Path("p.html")}], votes=votes)
+            # Without a Vorgang cache the store knows the vote's TOP, not its Vorgang.
+            self.assertEqual([vote["id"] for vote in bill["other_votes"]], expected)
 
 
 class OnlineFetchTests(unittest.TestCase):
