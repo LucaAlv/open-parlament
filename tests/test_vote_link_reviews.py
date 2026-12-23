@@ -229,7 +229,7 @@ class OnlineFetchTests(unittest.TestCase):
             with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "holds no vote 999"):
                 vote_links.apply_reviews("21/43", [first], {})
 
-    # Value: protects=an acting entry whose vote this run's roll-call list names, but whose TOP or heading the sitting lacks, still stops the refresh; fails_when=listed_only drops every entry, so a stale entry passes once a scan lists its vote; why_new=OnlineFetchTests covered only a skipped scan, where no vote is listed (TODOS item 49); seam=dip.fetch_roll_call_vote_candidates patched; no_claim=a live roll-call list
+    # Value: protects=an acting entry whose vote this run's roll-call list names, but whose TOP or heading the sitting lacks, still stops the refresh, and one that fits takes the link away; fails_when=listed_only drops every entry, so a stale entry passes once a scan lists its vote, or a dropped vote still counts as matched; why_new=OnlineFetchTests covered only a skipped scan, where no vote is listed (TODOS item 49); seam=dip.fetch_roll_call_vote_candidates patched; no_claim=a live roll-call list
     def test_a_listed_vote_with_a_stale_entry_stops_the_online_fetch(self) -> None:
         import contextlib
         import io
@@ -264,6 +264,12 @@ class OnlineFetchTests(unittest.TestCase):
             with self.subTest(name), reviewed.using([drop]):
                 with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
                     enrich()
+        # An entry that fits takes the vote's only link away, and the report then counts the vote as unmatched.
+        fitting = entry(protocol="21/43", vote_id="999", top_id=first["top_id"],
+                        heading_starts=reviewed.heading_start(first["heading"]), page_start=page_start)
+        for entries, unmatched in (([], []), ([fitting], ["999"])):
+            with self.subTest(entries=len(entries)), reviewed.using(entries):
+                self.assertEqual(enrich()["api_records"]["unmatched_roll_call_vote_ids"], unmatched)
 
 
 if __name__ == "__main__":

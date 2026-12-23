@@ -473,10 +473,17 @@ class PrintedDrucksachenTests(unittest.TestCase):
                                       '<p klasse="T_fett">Drucksache 18/1300</p>'),
                          [("18/1234", None), ("18/1235", None), ("18/1300", None)])
 
+    # Value: protects=a Drucksache a TOP both prints and links is one entry with its link, wherever under the TOP the link stands; fails_when=the plain number is kept beside or instead of a link in a later line or directly under the TOP; why_new=the coverage audit of the ship run removed the rule and no test failed; seam=parse_protocol_xml
     def test_a_number_both_linked_and_printed_is_one_entry_with_the_link(self) -> None:
         self.assertEqual(self.printed(f'<p klasse="T_Drs">Drucksachen <a href="{self.LINK}">18/1234</a>, 18/1235</p>'
                                       '<p klasse="T_Drs">Drucksache 18/01234</p>'),
                          [("18/1234", self.LINK), ("18/1235", None)])
+        # Printed first, linked later in a line that is no heading; and a link that stands directly under the TOP.
+        self.assertEqual(self.printed('<p klasse="T_Drs">Drucksachen 18/1234, 18/1235</p>'
+                                      f'<p klasse="J">Zu <a href="{self.LINK}">18/1234</a>.</p>'),
+                         [("18/1235", None), ("18/1234", self.LINK)])
+        self.assertEqual(self.printed(f'<p klasse="T_Drs">Drucksache 18/1235</p><a href="{self.LINK}">18/1234</a>'),
+                         [("18/1235", None), ("18/1234", self.LINK)])
 
     # Value: protects=a TOP's Drucksachen stand in the order the Protokoll names them, which agenda_item_documents.rank and the Dossier show; fails_when=the linked numbers are listed before the printed ones (21/86 TOP 9 had its first number last); why_new=six TOPs hold both kinds; seam=parse_protocol_xml
     def test_linked_and_printed_numbers_keep_the_order_of_the_protokoll(self) -> None:

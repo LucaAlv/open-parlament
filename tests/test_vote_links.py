@@ -539,7 +539,7 @@ class OnlineReplayParityTests(unittest.TestCase):
                 self.assertEqual(old["validation_summary"]["unmatched_roll_call_vote_count"], len(numbers))
                 self.assertEqual(self.stated(self.replay(old)), online)
                 self.assertEqual(online["unmatched"], (len(unmatched), unmatched))
-                self.assertEqual(online["drucksachen"][1], 1)
+                self.assertEqual(online["drucksachen"], (2, 1))
                 self.assertEqual(online["votes complete"], complete)
         self.assertEqual(online["links"]["1"], ({}, "none"))
         self.assertEqual(self.stated(self.online("20/777"))["links"]["1"], ({2: "drucksache_xml"}, "match"))
