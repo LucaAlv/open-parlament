@@ -1,0 +1,133 @@
+"""The paragraphs a Tagesordnungspunkt heading is printed in, kept in the report
+(``heading_paragraphs``) beside the joined ``heading``."""
+import copy
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import _support
+import build_site as build
+import protocol_cut
+import speech_kinds
+import validate_dip_protocol as dip
+import vote_links
+
+REDE = ('<rede id="ID2190000100"><p klasse="redner"><redner id="11000001"><name><vorname>Erika</vorname>'
+        '<nachname>Muster</nachname><fraktion>SPD</fraktion></name></redner>Erika Muster (SPD):</p>'
+        '<p klasse="J_1">Meine Damen und Herren!</p>{inner}</rede>')
+
+
+def protocol(*tops):
+    """A Protokoll holding one <tagesordnungspunkt> per string of paragraphs."""
+    body = "".join(f'<tagesordnungspunkt top-id="Tagesordnungspunkt {n}">{top}</tagesordnungspunkt>'
+                   for n, top in enumerate(tops, start=1))
+    return ('<dbtplenarprotokoll wahlperiode="21" sitzung-nr="900">'
+            f'<sitzungsverlauf>{body}</sitzungsverlauf></dbtplenarprotokoll>')
+
+
+def p(klasse, text):
+    return f'<p klasse="{klasse}">{text}</p>'
+
+
+def fields(*tops):
+    return [dip.xml_top_fields(top) for top in dip.parse_protocol_xml(protocol(*tops))["agenda_items"]]
+
+
+def paragraphs(item):
+    return [(entry["klasse"], entry["text"]) for entry in item["heading_paragraphs"]]
+
+
+class HeadingParagraphTests(unittest.TestCase):
+    def test_every_t_paragraph_is_kept_in_printed_order_and_heading_is_as_before(self):
+        item, = fields(p("T_NaS", "Beratung des Antrags") + p("T_fett", "Organspende stärken")
+                       + p("T_Drs", "Drucksache 21/1") + p("T_NaS_NaS", "Ferner") + p("T_E_fett", "Ergänzend")
+                       # Any other T_ class too: the XML has rare ones ("T_Ber.+Drs."), and no list names them.
+                       + p("T_Sonst.+Neu", "Selten"))
+        self.assertEqual(paragraphs(item), [
+            ("T_NaS", "Beratung des Antrags"), ("T_fett", "Organspende stärken"), ("T_Drs", "Drucksache 21/1"),
+            ("T_NaS_NaS", "Ferner"), ("T_E_fett", "Ergänzend"), ("T_Sonst.+Neu", "Selten")])
+        self.assertEqual(item["heading"], "Beratung des Antrags Organspende stärken")
+
+    def test_tabs_stay_and_other_whitespace_collapses(self):
+        item, = fields(
+            p("T_NaS", "\t\ta)\t–\tZweite   und\n dritte\xa0Beratung <a typ=\"druckseitennummer\" id=\"S1\">"
+                       "<seite>12</seite><seitenbereich>A</seitenbereich></a>des Gesetzes  \n")
+            + p("T_fett", "  \n\t ") + p("T_Drs", "\t\t\t\tDrucksache 21/7570"))
+        self.assertEqual(paragraphs(item), [
+            ("T_NaS", "\t\ta)\t–\tZweite und dritte Beratung des Gesetzes"),
+            ("T_Drs", "\t\t\t\tDrucksache 21/7570")])
+        self.assertEqual(item["heading"], "a) – Zweite und dritte Beratung des Gesetzes")
+
+    def test_a_zusatzpunkt_paragraph_is_the_heading_only_when_it_is_the_only_one(self):
+        alone, beside = fields(p("T_ZP_NaS", "Fragestunde"), p("T_ZP_NaS", "ZP 1") + p("T_NaS", "Beratung"))
+        self.assertEqual((paragraphs(alone), alone["heading"]), ([("T_ZP_NaS", "Fragestunde")], "Fragestunde"))
+        self.assertEqual(paragraphs(beside), [("T_ZP_NaS", "ZP 1"), ("T_NaS", "Beratung")])
+        self.assertEqual(beside["heading"], "Beratung")
+
+    def test_a_paragraph_after_a_rede_is_kept_and_chair_and_speech_text_are_not(self):
+        item, = fields(p("T_NaS", "Beratung") + REDE.format(inner=p("T_fett", "In der Rede"))
+                       + p("J", "Ich schließe die Aussprache.") + p("T_fett", "Dritte Beratung"))
+        self.assertEqual(paragraphs(item), [("T_NaS", "Beratung"), ("T_fett", "Dritte Beratung")])
+        self.assertEqual(item["heading"], "Beratung Dritte Beratung")
+
+    def test_a_top_without_t_paragraphs_has_an_empty_list(self):
+        item, = fields(p("J", "Wir kommen zur Abstimmung."))
+        self.assertEqual((item["heading_paragraphs"], item["heading"]), ([], ""))
+
+    def test_an_adopted_top_has_an_empty_list_unless_its_paragraphs_moved_in(self):
+        xml = (_support.FIXTURES / "reden-outside-tops" / "18-49.xml").read_text(encoding="utf-8")
+        items = [dip.xml_top_fields(top) for top in dip.parse_protocol_xml(xml)["agenda_items"]]
+        self.assertEqual([e["klasse"] for e in items[0]["heading_paragraphs"]],
+                         ["T_NaS", "T_Drs", "T_Ueberweisung", "T_NaS", "T_fett", "T_Drs", "T_Ueberweisung"])
+        self.assertEqual(items[1]["heading_paragraphs"], [])
+
+    def test_the_parse_stamps_the_heading_paragraphs_version(self):
+        summary = dip.contribution_summary(dip.parse_protocol_xml(protocol(p("T_NaS", "Beratung")))["agenda_items"])
+        self.assertEqual(summary["heading_paragraphs_version"], dip.HEADING_PARAGRAPHS_VERSION)
+
+
+class HeadingStaleTests(unittest.TestCase):
+    def report(self, **summary):
+        current = {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION,
+                   "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None,
+                   "heading_paragraphs_version": dip.HEADING_PARAGRAPHS_VERSION}
+        protocol_fields = {"dokumentnummer": "21/7", "xml_url": "https://example.test/21-7.xml"}
+        return _support.stamp_reviewed({"protocol": protocol_fields, "validation_summary": {**current, **summary}})
+
+    def test_a_report_without_the_current_version_is_stale_for_heading(self):
+        self.assertEqual(build.stale_causes(self.report()), ())
+        for version in (None, dip.HEADING_PARAGRAPHS_VERSION + 1):
+            with self.subTest(version=version):
+                old = self.report(heading_paragraphs_version=version)
+                self.assertEqual(build.stale_causes(old), ("heading",))
+                with self.assertRaises(build.CachedReportError) as caught:
+                    build.require_parsed_reports([{"report": old}])
+                self.assertIn(f"1 predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION}) (21/7)",
+                              str(caught.exception))  # pregate-literal: VERSION=21 the Wahlperiode of 21/7, not the speech rule
+
+    def test_a_cached_report_is_reread_from_its_xml_and_then_current(self):
+        xml = protocol(p("T_NaS", "Beratung") + p("T_Drs", "\tDrucksache 21/1"))
+        item = dip.xml_top_fields(dip.parse_protocol_xml(xml)["agenda_items"][0])
+        del item["heading_paragraphs"]
+        cached = self.report(heading_paragraphs_version=None)
+        cached["protocol"].update(id="1", dokumentnummer="21/900", datum="2026-01-01")
+        _support.stamp_reviewed(cached)
+        cached["agenda_items"] = [{"index": 1, **copy.deepcopy(item)}]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            (output / "data" / "xml").mkdir(parents=True)
+            (output / "data" / "xml" / "plenarprotokoll-21-900.xml").write_text(xml, encoding="utf-8")
+            (output / "data" / "plenarprotokoll-21-900.json").write_text(json.dumps(cached), encoding="utf-8")
+            entries = build.load_existing_detail_entries(output, [{"dokumentnummer": "21/900"}])
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(build.reparse_cached_xml(output, entries), 1)
+        report = entries[0]["report"]
+        self.assertEqual(paragraphs(report["agenda_items"][0]), [("T_NaS", "Beratung"), ("T_Drs", "\tDrucksache 21/1")])
+        self.assertEqual(build.stale_causes(report), ())
+
+
+if __name__ == "__main__":
+    unittest.main()

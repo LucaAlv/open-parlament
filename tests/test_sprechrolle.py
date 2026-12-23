@@ -202,7 +202,7 @@ def report(number: str, *speakers: dict) -> dict:
     return {
         "protocol": {"id": f"p-{number}", "dokumentnummer": number, "datum": "2026-01-01",
                      "reviewed_digest": _support.reviewed_units.sitting_digest(number)},
-        "validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
+        "validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": build.dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
         "agenda_items": [
             {
                 "index": 1,
