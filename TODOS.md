@@ -2483,7 +2483,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 ### The three groups of the Abgeordnete list: what the first version leaves open
 
 **What:** Left from the list by roll call (2026-12-24, `build_site._current_members`). No row or figure is wrong because of them.
-1. **16 of the 106 rows under "Weitere Rednerinnen und Redner" are the second or third page of somebody in a list above** (14 names, matched by name: Scholz, Pistorius, Klöckner, Faeser, Svenja Schulze, Krings, Ramelow, Maas and others). The page says that this happens. They go when the joins of `docs/plans/person-matching/proposed-joins.json` are applied ("Placeholder Redner ids put one speaker on two Personenseiten").
+1. **16 of the 106 rows under "Weitere Rednerinnen und Redner" are the second or third page of somebody in a list above** (14 names, matched by name: Scholz, Pistorius, Klöckner, Faeser, Svenja Schulze, Krings, Ramelow, Maas and others). The page says that this happens. They go, Altmaier's apart, when the joins of `docs/plans/person-matching/proposed-joins.json` are applied ("Placeholder Redner ids put one speaker on two Personenseiten").
 2. **The Fraktion buttons name the Fraktionen of the current members only,** so former MdBs of the FDP or the Gruppe BSW cannot be filtered. It was so before.
 3. **Between two roll calls a newcomer stands in neither list,** and in the third one only after a first Rede. The page gives the day of its list and says that later changes are missing.
 4. **The names in the export keep the roll-call order** for an MdB who never spoke ("Trabert, Gerhard" in `mps.display_name`, so in recipe r3 as well); the Personenseite turns it round (`registry.given_name_first`).

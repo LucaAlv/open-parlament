@@ -11445,7 +11445,7 @@ def render_abgeordnete_index(
         "<h2>Weitere Rednerinnen und Redner</h2>"
         f"<p>Hier stehen Seiten von Personen, die im Plenum gesprochen haben und denen kein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode "
         "zugeordnet ist, etwa von Vertreterinnen und Vertretern der Bundesregierung oder des Bundesrates. Das Plenarprotokoll führt einige "
-        "Personen unter mehreren Redner-IDs. Dann kann hier eine zweite Seite zu jemandem stehen, der auch in einer der Listen oben steht.</p>"
+        "Personen unter mehreren Redner-IDs. Dann kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.</p>"
         '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
         + "".join(redner_rows)
         + "</tbody></table>"
