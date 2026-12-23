@@ -2821,7 +2821,15 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
   - if another process takes the lock between an online build's rebuild and its next step, the store no longer holds a sitting of `--exclude-document-number`, but `coverage-exclusions.json` does not name it yet. The build exits 1 with "Another writer holds"; that a re-run with the same flags repairs it was not tried;
   - a maintenance page that dserver sends with status 200 is refused as `source_refused`, so the owner is told at once that only a change of the parser, a list or the file helps, although the next fetch would do;
   - `build_site.py --fetch-xml` saves its XML without the writer lock, and so do the request caches of `scripts/dip_cache.py`; an older request cache costs requests, not a value;
-  - no test fails when `validate_store_gate.persist_only` leaves out `stamp=`, or when the 21 days are 20;
+  - missing tests, from the coverage audit of the ship run (77% of 30 paths; each case below was broken in a copy and no test failed):
+    - G1: the `Fix:` lines of `acquisition_summary_lines` for a refused sitting alone, and for a refused and an undelivered one together (`tests/test_dip_request_budget.py`);
+    - G2: a role error of the parser without the `ERROR [` prefix must print as `error: ...` for a new sitting (`tests/test_backfill.py`);
+    - G3: the Vorgang cache is saved while another writer holds the lock: the build must stop, not warn and rebuild from it (`tests/test_store_stamp.py`);
+    - G4: a full disk in a cache save stays a warning when `save()` has a stamp; the test in `tests/test_politikfelder.py` passes none;
+    - G5: no store when the build starts and one there before it writes (`tests/test_store_stamp.py`);
+    - G6: `validate_store_gate.persist_only` without `stamp=`, or with one taken after the roster is read;
+    - G7: two sittings that fail since different days: an alert names only the one that is due, and each once (`tests/test_update_store.py`);
+    - the 21 days before that alert may become 20;
   - `test_listed_units.test_a_surname_group_of_a_thousand_units` has a limit of one second and failed once while the machine was busy.
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
