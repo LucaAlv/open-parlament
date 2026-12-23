@@ -114,6 +114,7 @@ def build_demo_store(
             "reviewed": "was parsed under other entries of scripts/reviewed_units.json than it holds now for its sitting",
             "votes": f"was parsed before the vote-link rule read its current inputs ({vote_links.INPUTS_VERSION})",
             "cut": f"was parsed before the current rule for cut Protokoll files ({site.protocol_cut.CUT_RULE_VERSION})",
+            "heading": f"was parsed before the current heading paragraphs ({site.dip.HEADING_PARAGRAPHS_VERSION})",
         }
         raise DemoFixtureError(
             f"the fixture {' and '.join(reasons[cause] for cause in site.stale_causes(report))}. "
