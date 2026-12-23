@@ -3604,6 +3604,16 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P3
 **Depends on:** None
 
+### A stale report without its XML can stop a replay with the wrong message
+
+**What:** In `build_site.reparse_cached_xml`, the branch for a report whose XML is not cached calls `place_cached_votes`, which skips a reviewed vote link that no longer fits, and then `dip.restate_unmatched_votes`, which does not skip it. A report from before the last parser change, with no cached XML, a listed vote whose details were never fetched and a reviewed drop on that vote would stop the replay with `ReviewedVoteLinksError` instead of the sentence that the XML is missing. Found 2026-12-23 by the coverage audit of the ship run; main was strict there before too, and no held report reaches it. Fix: pass the same "skip what does not fit" choice to `restate_unmatched_votes`, with a test in `tests/test_vote_links.py`.
+
+**Why:** The message would send the operator to the review list although a missing file is the cause.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ## Architektur
 
 ### Audit the or-0 baseline
