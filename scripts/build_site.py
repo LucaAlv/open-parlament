@@ -90,7 +90,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from dataclasses import dataclass
-from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
@@ -183,6 +183,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_records": "Quellenidentitäten mit dauerhafter Personenzuordnung und Abgleichbelegen.",
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
+    "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
     "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
 }
 
@@ -259,8 +260,10 @@ def build_dossiers_with_progress(
 ) -> list[dict[str, Any]]:
     """Build dossiers sequentially while emitting human-readable progress to stderr.
 
-    A source refusal stops the build (D4). The sittings of
-    ``--exclude-document-number`` (D2) never reach this loop."""
+    A refused source stops the build (D4) unless the site already holds a report
+    of the sitting: then the sitting is left out like one the source did not
+    deliver, and that report stays. The sittings of ``--exclude-document-number``
+    (D2) never reach this loop."""
     # Dossier building is the slow part of a build (XML download, DIP lookups,
     # roll-call scraping, optionally LLM calls), so each sitting gets a
     # numbered start/finish line on stderr. Failures print the elapsed time
@@ -286,13 +289,16 @@ def build_dossiers_with_progress(
         print(f"[dossiers] [{index}/{total}] {action}: {label}.", file=sys.stderr, flush=True)
         try:
             entry = build_dossier(protocol, existing_report)
-        except dip.DipError as exc:
+        # main has checked the reviewed list itself, so a ReviewedUnitsError here is
+        # about this sitting's file, and so is an unmapped role.
+        except (dip.DipError, derive.SprechrolleError, reviewed_units.ReviewedUnitsError) as exc:
             elapsed = time.monotonic() - started
-            if exc.source_rejected:
-                raise  # D4: no staged store may replace accepted data after source refusal.
-            protocol["dossier_failure_reasons"] = ["source_unavailable"]
+            refused = not isinstance(exc, dip.DipError) or exc.source_rejected
+            if refused and existing_report is None:
+                raise  # D4: a refused new sitting stops the build; nothing stands in for it.
+            protocol["dossier_failure_reasons"] = ["source_refused" if refused else "source_unavailable"]
             print(
-                f"[dossiers] [{index}/{total}] Skipped unavailable {label} after {elapsed:.1f}s: {exc}",
+                f"[dossiers] [{index}/{total}] {'Refused' if refused else 'Skipped unavailable'} {label} after {elapsed:.1f}s: {exc}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -913,8 +919,8 @@ def without_recorded_exclusions(output_dir: Path, entries: list[dict[str, Any]])
 # What the offline render adds to a coverage refusal (A4 slice 0 review, d): an
 # online update into the same directory writes its reports before its staged
 # rebuild swaps the store, and its exclusion record right after, so a render in
-# between sees a gap the update is about to close. The writer lock covers only the rebuild,
-# not the fetch before it, so a lock probe would miss most of that window.
+# between sees a gap the update is about to close. The writer lock covers each write,
+# not the fetches between them, so a lock probe would miss most of that window.
 CONCURRENT_UPDATE_NOTE = (
     "If an online update into this directory is still running, wait for it to finish, then re-run: "
     "it writes its reports before it replaces the store and its exclusions right after."
@@ -1021,15 +1027,20 @@ def acquisition_summary_lines(
     lines = [f"[summary] {len(skipped)} of {len(protocols)} sitting(s) not acquired:"]
     for reason, numbers in sorted(by_reason.items()):
         lines.append(f"  {reason}: {', '.join(numbers)}")
-    failing = any(reason != "excluded" for reason in by_reason)
+    failing = by_reason.keys() - {"excluded"}
     if dip_stopped:
         lines.append(
             f"  DIP stopped answering ({dip_stopped}); the run asked it nothing more, so the sittings after "
             "the stop were not tried. DIP's block lasts hours: wait before re-running."
         )
-    if failing:
+    if "source_refused" in failing:
+        lines.append(
+            "  Fix: source_refused keeps the cached report; the \"Refused\" line of the sitting above says what the build "
+            "does not accept. Re-running helps only once the parser, a reviewed list or the published file has changed."
+        )
+    if failing - {"source_refused"}:
         lines.append("  Fix: re-run the same command once DIP answers; acquired sittings are kept.")
-    return lines, failing
+    return lines, bool(failing)
 
 
 def _first_numbers(numbers: list[str], limit: int = 3) -> str:
@@ -1797,6 +1808,70 @@ class DatabaseRebuildError(Exception):
     previous store stays."""
 
 
+class StoreReplacedError(RuntimeError):
+    """Another process replaced the store, or the output directory, after this
+    build began to read; what the build read is older than what is there now."""
+
+
+class StoreStamp:
+    """Which store and output directory a build reads beside.
+
+    A build reads caches and reports for minutes before it writes, and cannot hold
+    the writer lock that long. So it takes a stamp before its first read and
+    compares it in the same hold of the lock as each write. Every writer replaces
+    the store by a rename (``_replace_store``) or exchanges the whole directory
+    (``update_store.exchange``), so the file's device, inode, size and mtime, and
+    the directory's inode, tell the old from the new. An online build that has saved
+    reports but not yet rebuilt the store changes neither, so it goes unnoticed (TODOS).
+
+    With ``--database-path`` outside the output directory an update of that
+    directory holds another lock; there only the comparison protects, not the lock."""
+
+    def __init__(self, database_path: Path, output_dir: Path) -> None:
+        self._database_path, self._output_dir = Path(database_path).resolve(), Path(output_dir).resolve()
+        self._store, self._directory = self._store_now(), self._directory_now()
+
+    def _store_now(self) -> tuple[int, ...] | None:
+        try:
+            info = self._database_path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+    def _directory_now(self) -> tuple[int, int] | None:
+        try:
+            info = self._output_dir.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        return info.st_dev, info.st_ino
+
+    def require_unchanged(self) -> None:
+        for path, then, now in ((self._database_path, self._store, self._store_now()),
+                                (self._output_dir, self._directory, self._directory_now())):
+            if then != now:
+                raise StoreReplacedError(
+                    f"{path} was replaced by another process while this build was running, so what the build had read "
+                    "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+
+    def renew(self) -> None:
+        """After this build's own replacement of the store, still under the lock.
+        The build never replaces the directory, so its stamp stays the first one."""
+        self._store = self._store_now()
+
+    @contextlib.contextmanager
+    def locked(self) -> Iterator[None]:
+        """The writer lock over an unchanged store. Neither blocking nor reentrant:
+        no rebuild, facts engine or second ``locked`` inside. A lock directory that
+        cannot be used is a RegistryError too, which main prints as one line."""
+        with contextlib.ExitStack() as held:
+            try:
+                held.enter_context(registry.writer_lock(self._database_path))
+            except OSError as exc:
+                raise registry.RegistryError(str(exc)) from exc
+            self.require_unchanged()
+            yield
+
+
 # What a failed data pipeline (export, facts, staged store write) raises: main
 # reports each as one error: line and exit 1, offline and online alike.
 PIPELINE_ERRORS = (RuntimeError, OSError, ValueError, json.JSONDecodeError, DatabaseRebuildError, sqlite3.Error)
@@ -1909,7 +1984,7 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
                                   today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
-                                  without_stammdaten=False) -> Rebuilt:
+                                  without_stammdaten=False, stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
 
     Holds the writer lock; carries the person registry and previous facts forward;
@@ -1929,17 +2004,25 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     and the Stand alike. With no file cached, a store built with one is not
     replaced unless ``without_stammdaten`` (``--without-stammdaten``) says to
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
-    cached file."""
+    cached file.
+
+    ``stamp`` is the store ``entries`` were read beside: another one in its place
+    raises StoreReplacedError before anything is staged."""
     # One spelling for the lock, the staging directory and the swap: a rebuild
     # through a symlink to the store replaces the store, not the link.
     database_path = Path(database_path).resolve()
     try:
         with registry.writer_lock(database_path):
-            return _rebuild_database_from_entries(database_path, entries,
+            if stamp is not None:
+                stamp.require_unchanged()
+            rebuilt = _rebuild_database_from_entries(database_path, entries,
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
                 vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
                 without_stammdaten=without_stammdaten)
+            if stamp is not None:
+                stamp.renew()
+            return rebuilt
     except (registry.RegistryError, sqlite3.Error, OSError, facts.FactsError) as exc:
         raise DatabaseRebuildError(str(exc)) from exc
 
@@ -2780,7 +2863,7 @@ CACHE_SAVE_EVERY = 100
 
 
 def refresh_vorgang_cache(
-    client: Any, entries: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path
+    client: Any, entries: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path, *, stamp: StoreStamp | None = None
 ) -> dict[str, int]:
     """Fetch the Vorgänge and Drucksache numbers the Politikfelder still need, into
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
@@ -2789,7 +2872,8 @@ def refresh_vorgang_cache(
     Sachgebiet (DIP may have filled it since). Ids go first: when they show the
     API is down, the number lookups are not tried. A failed
     call leaves a cache miss, which the Politikfelder store as ``not_fetched``; the
-    build warns and goes on. Returns the fetch counts.
+    build warns and goes on. Each save checks ``stamp``: an older cache in a newer
+    site would make its next replay refuse. Returns the fetch counts.
     """
     reports = [entry["report"] for entry in entries]
     stats = {"vorgaenge": 0, "vorgaenge_failed": 0, "nummern": 0, "nummern_failed": 0, "shape_errors": 0,
@@ -2804,7 +2888,8 @@ def refresh_vorgang_cache(
 
     def save() -> None:
         try:
-            politikfelder.save_cache(output_dir, cache)
+            with stamp.locked() if stamp is not None else contextlib.nullcontext():
+                politikfelder.save_cache(output_dir, cache)
         except OSError as exc:  # a full disk must not end the build or hide its own error
             print(f"warning: could not save the Vorgang cache: {exc}", file=sys.stderr)
 
@@ -2897,7 +2982,7 @@ def refresh_vorgang_cache(
     # A lookup returns its Vorgang records inline, so no further id pass is needed.
     # Either pass showing the API down skips the later ones.
     if not down and not resolve_numbers(numbers):
-        refresh_drucksache_texts(client, reports, cache, output_dir, stats)
+        refresh_drucksache_texts(client, reports, cache, output_dir, stats, stamp=stamp)
     print(
         f"politikfelder: fetched {stats['vorgaenge']} Vorgänge and {stats['nummern']} Drucksache numbers "
         f"({stats['vorgaenge_failed']} Vorgänge and {stats['nummern_failed']} numbers failed, left retryable; "
@@ -2913,7 +2998,8 @@ def refresh_vorgang_cache(
 
 
 def refresh_drucksache_texts(
-    client: Any, reports: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path, stats: dict[str, int]
+    client: Any, reports: list[dict[str, Any]], cache: dict[str, Any], output_dir: Path, stats: dict[str, int],
+    *, stamp: StoreStamp | None = None,
 ) -> None:
     """Stage 3 of ``refresh_vorgang_cache``: the Antrag texts a vote without a DIP
     abstract quotes (``antrag_text``). First the DIP metadata of the votes'
@@ -2929,7 +3015,8 @@ def refresh_drucksache_texts(
 
     def save() -> None:
         try:
-            antrag_text.save_cache(output_dir, texts_cache)
+            with stamp.locked() if stamp is not None else contextlib.nullcontext():
+                antrag_text.save_cache(output_dir, texts_cache)
         except OSError as exc:
             print(f"warning: could not save the Drucksache text cache: {exc}", file=sys.stderr)
 
@@ -3225,13 +3312,17 @@ def repersist_cached_reports(
     vorgang_cache: dict[str, Any] | None = None,
     roster_ingest: Callable[[sqlite3.Connection], None] | None = None,
     without_stammdaten: bool = False,
+    stamp: StoreStamp | None = None,
 ) -> tuple[list[dict[str, Any]], Rebuilt]:
     """``--offline --repersist``: every cached report into a fresh store, in the
     order an online build persists them, swapped in only if all of them
     persisted. Reden and Beiträge are first re-read from each report's cached
     XML; a report from before A1 without one stops the run. Returns the loaded entries (the render reuses them) and the
     ``Rebuilt`` result. Raises CachedReportError or DatabaseRebuildError
-    with the previous store untouched."""
+    with the previous store untouched, and StoreReplacedError when another
+    process replaced it since ``stamp``. A caller that has read something for this
+    replay already (``protocols``, ``vorgang_cache``) passes the stamp it took before."""
+    stamp = stamp or StoreStamp(database_path, output_dir)
     recorded = recorded_exclusions(output_dir)
     cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True))
     reparse_cached_xml(output_dir, cached)
@@ -3242,9 +3333,10 @@ def repersist_cached_reports(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
         today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
-        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
+        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten, stamp=stamp,
     )
-    write_classification_diagnostics(output_dir, cached)
+    with stamp.locked():
+        write_classification_diagnostics(output_dir, cached)
     return cached, rebuilt
 
 
@@ -3775,7 +3867,10 @@ def write_report_and_page(
     vorgang_drucksachen_cache: dict[str, dict[str, Any]] | None = None,
     save_dip_caches: Callable[[], None] | None = None,
     dip_breaker: dip.DipBreaker | None = None,
+    stamp: StoreStamp | None = None,
 ) -> dict[str, Any]:
+    if stamp is not None:
+        stamp.require_unchanged()  # before the requests this sitting would cost
     features = publication_selection()
     # "reuse" is a mode of *this* script, not of the report builder: tell the
     # builder not to call an LLM, then fill summaries in below from the cached
@@ -3874,19 +3969,23 @@ def write_report_and_page(
                 + ", ".join(missing)
                 + ". Fix: increase --summary-max-calls, provide provider credentials, or use --summary-mode auto."
             )
-    if "text" in xml_sink:
-        xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
-        xml_path.parent.mkdir(parents=True, exist_ok=True)
-        dip.write_text_atomic(xml_path, xml_sink["text"])
-    return write_report_files(
-        report,
-        output_dir,
-        mp_lookup,
-        features,
-        include_dev_view=include_dev_view,
-        database_page_href=database_page_href,
-        vorgang_cache=vorgang_cache,
-    )
+    # Before anything is written: the rebuild refuses an unmapped role too, but by
+    # then this report would have taken the place of the one that is cached.
+    derive.check_sprechrollen([report])
+    with stamp.locked() if stamp is not None else contextlib.nullcontext():
+        if "text" in xml_sink:
+            xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
+            xml_path.parent.mkdir(parents=True, exist_ok=True)
+            dip.write_text_atomic(xml_path, xml_sink["text"])
+        return write_report_files(
+            report,
+            output_dir,
+            mp_lookup,
+            features,
+            include_dev_view=include_dev_view,
+            database_page_href=database_page_href,
+            vorgang_cache=vorgang_cache,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -3998,7 +4097,7 @@ _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_docu
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4105,7 +4204,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 40
+EXPORT_FORMAT = 41
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4215,6 +4314,28 @@ _WP_VOTE_MEANING = (
     "Wahlperiode der Sitzung der Abstimmung: Präfix der Protokollnummer der ersten Sitzung (nach Wahlperiode, dann "
     "Sitzungsnummer als Zahl), deren TOP sie zugeordnet ist, ersatzweise von votes.protocol_id, als Zahl."
 )
+# The group r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
+# the time of the Rede, else the party of the speaker's record.
+_SPEECH_GROUP_SQL = (
+    "CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
+    "                            WHEN 'weitere' THEN 'weitere Sprechrolle'\n"
+    "                            ELSE COALESCE(NULLIF(s.fraktion, ''), pa.name) END"
+)
+_SPEECH_GROUP_MEANING = "Gruppe der Rede: Bundesregierung, Bundesrat oder weitere Sprechrolle nach speeches.sprechrolle, sonst speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung."
+
+# The smallest share of a period's Reden words, in percent, that must be stored
+# for an analysis over time to show the period as complete (N9, owner 2026-11-21).
+COVERAGE_MINIMUM_PERCENT = 98
+_WITHHELD_MAXIMUM_PERCENT = 100 - COVERAGE_MINIMUM_PERCENT
+# r7 splits a Rede among the 1 to 3 Politikfelder of its TOP in whole sixths of
+# a Zeichen, so its sums are integers and no digit depends on the row order.
+assert all(6 % tags == 0 for tags in range(1, politikfelder.MAX_TAGS + 1)), "r7 splits Zeichen in sixths"
+
+
+def _year_sql(column: str) -> str:
+    return f"CAST(substr(NULLIF({column}, ''), 1, 4) AS INTEGER)"
+
+
 # What LIMIT 5 does to a recipe ordered by Wahlperiode first.
 _WP_LIMIT_METHOD = (
     "Die Ausgabe ist auf fünf Zeilen begrenzt; da zuerst nach Wahlperiode absteigend sortiert wird, zeigt sie die "
@@ -4228,10 +4349,12 @@ _WP_LIMIT_METHOD = (
 # within one Wahlperiode; R3 groups by the canonical id, Wahlperiode and
 # Fraktion, so a member who switched Fraktion has one row per Fraktion.
 #
-# Every "hidden" column is selected (it is the link key) but never rendered as
-# its own cell; the "link" on a visible column says which kind of link to try
-# resolving for that row (see resolve_entity_link). "truncate" caps a cell's
-# visible text, keeping the full value in the HTML title attribute. "method"
+# A "hidden" column is selected but never rendered as its own cell: a link key,
+# or a figure only the CSV carries (r7). The "link" on a visible column says
+# which kind of link to try resolving for that row (see resolve_entity_link).
+# "truncate" caps a cell's visible text, keeping the full value in the HTML
+# title attribute. "excerpt" is how many rows the page shows of a result
+# without LIMIT, with a line that names the whole. "method"
 # (counting rule and row order) and each column's "meaning" are written to
 # DATA.md and the manifest only.
 RECIPES: tuple[dict[str, Any], ...] = (
@@ -4299,9 +4422,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "),\n"
             "speech_share AS (\n"
             "  SELECT " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
-            "                            WHEN 'weitere' THEN 'weitere Sprechrolle'\n"
-            "                            ELSE COALESCE(NULLIF(s.fraktion, ''), pa.name) END AS fraktion,\n"
+            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
             "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen,\n"
             "         ROUND(100.0 * SUM(s.char_count) / SUM(SUM(s.char_count)) OVER (PARTITION BY "
             + _wahlperiode_sql("p") + "), 1) AS anteil_prozent\n"
@@ -4321,7 +4442,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "columns": (
             {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
-            {"name": "fraktion", "meaning": "Gruppe der Rede: Bundesregierung, Bundesrat oder weitere Sprechrolle nach speeches.sprechrolle, sonst speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung.", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
             {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Gruppe in dieser Wahlperiode mit Redneraufzeichnung.", "align": "num"},
             {"name": "anteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
             {"name": "sitzanteil_prozent", "meaning": (
@@ -4496,6 +4617,135 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Reihenfolge: Wahlperiode absteigend, dann Abstimmungen absteigend, dann Urheber. " + _WP_LIMIT_METHOD
         ),
     },
+    {
+        "id": "r7-politikfelder-jahre",
+        "title": "Auf welche Politikfelder entfallen die Reden, je Zusammenschluss und Jahr?",
+        "excerpt": 5,
+        "sql": (
+            "WITH rede AS (\n"
+            "  SELECT " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         " + _year_sql("p.date") + " AS jahr,\n"
+            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         s.agenda_item_id, s.char_count AS zeichen\n"
+            "  FROM speeches s\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "),\n"
+            "gruppe AS (\n"
+            "  SELECT wahlperiode, jahr, fraktion, COUNT(*) AS reden, SUM(zeichen) AS zeichen FROM rede GROUP BY 1, 2, 3\n"
+            "),\n"
+            "plenum AS (\n"
+            "  SELECT wahlperiode, jahr, SUM(zeichen) AS zeichen FROM rede GROUP BY 1, 2\n"
+            "),\n"
+            "feld AS (\n"
+            "  SELECT politikfeld FROM agenda_item_politikfelder UNION SELECT 'untagged'\n"
+            "),\n"
+            "zuordnung AS (\n"
+            "  SELECT agenda_item_id, politikfeld, COUNT(*) OVER (PARTITION BY agenda_item_id) AS felder\n"
+            "  FROM agenda_item_politikfelder\n"
+            "),\n"
+            "zelle AS (\n"
+            "  SELECT r.wahlperiode, r.jahr, r.fraktion, COALESCE(z.politikfeld, 'untagged') AS politikfeld,\n"
+            "         COUNT(*) AS reden, SUM(r.zeichen) AS zeichen,\n"
+            "         SUM(r.zeichen * 6 / COALESCE(z.felder, 1)) AS sechstel\n"
+            "  FROM rede r\n"
+            "  LEFT JOIN zuordnung z ON z.agenda_item_id = r.agenda_item_id\n"
+            "  GROUP BY 1, 2, 3, 4\n"
+            "),\n"
+            "plenum_zelle AS (\n"
+            "  SELECT wahlperiode, jahr, politikfeld, SUM(zeichen) AS zeichen, SUM(sechstel) AS sechstel\n"
+            "  FROM zelle GROUP BY 1, 2, 3\n"
+            "),\n"
+            "sitzung AS (\n"
+            "  SELECT " + _wahlperiode_sql("c") + " AS wahlperiode,\n"
+            "         " + _year_sql("c.date") + " AS jahr,\n"
+            "         c.excluded, p.xml_cut, c.words_stored, c.words_withheld\n"
+            "  FROM sitting_coverage c\n"
+            "  LEFT JOIN protocols p ON p.id = c.protocol_id\n"
+            "),\n"
+            "periode AS (\n"
+            "  SELECT pl.wahlperiode, pl.jahr, SUM(si.excluded = 0) AS sitzungen, SUM(si.xml_cut) AS abgebrochen,\n"
+            "         SUM(si.excluded) AS ausgeschlossen, SUM(si.words_withheld) AS zurueckgehalten,\n"
+            "         SUM(si.words_stored) + SUM(si.words_withheld) AS woerter\n"
+            "  FROM plenum pl\n"
+            "  JOIN sitzung si ON si.wahlperiode = pl.wahlperiode\n"
+            "                 AND (si.jahr IS pl.jahr OR (si.excluded = 1 AND si.jahr IS NULL))\n"
+            "  GROUP BY 1, 2\n"
+            ")\n"
+            "SELECT g.wahlperiode, g.jahr, g.fraktion, f.politikfeld,\n"
+            "       COALESCE(z.reden, 0) AS reden, COALESCE(z.zeichen, 0) AS zeichen,\n"
+            "       ROUND(100.0 * COALESCE(z.zeichen, 0) / g.zeichen, 1) AS anteil_zeichen_prozent,\n"
+            "       ROUND(100.0 * COALESCE(z.sechstel, 0) / (6 * g.zeichen), 1) AS anteil_zeichen_geteilt_prozent,\n"
+            "       ROUND(100.0 * COALESCE(z.reden, 0) / g.reden, 1) AS anteil_reden_prozent,\n"
+            "       ROUND(100.0 * COALESCE(pz.zeichen, 0) / pl.zeichen, 1) AS plenum_zeichen_prozent,\n"
+            "       ROUND(100.0 * COALESCE(pz.sechstel, 0) / (6 * pl.zeichen), 1) AS plenum_zeichen_geteilt_prozent,\n"
+            "       g.reden AS reden_gruppe,\n"
+            "       (100 * pe.zurueckgehalten > " + str(_WITHHELD_MAXIMUM_PERCENT) + " * pe.woerter OR pe.abgebrochen > 0 OR pe.ausgeschlossen > 0) AS duenn,\n"
+            "       ROUND(100.0 * pe.zurueckgehalten / pe.woerter, 2) AS zurueckgehalten_prozent,\n"
+            "       pe.abgebrochen AS sitzungen_abgebrochen, pe.ausgeschlossen AS sitzungen_ausgeschlossen, pe.sitzungen\n"
+            "FROM gruppe g\n"
+            "CROSS JOIN feld f\n"
+            "JOIN plenum pl ON pl.wahlperiode = g.wahlperiode AND pl.jahr IS g.jahr\n"
+            "JOIN periode pe ON pe.wahlperiode = g.wahlperiode AND pe.jahr IS g.jahr\n"
+            "LEFT JOIN zelle z ON z.wahlperiode = g.wahlperiode AND z.jahr IS g.jahr AND z.fraktion IS g.fraktion\n"
+            "                 AND z.politikfeld = f.politikfeld\n"
+            "LEFT JOIN plenum_zelle pz ON pz.wahlperiode = g.wahlperiode AND pz.jahr IS g.jahr AND pz.politikfeld = f.politikfeld\n"
+            "ORDER BY g.wahlperiode DESC, g.jahr DESC, COALESCE(pz.zeichen, 0) DESC, f.politikfeld, COALESCE(z.zeichen, 0) DESC, g.fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
+            # Text, so the page prints the year without a thousands separator.
+            {"name": "jahr", "meaning": "Kalenderjahr der Sitzung der Rede (protocols.date); mit der Wahlperiode bildet es den Zeitraum der Zeile. Leer für Sitzungen ohne Datum.", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
+            {"name": "politikfeld", "meaning": "Politikfeld des Tagesordnungspunkts der Rede (agenda_item_politikfelder); untagged für Reden unter TOPs ohne Politikfeld.", "align": "text"},
+            {"name": "reden", "meaning": "Anzahl der Reden der Gruppe im Zeitraum unter TOPs dieses Politikfelds; 0, wenn sie dort keine hielt.", "align": "num", "hidden": True},
+            {"name": "zeichen", "meaning": "Summe von speeches.char_count dieser Reden; Zeichen, keine Zeit.", "align": "num", "hidden": True},
+            {"name": "anteil_zeichen_prozent", "meaning": "Anteil dieses Politikfelds an den Zeichen aller Reden der Gruppe im Zeitraum, Prozent mit einer Nachkommastelle. Ein TOP mit mehreren Politikfeldern zählt in jedem voll.", "align": "num"},
+            {"name": "anteil_zeichen_geteilt_prozent", "meaning": "Wie anteil_zeichen_prozent, aber die Zeichen unter einem TOP mit mehreren Politikfeldern sind zu gleichen Teilen auf sie verteilt; je Gruppe und Zeitraum zusammen 100 % (bis auf Rundung).", "align": "num", "hidden": True},
+            {"name": "anteil_reden_prozent", "meaning": "Anteil dieses Politikfelds an der Anzahl aller Reden der Gruppe im Zeitraum, Prozent mit einer Nachkommastelle; mehrere Politikfelder zählen voll.", "align": "num", "hidden": True},
+            {"name": "plenum_zeichen_prozent", "meaning": "Zum Vergleich: Anteil dieses Politikfelds an den Zeichen der Reden aller Gruppen im Zeitraum, gezählt wie anteil_zeichen_prozent.", "align": "num"},
+            {"name": "plenum_zeichen_geteilt_prozent", "meaning": "Anteil dieses Politikfelds an den Zeichen der Reden aller Gruppen im Zeitraum, verteilt wie anteil_zeichen_geteilt_prozent.", "align": "num", "hidden": True},
+            {"name": "reden_gruppe", "meaning": "Anzahl aller Reden der Gruppe im Zeitraum, über alle Politikfelder und untagged; jede zählt einmal.", "align": "num", "hidden": True},
+            {"name": "duenn", "meaning": (
+                f"1, wenn der Zeitraum dünn belegt ist: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Wörter seiner Reden sind zurückgehalten "
+                "(ungerundet verglichen), eine seiner Protokolldateien bricht vorzeitig ab oder eine seiner Sitzungen ist ausgeschlossen. Sonst 0."
+            ), "align": "num"},
+            {"name": "zurueckgehalten_prozent", "meaning": "Anteil der zurückgehaltenen an allen eigenen Wörtern der Reden des Zeitraums, gespeichert oder zurückgehalten (sitting_coverage), Prozent mit zwei Nachkommastellen.", "align": "num", "hidden": True},
+            {"name": "sitzungen_abgebrochen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, deren Protokolldatei vorzeitig abbricht (protocols.xml_cut = 1).", "align": "num", "hidden": True},
+            {"name": "sitzungen_ausgeschlossen", "meaning": "Anzahl der ausgeschlossenen Sitzungen des Zeitraums (sitting_coverage.excluded = 1); eine ohne gültiges Datum zählt in jedem Jahr ihrer Wahlperiode.", "align": "num", "hidden": True},
+            {"name": "sitzungen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, ohne die ausgeschlossenen.", "align": "num", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Ein Tagesordnungspunkt mit mehreren Politikfeldern zählt in jedem voll, die Anteile einer Gruppe können "
+            "zusammen daher mehr als 100 % ergeben. Wie viele Politikfelder ein TOP trägt, schwankt von Jahr zu Jahr: Für "
+            "Vergleiche über Jahre sind die geteilten Anteile da (anteil_zeichen_geteilt_prozent, "
+            "plenum_zeichen_geteilt_prozent). Das Politikfeld beschreibt den TOP, nicht das Gesagte: Weil alle zur selben "
+            "Tagesordnung sprechen, zeigen die Anteile eher diese als die Schwerpunkte einer Gruppe. untagged sind Reden "
+            "unter TOPs ohne Politikfeld; dieser nicht zugeordnete Anteil schwankt von Jahr zu Jahr und geht nicht in duenn "
+            f"ein. duenn = 1 heißt, dass vom Zeitraum etwas fehlt: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Redewörter sind "
+            "zurückgehalten, eine Protokolldatei bricht vorzeitig ab oder eine Sitzung ist ausgeschlossen."
+        ),
+        "method": (
+            "Ein Zeitraum ist ein Kalenderjahr innerhalb einer Wahlperiode; ein Jahr mit Sitzungen zweier Wahlperioden ergibt "
+            "zwei Zeiträume. Gezählt werden Reden mit Redneraufzeichnung in mps (innerer Join). Der Nenner von "
+            "anteil_zeichen_prozent ist SUM(char_count) über alle diese Reden der Gruppe im Zeitraum, der von "
+            "plenum_zeichen_prozent dieselbe Summe über alle Gruppen; beide enthalten die Reden unter TOPs ohne Politikfeld, "
+            "und jede Rede steht im Nenner einmal. Für jede Gruppe mit einer Rede im Zeitraum steht je Politikfeld eine Zeile, "
+            "auch mit 0. untagged umfasst alle TOPs, für die die feste Regel kein Politikfeld fand; das heißt nicht, dass DIP "
+            "zum Thema kein Sachgebiet führt: Die Regel kann die Verknüpfung zum Vorgang verfehlen, oder dessen DIP-Daten waren "
+            "nicht geladen (agenda_item_politikfelder.source). Bundesregierung, Bundesrat und weitere Sprechrollen sind eigene Zeilen und "
+            "zählen im Plenum mit: Reden von Ministerinnen und Ministern in dieser Rolle stehen nicht in der Zeile ihrer "
+            "Fraktion. Eine Fraktion und eine Gruppe derselben Partei (Die Linke) sind getrennte Zeilen. duenn gilt für den "
+            "Zeitraum, nicht für die einzelne Gruppe, und misst Wörter, während die Anteile Zeichen zählen. Einer "
+            "abgebrochenen Protokolldatei fehlen die letzten Debatten eines langen Sitzungstags. Auch ein Zeitraum ohne duenn "
+            "kann kurz sein (sitzungen) oder für eine Gruppe wenige Reden enthalten (reden_gruppe), und Haushaltswochen "
+            "liegen nur in manchen Zeiträumen. Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend, dann Zeichen "
+            "des Politikfelds im Plenum absteigend, dann Politikfeld, dann Zeichen der Gruppe in diesem Politikfeld "
+            "absteigend, dann Gruppenname."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -4548,7 +4798,7 @@ def _canonical_json(payload: Any) -> str:
 
 
 # Only what the export writes (manifest, CSVs, DATA.md) is hashed: the HTML-only
-# column keys (align, hidden, link, truncate) are rendered from RECIPES at site
+# keys (excerpt, and a column's align, hidden, link, truncate) are rendered from RECIPES at site
 # build time, so changing them must not discard a reusable generation.
 def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
     payload = [
@@ -4987,15 +5237,50 @@ def _document_number_order(number: str) -> list[int]:
     return [int(part) for part in str(number).split("/") if part.isdigit()]
 
 
-def _excluded_coverage(entries: Collection[dict[str, Any]]) -> list[dict[str, str]]:
-    """The exclusion record as the manifest carries it: number, reason code
-    and detail, in sitting order."""
+def _exclusion_day(value: Any) -> str | None:
+    """The date of an exclusion entry as YYYY-MM-DD, None where it is no real
+    day: the record is hand-editable and its loader does not check the date."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def _excluded_coverage(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The exclusion record as the manifest carries it: number, date (None
+    without a usable one), reason code and detail, in sitting order."""
     rows = [
         {"document_number": normalized_document_number(entry.get("document_number")) or str(entry.get("document_number")),
+         "date": _exclusion_day(entry.get("date")),
          "reason": str(entry.get("reason") or ""), "reason_detail": str(entry.get("reason_detail") or "")}
         for entry in entries
     ]
     return sorted(rows, key=lambda row: _document_number_order(row["document_number"]))
+
+
+def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, Any]], excluded: list[dict[str, Any]]) -> None:
+    """Create ``sitting_coverage`` on the distribution copy: one row per stored
+    sitting (``_withheld_coverage``'s ``sittings``) and one per excluded sitting
+    (``_excluded_coverage``), whose word counts are unknown and so NULL."""
+    stored = {row["document_number"] for row in sittings}
+    listed: set[str] = set()
+    for number in (row["document_number"] for row in excluded):
+        if number in stored:
+            raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number}, which the store holds")
+        if number in listed:
+            raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number} twice")
+        listed.add(number)
+    conn.execute(
+        "CREATE TABLE sitting_coverage (document_number TEXT PRIMARY KEY NOT NULL, protocol_id TEXT REFERENCES protocols(id), date TEXT, "
+        "words_stored INTEGER, words_withheld INTEGER, excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)))"
+    )
+    conn.executemany(
+        "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
+        [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
+        + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
 
 
 def _share(withheld: int, stored: int) -> float | None:
@@ -5025,7 +5310,9 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     unit, whatever it would be, for the manifest and a release's cap;
     ``unit_count`` is their number. ``nested_reden`` lists the nested turns
     counted as withheld Reden, for the manifest and a release's changelog, so
-    ``unit_rede_count`` plus its length is the sum of ``reden_withheld``."""
+    ``unit_rede_count`` plus its length is the sum of ``reden_withheld``.
+    ``sittings`` holds the stored and withheld words of every stored sitting,
+    for the table ``sitting_coverage``."""
     sittings_by_year: dict[str, int] = {}
     for year, n in conn.execute("SELECT substr(date, 1, 4), COUNT(*) FROM protocols GROUP BY 1"):
         sittings_by_year[str(year or "unbekannt")] = int(n)
@@ -5089,6 +5376,11 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         {**row, "words_stored": stored_by_protocol.get(number, 0), "share": _share(row["words_withheld"], stored_by_protocol.get(number, 0))}
         for number, row in sorted(sittings.items(), key=lambda item: _document_number_order(item[0]))
     ]
+    all_sittings = [
+        {"document_number": number, "protocol_id": protocol_id, "date": date_text, "words_stored": stored_by_protocol.get(number, 0),
+         "words_withheld": sittings[number]["words_withheld"] if number in sittings else 0}
+        for number, protocol_id, date_text in conn.execute("SELECT document_number, id, date FROM protocols ORDER BY id")
+    ]
     units.sort(key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
     # Erased Beiträge (ADR 0007): listed by key for the release, in no share (a
     # Beitrag is no Rede, and the share is of Reden's own words).
@@ -5098,7 +5390,7 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
             "SELECT p.document_number, w.rede_id, w.reason FROM withheld_contributions w JOIN protocols p ON p.id = w.protocol_id"
         )) if has_erased else (),
         key=lambda unit: (_document_number_order(unit["document_number"]), unit["rede_id"]))
-    return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "units": units,
+    return {"by_year": by_year, "by_fraktion": by_fraktion, "by_sitting": by_sitting, "sittings": all_sittings, "units": units,
             "unit_count": len(units), "unit_rede_count": sum(unit["would_be"] in dip.WOULD_BE_REDE for unit in units),
             "beitraege": beitraege,
             "nested_reden": [{"document_number": turn["document_number"], "rede_id": turn["rede_id"], "marker": turn["marker"]}
@@ -5424,8 +5716,17 @@ def _codebook_tables(tables: list[dict[str, Any]], dictionary: dict[str, Any]) -
 
 
 def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
+    cut = [recipe["id"] for recipe in manifest["recipes"] if re.search(r"\bLIMIT \d+;?\s*$", recipe["sql"])]
+    whole = [recipe["id"] for recipe in manifest["recipes"] if recipe["id"] not in cut]
+    extent = []
+    if cut:
+        extent.append(f"Mit einem SQL-`LIMIT` enden {', '.join(cut)}: Ihre CSV enthält nur die obersten Zeilen, eine kurze oder leere belegt deshalb keine Nullwerte in der Gesamtpopulation.")
+    if whole:
+        extent.append(f"Alle Zeilen ihrer Abfrage enthält die CSV von {', '.join(whole)}.")
     lines = ["", "## Veröffentlichte SQL-Rezepte", "",
-             "Die CSVs sind die begrenzten Ergebnislisten der SQL-Rezepte, keine Rohdatenauszüge. Jede enthält alle SQL-Spalten in Projektionsreihenfolge, auch die nur im HTML versteckten Link-IDs. Alle Abfragen behalten ihr SQL-`LIMIT 5`; eine kurze oder leere CSV belegt deshalb keine Nullwerte in der Gesamtpopulation, und ohne Treffer enthält die Datei dennoch ihre Kopfzeile. Die folgende Spaltenreihenfolge ist die maschinelle.", ""]
+             "Die CSVs sind die Ergebnislisten der SQL-Rezepte, keine Rohdatenauszüge. Jede enthält alle SQL-Spalten in Projektionsreihenfolge, auch die im HTML nicht gezeigten. "
+             + "".join(sentence + " " for sentence in extent)
+             + "Ohne Treffer enthält die Datei dennoch ihre Kopfzeile. Die folgende Spaltenreihenfolge ist die maschinelle.", ""]
     files = {file["name"]: file for file in manifest["files"]}
     for recipe in manifest["recipes"]:
         file = files[recipe["file"]]
@@ -5817,6 +6118,10 @@ def _run_export(
         ]
         dist_conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
         _write_accented_names(dist_conn)
+        # Counted once, for this table and for the manifest.
+        withheld_coverage = _withheld_coverage(dist_conn)
+        excluded_coverage = _excluded_coverage(excluded_sittings)
+        _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
@@ -6016,7 +6321,6 @@ def _run_export(
         relationships_count = sum(len(table["foreign_keys"]) for table in tables_info)
         total_rows = sum(table["row_count"] for table in tables_info)
         wahlperioden = _snapshot_coverage(snapshot_conn)
-        withheld_coverage = _withheld_coverage(snapshot_conn)
         cut_coverage = _cut_coverage(snapshot_conn)
     finally:
         snapshot_conn.close()
@@ -6074,7 +6378,7 @@ def _run_export(
             "synthetic_rede_ids": synthetic_rede_ids,
             "split_rede_ids": split_rede_ids,
             "conflicting_votes": conflicting_votes,
-            "excluded": _excluded_coverage(excluded_sittings),
+            "excluded": excluded_coverage,
             "wahlperioden": wahlperioden,
             # N9 (ADR 0005): the withheld share by own words, per year, per
             # Fraktion and year, and per sitting with a withheld Rede.
@@ -6108,7 +6412,7 @@ def _run_export(
 # Fetch a manifest published at a URL (--data-manifest https://...): stdlib
 # urllib, a 10 s timeout, no retries. Only ever called outside --offline. The
 # body is capped so a misbehaving host cannot turn the build into an unbounded
-# read (a real manifest is well under a megabyte).
+# read (a real manifest holds every recipe row, about 1.5 MB with r7).
 MAX_REMOTE_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
@@ -6358,7 +6662,7 @@ def render_daten_recipes(
             header = "".join(f"<th scope=\"col\">{pulse_html.esc(column['name'])}</th>" for column in visible_columns)
             body_rows = []
             link_column = next((column for column in columns if column.get("link")), None)
-            for row in rows:
+            for row in rows[: recipe.get("excerpt")]:
                 link_href = None
                 if link_column:
                     hidden_column = next((c for c in columns if c.get("hidden")), None)
@@ -6412,6 +6716,10 @@ def render_daten_recipes(
             """
         caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"))
         caveat = f'<p class="caveat">{pulse_html.esc(caveat_text)}</p>' if caveat_text else ""
+        excerpt = ""
+        if recipe.get("excerpt") and rows:
+            excerpt = (f'<p class="caveat">Auszug: {pulse_html.format_int(min(recipe["excerpt"], len(rows)))} von {pulse_html.format_int(len(rows))} Zeilen, '
+                       f'{len(visible_columns)} von {len(columns)} Spalten.{" Die CSV enthält alle." if data_base_url is not None else ""}</p>')
         title_id = f"recipe-{pulse_html.esc(recipe_row['id'])}-title"
         csv_link = (
             f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, recipe_row["file"]))}">Ergebnis als CSV</a></p>'
@@ -6427,6 +6735,7 @@ def render_daten_recipes(
               </div>
               <div class="recipe-result">
                 {body}
+                {excerpt}
                 {csv_link}
                 {caveat}
               </div>
@@ -6858,7 +7167,7 @@ speeches = pd.read_sql("SELECT * FROM speeches", conn)
       <section class="rule-section">
         <span class="eyebrow">{_recipe_count_word().capitalize()} Abfragen</span>
         <h2>Rezepte</h2>
-        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen stehen rechts daneben.{run_it_yourself}</p>
+        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen, bei langen Ergebnissen ein Auszug, stehen rechts daneben.{run_it_yourself}</p>
         <div class="recipes">{recipes_html}</div>
       </section>
       {loslegen_html}
@@ -13888,7 +14197,7 @@ def parse_args() -> argparse.Namespace:
             "reported or stored. Add a number only after a review of its source: the sitting is recorded in "
             "OUTPUT_DIR/data/coverage-exclusions.json and counted as nicht erfasst (ausgeschlossen). "
             "Every later run, online or offline, keeps a recorded sitting out without the flag. "
-            "Any source refusal of an unlisted sitting still stops the build before the store is replaced. "
+            "A source refusal of an unlisted sitting without a cached report still stops the build before the store is replaced. "
             "Needs an online run; a number DIP does not list is refused."
         ),
     )
@@ -14361,18 +14670,23 @@ def run_facts_engine(
     entries: list[dict[str, Any]],
     catalog: facts.SittingCatalog | None,
     today: date | None = None,
+    *,
+    stamp: StoreStamp | None = None,
 ) -> dict[str, Any]:
     """Compute the facts for a store no rebuild staged in this build. They are
     computed read-only; a changed snapshot is written into a staged copy that
     replaces the store, so the published store never has a write (or SQLite's
-    rollback journal) beside it."""
+    rollback journal) beside it. ``stamp`` is the store ``entries`` were read
+    beside: another one in its place raises StoreReplacedError."""
     database_path = Path(database_path).resolve()
     with registry.writer_lock(database_path):
+        if stamp is not None:
+            stamp.require_unchanged()
         store = facts.open_readonly(database_path)
         try:
             pulse_store.require_build_store(store, database_path)
             pulse_store.require_current_schema(store)
-            return facts.compute_and_store(
+            report = facts.compute_and_store(
                 store,
                 facts.ALL_REGISTRY,
                 facts.completeness_from_entries(entries),
@@ -14383,6 +14697,9 @@ def run_facts_engine(
             )
         finally:
             store.close()
+        if stamp is not None:
+            stamp.renew()
+        return report
 
 
 def _write_facts_staged(database_path: Path, snapshot: Mapping[str, list[list[Any]]]) -> None:
@@ -14424,6 +14741,7 @@ def run_data_pipeline(
     mp_lookup: dict[str, str],
     catalog: facts.SittingCatalog | None,
     facts_report: dict[str, Any] | None = None,
+    stamp: StoreStamp | None = None,
 ) -> tuple[dict[str, Any] | None, str | None, set[str], str | None]:
     base_url_raw, manifest_raw, license_text, issues_url = resolve_data_export_options(args)
     data_base_url = resolve_data_base_url(base_url_raw) if base_url_raw else None
@@ -14446,6 +14764,7 @@ def run_data_pipeline(
                 entries,
                 catalog,
                 today=resolve_today(getattr(args, "today", None)),
+                stamp=stamp,
             )
         for line in format_incomplete_report(
             facts_report,
@@ -14464,6 +14783,8 @@ def run_data_pipeline(
         print("export: skipped (--data-manifest overrides the manifest; pass --force-export to export anyway)", file=sys.stderr)
     elif database_path.exists():
         exports_dir = output_dir / "data" / "exports"
+        if stamp is not None:
+            stamp.require_unchanged()  # with ``facts_report`` handed in, nothing above has looked
         try:
             manifest = export_distribution_data(
                 database_path,
@@ -14518,6 +14839,16 @@ def open_checked_store(database_path: Path) -> sqlite3.Connection:
 
 
 def main() -> int:
+    try:
+        return _build()
+    except StoreReplacedError as exc:
+        print(f"ERROR [store replaced]: {exc}", file=sys.stderr)
+    except registry.RegistryError as exc:  # another writer holds the lock, or it cannot be taken
+        print(f"error: {exc}", file=sys.stderr)
+    return 1
+
+
+def _build() -> int:
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
@@ -14636,6 +14967,9 @@ def main() -> int:
     if "mp-pages" in features:
         (output_dir / "abgeordnete").mkdir(parents=True, exist_ok=True)
     database_path = args.database_path or output_dir / sqlite_open.STORE_RELATIVE
+    # Before the first cache, catalog or report is read: every write below checks
+    # that the store these reads belong to is still the one in place.
+    stamp = StoreStamp(database_path, output_dir)
     # The Vorgang cache the Politikfelder are derived from, loaded once per
     # build; an online build fills it before it persists.
     try:
@@ -14695,6 +15029,7 @@ def main() -> int:
                     today=resolve_today(getattr(args, "today", None)),
                     vorgang_cache=vorgang_cache,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    stamp=stamp,
                 )
             except derive.SprechrolleError as exc:
                 print(exc, file=sys.stderr)
@@ -14799,18 +15134,19 @@ def main() -> int:
             # The message names its own remedy (re-read the cached XML).
             print(f"ERROR [cached input]: {exc}", file=sys.stderr)
             return 1
-        if not getattr(args, "repersist", False):
-            write_classification_diagnostics(output_dir, cached_entries)
-        entries = rebuild_cached_detail_pages(
-            output_dir,
-            protocols,
-            mp_lookup,
-            features,
-            cached_entries=cached_entries,
-            include_dev_view=args.include_dev_view,
-            database_page_href=dossier_database_page_href(args, database_path),
-            vorgang_cache=vorgang_cache,
-        )
+        with stamp.locked():
+            if not getattr(args, "repersist", False):
+                write_classification_diagnostics(output_dir, cached_entries)
+            entries = rebuild_cached_detail_pages(
+                output_dir,
+                protocols,
+                mp_lookup,
+                features,
+                cached_entries=cached_entries,
+                include_dev_view=args.include_dev_view,
+                database_page_href=dossier_database_page_href(args, database_path),
+                vorgang_cache=vorgang_cache,
+            )
         log_politikfelder_summary(database_path, vorgang_cache)
         log_seat_crosscheck(database_path)
         try:
@@ -14827,12 +15163,14 @@ def main() -> int:
                 # what DIP lists.
                 catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
                 facts_report=rebuilt_facts,
+                stamp=stamp,
             )
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         # Dossier pages are regenerated from the cached JSON reports, then the
         # rest of the site is rendered around them.
+        stamp.require_unchanged()
         index_path = render_site(
             output_dir=output_dir,
             database_path=database_path,
@@ -15048,6 +15386,7 @@ def main() -> int:
                     vorgang_drucksachen_cache=vorgang_drucksachen_cache,
                     save_dip_caches=dip_request_cache.save,
                     dip_breaker=dip_breaker,
+                    stamp=stamp,
                 ),
             )
             # Step 3: persist everything into a freshly rebuilt SQLite store,
@@ -15077,7 +15416,7 @@ def main() -> int:
                 note=" (Dossiers wurden bereits geschrieben, puls.html nicht)",
             ):
                 return 2
-            refresh_vorgang_cache(client, entries, vorgang_cache, output_dir)
+            refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
             if "mdb-stammdaten" in enrichments:
                 # Before the staged rebuild, which reads the cached file.
                 stammdaten.refresh(database_path, since_wahlperiode=V1_FIRST_WAHLPERIODE)
@@ -15103,6 +15442,7 @@ def main() -> int:
                     vorgang_cache=vorgang_cache,
                     excluded_document_numbers=listed,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    stamp=stamp,
                 ).facts_report
             except derive.SprechrolleError as exc:
                 print(exc, file=sys.stderr)
@@ -15118,36 +15458,38 @@ def main() -> int:
             # the record naming what the store still holds, so no render sees an
             # excluded sitting beside counts that include it. Its later readers, the
             # Daten export and the list on overview.html, run after the swap.
-            update_coverage_exclusions(
-                output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
-                reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
-            )
-            # Read only: the published store is written by a staged rebuild alone.
-            store = open_checked_store(database_path)
-            try:
-                # The rebuild persisted exactly these entries; the check holds
-                # the same invariant the offline render refuses on.
-                coverage_gap = store_coverage_gap(store, entries, excluded=listed)
-                if coverage_gap:
-                    print(f"error: {coverage_gap}", file=sys.stderr)
-                    return 1
-                if "mp-pages" in features:
-                    abg_mps, mp_lookup = collect_abgeordnete(store)
-            finally:
-                store.close()
-            database_page_href = dossier_database_page_href(args, database_path)
-            entries = [
-                write_report_files(
-                    entry["report"],
-                    output_dir,
-                    mp_lookup,
-                    features,
-                    include_dev_view=args.include_dev_view,
-                    database_page_href=database_page_href,
-                    vorgang_cache=vorgang_cache,
+            with stamp.locked():
+                update_coverage_exclusions(
+                    output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
+                    reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
                 )
-                for entry in entries
-            ]
+                # Read only: the published store is written by a staged rebuild alone.
+                store = open_checked_store(database_path)
+                try:
+                    # The rebuild persisted exactly these entries; the check holds
+                    # the same invariant the offline render refuses on.
+                    coverage_gap = store_coverage_gap(store, entries, excluded=listed)
+                    if coverage_gap:
+                        print(f"error: {coverage_gap}", file=sys.stderr)
+                        return 1
+                    if "mp-pages" in features:
+                        abg_mps, mp_lookup = collect_abgeordnete(store)
+                finally:
+                    store.close()
+                database_page_href = dossier_database_page_href(args, database_path)
+                entries = [
+                    write_report_files(
+                        entry["report"],
+                        output_dir,
+                        mp_lookup,
+                        features,
+                        include_dev_view=args.include_dev_view,
+                        database_page_href=database_page_href,
+                        vorgang_cache=vorgang_cache,
+                    )
+                    for entry in entries
+                ]
+                write_classification_diagnostics(output_dir, entries)
         # Always flush the profile cache and report resolver statistics, even
         # when the build failed partway through - the cache is what keeps the
         # next run from re-hitting the rate-limited API.
@@ -15166,8 +15508,15 @@ def main() -> int:
     except dip.DipError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    # A refused new sitting (build_dossiers_with_progress).
+    except derive.SprechrolleError as exc:
+        print(exc if str(exc).startswith("ERROR [") else f"error: {exc}", file=sys.stderr)
+        return 1
+    except reviewed_units.ReviewedUnitsError as exc:
+        print(f"ERROR [reviewed-units]: {exc}. The previous store is untouched. Fix: correct the entry named above in "
+              "scripts/reviewed_units.json (docs/adr/0005-withhold-refused-reden.md), then re-run.", file=sys.stderr)
+        return 1
 
-    write_classification_diagnostics(output_dir, entries)
     # Step 4: export the Daten distribution files, then render the rest of the
     # site around the dossiers.
     log_politikfelder_summary(database_path, vorgang_cache)
@@ -15184,10 +15533,12 @@ def main() -> int:
             mp_lookup=mp_lookup,
             catalog=catalog,
             facts_report=rebuilt_facts,
+            stamp=stamp,
         )
     except PIPELINE_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    stamp.require_unchanged()
     index_path = render_site(
         output_dir=output_dir,
         database_path=database_path,

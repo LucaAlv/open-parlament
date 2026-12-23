@@ -271,6 +271,29 @@ class DatenPageTests(unittest.TestCase):
         self.assertEqual(details.group(1), f"Weitere Beziehungen ({rows})")
         self.assertEqual(re.search(r'aria-label="([^"]*)"', details.group(2)).group(1), details.group(1))
 
+    def r7_block(self, page: str) -> str:
+        return re.search(r'id="recipe-r7-politikfelder-jahre-title"(.*?)</section>', page, re.S).group(1)
+
+    # Value: protects=the Daten page shows r7 as an excerpt and says so with the totals of the data: five rows, seven of 17
+    #   columns, the year without a thousands separator, the caveat a reader needs beside it, and the CSV named only where
+    #   the page links one; fails_when=2,000 rows reach the page, the excerpt passes for the whole result, or the year reads
+    #   "2.024"; why_new=r7 is the first recipe without LIMIT 5; seam=render_database_page; no_claim=layout
+    def test_r7_is_shown_as_an_excerpt_that_names_the_whole(self) -> None:
+        block = self.r7_block(self.html)
+        self.assertEqual(re.findall(r'<th scope="col">(.*?)</th>', block), [
+            "wahlperiode", "jahr", "fraktion", "politikfeld", "anteil_zeichen_prozent", "plenum_zeichen_prozent", "duenn"])
+        rows = re.findall(r"<tr>(<td.*?)</tr>", block, re.S)
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(re.findall(r">([^<]+)</td>", rows[1]), ["20", "2024", "SPD", "Soziales", "60,0", "69,0", "0"])
+        self.assertIn("Auszug: 5 von 6 Zeilen, 7 von 17 Spalten. Die CSV enthält alle.", block)
+        self.assertIn(html.escape(b.RECIPES_BY_ID["r7-politikfelder-jahre"]["caveat"]), block)
+        self.assertIn("Auszug: 5 von 6 Zeilen, 7 von 17 Spalten.</p>", self.r7_block(b.render_database_page(self.manifest)))
+        many = copy.deepcopy(self.manifest)
+        recipe = many["recipes"][6]
+        recipe["rows"] = recipe["rows"] * 400
+        self.assertIn("Auszug: 5 von 2.400 Zeilen, 7 von 17 Spalten.", self.r7_block(b.render_database_page(many)))
+        self.assertEqual(self.html.count("Auszug: "), 1)
+
     def test_recipe_sql_shown_verbatim(self) -> None:
         for recipe in b.RECIPES:
             with self.subTest(recipe=recipe["id"]):
@@ -282,13 +305,13 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(base=base):
                 page = b.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
-                self.assertEqual(len(artifacts), 8)
+                self.assertEqual(len(artifacts), 9)
                 for file in artifacts:
                     self.assertIn(f'href="{base}{file["name"]}"', page)
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
                 table_count = sum(file["kind"] == "table_csv" for file in self.manifest["files"])
                 self.assertIn(f"CSV-Tabellen ({table_count})", page)
-                self.assertEqual(page.count("Ergebnis als CSV"), 6)
+                self.assertEqual(page.count("Ergebnis als CSV"), 7)
         r5_block = re.search(r'id="recipe-r5-vorgaenge-meiste-reden-title"(.*?)</section>', self.html, re.S).group(1)
         self.assertEqual(re.findall(r'<th scope="col">(.*?)</th>', r5_block), ["wahlperiode", "title", "typ", "erste_drucksache", "reden", "sitzungen"])
         self.assertIn("BT-PlPr. 20/100", r5_block)

@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.26.0] - 2026-12-23
+
+The data now answers what each party group in the Bundestag speaks about, year by year. A seventh ready-made query gives the share of every policy field in a group's speeches, with the share for the whole chamber beside it. For example, 34.7 % of the characters the SPD group spoke in 2026 fall on economy and finance, against 34.5 % for all groups. Years with gaps in the record are marked: 8 of the 17 periods. No figure moves. The export format goes from 40 to 41, because the export gains a table.
+
+### Added
+
+- **Policy fields per group and year (`r7-politikfelder-jahre`).** The result file holds all 2,114 rows, from 2013 to 2026, and the Daten page shows the first five. A year with sittings of two electoral terms counts as two periods.
+- **Two ways to count an agenda item with several policy fields.** It counts fully in each field, or its characters are split evenly among them. Use the split shares to compare years, because some years carry more fields per item than others.
+- **A mark for periods with gaps (`duenn`).** It is set when more than 2 % of the words are withheld, when a protocol file of the Bundestag breaks off early, or when a sitting is left out.
+- **The table `sitting_coverage`** lists the stored and the withheld words of every sitting, and the sittings left out with their date. The release manifest names that date too.
+
+### Changed
+
+- **The codebook says what the shares can and cannot show.** A policy field belongs to the agenda item, not to what was said, and all groups speak on the same agenda. The shares therefore show how attention changes over time better than what one group emphasises.
+
+## [0.49.25.0] - 2026-12-23
+
+The daily update no longer stops for every sitting because the Bundestag published one changed file it cannot read, and a build can no longer write older data over a store that was replaced while it ran. The daily update has not run yet, so no known data was affected. No figure moves.
+
+### Changed
+
+- **A changed file the build cannot read no longer holds up the new sittings.** If the site already has a report of that sitting, it keeps the report and goes on with the others. It names the sitting as `source_refused` at the end and exits with code 1. A new sitting that cannot be read still stops the update.
+- **The daily update tells you when it cannot fetch a stored sitting again.** After an update that went in, a notification names a sitting whose file was refused the first time it happens, and one the source does not deliver after three weeks. You get it once until the sitting is fetched again.
+
+### Fixed
+
+- **A build stops when another process replaced the store it started from.** It reads its reports first and writes minutes later. If the daily update put a newer store in place in between, the build could write its older reports, or a whole older store, over the newer one without an error. It now stops, leaves the newer store as it is and tells you to run the command again.
+- **A speaker role the build does not know is caught before the sitting is saved.** The new report used to replace the older one first, and only then did the build stop.
+- **A lock folder that cannot be used is reported in one line** instead of a Python traceback.
+
 ## [0.49.24.0] - 2026-12-23
 
 The working file of each sitting now keeps an agenda item's heading line by line as the Bundestag prints it, with the procedure, the title and the document numbers apart. Before, some of these lines were joined into one string and the rest were dropped, so nothing said where part b) begins or which line is the title. The sitting pages look the same for now, and a later change will use the lines to make long headings readable. No figure moves: the joined heading is the same for all 8,309 agenda items in 813 sittings.

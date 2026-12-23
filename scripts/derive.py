@@ -427,7 +427,7 @@ def unmapped_sprechrollen_error(unmapped: Mapping[str, list[str]], *, limit: int
         parts.append(f'"{role}" ({shown})')
     return SprechrolleError(
         f"ERROR [sprechrolle]: {len(unmapped)} speaker role(s) map to no Sprechrolle: {'; '.join(parts)}. "
-        "The previous store is untouched. "
+        "The store keeps what it holds of the sitting(s). "
         "Fix: add each role to SPRECHROLLE_RULES in scripts/derive.py as bundesregierung, bundesrat or weitere. "
         "Docs: README.md#sprechrolle-rules"
     )
@@ -472,7 +472,7 @@ def check_sprechrollen(reports: Iterable[Mapping[str, Any]]) -> None:
         raise PresidiumRoleError(
             f"ERROR [sprechrolle]: {len(presidium)} Rede(n) carry a presidium role ({shown}). ADR 0004: the presidium "
             "has no Sprechrolle; the parser gives each presidium <rede> a reviewed kind (scripts/reviewed_units.json) "
-            "or refuses it. The previous store is untouched. Fix: reparse the cached XML with --offline --repersist.")
+            "or refuses it. The store keeps what it holds of the sitting(s). Fix: reparse the cached XML with --offline --repersist.")
     unmapped = find_unmapped_sprechrollen(reports)
     if unmapped:
         raise unmapped_sprechrollen_error(unmapped)
