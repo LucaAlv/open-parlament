@@ -1581,6 +1581,33 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### Printed Drucksachen of a TOP that shares another TOP's XML element
+
+**What:** Where the XML puts several TOPs into one `<tagesordnungspunkt>` element, `validate_dip_protocol.top_drucksachen` gives every printed number to that element's TOP, as the Reden already are. In 19/143, TOP 12 with its 8 Reden and its Drucksachen sits in the element of TOP 27. In WP 18 to 20, outside the Einzelplan sections, 239 printed numbers (188 lines, 48 TOPs) follow a chair call of another TOP [measured 2026-12-23]. For one of them the called TOP has an element of its own: 19/9273 in 19/98 (called as Zusatzpunkt 9, printed under TOP 29). docs/data-methods.md states the limit. Fix: split such an element at the chair's call, which would move the Reden as well, so measure Reden, Drucksachen and vote links together.
+
+**Why:** The Dossier shows Drucksachen and Reden of one TOP under another.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
+
+### DIP's number lookup also returns the Vorgänge of the Plenarprotokoll with that number
+
+**What:** `validate_dip_protocol.resolve_dokumentnummer` asks `/vorgang?f.dokumentnummer=<number>` without `f.dokumentart`. DIP then matches the Plenarprotokoll of that number too, so Drucksache 18/180 also gets the Vorgänge of sitting 18/180. The Politikfelder and "Worum es geht" read those answers from `data/dip-vorgang-cache.json`.
+
+**Evidence [measured 2026-12-23, offline]:** The staged bulk positions (`data/dip-bulk/wp18` to `wp21`, read with `prefetch_dip_bulk.staged_positions`; keep `herausgeber = BT`, group `vorgang_id` by `dokumentnummer`) name each number's Vorgänge independently.
+- Every number above its Wahlperiode's highest sitting number that is staged (4,143) equals DIP's answer. Every one that is also a sitting number gets extra Vorgänge from DIP.
+- The reference store's cache holds 37 such numbers with 2,230 extra Vorgänge; 2,216 of them are named in the report of the sitting with that number. The numbers: 18/7, 18/71, 18/72, 18/180, 19/12, 19/19, 19/20, 19/21, 19/22, 19/24, 19/25, 19/41, 19/93, 19/103, 19/174, 19/175, 19/176, 19/178, 19/182, 19/193, 19/206, 19/236, 20/15, 20/32, 20/78, 20/84, 20/89, 20/93, 20/127, 20/128, 20/188, 20/197, 20/199, 21/2, 21/6, 21/16, 21/100.
+- Without the extras, on the store before the printed Drucksachen: the Politikfelder change for votes 490 (19/4), 495 (19/5), 746 (19/234) and 759 (20/7), and for 21/1 TOP 5 and 21/108 TOP 32. Seven more votes keep their Politikfelder and take them from their own Drucksache instead of the TOP (247, 248, 487, 491, 494, 756, 757). 15 votes gain a "Worum es geht" (`votes.context_state` none → resolved): 247, 248, 487, 490, 491, 492, 493, 494, 495, 501, 581, 746, 756, 757, 759. Vote 251 gains a second Vorgang.
+
+**Fix:** Ask for Drucksachen only. Whether `/vorgang` takes `f.dokumentart` is not checked against DIP; otherwise drop the Vorgänge whose only document of that number is a Plenarprotokoll. Repair the 37 cached answers as well: a number already resolved is never asked again.
+
+**Why:** Four votes and two TOPs show a wrong or no Politikfeld, and 15 votes lack a description DIP has.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
 ### A page link for Drucksachen the protocol prints without one
 
 **What:** A Drucksache read from plain text is stored with `url` empty, so a Dossier shows its number as text unless DIP gives the document. The address follows from the number: `https://dserver.bundestag.de/btd/<WP>/<first three digits of the five-digit number>/<WP><five-digit number>.pdf`. That pattern matched all 142,208 addresses DIP gives, 149 of them with a page anchor added [measured 2026-12-23]. Decide whether a derived address may be stored, and how a reader tells it from one a source printed; a misprinted number would link the wrong file (docs/source-errors.md E19).
@@ -3972,7 +3999,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,930), vote-TOP links 682 → 708 with none lost, votes without a TOP 60 → 35. What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
+- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,930), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36. What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").
 - A dry run prints a gh command that skips every `--publish` gate: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. It ends with the release script's own command plus `--publish`; the `gh release create` line stays, marked as information.
 - Link `mdb_zugehoerigkeiten` to the MP pages: v0.49.13.0, 2026-12-19, branch `claude/mp-mandates-1607e1`. Each Personenseite lists its Mandate and Zugehörigkeiten since WP 18, and the build log names the ids that match nobody. What it leaves open is under "Mandate on Personenseiten: what the first version leaves open"; R1, R3 and the head have an entry of their own.

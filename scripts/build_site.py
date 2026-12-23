@@ -5459,15 +5459,20 @@ VOTE_LINK_REVIEW_MARKER = "<!-- vote-link-review: generated at export from scrip
 
 #: The source of the sample the review drew; a later sheet holds links of sittings added since.
 VOTE_LINK_SAMPLE_SOURCE = "sheet 2026-11-21"
+#: The source of the links reviewed when the rule began to read the Drucksachen a
+#: Plenarprotokoll only prints: links of old sittings, not of sittings added since.
+VOTE_LINK_PRINTED_SOURCE = "sheet 2026-12-23"
 
 
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
-    links the rule change added and those reviewed for sittings added later, all
-    counted from the entries."""
+    links the rule change added, those reviewed for sittings added later and those
+    reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
-    later = [entry for entry in entries if entry.source.startswith("sheet ") and entry.source != VOTE_LINK_SAMPLE_SOURCE]
+    printed = [entry for entry in entries if entry.source == VOTE_LINK_PRINTED_SOURCE]
+    later = [entry for entry in entries if entry.source.startswith("sheet ")
+             and entry.source not in (VOTE_LINK_SAMPLE_SOURCE, VOTE_LINK_PRINTED_SOURCE)]
     right = sum(1 for entry in sheet if entry.verdict == "right")
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
@@ -5490,6 +5495,12 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
                  f"KI-Agenten (Claude Opus): {later_right} richtig, {len(later) - later_right} falsch")
         unmade = sum(1 for entry in later if entry.action == "rule")
         text += f"; die Regel stellt {unmade} davon nicht mehr her." if unmade else "."
+    if printed:
+        printed_right = sum(1 for entry in printed if entry.verdict == "right")
+        text += (f" Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden {len(printed)} Verknüpfungen "
+                 "früherer Sitzungen geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent "
+                 "(Claude Opus) las die Belege, die Projektleitung bestätigte die Urteile: "
+                 f"{printed_right} richtig, {len(printed) - printed_right} falsch.")
     dropped = sum(1 for entry in entries if entry.action == "drop")
     flagged = sum(1 for entry in entries if entry.action == "flag")
     if dropped or flagged:

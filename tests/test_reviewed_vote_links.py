@@ -124,10 +124,10 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 436)
+        self.assertEqual(len(entries), 468)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 382, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "plan vote-pr-c": 20})
+                         {("right", "-"): 412, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -439,7 +439,8 @@ class ReviewParagraphTests(unittest.TestCase):
     def test_the_paragraph_keeps_later_sittings_out_of_the_sample(self) -> None:
         import build_site as b
 
-        later = [entry for entry in reviewed.load() if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c")]
+        later = [entry for entry in reviewed.load()
+                 if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c", "sheet 2026-12-23")]
         self.assertTrue(all(entry.reviewer.startswith("Claude Opus") for entry in later))
         text = b.vote_link_review_paragraph(reviewed.load())
         self.assertIn("408 Verknüpfungen einer Stichprobe", text)
@@ -450,11 +451,24 @@ class ReviewParagraphTests(unittest.TestCase):
         sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
         self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
 
+    # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
+    def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:
+        import build_site as b
+
+        text = b.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden 32 Verknüpfungen früherer Sitzungen "
+                      "geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent (Claude Opus) las die "
+                      "Belege, die Projektleitung bestätigte die Urteile: 30 richtig, 2 falsch.", text)
+        self.assertIn("Als Einzelfall sind 2 Verknüpfungen entfernt, als nicht sicher geprüft sind 0 markiert", text)
+        without = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-23"]
+        self.assertNotIn("gedruckten Drucksachen", b.vote_link_review_paragraph(without))
+
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:
         import build_site as b
 
-        self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(reviewed.load()))
+        quiet = [entry for entry in reviewed.load() if entry.action not in ("drop", "flag")]
+        self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(quiet))
         acting = reviewed.check({"entries": [raw(verdict="wrong", action="drop", note="nicht dazu"),
                                              raw(vote_id="981", action="flag", note="unsicher")]})
         self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft ist 1 markiert",
