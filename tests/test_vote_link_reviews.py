@@ -196,7 +196,7 @@ class PageTests(unittest.TestCase):
         with reviewed.using([early, entry(**FLAG)]):
             with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
                 page.render_html(copy.deepcopy(report))
-            report["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION - 1
+            report["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION - 1  # pregate-literal: INPUTS_VERSION=1 one before the current version, whatever that is
             build.place_cached_votes(report)
             text = page.render_html(report)
         self.assertEqual(text.count("vote-state-note vote-link-review"), 1)
