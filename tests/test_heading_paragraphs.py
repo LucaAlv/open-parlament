@@ -18,6 +18,12 @@ import vote_links
 REDE = ('<rede id="ID2190000100"><p klasse="redner"><redner id="11000001"><name><vorname>Erika</vorname>'
         '<nachname>Muster</nachname><fraktion>SPD</fraktion></name></redner>Erika Muster (SPD):</p>'
         '<p klasse="J_1">Meine Damen und Herren!</p>{inner}</rede>')
+SPOKEN = '<p klasse="J_1">Meine Damen und Herren!</p>'
+
+
+def rede_opening_with(lines):
+    """The same Rede with ``lines`` between its speaker marker and the first spoken paragraph."""
+    return REDE.format(inner="").replace(SPOKEN, lines + SPOKEN)
 
 
 def protocol(*tops):
@@ -87,6 +93,12 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual([item["heading"] for item in (beside, alone, plural)], ["Erste Beratung", "", ""])
         self.assertEqual(paragraphs(alone), [("T_E_fett", "Drucksache 18/5219")])
 
+    def test_a_top_with_such_a_heading_holds_no_called_drucksachen(self):
+        # They stand in for a heading that is not printed (18/237 Zusatzpunkt 10).
+        call = p("J", "Abstimmung über den Antrag auf Drucksache 18/12639.")
+        restored, without = fields(p("T_NaS_NaS", "Beratung") + call, call)
+        self.assertEqual((restored["called_drucksachen"], without["called_drucksachen"]), ([], ["18/12639"]))
+
     def test_a_wahl_printed_as_a_drucksachen_line_is_the_heading_only_without_another(self):
         # 18/159 Zusatzpunkt 4.
         wahl = p("T_Drs", "\tWahl der Mitglieder des Kuratoriums")
@@ -132,6 +144,57 @@ class HeadingParagraphTests(unittest.TestCase):
     def test_the_parse_stamps_the_heading_paragraphs_version(self):
         summary = dip.contribution_summary(dip.parse_protocol_xml(protocol(p("T_NaS", "Beratung")))["agenda_items"])
         self.assertEqual(summary["heading_paragraphs_version"], dip.HEADING_PARAGRAPHS_VERSION)
+
+
+class HeadingInsideTheFirstRedeTests(unittest.TestCase):
+    """19/1, 19/9 and 19/19 file the heading lines of five TOPs inside the TOP's first <rede>."""
+
+    HEADING = p("T_NaS", "1.\tVereinbarte Debatte") + p("T_fett", "55 Jahre Élysée-Vertrag")
+
+    def heading(self, *tops):
+        return fields(*tops)[0]["heading"]
+
+    def test_the_lines_right_after_the_speaker_marker_are_the_heading(self):
+        item, = fields(rede_opening_with(self.HEADING) + p("T_Beratung", "(Schluss: 13.08 Uhr)"))
+        self.assertEqual(item["heading"], "1. Vereinbarte Debatte 55 Jahre Élysée-Vertrag")
+        self.assertEqual(paragraphs(item), [("T_NaS", "1.\tVereinbarte Debatte"), ("T_fett", "55 Jahre Élysée-Vertrag"),
+                                            ("T_Beratung", "(Schluss: 13.08 Uhr)")])
+
+    def test_the_lines_right_after_the_chairs_call_of_this_top_are_the_heading(self):
+        call = p("T", "Damit rufe ich nun den Tagesordnungspunkt 1 auf:")
+        item, = fields(REDE.format(inner=call + self.HEADING + p("T_Drs", "Drucksache 19/2")))
+        self.assertEqual(item["heading"], "1. Vereinbarte Debatte 55 Jahre Élysée-Vertrag")
+        self.assertEqual(paragraphs(item)[-1], ("T_Drs", "Drucksache 19/2"))
+
+    def test_lines_after_a_spoken_word_or_the_call_of_another_top_are_not(self):
+        self.assertEqual(self.heading(REDE.format(inner=self.HEADING)), "")
+        call = p("T", "Damit rufe ich nun den Tagesordnungspunkt 1 auf:")
+        self.assertEqual(self.heading(REDE.format(inner=call + p("J", "Bitte.") + self.HEADING)), "")
+        for other in ("Tagesordnungspunkt 2", "Tagesordnungspunkt 10", "Tagesordnungspunkt 1 0", "Tagesordnungspunkt 1 a",
+                      "Tagesordnungspunkt 1a", "Tagesordnungspunkt 1.2", "Zusatzpunkt 1"):
+            with self.subTest(other=other):
+                self.assertEqual(self.heading(REDE.format(inner=p("T", f"Ich rufe {other} auf:") + self.HEADING)), "")
+
+    def test_a_roman_numeral_is_not_read_as_a_longer_one(self):
+        called = REDE.format(inner=p("T", "Ich rufe Tagesordnungspunkt III auf:") + self.HEADING)
+        for own, heading in (("I", ""), ("III", "1. Vereinbarte Debatte 55 Jahre Élysée-Vertrag")):
+            with self.subTest(own=own):
+                xml = protocol(called).replace('top-id="Tagesordnungspunkt 1"', f'top-id="Tagesordnungspunkt {own}"')
+                self.assertEqual(dip.xml_top_fields(dip.parse_protocol_xml(xml)["agenda_items"][0])["heading"], heading)
+
+    def test_only_the_first_rede_standing_first_in_the_top_is_read(self):
+        opening = rede_opening_with(self.HEADING)
+        second = opening.replace("ID2190000100", "ID2190000200")
+        self.assertEqual(self.heading(REDE.format(inner="") + second), "")
+        self.assertEqual(self.heading(p("J", "Wir beginnen.") + opening), "")
+
+    def test_a_top_with_a_heading_of_its_own_keeps_it_and_its_list(self):
+        item, = fields(rede_opening_with(self.HEADING) + p("T_NaS", "Beratung"))
+        self.assertEqual((item["heading"], paragraphs(item)), ("Beratung", [("T_NaS", "Beratung")]))
+
+    def test_a_closing_line_at_the_opening_is_no_heading_and_not_listed(self):
+        item, = fields(rede_opening_with(p("T_Beratung", "(Schluss: 13.08 Uhr)")))
+        self.assertEqual((item["heading"], paragraphs(item)), ("", []))
 
 
 class HeadingStaleTests(unittest.TestCase):

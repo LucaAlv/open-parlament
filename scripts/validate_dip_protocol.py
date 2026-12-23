@@ -693,11 +693,38 @@ def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
     return lines
 
 
+def _opening_lines(top: ET.Element) -> list[dict[str, str]]:
+    """The heading lines the source files inside the TOP's first <rede> (19/1, 19/9, 19/19): only where that
+    <rede> is the TOP's first child, and only directly after its speaker marker, before any spoken word, or
+    directly after the chair's call (class T) that names this TOP's own top-id."""
+    rede = top[0] if len(top) else None
+    if rede is None or rede.tag != "rede" or not len(rede) or rede[0].get("klasse") != protocol_text.KLASSE_REDNER:
+        return []
+    own = clean_text(top.get("top-id"))
+    # Not a longer number: "Tagesordnungspunkt 1" is not called by "… 10", "… 1.2" or "… 1 a", nor "… I" by "… III".
+    call = re.compile(re.escape(own) + r"(?!\w|[ .]\d| [a-z]\b)") if own else None
+    children = list(rede)
+    starts = [1] + [n + 1 for n, child in enumerate(children)
+                    if call and child.tag == "p" and child.get("klasse") == "T" and call.search(elem_text(child))]
+    for start in starts:
+        run = []
+        for child in children[start:]:
+            if child.tag != "p" or not (child.get("klasse") or "").startswith("T_"):
+                break
+            run.append(child)
+        lines = _printed_lines(run)
+        if heading_lines(lines):
+            return lines
+    return []
+
+
 def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
     """The heading paragraphs of a TOP (its ``T_`` <p> and <top-titel> children that hold text), in printed
-    order, those after a Rede included. Tabs stay, as they show the nesting and part a marker ("a)", "–")
+    order, those after a Rede included. Where they give no heading, the lines that open the TOP's first <rede>
+    (``_opening_lines``) stand before them. Tabs stay, as they show the nesting and part a marker ("a)", "–")
     from its text."""
-    return _printed_lines(top)
+    lines = _printed_lines(top)
+    return lines if heading_lines(lines) else _opening_lines(top) + lines
 
 
 def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
