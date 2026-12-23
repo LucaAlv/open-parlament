@@ -2487,9 +2487,10 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 2. **The Fraktion buttons name the Fraktionen of the current members only,** so former MdBs of the FDP or the Gruppe BSW cannot be filtered. It was so before.
 3. **Between two roll calls a newcomer stands in neither list,** and in the third one only after a first Rede. The page gives the day of its list and says that later changes are missing.
 4. **The names in the export keep the roll-call order** for an MdB who never spoke ("Trabert, Gerhard" in `mps.display_name`, so in recipe r3 as well); the Personenseite turns it round (`registry.given_name_first`).
-5. **The Überblick on a Personenseite still prints DIP's "Funktionen" and "Wahlperioden"** without naming DIP (item 10 of "Mandate on Personenseiten").
+5. **An MdB who never spoke has a page only while the list shows them,** because the registry gives no page for a Stimme (`tests/test_registry_invariants.py`). The page goes when their votes leave the store, or while DIP alone says who sits (no roll call yet and no MdB-Stammdaten). CONTEXT.md says a page once earned stays. Eight pages rest on this today.
+6. **The Überblick on a Personenseite still prints DIP's "Funktionen" and "Wahlperioden"** without naming DIP (item 10 of "Mandate on Personenseiten").
 
-**Why:** Item 1 shows one person twice on one page. Items 2 to 5 are gaps a reader can run into.
+**Why:** Item 1 shows one person twice on one page. Items 2 to 6 are gaps a reader can run into.
 
 **Effort:** S each
 **Priority:** P3

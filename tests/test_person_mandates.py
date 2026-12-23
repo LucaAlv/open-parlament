@@ -342,11 +342,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         self.assertEqual([(mp["name"], mp["membership"], build.has_abgeordnete_page(mp)) for mp in mps],
                          [("Dr. Gerhard Trabert", "current", True)])
         self.assertIn(mps[0]["id"], lookup.values())
-        # A page, once earned, stays (CONTEXT.md, Personenseite), also in a build without the roll call.
-        later = self.next_build(conn)
-        registry.reconcile(later)
-        without, _lookup = build.collect_abgeordnete(later)
-        self.assertEqual([(mp["id"], build.has_abgeordnete_page(mp)) for mp in without], [(mps[0]["id"], True)])
+        self.assertTrue(mps[0]["has_page"])
 
     # Value: protects=nobody is called a former MdB who may sit in the Bundestag: not someone who entered after the roll call
     #   (a later Mandat in the Stammdaten, a returning MdB's later Rede for a Fraktion, or only DIP's list), nor someone DIP lists for an

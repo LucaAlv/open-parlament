@@ -10582,12 +10582,11 @@ def _parse_listish(value: Any) -> list[Any]:
 
 
 def has_abgeordnete_page(mp: dict[str, Any]) -> bool:
-    """A current or former MdB, a person the registry gives a page, or anyone who
-    spoke or contributed in a sitting (so cross-links from protocol and bill
-    speaker lists never dangle, even for ministers)."""
+    """A current or former MdB and a person the registry gives a page (both in
+    ``has_page``), or anyone who spoke or contributed in a sitting (so cross-links
+    from protocol and bill speaker lists never dangle, even for ministers)."""
     return bool(
         mp.get("is_mdb")
-        or mp.get("membership")
         or mp.get("has_page")
         or (mp.get("speech_count") or 0) > 0
         or (mp.get("contribution_count") or 0) > 0
@@ -10860,7 +10859,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     members_today, membership_basis = _current_members(conn, assignments, mandates_by_person, mandates_stand, roster_by_person)
     current_person_ids = set(assignments.values())
     page_eligible = set()
-    for namespace in ("speech", "contribution", "vote-member"):  # only an MdB votes
+    for namespace in ("speech", "contribution"):
         page_eligible.update(row[0] for row in conn.execute(
             "SELECT DISTINCT person_id FROM person_bindings WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))))
     historical = []
@@ -10994,7 +10993,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 membership = "former"
         mp = {
             "id": cid,
-            "has_page": cid in page_eligible,
+            "has_page": cid in page_eligible or membership is not None,  # a row of the list links to a page
             "sprechrollen": [derive.SPRECHROLLE_LABELS.get(side, side) for side, _ in sprechrollen.most_common()],
             "mandat_in_protocols": mandat_in_protocols,
             "name": registry.clean_mp_name(registry.accented_label(shown, printings) or shown),
