@@ -12222,6 +12222,10 @@ def render_overview(
       font-weight:650;
     }}
     .warn {{ color:#8a4a00; }}
+    @media screen {{
+      :root[data-theme="dark"] .open-button {{ background:var(--panel); border-color:var(--line); }}
+      :root[data-theme="dark"] .warn {{ color:var(--amber); }}
+    }}
     .section-head {{
       margin-top:26px;
       padding-top:20px;
