@@ -2544,6 +2544,9 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
                 or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
             ):
                 part = None
+        elif dash and not entries and after_reference and _TOP_NEW_ITEM.match(text[match.end():]):
+            # The first of several bills, after an item that has no dash of its own.
+            part = None
         if marker or not part:
             part, entry, entries = {"marker": marker, "content": []}, None, 0
             part_column = column - bool(dash) if marker else 0

@@ -930,6 +930,22 @@ class TopWordingTests(unittest.TestCase):
                     "Zweite Beratung", "dritten Beratung", "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
                 self.assertEqual([p.text() for p in head.select(".top-subject")], ["Prostitution", "Dritte Beratung der Eingabe"])
 
+    # Value: protects=an unmarked item that is itself a list of dash entries is not shown as an entry of the item before it; fails_when=every dash joins the open part; why_new=in 19 places of the store, such as 21/37 TOP 37, a bill stood as a – entry of the bill before it; seam=render_html
+    def test_a_list_of_bills_after_an_item_without_one_starts_its_own_part(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "Zweite Beratung und Schlussabstimmung des Entwurfs A"), ("T_Drs", "Drucksache 21/1854"),
+            ("T_NaS", "– Bericht zu A gemäß § 96"), ("T_Drs", "Drucksache 21/2596"),
+            ("T_NaS", "Beratung des Antrags"), ("T_Drs", "Drucksache 21/2597"),
+            ("T_NaS", "– Zweite und dritte Beratung des Entwurfs B"), ("T_Drs", "Drucksache 21/1864"),
+            ("T_NaS", "– Zweite und dritte Beratung des Entwurfs C"), ("T_Drs", "Drucksache 21/2627"), ("T_fett", "Dritte Beratung"),
+            ("T_NaS", "– Zweite und dritte Beratung des Entwurfs D")))
+        self.assertEqual(self._parts(head), [
+            "Zweite Beratung und Schlussabstimmung des Entwurfs A – Bericht zu A gemäß § 96", "Bericht zu A gemäß § 96",
+            "Beratung des Antrags",
+            "– Zweite und dritte Beratung des Entwurfs B – Zweite und dritte Beratung des Entwurfs C",
+            "Zweite und dritte Beratung des Entwurfs B", "Zweite und dritte Beratung des Entwurfs C",
+            "Dritte Beratung", "– Zweite und dritte Beratung des Entwurfs D", "Zweite und dritte Beratung des Entwurfs D"])
+
     # Value: protects=the tabs the Protokoll prints decide what stands under a – or an a); fails_when=an unmarked paragraph stays in the entry before it although it is printed further left; why_new=37 of 5,987 unmarked paragraphs in tabbed TOPs stand elsewhere without them, and every newer protocol prints tabs; seam=render_html
     def test_the_printed_tabs_decide_what_belongs_to_an_entry(self) -> None:
         head, _ = self._head((
