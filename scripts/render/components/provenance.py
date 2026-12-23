@@ -84,9 +84,10 @@ def legal_basis(references: Iterable[Reference]) -> Html:
     """The articles and paragraphs a section of this site's own text rests on.
     It closes the section, on the ground: the text explains the law and does not
     print it."""
-    *further, last = [_reference(reference) for reference in references] or [None]
-    if last is None:
+    items = [_reference(reference) for reference in references]
+    if not items:
         raise ValueError("a legal basis names at least one reference")
+    *further, last = items
     return _LEGAL_BASIS.render(references=join((*(_FURTHER.render(reference=item) for item in further), _LAST.render(reference=last))))
 
 
