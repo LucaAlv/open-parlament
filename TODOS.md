@@ -1563,25 +1563,33 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 ### Vote links: the Vorgang-level side of patterns B and C
 
-**What:** PR C1 fixes patterns B (procedural motions) and C (a one-page boundary overlap) for the vote rule only. `agenda_item_documents` still gives Zusatzpunkt 12 of 19/105 49 Drucksachen, ZP 5 of 19/37 7 and ZP 14 of 20/109 10 through the `mitberaten` lists of Geschäftsordnungsanträge, and 32 TOP–Vorgang assignments in 17 sittings rest on a DIP position that touches the TOP on one page while covering another on more [measured offline on the 806 cached reports, 2026-11-21, docs/plans/vote-pr-c.md section 8]. Fixing them means making the DIP position assignment replayable (it runs online only; a replay keeps every DIP field) and moves documents, bill pages and Politikfelder.
+**What:** PR C1 fixes patterns B (procedural motions) and C (a one-page boundary overlap) for the vote rule only. `agenda_item_documents` still gives Zusatzpunkt 12 of 19/105 49 Drucksachen, ZP 5 of 19/37 7 and ZP 14 of 20/109 10 through the `mitberaten` lists of Geschäftsordnungsanträge, and 32 TOP–Vorgang assignments in 17 sittings rest on a DIP position that touches the TOP on one page while covering another on more [measured offline on the 806 cached reports, 2026-11-21, docs/plans/vote-pr-c.md section 8]. Fixing them means making the DIP position assignment replayable (it runs online only; a replay keeps every DIP field) and moves documents, bill pages and Politikfelder. The numbers a TOP prints as plain text do not take part in that assignment either (`position_matches_top` counts only linked ones): letting them would add about 1,400 positions at 620 TOPs [measured 2026-12-23], a change of its own because a replay would not make it.
 
 **Why:** A TOP that only voted on putting an item on the agenda is shown as dealing with its Drucksachen, and Politikfelder follow them.
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** vote PR C; best with "Printed Drucksachen are read only from links", which also moves `agenda_item_documents`
+**Depends on:** vote PR C
 
-### Printed Drucksachen are read only from links
+### Drucksachen printed inside a Rede under a TOP are not read
 
-**What:** `validate_dip_protocol.extract_drucksachen` reads a TOP's Drucksachen only from `<a>` elements. All 481 WP 18/19 files and 119 of the 214 WP 20 files (20/1 to 20/116, plus 20/139, 20/201 and 20/212) print them as plain text in `T_Drs` paragraphs: 20/11 prints 10 under its TOPs. So these sittings have `xml_drucksache_count` 0 and no `agenda_item_documents` row with `source = xml`, and their vote links rest on DIP Vorgang positions and titles alone (all 174 `basis = drucksache_xml` links are in WP 20 from 20/120 on, 82, and in WP 21, 92). Read the numbers from `T_Drs` text as well, behind the host filter, then count how many TOP Drucksachen and vote links it adds and check them. A rule change moves `agenda_item_documents` and possibly `agenda_item_votes`, so it goes with or after vote PR C and its review.
+**What:** `validate_dip_protocol.top_drucksachen` reads the lines "Drucksache(n) <number>" that stand directly under a TOP. The same line inside a `<rede>` is left out, because a Rede can also quote a Drucksache of another item. 39 TOPs of the 813 held sittings print such a line only inside a Rede [measured 2026-12-23]. Three votes stay without a TOP for it: 298 (18/47), 450 (18/212) and 490 (19/4), where the XML puts the heading of the vote's own TOP inside another TOP's last Rede. Fix: tell a heading the chair calls inside a Rede from a quotation (the paragraph follows a chair marker and has a `T` class), then measure which TOPs and votes move. The heading belongs to a TOP the XML does not open, so the TOP may have to be split first.
 
-**Why:** The XML holds the TOP-to-Drucksache link the store leaves out for 600 sittings. DIP covers much of it (2,918 of the 5,010 WP 18 and 19 TOPs, 58%, have a Vorgang link), but not where DIP assigns no position. Found by T4 step 2 (2026-11-18). It predates T4 and hits kept and restored sittings alike.
+**Why:** Three votes have a plain TOP and no link, and 39 TOPs lack their Drucksachen.
 
-**Votes with an obvious TOP and none linked (vote PR C, 2026-11-21).** The plan's second reviewer found about 25 of the 60 votes still without a TOP after PR C1 that have one plainly, from the chair's call: 346–351 (18/115, TOP 13 and TOP 18), 417 and 418 (18/190), 282 (18/42, TOP IV), 298 (18/47), 630 and 631 (19/126), 648 and 650 (19/137), 490 (19/4), 767–770 (20/28), 780 (20/42), 800 (20/54), 840 (20/97), 814 (20/66). None is a wrong link; each is a missing one, mostly where WP 18/19 print Drucksachen as plain text. Reading `T_Drs` text should link most; each new link needs its own review rows (`scripts/vote_link_review.py`, then `--entries`). Also a known gap of step 2: when two headingless sections name a vote's Drucksache, it does not fire and the vote stays on the joint debate TOP as a plain `match` the release gate does not see (none on the store).
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
 
-**Effort:** M (human ~1 day / CC ~1 h, plus the re-measure)
-**Priority:** P2
-**Depends on:** vote PR C ("Check that vote links are right")
+### A page link for Drucksachen the protocol prints without one
+
+**What:** A Drucksache read from plain text is stored with `url` empty, so a Dossier shows its number as text unless DIP gives the document. The address follows from the number: `https://dserver.bundestag.de/btd/<WP>/<first three digits of the five-digit number>/<WP><five-digit number>.pdf`. That pattern matched all 142,208 addresses DIP gives, 149 of them with a page anchor added [measured 2026-12-23]. Decide whether a derived address may be stored, and how a reader tells it from one a source printed; a misprinted number would link the wrong file (docs/source-errors.md E19).
+
+**Why:** Most TOPs of WP 18 and 19 now name their Drucksachen, and the reader cannot open the ones DIP does not hold there.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** Owner decision on derived addresses
 
 ### A debate marker paragraph's own words are dropped for the Redner
 
@@ -3964,6 +3972,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,930), vote-TOP links 682 → 708 with none lost, votes without a TOP 60 → 35. What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").
 - A dry run prints a gh command that skips every `--publish` gate: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. It ends with the release script's own command plus `--publish`; the `gh release create` line stays, marked as information.
 - Link `mdb_zugehoerigkeiten` to the MP pages: v0.49.13.0, 2026-12-19, branch `claude/mp-mandates-1607e1`. Each Personenseite lists its Mandate and Zugehörigkeiten since WP 18, and the build log names the ids that match nobody. What it leaves open is under "Mandate on Personenseiten: what the first version leaves open"; R1, R3 and the head have an entry of their own.
