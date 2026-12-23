@@ -47,10 +47,11 @@ def shipped_reviewed_units():
 
 def stamp_reviewed(report: dict) -> dict:
     """Give a hand-built report the reviewed digest a parse under the active list
-    would record for its sitting, the vote-link inputs version and the cut rule
+    would record for its sitting, the vote-link inputs version, the heading paragraphs version and the cut rule
     (with its count of printed Reden) every parse records, unless it has them. Without them the report reads as
-    stale (build_site.stale_causes, P3b, "votes" and "cut")."""
+    stale (build_site.stale_causes, P3b, "votes", "cut" and "heading")."""
     import protocol_cut
+    import validate_dip_protocol as dip
     import vote_links
 
     protocol = report.setdefault("protocol", {})
@@ -58,6 +59,7 @@ def stamp_reviewed(report: dict) -> dict:
     protocol.setdefault("reviewed_digest", reviewed_units.sitting_digest(number))
     summary = report.setdefault("validation_summary", {})
     summary.setdefault("vote_inputs_version", vote_links.INPUTS_VERSION)
+    summary.setdefault("heading_paragraphs_version", dip.HEADING_PARAGRAPHS_VERSION)
     # Read under the current rule for cut Protokoll files, and whole (E16).
     summary.setdefault("cut_rule_version", protocol_cut.CUT_RULE_VERSION)
     summary.setdefault("protocol_cut", None)

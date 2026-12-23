@@ -66,6 +66,11 @@ SUMMARY_CHUNK_MIN = 3
 SUMMARY_CHUNK_MAX = 5
 SUMMARY_CHUNK_CHARS = 900
 SUMMARY_SCHEMA_VERSION = 1
+#: A TOP's ``heading_paragraphs``: the ``T_`` <p> children it prints, each with its
+#: ``klasse`` and its text, tabs kept. A change of the list (which paragraphs, or how
+#: their text reads) bumps this, so every cached report is re-read from its XML
+#: (``build_site.stale_causes``, cause "heading"). 1: the list.
+HEADING_PARAGRAPHS_VERSION = 1
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -658,6 +663,30 @@ def iso_date(value: str | None) -> str | None:
 
 def elem_text(elem: ET.Element | None) -> str:
     return protocol_text.printed_text(elem)
+
+
+def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
+    """The heading paragraphs of a TOP (its ``T_`` <p> children that hold text), in
+    printed order, those after a Rede included. Tabs stay, as they show the nesting
+    and part a marker ("a)", "–") from its text; other whitespace collapses."""
+    paragraphs = []
+    for paragraph in top.findall("p"):
+        klass = paragraph.get("klasse", "")
+        if not klass.startswith("T_"):
+            continue
+        printed = "".join(protocol_text.printed_parts(paragraph))
+        text = "\t".join(protocol_text.collapse_whitespace(part) for part in printed.split("\t")).rstrip()
+        if text:
+            paragraphs.append({"klasse": klass, "text": text})
+    return paragraphs
+
+
+def joined_heading(paragraphs: list[dict[str, str]]) -> str:
+    """The one-line ``heading`` of a TOP's ``heading_paragraphs``. Some sittings put
+    the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph (20/143, 20/159)
+    and no T_NaS/T_fett one: it is the heading then."""
+    lines = [p["text"] for p in paragraphs if p["klasse"] in {"T_NaS", "T_fett", "T_ohne_NaS"}]
+    return clean_text(" ".join(lines or [p["text"] for p in paragraphs if p["klasse"] == "T_ZP_NaS"]))
 
 
 def child_text(elem: ET.Element, path: str) -> str:
@@ -3394,27 +3423,10 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
-        heading_lines: list[str] = []
-        zusatz_lines: list[str] = []
-        transfer_lines: list[str] = []
-        for paragraph in top.findall("p"):
-            klass = paragraph.attrib.get("klasse", "")
-            if klass in {"T_NaS", "T_fett", "T_ohne_NaS"}:
-                text = elem_text(paragraph)
-                if text:
-                    heading_lines.append(text)
-            elif klass == "T_ZP_NaS":
-                text = elem_text(paragraph)
-                if text:
-                    zusatz_lines.append(text)
-            elif klass == "T_Ueberweisung":
-                text = elem_text(paragraph)
-                if text:
-                    transfer_lines.append(text)
-
-        # Some sittings put the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph
-        # (20/143, 20/159) and no T_NaS/T_fett one: it is the heading then.
-        heading = clean_text(" ".join(heading_lines or zusatz_lines))
+        printed_heading = heading_paragraphs(top)
+        heading = joined_heading(printed_heading)
+        transfer_lines = [text for paragraph in top.findall("p")
+                          if paragraph.get("klasse") == "T_Ueberweisung" and (text := elem_text(paragraph))]
         top_format = speech_kinds.top_format(heading, top.attrib.get("top-id"), seen_formats)
         loose_diagnostics = mark_loose_markers(top, top_format.formats, loose_keys, loose_entries, matched_loose,
                                                sitting, split_parts)
@@ -3792,6 +3804,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 "top_id": top.attrib.get("top-id"),
                 "top_source": top.get("top_source"),
                 "heading": heading,
+                "heading_paragraphs": printed_heading,
                 "question_formats": sorted(top_format.formats),
                 "xml_turn_diagnostics": diagnostics,
                 "drucksachen": extract_drucksachen(top),
@@ -4243,15 +4256,20 @@ class DipDecision(NamedTuple):
     note: str  # abstimm_ergebnis_bemerkung, clamped
 
 
-def dip_vote_decisions(agenda_items: list[dict[str, Any]]) -> list[DipDecision]:
+def dip_vote_decisions(
+    agenda_items: list[dict[str, Any]], sitting_positions: list[dict[str, Any]] | None = None
+) -> list[DipDecision]:
     """Every decision DIP records with a tally, in the sitting's Vorgang positions:
     ``abstimm_ergebnis_bemerkung`` reads "546:79:0 (Annahme der Beschlussempfehlung
-    auf Ablehnung)". The same decision under several TOPs counts once. A malformed
-    record (a position that is no object, a beschlussfassung that is no list, a
+    auf Ablehnung)". Read from the positions of every TOP and from
+    ``sitting_positions``, the sitting's whole list: a Protokoll file that stops
+    early (docs/source-errors.md E16) has no TOP for its last votes. The same
+    decision read several times counts once. A malformed record (a position that is no object, a beschlussfassung that is no list, a
     decision without a tally) adds nothing."""
     decisions = {}
-    for item in agenda_items:
-        for position in ((item.get("api") or {}).get("raw") or {}).get("positions") or []:
+    position_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in agenda_items]
+    for positions in [*position_lists, sitting_positions]:
+        for position in positions or []:
             recorded = position.get("beschlussfassung") if isinstance(position, dict) else None
             for decision in recorded if isinstance(recorded, list) else []:
                 note = decision.get("abstimm_ergebnis_bemerkung") if isinstance(decision, dict) else None
@@ -4431,6 +4449,7 @@ def interpret_sitting_votes(
     agenda_items: list[dict[str, Any]],
     sitting_votes: list[dict[str, Any]],
     recommendations: list[dict[str, Any]] | None,
+    sitting_positions: list[dict[str, Any]] | None = None,
 ) -> None:
     """Interpret every vote of one sitting from its stored evidence, the same
     way online and on replay: the Drucksachen and Vorgang positions (with DIP's
@@ -4438,7 +4457,10 @@ def interpret_sitting_votes(
     announcements.
 
     ``agenda_items`` need ``api.linked_drucksachen``, ``api.raw.positions`` and
-    ``votes``; ``sitting_votes`` are the votes no TOP claimed. A vote can appear
+    ``votes``; ``sitting_votes`` are the votes no TOP claimed.
+    ``sitting_positions`` are all the sitting's DIP Vorgang positions; only DIP's
+    recorded decisions are read from them (see ``dip_vote_decisions``), the
+    procedure type stays with the TOPs' positions. A vote can appear
     several times (under several TOPs, among the matched votes), as separate
     dictionaries after a JSON reload: the evidence is gathered once per vote id
     from what all copies hold, and every copy is interpreted from it alike.
@@ -4449,7 +4471,7 @@ def interpret_sitting_votes(
     vote: the plan's "missing source evidence must not silently clear" means
     a missing XML (docs/plans/fix-vote-interpretation.md, step 4)."""
     documents = [doc for item in agenda_items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
-    decisions = dip_vote_decisions(agenda_items)
+    decisions = dip_vote_decisions(agenda_items, sitting_positions)
     numbers_by_vorgang: dict[str, set[str]] = {}
     for doc in documents:
         if doc.get("vorgang_id") and doc.get("dokumentnummer"):
@@ -4531,7 +4553,8 @@ def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[st
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
     others = [*(report.get("sitting_votes") or []), *(records.get("sitting_votes") or []),
               *(records.get("matched_roll_call_votes") or [])]
-    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations)
+    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations,
+                            records.get("vorgangspositionen"))
 
 
 _BESCHLUSS_SECTION_RE = re.compile(
@@ -5613,6 +5636,7 @@ def xml_top_fields(top: dict[str, Any]) -> dict[str, Any]:
         **({"top_source": top["top_source"]} if top.get("top_source") else {}),
         "top_id": top["top_id"],
         "heading": top["heading"],
+        "heading_paragraphs": [dict(p) for p in top["heading_paragraphs"]],
         "page_range": top["page_range"],
         "xml_drucksachen": top["drucksachen"],
         # The numbers the chair names in a section without heading and Rede (vote_links step 2).
@@ -5670,6 +5694,7 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         "speech_kinds_version": speech_kinds.VERSION,
         # What the vote-link rule reads from this parse (build_site.stale_causes, "votes").
         "vote_inputs_version": vote_links.INPUTS_VERSION,
+        "heading_paragraphs_version": HEADING_PARAGRAPHS_VERSION,
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
         "xml_contribution_counts": speech_kinds.kind_counts(contributions),
         # Withheld units (ADR 0005): outside every count above, own words only. Every
@@ -6107,7 +6132,7 @@ def enrich_with_api(
     # Interpret each vote once from the evidence attributable to its documents
     # and the chair's announcements. A shared vote may have several TOP links;
     # no later TOP can erase evidence. A replay runs the same step.
-    interpret_sitting_votes(enriched_tops, sitting_votes, parsed_xml.get("vote_recommendations"))
+    interpret_sitting_votes(enriched_tops, sitting_votes, parsed_xml.get("vote_recommendations"), positions)
     if progress and vote_scan_pages > 0:
         # Every fetched vote costs two requests (detail page, member list); the
         # Namenslisten page is one more per build, shared by all sittings.

@@ -312,7 +312,7 @@
           "license": "eigene-auswertung"
         },
         "schema_hash": {
-          "meaning": "SHA-256 über die sortierten CREATE-TABLE-Anweisungen der Distributionskopie nach Hinzufügen von mp_canonical, vor Hinzufügen von datenstand; keine Dateninhaltsprüfsumme.",
+          "meaning": "SHA-256 über die sortierten CREATE-TABLE-Anweisungen der Distributionskopie nach Hinzufügen von mp_canonical und sitting_coverage, vor Hinzufügen von datenstand; keine Dateninhaltsprüfsumme.",
           "unit": "SHA-256 als 64-stelliger Hexadezimaltext.",
           "source": "Vom Exporter aus Distribution-SQL-Schemata gebildete Prüfsumme.",
           "license": "eigene-auswertung"
@@ -1057,6 +1057,47 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: schema_migrations.applied_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten-zuordnung"
+        }
+      }
+    },
+    "sitting_coverage": {
+      "meaning": "Je Sitzung, wie viele Wörter der Reden gespeichert und wie viele zurückgehalten sind (ADR 0005, N9), dazu eine Zeile je ausgeschlossener Sitzung. Sitzungen, die weder gespeichert noch ausgeschlossen sind, etwa noch nicht abgerufene, stehen hier nicht.",
+      "columns": {
+        "document_number": {
+          "meaning": "Protokollnummer der Sitzung; bei einer gespeicherten Sitzung gleich protocols.document_number.",
+          "unit": "Protokollnummer als Text, z. B. 21/84.",
+          "source": "protocols.document_number oder, bei einer ausgeschlossenen Sitzung, die geprüfte Ausschlussliste (coverage-exclusions.json).",
+          "license": "eigene-auswertung"
+        },
+        "protocol_id": {
+          "meaning": "Fremdschlüssel auf das gespeicherte Plenarprotokoll; NULL bei einer ausgeschlossenen Sitzung, die keines hat.",
+          "unit": "DIP-Protokollkennung als Text oder NULL.",
+          "source": "protocols.id.",
+          "license": "eigene-auswertung"
+        },
+        "date": {
+          "meaning": "Tag der Sitzung; bei einer ausgeschlossenen Sitzung der Tag aus der Ausschlussliste, NULL, wenn dort kein gültiger Tag steht.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder NULL.",
+          "source": "protocols.date oder das Feld date der Ausschlussliste.",
+          "license": "eigene-auswertung"
+        },
+        "words_stored": {
+          "meaning": "Wörter der gespeicherten Reden (speeches.text) dieser Sitzung, als durch Leerraum getrennte Tokens; 0 ohne gespeicherte Rede, NULL bei einer ausgeschlossenen Sitzung.",
+          "unit": "Anzahl Wörter als Ganzzahl oder NULL.",
+          "source": "Beim Export gezählt (scripts/build_site.py, _withheld_coverage), mit derselben Zählung wie coverage.withheld in datenstand.json.",
+          "license": "eigene-auswertung"
+        },
+        "words_withheld": {
+          "meaning": "Zurückgehaltene eigene Wörter, die zu Reden gehören würden: aus withheld_units und withheld_turns, wo would_be speech, unreviewed oder own_words ist. 0, wenn nichts davon zurückgehalten ist, NULL bei einer ausgeschlossenen Sitzung.",
+          "unit": "Anzahl Wörter als Ganzzahl oder NULL.",
+          "source": "Beim Export summiert (scripts/build_site.py, _withheld_coverage), mit derselben Regel wie coverage.withheld in datenstand.json.",
+          "license": "eigene-auswertung"
+        },
+        "excluded": {
+          "meaning": "1, wenn die Sitzung ausgeschlossen ist und deshalb ganz im Datensatz fehlt; der Grund steht in DATA.md und in coverage.excluded von datenstand.json. Sonst 0.",
+          "unit": "Ganzzahl 0 oder 1.",
+          "source": "Geprüfte Ausschlussliste (coverage-exclusions.json) der Build-Eingabe.",
+          "license": "eigene-auswertung"
         }
       }
     },
