@@ -256,16 +256,26 @@ A list of places where an official source file says something wrong or files con
 - **Effect on open-parlament until 2026-11-23:** each part counted as a Rede, 13 Reden too many.
 - **Our side:** each is an `own_words` entry of `scripts/reviewed_units.json`, joined by `join_own_words` in `scripts/validate_dip_protocol.py` before any kind is decided (ADR 0004, amendment of 2026-11-23 on split Reden). The Rede keeps its first part's id, or, where the parser made that id, the Bundestag id of the rest, with the page DIP gives the Rede.
 
-### E19. 18/146 and 20/208: a Drucksache number is misprinted under its Tagesordnungspunkt
+### E19. Seven sittings: a Drucksache number is misprinted under its Tagesordnungspunkt
 
 - **Status:** verified 2026-12-23 on the XML of the reference store and DIP's Vorgänge; corrected by a listed pair since then.
-- **Source:** `https://dserver.bundestag.de/btp/18/18146.xml`, Tagesordnungspunkt 18, and `https://dserver.bundestag.de/btp/20/20208.xml`, Zusatzpunkt 23.
-- **What is wrong:**
-  - 18/146 prints "Drucksachen 18/6327, 8/6940", in the heading line and in the Inhaltsverzeichnis.
-  - 20/208 prints "Drucksachen 20/12773, 22/13168, 20/13328" and links the second number to `https://dserver.bundestag.de/btd/22/131/2213168.pdf`, a Drucksache of a Wahlperiode that does not exist yet.
-- **What it should be:** 18/6940 and 20/13168. DIP's Vorgang 69792 ("Herdenschutz ist Wolfsschutz - Jetzt ein bundesweites Kompetenzzentrum aufbauen") holds the Antrag 18/6327 and the Beschlussempfehlung 18/6940; DIP's Vorgang 314905 ("Zehntes Gesetz zur Änderung des Regionalisierungsgesetzes") holds the Gesetzentwurf 20/12773 and 20/13168.
-- **Scale:** these two, among the numbers whose Wahlperiode is neither the sitting's nor the one before, in the 813 held files. The third such number, 16/4146 in 18/173, is right. A misprint inside the right Wahlperiode would not show in that check.
-- **Our side:** `PRINTED_MISPRINTS` in `scripts/validate_dip_protocol.py` gives the number meant for exactly that sitting and number, without a link.
+- **Source:** `https://dserver.bundestag.de/btp/<WP>/<WP><sitting>.xml`, for example `https://dserver.bundestag.de/btp/18/18146.xml`, in the heading line of the Tagesordnungspunkt named below.
+- **What is wrong, and what it should be:**
+
+  | Sitting | Printed | Should be | DIP Vorgang that holds the right number |
+  |---|---|---|---|
+  | 18/37, Tagesordnungspunkt 19 | 18/148 | 18/1489 | 56133, "Gesetz zur Verbesserung des Erwerbsminderungsschutzes" |
+  | 18/146, Tagesordnungspunkt 18 | 8/6940 | 18/6940 | 69792, with the Antrag 18/6327 of the same line |
+  | 19/46, Einzelplan 07 | 19/242 | 19/2425 | 235198, with 19/2424 of the same line |
+  | 19/166, Tagesordnungspunkt 23 | 19/20017 | 19/20107 | 244967, with the Antrag 19/8357 of the same line |
+  | 19/210, Zusatzpunkt 13 | 19/19/26544 | 19/26544 | 273623, "Drittes Corona-Steuerhilfegesetz" |
+  | 19/230, Tagesordnungspunkt 48 | 19/2881 2 | 19/28812 | 272285, with the Antrag 19/25801 of the same line |
+  | 20/208, Zusatzpunkt 23 | 22/13168 | 20/13168 | 314905, with the Gesetzentwurf 20/12773 of the same line |
+
+  The Inhaltsverzeichnis of 18/37, 19/46 and 19/230 prints the right number; that of 18/146, 19/166 and 19/210 repeats the misprint. 20/208 links its misprint to `https://dserver.bundestag.de/btd/22/131/2213168.pdf`, a Drucksache of a Wahlperiode that does not exist yet.
+- **Scale:** found by three checks on the 813 held files: numbers whose Wahlperiode is neither the sitting's nor the one before (the third such number, 16/4146 in 18/173, is right), numbers followed by a slash or a digit, and numbers whose DIP title fits nothing else under the Tagesordnungspunkt. A misprint that names a paper on the same subject would not show.
+- **Effect if uncorrected:** 18/148, 19/19, 19/242, 19/2881 and 19/20017 are real Drucksachen on other subjects, so the Tagesordnungspunkt would name the wrong paper.
+- **Our side:** `PRINTED_MISPRINTS` in `scripts/validate_dip_protocol.py` gives the number meant for exactly that sitting and number, without a link. A number with a second slash that is not listed is not read.
 
 ## Candidates
 

@@ -526,11 +526,35 @@ class PrintedDrucksachenTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.printed(body), [])
 
-    def test_the_two_listed_misprints_are_corrected_in_their_sitting_only(self) -> None:
+    def test_the_listed_misprints_are_corrected_in_their_sitting_only(self) -> None:
         for number, text, expected in (("18/146", "8/6940", "18/6940"), ("20/208", "22/13168", "20/13168"),
-                                       ("18/147", "8/6940", "8/6940"), ("20/207", "22/13168", "22/13168")):
+                                       ("18/37", "18/148", "18/1489"), ("19/46", "19/242", "19/2425"),
+                                       ("19/166", "19/20017", "19/20107"), ("19/210", "19/19/26544", "19/26544"),
+                                       ("19/230", "19/2881 2", "19/28812"),
+                                       ("18/147", "8/6940", "8/6940"), ("20/207", "22/13168", "22/13168"),
+                                       ("18/38", "18/148", "18/148"), ("19/231", "19/2881", "19/2881")):
             with self.subTest(number=number):
                 self.assertEqual(self.printed(f'<p klasse="T_Drs">Drucksache {text}</p>', number), [(expected, None)])
+
+    # Value: protects=no TOP gets a real but foreign Drucksache cut out of a garbled number; fails_when=the first two parts of "19/19/26544" are read as 19/19; why_new=19/210 Zusatzpunkt 13 stored 19/19, a Darfur mandate; seam=parse_protocol_xml
+    def test_a_number_with_a_second_slash_gives_nothing_unless_it_is_listed(self) -> None:
+        self.assertEqual(self.printed('<p klasse="T_Drs">Drucksachen 19/19/26544, 19/26545</p>', "19/211"), [("19/26545", None)])
+
+    # Value: protects=the Politikfelder can tell a collective paper from a TOP's own bill; fails_when=the parser drops "Nr. 1.3" or "Buchstabe a" and keeps the bare number, or marks a number the TOP also cites whole; why_new=18/228 TOP 27 took two fields from bills that are not on it; seam=parse_protocol_xml
+    def test_a_number_cited_only_in_part_is_marked(self) -> None:
+        def marked(body: str) -> list[str]:
+            top = dip.parse_protocol_xml(sitting_xml(body, "18/999"))["agenda_items"][-1]
+            return [doc["dokumentnummer"] for doc in top["drucksachen"] if doc.get("in_part")]
+
+        for tail in ("Nr. 1.3", "Nr.\u00a01.3", "Nr 1.2", "Nr. A.22", "A.6", "(neu) Nr. 2.3", "Buchstabe a", "Buchstaben a bis d"):
+            with self.subTest(tail=tail):
+                self.assertEqual(marked(f'<p klasse="T_Drs">Drucksachen 18/1233, 18/1234 {tail}, 18/1235</p>'), ["18/1234"])
+        for text in ("18/1234 (neu)", "18/1234 (v. 12.05.21)", "18/1234 und 18/1235", "18/1234 Beschlussfassung"):
+            with self.subTest(text=text):
+                self.assertEqual(marked(f'<p klasse="T_Drs">Drucksachen {text}</p>'), [])
+        # A linked number is marked by its line too; one the TOP also cites whole is not.
+        self.assertEqual(marked(f'<p klasse="T_Drs">Drucksachen <a href="{self.LINK}">18/1234</a> Nr. 1.3, 18/1235</p>'), ["18/1234"])
+        self.assertEqual(marked('<p klasse="T_Drs">Drucksache 18/1234 Buchstabe a</p><p klasse="T_Drs">Drucksache 18/01234</p>'), [])
 
     # Value: protects=20/208 keeps no row for a Drucksache of a Wahlperiode 22; fails_when=the correction reaches plain text only, so the linked 22/13168 stays beside 20/13168; why_new=20/208 prints its misprint as a link to a file of that wrong number; seam=parse_protocol_xml
     def test_a_linked_misprint_is_corrected_and_loses_its_wrong_link(self) -> None:

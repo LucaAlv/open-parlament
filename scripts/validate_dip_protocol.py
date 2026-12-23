@@ -736,12 +736,23 @@ def extract_drucksachen(elem: ET.Element) -> list[dict[str, str | None]]:
 #: and "Drucksach e 19/2509" (19/37).
 _PRINTED_LINE_RE = re.compile(r"^\W*(?:zu )?Drucksach ?en? ?[0-9]")
 #: A number in such a line, also with a space at the slash ("18/ 1234"). "447/26" (Bundesrat) and "861/2007" are none.
-_PRINTED_NUMBER_RE = re.compile(r"(?<![0-9/])[0-9]{1,2} ?/ ?[0-9]{1,6}(?![0-9])")
-#: Numbers a sitting misprints, checked against DIP: (sitting, as printed) -> the Drucksache meant (docs/source-errors.md, E19).
-PRINTED_MISPRINTS = {("18/146", "8/6940"): "18/6940", ("20/208", "22/13168"): "20/13168"}
+#: A garbled "19/19/26544" is read whole, so that it is not taken for 19/19. ``part``: the TOP cites only an item of
+#: the paper ("18/11472 Nr. 1.3", "20/3632 A.6", "19/10033 Buchstabe a").
+_PRINTED_NUMBER_RE = re.compile(r"(?<![0-9/])(?P<number>[0-9]{1,2} ?/ ?[0-9]{1,6}(?:/[0-9]+)?)(?![0-9/])"
+                                r"(?P<part>(?: ?\(neu\))? ?(?:Nrn?\b|[A-Z]\. ?[0-9]|Buchstabe))?")
+#: Numbers a sitting misprints, checked against DIP: (sitting, as read) -> the Drucksache meant (docs/source-errors.md, E19).
+PRINTED_MISPRINTS = {
+    ("18/37", "18/148"): "18/1489",
+    ("18/146", "8/6940"): "18/6940",
+    ("19/46", "19/242"): "19/2425",
+    ("19/166", "19/20017"): "19/20107",
+    ("19/210", "19/19/26544"): "19/26544",
+    ("19/230", "19/2881"): "19/28812",  # printed "19/2881 2"
+    ("20/208", "22/13168"): "20/13168",
+}
 
 
-def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]]:
+def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, Any]]:
     """The Drucksachen the protocol prints under a TOP, in its order: the linked
     ones (``extract_drucksachen``) and those its own heading lines print as plain
     text, with no URL. A heading line is a ``T…`` paragraph directly under the
@@ -750,7 +761,9 @@ def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]
     any spelling, is not repeated, and a link anywhere under the TOP wins over the
     same number in print. A listed misprint (``PRINTED_MISPRINTS``) gives the
     number meant, without the link: 20/208 links its misprint to a file of the
-    wrong number."""
+    wrong number. An entry has ``in_part: True`` when every heading line that
+    prints its number cites only an item of the paper: the paper then also holds
+    business of other TOPs (``politikfelder.tags_for_agenda_item`` reads it)."""
     canonical = derive.canonical_document_number
 
     def linked_in(element: ET.Element) -> list[dict[str, str | None]]:
@@ -761,13 +774,20 @@ def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]
         ]
 
     linked = {canonical(doc["dokumentnummer"]) for doc in linked_in(top)}
-    docs: list[dict[str, str | None]] = []
+    docs: list[dict[str, Any]] = []
+    cited_whole: set[str] = set()
+    cited_in_part: set[str] = set()
     for child in top:
         found = linked_in(child)
         text = elem_text(child) if child.tag == "p" and (child.attrib.get("klasse") or "").startswith("T") else ""
         if _PRINTED_LINE_RE.match(text):
-            numbers = [match.replace(" ", "") for match in _PRINTED_NUMBER_RE.findall(text)]
-            numbers = [PRINTED_MISPRINTS.get((sitting, number), number) for number in numbers]
+            numbers = []
+            for match in _PRINTED_NUMBER_RE.finditer(text):
+                number = match["number"].replace(" ", "")
+                number = PRINTED_MISPRINTS.get((sitting, number), number)
+                if number.count("/") == 1:
+                    numbers.append(number)
+                    (cited_in_part if match["part"] else cited_whole).add(canonical(number))
             found += [{"dokumentnummer": number, "url": None} for number in numbers if canonical(number) not in linked]
             places = [canonical(number) for number in numbers]
             found.sort(key=lambda doc: places.index(canonical(doc["dokumentnummer"]))
@@ -777,6 +797,9 @@ def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]
             if not any(doc == held or not doc["url"] and canonical(doc["dokumentnummer"]) == canonical(held["dokumentnummer"])
                        for held in docs):
                 docs.append(doc)
+    for doc in docs:
+        if canonical(doc["dokumentnummer"]) in cited_in_part - cited_whole:
+            doc["in_part"] = True
     return docs
 
 

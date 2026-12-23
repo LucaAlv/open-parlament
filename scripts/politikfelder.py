@@ -23,7 +23,7 @@ import tempfile
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any, Iterable, Literal, Mapping, NamedTuple, get_args
+from typing import Any, Collection, Iterable, Literal, Mapping, NamedTuple, get_args
 
 import derive
 import person_registry as registry
@@ -441,7 +441,7 @@ def _ranked(id_lists: list[list[str]]) -> list[str]:
 
 
 def _vorgaenge_of_numbers(
-    numbers: Iterable[str], cache: Mapping[str, Any], *, narrow_first: bool = False
+    numbers: Iterable[str], cache: Mapping[str, Any], *, narrow_first: bool = False, in_part: Collection[str] = ()
 ) -> tuple[list[list[str]], bool]:
     """Tiers of Vorgang ids that Drucksache numbers resolve to, and whether a number is
     missing from the cache. Each tier is ranked by how many numbers name a Vorgang
@@ -451,9 +451,15 @@ def _vorgaenge_of_numbers(
     huge fan-out says nothing about any one of them. With ``narrow_first`` a tier of
     the narrow numbers (at most ``NARROW_NUMBER_FANOUT`` Vorgänge) comes before it,
     for a vote, whose own Antrag is narrow and whose Beschlussempfehlung is a bundle
-    that would pull in Vorgänge the vote is not about."""
+    that would pull in Vorgänge the vote is not about.
+
+    A number of ``in_part`` is a paper of which only one item is meant ("18/11472 Nr.
+    1.3"), and DIP names the Vorgänge of all its items. In the last tier it adds to
+    the rank of a Vorgang another number names, and brings in one of its own only
+    when no other number names any."""
     resolved = cache.get("dokumentnummern") or {}
     named: list[list[str]] = []
+    whole: set[str] = set()
     missing = False
     for number in numbers:
         if str(number) not in resolved:
@@ -462,10 +468,13 @@ def _vorgaenge_of_numbers(
         ids = [str(i) for i in resolved[str(number)] or ()]
         if ids:
             named.append(ids)
+            if str(number) not in in_part and len(ids) <= MAX_NUMBER_FANOUT:
+                whole.update(ids)
     tiers = []
     if narrow_first:
         tiers.append(_ranked([ids for ids in named if len(ids) <= NARROW_NUMBER_FANOUT]))
-    tiers.append(_ranked([ids for ids in named if len(ids) <= MAX_NUMBER_FANOUT]))
+    ranked = _ranked([ids for ids in named if len(ids) <= MAX_NUMBER_FANOUT])
+    tiers.append([vorgang_id for vorgang_id in ranked if vorgang_id in whole] or ranked)
     return tiers, missing
 
 
@@ -547,7 +556,9 @@ def tags_for_agenda_item(item: Mapping[str, Any], cache: Mapping[str, Any], *, w
 
     if reads_cited_numbers(item, ids, wahlperiode):
         numbers = derive.item_document_numbers(item, wahlperiode)
-        (number_ids,), numbers_missing = _vorgaenge_of_numbers(numbers, cache)
+        in_part = {derive.canonical_document_number(doc.get("dokumentnummer"))
+                   for doc in derive.xml_drucksachen(item) if doc.get("in_part")}
+        (number_ids,), numbers_missing = _vorgaenge_of_numbers(numbers, cache, in_part=in_part)
         missing |= numbers_missing
         tags, ids_missing = _from_vorgaenge(number_ids, cache)
         missing |= ids_missing

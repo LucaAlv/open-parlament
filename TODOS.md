@@ -1608,6 +1608,16 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P2
 **Depends on:** None
 
+### A heading line that holds only a Drucksache number is not read
+
+**What:** 19/23, Tagesordnungspunkt 9, prints "– 19/1196 –" in two `T_NaS` lines without the word "Drucksache". `validate_dip_protocol.top_drucksachen` reads only lines that start with it (`_PRINTED_LINE_RE`), so 19/1196 has no row with `source = xml` there. Found 2026-12-23 by the ship review; no other sitting was searched for the form.
+
+**Why:** The TOP misses a Drucksache the Protokoll prints.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Three Protokoll links name two Drucksachen and open one
 
 **What:** The XML puts two numbers into one link: 21/24 ("21/1064 und 21/1061", opens 21/1064), 21/25 ("21/1012 21/1060", opens 21/1012) and 20/176 ("20/9522 20/11710", opens 20/9522). `validate_dip_protocol.extract_drucksachen` stores both numbers with that one address, so 21/1061, 21/1060 and 20/11710 also carry the address of the other paper. Found 2026-12-23 while the printed Drucksachen were read; it predates that change. Fix: keep an address only for the number it names, and drop it for the other.
@@ -4104,7 +4114,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,881 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
+- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - "What the ship review of the Puls radar cut notes left (2026-12-18)", items 1 and 3: v0.49.21.0, 2026-12-23, branch `claude/radar-after-cut-dd03c9`. A DIP call after a cut is left out of the radar's trace only where a later printed Tagesordnungspunkt prints its whole title, or a like title and a Drucksache of its decision (`render_html._prints_position`). The reference store's result stays: 604 calls kept, 1 left out (19/55). What the rule still gets wrong is under (7) and (8) of that entry.
 - Check the totals job, the processing record and the host's own logs against the real Uberspace account: v0.49.20.0, 2026-12-22, branch `claude/pensive-sammet-3a162e`. What is left before the first upload is under "Site hosting plan".
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").

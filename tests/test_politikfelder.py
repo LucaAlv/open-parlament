@@ -213,6 +213,25 @@ class AgendaItemTests(unittest.TestCase):
         top = item(numbers=("21/1", "21/2", "21/3"))
         self.assertEqual(self.tags(top, cache)[0][0], "Gesundheit")
 
+    # Value: protects=a TOP takes no Politikfeld from a bill that is not on it; fails_when=every Vorgang of a collective paper cited as "Nr. 1.3" or "Buchstabe a" counts; why_new=44 TOPs, 18/228 TOP 27 among them, showed fields of unrelated bills; seam=tags_for_agenda_item
+    def test_a_paper_cited_in_part_supports_a_vorgang_but_adds_none(self) -> None:
+        cache = cache_of(
+            {"road": {"sachgebiet": ["Verkehr"]}, "law": {"sachgebiet": ["Recht"]}, "health": {"sachgebiet": ["Gesundheit"]}},
+            {"20/1": ["road"], "20/2": ["law"], "20/3": ["health", "law"]},
+        )
+        top = item(numbers=("20/1", "20/2", "20/3"))
+        self.assertEqual(pf.tags_for_agenda_item(top, cache, wahlperiode="20"), (["Justiz", "Gesundheit", "Verkehr"], "drucksache"))
+        top["xml_drucksachen"][2]["in_part"] = True
+        # "health" is gone; "law" keeps the support that ranks it before "road".
+        self.assertEqual(pf.tags_for_agenda_item(top, cache, wahlperiode="20"), (["Justiz", "Verkehr"], "drucksache"))
+
+    # Value: protects=a TOP whose only Drucksache is a paper cited in part keeps a field; fails_when=such numbers are ignored outright; why_new=boundary of the rule above; seam=tags_for_agenda_item
+    def test_a_paper_cited_in_part_counts_when_no_other_number_names_a_vorgang(self) -> None:
+        cache = cache_of({"law": {"sachgebiet": ["Recht"]}}, {"20/3": ["law"], "20/4": []})
+        top = item(numbers=("20/3", "20/4"))
+        top["xml_drucksachen"][0]["in_part"] = True
+        self.assertEqual(pf.tags_for_agenda_item(top, cache, wahlperiode="20"), (["Justiz"], "drucksache"))
+
     def test_einzelplan_by_wahlperiode_and_number(self) -> None:
         cache = cache_of()
         # Einzelplan 12 is Digitales und Verkehr in WP 20 and Verkehr in WP 21.
