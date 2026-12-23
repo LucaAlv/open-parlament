@@ -644,6 +644,10 @@ class DipOutcomeTests(unittest.TestCase):
             ("a rejection despite more Ja, on the Vorlage itself", "400:200:3", "Ablehnung der Vorlage", {}, ("rejected", "dip", "rejected")),
             ("a rejection despite more Ja, special majority named", "340:300:3", "Ablehnung der Vorlage",
              {"ballot": self.RECOMMENDATION, "mehrheit": "Absolute Mehrheit"}, ("rejected", "dip", "rejected")),
+            # Ja for rejecting the Antrag won, so "Annahme der Vorlage" cannot be about this ballot.
+            ("the Vorlage accepted against a passed rejection", "400:200:3", "Annahme der Vorlage",
+             {"ballot": self.RECOMMENDATION, "records": [record("reject", ["20/10"], ["20/20"])], "mehrheit": "Absolute Mehrheit"},
+             (None, None, None)),
             # The count never stands in where DIP names a special majority.
             ("special majority, no tenor", "400:200:3", None, {"mehrheit": "Zweidrittelmehrheit"}, (None, None, None)),
         ):
@@ -671,6 +675,9 @@ class DipOutcomeTests(unittest.TestCase):
         ):
             with self.subTest(label):
                 self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", dokumentnummer=number, others=copy.deepcopy(others))[1], expected)
+        # A vote with no document numbers rests on the tally alone, also where a later vote lists the Drucksache too (863, 866).
+        self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", ballot={"document_numbers": []}, dokumentnummer="20/99", others=[other]),
+                         ("accepted", "dip", "accepted"))
         # It never says what the ballot was on: that needs the shared Drucksache.
         self.assertEqual(self.outcome("400:200:3", "Ablehnung der Vorlage", ballot=self.RECOMMENDATION, note=note, dokumentnummer="20/99"),
                          ("accepted", "derived", "accepted"))
