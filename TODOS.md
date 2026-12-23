@@ -2190,6 +2190,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 9. The pressed Wahlperiode button on Sitzungen („Alle (N)“, `.period-filter button[aria-pressed="true"]` in `build_site.py`) is paper-coloured text on an ink fill, so it vanishes on paper like the pills in item 3, in either theme. It was the only text under 4.5:1 on white in the dark-theme print check of the votes archive, Abgeordnete and Sitzungen. An outlined look in print would fix it.
 10. Browsers without `::details-content` still print three closed lists as their summary line alone: the dossier's `.cut-list` (`render_html.py`), the Puls `.spark-table` and the Sitzungen page's `.excluded-sittings` (`build_site.py`). The comments there accept this as progressive enhancement; decide whether it stays so or a `beforeprint` handler should open them.
 11. Two vote pills on the sitting pages have too little contrast in the light theme, on screen and in print: white on the fill is 4.24:1 for „enthalten“ (`.vote-abstain`) and 3.69:1 for „nicht abgegeben“ (`.vote-absent`), under the 4.5:1 that text this size needs (`render_html.py`).
+12. Daten's recipe tables are cut off on paper: the one-column rule of `.recipe` is `@media screen and (max-width: 1024px)` (`build_site.py`), so A4 keeps two columns and `.table-scroll` clips at about 392 px. r7 was cut before; r8, r9 and r10 (added 2026-12-23) lose their percentage columns. One column and `overflow:visible` in the print block would fix most of it.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
@@ -3017,6 +3018,15 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 - A page `muster.html` that renders the recipe rows. Done when its numbers equal the recipe output.
 - A build warning when a minister in the MdB-Stammdaten belongs to a party the open row does not name (they list ministries from WP 21 on, only for ministers who are MdBs).
 - r10 leaves out a vote whose group sums do not fit its member list or total (`votes.abweichler_count` NULL); r8 and r9 count it from the group sums. No stored vote is one (2026-12-23). Decide when the first appears.
+- r10 does not count every vote it leaves out (`scripts/build_site.py`, CTE `stimme`): the inner join on `vote_fractions` drops a vote without any group sums before `ohne_ergebnis` counts it, so two votes on one day, one of them without groups, give `abstimmungen_abschnitt` 1 and `ohne_ergebnis` 0 instead of 1. A period whose votes all lack a result has no row, so its `ohne_ergebnis` shows nowhere. No stored vote or period is one (2026-12-23).
+- The text of r8's `gleich_prozent` says "leer ohne eine solche Abstimmung", which reads as "empty when the pair never agreed". The SQL gives 0.0 there and is empty only when `abstimmungen` is 0. Say that. No stored row is in either case (lowest share 4.3).
+- Test gaps, found by breaking the SQL or the constants (2026-12-23). The recipes are right; each break below leaves `tests/test_voting_recipes.py` green:
+  - r9: no group votes only Nein, so `MAX(yes, abstain)` or `ja_und_nein` as `no_count > 0` passes. Add the counts (0, 7, 0).
+  - r10: nothing checks that fraktionslose and Unbekannt are left out (63 rows would become 87). The test of that rule calls r8 and r9 only.
+  - r8: the only one-sided Enthaltung is on the second name, so `'abstain' <> y.votum` passes (47 of 57 pairs would change). Add CDU/CSU (0, 0, 9) against SPD (5, 0, 0).
+  - `tage`, `erste_abstimmung` and `letzte_abstimmung` of r8, the two dates of r10 and the order of r9 (by name, no ranking) are checked nowhere.
+  - `FEW_VOTES` is not tied to the "weniger als 30" in `docs/data-methods.md`; the excerpt sizes, the hidden columns and the note that namentliche Abstimmungen are a selection are tied to nothing.
+  - `tests/test_daten_export.py` rejects a LIMIT only at the end of a recipe with an excerpt. It used to reject any LIMIT in r7: one of 12 in r7's CTE `feld` would now drop 2 of 14 Politikfelder unseen. r8 to r10 need the inner `LIMIT 1` of `_VOTE_PROTOCOL_SQL`, r7 does not.
 
 **Priority:** P4
 
