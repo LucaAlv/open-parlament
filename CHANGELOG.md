@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.22.0] - 2026-12-23
+
+17 members of the Bundestag now have their mandates on their page. Until now it said "Nicht zugeordnet", or, for Carsten Träger and Nina Warken, a second page said so. The Bundestag's protocols print 8 of the 17 under a provisional number and give the other 9 no number of their own, so nothing tied them to the official list of members. Each is now joined by an entry that a second reader checked against the sources. Pages without an assigned mandate fall from 29 to 12. The totals do not move: 61,786 Reden, 46,742 Beiträge and 506,477 Stimmen.
+
+### Fixed
+
+- **Carsten Träger and Nina Warken have one page each.** Träger's holds 67 Reden, before 58 and 9 on two pages, and Warken's holds 85, before 84 and 1. Their recorded Stimmen, 685 and 675, are now on that page. Before, they were stored under persons without a page. The old addresses lead to the new ones.
+- **15 more members show their mandates:** Agnes Alpers, Bettina Bähr-Losse, Uwe Foullong, Maika Friemann-Jennert, Boris Gamanov, Christopher Gohl, Zeki Gökhan, Rainer Hajek, Mathias Edwin Höschel, Johannes F. Kretschmann, Christian Natterer, Kristina Nordt, Ronald Pofalla, Bernhard Schulte-Drüggelte and Wolfgang Wetzel. Their counts stay as they were.
+- **Two first speeches are no longer counted twice.** Träger and Warken each counted as speaking for the first time again under the provisional number. The week 2019-W19 falls from 3 first speeches to 2, and its percentile from 0.75 to 0.625. The week 2018-W05 falls from 34 to 33; it is incomplete and shows no value. In 2021-W45 and 2021-W46 only the percentile moves, by 0.009.
+- **Fewer persons and pages, because duplicates are gone.** Persons go from 1,878 to 1,868 and their pages from 1,607 to 1,605. The first recipe on the Daten page returns 2,896 rows instead of 2,898, and the five rows it shows are the same.
+
+### Changed
+
+- **The documents say which numbers are provisional.** `docs/source-errors.md` (E15) lists 22 members instead of 14, with the sittings in which Träger, Warken and Gisela Manderla are printed under each number.
+
 ## [0.49.19.0] - 2026-12-20
 
 The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
