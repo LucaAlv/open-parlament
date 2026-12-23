@@ -3639,10 +3639,6 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         if joined:
             name_diagnostics.setdefault(id(top), []).extend(joined)
         redes = top.findall("rede")
-        for rede in redes:
-            outer = raw_rede_id(rede.get("id") or "")
-            if outer != rede.get("id") and outer in rid_pages:
-                rid_pages.setdefault(rede.get("id"), rid_pages[outer])
         entry_pages = listed_pages(root, top, rid_pages, inventory, [entry["target_rede_id"] for entry in joined])
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         mark_read_units(redes, read_entries, top_format.formats, sitting)

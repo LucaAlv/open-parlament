@@ -260,5 +260,26 @@ class OtherPersonsEntryTests(unittest.TestCase):
         self.assertEqual(pages(parsed), {'ID1': None, 'ID2': None})
 
 
+class SplitRedePageTests(unittest.TestCase):
+    """A Rede printed inside another person's ``<rede>``, which the parser splits off (``<id>:<n>``)."""
+
+    HOST = rede('ID1', OTHER, SPEECH + CHAIR + '<p>Das Wort hat die Kollegin Rosemarie Hein.</p>' + HEIN + SPEECH)
+
+    # Value: protects=the page of a Rede that begins later than the <rede> it is printed in; fails_when=it takes the page of
+    #   the <rede> around it, as 124 stored Reden did; why_new=wrong pages; seam=none
+    def test_a_split_off_rede_takes_the_page_of_its_own_entry(self):
+        entries = [listed('Bernd Gast (CDU/CSU)', '2042 B', rid='ID1'), listed('Rosemarie Hein (DIE LINKE)', '2043 A')]
+        parsed = parse([block(T5, *entries)], [top(T5, self.HOST)])
+        self.assertEqual(pages(parsed), {'ID1': {'page': 2042, 'quadrant': 'B'}, 'ID1:2': {'page': 2043, 'quadrant': 'A'}})
+        self.assertEqual(parsed['agenda_items'][0]['page_range'],
+                         {'start': {'page': 2042, 'quadrant': 'B'}, 'end': {'page': 2043, 'quadrant': 'A'}})
+
+    # Value: protects=no page rather than another person's where the Inhaltsverzeichnis has no entry for the split-off Rede;
+    #   fails_when=the page of the <rede> around it stands in; why_new=wrong pages; seam=none
+    def test_a_split_off_rede_with_no_entry_has_no_page(self):
+        parsed = parse([block(T5, listed('Bernd Gast (CDU/CSU)', '2042 B', rid='ID1'))], [top(T5, self.HOST)])
+        self.assertEqual(pages(parsed), {'ID1': {'page': 2042, 'quadrant': 'B'}, 'ID1:2': None})
+
+
 if __name__ == '__main__':
     unittest.main()
