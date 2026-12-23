@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.29.0] - 2026-12-23
+
+The page on how the Bundestag works, the Impressum and the Datenschutz page now have the new design. Before, only the Abstimmungen page had it. Their text is word for word the same, and every link and address still works. Lines of running text on all four pages are shorter, with about 68 characters instead of about 94. No figure moves.
+
+### Changed
+
+- **"So arbeitet der Bundestag", Impressum and Datenschutz use the shared design.** They have the shared colours and fonts, and the navigation with six links that are always visible, also on a phone. The styles written into each page are gone.
+- **Lines of running text are easier to read.** `DESIGN.md` always asked for about 68 characters a line, but the value in the stylesheet gave about 94. It now gives 68. On the Abstimmungen page this narrows the notes; the list of votes keeps its width.
+- **`DESIGN.md` has rules for long text pages:** the first paragraph, the contents list, bullets, and the line that names the legal basis of a section.
+
+### Fixed
+
+- **A build stops when the operator file holds a web address the page could not link,** such as one with a backslash in the host name. The message names the field. Before, the build accepted the address.
+
 ## [0.49.28.0] - 2026-12-23
 
 17 members of the Bundestag now have their mandates on their page. Until now it said "Nicht zugeordnet", or, for Carsten Träger and Nina Warken, a second page said so. The Bundestag's protocols print 8 of the 17 under a provisional number and give the other 9 no number of their own, so nothing tied them to the official list of members. Each is now joined by an entry that a second reader checked against the sources. Pages without an assigned mandate fall from 29 to 12. The totals do not move: 61,786 Reden, 46,742 Beiträge and 506,477 Stimmen.
