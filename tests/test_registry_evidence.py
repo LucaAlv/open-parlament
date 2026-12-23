@@ -734,6 +734,7 @@ class StammdatenNameTests(unittest.TestCase):
             "another surname": ("Meier, Karl", day, "Karl Müller", held),
             "one part of a double surname": ("Meier, Karl", day, "Karl Müller-Meier", held),
             "a double surname the file lacks": ("Müller-Meier, Karl", day, "Karl Meier", held),
+            "a double surname with a space the file lacks": ("Müller Meier, Karl", day, "Karl Meier", held),
             "a surname that is the other's given name": ("Heinz, Karl", day, "Karl Heinz Müller", held),
             "surname and given name swapped": ("Peter, Karl", day, "Peter Karl", held),
             "a surname alone": ("Müller", day, "Karl Müller", held),
@@ -797,19 +798,22 @@ class StammdatenNameTests(unittest.TestCase):
             with self.subTest(label):
                 self.assertEqual(self.groups(rows, mandates), expected)
                 self.assertTrue(self.unmatched)
-        # Control: records of different roll calls join, each Wahlperiode with a biography number of its own.
-        rows = [speaker, voter("v", profile_url=self.BIO.format(1), vote_wahlperioden={20}), voter("w", vote="2", profile_url=self.BIO.format(2), vote_wahlperioden={21})]
+        # Control: records of different roll calls join, each Wahlperiode with a biography number of its own, beside
+        # the abgeordnetenwatch profile of the Reden.
+        rows = [{**speaker, "profile_url": "https://www.abgeordnetenwatch.de/profile/karl-mueller"}, voter("v", profile_url=self.BIO.format(1), vote_wahlperioden={20}), voter("w", vote="2", profile_url=self.BIO.format(2), vote_wahlperioden={21})]
         self.assertEqual(self.groups(rows, mandates), ["svw"])
 
-    # Value: protects=an MdB id two persons claim takes no Stimmen, and a partition record gives none away; fails_when=the
-    #   first claim wins or the unclaimed reading joins the records past it; why_new=shared Redner-IDs (E7) are the known
+    # Value: protects=an MdB id two persons claim takes no Stimmen; fails_when=the first claim wins, or only partitions
+    #   that differ count as a doubt; why_new=shared Redner-IDs (E7) are the known
     #   case of two people under one number; seam=match_rows
     def test_an_mdb_id_two_persons_claim_takes_no_stimmen(self):
-        rows = [self.record("a", "Karl Otto Müller", xml_redner_id="11000001", partition="mueller"),
-                self.record("b", "Karl Otto Meier", xml_redner_id="11000001", partition="meier"),
-                self.record("v", "Müller, Dr. h.c. Karl Otto", party="SPD", votes={"1": "2022-05-19"})]
-        self.assertEqual(self.groups(rows, self.mandates(("11000001", "Karl Otto Müller", "2021-10-26", None))), ["a", "b", "v"])
-        self.assertEqual(self.unmatched, ("Dr. h.c. Karl Otto Müller",))
+        for reviewed in ("mueller", None):
+            with self.subTest(first=reviewed):
+                rows = [self.record("a", "Karl Otto Müller", xml_redner_id="11000001", partition=reviewed),
+                        self.record("b", "Karl Otto Meier", xml_redner_id="11000001", partition="meier"),
+                        self.record("v", "Müller, Dr. h.c. Karl Otto", party="SPD", votes={"1": "2022-05-19"})]
+                self.assertEqual(self.groups(rows, self.mandates(("11000001", "Karl Otto Müller", "2021-10-26", None))), ["a", "b", "v"])
+                self.assertEqual(self.unmatched, ("Dr. h.c. Karl Otto Müller",))
 
     # Value: protects=the roll-call records of an MdB who never spoke are one person, and count as matched; fails_when=the
     #   pass needs a speaker, so the two spellings stay two persons; why_new=8 MdBs of the store have Stimmen and no Rede;
