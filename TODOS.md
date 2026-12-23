@@ -1620,6 +1620,16 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 **Priority:** P3
 **Depends on:** None
 
+### A Tagesordnungspunkt with hundreds of Drucksachen shows them all at once
+
+**What:** The Dossier prints every Drucksache of a TOP as a chip. The longest list, in 19/236, has 265 and is about 4,400 px tall at 375 px; it does not overflow sideways [measured 2026-12-23, after the printed Drucksachen were read]. Fold a long list behind a line that gives its count.
+
+**Why:** On a phone the reader scrolls five screens to get past it.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None; fits with step 6 (Dossiers) of `docs/plans/render-layer-and-order.md`
+
 ### A page link for Drucksachen the protocol prints without one
 
 **What:** A Drucksache read from plain text is stored with `url` empty, so a Dossier shows its number as text unless DIP gives the document. The address follows from the number: `https://dserver.bundestag.de/btd/<WP>/<first three digits of the five-digit number>/<WP><five-digit number>.pdf`. That pattern matched all 142,208 addresses DIP gives, 149 of them with a page anchor added [measured 2026-12-23]. Decide whether a derived address may be stored, and how a reader tells it from one a source printed; a misprinted number would link the wrong file (docs/source-errors.md E19).
@@ -3328,6 +3338,8 @@ Done when the chart and the recipe give the same numbers on the same release, an
 - *"Who emphasises what" is answered only weakly.* All groups speak on the same agenda. Over the group-periods with 100 Reden or more, the median distance of a full-count share from the plenary's is 0.4 points (90th percentile 2.3). Bundesregierung, Gruppe BSW and fraktionslose MdBs differ by up to 12 points; without them the 90th percentile is 1.0 and the largest distance 5.7 (Gruppe Die Linke, 20/2024).
 
 **Coverage to measure again:** on that store, tagged TOPs hold 91.8, 95.5, 94.5 and 95.2 % of the Reden characters of WP 18 to 21. **Measure this and the figures above again once the two changes to the Politikfeld tags that were in progress on 2026-12-23 are merged: one adds tags to TOPs without one, the other removes some.** No code or published text holds these numbers.
+
+**Measured with the first of the two (2026-12-23):** with the tags of the printed Drucksachen ("Printed Drucksachen are read only from links", see Completed) tagged TOPs hold 96.1, 97.4, 96.3 and 95.4 %. Wirtschaft & Finanzen from 20/2024 to 20/2025 goes from 34.5 to 41.3 % counted fully and from 23.9 to 20.2 % split. The median distance (0.4), both 90th percentiles (2.3 and 1.0) and the up to 12 points stay; the largest distance without the three is 4.9 (still Gruppe Die Linke, 20/2024). Open: the same after the second change.
 
 **Left by the ship of recipe r7 (2026-12-23), P3, S:**
 1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
