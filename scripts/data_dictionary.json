@@ -152,27 +152,27 @@
           "license": "dip"
         },
         "page_start": {
-          "meaning": "Kleinste im XML für native Wortmeldungen dieses TOPs gefundene Quellseite; keine vollständige inhaltliche TOP-Grenze.",
+          "meaning": "Kleinste Seite, auf der eine native Wortmeldung dieses TOPs beginnt; keine vollständige inhaltliche TOP-Grenze.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: kleinste Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis.",
+          "source": "Plenarprotokoll-XML: kleinste Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
           "license": "dip"
         },
         "page_start_quadrant": {
-          "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern das XML ihn markiert.",
+          "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Quadrant des Seitenverweises, der page_start liefert.",
+          "source": "Quadrant der Stelle, die page_start liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
         "page_end": {
-          "meaning": "Größte im XML für native Wortmeldungen dieses TOPs gefundene Quellseite; ohne Seitenbeleg NULL.",
+          "meaning": "Größte Seite, auf der eine native Wortmeldung dieses TOPs beginnt; ohne Seitenbeleg NULL.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis.",
+          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
           "license": "dip"
         },
         "page_end_quadrant": {
-          "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern das XML ihn markiert.",
+          "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Quadrant des Seitenverweises, der page_end liefert.",
+          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
         "created_at": {
