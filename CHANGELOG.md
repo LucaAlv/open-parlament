@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.20.0] - 2026-12-23
+## [0.49.21.0] - 2026-12-23
 
 When a sitting's official file stops early, the Puls page's weekly radar uses the Bundestag's own database to show that a law was first debated after that point. It could lose such a debate without a word when the file still printed a different law with a similar name. It now leaves a debate out only when the file really prints it. No figure moves: across the 34 sittings whose file stops early, the same 604 entries are kept and the same one is left out, in sitting 19/55.
 
@@ -10,6 +10,20 @@ When a sitting's official file stops early, the Puls page's weekly radar uses th
 
 - **A law with a similar name no longer hides another law's first debate.** A printed bill to change the income tax act and the VAT act used to swallow a later bill to change only the income tax act. The same holds where the printed law is the numbered "Second Act" of that name, amends the named law, or carries a subtitle.
 - **A debate counts as printed only on firm evidence.** Either the printed heading carries the full title, or the titles are alike and both name the same Bundestag document.
+
+## [0.49.20.0] - 2026-12-22
+
+The daily count of page views now works on the real web server. Before, it could not read a single line there, because the server writes the browser's name in another place than its manual shows. Every request would have been left out, and the log is gone after seven days. In a trial on the server it read three days of requests without an error. The site itself is not online yet. No figure moves.
+
+### Fixed
+
+- **The daily page-view count reads the server's log as it really is.** It takes the browser's name from the field `user_agent`. A line without that field is still reported instead of being counted wrongly.
+
+### Changed
+
+- **The Datenschutz page names the host of the contact mailbox.** It also says that the daily totals can keep a mistyped address as it was typed, if it looks like a page of the site.
+- **The record of processing covers the website.** It names the host, the contract with it, the shortened access log, the host's own logs with full IP addresses for seven days, and the totals that are kept.
+- **README explains the other web addresses.** All of them lead to the same page on `open-parlament.de`.
 
 ## [0.49.19.0] - 2026-12-20
 
