@@ -3556,6 +3556,13 @@ def _keep_prior_scan_end(report: dict[str, Any], existing_report: dict[str, Any]
         ):
             if counter in prior_summary:
                 summary[counter] = prior_summary[counter]
+        # The carried votes stand where this run's TOPs put them, so which of them
+        # hang on no TOP is said again, from the votes that scan listed. Without
+        # that list the prior count stays: it may hold votes the report does not.
+        candidates = ((existing_report or {}).get("api_records") or {}).get("roll_call_vote_candidates")
+        if candidates:
+            report.setdefault("api_records", {})["roll_call_vote_candidates"] = copy.deepcopy(candidates)
+            dip.restate_unmatched_votes(report)
 
 
 def annotate_report_acquisition(
@@ -12840,7 +12847,7 @@ def render_sources_page(
           <li><strong>Meiste Reden</strong><span>Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. Beiträge, die keine Reden sind, gehen nicht ein.</span></li>
           <li><strong>Redner und Fraktionen</strong><span>Aus den Redner-Knoten im XML-Protokoll gelesen. Regierungsrollen werden angezeigt, wenn das XML eine Rolle statt einer Fraktion liefert.</span></li>
           <li><strong>Abgeordnetenprofile</strong><span>Jeder Name verlinkt das passende Profil auf abgeordnetenwatch.de. Zugeordnet wird über die Bundestags-Redner-ID, ersatzweise über Name und Fraktion; nur eindeutige Treffer werden verlinkt, mehrdeutige bleiben ohne Link.</span></li>
-          <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die direkt im Protokoll verlinkt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
+          <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die im Protokoll unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
           <li><strong>Abstimmungspanels</strong><span>Werden nur angezeigt, wenn eine namentliche Abstimmung am selben Datum über überlappende Drucksachennummern einem Tagesordnungspunkt zugeordnet werden kann.</span></li>
           <li id="ki-zusammenfassungen"><strong>KI-Zusammenfassungen</strong><span>Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.</span></li>
           {database_method_item}

@@ -689,7 +689,7 @@ def is_bundestag_document_url(href: str | None) -> bool:
 def extract_drucksachen(elem: ET.Element) -> list[dict[str, str | None]]:
     docs: list[dict[str, str | None]] = []
     seen: set[tuple[str, str | None]] = set()
-    for anchor in elem.findall(".//a"):
+    for anchor in elem.iter("a"):
         href = anchor.attrib.get("href")
         if href and not is_bundestag_document_url(href):
             continue
@@ -703,8 +703,9 @@ def extract_drucksachen(elem: ET.Element) -> list[dict[str, str | None]]:
     return docs
 
 
-#: A heading line that lists a TOP's Drucksachen: "Drucksache 18/1234", "Drucksachen 18/1, 18/2", "zu Drucksache18/3".
-_PRINTED_LINE_RE = re.compile(r"^\W*(?:zu )?Drucksachen? ?[0-9]")
+#: A heading line that lists a TOP's Drucksachen: "Drucksache 18/1234", "Drucksachen 18/1, 18/2", "zu Drucksache18/3",
+#: and "Drucksach e 19/2509" (19/37).
+_PRINTED_LINE_RE = re.compile(r"^\W*(?:zu )?Drucksach ?en? ?[0-9]")
 #: A number in such a line, also with a space at the slash ("18/ 1234"). "447/26" (Bundesrat) and "861/2007" are none.
 _PRINTED_NUMBER_RE = re.compile(r"(?<![0-9/])[0-9]{1,2} ?/ ?[0-9]{1,6}(?![0-9])")
 #: Numbers a sitting misprints, checked against DIP: (sitting, as printed) -> the Drucksache meant (docs/source-errors.md, E19).
@@ -712,33 +713,41 @@ PRINTED_MISPRINTS = {("18/146", "8/6940"): "18/6940", ("20/208", "22/13168"): "2
 
 
 def top_drucksachen(top: ET.Element, sitting: str) -> list[dict[str, str | None]]:
-    """The Drucksachen the protocol prints under a TOP: the linked ones
-    (``extract_drucksachen``), then those its own heading lines print as plain
+    """The Drucksachen the protocol prints under a TOP, in its order: the linked
+    ones (``extract_drucksachen``) and those its own heading lines print as plain
     text, with no URL. A heading line is a ``T…`` paragraph directly under the
     TOP that starts with "Drucksache" and a number; one inside a Rede is not
     read, since most of those announce another TOP. A number already held, in
-    any spelling, is not repeated, so a link wins over the same number in print.
-    A listed misprint (``PRINTED_MISPRINTS``) gives the number meant, without the
-    link: 20/208 links its misprint to a file of the wrong number."""
-    docs = [
-        {"dokumentnummer": PRINTED_MISPRINTS[(sitting, doc["dokumentnummer"])], "url": None}
-        if (sitting, doc["dokumentnummer"]) in PRINTED_MISPRINTS else doc
-        for doc in extract_drucksachen(top)
-    ]
-    seen = {derive.canonical_document_number(doc["dokumentnummer"]) for doc in docs}
-    for paragraph in top.findall("p"):
-        if not (paragraph.attrib.get("klasse") or "").startswith("T"):
-            continue
-        text = elem_text(paragraph)
-        if not _PRINTED_LINE_RE.match(text):
-            continue
-        for match in _PRINTED_NUMBER_RE.findall(text):
-            printed = match.replace(" ", "")
-            number = PRINTED_MISPRINTS.get((sitting, printed), printed)
-            canonical = derive.canonical_document_number(number)
-            if canonical not in seen:
-                docs.append({"dokumentnummer": number, "url": None})
-                seen.add(canonical)
+    any spelling, is not repeated, and a link anywhere under the TOP wins over the
+    same number in print. A listed misprint (``PRINTED_MISPRINTS``) gives the
+    number meant, without the link: 20/208 links its misprint to a file of the
+    wrong number."""
+    canonical = derive.canonical_document_number
+
+    def linked_in(element: ET.Element) -> list[dict[str, str | None]]:
+        return [
+            {"dokumentnummer": PRINTED_MISPRINTS[(sitting, doc["dokumentnummer"])], "url": None}
+            if (sitting, doc["dokumentnummer"]) in PRINTED_MISPRINTS else doc
+            for doc in extract_drucksachen(element)
+        ]
+
+    linked = {canonical(doc["dokumentnummer"]) for doc in linked_in(top)}
+    docs: list[dict[str, str | None]] = []
+    for child in top:
+        found = linked_in(child)
+        text = elem_text(child) if child.tag == "p" and (child.attrib.get("klasse") or "").startswith("T") else ""
+        if _PRINTED_LINE_RE.match(text):
+            numbers = [match.replace(" ", "") for match in _PRINTED_NUMBER_RE.findall(text)]
+            numbers = [PRINTED_MISPRINTS.get((sitting, number), number) for number in numbers]
+            found += [{"dokumentnummer": number, "url": None} for number in numbers if canonical(number) not in linked]
+            places = [canonical(number) for number in numbers]
+            found.sort(key=lambda doc: places.index(canonical(doc["dokumentnummer"]))
+                       if canonical(doc["dokumentnummer"]) in places else len(places))
+        for doc in found:
+            # A linked number keeps each address it has; a plain one is held once.
+            if not any(doc == held or not doc["url"] and canonical(doc["dokumentnummer"]) == canonical(held["dokumentnummer"])
+                       for held in docs):
+                docs.append(doc)
     return docs
 
 

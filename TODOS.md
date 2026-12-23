@@ -1608,6 +1608,18 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P2
 **Depends on:** None
 
+### Three Protokoll links name two Drucksachen and open one
+
+**What:** The XML puts two numbers into one link: 21/24 ("21/1064 und 21/1061", opens 21/1064), 21/25 ("21/1012 21/1060", opens 21/1012) and 20/176 ("20/9522 20/11710", opens 20/9522). `validate_dip_protocol.extract_drucksachen` stores both numbers with that one address, so 21/1061, 21/1060 and 20/11710 also carry the address of the other paper. Found 2026-12-23 while the printed Drucksachen were read; it predates that change. Fix: keep an address only for the number it names, and drop it for the other.
+
+Not checked for misprints: seven numbers of WP 17, which the bulk files do not hold: 17/4307, 17/4308, 17/9000, 17/12050, 17/12665, 17/13674 and 17/14325.
+
+**Why:** A reader who follows such a link can land on another paper.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### A page link for Drucksachen the protocol prints without one
 
 **What:** A Drucksache read from plain text is stored with `url` empty, so a Dossier shows its number as text unless DIP gives the document. The address follows from the number: `https://dserver.bundestag.de/btd/<WP>/<first three digits of the five-digit number>/<WP><five-digit number>.pdf`. That pattern matched all 142,208 addresses DIP gives, 149 of them with a page anchor added [measured 2026-12-23]. Decide whether a derived address may be stored, and how a reader tells it from one a source printed; a misprinted number would link the wrong file (docs/source-errors.md E19).
@@ -3999,7 +4011,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,930), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
+- Printed Drucksachen are read only from links: 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,881 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").
 - A dry run prints a gh command that skips every `--publish` gate: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. It ends with the release script's own command plus `--publish`; the `gh release create` line stays, marked as information.
 - Link `mdb_zugehoerigkeiten` to the MP pages: v0.49.13.0, 2026-12-19, branch `claude/mp-mandates-1607e1`. Each Personenseite lists its Mandate and Zugehörigkeiten since WP 18, and the build log names the ids that match nobody. What it leaves open is under "Mandate on Personenseiten: what the first version leaves open"; R1, R3 and the head have an entry of their own.

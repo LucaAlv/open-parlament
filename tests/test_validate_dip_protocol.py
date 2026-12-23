@@ -478,6 +478,16 @@ class PrintedDrucksachenTests(unittest.TestCase):
                                       '<p klasse="T_Drs">Drucksache 18/01234</p>'),
                          [("18/1234", self.LINK), ("18/1235", None)])
 
+    # Value: protects=a TOP's Drucksachen stand in the order the Protokoll names them, which agenda_item_documents.rank and the Dossier show; fails_when=the linked numbers are listed before the printed ones (21/86 TOP 9 had its first number last); why_new=six TOPs hold both kinds; seam=parse_protocol_xml
+    def test_linked_and_printed_numbers_keep_the_order_of_the_protokoll(self) -> None:
+        other = self.LINK.replace("1801234", "1801236")
+        self.assertEqual(self.printed('<p klasse="T_Drs">Drucksache 18/1300</p>'
+                                      f'<p klasse="T_Drs">Drucksachen 18/1233, <a href="{self.LINK}">18/1234</a>, 18/1235, <a href="{other}">18/1236</a></p>'
+                                      f'<p klasse="J">Zu <a href="{other}">18/1236</a> und <a href="{self.LINK}#seite=2">18/1234</a>.</p>'
+                                      '<p klasse="T_Drs">Drucksache 18/1301</p>'),
+                         [("18/1300", None), ("18/1233", None), ("18/1234", self.LINK), ("18/1235", None), ("18/1236", other),
+                          ("18/1234", f"{self.LINK}#seite=2"), ("18/1301", None)])
+
     def test_the_forms_a_printed_line_takes(self) -> None:
         for text, expected in (
             ("Drucksache 18/1234 (neu)", ["18/1234"]),
@@ -486,6 +496,7 @@ class PrintedDrucksachenTests(unittest.TestCase):
             ("Drucksache18/1234", ["18/1234"]),
             ("– Drucksache 18/1234 –", ["18/1234"]),
             ("zu Drucksache 18/1234", ["18/1234"]),
+            ("Drucksach e 19/2509", ["19/2509"]),  # 19/37, Zusatzpunkt 5
             ("Drucksachen 447/26, 18/1234", ["18/1234"]),
             ("Drucksache 447/26", []),
         ):

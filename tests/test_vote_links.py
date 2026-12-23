@@ -487,7 +487,7 @@ class OnlineReplayParityTests(unittest.TestCase):
         '    <tagesordnungspunkt top-id="Zusatzpunkt 3">\n      <p klasse="T_NaS">Beratung des Antrags</p>\n'
         '      <p klasse="T_Drs">Drucksachen 20/777, 20/778</p>\n    </tagesordnungspunkt>\n  </sitzungsverlauf>')
 
-    def online(self, *numbers: str) -> dict[str, Any]:
+    def online(self, *numbers: str, vote_scan_pages: int = 5) -> dict[str, Any]:
         """The sitting as an online build makes it, with one listed vote per number."""
         from argparse import Namespace
         from test_vote_acquisition import FakeClient, fake_detail, list_page, paged
@@ -501,7 +501,7 @@ class OnlineReplayParityTests(unittest.TestCase):
                 mock.patch.object(dip, "fetch_html", side_effect=paged(pages)), \
                 mock.patch.object(dip, "fetch_roll_call_vote_detail", side_effect=fake_detail), \
                 contextlib.redirect_stderr(io.StringIO()):
-            return dip.build_report(Namespace(api_key="k", sleep=0, person_limit=0, limit_tops=None, vote_scan_pages=5), protocol)
+            return dip.build_report(Namespace(api_key="k", sleep=0, person_limit=0, limit_tops=None, vote_scan_pages=vote_scan_pages), protocol)
 
     def before_the_change(self, *numbers: str) -> dict[str, Any]:
         with mock.patch.object(dip, "top_drucksachen", side_effect=lambda top, sitting: dip.extract_drucksachen(top)), \
@@ -550,6 +550,27 @@ class OnlineReplayParityTests(unittest.TestCase):
         self.assertEqual(stated["unmatched"], (1, ["2"]))
         self.assertEqual([w for w in stated["warnings"] if "passte" in w],
                          ["1 von 2 namentlichen Abstimmungen dieses Sitzungsdatums passten per Drucksachennummer oder Titel zu keinem TOP."])
+
+    # Value: protects=an online build without a vote scan says of the votes it carries what a replay says; fails_when=the prior unmatched count is copied over votes this run placed again, so facts call a linked sitting incomplete until the next --repersist; why_new=printed numbers link carried votes; seam=reuse_existing_dossier_enrichments, annotate_report_acquisition
+    def test_a_build_without_a_scan_restates_the_votes_it_carries(self) -> None:
+        for numbers, unmatched in ((("20/777",), []), (("20/777", "20/4000"), ["2"])):
+            with self.subTest(numbers=numbers):
+                old = self.before_the_change(*numbers)
+                fresh = self.online(*numbers, vote_scan_pages=0)
+                build.reuse_existing_dossier_enrichments(fresh, old, votes=True, profiles=False)
+                build.annotate_report_acquisition(fresh, old, vote_scan_pages=0, profile_resolver=None, summary_mode="off")
+                stated = self.stated(fresh)
+                self.assertEqual(stated["unmatched"], (len(unmatched), unmatched))
+                self.assertEqual(stated, self.stated(self.replay(json.loads(json.dumps(old)))))
+
+    # Value: protects=a replay restates the unmatched votes of a sitting whose XML is not cached too; fails_when=only the re-parsed branch of reparse_cached_xml restates them; why_new=sibling path of the replay; seam=reparse_cached_xml
+    def test_a_replay_without_a_cached_xml_restates_the_votes_too(self) -> None:
+        report = json.loads(json.dumps(self.online("20/777")))
+        report["validation_summary"]["unmatched_roll_call_vote_count"] = 1
+        report["api_records"]["unmatched_roll_call_vote_ids"] = ["1"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(build.reparse_cached_xml(Path(tmp), [{"report": report}]), 0)
+        self.assertEqual(self.stated(report)["unmatched"], (0, []))
 
     # Value: protects=a listed vote whose details could not be fetched stays matched on a replay, as online; fails_when=the replay counts only the votes placed under a TOP; why_new=restate_unmatched_votes reads the placement; seam=restate_unmatched_votes
     def test_a_listed_vote_without_details_counts_by_the_rule(self) -> None:
