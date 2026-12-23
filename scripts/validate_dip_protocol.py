@@ -665,6 +665,18 @@ def elem_text(elem: ET.Element | None) -> str:
     return protocol_text.printed_text(elem)
 
 
+#: Where a heading is printed: the first group that yields a line wins, in printed order. The second holds
+#: the line of a Zusatzpunkt, which is all that some sittings print of a Befragung or Fragestunde (20/143,
+#: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
+#: in those and only its Zusatzpunkt as T_ZP_NaS.
+HEADING_CLASSES = (
+    frozenset({"T_NaS", "T_fett", "T_ohne_NaS"}),
+    frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
+               "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
+)
+_DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
+
+
 def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
     """The heading paragraphs of a TOP (its ``T_`` <p> children that hold text), in
     printed order, those after a Rede included. Tabs stay, as they show the nesting
@@ -681,12 +693,16 @@ def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
     return paragraphs
 
 
+def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Those of a TOP's ``heading_paragraphs`` that make its ``heading`` (``HEADING_CLASSES``)."""
+    own, deeper = ([p for p in paragraphs if p["klasse"] in classes] for classes in HEADING_CLASSES)
+    # 18/115 prints "Drucksache 18/5219" as T_E_fett.
+    return own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
+
+
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:
-    """The one-line ``heading`` of a TOP's ``heading_paragraphs``. Some sittings put
-    the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph (20/143, 20/159)
-    and no T_NaS/T_fett one: it is the heading then."""
-    lines = [p["text"] for p in paragraphs if p["klasse"] in {"T_NaS", "T_fett", "T_ohne_NaS"}]
-    return clean_text(" ".join(lines or [p["text"] for p in paragraphs if p["klasse"] == "T_ZP_NaS"]))
+    """The one-line ``heading`` of a TOP's ``heading_paragraphs``."""
+    return clean_text(" ".join(p["text"] for p in heading_lines(paragraphs)))
 
 
 def child_text(elem: ET.Element, path: str) -> str:

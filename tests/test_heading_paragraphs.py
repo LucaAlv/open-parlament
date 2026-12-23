@@ -67,6 +67,26 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual(paragraphs(beside), [("T_ZP_NaS", "ZP 1"), ("T_NaS", "Beratung")])
         self.assertEqual(beside["heading"], "Beratung")
 
+    def test_a_deeper_class_is_the_heading_only_without_one_of_the_top_level(self):
+        for klasse in ("T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett", "T_NaS_NaS_Strich",
+                       "T_ohne_NaS_NaS_Strich"):
+            with self.subTest(klasse=klasse):
+                alone, beside = fields(p(klasse, "Erste Beratung"), p("T_NaS", "Beratung") + p(klasse, "Erste Beratung"))
+                self.assertEqual((alone["heading"], beside["heading"]), ("Erste Beratung", "Beratung"))
+
+    def test_deeper_classes_and_the_line_of_a_zusatzpunkt_join_in_printed_order(self):
+        # 18/88 TOP 23, 18/63 TOP 5 and 18/103 TOP 23 print their own heading in the deeper classes.
+        item, = fields(p("T_NaS_NaS", "23\ta)\tErste Beratung") + p("T_ZP_NaS", "ZP 2\tErste Beratung des Übereinkommens")
+                       + p("T_E_fett", "Kroatien"))
+        self.assertEqual(item["heading"], "23 a) Erste Beratung ZP 2 Erste Beratung des Übereinkommens Kroatien")
+
+    def test_a_drucksache_printed_in_a_deeper_class_is_no_heading(self):
+        # 18/115 TOP 36 prints "Drucksache 18/5219" as T_E_fett.
+        beside, alone, plural = fields(p("T_NaS_NaS", "Erste Beratung") + p("T_E_fett", "\t\tDrucksache 18/5219"),
+                                       p("T_E_fett", "Drucksache 18/5219"), p("T_E_fett", "Drucksachen 18/1, 18/2"))
+        self.assertEqual([item["heading"] for item in (beside, alone, plural)], ["Erste Beratung", "", ""])
+        self.assertEqual(paragraphs(alone), [("T_E_fett", "Drucksache 18/5219")])
+
     def test_a_paragraph_after_a_rede_is_kept_and_chair_and_speech_text_are_not(self):
         item, = fields(p("T_NaS", "Beratung") + REDE.format(inner=p("T_fett", "In der Rede"))
                        + p("J", "Ich schließe die Aussprache.") + p("T_fett", "Dritte Beratung"))
