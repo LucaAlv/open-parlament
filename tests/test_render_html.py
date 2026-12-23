@@ -885,6 +885,34 @@ class TopWordingTests(unittest.TestCase):
             "Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung",
             "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums", "(Schluss: 22.23 Uhr)"])
 
+    # Value: protects=text that continues an item after its bold title stays with that item; fails_when=every plain paragraph after a bold one opens a part; why_new=19/107 showed each KOM number over the next proposal, 20/63 the § 96 Bericht outside a), and 320 an Aktuelle Stunde as two items; seam=render_html
+    def test_text_after_a_bold_title_stays_with_its_item(self) -> None:
+        cases = (
+            ((("T_NaS", "Beratung der Beschlussempfehlung"), ("T_fett", "zu dem Vorschlag zum Kraftverkehr"), ("T_NaS", "KOM(2017) 281 endg."),
+              ("T_fett", "und zu dem Vorschlag zu Fahrtenschreibern"), ("T_NaS", "KOM(2017) 277 endg.")),
+             ["Beratung der Beschlussempfehlung zu dem Vorschlag zum Kraftverkehr KOM(2017) 281 endg. "
+              "und zu dem Vorschlag zu Fahrtenschreibern KOM(2017) 277 endg."]),
+            ((("T_NaS", "a) Zweite und dritte Beratung des Entwurfs"), ("T_fett", "Drucksache 20/4095"),
+              ("T_NaS", "Bericht des Haushaltsausschusses"), ("T_NaS", "b) Beratung der Unterrichtung"),
+              ("T_fett", "Alterssicherungsbericht"), ("T_NaS", "und"), ("T_fett", "Gutachten des Sozialbeirats")),
+             ["Zweite und dritte Beratung des Entwurfs Drucksache 20/4095 Bericht des Haushaltsausschusses",
+              "Beratung der Unterrichtung Alterssicherungsbericht und Gutachten des Sozialbeirats"]),
+            ((("T_fett", "Aktuelle Stunde"), ("T_NaS", "auf Verlangen der Fraktion der AfD"), ("T_fett", "Industriepolitik")),
+             ["Aktuelle Stunde auf Verlangen der Fraktion der AfD Industriepolitik"]),
+            ((("T_NaS", "– zu dem Antrag"), ("T_fett", "Entlastung"), ("T_NaS", "– zu der Unterrichtung"), ("T_fett", "Bemerkungen"),
+              ("T_NaS", "– Weitere Prüfungsergebnisse –")),
+             ["– zu dem Antrag Entlastung – zu der Unterrichtung Bemerkungen – Weitere Prüfungsergebnisse –",
+              "zu dem Antrag Entlastung", "zu der Unterrichtung Bemerkungen – Weitere Prüfungsergebnisse –"]),
+            ((("T_NaS", "– Zweite Beratung"), ("T_fett", "– Änderung der Geschäftsordnung"), ("T_NaS", "hinsichtlich der Anlage 1"),
+              ("T_fett", "Verhaltensregeln"), ("T_NaS", "Beschlussempfehlung und Bericht des Ausschusses")),
+             ["– Zweite Beratung – Änderung der Geschäftsordnung hinsichtlich der Anlage 1 Verhaltensregeln "
+              "Beschlussempfehlung und Bericht des Ausschusses",
+              "Zweite Beratung", "Änderung der Geschäftsordnung hinsichtlich der Anlage 1 Verhaltensregeln"]),
+        )
+        for paragraphs, parts in cases:
+            with self.subTest(first=parts[0]):
+                self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
+
     # Value: protects=the tabs the Protokoll prints decide what stands under a – or an a); fails_when=an unmarked paragraph stays in the entry before it although it is printed further left; why_new=37 of 5,987 unmarked paragraphs in tabbed TOPs stand elsewhere without them, and every newer protocol prints tabs; seam=render_html
     def test_the_printed_tabs_decide_what_belongs_to_an_entry(self) -> None:
         head, _ = self._head((

@@ -2483,6 +2483,9 @@ _TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|S
 #: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
 TOP_TITLE_CHARS = 140
 
+#: What opens an item of its own even where no Drucksache is printed before it.
+_TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Beratung\b|Wahlvorschl[aä]ge?\b")
+
 
 def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     """The heading of an agenda item as the parts the Protokoll prints: each a dict of
@@ -2520,15 +2523,20 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         # Some protocols print a Drucksache in T_fett too: a reference, not a subject.
         reference = bool(re.match(r"Drucksachen? \d", text))
         # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
-        # almost none (0), 20 only some: there a paragraph leaves an entry once the
-        # entry has its title, or once it can report on several.
+        # almost none (0), 20 only some: there only a report leaves an entry, once it can
+        # be on several.
         column = paragraph["text"].count("\t")
         if part and not marker and not dash:
-            if entry and (column < entry_column if column else not subject and (after_subject or entries > 1)):
+            if entry and (
+                column < entry_column if column
+                else entries > 1 and (after_reference or not subject and _TOP_SAME_ITEM.match(text))
+            ):
                 entry = None
-            if 0 < column < part_column or (after_subject and not subject and not entry):
-                part = None
-            if after_reference and not reference and not _TOP_SAME_ITEM.match(text):
+            if (
+                0 < column < part_column
+                or (after_reference and not reference and not _TOP_SAME_ITEM.match(text))
+                or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
+            ):
                 part = None
         if marker or not part:
             part, entry, entries = {"marker": marker, "content": []}, None, 0
