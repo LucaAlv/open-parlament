@@ -628,7 +628,11 @@ class DipOutcomeTests(unittest.TestCase):
     def test_a_decision_that_does_not_settle_the_ballot_leaves_it_to_the_count(self) -> None:
         for label, tally, tenor, fields, expected in (
             ("no Beschlusstenor", "400:200:3", None, {}, ("accepted", "derived", "accepted")),
-            ("another tenor", "85:549:2", "Zurückweisung des Einspruchs", {}, ("rejected", "derived", "rejected")),
+            ("another tenor", "400:200:3", "Überweisung", {}, ("accepted", "derived", "accepted")),
+            # A vote on an Einspruch falls with its Zurückweisung (514); a vote on rejecting the Bundesrat's passes with it.
+            ("an Einspruch fell", "85:549:2", "Zurückweisung des Einspruchs", {}, ("rejected", "dip", "rejected")),
+            ("the motion to reject an Einspruch passed", "400:200:3", "Zurückweisung des Einspruchs",
+             {"ballot": {"description": "Antrag auf Zurückweisung des Einspruchs des Bundesrates"}, "mehrheit": "Absolute Mehrheit"}, (None, None, None)),
             ("a tenor on the recommendation", "400:200:3", "Ablehnung der Beschlussempfehlung", {}, ("accepted", "derived", "accepted")),
             ("accepted with more Nein than Ja", "200:400:3", "Annahme der Vorlage", {}, ("rejected", "derived", "rejected")),
             ("accepted in a tie", "200:200:3", "Annahme der Vorlage", {}, ("rejected", "derived", "rejected")),

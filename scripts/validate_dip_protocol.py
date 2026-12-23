@@ -4084,10 +4084,9 @@ _DIP_TALLY_RE = re.compile(
     r"(?<![0-9/])(?<![0-9]:)(?<![0-9]: )(?<![0-9] :)([0-9]{1,4})\s*:\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\b(?!\s*:\s*[0-9])"
 )
 _DIP_REJECTING_RECOMMENDATION_RE = re.compile(r"Beschlussempfehlung\s+auf\s+Ablehnung", re.I)
-# DIP's Beschlusstenor says what became of the Vorlage. "Zurückweisung" is left out: a
-# vote on an Einspruch falls with it (Ordnungsrufe, votes 514 and 741), a vote on
-# rejecting the Bundesrat's Einspruch (Art. 77 Abs. 4 GG) passes with it.
-_DIP_TENOR_RE = re.compile(r"\s*(?:(Annahme|Zustimmung)|Ablehnung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
+# DIP's Beschlusstenor says what became of the Vorlage.
+_DIP_TENOR_RE = re.compile(r"\s*(Annahme|Zustimmung|Ablehnung|Zurückweisung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
+_DIP_TENOR_OUTCOMES = {"annahme": "accepted", "zustimmung": "accepted", "ablehnung": "rejected", "zurückweisung": "rejected"}
 DIP_DECISION_SOURCE = "bundestag-dip-beschlussfassung"
 # What the chair's announcements say about one vote's recommendation; "none"
 # when no announcement is attributable to it.
@@ -4356,9 +4355,11 @@ def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str
     The tally sets the bounds. No majority rule accepts anything with Ja at or below
     Nein. A rejection despite more Ja needs a special majority, so the tenor counts
     there only for a vote on the Vorlage itself or where DIP names that majority;
-    otherwise the ballot may have been on a recommendation to reject nothing establishes."""
-    tenors = [_DIP_TENOR_RE.match(decision.tenor) for decision in decisions]
-    outcomes = {None if tenor is None else "accepted" if tenor.group(1) else "rejected" for tenor in tenors}
+    otherwise the ballot may have been on a recommendation to reject nothing establishes.
+    "Zurückweisung" never counts there: a vote on an Einspruch falls with it (Ordnungsrufe,
+    votes 514 and 741), a vote on rejecting the Bundesrat's Einspruch (Art. 77 Abs. 4 GG) passes."""
+    words = [match.group(1).lower() if (match := _DIP_TENOR_RE.match(decision.tenor)) else "" for decision in decisions]
+    outcomes = {_DIP_TENOR_OUTCOMES.get(word) for word in words}
     if len(outcomes) != 1:
         return None
     outcome = outcomes.pop()
@@ -4370,7 +4371,7 @@ def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str
     yes_count, no_count, _ = decisions[0].tally
     if outcome == "accepted":
         return outcome if yes_count > no_count else None
-    explained = not rejecting and (
+    explained = not rejecting and "zurückweisung" not in words and (
         derive.abstimmungsgegenstand(vote) == "vorlage" or any(decision.majority for decision in decisions)
     )
     return outcome if yes_count <= no_count or explained else None
