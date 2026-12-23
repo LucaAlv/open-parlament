@@ -967,6 +967,14 @@ class FetchTests(unittest.TestCase):
         ids, numbers = pf.fetch_targets([report], cache_of({"V1": vorgang()}))
         self.assertEqual((ids, numbers), (["V1"], ["21/124"]))
 
+    # Value: protects=an online build does not ask DIP again for the Vorgänge of a number that names more than MAX_NUMBER_FANOUT, which neither a tag nor a vote's prose reads; fails_when=fetch_targets walks every resolved number, so the 295 lists of oral questions and petitions add 139 batches to each update, DIP goes silent and the new sitting's numbers are never looked up; why_new=printed Drucksachen brought those lists in; seam=none
+    def test_fetch_targets_leaves_the_vorgaenge_of_a_wide_number_alone(self) -> None:
+        wide = [f"w{i}" for i in range(pf.MAX_NUMBER_FANOUT + 1)]
+        report = {"protocol": {"dokumentnummer": "21/5"}, "sitting_votes": [{"id": "s", "document_numbers": ["21/7", "21/8"]}],
+                  "agenda_items": [item(1, numbers=("21/7", "21/8"))]}
+        cache = cache_of({v: vorgang() for v in wide}, {"21/7": wide, "21/8": wide[1:]})
+        self.assertEqual(pf.fetch_targets([report], cache), (wide[1:], []))
+
     # Value: protects=a paced caller's list_all pauses before every page after the first, so one lookup (two requests) stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a lookup is two requests; seam=none
     def test_list_all_pauses_between_pages(self) -> None:
         client = dip.ApiClient.__new__(dip.ApiClient)

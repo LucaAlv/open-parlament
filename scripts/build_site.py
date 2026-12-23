@@ -2764,9 +2764,9 @@ VORGANG_FETCH_MAX_FAILURES = 5
 #: which takes two requests (the second confirms the cursor ended), and the pause
 #: goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
 #: second DIP's edge answered 400 with a bot challenge to the whole API for over
-#: an hour (2026-10-04). The first full fill (about 2,400 numbers) took 1,577 s with
-#: one pause per lookup and takes about 45 minutes with two; later builds fetch
-#: only new numbers.
+#: an hour (2026-10-04). Even at this rate DIP stops answering for an hour or more
+#: after a few hundred requests (2026-12-23), so a first fill (about 9,300 numbers)
+#: takes several builds; each saves what it fetched and the next goes on from there.
 NUMBER_LOOKUP_PAUSE = 0.5
 #: Drucksache-number lookups between two saves of the Vorgang cache.
 CACHE_SAVE_EVERY = 100

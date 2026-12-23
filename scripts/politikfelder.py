@@ -731,7 +731,10 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
 
     Numbers: those of every vote, and of every TOP whose tags may come from them
     (``reads_cited_numbers``), that the cache has not resolved, plus the Vorgänge
-    already resolved numbers name.
+    already resolved numbers name. A number naming more than ``MAX_NUMBER_FANOUT``
+    asks for none: nothing reads them (``_vorgaenge_of_numbers``), and they are mostly
+    oral questions and petitions, which DIP gives no Sachgebiet, so every build would
+    ask again (13,908 of 17,180 ids on 2026-12-23, more than DIP answers in one go).
     """
     records = cache.get("vorgaenge") or {}
     resolved = cache.get("dokumentnummern") or {}
@@ -747,6 +750,10 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
         # A number DIP has not yet linked to a Vorgang resolves to [] and is asked again.
         if not resolved.get(number) and number not in numbers:
             numbers.append(number)
+        ids_named = resolved.get(number) or ()
+        if len(ids_named) <= MAX_NUMBER_FANOUT:
+            for vorgang_id in ids_named:
+                want_id(str(vorgang_id))
 
     for report in reports:
         wahlperiode = derive.report_wahlperiode(report)
@@ -758,13 +765,9 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
                 continue
             for number in derive.item_document_numbers(item, wahlperiode):
                 want_number(number)
-                for vorgang_id in resolved.get(number) or ():
-                    want_id(str(vorgang_id))
         for _item, vote in derive.iter_report_votes(report):
             for number in vote_document_numbers(vote, wahlperiode):
                 want_number(number)
-                for vorgang_id in resolved.get(str(number)) or ():
-                    want_id(str(vorgang_id))
         # DIP often adds an abstract after the Sachgebiet (D11): ask again for the
         # Vorgänge a vote's context shows while theirs is empty.
         for context in report_vote_vorgaenge(report, cache).values():
