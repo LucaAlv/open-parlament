@@ -2200,7 +2200,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier" instead of "Sitzungsseite", "Sitzungsdossiers" and "Protokoll-Dossiers".
 
-**Part 2 completed:** 2026-12-23, branch `claude/dossier-coverage-ec36d5`. The Abgeordnete list, the Gesetz pages, puls.html (header, Wochenvergleich, sparkline) and the Methodik say when Sitzungen without a Dossier are missing (`scripts/sitting_coverage.py`). The Fakten pages no longer exist.
+**Part 2 completed:** v0.49.23.0 (2026-12-23). The Abgeordnete list, the Gesetz pages, puls.html (header, Wochenvergleich, sparkline) and the Methodik say when Sitzungen without a Dossier are missing (`scripts/sitting_coverage.py`). The Fakten pages no longer exist.
 
 **What is left:** the start page ("KW 50/2026 · 3 Sitzungen erfasst") and the person pages ("21. Wahlperiode · 54 Reden") have the same gap and do not say so. Use the wording of `scripts/sitting_coverage.py`: the week's figures on the start page, the Wahlperiode's on a person page.
 
