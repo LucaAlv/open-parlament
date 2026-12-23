@@ -1462,6 +1462,20 @@ class OverviewPageTests(unittest.TestCase):
         self.assertEqual(len(self._cards(markup)), 6)
         self.assertEqual(markup.count("<h4>"), 6)
 
+    # Value: protects=every agenda item in a Sitzungen card's preview has a title, and a label that serves as the title stands there once; fails_when=a blank heading renders an empty <strong> or repeats the label beside it, or the row loses the cell that keeps the titles in line; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
+    def test_a_preview_row_without_a_heading_is_titled_by_its_label(self) -> None:
+        protocol = CurrentPulseOrderTests._protocol("21/84", "1", "2026-06-12")
+        entry = CurrentPulseOrderTests._entry(Path("site"), protocol)
+        entry["report"]["agenda_items"] = [
+            {"index": 1, "top_id": "TOP\xa01", "heading": "Erste  Beratung", "xml_speech_count": 3},
+            {"index": 2, "top_id": "Eid <1>", "heading": None, "xml_speech_count": 2},
+            {"index": 3, "top_id": None, "heading": " ", "xml_speech_count": 1},
+        ]
+        rows = re.search(r'<ul class="top-preview">(.*?)</ul>', build_site.render_overview([protocol], [entry]), re.S).group(1)
+        self.assertEqual(re.findall(r"<li><span>(.*?)</span><strong>(.*?)</strong>", rows), [
+            ("TOP\xa01", "Erste Beratung"), ("", "Eid &lt;1&gt;"), ("", "Tagesordnungspunkt ohne Bezeichnung"),
+        ])
+
     @staticmethod
     def _buttons(markup: str) -> list[tuple[str, str, str, str]]:
         """(value, aria-pressed, data-count, label) of every filter button, in page order."""

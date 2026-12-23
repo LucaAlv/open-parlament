@@ -6859,15 +6859,16 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
         """
     visible_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[:8])
     hidden_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[8:])
+    head = '<thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>'
     relationships_block = f"""
       <div class="table-scroll" tabindex="0" role="region" aria-label="Fremdschlüssel">
         <table>
           <caption class="visually-hidden">Fremdschlüssel</caption>
-          <thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>
+          {head}
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table>{head}<tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
@@ -7039,6 +7040,8 @@ def _daten_page_styles() -> str:
     footer { padding-top:24px; margin-top:24px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
     @media print {
       .site-header, .download-panel, .recipe-copy { display:none; }
+      /* On screen these blocks scroll; paper would cut them off. */
+      .loslegen pre { white-space:pre-wrap; overflow-wrap:anywhere; }
     }
     @media screen and (max-width: 1024px) {
       .recipe { grid-template-columns:minmax(0,1fr); }
@@ -11026,10 +11029,12 @@ def abgeordnete_styles() -> str:
       cursor:pointer;
     }
     .party-chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
+    @media screen {
     :root[data-theme="dark"] :is(.filter-bar input[type="search"], .party-chip) { background:var(--surface-2); color:var(--ink); }
     :root[data-theme="dark"] .party-chip.is-active { background:var(--blue-soft); color:var(--blue); }
     /* bill_styles paints these white; the bill pages and the votes archive keep that. */
     :root[data-theme="dark"] :is(.field, .local-nav a, .source-link) { background:var(--surface-2); }
+    }
     .mp-table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
     .redner-group { margin-top:32px; }
     .redner-group h2 { margin:0 0 6px; font-size:20px; }
@@ -11106,7 +11111,9 @@ def abgeordnete_styles() -> str:
     .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
     .mandate-table tbody tr:last-child > * { border-bottom:0; }
     /* The shared dark rules mute every th. */
+    @media screen {
     :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
+    }
     .mandate-table time { white-space:nowrap; }
     .mandate-table td > div { padding-left:12px; text-indent:-12px; }
     .mandate-narrow { display:none; }
@@ -11916,10 +11923,11 @@ def render_overview(
         items = report.get("agenda_items") or []
         top_preview = []
         for item in sorted(items, key=lambda i: int(i.get("xml_speech_count") or 0), reverse=True)[:4]:
+            label, title = pulse_html.listed_label_and_title(item)
             top_preview.append(
                 "<li>"
-                f"<span>{pulse_html.esc(item.get('top_id'))}</span>"
-                f"<strong>{pulse_html.esc(pulse_html.short(item.get('heading'), 110))}</strong>"
+                f"<span>{pulse_html.esc(label)}</span>"
+                f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong>"
                 f"<em>{pulse_html.esc(item.get('xml_speech_count'))} Reden</em>"
                 "</li>"
             )
@@ -12172,7 +12180,9 @@ def render_overview(
       padding:9px 10px;
       background:#fbfcfd;
     }}
+    @media screen {{
     :root[data-theme="dark"] .metrics div {{ background:var(--surface-2); border-color:var(--line); }}
+    }}
     .metrics strong {{ display:block; margin-top:3px; font-size:21px; }}
     .top-preview {{
       list-style:none;

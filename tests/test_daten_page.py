@@ -262,6 +262,12 @@ class DatenPageTests(unittest.TestCase):
         self.assertEqual(sum(rows), sum(len(table["foreign_keys"]) for table in self.manifest["tables"]))
         self.assertEqual(regions[1][0], f"Weitere Beziehungen ({rows[1]})")
 
+    # Value: protects=both relationship tables name their columns, with the same words in the same order; fails_when=the collapsed table has no header row, or one that differs from the table above; why_new=the collapsed rows stood without column names; seam=none
+    def test_the_collapsed_relationships_repeat_the_column_headers(self) -> None:
+        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        heads = [re.findall(r'<th scope="col">(.*?)</th>', table) for table in re.findall(r"<table>(.*?)</table>", block, re.S)]
+        self.assertEqual(heads, [["Tabelle", "Spalte", "Ziel", "Löschen"]] * 2)
+
     # Value: protects=a screen-reader user who opens the collapsed relationships table is told by the visible summary how many rows it holds, the number its region label gives; fails_when=the summary counts rows the region does not hold; why_new=the summary said "Alle 52 Beziehungen" over a table of 44 rows; seam=render_daten_schema; no_claim=the first table
     def test_the_relationships_summary_names_the_rows_it_holds(self) -> None:
         _chips, _tables, block = b.render_daten_schema(self.manifest)
