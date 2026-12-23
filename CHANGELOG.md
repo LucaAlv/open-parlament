@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.24.0] - 2026-12-23
+
+The daily update no longer stops for every sitting because the Bundestag published one changed file it cannot read, and a build can no longer write older data over a store that was replaced while it ran. The daily update has not run yet, so no known data was affected. No figure moves.
+
+### Changed
+
+- **A changed file the build cannot read no longer holds up the new sittings.** If the site already has a report of that sitting, it keeps the report and goes on with the others. It names the sitting as `source_refused` at the end and exits with code 1. A new sitting that cannot be read still stops the update.
+- **The daily update tells you when it cannot fetch a stored sitting again.** After an update that went in, a notification names a sitting whose file was refused the first time it happens, and one the source does not deliver after three weeks. You get it once until the sitting is fetched again.
+
+### Fixed
+
+- **A build stops when another process replaced the store it started from.** It reads its reports first and writes minutes later. If the daily update put a newer store in place in between, the build could write its older reports, or a whole older store, over the newer one without an error. It now stops, leaves the newer store as it is and tells you to run the command again.
+- **A speaker role the build does not know is caught before the sitting is saved.** The new report used to replace the older one first, and only then did the build stop.
+- **A lock folder that cannot be used is reported in one line** instead of a Python traceback.
+
 ## [0.49.19.0] - 2026-12-20
 
 The site no longer offers downloads that would lead nowhere. Its pages linked to files in `data/`, a folder that is never put online because it holds the text of withheld speeches: 1,626 such links on the overview of sittings, 44 on the Daten page and one on the sources page. From the first data release on, the download links lead to the files of that release on GitHub. Until then the Daten page says that the files come with it. No figure moves.
