@@ -304,7 +304,7 @@ class NestedListTests(unittest.TestCase):
     #   so the changes are null and CHANGES.md says they are not known; fails_when=the missing list reads as "none", and
     #   every nested Rede of the release reads as newly counted, or as "nothing changed"; why_new=item 14; seam=assemble
     def test_a_previous_manifest_before_the_list_gives_not_known(self) -> None:
-        changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]),
+        changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]),  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
                                 self.without_list(tag="2026.11.01", export_format=39))  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
         self.assertIsNone(changes["withheld_nested_reden_added"])
         self.assertIsNone(changes["withheld_nested_reden_removed"])
@@ -315,7 +315,8 @@ class NestedListTests(unittest.TestCase):
     #   that is no integer excuses nothing; fails_when=a damaged manifest ships as "not known" or as "none";
     #   why_new=item 14; seam=assemble
     def test_a_manifest_needs_the_list_from_format_40(self) -> None:
-        for fmt in (40, 41, "39"):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
+        for fmt in (40, 41,  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
+                    "39"):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
             for label, lacking in (("absent", self.without_list(export_format=fmt)),
                                    ("null", manifest(export_format=fmt, withheld_nested_reden=None))):
                 with self.subTest(f"previous, {label}", fmt=fmt), \
@@ -339,7 +340,8 @@ class NestedListTests(unittest.TestCase):
             "a duplicate": [self.TURN, dict(self.TURN)],
         }
         for label, turns in cases.items():
-            for fmt in (39, 40):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
+            for fmt in (39,  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
+                        40):  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
                 with self.subTest(f"previous, {label}", fmt=fmt), \
                         self.assertRaisesRegex(rc.ChangesError, "the previous manifest .*withheld_nested_reden"):
                     self.assemble(manifest(export_format=fmt),
@@ -352,7 +354,7 @@ class NestedListTests(unittest.TestCase):
     # Value: protects=the first release lists every nested Rede it counts, as it lists every withheld unit;
     #   fails_when=with nothing to compare the changes read as not known, or as none; why_new=item 14; seam=assemble
     def test_the_first_release_lists_every_nested_rede(self) -> None:
-        changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]), None)
+        changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]), None)  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
         self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]), ([self.TURN], []))
         self.assertIn("neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2", rc.render_markdown(changes))
 
