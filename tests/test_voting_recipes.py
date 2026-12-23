@@ -233,6 +233,14 @@ class VotingRecipeTests(unittest.TestCase):
         self.assertIn("ernannt oder die einer Fraktion entlassen wurden", method)
         self.assertIn("Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine Regierungsfraktionen", method)
 
+    # Value: protects=the caveat names the one Wahlperiode whose Fraktionen and Gruppen existed for different spans; the page shows WP
+    #   21 only, where every pair has the same votes; fails_when=it says so of any Wahlperiode, so a reader takes a Fraktion of WP 21
+    #   for a shorter-lived one; why_new=r8; seam=none
+    def test_r8_names_the_wahlperiode_whose_groups_did_not_all_exist_equally_long(self) -> None:
+        caveat = build.RECIPES_BY_ID["r8-gleiches-mehrheitsvotum"]["caveat"]
+        self.assertIn("In der 20. Wahlperiode bestanden nicht alle Fraktionen und Gruppen gleich lang", caveat)
+        self.assertNotIn("einer Wahlperiode bestanden", caveat)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4827,8 +4827,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "caveat": (
             "Das Mehrheitsvotum ist die häufigste der abgegebenen Stimmen einer Fraktion oder Gruppe (Ja, Nein oder Enthaltung), "
             "auch ohne absolute Mehrheit. Dasselbe Mehrheitsvotum heißt nicht dieselbe Begründung und keine Absprache: Zwei "
-            "Fraktionen können denselben Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " Fraktionen und Gruppen einer "
-            "Wahlperiode bestanden nicht alle gleich lang; Anteile mit verschiedenem Nenner beruhen auf verschiedenen Abstimmungen."
+            "Fraktionen können denselben Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " In der 20. Wahlperiode "
+            "bestanden nicht alle Fraktionen und Gruppen gleich lang; Anteile mit verschiedenem Nenner beruhen auf verschiedenen Abstimmungen."
         ),
         "method": (
             "Verglichen wird vote_fractions.leading_vote, das Mehrheitsvotum: die häufigste Stimme unter Ja, "
