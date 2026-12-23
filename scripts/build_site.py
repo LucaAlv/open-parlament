@@ -9239,14 +9239,21 @@ BILL_STEP_RANK = {
     "Beschlussempfehlung und Bericht": 16,
     "Bericht": 16,
     "Namentliche Abstimmung": 25,
+    "Feststellung der Tagesordnung": 28,
+    "Protokollerklärung/Begleiterklärung zum Vermittlungsverfahren": 29,
     "Beratung": 30,
     "Beratung und Ausschussüberweisung": 30,
     "Plenarberatung": 30,
     "1. Beratung": 30,
     "2. Beratung": 32,
     "3. Beratung": 34,
+    "Zurückverweisung an die Ausschüsse": 36,
+    "Zurückverweisung an die Ausschüsse in 2./3. Beratung": 36,
     "Gesetzesbeschluss": 40,
 }
+#: DIP words a Geschäftsordnungsantrag by its aim ("… auf Absetzung von der TO");
+#: every one is dealt with before the Beratung it is about.
+GESCHAEFTSORDNUNG_RANK = 28
 BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
 
 
@@ -9256,15 +9263,6 @@ def bill_slug(bill: dict[str, Any]) -> str:
     return "bill-" + slugify_document_number(identity)
 
 
-# Only a Gesetzgebung is legislation (CONTEXT.md): a Vorgang whose DIP
-# Vorgangstyp says so. An Entschließungsantrag or Antrag that accompanies one is
-# its own Vorgang, and a Rechtsverordnung is none even when the Bundestag must
-# consent to it. The old keyword test kept anything mentioning "gesetz",
-# "Grundgesetz" or "gesetzliche Krankenversicherung" as well.
-def is_gesetzgebung(position: dict[str, Any]) -> bool:
-    return str(position.get("vorgangstyp") or "") == "Gesetzgebung"
-
-
 # The Vorgänge on an agenda item that are not Gesetzgebungen, one row each with
 # the Drucksachen DIP links to it. Sharing an agenda item is all they have in
 # common with a Gesetzgebung there: nothing here says one accompanies another.
@@ -9272,7 +9270,7 @@ def _related_vorgaenge(positions: list[dict[str, Any]], linked_docs: list[dict[s
     rows: dict[str, dict[str, Any]] = {}
     for position in positions:
         vorgang_id = str(position.get("vorgang_id") or "")
-        if not vorgang_id or is_gesetzgebung(position):
+        if not vorgang_id or derive.is_gesetzgebung(position):
             continue
         row = rows.setdefault(
             vorgang_id,
@@ -9295,14 +9293,19 @@ def _related_vorgaenge(positions: list[dict[str, Any]], linked_docs: list[dict[s
 
 # Re-index the built dossiers by legislative procedure.
 #
-# Input: the dossier entries of this build and the stored votes (read_law_votes;
-# a caller that needs no vote lists leaves them out). Output: one normalised bill
-# record per procedure, sorted newest activity first, ready for
-# render_bills_index and render_bill_detail.
+# Every Gesetzgebung DIP records in one of the sittings gets a record, whether or
+# not a Tagesordnungspunkt lists it.
+#
+# Input: the dossier entries of this build, the stored votes (read_law_votes) and
+# the folder of the staged DIP lists; a caller that needs no vote lists or no
+# Drucksachen leaves them out. Output: one normalised bill record per procedure,
+# sorted newest activity first, ready for render_bills_index and
+# render_bill_detail.
 def collect_bill_pages(
     detail_entries: list[dict[str, Any]],
     mp_lookup: dict[str, str] | None = None,
     votes: votes_feature.LinkedVotes = votes_feature.LinkedVotes(),
+    dip_bulk_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
     bills: dict[str, dict[str, Any]] = {}
     speaker_counts: dict[str, dict[str, dict[str, Any]]] = {}
@@ -9317,14 +9320,59 @@ def collect_bill_pages(
         event_origin[id(event)] = origin
 
     def step_rank(event: dict[str, Any]) -> int:
-        rank = BILL_STEP_RANK.get(str(event.get("kind") or ""))
+        kind = str(event.get("kind") or "")
+        if kind.startswith("Geschäftsordnungsantrag"):
+            return GESCHAEFTSORDNUNG_RANK
+        rank = BILL_STEP_RANK.get(kind)
         return rank if rank is not None else BILL_EVENT_ORIGIN_RANK[event_origin[id(event)]]
+
+    def bill_record(key: str, vorgang_id: str, title: str, vorgangstyp: str) -> dict[str, Any]:
+        return bills.setdefault(
+            key,
+            {
+                "id": key,
+                "vorgang_id": vorgang_id,
+                "title": title,
+                "type": vorgangstyp,
+                "primary_document": "",
+                "introduced_by": [],
+                "latest_date": "",
+                "latest_step": "",
+                "protocol_refs": [],
+                "documents": [],
+                "positions": [],
+                "related": [],
+                "events": [],
+                "votes": [],
+                "other_votes": [],
+            },
+        )
+
+    def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
+        bill["documents"].extend(docs)
+        bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
+        if not bill.get("primary_document"):
+            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs))
+        for doc in docs:
+            add_event(
+                bill,
+                "document",
+                {
+                    "date": first_value(doc.get("datum"), fallback_date),
+                    "kind": first_value(doc.get("drucksachetyp"), "Drucksache"),
+                    "title": first_value(doc.get("titel"), fallback_title),
+                    "source": _document_citation(doc) if doc.get("dokumentnummer") else "",
+                    "url": doc.get("url"),
+                },
+            )
 
     # Walk every dossier, every agenda item, every DIP position within it.
     for entry in detail_entries:
         report = entry["report"]
         protocol = report.get("protocol") or {}
         protocol_href = f"../protocols/{entry['page_path'].name}"
+        # key -> the pages of its positions on this sitting's Tagesordnungspunkte.
+        item_pages: dict[str, list[tuple[int, int] | None]] = {}
         dip_positions = {
             str(position.get("id")): position
             for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
@@ -9364,7 +9412,7 @@ def collect_bill_pages(
                         }
                     )
                 # Skip anything that is not a Gesetzgebung.
-                if not is_gesetzgebung(position):
+                if not derive.is_gesetzgebung(position):
                     continue
 
                 # Identity for the bill: the DIP Vorgang id when present, else a
@@ -9376,38 +9424,18 @@ def collect_bill_pages(
                     position.get("titel"),
                 )
                 key = f"vorgang:{fallback_key}"
-                bill = bills.setdefault(
+                bill = bill_record(
                     key,
-                    {
-                        "id": key,
-                        "vorgang_id": vorgang_id,
-                        "title": first_value(position.get("titel"), item.get("heading"), "Unbenannter Vorgang"),
-                        "type": first_value(position.get("vorgangstyp"), "Gesetzgebung"),
-                        "primary_document": "",
-                        "introduced_by": [],
-                        "latest_date": "",
-                        "latest_step": "",
-                        "protocol_refs": [],
-                        "documents": [],
-                        "positions": [],
-                        "related": [],
-                        "events": [],
-                        "votes": [],
-                        "other_votes": [],
-                    },
+                    vorgang_id,
+                    first_value(position.get("titel"), item.get("heading"), "Unbenannter Vorgang"),
+                    first_value(position.get("vorgangstyp"), "Gesetzgebung"),
                 )
                 bill["related"].extend(row for row in related if row["vorgang_id"] != vorgang_id)
                 bill["title"] = first_value(bill.get("title"), position.get("titel"), item.get("heading"))
                 bill["type"] = first_value(position.get("vorgangstyp"), bill.get("type"))
-                bill["documents"].extend(position_docs)
                 bill["positions"].append(position)
-                bill["introduced_by"].extend(
-                    origin
-                    for doc in position_docs
-                    for origin in (doc.get("urheber") or [])
-                )
-                if not bill.get("primary_document"):
-                    bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in position_docs))
+                raw_position = dip_positions.get(str(position.get("id")), {})
+                item_pages.setdefault(key, []).append(_page_span(raw_position))
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
@@ -9423,18 +9451,7 @@ def collect_bill_pages(
                 bill["protocol_refs"].append(ref)
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
-                for doc in position_docs:
-                    add_event(
-                        bill,
-                        "document",
-                        {
-                            "date": first_value(doc.get("datum"), protocol.get("datum")),
-                            "kind": first_value(doc.get("drucksachetyp"), "Drucksache"),
-                            "title": first_value(doc.get("titel"), position.get("titel")),
-                            "source": _document_citation(doc) if doc.get("dokumentnummer") else "",
-                            "url": doc.get("url"),
-                        }
-                    )
+                add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
                 add_event(
                     bill,
                     "position",
@@ -9444,7 +9461,7 @@ def collect_bill_pages(
                         "title": first_value(position.get("titel"), item.get("heading")),
                         "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
                         "url": ref["href"],
-                        "details": position_details(dip_positions.get(str(position.get("id")), {})),
+                        "details": position_details(raw_position),
                     }
                 )
 
@@ -9499,6 +9516,55 @@ def collect_bill_pages(
                     if speaker.get("xml_redner_id") and not entry_count.get("xml_redner_id"):
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
+        # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
+        # Which Reden belong to one is not known, so none is counted. A Nachtrag
+        # carries the name of the step it adds to and follows it.
+        unassigned: dict[str, list[dict[str, Any]]] = {}
+        for position in dip.law_positions_without_item(report):
+            unassigned.setdefault(f"vorgang:{position['vorgang_id']}", []).append(position)
+        for key, positions in unassigned.items():
+            positions.sort(key=lambda position: bool(position.get("nachtrag")))
+            bill = bill_record(key, str(positions[0]["vorgang_id"]), first_value(positions[0].get("titel"), "Unbenannter Vorgang"), "Gesetzgebung")
+            for position in positions:
+                bill["positions"].append(dip.compact_position(position))
+                pages = _printed_pages([position])
+                add_event(
+                    bill,
+                    "position",
+                    {
+                        "date": protocol.get("datum"),
+                        "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
+                        "title": first_value(position.get("titel")),
+                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')}{f', {pages}' if pages else ''}",
+                        "url": (position.get("fundstelle") or {}).get("pdf_url"),
+                        "details": position_details(position),
+                    },
+                )
+            readings = [position for position in positions if _is_separate_reading(position, item_pages.get(key, []))]
+            if readings:
+                bill["protocol_refs"].append({
+                    "protocol_number": protocol.get("dokumentnummer"),
+                    "protocol_date": protocol.get("datum"),
+                    "protocol_title": protocol.get("titel"),
+                    "top_id": None,
+                    "heading": None,
+                    "href": protocol_href,
+                    "speech_count": None,
+                    "without_item": True,
+                    "steps": unique_values([position.get("vorgangsposition") for position in readings]),
+                    "pages": _printed_pages(readings),
+                })
+
+    # A law on no Tagesordnungspunkt has no linked Drucksachen; the staged DIP
+    # lists hold them by Vorgang.
+    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
+    if undocumented and dip_bulk_dir is not None:
+        if not dip_bulk_dir.is_dir():
+            print(f"warning: [bills] {len(undocumented)} Gesetzesvorhaben have no Drucksachen and {dip_bulk_dir} is not there to take them from. "
+                  "Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty lists", file=sys.stderr)
+        for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
+            add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
+
     # Second pass: de-duplicate the accumulated lists, sort the timeline, and
     # derive the "latest step / latest date" shown on the index cards.
     for key, bill in bills.items():
@@ -9506,6 +9572,8 @@ def collect_bill_pages(
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
+        # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
+        bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
         # A vote is on this bill when the store links it to its Vorgang, wherever
         # it was called; the other votes of its agenda items are listed apart.
         own = set(votes.of_vorgang.get(bill["vorgang_id"], []))
@@ -9550,11 +9618,47 @@ def collect_bill_pages(
     return sorted(by_title, key=lambda bill: str(bill.get("latest_date") or ""), reverse=True)
 
 
+def _page_span(position: Mapping[str, Any]) -> tuple[int, int] | None:
+    """First and last page of a raw Vorgangsposition, None when DIP gives none."""
+    source = position.get("fundstelle") or {}
+    try:
+        return int(source["anfangsseite"]), int(source["endseite"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _printed_pages(positions: list[dict[str, Any]]) -> str:
+    """"S. 27594A–27602D" for raw positions of one sitting, overlapping page ranges
+    joined, the others listed; "" when DIP gives no page."""
+    ranges: list[list[tuple[int, str]]] = []
+    for position in sorted((p for p in positions if _page_span(p)), key=lambda p: (_page_span(p), str(p["fundstelle"].get("anfangsquadrant") or ""))):
+        source = position["fundstelle"]
+        start, end = _page_span(position)
+        first, last = (start, str(source.get("anfangsquadrant") or "")), (end, str(source.get("endquadrant") or ""))
+        if ranges and first[0] <= ranges[-1][1][0]:
+            ranges[-1][1] = max(ranges[-1][1], last)
+        else:
+            ranges.append([first, last])
+    labels = [f"{first[0]}{first[1]}" + (f"–{last[0]}{last[1]}" if last != first else "") for first, last in ranges]
+    return f"S. {', '.join(labels)}" if labels else ""
+
+
+def _is_separate_reading(position: Mapping[str, Any], item_pages: list[tuple[int, int] | None]) -> bool:
+    """Whether a raw position no Tagesordnungspunkt lists is a Beratung of its own:
+    not a referral, a Geschäftsordnungsantrag or a Nachtrag, and not a step printed
+    where this law already stands on a Tagesordnungspunkt of the sitting. DIP puts a
+    3. Beratung on the last page of the 2., after the last Rede of that item."""
+    if position.get("nachtrag") or not re.match(r"\d\.|Beratung", str(position.get("vorgangsposition") or "")):
+        return False
+    pages = _page_span(position)
+    return pages is None or not any(span and span[0] <= pages[0] <= span[1] for span in item_pages)
+
+
 def position_details(position: Mapping[str, Any]) -> tuple[str, ...]:
     """What DIP records about one step of a Vorgang besides its name and page, one
     line each: every decision, the committees of an Überweisung, and DIP's note.
     ``position`` is the raw Vorgangsposition; the store keeps none of the three."""
-    lines = []
+    lines = [f"In DIP als {label} geführt" for field, label in (("nachtrag", "Nachtrag"), ("fortsetzung", "Fortsetzung")) if position.get(field)]
     for decision in position.get("beschlussfassung") or []:
         # DIP puts some notes in brackets of its own: "(zu Artikel 125c GG)".
         note = str(decision.get("abstimm_ergebnis_bemerkung") or "").strip()
@@ -10107,6 +10211,7 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
             pulse_html.format_count(len(bill.get("documents") or []), "Dokument", "Dokumente"),
             pulse_html.format_count(len(bill.get("protocol_refs") or []), "Beratung im Plenum", "Beratungen im Plenum"),
             pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
+            *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
         ))
         rows.append(f"""
         <article class="bill-result" data-bill-row data-rank="{index}" data-id="{pulse_html.esc(bill['id'])}"
@@ -10175,11 +10280,11 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
 
 
 def _bill_event_href(value: Any) -> str:
-    """Accept an allowlisted official source or our generated dossier anchor."""
+    """Accept an allowlisted official source or our generated dossier page, with or without an anchor."""
     href = str(value or "")
     if href.startswith("https://"):
         return pulse_html.source_url(href, "bundestag-dip")
-    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+|vote-[A-Za-z0-9_-]+)", href):
+    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html(?:#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+|vote-[A-Za-z0-9_-]+))?", href):
         return href
     raise publication.PublicationStateError("unsafe bill timeline URL")
 
@@ -10331,6 +10436,11 @@ def render_bill_detail(
         else:
             label = pulse_html.esc(label)
         date_label = pulse_html.format_date(ref.get("protocol_date")) or "Datum nicht erfasst"
+        if ref.get("without_item"):
+            steps = ", ".join(ref.get("steps") or [])
+            parts = (date_label, pulse_html.esc(steps), pulse_html.esc(ref.get("pages") or ""), "kein Tagesordnungspunkt zugeordnet")
+            debates.append(f'<li><strong>{label}</strong><p>{" · ".join(part for part in parts if part)}</p></li>')
+            continue
         # Only TOP ids get the Tagesordnungspunkt term; Zusatzpunkt or
         # Einzelplan ids keep their own label.
         top_id = " ".join(str(ref.get("top_id") or "").split())
@@ -10341,6 +10451,22 @@ def render_bill_detail(
         else:
             top = pulse_html.esc(top_id)
         debates.append(f'<li><strong>{label}</strong><p>{date_label} · {top}</p></li>')
+
+    top_term = term("Tagesordnungspunkt", tip_id="plenarstellen-top")
+    open_debates = sum(bool(ref.get("without_item")) for ref in bill.get("protocol_refs") or [])
+    pages_note = "die Seiten des Protokolls, die DIP für die Beratung angibt, und führt zur Seite der Sitzung."
+    if open_debates == len(debates) and debates:
+        debates_intro = f"Keiner dieser Beratungen ist ein {top_term} zugeordnet. Jeder Eintrag nennt {pages_note}"
+    elif open_debates:
+        debates_intro = (
+            f"Ein Eintrag mit {top_term} führt zu der Stelle der Sitzung, an der dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. "
+            f"Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen. Ein Eintrag ohne Tagesordnungspunkt nennt {pages_note}"
+        )
+    else:
+        debates_intro = (
+            f"Jeder Eintrag verknüpft einen {top_term} einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. "
+            "Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen."
+        )
 
     vote_list = render_law_votes(bill.get("votes") or [])
     other_votes = render_law_votes(bill.get("other_votes") or [])
@@ -10357,6 +10483,20 @@ def render_bill_detail(
     authors = pulse_html.esc(", ".join(bill.get("introduced_by") or []) or "nicht erfasst")
     coverage_sentence = bill_coverage_sentence(bill, coverage)
     coverage_note = f"\n          <p>{pulse_html.esc(coverage_sentence)}</p>" if coverage_sentence else ""
+    if not bill.get("without_item"):
+        open_note = (
+            f"\n          <p>Bei {pulse_html.format_count(open_debates, 'Beratung', 'Beratungen')} im Plenum ist kein Tagesordnungspunkt zugeordnet. "
+            "Reden von dort können hier fehlen.</p>"
+        ) if open_debates else ""
+        speaker_html = f"""<p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>{coverage_note}{open_note}
+          <p>Angegeben ist die {term('Fraktion', tip_id='speaker-fraktion')} oder {term('Sprechrolle', tip_id='speaker-role')} im Protokoll. Die Reden am gemeinsamen Tagesordnungspunkt können mehrere Vorhaben betreffen.</p>
+          {speaker_list}"""
+    else:
+        where = " Die Seiten der Sitzungen sind unter „Beratungen im Plenum“ verlinkt." if debates else ""
+        speaker_html = (
+            "<p>Diesem Vorhaben ist in den erfassten Daten kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt; "
+            f"das heißt nicht, dass keine gehalten wurden.{where}</p>"
+        )
     sections = (("verlauf", "Verlauf"), ("plenarstellen", "Beratungen im Plenum"), ("redner", "Rednerinnen und Redner"),
                 ("abstimmungen", "Abstimmungen"), ("dokumente", "Dokumente"), ("quellen", "Quellen und Daten"))
     anchors = "".join(f'<a href="#{id}">{label}</a>' for id, label in sections)
@@ -10384,13 +10524,11 @@ def render_bill_detail(
       </section></div>
       <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
         <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          <p>Jeder Eintrag verknüpft einen {term("Tagesordnungspunkt", tip_id="plenarstellen-top")} einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.</p>
+          <p>{debates_intro}</p>
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>
-          <p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>{coverage_note}
-          <p>Angegeben ist die {term('Fraktion', tip_id='speaker-fraktion')} oder {term('Sprechrolle', tip_id='speaker-role')} im Protokoll. Die Reden am gemeinsamen Tagesordnungspunkt können mehrere Vorhaben betreffen.</p>
-          {speaker_list}
+          {speaker_html}
         </section>
         <section class="panel" id="abstimmungen"><h2>Abstimmungen</h2>
           <p>Hier sind nur verknüpfte {term('namentliche Abstimmungen', tip_id='vote-kind')} aufgeführt.</p>
@@ -10405,7 +10543,7 @@ def render_bill_detail(
           {related_html}
         </section>
         <section class="panel" id="quellen"><h2>Quellen und Daten</h2>
-          <p>DIP-Vorgang: {pulse_html.esc(bill.get('vorgang_id') or 'nicht erfasst')}. Die Übersicht zeigt nur die in den ausgewerteten Sitzungen verknüpften Quellen.</p>
+          <p>DIP-Vorgang: {pulse_html.esc(bill.get('vorgang_id') or 'nicht erfasst')}. Die Übersicht zeigt nur die in den erfassten Daten verknüpften Quellen.</p>
           <p><a href="../sources.html">Quellen und Methode</a> · {term('Gesetzgebung', tip_id='law-definition')}</p>
         </section>
       </div>

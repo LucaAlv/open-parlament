@@ -3,20 +3,25 @@ the Vorgang's DIP Vorgangstyp decides, not a keyword in its title."""
 
 from __future__ import annotations
 
-import re
-import copy
 import argparse
+import contextlib
+import copy
+import io
 import json
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import _support  # noqa: F401
+from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry
 from _page import Page
 from _site_store_fixture import build_site_store, persistable
 import build_site as build
+import derive
 import render_html as html
+import validate_dip_protocol as validator
 from features.votes import LinkedVotes
 from stable_ids import speech_occurrence_id, synthetic_rede_id
 
@@ -149,12 +154,12 @@ def write_browser_fixture(directory: Path) -> None:
 
 class PredicateTests(unittest.TestCase):
     def test_only_the_vorgangstyp_gesetzgebung_is_legislation(self) -> None:
-        self.assertTrue(build.is_gesetzgebung(GESETZ))
+        self.assertTrue(derive.is_gesetzgebung(GESETZ))
         for other in (ENTSCHLIESSUNG, ANTRAG, VERORDNUNG, WAHL, {}):
             with self.subTest(other.get("vorgangstyp")):
                 # The keyword test kept these through "Gesetz", "Grundgesetz" and
                 # "gesetzliche Krankenversicherung" in a title.
-                self.assertFalse(build.is_gesetzgebung(other))
+                self.assertFalse(derive.is_gesetzgebung(other))
 
 
 class CollectTests(unittest.TestCase):
@@ -504,6 +509,90 @@ class SourceDataTests(unittest.TestCase):
             "Rechtsausschuss (Aufhebung der Überweisung)",
             "Vermerk in DIP: Zusammengeführt mit 21/99",
         ])
+
+
+def bulk_folder(root: Path, *drucksachen: dict) -> Path:
+    """A folder of staged DIP lists (``dip_cache.BULK_DIRNAME``) with these Drucksachen."""
+    (root / "wp19").mkdir(parents=True)
+    listed = {"positions": [{"compact": doc} for doc in drucksachen]}
+    (root / "wp19" / "drucksachen-2021.json").write_text(json.dumps(listed), encoding="utf-8")
+    return root
+
+
+class LawWithoutAgendaItemTests(unittest.TestCase):
+    def lobbyregister(self, *entries: dict) -> dict:
+        draft = {"vorgang_id": LOBBYREGISTER, "dokumentnummer": "19/22179", "drucksachetyp": "Gesetzentwurf", "datum": "2020-09-08",
+                 "titel": "Lobbyregistergesetz", "herausgeber": "BT", "url": "https://dserver.bundestag.de/btd/19/221/1922179.pdf",
+                 "urheber": ["Fraktion der CDU/CSU", "Fraktion der SPD"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            bills = build.collect_bill_pages(list(entries), dip_bulk_dir=bulk_folder(Path(tmp), draft, dict(draft, vorgang_id="1", dokumentnummer="19/1")))
+        return {bill["vorgang_id"]: bill for bill in bills}[LOBBYREGISTER]
+
+    # Value: protects=a Gesetz DIP records in a stored sitting has a page also when no Tagesordnungspunkt lists it: title, each reading with date, sitting, pages and decision, a Nachtrag marked as one, and its Drucksachen from the staged DIP lists; fails_when=the page of the Lobbyregistergesetz (266665) is missing or loses one of them; why_new=906 of 2,420 Gesetze had no page; seam=none
+    def test_a_law_without_an_agenda_item_has_a_page_with_its_readings(self) -> None:
+        bill = self.lobbyregister(lobbyregister_entry())
+        page = Page(build.render_bill_detail(bill))
+        self.assertIn("Lobbyregistergesetz - LobbyRG", page.select("h1")[0].text())
+        self.assertEqual((bill["latest_date"], bill["latest_step"]), ("2021-03-25", "3. Beratung"))
+        rows = page.select('section[id="verlauf"]')[0].select("li")
+        steps = [(event["kind"], [line.text() for line in row.select("p")]) for event, row in zip(bill["events"], rows, strict=True)]
+        decision = "Beschluss laut DIP: Annahme in Ausschussfassung (19/22179, 19/27922), S. 27602B"
+        self.assertEqual(steps, [
+            ("3. Beratung", [decision, "BT-PlPr. 19/218, S. 27602B"]),
+            ("2. Beratung", [decision, "BT-PlPr. 19/218, S. 27594A–27602D"]),
+            ("2. Beratung", ["In DIP als Nachtrag geführt", "BT-PlPr. 19/218, S. 27672D–27677A"]),
+            ("Gesetzentwurf", ["Lobbyregistergesetz", "BT-Drs. 19/22179"]),
+        ])
+        self.assertIn("https://dserver.bundestag.de/btp/19/19218.pdf#P.27594", page.links())
+        self.assertIn("Fraktion der CDU/CSU, Fraktion der SPD", page.select('section[id="dokumente"]')[0].text())
+
+    # Value: protects=the page names the missing Tagesordnungspunkt as the reason why no Reden stand there, never a count of 0, links the sitting's Dossier, and the overview row says the same; fails_when=a law with nine Reden reads "0 Reden", "Erfasste Personen: 0" or "Keine Reden"; why_new=an unassigned law used to have no page, so no text for it existed; seam=none
+    def test_it_says_why_no_reden_are_listed_and_never_counts_zero(self) -> None:
+        bill = self.lobbyregister(lobbyregister_entry())
+        markup = build.render_bill_detail(bill)
+        page = Page(markup)
+        speakers = page.select('section[id="redner"]')[0].text()
+        self.assertIn("kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt", speakers)
+        for absent in ("0 Reden", "Personen: 0", "Keine Reden", "Ada Example"):
+            self.assertNotIn(absent, page.text())
+        debates = page.select('section[id="plenarstellen"]')[0]
+        [row] = debates.select("li")
+        self.assertEqual(re.sub(r"\s+", " ", row.text()).strip(),
+                         "BT-PlPr. 19/218 25.03.2021 · 2. Beratung, 3. Beratung · S. 27594A–27602D · kein Tagesordnungspunkt zugeordnet")
+        self.assertEqual(row.links(), ["../protocols/plenarprotokoll-19-218.html"])
+        overview = Page(build.render_bills_index([bill])).select("article")[0].text()
+        self.assertIn("1 Beratung im Plenum · 0 namentliche Abstimmungen · kein Tagesordnungspunkt zugeordnet", overview)
+
+    # Value: protects=when a later run assigns the reading to a Tagesordnungspunkt, the page gains the link, the TOP and its Reden with no other change, and a third reading on the pages of the assigned second one is no separate Beratung; fails_when=the law keeps two entries for one debate or the note stays; why_new=the assignment of DIP positions is being extended; seam=none
+    def test_a_later_assignment_turns_the_page_into_a_full_one(self) -> None:
+        entry_ = lobbyregister_entry()
+        report = entry_["report"]
+        report["agenda_items"][0]["api"]["positions"] = [validator.compact_position(report["api_records"]["vorgangspositionen"][0])]
+        bill = self.lobbyregister(entry_)
+        page = Page(build.render_bill_detail(bill))
+        [row] = page.select('section[id="plenarstellen"]')[0].select("li")
+        self.assertIn("../protocols/plenarprotokoll-19-218.html#top-7", row.links())
+        self.assertIn("Ada Example", page.select('section[id="redner"]')[0].text())
+        self.assertNotIn("kein Tagesordnungspunkt zugeordnet", page.text())
+        self.assertEqual([event["kind"] for event in bill["events"] if event["kind"].endswith("Beratung")], ["3. Beratung", "2. Beratung", "2. Beratung"])
+
+    # Value: protects=a law with one reading on a Tagesordnungspunkt and one without keeps the Reden of the first and says that Reden of the other can be missing; fails_when=the second reading vanishes, or the list of speakers looks complete; why_new=655 laws with a page gain such a reading; seam=none
+    def test_a_law_with_one_unassigned_reading_says_reden_can_be_missing(self) -> None:
+        sitting = entry([dict(GESETZ, vorgang_id=LOBBYREGISTER)], DOCS, number="19/174", date="2020-09-11")
+        sitting["report"]["agenda_items"][0].update(xml_speech_count=1, xml_speakers=[{"rede_id": "ID1", "speaker": {"display_name": "Bruno Beispiel"}, "char_count": 10}])
+        page = Page(build.render_bill_detail(self.lobbyregister(sitting, lobbyregister_entry())))
+        self.assertEqual(len(page.select('section[id="plenarstellen"]')[0].select("li")), 2)
+        speakers = page.select('section[id="redner"]')[0].text()
+        self.assertIn("Bruno Beispiel", speakers)
+        self.assertIn("Bei 1 Beratung im Plenum ist kein Tagesordnungspunkt zugeordnet. Reden von dort können hier fehlen.", speakers)
+
+    # Value: protects=a build without the staged DIP lists still writes the pages and says what they lack; fails_when=the missing folder raises, or the Drucksachen vanish without a word; why_new=the folder is optional and gitignored; seam=stderr
+    def test_without_the_staged_lists_the_page_stands_and_the_build_warns(self) -> None:
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            [bill] = build.collect_bill_pages([lobbyregister_entry()], dip_bulk_dir=Path("/nonexistent/dip-bulk"))
+        self.assertIn("Keine Dokumente in den erfassten Daten verknüpft.", build.render_bill_detail(bill))
+        self.assertRegex(stderr.getvalue(), r"warning: \[bills\] 1 .*dip-bulk.*prefetch_dip_bulk\.py")
 
 
 class PageTests(unittest.TestCase):

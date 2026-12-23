@@ -72,6 +72,21 @@ def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str,
     return found
 
 
+def bulk_vorgang_drucksachen(bulk_dir: Path, wanted: Collection[str]) -> dict[str, list[dict[str, Any]]]:
+    """The Drucksachen the staged lists give the Vorgang ids ``wanted``, oldest
+    first, in ``compact_drucksache_position``'s shape."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for path in sorted(bulk_dir.glob("wp*/drucksachen-*.json")):
+        for position in _read(path).get("positions") or []:
+            drucksache = position.get("compact") or {}
+            vorgang_id = str(drucksache.get("vorgang_id") or "")
+            if vorgang_id in wanted:
+                found.setdefault(vorgang_id, []).append(drucksache)
+    for drucksachen in found.values():
+        drucksachen.sort(key=lambda drucksache: str(drucksache.get("datum") or ""))
+    return found
+
+
 @dataclass
 class DipCache:
     output_dir: Path

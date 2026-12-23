@@ -667,6 +667,15 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
     return procedures, lead
 
 
+def is_gesetzgebung(position: Mapping[str, Any]) -> bool:
+    """Whether a Vorgangsposition belongs to a Gesetzgebung, the only legislation
+    (CONTEXT.md): DIP's Vorgangstyp says so. An Entschließungsantrag or Antrag
+    that accompanies one is its own Vorgang, and a Rechtsverordnung is none even
+    when the Bundestag must consent to it. A keyword test would also keep
+    anything mentioning "Grundgesetz" or "gesetzliche Krankenversicherung"."""
+    return str(position.get("vorgangstyp") or "") == "Gesetzgebung"
+
+
 #: DIP's Vorgangstyp of an Entschließungsantrag. It is an unselbständige Vorlage
 #: (§ 75 Abs. 2 Buchstabe c GOBT): moved to a Gesetzentwurf, a Regierungserklärung
 #: or the like, and debated with it, so it does not make a second subject.

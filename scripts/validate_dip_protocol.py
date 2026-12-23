@@ -3935,6 +3935,23 @@ def compact_position(position: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The raw Gesetzgebung positions DIP records for the sitting that ``report``
+    assigns to none of its Tagesordnungspunkte, in DIP's order. A position a later
+    run assigns leaves this list and stands on its item."""
+    assigned = {
+        str(position.get("id"))
+        for item in report.get("agenda_items") or []
+        for position in (item.get("api") or {}).get("positions") or []
+    }
+    return [
+        position
+        for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
+        if isinstance(position, dict) and derive.is_gesetzgebung(position)
+        and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+    ]
+
+
 def compact_activity(activity: dict[str, Any]) -> dict[str, Any]:
     fundstelle = activity.get("fundstelle") or {}
     return {

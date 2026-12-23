@@ -9,6 +9,8 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import persist_store as pulse_store
+import validate_dip_protocol as validator
+from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry
 from _support import FIXTURES
 
 
@@ -265,6 +267,28 @@ class PersistReportTests(unittest.TestCase):
                 self.assertEqual([tuple(row) for row in rows],
                                  [("T1", "pos-1", 1), ("T2", "pos-9", 1), ("T2", "pos-1", 2), ("T3", "pos-1", 1)])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM proceeding_positions").fetchone()[0], 2)
+
+    # Value: protects=a Gesetz DIP records in a stored sitting is in the store with its readings, protocol and pages, also when no Tagesordnungspunkt lists it, and a later assignment adds the link to the same rows; fails_when=the readings of the Lobbyregistergesetz (266665) are dropped with the unassigned positions, or the second persist doubles them; why_new=906 of 2,420 Gesetze of WP 18 to 21 had no row; seam=persist_report to SQL
+    def test_a_law_without_an_agenda_item_keeps_its_readings(self):
+        report = lobbyregister_entry()["report"]
+        antrag = {**report["api_records"]["vorgangspositionen"][0], "id": "1", "vorgang_id": "9", "vorgangstyp": "Antrag"}
+        report["api_records"]["vorgangspositionen"] += [antrag, None, "junk", {"vorgangstyp": "Gesetzgebung"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            pulse_store.persist_report(conn, report)
+            positions = "SELECT id, proceeding_id, position_type, document_number, page_start, page_end, activity_count FROM proceeding_positions ORDER BY id"
+            stored = [("589007", LOBBYREGISTER, "2. Beratung", "19/218", "27594", "27602", 9),
+                      ("589008", LOBBYREGISTER, "3. Beratung", "19/218", "27602", "27602", 0),
+                      ("589266", LOBBYREGISTER, "2. Beratung", "19/218", "27672", "27677", 23)]
+            self.assertEqual([tuple(row) for row in conn.execute(positions)], stored)
+            self.assertEqual([(row["id"], row["proceeding_type"]) for row in conn.execute("SELECT * FROM proceedings")], [(LOBBYREGISTER, "Gesetzgebung")])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM agenda_item_positions").fetchone()[0], 0)
+
+            report["agenda_items"][0]["api"]["positions"] = [validator.compact_position(report["api_records"]["vorgangspositionen"][0])]
+            pulse_store.persist_report(conn, report)
+            self.assertEqual([tuple(row) for row in conn.execute(positions)], stored)
+            self.assertEqual([row[0] for row in conn.execute("SELECT proceeding_position_id FROM agenda_item_positions")], ["589007"])
 
     def test_persist_report_writes_expected_graph_and_is_idempotent(self) -> None:
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
