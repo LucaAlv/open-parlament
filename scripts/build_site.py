@@ -2560,7 +2560,7 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     number = normalized_document_number(protocol.get("dokumentnummer")) or ""
     if protocol.get("reviewed_digest") != reviewed_units.sitting_digest(number):
         causes.append("reviewed")
-    if summary.get("vote_inputs_version") != vote_links.INPUTS_VERSION:
+    if vote_links.predates_inputs(report):
         causes.append("votes")
     if summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
         causes.append("cut")
@@ -2575,7 +2575,7 @@ def place_cached_votes(report: dict[str, Any]) -> None:
     or flag that does not fit it yet is passed over; the placement after the
     re-parse (``reparse_cached_xml``) applies and checks every entry, and no stale
     report reaches the store (``require_parsed_reports``)."""
-    vote_links.attribute_votes(report, skip_unfit="votes" in stale_causes(report))
+    vote_links.attribute_votes(report, skip_unfit=vote_links.predates_inputs(report))
 
 
 def unparsed_reports(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:

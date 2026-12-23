@@ -75,6 +75,13 @@ STEPS = ("none", "match", "call", "einzelplan", "narrowed")
 INPUTS_VERSION = 2
 
 
+def predates_inputs(report: Mapping[str, Any]) -> bool:
+    """Whether ``report`` was parsed before the rule read what it reads now
+    (``INPUTS_VERSION``). Until its re-parse it can lack links a reviewed entry
+    judges, so whoever reads it as cached passes ``skip_unfit``."""
+    return (report.get("validation_summary") or {}).get("vote_inputs_version") != INPUTS_VERSION
+
+
 class TopLink(NamedTuple):
     """A vote's TOPs: {position of the TOP in the report's items: basis}, and
     the step (``STEPS``) that decided them."""

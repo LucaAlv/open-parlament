@@ -189,6 +189,19 @@ class PageTests(unittest.TestCase):
             text = page.render_html(report)
         self.assertIn("Die Zuordnung zu T1 (Abschnitt 1 von 2: „TOP 1 Beratung Testgesetz“) ist nicht sicher geprüft", text)
 
+    # Value: protects=a plain --offline build renders a report that still waits for its re-parse, though a reviewed drop fits only what the current parse reads; fails_when=the page looks the entries up strictly, so the first build after an update stops on 18/42 and 19/154 and tells the operator to delete a right entry; why_new=Greptile found the stop in the ship review of the printed Drucksachen; seam=reviewed_vote_links.using
+    def test_a_report_that_waits_for_its_re_parse_renders_without_the_drop_that_does_not_fit_yet(self) -> None:
+        early = entry(top_id="T2", heading_starts="TOP 2 Fragestunde", page_start=103)
+        report = fixture_report()
+        with reviewed.using([early, entry(**FLAG)]):
+            with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
+                page.render_html(copy.deepcopy(report))
+            report["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION - 1
+            build.place_cached_votes(report)
+            text = page.render_html(report)
+        self.assertEqual(text.count("vote-state-note vote-link-review"), 1)
+        self.assertIn("Die Zuordnung zu T1 ist nicht sicher geprüft", text)
+
     # Value: protects=a dropped link leaves the bill page of the TOP's Vorgang (plan section 9); fails_when=the bill page reads the vote from a placement the drop did not reach; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_drop_removes_the_vote_from_the_bill_page(self) -> None:
         for entries, expected in (([], ["12345"]), ([entry()], [])):

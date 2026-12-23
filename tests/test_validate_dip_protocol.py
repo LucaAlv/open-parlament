@@ -472,6 +472,9 @@ class PrintedDrucksachenTests(unittest.TestCase):
         self.assertEqual(self.printed('<p klasse="T_NaS">Beratung</p><p klasse="T_Drs">Drucksachen 18/1234, 18/1235</p>'
                                       '<p klasse="T_fett">Drucksache 18/1300</p>'),
                          [("18/1234", None), ("18/1235", None), ("18/1300", None)])
+        # Printed again in a later line, in another spelling: still one entry.
+        self.assertEqual(self.printed('<p klasse="T_Drs">Drucksachen 18/1234, 18/1235</p><p klasse="T_Drs">Drucksache 18/01234</p>'),
+                         [("18/1234", None), ("18/1235", None)])
 
     # Value: protects=a Drucksache a TOP both prints and links is one entry with its link, wherever under the TOP the link stands; fails_when=the plain number is kept beside or instead of a link in a later line or directly under the TOP; why_new=the coverage audit of the ship run removed the rule and no test failed; seam=parse_protocol_xml
     def test_a_number_both_linked_and_printed_is_one_entry_with_the_link(self) -> None:

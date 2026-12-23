@@ -3575,8 +3575,9 @@ def render_html(
         report, cache, votes_component_ctx["vote_contexts"]
     )
     # The reviewed drops and flags of the sitting's vote links, which each vote's panel names.
+    # A plain --offline build also renders a report that waits for its re-parse, placed the same way (place_cached_votes).
     link_reviews: dict[str, list[Any]] = {}
-    for review in vote_links.reviewed_links(report)[1]:
+    for review in vote_links.reviewed_links(report, skip_unfit=vote_links.predates_inputs(report))[1]:
         link_reviews.setdefault(review.entry.vote_id, []).append(review)
     votes_component_ctx["link_reviews"] = link_reviews
     stats_by_index = {item["index"]: item_stats(item, protocol) for item in items}
