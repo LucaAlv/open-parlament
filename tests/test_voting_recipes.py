@@ -214,6 +214,13 @@ class VotingRecipeTests(unittest.TestCase):
                 self.assertIn("nach der Berichtigung aus den MdB-Stammdaten", columns[name])
                 self.assertNotIn("laut Abstimmungsliste", columns[name])
 
+    # Value: protects=the caveat speaks of r9's counts, not of the dataset, which does hold reasons: Marieluise Beck explains her Ja
+    #   in vote 380 in a stored Erklärung zur Abstimmung; fails_when=a text says the reasons are not in the data; why_new=r9; seam=none
+    def test_r9_does_not_say_the_dataset_holds_no_reasons(self) -> None:
+        caveat = build.RECIPES_BY_ID["r9-einheitliche-stimmen"]["caveat"]
+        self.assertIn("Warum ein Mitglied anders als die übrigen stimmte oder keine Stimme abgab, zeigen diese Zahlen nicht.", caveat)
+        self.assertNotIn("nicht in den Daten", caveat)
+
 
 if __name__ == "__main__":
     unittest.main()

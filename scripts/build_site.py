@@ -4898,7 +4898,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Je mehr Mitglieder abstimmen, desto eher stimmt eines anders: einheitlich_prozent lässt sich zwischen einer "
             "großen Fraktion und einer kleinen Gruppe nicht direkt vergleichen; wie_mehrheit_prozent, der Anteil der einzelnen "
             "Stimmen, die dem Mehrheitsvotum entsprachen, hängt weniger davon ab. Warum ein Mitglied anders als die übrigen "
-            "stimmte oder keine Stimme abgab, steht nicht in den Daten. "
+            "stimmte oder keine Stimme abgab, zeigen diese Zahlen nicht. "
             + _SELECTION_CAVEAT
         ),
         "method": (
