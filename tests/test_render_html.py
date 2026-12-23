@@ -863,6 +863,28 @@ class TopWordingTests(unittest.TestCase):
                     "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken", "Rundfunk stärken"])
                 self.assertNotIn("ZP 2", head.text())
 
+    # Value: protects=an item printed without a marker is not shown inside the item before it, whose Drucksache ended it, while a report on the same bill stays; fails_when=only a bold title ends an item; why_new=18/158 TOP 26 showed seven Sammelübersichten under "a)", 19/218 five motions under "28"; seam=render_html
+    def test_a_drucksache_ends_an_item_and_a_report_on_it_does_not_start_one(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "a) Beratung des Antrags der Fraktion DIE LINKE"), ("T_NaS", "Voreilige Neuzulassung von Glyphosat stoppen"),
+            ("T_Drs", "Drucksache 18/7675"),
+            ("T_NaS", "Beratung der Beschlussempfehlung des Petitionsausschusses"), ("T_NaS", "Sammelübersicht 282 zu Petitionen"),
+            ("T_Drs", "Drucksache 18/7552"),
+            ("T_NaS", "Zweite und dritte Beratung des Entwurfs eines Steuergesetzes"), ("T_Drs", "Drucksache 18/7553"),
+            ("T_NaS", "Beschlussempfehlung und Bericht des Finanzausschusses"), ("T_Drs", "Drucksache 18/7554"),
+            ("T_NaS", "Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung"), ("T_Drs", "Drucksache 18/7555"),
+            ("T_fett", "Wahl der Mitglieder des Beirats"), ("T_Drs", "Drucksache 18/7556"),
+            ("T_fett", "Wahl der Mitglieder des Kuratoriums"), ("T_Drs", "Drucksache 18/7557"),
+            ("T_NaS", "(Schluss: 22.23 Uhr)")))
+        self.assertEqual([m.text() for m in head.select(".top-marker")], ["a)"])
+        self.assertEqual(self._parts(head), [
+            "Beratung des Antrags der Fraktion DIE LINKE Voreilige Neuzulassung von Glyphosat stoppen",
+            "Beratung der Beschlussempfehlung des Petitionsausschusses Sammelübersicht 282 zu Petitionen",
+            "Zweite und dritte Beratung des Entwurfs eines Steuergesetzes "
+            "Beschlussempfehlung und Bericht des Finanzausschusses "
+            "Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung",
+            "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums", "(Schluss: 22.23 Uhr)"])
+
     # Value: protects=the tabs the Protokoll prints decide what stands under a – or an a); fails_when=an unmarked paragraph stays in the entry before it although it is printed further left; why_new=37 of 5,987 unmarked paragraphs in tabbed TOPs stand elsewhere without them, and every newer protocol prints tabs; seam=render_html
     def test_the_printed_tabs_decide_what_belongs_to_an_entry(self) -> None:
         head, _ = self._head((
@@ -897,6 +919,7 @@ class TopWordingTests(unittest.TestCase):
             ("T_NaS", "- zu dem Antrag", "-"), ("T_fett", "b) Einzelplan 19", "b)"),
             ("T_NaS", "17. Juni 1953 – Für Freiheit", None), ("T_fett", "15. Entwicklungspolitischer Bericht", None),
             ("T_fett", "20-Jahres-Bilanz der Bahnreform", None), ("T_fett", "– Einzelplan 20 –", None),
+            ("T_NaS", "– Zweite und dritte Beratung des Entwurfs – Einziehung von Taterträgen –", "–"),
             ("T_NaS", "\t\thier:\tEinzelplan 08", None),
         )
         for klasse, text, marker in cases:

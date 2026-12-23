@@ -2469,12 +2469,16 @@ def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | Non
 #: What a heading paragraph opens with. The marker is a sub-item's letter ("a)", "4 a)",
 #: "ZP 2 b)") or the number of a whole item ("ZP 2", "22 Beratung …"); other numbers belong
 #: to the text ("17. Juni 1953", "15. Bericht …"). A dash opens an entry inside a
-#: sub-item, but "– Einzelplan 20 –" is a title between dashes.
+#: sub-item, but "– Einzelplan 20 –" is a title between dashes, unless it opens a reading.
 _TOP_MARKER = re.compile(
     r"(?P<marker>(?:ZP ?\d+\.?|(?:\d+|[IVX]+)\.?"
     r"(?= ?(?:[a-z]{1,4}\)|–|- |(?:Beratung|Erste|Zweite|Dritte|Wahlvorschlag)\b)))?"
-    r" ?(?:[a-z]{1,4}\))?) ?(?P<dash>(?:–|-(?= ))(?!.*[–-]$))? ?"
+    r" ?(?:[a-z]{1,4}\))?) ?(?P<dash>(?:–|-(?= ))(?:(?= ?(?:Erste|Zweite|Dritte)\b)|(?!.*[–-]$)))? ?"
 )
+
+#: What still belongs to an item after its Drucksache: the report on it, what it is about, and
+#: the rest of the committees it goes to. Anything else opens the next item.
+_TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|Stellungnahme\b|Ausschuss für\b")
 
 #: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
 TOP_TITLE_CHARS = 140
@@ -2499,18 +2503,22 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     part: dict[str, Any] | None = None
     entry: dict[str, Any] | None = None
     part_column = entry_column = entries = 0
-    after_subject = False
+    after_subject = after_reference = False
     for paragraph in paragraphs:
         if paragraph["klasse"] not in classes:
             if "NaS" in paragraph["klasse"]:
                 # The opener of another item, which ``heading`` leaves out ("ZP 2 Beratung …"):
                 # its title follows, and must not stand under the item before it.
                 part = None
+            elif "Drs" in paragraph["klasse"]:
+                after_reference = True
             continue
         subject = paragraph["klasse"] == "T_fett"
         text = derive.clean_text(paragraph["text"])
         match = _TOP_MARKER.match(text)
         marker, dash = match["marker"].strip(), match["dash"]
+        # Some protocols print a Drucksache in T_fett too: a reference, not a subject.
+        reference = bool(re.match(r"Drucksachen? \d", text))
         # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
         # almost none (0), 20 only some: there a paragraph leaves an entry once the
         # entry has its title, or once it can report on several.
@@ -2520,6 +2528,8 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
                 entry = None
             if 0 < column < part_column or (after_subject and not subject and not entry):
                 part = None
+            if after_reference and not reference and not _TOP_SAME_ITEM.match(text):
+                part = None
         if marker or not part:
             part, entry, entries = {"marker": marker, "content": []}, None, 0
             part_column = column - bool(dash) if marker else 0
@@ -2528,11 +2538,10 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
             entry, entry_column, entries = {"marker": dash, "content": []}, column, entries + 1
             part["content"].append(entry)
         (entry or part)["content"].append({
-            # Some protocols print a Drucksache in T_fett too: a reference, not a subject.
-            "subject": subject and not re.match(r"Drucksachen? \d", text),
+            "subject": subject and not reference,
             "text": text[match.end():],
         })
-        after_subject = subject
+        after_subject, after_reference = subject, reference
     return parts
 
 
