@@ -6193,13 +6193,7 @@ def enrich_with_api(
             f"Roll-call details: {len(roll_call_cache)} vote(s) fetched "
             f"({2 * len(roll_call_cache)} requests), {len(unmatched_candidates)} candidate(s) matched no TOP."
         )
-    if roll_call_candidates and not attributed_vote_ids:
-        warnings.append("Für dieses Sitzungsdatum wurden namentliche Abstimmungen gefunden, aber keine passte per Drucksachennummer oder Titel zu einem TOP.")
-    elif unmatched_candidates:
-        warnings.append(
-            f"{len(unmatched_candidates)} von {len(roll_call_candidates)} namentlichen Abstimmungen dieses Sitzungsdatums "
-            "passten per Drucksachennummer oder Titel zu keinem TOP."
-        )
+    warnings.extend(vote_links.unmatched_warnings(len(unmatched_candidates), len(candidate_by_id)))
     if unmatched_candidates:
         for candidate in unmatched_candidates:
             print(

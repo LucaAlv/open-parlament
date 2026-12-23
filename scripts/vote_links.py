@@ -370,12 +370,53 @@ def _vote_order(report: Mapping[str, Any], votes: Mapping[str, Any]) -> list[str
     return ordered + [vote_id for vote_id in votes if vote_id not in named]
 
 
+_NO_VOTE_MATCHED = ("Für dieses Sitzungsdatum wurden namentliche Abstimmungen gefunden, aber keine passte per "
+                    "Drucksachennummer oder Titel zu einem TOP.")
+_SOME_UNMATCHED = "namentlichen Abstimmungen dieses Sitzungsdatums passten per Drucksachennummer oder Titel zu keinem TOP."
+
+
+def unmatched_warnings(unmatched: int, candidates: int) -> list[str]:
+    """What a Dossier says about the listed votes of its sitting that no TOP
+    matched: one sentence, or none."""
+    if not unmatched:
+        return []
+    return [_NO_VOTE_MATCHED if unmatched == candidates else f"{unmatched} von {candidates} {_SOME_UNMATCHED}"]
+
+
+def _restate_unmatched(report: dict[str, Any]) -> None:
+    """Make what the acquisition recorded about votes without a TOP (ids, count,
+    warning) fit where the votes sit now: the rule, a reviewed entry or a heading
+    can have changed since. A candidate whose details were never fetched has no
+    vote to place and keeps its record. A report without candidates (a build that
+    did not scan the list) keeps the count it carried from the earlier scan."""
+    records = report.get("api_records") or {}
+    candidates = list(dict.fromkeys(derive.vote_identity(vote) for vote in records.get("roll_call_vote_candidates") or []))
+    recorded = records.get("unmatched_roll_call_vote_ids")
+    if not candidates or recorded is None:
+        return
+    under_a_top = {derive.vote_identity(vote) for item in report.get("agenda_items") or [] for vote in derive.item_votes(item)}
+    sitting = {derive.vote_identity(vote) for vote in report.get("sitting_votes") or []}
+    unmatched = [vote_id for vote_id in candidates
+                 if vote_id not in under_a_top and (vote_id in sitting or vote_id in recorded)]
+    if set(unmatched) == set(recorded):
+        return
+    records["unmatched_roll_call_vote_ids"] = unmatched
+    report.setdefault("validation_summary", {})["unmatched_roll_call_vote_count"] = len(unmatched)
+    warnings = list(report.get("warnings") or [])
+    old = [warning == _NO_VOTE_MATCHED or warning.endswith(_SOME_UNMATCHED) for warning in warnings]
+    at = old.index(True) if True in old else len(warnings)
+    kept = [None if stale else warning for warning, stale in zip(warnings, old)]
+    kept[at:at] = unmatched_warnings(len(unmatched), len(candidates))
+    report["warnings"] = [warning for warning in kept if warning is not None]
+
+
 def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None = None) -> dict[str, Any]:
     """Place every vote of ``report`` under the TOPs ``links`` gives it and the
     rest in ``report["sitting_votes"]``, each list in ``_vote_order``. A copy
     already in the right place stays as it is, so a replay that keeps a link
     changes nothing; a new place gets the vote's first copy itself (``report_votes``),
     as the online run puts one fetched vote under every TOP it links to.
+    What the report says about votes without a TOP follows (``_restate_unmatched``).
     ``placed`` is ``links(report)`` when the caller has run the rule already
     (the online run, over the list candidates); it must cover every vote.
     Returns ``report``."""
@@ -394,6 +435,7 @@ def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None
     sitting = [existing.get(vote_id) or votes[vote_id] for vote_id in order if not placed[vote_id]]
     if sitting or "sitting_votes" in report:
         report["sitting_votes"] = sitting
+    _restate_unmatched(report)
     return report
 
 
