@@ -400,6 +400,19 @@ class ReviewParagraphTests(unittest.TestCase):
         sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
         self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
 
+    # Value: protects=DATA.md does not file a link a restored heading made in an old sitting (18/30, vote 261) under the later sittings; fails_when=its source counts as a later sheet or as nothing; why_new=docs/source-errors.md E20; seam=none
+    def test_the_paragraph_names_the_links_of_restored_headings_apart(self) -> None:
+        import build_site as b
+
+        restored = [raw(source="source-errors E20", reviewer="Claude Opus 5.6 (one reader, 2026-12-23)")]
+        text = b.vote_link_review_paragraph(reviewed.check({"entries": restored}))
+        self.assertIn("Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, wurde 1 neue "
+                      "Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("später hinzugekommene", text)
+        two = b.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E20")]}))
+        self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
+        self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:
         import build_site as b

@@ -5761,7 +5761,8 @@ VOTE_LINK_SAMPLE_SOURCE = "sheet 2026-11-21"
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
-    links the rule change added and those reviewed for sittings added later, all
+    links the rule change added, those a heading the parser had missed added
+    (docs/source-errors.md, E20) and those reviewed for sittings added later, all
     counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
     later = [entry for entry in entries if entry.source.startswith("sheet ") and entry.source != VOTE_LINK_SAMPLE_SOURCE]
@@ -5769,6 +5770,7 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
     added = sum(1 for entry in entries if entry.source == "plan vote-pr-c")
+    restored = [entry for entry in entries if entry.source == "source-errors E20"]
     ruled = sum(by_pattern.values())
     patterns = ", ".join(f"{pattern} {count}" for pattern, count in sorted(by_pattern.items()))
     text = (f"Vor der Veröffentlichung wurden {len(sheet)} Verknüpfungen einer Stichprobe einzeln gegen Protokoll und DIP "
@@ -5781,6 +5783,11 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     if added:
         text += (f" Die Regeländerung band {added} Verknüpfungen neu, die nicht als Zeile in der Stichprobe standen; "
                  "jede wurde im Protokoll gelesen und ist als richtig geprüft.")
+    if restored:
+        restored_right = sum(1 for entry in restored if entry.verdict == "right")
+        links = "wurde 1 neue Verknüpfung" if len(restored) == 1 else f"wurden {len(restored)} neue Verknüpfungen"
+        text += (f" Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, {links} geprüft, "
+                 f"gelesen von einem KI-Agenten (Claude Opus): {restored_right} richtig, {len(restored) - restored_right} falsch.")
     if later:
         later_right = sum(1 for entry in later if entry.verdict == "right")
         text += (f" Für später hinzugekommene Sitzungen wurden {len(later)} Verknüpfungen ebenso geprüft, gelesen von einem "

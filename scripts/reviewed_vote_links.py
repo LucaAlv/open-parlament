@@ -62,7 +62,7 @@ ENTRY_KEYS = frozenset({
     "verdict", "pattern", "action", "note", "evidence", "reviewer", "source",
 })
 _PROTOCOL_RE = re.compile(r"[1-9][0-9]/[1-9][0-9]{0,2}")
-_SOURCE_RE = re.compile(r"(?:sheet (\d{4}-\d{2}-\d{2})|plan vote-pr-c)")
+_SOURCE_RE = re.compile(r"(?:sheet (\d{4}-\d{2}-\d{2})|plan vote-pr-c|source-errors E20)")
 _TEXT_LIMIT = 4000
 
 
@@ -165,7 +165,7 @@ def check(data: Any, where: str = PATH.name) -> list[Entry]:
         source = _text(raw, "source", label, empty=False)
         dated = _SOURCE_RE.fullmatch(source)
         if not dated:
-            raise ReviewedVoteLinksError(f"{label}: source {source!r} is neither 'sheet YYYY-MM-DD' nor 'plan vote-pr-c'")
+            raise ReviewedVoteLinksError(f"{label}: source {source!r} is none of 'sheet YYYY-MM-DD', 'plan vote-pr-c' and 'source-errors E20'")
         if action in ACTING_ACTIONS and not dated.group(1):
             raise ReviewedVoteLinksError(
                 f"{label}: a {action} entry needs the date of its review, which the vote page names: source 'sheet YYYY-MM-DD'")
