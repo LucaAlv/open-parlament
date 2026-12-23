@@ -312,6 +312,30 @@ class ListTests(unittest.TestCase):
             self.assertEqual(root.one(data_component="result-count")["aria-live"], "polite")
 
 
+class TextPageTests(unittest.TestCase):
+    """The parts of a long text page (DESIGN.md Long text pages)."""
+
+    def test_a_list_stands_between_paragraphs_and_keeps_its_place(self) -> None:
+        body = parse(lists.prose(["Vorher:", lists.Bullets(["eins", "zwei"]), "Nachher."])).one(data_component="prose")
+        self.assertEqual([(child.tag, child.text()) for child in body.children], [("p", "Vorher:"), ("ul", "eins zwei"), ("p", "Nachher.")])
+        self.assertEqual([item.text() for item in body.one("ul").all("li")], ["eins", "zwei"])
+
+    def test_a_section_can_be_linked_and_a_contents_list_links_it(self) -> None:
+        section = parse(lists.section("Wer <fragt>", lists.prose(["Text"]), anchor="wer")).one("section")
+        self.assertEqual((section["id"], section.one("h2").text(), section.one("p").text()), ("wer", "Wer <fragt>", "Text"))
+        self.assertNotIn("id", parse(lists.section("x", lists.prose(["y"]))).one("section").attributes)
+        contents = parse(lists.contents([("Wer <fragt>", href("#wer")), ("Wann", href("#wann"))])).one(data_component="contents")
+        self.assertEqual([(link["href"], link.text()) for link in contents.all("a")], [("#wer", "Wer <fragt>"), ("#wann", "Wann")])
+        self.assertEqual(contents["role"], "list")  # Safari drops the list otherwise, once its bullets are hidden
+
+    def test_a_legal_basis_names_every_reference(self) -> None:
+        line = parse(provenance.legal_basis([PAGE, Reference("§ 1 Beispielordnung")])).one(data_component="legal-basis")
+        self.assertEqual(line.text(), f"Rechtsgrundlage: {PAGE.text} · § 1 Beispielordnung")
+        self.assertEqual([link.text() for link in line.all("a")], [PAGE.text])
+        with self.assertRaises(ValueError):
+            provenance.legal_basis([])
+
+
 class TableTests(unittest.TestCase):
     COLUMNS = [tables.Column("Fraktion"), tables.Column("Reden", numeric=True)]
 
@@ -379,7 +403,8 @@ def examples() -> dict[str, Html]:
         "tally": lists.tally("SPD", 12, "Rede", "Reden", scale=10), "share": lists.share_line("x", 1, 2, "x"),
         "share of a Fraktion": lists.share_line("SPD", 1, 2, "x", fraktion=True), "outcome": lists.outcome_word("x"),
         "tags": lists.tag_list("x", ["y"]), "result count": lists.result_count(1, "x", "y"), "facts": lists.fact_list([("x", "y")]),
-        "prose": lists.prose(["x"]), "table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)]),
+        "prose": lists.prose(["x"]), "prose with a list": lists.prose(["x", lists.Bullets(["y"])]), "contents": lists.contents([("x", href("#y"))]),
+        "section": lists.section("x", lists.prose(["y"]), anchor="z"), "legal basis": provenance.legal_basis([PAGE, PAGE]), "table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)]),
         "wide table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)], wide=True),
         "button": controls.button("x"), "primary button": controls.button("x", primary=True),
         "button row": controls.button_row("x", [controls.button("y", pressed=True)]),
@@ -437,6 +462,7 @@ class SharedRuleTests(unittest.TestCase):
             lists.tally(hostile, 1, hostile, hostile), lists.share_line(hostile, 1, 1, hostile), lists.tag_list(hostile, [hostile]),
             lists.fact_list([(hostile, hostile)]), tables.data_table(hostile, [tables.Column(hostile)], [(hostile,)], wide=True),
             controls.button(hostile, data={"data-x": hostile}), controls.select_field(hostile, hostile, [(hostile, hostile)]), controls.text_field(hostile, hostile, value=hostile),
+            lists.section(hostile, lists.prose([lists.Bullets([hostile])]), anchor=hostile), lists.contents([(hostile, href("#x"))]), provenance.legal_basis([Reference(hostile)]),
         ]
         for markup in results:
             with self.subTest(markup[:60]):

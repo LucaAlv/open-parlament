@@ -139,6 +139,18 @@ _FACTS = Template("items", '<dl class="facts" data-component="facts">{items}</dl
 _FACT = Template("term value", "<div><dt>{term}</dt><dd>{value}</dd></div>")
 _PROSE = Template("paragraphs", '<div class="prose" data-component="prose">{paragraphs}</div>')
 _PARAGRAPH = Template("text", "<p>{text}</p>")
+_BULLETS = Template("items", "<ul>{items}</ul>")
+_BULLET = Template("text", "<li>{text}</li>")
+_SECTION = Template("state title body", '<section {state} data-component="section"><h2>{title}</h2>{body}</section>')
+# Safari drops a list whose bullets are hidden, unless its role is named.
+_CONTENTS = Template("items", '<ul class="contents" role="list" data-component="contents">{items}</ul>')
+_CONTENTS_ITEM = Template("target title", '<li><a href="{target}">{title}</a></li>')
+
+
+class Bullets(NamedTuple):
+    """A list among the paragraphs of ``prose``."""
+
+    items: Iterable[str | Html]
 
 
 def outcome_word(words: str | None) -> Html:
@@ -162,5 +174,19 @@ def fact_list(facts: Iterable[tuple[str, str | int | Html]]) -> Html:
     return _FACTS.render(items=join(_FACT.render(term=term, value=value) for term, value in facts))
 
 
-def prose(paragraphs: Iterable[str | Html]) -> Html:
-    return _PROSE.render(paragraphs=join(_PARAGRAPH.render(text=paragraph) for paragraph in paragraphs))
+def prose(paragraphs: Iterable[str | Html | Bullets]) -> Html:
+    return _PROSE.render(paragraphs=join(
+        _BULLETS.render(items=join(_BULLET.render(text=item) for item in paragraph.items)) if isinstance(paragraph, Bullets)
+        else _PARAGRAPH.render(text=paragraph)
+        for paragraph in paragraphs
+    ))
+
+
+def section(title: str, body: Html, *, anchor: str | None = None) -> Html:
+    """A section of a text page. ``anchor`` is the id other pages link."""
+    return _SECTION.render(state=attrs({} if anchor is None else {"id": anchor}), title=title, body=body)
+
+
+def contents(entries: Iterable[tuple[str, Url]]) -> Html:
+    """The sections of a long page as links (title, target), in page order."""
+    return _CONTENTS.render(items=join(_CONTENTS_ITEM.render(target=target, title=title) for title, target in entries))

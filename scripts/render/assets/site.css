@@ -464,7 +464,21 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
 .facts > div + div { border-top: 1px solid var(--hair); }
 .facts dt { color: var(--ink-2); font: var(--t-note); letter-spacing: var(--ls-note); }
 .prose { max-width: var(--measure); hyphens: auto; }
-.prose p + p { margin-top: var(--s3); }
+.prose > * + * { margin-top: var(--s3); }
+
+/* Long text pages: contents list, sections, bullets and legal basis. */
+h2 + .prose { margin-top: var(--s3); }
+.prose + .contents { margin-top: var(--s4); }
+.contents a { display: inline-flex; align-items: center; min-height: var(--target); }
+.prose ul { padding-left: var(--s5); list-style: disc; }
+.prose li + li { margin-top: var(--s2); }
+.prose code { font: var(--t-reference); letter-spacing: var(--ls-reference); }
+/* An address or a key is printed as it is: a hyphen the browser adds would read as part of it. */
+.prose a, .prose code { hyphens: manual; }
+.prose a[href^="mailto:"] { display: inline-block; padding-block: 11px; margin-block: -11px; }
+/* Each reference is a full target, also where the line wraps, so rows stand apart by their height. */
+.basis { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s2); margin-top: var(--s2); }
+.basis .ref { margin-block: 0; }
 
 /* Tables */
 .data { width: 100%; border-collapse: separate; border-spacing: 0; font: var(--t-note); letter-spacing: var(--ls-note); }
