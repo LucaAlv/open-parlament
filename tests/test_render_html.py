@@ -905,6 +905,20 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(first=parts[0]):
                 self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
 
+    # Value: protects=the bold note that the lead committee of a referral is disputed stays with the item it is about, at normal weight, and the next item still starts a part; fails_when=the note opens a part, is set as a subject, or hides that the Drucksache ended the item; why_new=18/167 Zusatzpunkt 5 and 19/20 TOP 15 showed it as an item of its own; seam=render_html
+    def test_a_disputed_lead_committee_is_a_note_on_the_item_above_it(self) -> None:
+        head, _ = self._head((
+            ("T_NaS", "a) Beratung des Antrags der Fraktion der FDP"), ("T_fett", "Getrennt leben"), ("T_Drs", "Drucksache 19/1175"),
+            ("T_NaS", "b) Beratung des Antrags der Fraktion DIE LINKE"), ("T_fett", "Wohl des Kindes"), ("T_Drs", "Drucksache 19/1172"),
+            ("T_Ueberweisung", "Überweisungsvorschlag: Ausschuss für Recht (f) Ausschuss für Familie (f)"),
+            ("T_fett", "Federführung strittig"), ("T_fett", "Wahl der Mitglieder des Beirats")))
+        self.assertEqual(self._parts(head), [
+            "Beratung des Antrags der Fraktion der FDP Getrennt leben",
+            "Beratung des Antrags der Fraktion DIE LINKE Wohl des Kindes Federführung strittig",
+            "Wahl der Mitglieder des Beirats"])
+        self.assertEqual([p.text() for p in head.select(".top-subject")], [
+            "Getrennt leben", "Wohl des Kindes", "Wahl der Mitglieder des Beirats"])
+
     # Value: protects=text that continues an item after its bold title stays with that item; fails_when=every plain paragraph after a bold one opens a part; why_new=19/107 showed each KOM number over the next proposal, 20/63 the § 96 Bericht outside a), and 320 an Aktuelle Stunde as two items; seam=render_html
     def test_text_after_a_bold_title_stays_with_its_item(self) -> None:
         cases = (

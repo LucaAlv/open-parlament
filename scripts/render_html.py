@@ -2476,6 +2476,10 @@ _TOP_MARKER = re.compile(
     r" ?(?:[a-z]{1,4}\))?) ?(?P<dash>(?:–|-(?= ))(?:(?= ?(?:Erste|Zweite|Dritte)\b)|(?!.*[–-]$)))? ?"
 )
 
+#: What some protocols print bold below an item though it is no subject: its Drucksache, and
+#: that the lead committee of its referral is disputed.
+_TOP_REFERENCE = re.compile(r"Drucksachen? \d|Federführung strittig")
+
 #: What still belongs to an item after its Drucksache: the report on it, what it is about, and
 #: the rest of the committees it goes to. Anything else opens the next item.
 _TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|Stellungnahme\b|Ausschuss für\b")
@@ -2524,8 +2528,7 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
         text = derive.clean_text(paragraph["text"])
         match = _TOP_MARKER.match(text)
         marker, dash = match["marker"].strip(), match["dash"]
-        # Some protocols print a Drucksache in T_fett too: a reference, not a subject.
-        reference = bool(re.match(r"Drucksachen? \d", text))
+        reference = bool(_TOP_REFERENCE.match(text))
         reading = bool(_TOP_READING.fullmatch(text))
         # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
         # almost none (0), 20 only some: there only a report leaves an entry, once it can
