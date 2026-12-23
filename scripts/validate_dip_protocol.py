@@ -4256,15 +4256,20 @@ class DipDecision(NamedTuple):
     note: str  # abstimm_ergebnis_bemerkung, clamped
 
 
-def dip_vote_decisions(agenda_items: list[dict[str, Any]]) -> list[DipDecision]:
+def dip_vote_decisions(
+    agenda_items: list[dict[str, Any]], sitting_positions: list[dict[str, Any]] | None = None
+) -> list[DipDecision]:
     """Every decision DIP records with a tally, in the sitting's Vorgang positions:
     ``abstimm_ergebnis_bemerkung`` reads "546:79:0 (Annahme der Beschlussempfehlung
-    auf Ablehnung)". The same decision under several TOPs counts once. A malformed
-    record (a position that is no object, a beschlussfassung that is no list, a
+    auf Ablehnung)". Read from the positions of every TOP and from
+    ``sitting_positions``, the sitting's whole list: a Protokoll file that stops
+    early (docs/source-errors.md E16) has no TOP for its last votes. The same
+    decision read several times counts once. A malformed record (a position that is no object, a beschlussfassung that is no list, a
     decision without a tally) adds nothing."""
     decisions = {}
-    for item in agenda_items:
-        for position in ((item.get("api") or {}).get("raw") or {}).get("positions") or []:
+    position_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in agenda_items]
+    for positions in [*position_lists, sitting_positions]:
+        for position in positions or []:
             recorded = position.get("beschlussfassung") if isinstance(position, dict) else None
             for decision in recorded if isinstance(recorded, list) else []:
                 note = decision.get("abstimm_ergebnis_bemerkung") if isinstance(decision, dict) else None
@@ -4444,6 +4449,7 @@ def interpret_sitting_votes(
     agenda_items: list[dict[str, Any]],
     sitting_votes: list[dict[str, Any]],
     recommendations: list[dict[str, Any]] | None,
+    sitting_positions: list[dict[str, Any]] | None = None,
 ) -> None:
     """Interpret every vote of one sitting from its stored evidence, the same
     way online and on replay: the Drucksachen and Vorgang positions (with DIP's
@@ -4451,7 +4457,10 @@ def interpret_sitting_votes(
     announcements.
 
     ``agenda_items`` need ``api.linked_drucksachen``, ``api.raw.positions`` and
-    ``votes``; ``sitting_votes`` are the votes no TOP claimed. A vote can appear
+    ``votes``; ``sitting_votes`` are the votes no TOP claimed.
+    ``sitting_positions`` are all the sitting's DIP Vorgang positions; only DIP's
+    recorded decisions are read from them (see ``dip_vote_decisions``), the
+    procedure type stays with the TOPs' positions. A vote can appear
     several times (under several TOPs, among the matched votes), as separate
     dictionaries after a JSON reload: the evidence is gathered once per vote id
     from what all copies hold, and every copy is interpreted from it alike.
@@ -4462,7 +4471,7 @@ def interpret_sitting_votes(
     vote: the plan's "missing source evidence must not silently clear" means
     a missing XML (docs/plans/fix-vote-interpretation.md, step 4)."""
     documents = [doc for item in agenda_items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
-    decisions = dip_vote_decisions(agenda_items)
+    decisions = dip_vote_decisions(agenda_items, sitting_positions)
     numbers_by_vorgang: dict[str, set[str]] = {}
     for doc in documents:
         if doc.get("vorgang_id") and doc.get("dokumentnummer"):
@@ -4544,7 +4553,8 @@ def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[st
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
     others = [*(report.get("sitting_votes") or []), *(records.get("sitting_votes") or []),
               *(records.get("matched_roll_call_votes") or [])]
-    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations)
+    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations,
+                            records.get("vorgangspositionen"))
 
 
 _BESCHLUSS_SECTION_RE = re.compile(
@@ -6122,7 +6132,7 @@ def enrich_with_api(
     # Interpret each vote once from the evidence attributable to its documents
     # and the chair's announcements. A shared vote may have several TOP links;
     # no later TOP can erase evidence. A replay runs the same step.
-    interpret_sitting_votes(enriched_tops, sitting_votes, parsed_xml.get("vote_recommendations"))
+    interpret_sitting_votes(enriched_tops, sitting_votes, parsed_xml.get("vote_recommendations"), positions)
     if progress and vote_scan_pages > 0:
         # Every fetched vote costs two requests (detail page, member list); the
         # Namenslisten page is one more per build, shared by all sittings.

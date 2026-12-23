@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
+from _page import Page
 import _site_store_fixture
 import build_demo_site as demo
 import build_site as site
@@ -91,10 +92,9 @@ class LegalPagesTests(unittest.TestCase):
         for relative, markup in self.pages.items():
             with self.subTest(page=relative):
                 prefix = "../" * relative.count("/")
-                (span,) = LEGAL_SPAN_RE.findall(markup)
-                self.assertIn(f'href="{prefix}impressum.html"', span)
-                self.assertIn(f'href="{prefix}datenschutz.html"', span)
-                self.assertIn(span, markup.split("<footer")[-1])
+                footer = Page(markup).select("footer")[-1].links()
+                self.assertIn(f"{prefix}impressum.html", footer)
+                self.assertIn(f"{prefix}datenschutz.html", footer)
         for name in ("impressum.html", "datenschutz.html"):
             self.assertTrue((self.output / name).is_file())
         for depth_one in ("protocols/plenarprotokoll-21-84.html", "bills/index.html", "abgeordnete/index.html", "votes/index.html"):
@@ -136,6 +136,8 @@ class LegalPagesTests(unittest.TestCase):
     # Value: protects=the legal links are set off from whatever precedes them in a footer, and the Impressum headings keep "§" on the line of its number; fails_when=a footer reads "Quellen und Methode Impressum · Datenschutz" again, or a heading wraps between "§" and "18"; why_new=TODOS.md Impressum/licence ship findings item 9 and review findings item 13; seam=build_demo; no_claim=layout at a given width
     def test_the_legal_links_have_a_leading_separator_and_paragraph_signs_do_not_wrap(self) -> None:
         for relative, markup in self.pages.items():
+            if Page(markup).select("footer.site-foot"):
+                continue  # the shared footer sets each link apart as a target of its own
             with self.subTest(page=relative):
                 (span,) = LEGAL_SPAN_RE.findall(markup)
                 self.assertTrue(span.startswith('<span class="legal-links">&middot; <a '), span)
@@ -224,7 +226,7 @@ class LegalPagesTests(unittest.TestCase):
         page = site.render_datenschutz_page({**COMPLETE_OPERATOR, "hosting.log_retention": "14 Tage"}, data_base_url=None)
         logs = page.split("<h2>Hosting und Server-Logs</h2>")[1].split("</section>")[0]
         for needle in ("Zugriffsprotokoll", "gekürzte IP-Adresse", "nach sieben Tagen gelöscht", "Tagessummen", "wie oft jede Seite aufgerufen wurde",
-                       "weder IP-Adressen noch Browserangaben", "Art. 6 Abs. 1 lit. f DSGVO", "eigene Server-Logs speichert: 14 Tage."):
+                       "weder die IP-Adressen der Besucher noch Browserangaben", "so, wie sie eingegeben wurde", "Art. 6 Abs. 1 lit. f DSGVO", "eigene Server-Logs speichert: 14 Tage."):
             self.assertIn(needle, logs)
         self.assertIn("keine Analyse- oder Tracking-Werkzeuge", page)
 
@@ -342,6 +344,9 @@ class DemoSiteTests(unittest.TestCase):
             self.assertEqual(manifest["domains"]["votes"]["acquisition_state"], "complete")
             self.assertEqual(manifest["domains"]["votes"]["presentation_state"], "domain_empty")
             self.assertTrue(manifest["domains"]["votes"]["attempted"])
+            # render_site hands the store's newest Sitzung to the page, not only "lokaler Build".
+            archive = Page((output / "votes" / "index.html").read_text(encoding="utf-8"))
+            self.assertEqual([line.text() for line in archive.select(".stand")], ["lokaler Build · neueste Sitzung 21/84 vom 12.06.2026"])
 
     # Value: protects=the demo renders from a store built through the production rebuild: it holds the one sitting under the current speech rule with its 14 Reden and 3 Beiträge, its lock and staging stay in .site.private beside the output, and the Abgeordnete pages and the dossier's speaker links come out of it; fails_when=the demo renders store-less again, persists with bare persist_report (no person reconcile), or leaves the private files inside the published tree; why_new=A4 slice 1 needs a store-reading demo before the archive reads only the store; seam=build_demo; no_claim=which persons the reconcile merges
     def test_demo_renders_from_a_store_built_by_the_rebuild(self) -> None:

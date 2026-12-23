@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.23.0] - 2026-12-23
+## [0.49.24.0] - 2026-12-23
 
 The working file of each sitting now keeps an agenda item's heading line by line as the Bundestag prints it, with the procedure, the title and the document numbers apart. Before, some of these lines were joined into one string and the rest were dropped, so nothing said where part b) begins or which line is the title. The sitting pages look the same for now, and a later change will use the lines to make long headings readable. No figure moves: the joined heading is the same for all 8,309 agenda items in 813 sittings.
 
@@ -14,6 +14,53 @@ The working file of each sitting now keeps an agenda item's heading line by line
 
 - **On the pages of bills, the block "Erfasste Quelldaten" now includes the new list.** It prints whole agenda items, and so does `data/bills.json`, which grows from 607.9 to 612.7 MB.
 - **Sitting files made before this version are read again from their XML.** Run the build once with `--offline --repersist`, or wait for the next daily update. A build that meets an old file says so.
+
+## [0.49.23.0] - 2026-12-23
+
+The Abstimmungen page is the first one in the new design. It lists the same votes with the same links as before, now with the shared frame, colours and fonts that the other pages get later. Dates read 11.12.2026 instead of 2026-12-11, and the page names the newest sitting in its data. No figure moves.
+
+### Added
+
+- **The page says how fresh its data is.** A line under the header names the newest sitting in the database and its date, and the browser adds how long ago that was.
+- **A way back when no vote matches.** If the chosen filters leave nothing, the page says so and offers "Auswahl aufheben".
+
+### Changed
+
+- **The Abstimmungen page uses the shared design.** Its own styles and its own filter script are gone. The two filters stay buttons that can be combined, an exception that `DESIGN.md` now records.
+- **Results and policy fields stand as words.** "Angenommen" and "Abgelehnt" are bold text on this page, no longer green and red labels, and the policy fields under a vote have lost their frames.
+- **The page has the new navigation.** Six links are always visible, also on a phone. "Wochenübersicht" is now called "Aktuell", and the pages on sources and on how the Bundestag works moved to the foot of the page. The other pages keep the old header until they move.
+- **Vote titles are links in a list, no longer headings.** Screen readers can no longer jump from vote to vote by heading. Whether they become headings again is decided before the next list page moves.
+
+## [0.49.22.0] - 2026-12-23
+
+One roll-call vote was shown with the wrong outcome. On 30 November 2023 the Bundestag followed its committee and rejected the AfD's motion against the EU buildings directive (Drucksache 20/9305) by 550 to 63. The site said "Beschlussempfehlung: Angenommen" and the data gave the motion's outcome as accepted. Both now say it was rejected. This is the only one of 742 votes that changes: rejected motions and bills go from 326 to 327, accepted ones from 391 to 390.
+
+### Fixed
+
+- **A vote after the point where a Protokoll file stops now gets the decision the Bundestag's documentation system (DIP) records for it.** Some of the Bundestag's files end in the middle of a long sitting. The votes after that point belong to no agenda item in the file, and DIP's record of them was stored but never read. It is now read for every sitting, the same way in the daily update and in a rebuild from stored files.
+
+## [0.49.21.0] - 2026-12-23
+
+When a sitting's official file stops early, the Puls page's weekly radar uses the Bundestag's own database to show that a law was first debated after that point. It could lose such a debate without a word when the file still printed a different law with a similar name. It now leaves a debate out only when the file really prints it. No figure moves: across the 34 sittings whose file stops early, the same 604 entries are kept and the same one is left out, in sitting 19/55.
+
+### Fixed
+
+- **A law with a similar name no longer hides another law's first debate.** A printed bill to change the income tax act and the VAT act used to swallow a later bill to change only the income tax act. The same holds where the printed law is the numbered "Second Act" of that name, amends the named law, or carries a subtitle.
+- **A debate counts as printed only on firm evidence.** Either the printed heading carries the full title, or the titles are alike and both name the same Bundestag document.
+
+## [0.49.20.0] - 2026-12-22
+
+The daily count of page views now works on the real web server. Before, it could not read a single line there, because the server writes the browser's name in another place than its manual shows. Every request would have been left out, and the log is gone after seven days. In a trial on the server it read three days of requests without an error. The site itself is not online yet. No figure moves.
+
+### Fixed
+
+- **The daily page-view count reads the server's log as it really is.** It takes the browser's name from the field `user_agent`. A line without that field is still reported instead of being counted wrongly.
+
+### Changed
+
+- **The Datenschutz page names the host of the contact mailbox.** It also says that the daily totals can keep a mistyped address as it was typed, if it looks like a page of the site.
+- **The record of processing covers the website.** It names the host, the contract with it, the shortened access log, the host's own logs with full IP addresses for seven days, and the totals that are kept.
+- **README explains the other web addresses.** All of them lead to the same page on `open-parlament.de`.
 
 ## [0.49.19.0] - 2026-12-20
 
