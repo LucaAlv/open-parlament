@@ -47,7 +47,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 **Stage 3: further analyses,** each when ready.
 1. "Diskursanalyse: precomputed term series per Zusammenschluss and month". Term lists are confirmed; the neutrality review gates publication.
 2. "Zwischenrufe: parse `<kommentar>` and count reactions per Fraktion".
-3. "Muster" and "Präsenz".
+3. "Präsenz". ("Muster": the recipes are done, 2026-12-23; a page of its own is P4.)
 
 **Later:** AI summaries and the LLM-content items, "Rebuild Fakt der Woche", the XLSX roll-call source, Puls and copy fixes. WP 1–17 come after v1, because the DIP catalog has no structured XML for them.
 
@@ -2306,6 +2306,7 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 14. The badge „Aus Plenarprotokollen“ on puls.html is 1.55:1 in dark mode. The shared dark rule sets the text colour of `.feature-state` (`render_html.py`), but its light fill (`build_site.py`) has no dark rule.
 15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`build_site.py`).
 16. No test reads the label beside a heading in „Meiste Reden“ (`<span class="row-top">`, `render_html.py`). With it always empty, 7,877 of 8,296 rows would lose their label and 1,098 rendering tests still pass. One assertion on an item with a label and a heading would do, next to the row without a heading in `tests/test_render_html.py`.
+17. Daten's recipe tables are cut off on paper: the one-column rule of `.recipe` is `@media screen and (max-width: 1024px)` (`build_site.py`), so A4 keeps two columns and `.table-scroll` clips at about 392 px. r7 was cut before; r8, r9 and r10 (added 2026-12-23) lose their percentage columns. One column and `overflow:visible` in the print block would fix most of it.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
@@ -3140,15 +3141,27 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 ### Muster: agreement matrix, coalition patterns and Geschlossenheit
 
-**What:** Three aggregates over all roll-call votes of WP 21: (1) Fraktion × Fraktion matrix, share of votes where both majorities voted alike (diagonal 100 %); (2) per-vote coalition pattern, which Fraktionen sided with the outcome, with "Koalition" meaning CDU/CSU + SPD; (3) Geschlossenheit per Fraktion, share of votes with a single vote value across all its members (one deviating member = "geteilt"). Ship first as three SQL recipes on the Daten page, then as `muster.html`. Done when the recipes run in the build and the page numbers equal the recipe output.
+**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there and in the table of `docs/data-methods.md`, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` moves. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
 
-**Why:** The only adjacent metric is recipe `r3-abweichler` (`scripts/build_site.py:3664`), per-MP dissent counts. All three aggregates are queries over `vote_fractions`/`vote_members` that already exist; the page is a renderer.
+**Owner decisions of 2026-12-24** (both as built):
+1. *The word "Regierungsfraktion" stays.* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
+2. *The hand-kept list of governments stays.* Five sourced periods in the SQL of r10. Without it the patterns stay and three columns go (`regierung_seit`, `regierungsfraktionen`, `regierungsfraktionen_wie_ergebnis`), and "coalition patterns" can only be read by hand.
 
-**Context:** Recipes-first is the tracer bullet: the Daten page already executes SQL at build time and shows the result rows, so the numbers are public and checkable before any chart exists. Fraktionslose are excluded from the matrix and the coalition label, as on plenarwatch.
+**Open, P4:**
+- A page `muster.html` that renders the recipe rows. Done when its numbers equal the recipe output.
+- A build warning when a minister in the MdB-Stammdaten belongs to a party the open row does not name (they list ministries from WP 21 on, only for ministers who are MdBs).
+- r10 leaves out a vote whose group sums do not fit its member list or total (`votes.abweichler_count` NULL); r8 and r9 count it from the group sums. No stored vote is one (2026-12-23). Decide when the first appears.
+- r10 does not count every vote it leaves out (`scripts/build_site.py`, CTE `stimme`): the inner join on `vote_fractions` drops a vote without any group sums before `ohne_ergebnis` counts it, so two votes on one day, one of them without groups, give `abstimmungen_abschnitt` 1 and `ohne_ergebnis` 0 instead of 1. A period whose votes all lack a result has no row, so its `ohne_ergebnis` shows nowhere. No stored vote or period is one (2026-12-23).
+- The text of r8's `gleich_prozent` says "leer ohne eine solche Abstimmung", which reads as "empty when the pair never agreed". The SQL gives 0.0 there and is empty only when `abstimmungen` is 0. Say that. No stored row is in either case (lowest share 4.3).
+- Test gaps, found by breaking the SQL or the constants (2026-12-23). The recipes are right; each break below leaves `tests/test_voting_recipes.py` green:
+  - r9: no group votes only Nein, so `MAX(yes, abstain)` or `ja_und_nein` as `no_count > 0` passes. Add the counts (0, 7, 0).
+  - r10: nothing checks that fraktionslose and Unbekannt are left out (63 rows would become 88). The test of that rule calls r8 and r9 only.
+  - r8: the only one-sided Enthaltung is on the second name, so `'abstain' <> y.votum` passes (47 of 57 pairs would change). Add CDU/CSU (0, 0, 9) against SPD (5, 0, 0).
+  - `tage`, `erste_abstimmung` and `letzte_abstimmung` of r8, the two dates of r10 and the order of r9 (by name, no ranking) are checked nowhere.
+  - `FEW_VOTES` is not tied to the "weniger als 30" in `docs/data-methods.md`; the excerpt sizes, the hidden columns and the note that namentliche Abstimmungen are a selection are tied to nothing.
+  - `tests/test_daten_export.py` rejects a LIMIT only at the end of a recipe with an excerpt. It used to reject any LIMIT in r7: one of 12 in r7's CTE `feld` would now drop 2 of 14 Politikfelder unseen. r8 to r10 need the inner `LIMIT 1` of `_VOTE_PROTOCOL_SQL`, r7 does not.
 
-**Effort:** M
-**Priority:** P3
-**Depends on:** Vote outcome badge
+**Priority:** P4
 
 ### Debattenberichte: off-agenda topic mentions across a sitting week
 
@@ -4181,9 +4194,11 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- Votes typed as Grundgesetz amendments that are none: v0.49.37.0, 2026-12-24, branch `claude/dip-vote-outcomes`. Every vote has an outcome, so recipe r10 leaves none out: `ohne_ergebnis` goes from 25 to 0 (15 in Wahlperiode 18, 9 in 19, 1 in 21), and 8 of its 63 rows change their count, 19 their share.
 - "Say when a count covers only Sitzungen mit Dossier", part 3, and items 1 to 5 of "Print, titles and Daten: what the display fixes of 2026-12-19 leave open": v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. What is left stands in the two entries.
 - Methodik page: unreadable source cards in dark mode, a label over its text: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. What it does to the licence table is item 15 of "Print, titles and Daten".
 - The project documentation names store schema 14 as the current one: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. It names the constant `SCHEMA_VERSION` instead.
+- The three recipes of "Muster: agreement matrix, coalition patterns and Geschlossenheit" (r8, r9, r10): v0.49.40.0, 2026-12-24, branch `claude/voting-patterns`. The owner approved the word "Regierungsfraktion" and the hand-kept list of governments. A page of its own and the test gaps stay open there.
 - The week radar prints an item's index as its TOP number: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. It prints the printed label.
 - Recipe r1 shows the Fraktion of the person's record, not of the Reden (R1 in "Take the Fraktion of the date in R1, R3 and the head of a Personenseite"): v0.49.34.0, 2026-12-24, branch `claude/one-person-one-page`. One row per person and Wahlperiode stays, and `fraktion` names every group its Reden count for by the rule of r2 and r7, the one with the most Reden first. Against main 07aee57 (813 sittings, r1 without its LIMIT), 449 of 2,896 labels change: 239 rows of Reden in a Sprechrolle only (115 were empty, 124 showed a Fraktion), 112 with a Sprechrolle beside a Fraktion, 52 with a Fraktion that none of the Reden was given for, 46 that left out a second Fraktion, Gruppe or "fraktionslos". 158 rows name more than one. Rows, order, Reden (61,786) and Zeichen are unchanged, and so are the five published rows. R3 needed nothing: it groups by the group each Stimme counts for (`vote_members.party_id`).
 - "Readable Tagesordnungspunkt titles on the Dossier", the layout of the page: v0.49.33.0, 2026-12-23, branch `claude/top-titles-page`. A long heading stands in the parts the Protokoll prints, titled by its label. The openers `heading` leaves out and the deferred findings stay under that entry.

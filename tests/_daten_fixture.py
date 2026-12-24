@@ -245,6 +245,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (party_cdu,),
             )
+            # A known result and whole group sums, as r10 needs them.
+            conn.execute("UPDATE votes SET result_raw = 'accepted', result_scope = 'proposition', abweichler_count = 1")
             # speaker_mp (SPD) votes 'no' while their Fraktion's leading vote is
             # 'yes': one deviation. vote_only_mp (CDU/CSU) also deviates on v2.
             # The seeded member lists are not whole, so abweichung is set as
