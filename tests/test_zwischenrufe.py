@@ -11,7 +11,7 @@ import unittest
 from collections import Counter
 from unittest import mock
 
-import _support  # noqa: F401
+import _support
 import zwischenrufe
 from zwischenrufe import count_sitting, read_comment
 
@@ -428,7 +428,7 @@ class ReadSampleTests(unittest.TestCase):
     replaced, so the file holds no name and no wording."""
 
     def setUp(self):
-        lines = (_support.FIXTURES / "zwischenrufe" / "notes.tsv").read_text(encoding="utf-8").splitlines()
+        lines = (_support.ROOT / "tests/fixtures/zwischenrufe/notes.tsv").read_text(encoding="utf-8").splitlines()
         self.sample = [line.split("\t") for line in lines]
 
     def test_read_as_checked(self):
