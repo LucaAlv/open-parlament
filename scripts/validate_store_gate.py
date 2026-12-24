@@ -109,7 +109,7 @@ from urllib.parse import unquote, urlsplit
 SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
-import build_revision  # noqa: E402
+import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path just above
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
 import protocol_cut  # noqa: E402
