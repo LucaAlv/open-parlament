@@ -44,7 +44,7 @@ The id of an agenda item now keeps its meaning from one release to the next. Unt
 
 ### Fixed
 
-- **Headings printed in other places of the source file are read.** The Bundestag's XML marks a few headings in a way the site did not know. It now reads them where the usual place is empty. Of all agenda items, 396 still have no heading (423 before).
+- **Headings printed in other places of the source file are read.** The Bundestag's XML marks a few headings in a way the site did not know. It now reads 30 of them, where the usual place gives none. In 11 more items the heading stands among the lines the chair speaks and is not read yet: six of them have no heading, and five show only a line such as "Dritte Beratung". One more heading, for the debate on aid for Greece in sitting 18/89, stands before the first agenda item and is not read yet either. Of all agenda items, 396 still have no heading (423 before).
 - **The debate on EUFOR RCA in sitting 18/30 has its heading, its vote and its policy fields.** It counts under foreign and defence policy instead of health. Only 7 of the 33 speeches in that section belong to this debate. The others are from the budget debate, which the source file puts under the same item.
 - **707 of the 742 roll-call votes have their agenda item** (706 before).
 - **The page of sitting 18/30 no longer says that its roll-call vote matched no agenda item.**
