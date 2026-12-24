@@ -8,12 +8,12 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- **"Wer hielt die meisten Reden?" now names the group each person spoke for.** Until now the table showed one Fraktion per person for every Wahlperiode, also where the person had left it or spoke as a minister. It now shows Bundesregierung, Bundesrat or another role for speeches given in it, and otherwise the Fraktion at the time of the speech. Where several apply, all are named, the one with the most Reden first. In the full table, 449 of 2,896 rows change their label. 52 of them named a Fraktion that none of the speeches was given for, such as "AfD" for Matthias Helferich in the 20th Wahlperiode, when he was fraktionslos. The order and the five published rows do not change.
+- **"Wer hielt die meisten Reden?" now names the group each person spoke for.** Until now the table showed one Fraktion per person for every Wahlperiode, also where the person had left it or spoke as a minister. It now shows Bundesregierung, Bundesrat or another role for speeches given in it, and otherwise the Fraktion at the time of the speech. Where several apply, all are named, the one with the most Reden first. In the full table, 449 of 2,896 rows change their label. Leaving aside speeches given in a role, 52 of them named a Fraktion or status that none of the speeches was given for, such as "AfD" for Matthias Helferich in the 20th Wahlperiode, when he was fraktionslos. The order and the five published rows do not change.
 - **Pages that say "Nicht zugeordnet" fall from 12 to 5.** The other seven were second pages of a member whose first page already showed the mandates. Their old addresses lead to the page that remains.
 
 ### Fixed
 
-- **A name in a voting list is joined to a person only if the match is certain.** It must fit exactly one member in the Bundestag's official list, and that member must have held a mandate on every day the name voted. If several fit, or anything contradicts, nothing is joined, and the build log names the case. Three names stay open.
+- **Names in a voting list that name and Fraktion do not match are now looked up in the Bundestag's official list of members.** Such a name is joined only if it fits exactly one member there, and that member held a mandate on every day the name voted. If several fit, or anything contradicts, nothing is joined, and the build log names the case. Three names stay open.
 
 ## [0.49.33.0] - 2026-12-24
 
