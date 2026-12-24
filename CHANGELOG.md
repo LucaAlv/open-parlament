@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.34.0] - 2026-12-24
+
+29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under a second person. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
+
+### Changed
+
+- **"Wer hielt die meisten Reden?" now names the group each person spoke for.** Until now the table showed one Fraktion per person for every Wahlperiode, also where the person had left it or spoke as a minister. It now shows Bundesregierung, Bundesrat or another role for speeches given in it, and otherwise the Fraktion at the time of the speech. Where several apply, all are named, the one with the most Reden first. In the full table, 449 of 2,896 rows change their label. 52 of them named a Fraktion that none of the speeches was given for, such as "AfD" for Matthias Helferich in the 20th Wahlperiode, when he was fraktionslos. The order and the five published rows do not change.
+- **Pages that say "Nicht zugeordnet" fall from 12 to 5.** The other seven were second pages of a member whose first page already showed the mandates. Their old addresses lead to the page that remains.
+
+### Fixed
+
+- **A name in a voting list is joined to a person only if the match is certain.** It must fit exactly one member in the Bundestag's official list, and that member must have held a mandate on every day the name voted. If several fit, or anything contradicts, nothing is joined, and the build log names the case. Three names stay open.
+
 ## [0.49.33.0] - 2026-12-24
 
 The heading of an agenda item on a Dossier page is now readable. Until now the page printed it as one block of bold text, however long it was: 3,246 of the 8,309 agenda items since the 18th Wahlperiode have a heading of over 300 characters, and the longest has 48,266. A long heading now stands in the parts the Bundestag's protocol prints, one below the other. No word is added, dropped or moved, and no figure moves.
