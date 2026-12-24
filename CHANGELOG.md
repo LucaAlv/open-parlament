@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.35.0] - 2026-12-24
+
+The list of members of the Bundestag now shows who sits there today. It names the 630 members of the newest roll call, held on 11 December 2026, and gives that date. Until now it listed 588 people, taken from the Bundestag's information system DIP. DIP gives only a person's current office, so Friedrich Merz, Lars Klingbeil, Alexander Dobrindt, Johann Wadephul and Boris Pistorius were missing, and it gives no end date, so Robert Habeck and Annalena Baerbock still stood among the current members. No Reden, Beiträge or votes change.
+
+### Changed
+
+- **The list has three groups:** 630 current members (588 before), 870 former members who held a mandate since 2013 (772 before) and 106 other speakers (238 before), such as ministers without a seat.
+- **Each person stands under their latest known Fraktion,** in the list, its filter buttons and the head of the page. Caren Lay and Ina Latendorf now read "Die Linke" instead of "Gruppe Die Linke". The page of a former member says so, for example "Früheres Mitglied des Bundestages · zuletzt fraktionslos".
+- **The key figures on the list page follow the new group.** "Mit Reden" goes from 586 to 628 and "Reden gesamt" from 27,834 to 30,741. "Fraktionen" goes from 7 to 5, because "fraktionslos" and "Gruppe Die Linke" are no longer counted as Fraktionen.
+
+### Added
+
+- **Eight members who voted but never spoke have a page.** Gerhard Trabert is one of them; he sits today and is on 100 roll calls. This takes the number of pages from 1,598 to 1,606. In the data export, `has_page` is now 1 for these eight.
+
 ## [0.49.34.0] - 2026-12-24
 
 29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under one or more other persons. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
