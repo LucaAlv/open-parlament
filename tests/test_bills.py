@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401
-from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # tests/_law_positions_fixture.py
+from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # in "tests/_law_positions_fixture.py"
 from _page import Page
 from _site_store_fixture import build_site_store, persistable
 import build_site as build

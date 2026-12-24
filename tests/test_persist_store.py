@@ -10,7 +10,7 @@ from pathlib import Path
 import _support  # noqa: F401
 import persist_store as pulse_store
 import validate_dip_protocol as validator
-from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # tests/_law_positions_fixture.py
+from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # in "tests/_law_positions_fixture.py"
 from _support import FIXTURES
 
 
