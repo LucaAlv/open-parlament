@@ -1499,7 +1499,7 @@
           "license": "eigene-auswertung"
         },
         "source": {
-          "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag.",
+          "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel: drucksache steht für den Vorgang, zu dessen Drucksache DIP den Beschluss der Abstimmung führt, sonst für die Vorgänge ihrer eigenen Drucksachen; top für ihre Tagesordnungspunkte; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag.",
           "unit": "Textcode drucksache, top, not_fetched oder untagged.",
           "source": "scripts/politikfelder.py: Regel aus DIP-Sachgebieten verknüpfter Vorgänge, Drucksachen, ersatzweise WP-spezifischen Einzelplänen (TOP) bzw. verknüpften TOP-Tags (Abstimmung).",
           "license": "eigene-metadaten-zuordnung"
@@ -1510,21 +1510,21 @@
       "meaning": "Vorgänge, denen eine Abstimmung regelbasiert zugeordnet wurde.",
       "columns": {
         "vote_id": {
-          "meaning": "Kennung der Abstimmung, für die der Drucksachenabgleich diesen Vorgang gefunden hat.",
+          "meaning": "Kennung der Abstimmung, der dieser Vorgang zugeordnet wurde.",
           "unit": "Kennung der Abstimmung als Text.",
-          "source": "scripts/politikfelder.py: Drucksachennummern der Bundestagsabstimmung werden regelbasiert DIP-Vorgängen zugeordnet und nach Trefferregel gereiht.",
+          "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
         },
         "proceeding_id": {
-          "meaning": "DIP-Kennung des nach fester Drucksachenregel gefundenen Vorgangs.",
+          "meaning": "DIP-Kennung des Vorgangs, unter dem DIP den Beschluss zu dieser Abstimmung führt; nur wo sich kein solcher Beschluss zuordnen lässt, des nach fester Drucksachenregel gefundenen.",
           "unit": "DIP-Vorgangskennung als Text.",
-          "source": "scripts/politikfelder.py: Drucksachennummern der Bundestagsabstimmung werden regelbasiert DIP-Vorgängen zugeordnet und nach Trefferregel gereiht.",
+          "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge der nach Drucksachennummern regelbasiert gefundenen Vorgänge; 1 ist der erste Treffer.",
-          "unit": "Ganzzahliger Trefferrang, aufsteigend; Rang 1 ist der erste Treffer.",
-          "source": "scripts/politikfelder.py: Drucksachennummern der Bundestagsabstimmung werden regelbasiert DIP-Vorgängen zugeordnet und nach Trefferregel gereiht.",
+          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
+          "unit": "Ganzzahliger Rang, aufsteigend; Rang 1 kommt zuerst.",
+          "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
         }
       }

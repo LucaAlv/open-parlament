@@ -28,6 +28,7 @@ import _site_store_fixture
 import build_site as build
 import derive
 import dip_decisions
+import politikfelder
 import speech_kinds
 import protocol_cut
 import vote_links
@@ -945,7 +946,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         class FakeClient:
             def list_all(self, path: str, params: dict[str, str]) -> list:
                 if path == "/vorgangsposition" and "f.vorgang" in params:
-                    return documents[params["f.vorgang"]]
+                    return documents.get(params["f.vorgang"], [])
                 return positions if path == "/vorgangsposition" else []
 
         self.client = FakeClient()
@@ -1016,6 +1017,11 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
             self.assertEqual({key: vote_.get(key) for key in INTERPRETATION_KEYS}, online_values[vote_["id"]], vote_["id"])
             self.assertEqual(vote_["debate_url"], "https://www.bundestag.de/dokumente/textarchiv/1181880" if vote_["id"] == "996" else None)
 
+    def vorgaenge(self, report: dict) -> dict[str, list[str]]:
+        """What vote_proceedings gets for each vote of the report, whatever the caches hold."""
+        contexts = politikfelder.report_vote_vorgaenge({"protocol": {"dokumentnummer": "20/157"}, **report}, politikfelder.empty_cache())
+        return {vote_id: context.vorgang_ids for vote_id, context in contexts.items()}
+
     def test_a_dip_decision_reaches_the_online_build_and_survives_the_replay(self) -> None:
         # Value: protects=the online enrichment hands the Vorgang positions' beschlussfassung to the vote rules and the saved report keeps it, so a replay re-derives the same inversion; fails_when=enrich_with_api stops passing the raw positions on, or a slimmed saved report drops beschlussfassung (online inverted, replay not); why_new=the unit tests feed interpret_sitting_votes a hand-built item and never run enrich_with_api or a JSON round trip; seam=none; no_claim=does not prove DIP's live JSON field names (fixture notes are verbatim, the shape is assumed)
         note = "311:222:3 (Annahme der Beschlussempfehlung auf Ablehnung)"
@@ -1032,6 +1038,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         for item in found:
             self.assertEqual((item["inverted"], item["inversion_source"]), (True, "bundestag-dip-beschlussfassung"))
             self.assertEqual(item["inversion_excerpt"], f"Drucksache 20/7777: {note}")
+        self.assertEqual(self.vorgaenge(online)["9002"], [str(positions[0]["vorgang_id"])])
         saved = json.loads(json.dumps({key: online[key] for key in ("agenda_items", "sitting_votes", "api_records")}))
         for item in (v for top in saved["agenda_items"] for v in top["votes"] if v["id"] == "9002"):
             for key in INTERPRETATION_KEYS:
@@ -1040,12 +1047,13 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         for item in (v for top in saved["agenda_items"] for v in top["votes"] if v["id"] == "9002"):
             self.assertEqual((item["inverted"], item["inversion_source"], item["inversion_excerpt"]),
                              (True, "bundestag-dip-beschlussfassung", f"Drucksache 20/7777: {note}"))
+        self.assertEqual(self.vorgaenge(saved), self.vorgaenge(online))
 
     def test_a_decision_no_top_holds_reads_the_same_online_and_on_replay(self) -> None:
         # Vote 883's shape: no TOP of the (cut) Protokoll names the vote or its DIP position.
         note = "550:63:0 (Annahme der Beschlussempfehlung auf Ablehnung)"
         positions = self.client.list_all("/vorgangsposition", {})
-        positions.append({"id": "645378", "titel": "Keine weitere Wohnkostenbelastung - EU-Gebäuderichtlinie stoppen",
+        positions.append({"id": "645378", "vorgang_id": "306000", "titel": "Keine weitere Wohnkostenbelastung - EU-Gebäuderichtlinie stoppen",
                           "beschlussfassung": [{"abstimm_ergebnis_bemerkung": note, "dokumentnummer": "20/9305"}]})
         self.candidates.append({"id": "883", "date": "2024-03-14", "title": "EU-Gebäuderichtlinie (Beschlussempfehlung)",
                                 "description": "Beschlussempfehlung des Ausschusses zu dem Antrag der Fraktion der AfD",
@@ -1068,6 +1076,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         dip.interpret_report_votes(saved, parsed["vote_recommendations"])
         for item in copies:
             self.assertEqual({key: item.get(key) for key in INTERPRETATION_KEYS}, values)
+        self.assertEqual([self.vorgaenge(report)["883"] for report in (online, saved)], [["306000"]] * 2)
 
     # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=write_report_and_page
     def test_a_build_without_a_scan_interprets_the_votes_it_carries_again(self) -> None:
@@ -1080,6 +1089,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         before = {str(v["id"]): v for _, v in derive.iter_report_votes(cached)}
         # The one Vorgang with 20/7777 amends the Grundgesetz: no outcome before DIP records one.
         self.assertEqual([before["9002"][key] for key in ("result_raw", "procedure_type", "inverted")], [None, "constitutional_amendment", None])
+        self.assertEqual(self.vorgaenge(cached)["9002"], [])
         # 906 as an older rule left it: the chair's announcement in this run's XML says otherwise.
         for v in [v for _, v in derive.iter_report_votes(cached) if v["id"] == "906"]:
             v.update(inverted=None, inversion_source=None, inversion_excerpt=None, procedure_type="constitutional_amendment", result_raw=None, result_source=None)
@@ -1106,6 +1116,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         carried = values(fresh)
         self.assertEqual(set(carried), {"906", "996", "9001", "9002"})
         self.assertEqual([carried["9002"][key] for key in ("result_raw", "result_source", "procedure_type", "inverted")], ["accepted", "dip", None, True])
+        self.assertEqual(self.vorgaenge(fresh)["9002"], [str(self.client.list_all("/vorgangsposition", {})[0]["vorgang_id"])])
         self.assertEqual([carried["906"][key] for key in ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_source")],
                          [True, "bundestag-protocol", EXCERPT_906, None, "derived"])
         # The page's own word cannot be fetched again: it is kept.

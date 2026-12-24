@@ -564,7 +564,7 @@ class DecidedVorgangTests(unittest.TestCase):
         self.assertEqual(pf.report_vote_vorgaenge(report, cache)["643"], (["256168"], "resolved"))
         self.assertEqual(pf.report_politikfelder(report, cache)[1]["643"], (["Verteidigung"], "drucksache"))
 
-    # Value: protects=a vote without a usable Drucksache number gets the Vorgang of the one decision with its tally; fails_when=the match asks for a shared Drucksache only, so the 23 votes bundestag.de lists without a number stay without a Vorgang; why_new=the number rule has nothing to read there; seam=none
+    # Value: protects=a vote without a usable Drucksache number gets the Vorgang of the one decision with its tally; fails_when=the match asks for a shared Drucksache only, so the 21 votes bundestag.de lists without a number stay without a Vorgang; why_new=the number rule has nothing to read there; seam=none
     def test_a_tally_that_occurs_once_names_the_vorgang_of_a_vote_without_numbers(self) -> None:
         cache = cache_of({"67158": vorgang("Verteidigung"), "9": vorgang("Kultur")})
         kosovo = decided("67158", "532:60:7", "18/5052")

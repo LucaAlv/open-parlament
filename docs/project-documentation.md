@@ -33,6 +33,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- person_registry.py
     |-- stable_ids.py
     |-- politikfelder.py
+    |-- dip_decisions.py             # which decision DIP records is on which vote: its outcome and its Vorgang are read from it
     |-- dip_text.py                  # DIP abstracts and committee names as display text
     |-- person_corrections.json
     |-- facts.py
@@ -726,7 +727,7 @@ An online build, like `--offline --repersist`, always stages a fresh `data/open-
 - `votes`
 - `agenda_item_votes`
 - `agenda_item_politikfelder` and `vote_politikfelder` (the 1 to 3 Politikfelder of each TOP and vote, or one `untagged` row, with `rank` and `source`; derived by `scripts/politikfelder.py` from the DIP Sachgebiet labels in `proceedings.sachgebiet`, never by a model: a TOP's own Vorgänge first, then the Drucksachen it names, then its Einzelplan, except that a TOP whose heading or `top_id` starts with an Einzelplan takes that before the Drucksachen. A Drucksache the TOP cites only in part, "18/11472 Nr. 1.3" or "19/10033 Buchstabe a", also holds business of other TOPs, so it counts only for Vorgänge another Drucksache of the TOP names, and for all of its own only when no other names any; see "Politikfeld" in CONTEXT.md)
-- `vote_proceedings` (the DIP Vorgänge a vote is about, ranked: the Vorgänge named by its Drucksache numbers that name exactly one, else by those that name two, narrowed to its TOPs' Vorgänge where they meet; `votes.context_state` says `resolved`, `none` or `not_fetched`; derived by `politikfelder.vote_vorgang_ids`)
+- `vote_proceedings` (the DIP Vorgänge a vote is about, ranked: the Vorgang DIP records the decision on the vote under, matched by `scripts/dip_decisions.py`, the same match the outcome is read from; a decision without a Drucksache is one on the procedure and names none. Where no decision matches, the Vorgänge named by the vote's Drucksache numbers that name exactly one, else by those that name two, narrowed to its TOPs' Vorgänge where they meet. `votes.context_state` says `resolved`, `none` or `not_fetched`; derived by `politikfelder.vote_vorgang_ids`)
 - `vote_documents`
 - `vote_passages` (ranked candidate Antrag documents per vote; extraction state is stored on the document)
 - `vote_fractions`
