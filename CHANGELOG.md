@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.46.0] - 2026-12-24
+
+The Bundestag's debate of 27 February 2015 on aid for Greece now has its heading, its papers, its policy fields and its roll-call vote. 11 more agenda items get the heading the Protokoll prints, and seven get an opening line that was missing.
+
+### Fixed
+
+- **The debate on aid for Greece in sitting 18/89 is complete.** Its 11 speeches had no heading and no policy field, and its roll-call vote (541 yes, 32 no, 13 abstentions) belonged to no agenda item. The debate now counts under foreign policy and under economy and finance. With that, 708 of the 742 roll-call votes have their agenda item (707 before).
+- **11 headings printed among the lines the chair speaks are read.** Six of these agenda items had no heading, and five showed only a line such as "Dritte Beratung". Of all agenda items, 389 still have no heading (396 before).
+- **Seven headings have their opening line,** such as "Beratung des Antrags der Fraktion …" or "Vereinbarte Debatte". They began with the title before.
+
+### Changed
+
+- **Policy fields of 2015 move slightly.** In the example query on policy fields over time, economy and finance goes from 33.1 to 33.5 percent of the text of all speeches that year, foreign policy from 25.4 to 25.8, and speeches without a policy field from 4.3 to 3.9.
+
+A store built before this version shows the new headings after a rebuild with `--offline --repersist`.
+
 ## [0.49.43.0] - 2026-12-24
 
 The id of an agenda item now keeps its meaning from one release to the next. Until now it was made from the item's place in the sitting, so an item added to a sitting gave every later item the id of its neighbour. Between the exports of 14 and 19 December, this project's own better reading of the protocols (v0.49.2.0) added a first item to 19 sittings, and 208 ids came to name another item. All ids of agenda items change once with this version. The store has to be rebuilt once from the stored files before the next daily update.
