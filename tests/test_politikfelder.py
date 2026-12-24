@@ -858,6 +858,14 @@ class ResolveNumberTests(unittest.TestCase):
             dip.resolve_dokumentnummer(client, "21/9")
         self.assertEqual([d["id"] for d in raised.exception.documents], ["a"])
 
+    # Value: protects=a paced lookup of a shared number pauses before its second request and paces the pages of both, so it stays under DIP's bot-challenge rate; fails_when=the sleep between the requests or page_pause on either is dropped; why_new=the second request is new and every caller test sets the pause to 0; seam=dip.time.sleep patched
+    def test_a_paced_lookup_pauses_before_its_second_request(self) -> None:
+        client = mock.Mock(list_all=mock.Mock(side_effect=[[{"id": "p", "vorgang_id": "a"}], [{"id": "a"}]]))
+        with mock.patch.object(dip.time, "sleep") as sleep:
+            dip.resolve_dokumentnummer(client, "21/9", page_pause=0.5)
+        self.assertEqual(sleep.call_args_list, [mock.call(0.5)])
+        self.assertEqual([call.kwargs for call in client.list_all.call_args_list], [{"page_pause": 0.5}] * 2)
+
 
 class FetchTests(unittest.TestCase):
     def setUp(self) -> None:
