@@ -18,6 +18,7 @@ import json
 import re
 import sqlite3
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -31,7 +32,7 @@ import protocol_cut
 import vote_links
 import validate_dip_protocol as dip
 from _page import Page
-from _support import FIXTURES
+from _support import FIXTURES, ROOT
 from _votes_fixture import vote_summary
 
 LEGEND = "Ja = Antrag ablehnen · Nein = Antrag annehmen"
@@ -41,6 +42,7 @@ EXCERPT_906 = (
 )
 PROTOCOL_XML = (FIXTURES / "vote_interpretation_protocol.xml").read_text(encoding="utf-8")
 VOTES = json.loads((FIXTURES / "vote_interpretation_votes.json").read_text(encoding="utf-8"))
+DIP_OUTCOMES = json.loads((ROOT / "tests/fixtures/dip_vote_outcomes.json").read_text(encoding="utf-8"))
 INTERPRETATION_KEYS = (
     "inverted", "inversion_source", "inversion_excerpt", "procedure_type",
     "result_raw", "result_source", "result_scope",
@@ -456,7 +458,7 @@ class DipDecisionEvidenceTests(unittest.TestCase):
         positions = ["not a position", None, 7, {"beschlussfassung": 5}, {"beschlussfassung": "574:71:1"},
                      {"beschlussfassung": decision(self.REJECTING)}, {"beschlussfassung": [decision(self.REJECTING)]}]
         decisions = dip.dip_vote_decisions([{"api": {"raw": {"positions": positions}}}])
-        self.assertEqual(decisions, [dip.DipDecision((574, 71, 1), frozenset({"20/10"}), self.REJECTING)])
+        self.assertEqual(decisions, [dip.DipDecision((574, 71, 1), frozenset({"20/10"}), self.REJECTING, "Ablehnung der Vorlage", "", "")])
 
     # Value: protects=the decision's parts are read by name; fails_when=dip_vote_decisions returns anonymous tuples again; why_new=readers indexed decision[0], [1], [2] (item 17); seam=none
     def test_a_decision_names_its_tally_drucksachen_and_note(self) -> None:
@@ -521,15 +523,206 @@ class DipDecisionEvidenceTests(unittest.TestCase):
                     dip.interpret_report_votes(report, [])
                     self.assertIs(ballot["inverted"], expected)
 
-    def test_the_sittings_positions_give_decisions_and_no_procedure_type(self) -> None:
-        # A TOP ties the position's Vorgang to the vote's Drucksache, so a title read from
-        # the sitting's list would reach the procedure type.
-        top = {"votes": [], "api": {"linked_drucksachen": [{"vorgang_id": "305897", "dokumentnummer": "20/9305"}]}}
-        position = {"vorgang_id": "305897", "titel": "Entwurf eines Gesetzes zur Änderung des Grundgesetzes",
-                    "beschlussfassung": [decision(self.CUT_NOTE, "20/9305")]}
-        item = self.replay_cut(self.cut_ballot(), [position], [top])
-        self.assertIs(item["inverted"], True)
-        self.assertIsNone(item["procedure_type"])
+
+
+class DipOutcomeTests(unittest.TestCase):
+    """How a ballot ended by the decision DIP records on it, where bundestag.de gives no result."""
+
+    #: The 25 votes that had no result in the reference store of 2026-12-20: the tally, DIP's Beschlusstenor
+    #: and mehrheit on it, the ballot's outcome, the Vorlage's outcome, and the procedure type.
+    VOTES_WITHOUT_A_RESULT = {
+        "257": ("55:470:58", "Ablehnung der Vorlage", None, "rejected", "rejected", "constitutional_amendment"),
+        "258": ("530:0:55", "Annahme in Ausschussfassung", None, "accepted", "accepted", None),
+        "307": ("54:538:0", "Ablehnung des Änderungsantrags", None, "rejected", "rejected", "constitutional_amendment"),
+        "308": ("56:482:54", "Ablehnung des Änderungsantrags", None, "rejected", "rejected", "constitutional_amendment"),
+        "309": ("482:54:56", "Annahme der Vorlage", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        "465": ("117:481:4", "Ablehnung des Änderungsantrags", None, "rejected", "rejected", "constitutional_amendment"),
+        "466": ("483:66:54", "Annahme in Ausschussfassung", None, "accepted", "accepted", "constitutional_amendment"),
+        "467": ("115:484:4", "Ablehnung des Änderungsantrags", None, "rejected", "rejected", "constitutional_amendment"),
+        "468": ("117:482:4", "Ablehnung des Änderungsantrags", None, "rejected", "rejected", "constitutional_amendment"),
+        "469": ("54:481:62", "Ablehnung des Änderungsantrags", None, "rejected", "rejected", None),
+        "471": ("536:65:0", "Annahme in Ausschussfassung", None, "accepted", "accepted", "constitutional_amendment"),
+        "472": ("455:87:61", "Annahme in Ausschussfassung", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        "473": ("455:145:3", "Annahme in Ausschussfassung", None, "accepted", "accepted", "constitutional_amendment"),
+        "478": ("455:146:2", "Annahme in Ausschussfassung", None, "accepted", "accepted", "constitutional_amendment"),
+        "481": ("502:57:20", "Annahme der Vorlage", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        "560": ("578:87:3", "Annahme in Ausschussfassung", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        "574": ("574:74:0", "Annahme", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        "612": ("62:479:60", "Ablehnung der Vorlage", None, "rejected", "rejected", None),
+        "613": ("138:463:0", "Ablehnung der Vorlage", None, "rejected", "rejected", None),
+        "623": ("495:139:10", "Annahme der Vorlage", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        # The only one of them on a Beschlussempfehlung to reject: a Ja majority for it rejects the Antrag.
+        "624": ("517:125:0", "Ablehnung der Vorlage", None, "accepted", "rejected", None),
+        "679": ("388:173:119", "Annahme der Vorlage", "Absolute Mehrheit", "accepted", "accepted", None),
+        "680": ("87:580:3", "Ablehnung der Vorlage", None, "rejected", "rejected", None),
+        "685": ("571:67:0", "Annahme der Vorlage", "Zweidrittelmehrheit", "accepted", "accepted", "constitutional_amendment"),
+        "971": ("128:432:0", "Ablehnung der Vorlage", None, "rejected", "rejected", "constitutional_amendment"),
+    }
+
+    def test_every_vote_that_had_no_result_takes_dips_decision(self) -> None:
+        seen = set()
+        for sitting, evidence in DIP_OUTCOMES.items():
+            report = copy.deepcopy(evidence["report"])
+            positions = [position for item in report["agenda_items"] for position in item["api"]["raw"]["positions"]]
+            recorded = {
+                (note.group(0), entry["beschlusstenor"], entry.get("mehrheit"))
+                for position in [*positions, *report["api_records"]["vorgangspositionen"]]
+                for entry in position.get("beschlussfassung") or []
+                if (note := re.search(r"[0-9]+:[0-9]+:[0-9]+", entry["abstimm_ergebnis_bemerkung"]))
+            }
+            dip.interpret_report_votes(report, evidence["recommendations"])
+            for _, item in derive.iter_report_votes(report):
+                with self.subTest(vote=item["id"], sitting=sitting):
+                    tally, tenor, majority, ballot, vorlage, procedure = self.VOTES_WITHOUT_A_RESULT[item["id"]]
+                    self.assertEqual(":".join(str(item["total"][key]) for key in ("yes", "no", "abstain")), tally)
+                    self.assertIn((tally, tenor, majority), recorded)
+                    self.assertEqual((item["result_raw"], item["result_source"], item["result_scope"]), (ballot, "dip", "proposition"))
+                    self.assertEqual(derive.vote_outcome(item), vorlage)
+                    self.assertEqual(item["procedure_type"], procedure)
+                    seen.add(item["id"])
+        self.assertEqual(seen, set(self.VOTES_WITHOUT_A_RESULT))
+
+    def outcome(self, tally: str, tenor: object, *, ballot: dict | None = None, records: list[dict] | None = None,
+                note: str = "", others: list[dict] | None = None, **fields: object) -> tuple:
+        """(result_raw, result_source, the Vorlage's outcome) of one ballot with one DIP decision on it."""
+        yes, no, abstain = map(int, tally.split(":"))
+        item = {"id": "1", "title": "Thema", "description": "Gesetzentwurf der Fraktion X", "document_numbers": ["20/10", "20/20"],
+                "total": {"yes": yes, "no": no, "abstain": abstain, "absent": 0}, **(ballot or {})}
+        interpret_with_decisions([item, *(others or [])], [decision(note or tally, beschlusstenor=tenor, **fields)], records)
+        return item["result_raw"], item["result_source"], derive.vote_outcome(item)
+
+    RECOMMENDATION = {"description": "Beschlussempfehlung des Ausschusses zu dem Antrag der Fraktion X"}
+
+    def test_the_tally_is_read_wherever_the_note_gives_exactly_one(self) -> None:
+        for note, expected in (
+            ("400:200:3", "dip"),
+            ("Artikel 125c GG (400:200:3)", "dip"),
+            ("Artikel 5; 400:200:3", "dip"),
+            ("Art. 1 Nr. 6 - 8, 10, 11; 400:200:3; einstimmig", "dip"),
+            ("400:200:3 (korrigierte Abstimmungsliste s. PlPr 18/213, S. 21408B)", "dip"),
+            # Four figures are an election's; several tallies share one Beschlusstenor.
+            ("400:200:3:7", "derived"), ("7:400:200:3", "derived"), ("7: 400:200:3", "derived"), ("7 :400:200:3", "derived"), ("400:200:3: 7", "derived"),
+            ("Artikel 1 (400:200:3), Artikel 2 (300:299:4)", "derived"),
+            ("1400:200:3", "derived"), ("400:200:31", "derived"), ("9" * 5000 + ":400:200:3", "derived"), ("18/400:200:3", "derived"),
+        ):
+            with self.subTest(note[:40]):
+                self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", note=note)[1], expected)
+
+    def test_a_long_note_costs_no_time(self) -> None:
+        for note in ("1:" * 20_000, "1 " * 20_000, "1:1" + " " * 20_000, "1:1:1" + " " * 20_000 + ":", ":::" * 20_000):
+            start = time.perf_counter()
+            self.outcome("400:200:3", "Annahme" + " " * 20_000, note=note)
+            # gstack-timing-ok: the bound is the contract; each of these notes takes under 2 ms (2026-12-24)
+            self.assertLess(time.perf_counter() - start, 2.0, note[:10])
+
+    def test_the_tenor_on_the_vorlage_is_turned_once_for_a_recommendation_to_reject(self) -> None:
+        rejecting = [record("reject", ["20/10"], ["20/20"])]
+        note = "517:125:0 (Annahme der Beschlussempfehlung auf Ablehnung)"
+        for label, records, note_ in (("the chair and DIP say it", rejecting, note), ("the chair alone", rejecting, "517:125:0"),
+                                      ("DIP alone", [], note)):
+            with self.subTest(label):
+                self.assertEqual(self.outcome("517:125:0", "Ablehnung der Vorlage", ballot=self.RECOMMENDATION, records=records, note=note_),
+                                 ("accepted", "dip", "rejected"))
+        # A recommendation to accept needs no turning.
+        self.assertEqual(self.outcome("517:125:0", "Annahme der Vorlage", ballot=self.RECOMMENDATION), ("accepted", "dip", "accepted"))
+
+    def test_a_decision_that_does_not_settle_the_ballot_leaves_it_to_the_count(self) -> None:
+        for label, tally, tenor, fields, expected in (
+            ("no Beschlusstenor", "400:200:3", None, {}, ("accepted", "derived", "accepted")),
+            ("another tenor", "400:200:3", "Überweisung", {}, ("accepted", "derived", "accepted")),
+            # A vote on an Einspruch falls with its Zurückweisung (514); a vote on rejecting the Bundesrat's passes with it.
+            ("an Einspruch fell", "85:549:2", "Zurückweisung des Einspruchs", {}, ("rejected", "dip", "rejected")),
+            ("the motion to reject an Einspruch passed", "400:200:3", "Zurückweisung des Einspruchs",
+             {"ballot": {"description": "Antrag auf Zurückweisung des Einspruchs des Bundesrates"}, "mehrheit": "Absolute Mehrheit"}, (None, None, None)),
+            ("a tenor on the recommendation", "400:200:3", "Ablehnung der Beschlussempfehlung", {}, ("accepted", "derived", "accepted")),
+            ("accepted with more Nein than Ja", "200:400:3", "Annahme der Vorlage", {}, ("rejected", "derived", "rejected")),
+            ("accepted in a tie", "200:200:3", "Annahme der Vorlage", {}, ("rejected", "derived", "rejected")),
+            # More Ja than Nein for a recommendation whose direction nothing establishes: "Ablehnung"
+            # is then the Vorlage's, and the ballot passed.
+            ("direction not established", "400:200:3", "Ablehnung der Vorlage", {"ballot": self.RECOMMENDATION}, ("accepted", "derived", "accepted")),
+            ("the listing refuses the direction", "400:200:3", "Ablehnung der Vorlage",
+             {"note": "400:200:3 (Annahme der Beschlussempfehlung auf Ablehnung)"}, ("accepted", "derived", "accepted")),
+            ("a rejection despite more Ja, on the Vorlage itself", "400:200:3", "Ablehnung der Vorlage", {}, ("rejected", "dip", "rejected")),
+            ("a rejection despite more Ja, special majority named", "340:300:3", "Ablehnung der Vorlage",
+             {"ballot": self.RECOMMENDATION, "mehrheit": "Absolute Mehrheit"}, ("rejected", "dip", "rejected")),
+            # Ja for rejecting the Antrag won, so "Annahme der Vorlage" cannot be about this ballot.
+            ("the Vorlage accepted against a passed rejection", "400:200:3", "Annahme der Vorlage",
+             {"ballot": self.RECOMMENDATION, "records": [record("reject", ["20/10"], ["20/20"])], "mehrheit": "Absolute Mehrheit"},
+             (None, None, None)),
+            # The count never stands in where DIP names a special majority.
+            ("special majority, no tenor", "400:200:3", None, {"mehrheit": "Zweidrittelmehrheit"}, (None, None, None)),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.outcome(tally, tenor, **fields), expected)
+
+    def test_two_decisions_that_disagree_leave_it_to_the_count(self) -> None:
+        item = {"id": "1", "description": "Gesetzentwurf", "document_numbers": ["20/10"], "total": {"yes": 400, "no": 200, "abstain": 3}}
+        interpret_with_decisions([item], [decision("400:200:3", beschlusstenor=tenor) for tenor in ("Annahme der Vorlage", "Ablehnung der Vorlage")])
+        self.assertEqual((item["result_raw"], item["result_source"]), ("accepted", "derived"))
+
+    def test_bundestag_de_stays_first(self) -> None:
+        for official in ("accepted", "rejected"):
+            self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", ballot={"official_result": official})[:2], (official, "official"))
+
+    def test_a_tally_without_a_shared_drucksache_gives_the_outcome_only_where_it_is_unique(self) -> None:
+        note = "400:200:3 (Annahme der Beschlussempfehlung auf Ablehnung)"
+        other = {"id": "2", "title": "Thema 2", "document_numbers": ["20/99"], "total": {"yes": 300, "no": 299, "abstain": 1}}
+        twin = {**other, "document_numbers": ["20/50"], "total": {"yes": 400, "no": 200, "abstain": 3}}
+        for label, number, others, expected in (
+            ("DIP names the Änderungsantrag, the listing the bill (469)", "20/99", [], "dip"),
+            ("DIP names no Drucksache (682)", None, [], "dip"),
+            ("the Drucksache is another vote's (300)", "20/99", [other], "derived"),
+            ("another vote has the same tally", "20/77", [twin], "derived"),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", dokumentnummer=number, others=copy.deepcopy(others))[1], expected)
+        # A vote with no document numbers rests on the tally alone, also where a later vote lists the Drucksache too (863, 866).
+        self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", ballot={"document_numbers": []}, dokumentnummer="20/99", others=[other]),
+                         ("accepted", "dip", "accepted"))
+        # It never says what the ballot was on: that needs the shared Drucksache.
+        self.assertEqual(self.outcome("400:200:3", "Ablehnung der Vorlage", ballot=self.RECOMMENDATION, note=note, dokumentnummer="20/99"),
+                         ("accepted", "derived", "accepted"))
+
+    def test_the_procedure_type_is_the_own_vorgangs(self) -> None:
+        amendment = {"titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)", "vorgangstyp": "Gesetzgebung"}
+        ordinary = {"titel": "Klimanotstand anerkennen", "vorgangstyp": "Antrag"}
+
+        def typed(position: dict, **fields: object) -> str | None:
+            item = {"id": "1", "title": "Thema", "document_numbers": ["20/10"], "total": {"yes": 138, "no": 463, "abstain": 0}}
+            report = {"agenda_items": [], "sitting_votes": [item], "api_records": {"vorgangspositionen": [
+                {**position, "beschlussfassung": [decision("138:463:0", **fields)]}, {**amendment, "beschlussfassung": []}]}}
+            dip.interpret_report_votes(report, [])
+            self.assertEqual(item["result_source"], "dip")
+            return item["procedure_type"]
+
+        self.assertEqual(typed(amendment), "constitutional_amendment")
+        self.assertIsNone(typed(ordinary))
+        self.assertIsNone(typed({**ordinary, "mitberaten": [{"id": "V2", **amendment}]}))
+        # An amendment needs two thirds: DIP naming the majority of the members rules it out.
+        self.assertIsNone(typed(amendment, mehrheit="Absolute Mehrheit"))
+        # Vote 938: the title of the Vertrauensfrage names no Vertrauen, only the Vorgangstyp does.
+        self.assertEqual(typed({"titel": "Antrag des Bundeskanzlers Olaf Scholz gemäß Artikel 68 des Grundgesetzes",
+                                "vorgangstyp": "Vertrauensantrag des Bundeskanzlers"}), "confidence")
+
+    def test_before_dip_records_a_decision_the_one_vorgang_with_all_its_drucksachen_types_the_vote(self) -> None:
+        amendment = {"vorgang_id": "A", "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 23)", "vorgangstyp": "Gesetzgebung"}
+        rules = {"vorgang_id": "B", "titel": "Änderung der Geschäftsordnung", "vorgangstyp": "Geschäftsordnung"}
+        # 18/26: Beschlussempfehlung 18/997 is on both, 18/481 and 18/838 on one each (votes 257 and 258).
+        documents = [{"vorgang_id": vorgang, "dokumentnummer": number}
+                     for vorgang, number in (("A", "18/838"), ("A", "18/997"), ("B", "18/481"), ("B", "18/997"))]
+        for numbers, expected in ((["18/838", "18/997"], ("constitutional_amendment", None)), (["18/481", "18/997"], (None, "derived")),
+                                  (["18/997"], (None, "derived")), ([], (None, "derived"))):
+            with self.subTest(numbers=numbers):
+                item = {"id": "1", "title": "Minderheitenrechte", "document_numbers": numbers, "total": {"yes": 530, "no": 0, "abstain": 55}}
+                dip.interpret_sitting_votes([{"votes": [item], "api": {"linked_drucksachen": documents, "raw": {"positions": [amendment, rules]}}}], [], [])
+                self.assertEqual((item["procedure_type"], item["result_source"]), expected)
+
+    def test_a_replay_without_the_decision_does_not_keep_dips_word(self) -> None:
+        item = {"id": "1", "document_numbers": ["20/10"], "total": {"yes": 400, "no": 200, "abstain": 3}}
+        interpret_with_decisions([item], [decision("400:200:3", beschlusstenor="Annahme der Vorlage")])
+        self.assertEqual(item["result_source"], "dip")
+        interpret([item], [])
+        self.assertEqual((item["result_raw"], item["result_source"]), ("accepted", "derived"))
 
 
 class ContradictoryOfficialResultTests(unittest.TestCase):
@@ -805,6 +998,8 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
             self.assertEqual(vote_["debate_url"], "https://www.bundestag.de/dokumente/textarchiv/1181880" if vote_["id"] == "996" else None)
         self.assertTrue(online_values["906"]["inverted"])
         self.assertEqual(online_values["9001"]["procedure_type"], "constitutional_amendment")
+        # The amendment is only beraten with 906's Antrag, so it says nothing about 906.
+        self.assertIsNone(online_values["906"]["procedure_type"])
         # 996: the page's own Antrag outcome, scoped to the Antrag, not inverted a second time.
         self.assertEqual({key: online_values["996"][key] for key in ("inverted", "result_raw", "result_source", "result_scope")},
                          {"inverted": True, "result_raw": "rejected", "result_source": "official", "result_scope": "application"})
@@ -873,6 +1068,50 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         dip.interpret_report_votes(saved, parsed["vote_recommendations"])
         for item in copies:
             self.assertEqual({key: item.get(key) for key in INTERPRETATION_KEYS}, values)
+
+    # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=write_report_and_page
+    def test_a_build_without_a_scan_interprets_the_votes_it_carries_again(self) -> None:
+        parsed = dip.parse_protocol_xml(PROTOCOL_XML)
+        ballot = {"id": "9002", "date": "2024-03-14", "title": "Grundgesetz", "document_numbers": ["20/7777"],
+                  "description": "Beschlussempfehlung des Ausschusses zu dem Antrag der Fraktion der CDU/CSU",
+                  "total": {"yes": 311, "no": 222, "abstain": 3, "absent": 0}}
+        self.candidates.append(ballot)
+        cached = json.loads(json.dumps(self.enrich(parsed)))
+        before = {str(v["id"]): v for _, v in derive.iter_report_votes(cached)}
+        # The one Vorgang with 20/7777 amends the Grundgesetz: no outcome before DIP records one.
+        self.assertEqual([before["9002"][key] for key in ("result_raw", "procedure_type", "inverted")], [None, "constitutional_amendment", None])
+        # 906 as an older rule left it: the chair's announcement in this run's XML says otherwise.
+        for v in [v for _, v in derive.iter_report_votes(cached) if v["id"] == "906"]:
+            v.update(inverted=None, inversion_source=None, inversion_excerpt=None, procedure_type="constitutional_amendment", result_raw=None, result_source=None)
+        # Since then DIP has recorded its decision on 9002.
+        self.client.list_all("/vorgangsposition", {})[0]["beschlussfassung"] = [{
+            "abstimm_ergebnis_bemerkung": "311:222:3 (Annahme der Beschlussempfehlung auf Ablehnung)",
+            "dokumentnummer": "20/7777", "beschlusstenor": "Ablehnung der Vorlage"}]
+        protocol = {"id": "157", "dokumentnummer": "20/157", "datum": "2024-03-14",
+                    "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/20/20157.xml"}}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(dip, "load_local_env"), mock.patch.object(dip, "ApiClient", return_value=self.client), \
+                mock.patch.object(dip, "fetch_text", return_value=PROTOCOL_XML), mock.patch.object(dip, "overlaps", return_value=True), \
+                mock.patch.object(build, "write_report_files", side_effect=lambda report, *_args, **_kwargs: {"report": report}):
+            fresh = build.write_report_and_page(
+                protocol=protocol, output_dir=Path(tmp), api_key="k", sleep=0, person_limit=0, vote_scan_pages=0,
+                roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None,
+                gemini_api_key=None, summary_model=None, existing_report=cached,
+            )["report"]
+        self.assertEqual(build.stale_causes(fresh), ())
+
+        def values(report: dict) -> dict[str, dict]:
+            return {str(v["id"]): {key: v.get(key) for key in INTERPRETATION_KEYS} for _, v in derive.iter_report_votes(report)}
+
+        carried = values(fresh)
+        self.assertEqual(set(carried), {"906", "996", "9001", "9002"})
+        self.assertEqual([carried["9002"][key] for key in ("result_raw", "result_source", "procedure_type", "inverted")], ["accepted", "dip", None, True])
+        self.assertEqual([carried["906"][key] for key in ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_source")],
+                         [True, "bundestag-protocol", EXCERPT_906, None, "derived"])
+        # The page's own word cannot be fetched again: it is kept.
+        self.assertEqual((carried["996"]["result_raw"], carried["996"]["result_source"]), ("rejected", "official"))
+        dip.interpret_report_votes(fresh, parsed["vote_recommendations"])
+        self.assertEqual(values(fresh), carried)
 
 
 FIELDS = ("inverted", "inversion_source", "inversion_excerpt", "result_raw", "result_source", "result_scope", "debate_url")
