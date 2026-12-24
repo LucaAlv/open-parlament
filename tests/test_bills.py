@@ -393,6 +393,41 @@ class CollectTests(unittest.TestCase):
         self.assertEqual([row["vorgang_id"] for row in bills[0]["related"]], ["200"])
 
 
+class NeighbourItemTests(unittest.TestCase):
+    # Value: protects=a decision stands under the Tagesordnungspunkt it was debated at, and a law's Reden, votes and Beratungen come from that one only; fails_when=the report's own list is read, which names a position under the next debate too when that begins on the page where the position ends (21/112: Einzelplan 06 ends and 07 begins on p. 14153; 21/110: the Haushaltsbegleitgesetz, 08 and 24 on p. 13928); why_new=49 decisions on five budget laws stood under the neighbouring Einzelplan too, and 338366 counted 69 Reden where the store has 51; seam=none
+    def test_a_decision_stands_under_its_own_einzelplan_only(self) -> None:
+        def budget(number: str, start: int, end: int, vorgang_id: str = "338317") -> tuple[dict, dict]:
+            listed = {**position(vorgang_id, "Gesetzgebung", f"Gesetz {vorgang_id}", "21/112"), "id": f"p{number}", "vorgangsposition": "2. Beratung (Einzelpläne)"}
+            listed["source"] = {"dokumentnummer": "21/112", "anfangsseite": start, "endseite": end}
+            return listed, {"id": f"p{number}", "vorgang_id": vorgang_id, "beschlussfassung": [
+                {"beschlusstenor": "Annahme in Ausschussfassung", "abstimm_ergebnis_bemerkung": f"damit Annahme Epl {number}", "seite": str(end)}]}
+
+        def item(index: int, number: str, start: int, end: int, *positions: dict) -> dict:
+            return {"index": index, "top_id": f"Einzelplan {number}", "heading": f"hier: Einzelplan {number}", "xml_speech_count": 1,
+                    "page_range": {"start": {"page": start}, "end": {"page": end}},
+                    "xml_speakers": [{"rede_id": f"ID{number}", "char_count": 10, "speaker": {"display_name": f"Rede {number}", "last_name": f"Rede {number}"}}],
+                    "api": {"positions": list(positions), "linked_drucksachen": []}}
+
+        (ep06, raw06), (ep07, raw07) = budget("06", 14131, 14153), budget("07", 14153, 14174)
+        beside, raw_beside = budget("99", 14131, 14153, "338366")
+        sitting = entry([], [], number="21/112", date="2026-11-26")
+        sitting["report"]["agenda_items"] = [item(2, "06", 14131, 14152, ep06, beside), item(3, "07", 14153, 14172, ep06, ep07, beside)]
+        sitting["report"]["api_records"] = {"vorgangspositionen": [raw06, raw07, raw_beside]}
+        sitting["report"]["protocol"]["id"] = "5900"
+        votes = LinkedVotes({"1": {"id": "1", "date": "2026-11-26", "title": "Einzelplan 07", "protocol_number": "21/112"}}, {}, {("5900", 3): ["1"]})
+        bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
+
+        verlauf = Page(build.render_bill_detail(bills["338317"])).select('section[id="verlauf"]')[0]
+        rows = [re.sub(r"\s+", " ", row.text()).strip() for row in verlauf.select("li")]
+        self.assertEqual(sorted(row for row in rows if "Annahme" in row), [
+            f"2. Beratung (Einzelpläne) Beschluss laut DIP: Annahme in Ausschussfassung, damit Annahme Epl {number}, S. {page} BT-PlPr. 21/112 · Einzelplan {number}"
+            for number, page in (("06", 14153), ("07", 14174))])
+        self.assertEqual([vote["id"] for vote in bills["338317"]["other_votes"]], ["1"])
+        self.assertEqual([ref["top_id"] for ref in bills["338366"]["protocol_refs"]], ["Einzelplan 06"])
+        self.assertEqual([speaker["name"] for speaker in bills["338366"]["speakers"]], ["Rede 06"])
+        self.assertEqual(bills["338366"]["other_votes"], [])
+
+
 def rival_bills_sitting() -> tuple[dict, dict]:
     """``(entry, Vorgang cache)`` of one TOP with two rival Gesetzentwürfe and an
     Antrag. Vote 703 is on an Änderungsantrag to the first: its only Drucksache is

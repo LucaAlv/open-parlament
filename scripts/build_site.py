@@ -9414,10 +9414,10 @@ def collect_bill_pages(
             for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
             if isinstance(position, dict)
         }
-        for item in report.get("agenda_items") or []:
-            api = item.get("api") or {}
-            linked_docs = api.get("linked_drucksachen") or []
-            positions = api.get("positions") or []
+        items = report.get("agenda_items") or []
+        # The store's rule for which item a position was debated at (agenda_item_positions).
+        for item, positions in zip(items, vote_links.item_positions(items)):
+            linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
             # Entschließungsanträge, Anträge and the like. DIP does not say which
             # Gesetzgebung one of them belongs to when an item bundles several
