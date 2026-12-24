@@ -9,11 +9,11 @@ A release of the data can now go out only if its data passed the full check, wit
 ### Added
 
 - **A release explains its own files.** The release page has a section „Dateien dieser Version“ that says where to start, what each file is for, how to check the files and how to cite the version.
-- **The full check names the data and the code it was run on.** It fails when a script or the data changes while it runs. The release step refuses a check that is missing, failed, or belongs to other data or other code.
+- **The full check names the data and the code it was run on.** It fails when a script changes while it runs, or when something else changes the database before it ends. The release step refuses a check that is missing, failed, or belongs to other data or other code.
 
 ### Fixed
 
-- **All files of a release lie side by side,** as they do on the download page. `DATA.md` points to `datenstand.json` beside it and no longer to a folder above.
+- **All files of a release lie side by side,** as they do on the download page. The `DATA.md` of a release points to `datenstand.json` beside it and no longer to a folder above.
 
 ## [0.49.35.0] - 2026-12-24
 
