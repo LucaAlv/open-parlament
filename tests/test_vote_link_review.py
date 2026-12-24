@@ -316,6 +316,25 @@ class EntriesTests(SiteCase):
         self.assertEqual(code, 2)
         self.assertIn("source 'by hand'", err)
 
+    # Value: protects=a filled drop or flag row becomes an entry with the note the vote page and the store show; fails_when=--entries writes an empty note, which reviewed_vote_links refuses; why_new=the first drops come from a sheet; seam=main
+    def test_a_drop_row_takes_its_note_from_the_sheet(self) -> None:
+        def sheet(row: str) -> Path:
+            path = self.filled(row)
+            path.write_text(path.read_text(encoding="utf-8").replace("\treviewer\n", "\treviewer\tnote\n"), encoding="utf-8")
+            return path
+
+        code, err = self.run_entries((sheet("20/999\tv5\tT5\t1\twrong\t-\tdrop\tcalled elsewhere\tB01\tgehört  zu T4"), "sheet 2026-12-23"))
+        self.assertEqual(code, 0, err)
+        [entry] = reviewed_vote_links.load(self.entries_file)
+        self.assertEqual((entry.action, entry.note), ("drop", "gehört zu T4"))
+        before = self.entries_file.read_bytes()
+        for path in (sheet("20/999\t12345\tT1\t1\twrong\t-\tdrop\tcalled elsewhere\tB01\t"),
+                     self.filled("20/999\t12345\tT1\t1\twrong\t-\tdrop\tcalled elsewhere\tB01")):
+            code, err = self.run_entries((path, "sheet 2026-12-23"))
+            self.assertEqual(code, 2)
+            self.assertIn("note must not be empty", err)
+        self.assertEqual(self.entries_file.read_bytes(), before)
+
     # Value: protects=a regenerated sheet keeps every verdict the entries file holds (TODOS "Check that vote links are right" item 15); fails_when=build_sheet writes the verdict columns empty; why_new=a later batch regenerates the sheet; seam=main
     def test_a_regenerated_sheet_keeps_the_verdicts(self) -> None:
         self.run_entries((self.filled("20/999\t12345\tT1\t1\tright\t-\tnone\tthe chair calls it\tB01"), "sheet 2026-11-21"))

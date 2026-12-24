@@ -146,12 +146,11 @@ def extract_report(xml_path: Path) -> dict[str, Any]:
         "warnings": [],
         "validation_summary": {
             "xml_top_count": 1,
-            # speech_kinds_version, the Reden count and the Beiträge per Kind,
-            # over the extracted TOP alone, from the helper a real report uses.
+            # speech_kinds_version, the counts of Reden, Beiträge per Kind and
+            # printed Drucksachen, over the extracted TOP alone, from the helper a real report uses.
             **dip.contribution_summary([source_item]),
             # 21/84 prints no notice of a first edition: the rule reads it whole (E16).
             **dip.protocol_cut.cut_summary(parsed, []),
-            "xml_drucksache_count": len(documents),
             "unique_person_ids": len(
                 {
                     (speech.get("speaker") or {}).get("xml_redner_id")
