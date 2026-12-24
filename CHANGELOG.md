@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.33.0] - 2026-12-24
+
+The heading of an agenda item on a Dossier page is now readable. Until now the page printed it as one block of bold text, however long it was: 3,246 of the 8,309 agenda items since the 18th Wahlperiode have a heading of over 300 characters, and the longest has 48,266. A long heading now stands in the parts the Bundestag's protocol prints, one below the other. No word is added, dropped or moved, and no figure moves.
+
+### Changed
+
+- **Each sub-item of an agenda item has its own paragraph,** with its letter or number ("a)", "4 a)", "ZP 2") in front of it, and a list inside a sub-item is set as a list. Only the lines the protocol prints bold are bold, mostly the subject, for example "Freiwilligkeit der Organspende sichern", and no longer the formal words around it. This holds for 6,905 agenda items.
+- **The title of such an item is its label,** for example "Tagesordnungspunkt 3", and the full wording follows below it. 981 items with one short heading keep that heading as their title.
+- **The cards of these items are taller,** on screen and in print. Nothing is folded away or cut.
+
 ## [0.49.32.0] - 2026-12-24
 
 The page on how the Bundestag works, the Impressum and the Datenschutz page now have the new design. Before, only the Abstimmungen page had it. Their text is word for word the same, and every link and address still works. Lines of running text on all four pages are shorter, with about 68 characters instead of about 94. No figure moves.
