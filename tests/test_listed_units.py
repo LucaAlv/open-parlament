@@ -940,7 +940,7 @@ class DipTypedGuardGapTests(unittest.TestCase):
             'replay_vs_input': lambda *a: {'equal': True},
             'order_independence': lambda *a: {'equal': True, 'fresh': {'grouping': 'g'}},
             'replay_vs_fresh': lambda *a: {'equal': True, 'roster': {'equal': True}},
-            '_store_identity': lambda *a: 'same', 'audit_links': lambda *a: {'broken': []},
+            'audit_links': lambda *a: {'broken': []},
             'check_export': lambda *a: {'problems': []}, '_run': lambda *a: {'exit_code': 0},
         }
         with tempfile.TemporaryDirectory() as tmp:

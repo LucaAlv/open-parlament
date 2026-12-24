@@ -3558,10 +3558,13 @@ def reuse_existing_dossier_enrichments(
     *,
     votes: bool,
     profiles: bool,
+    recommendations: list[dict[str, Any]] | None = None,
 ) -> None:
     """Carry cached optional data forward when this update does not refresh it.
     Carried votes then go where ``vote_links`` puts them under this run's TOPs,
-    never where the cached report had them (review checklist class 2)."""
+    never where the cached report had them (review checklist class 2), and are
+    interpreted again from this run's DIP records and ``recommendations``, the
+    chair's announcements in its XML (None: no XML at hand), as a replay does."""
     carry_forward_vote_provenance(report, existing_report)
     # A run that fetched no vote carries every cached one, from all cached TOPs
     # (a repeated top_id included) and the sitting votes alike; vote_links then
@@ -3596,6 +3599,7 @@ def reuse_existing_dossier_enrichments(
 
     if votes:
         vote_links.attribute_votes(report)
+        dip.interpret_report_votes(report, recommendations)
     if not profiles:
         return
 
@@ -3882,7 +3886,8 @@ def write_report_and_page(
     effective_summary_mode = "off" if summary_mode == "reuse" else (
         "auto" if summary_mode == "required" else summary_mode
     )
-    xml_sink: dict[str, str] = {}  # the downloaded XML, kept only with an accepted report
+    # The downloaded XML, kept only with an accepted report, and the chair's announcements in it.
+    xml_sink: dict[str, Any] = {}
     args = argparse.Namespace(
         api_key=api_key,
         protocol_id=str(protocol["id"]),
@@ -3924,6 +3929,7 @@ def write_report_and_page(
         existing_report,
         votes=vote_scan_pages == 0,
         profiles=profile_resolver is None,
+        recommendations=xml_sink.get("vote_recommendations"),
     )
     # Post-processing steps supplied by enrichment components. In reuse mode the
     # summaries component carries cached summaries over; aw-profiles attaches
@@ -4113,8 +4119,8 @@ _TABLE_SOURCE_DERIVED = (
 )
 
 
-# The outcome is mostly computed here from the counts (vote_result); only a
-# minority is read off bundestag.de's Beschluss text, so the column is derived.
+# The outcome is chosen here from three sources (vote_result), and DIP's word on
+# the Vorlage is turned into the ballot's, so the column is derived.
 _COLUMN_SOURCE_DERIVED = {
     ("votes", "result_raw"),
     ("votes", "result_source"),
@@ -5552,7 +5558,7 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
         f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
         f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
-        "Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt eine Ebene darüber und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
+        f"Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt {'eine Ebene darüber' if manifest['tag'] == 'local' else 'im Release neben ihnen'} und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
         "| Datei | Art | Zeilen | Bytes | SHA-256 |", "| --- | --- | ---: | ---: | --- |",
     ]
@@ -5773,6 +5779,12 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
     return lines
 
 
+def export_citation(manifest: dict[str, Any]) -> str:
+    """How DATA.md, and the text of the release that carries it, cite an export."""
+    return (f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, "
+            f"letzte gespeicherte Sitzung {_latest_sitting(manifest)}")
+
+
 def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
@@ -5793,7 +5805,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
             "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten liegt keine ausdrückliche Erlaubnis des Bundestages vor (ADR 0003).", "",
             *confidential_requests.SECTION, "",
             "## Diesen Export zitieren", "",
-            f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
+            f"{export_citation(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
             *_citation_reference(manifest, citation), ""]
 
 
@@ -12598,6 +12610,7 @@ def render_sources_page(
          "zitierte Plenarprotokolle als „BT-PlPr.“ mit Nummer, etwa „BT-PlPr. 21/84“."),
         ("Namentliche Abstimmungen: Ergebnisse und Einzelstimmen",
          "Quelle „Deutscher Bundestag“ (Ergebnisse und Namenslisten auf bundestag.de). "
+         "Der Ausgang stammt von bundestag.de, sonst aus der in DIP verzeichneten Beschlussfassung, sonst aus unserer Rechnung Ja gegen Nein. "
          "Das Plenarprotokoll nennt Ja, Nein und Enthaltungen. Die Weiterverbreitung der Listen ist ungeklärt."),
         ("MdB-Stammdaten: Mitgliedschaften und Stand der Datei",
          'Quelle „Deutscher Bundestag – <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten</a>“. '
