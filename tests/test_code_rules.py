@@ -371,12 +371,13 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     "parse": (
         frozenset({
             "validate_dip_protocol", "vote_links", "reviewed_vote_links", "dip_cache", "sitzungskalender", "protocol_cut",
+            "zwischenrufe",
         }),
         "reads the protocol XML and DIP records into reports; no store, pages or facts",
     ),
     "domain": (
-        frozenset({"derive", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text"}),
-        "rules over parsed data (votes, persons, speech kinds, Politikfelder); no parser, store or pages",
+        frozenset({"derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text"}),
+        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder); no parser, store or pages",
     ),
     "base": (
         frozenset({

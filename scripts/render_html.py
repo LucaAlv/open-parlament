@@ -2034,7 +2034,7 @@ def _prints_position(item: dict[str, Any], position: dict[str, Any]) -> bool:
     printed = {derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)}
     # DIP writes a decision's several Drucksachen into one field ("21/568, 21/797").
     decided = {derive.canonical_document_number(number) for decision in position.get("beschlussfassung") or []
-               for number in validate_dip_protocol._DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))}
+               for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))}
     return bool(printed & decided) and vote_links.title_matches(heading, title)
 
 

@@ -338,12 +338,13 @@ class VoteTests(unittest.TestCase):
 
     def test_a_beschlussempfehlung_ranks_its_own_vorgang_among_a_bundle(self) -> None:
         cache = cache_of(
-            {"main": vorgang("Verkehr"), "other": vorgang("Recht")},
-            {"21/1": ["main"], "21/2": ["main"], "21/3": ["other", "main"]},
+            {"main": vorgang("Verkehr"), "other": vorgang("Recht"), "eu": vorgang()},
+            {"21/1": ["main"], "21/3": ["other", "main"], "21/4": ["eu", "main"]},
         )
-        vote = {"document_numbers": ["21/3", "21/1", "21/2"]}
-        # 21/3 names two Vorgänge, which is still narrow: `other` counts, `main` (named 3 times) leads.
-        self.assertEqual(pf.tags_for_vote(vote, [], cache), (["Verkehr", "Justiz"], "drucksache"))
+        # Two numbers naming two Vorgänge each are narrow: `other` counts, `main` (named twice) leads.
+        self.assertEqual(pf.tags_for_vote({"document_numbers": ["21/3", "21/4"]}, [], cache), (["Verkehr", "Justiz"], "drucksache"))
+        # 21/1 names `main` alone, so the vote is on `main` and `other` no longer counts.
+        self.assertEqual(pf.tags_for_vote({"document_numbers": ["21/3", "21/4", "21/1"]}, [], cache), (["Verkehr"], "drucksache"))
 
     def test_without_a_resolvable_drucksache_the_votes_tops_decide(self) -> None:
         cache = cache_of({"x": vorgang()}, {"21/1": ["x"]})
@@ -476,6 +477,21 @@ class VoteContextTests(unittest.TestCase):
         self.assertEqual(pf.vote_vorgang_ids(vote, cache, linked_vorgang_ids=["z"]), (["a", "b"], "resolved"))
         self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/2"]}, cache), ([], "none"))
 
+    # Value: protects=a vote on one Gesetzentwurf is not booked on the rival bill its Beschlussempfehlung also covers: a number that names one Vorgang alone decides, for context and tags, and two such numbers may name two; fails_when=the Beschlussempfehlung's second Vorgang joins the first (the AfD bill to abolish the EEG, rejected, showed the vote that passed the government's bill); why_new=98 of 839 vote_proceedings rows named a Vorgang DIP gives another decision; seam=none
+    def test_a_number_naming_one_vorgang_decides_before_one_naming_two(self) -> None:
+        # Vote 1009 (21/84): 21/4081 is the bill, 21/6393 the Beschlussempfehlung on it and on a rival bill of the same TOP.
+        cache = cache_of(
+            {"329481": vorgang("Recht"), "331625": vorgang("Verkehr"), "eu": vorgang()},
+            {"21/4081": ["329481"], "21/6393": ["329481", "331625"], "21/9": ["eu"]},
+        )
+        both = ("329481", "331625")
+        vote = {"document_numbers": ["21/4081", "21/6393"]}
+        self.assertEqual(pf.vote_vorgang_ids(vote, cache, linked_vorgang_ids=both), (["329481"], "resolved"))
+        self.assertEqual(pf.tags_for_vote(vote, [], cache, linked_vorgang_ids=both), (["Justiz"], "drucksache"))
+        # Without a number of its own the vote keeps both, and two numbers of their own keep two.
+        self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/6393"]}, cache, linked_vorgang_ids=both), (["329481", "331625"], "resolved"))
+        self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/4081", "21/9"]}, cache), (["329481", "eu"], "resolved"))
+
     # Value: protects=the export tells "no Vorgang" from "not fetched" (D7) by one fixed precedence; fails_when=a cache miss is stored as none, so a fetch outage reads as "DIP has no description"; why_new=votes.context_state is new; seam=none
     def test_the_state_is_resolved_then_not_fetched_then_none(self) -> None:
         cache = cache_of({"a": vorgang()}, {"21/1": ["a"], "21/2": ["a", "gone"], "21/3": []})
@@ -509,7 +525,7 @@ class VoteContextTests(unittest.TestCase):
 
     # Value: protects=D13: a vote under two TOPs gets one Vorgang selection, from the union of both TOPs' Vorgänge, like its tags; fails_when=the context is narrowed by one TOP only, so the vote's two panels and vote_proceedings can disagree; why_new=the union lived inside report_politikfelder; seam=none
     def test_a_vote_under_two_tops_is_narrowed_by_the_union_of_both(self) -> None:
-        cache = cache_of({"a": vorgang(), "b": vorgang(), "c": vorgang()}, {"21/1": ["a", "c"], "21/2": ["b"]})
+        cache = cache_of({"a": vorgang(), "b": vorgang(), "c": vorgang(), "d": vorgang()}, {"21/1": ["a", "c"], "21/2": ["b", "d"]})
         shared = {"id": "v1", "title": "Geteilt", "date": "2026-01-01", "document_numbers": ["21/1", "21/2"]}
         report = {
             "protocol": {"dokumentnummer": "21/5"},
@@ -523,6 +539,129 @@ class VoteContextTests(unittest.TestCase):
         contexts = pf.report_vote_vorgaenge(report, cache)
         self.assertEqual(contexts["v1"], (["a", "b"], "resolved"))
         self.assertEqual(contexts["s"], (["a", "c"], "resolved"))  # a sitting-level vote has no TOP to narrow by
+
+
+def decided(vorgang_id: str, tally: str, numbers: str | None, typ: str = "Antrag", *, tenor: str = "Annahme der Vorlage") -> dict[str, Any]:
+    """A raw Vorgangsposition with the one decision DIP records on it."""
+    return {"id": f"pos-{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": typ, "titel": f"Vorgang {vorgang_id}",
+            "beschlussfassung": [{"abstimm_ergebnis_bemerkung": tally, "dokumentnummer": numbers, "beschlusstenor": tenor}]}
+
+
+def ballot(vote_id: str, tally: tuple[int, int, int], *numbers: str) -> dict[str, Any]:
+    return {"id": vote_id, "title": "Abstimmung", "date": "2026-01-01", "document_numbers": list(numbers),
+            "total": dict(zip(("yes", "no", "abstain"), tally))}
+
+
+class DecidedVorgangTests(unittest.TestCase):
+    """DIP books each decision under one Vorgang; the decision on a vote
+    (``dip_decisions``) names the Vorgang the vote was on before its Drucksachen do."""
+
+    def sitting(self, votes: list[dict[str, Any]], positions: list[dict[str, Any]], number: str = "20/145") -> dict[str, Any]:
+        return {"protocol": {"dokumentnummer": number}, "agenda_items": [item(1, votes=votes)],
+                "api_records": {"vorgangspositionen": positions}}
+
+    # Value: protects=a vote stands under the Vorgang DIP records its tally under, for context and tags, also where its Drucksachen name another; fails_when=the number rule decides alone: vote 889 adopted the part split off as 306919 and stood on 302870 (Solarpaket I), whose bill 20/8657 names only that one; why_new=report_vote_vorgaenge never read DIP's decisions; seam=none
+    def test_the_vorgang_dip_books_the_decision_under_decides_before_the_numbers(self) -> None:
+        cache = cache_of(
+            {"302870": vorgang("Energie"), "306919": vorgang("Umwelt", "Recht")},
+            {"20/8657": ["302870"], "20/9781": ["302870", "306919"]},
+        )
+        split = {**decided("302870", "", "20/8657, 20/9781", "Gesetzgebung"), "beschlussfassung": [
+            {"beschlusstenor": "Annahme der Beschlussempfehlung", "dokumentnummer": "20/8657, 20/9781",
+             "abstimm_ergebnis_bemerkung": "damit Abspaltung eines Teils der Vorlage"}]}
+        report = self.sitting([ballot("889", (363, 180, 20), "20/8657", "20/9781")],
+                              [split, decided("306919", "363:180:20", "20/8657, 20/9781", "Gesetzgebung")])
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["889"], (["306919"], "resolved"))
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["889"], (["Energie & Klima", "Justiz"], "drucksache"))
+
+    # Value: protects=a vote on an Entschließungsantrag stands under that Antrag alone, not under the law it belongs to, which DIP decided apart; fails_when=the numbers add the law to DIP's Vorgang (643 stood on the Haushaltsgesetz 2020 first); why_new=the number rule keeps every Vorgang a number names alone; seam=none
+    def test_the_numbers_add_no_vorgang_to_the_one_dip_names(self) -> None:
+        cache = cache_of({"251708": vorgang("Öffentliche Finanzen, Steuern und Abgaben"), "256168": vorgang("Verteidigung")},
+                         {"19/11800": ["251708"], "19/13913": ["251708"], "19/15507": ["256168"]})
+        report = self.sitting([ballot("643", (79, 557, 4), "19/11800", "19/13913", "19/15507")],
+                              [decided("256168", "79:557:4", "19/15507", "Entschließungsantrag BT")], "19/132")
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["643"], (["256168"], "resolved"))
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["643"], (["Verteidigung"], "drucksache"))
+
+    # Value: protects=a vote without a usable Drucksache number gets the Vorgang of the one decision with its tally; fails_when=the match asks for a shared Drucksache only, so the 21 votes bundestag.de lists without a number stay without a Vorgang; why_new=the number rule has nothing to read there; seam=none
+    def test_a_tally_that_occurs_once_names_the_vorgang_of_a_vote_without_numbers(self) -> None:
+        cache = cache_of({"67158": vorgang("Verteidigung"), "9": vorgang("Kultur")})
+        kosovo = decided("67158", "532:60:7", "18/5052")
+        votes = [ballot("343", (532, 60, 7))]
+        self.assertEqual(pf.report_vote_vorgaenge(self.sitting(votes, [kosovo], "18/113"), cache)["343"], (["67158"], "resolved"))
+        self.assertEqual(pf.report_politikfelder(self.sitting(votes, [kosovo], "18/113"), cache)[1]["343"], (["Verteidigung"], "drucksache"))
+        # The same tally twice proves nothing.
+        twice = self.sitting(votes, [kosovo, decided("9", "532:60:7", "18/5053")], "18/113")
+        self.assertEqual(pf.report_vote_vorgaenge(twice, cache)["343"], ([], "none"))
+
+    # Value: protects=a vote on the procedure is not described by the law it was about to be used on: DIP records it without a Drucksache; fails_when=such a decision names the Vorgang (370, on the Stimmzettelverfahren for four rival bills, would show one bill's abstract; 514 and 741, on Ordnungsrufe, a Vorgang the cache has no record of); why_new=DIP's match also binds decisions without a Drucksache; seam=none
+    def test_a_decision_without_a_drucksache_names_no_vorgang(self) -> None:
+        cache = cache_of({"67860": vorgang("Recht")})
+        report = self.sitting([ballot("370", (525, 61, 0))],
+                              [decided("67860", "525:61:0, damit Anwendung des Stimmzettelverfahrens", None, "Gesetzgebung")], "18/134")
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["370"], ([], "none"))
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["370"], ([pf.UNTAGGED], "untagged"))
+
+    # Value: protects=where DIP records no decision on the vote its Drucksachen still decide; fails_when=a tally DIP corrected later (281) leaves the vote without a Vorgang; why_new=DIP's decision now comes first; seam=none
+    def test_without_a_decision_on_the_vote_its_numbers_decide(self) -> None:
+        cache = cache_of({"60058": vorgang("Verteidigung")}, {"18/1416": ["60058"]})
+        report = self.sitting([ballot("281", (514, 66, 4), "18/1416")], [decided("60058", "516:66:4", "18/1416")], "18/42")
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["281"], (["60058"], "resolved"))
+
+    # Value: protects=a vote DIP books under several Vorgänge keeps them all, in one order whatever order DIP lists them in; fails_when=only the first counts or the order follows the API's (767, on two merged bills, stands under three); why_new=the only such vote; seam=none
+    def test_a_decision_booked_under_several_vorgaenge_names_them_all(self) -> None:
+        ids = ("286269", "284990", "285168")
+        cache = cache_of({i: vorgang("Gesundheit") for i in ids}, {"20/899": ["284990"], "20/954": ["285168"]})
+        positions = [decided(i, "296:378:9", "20/899, 20/954, 20/1353", "Gesetzgebung") for i in ids]
+        for listed in (positions, positions[::-1]):
+            report = self.sitting([ballot("767", (296, 378, 9), "20/1353", "20/899", "20/954")], listed, "20/28")
+            self.assertEqual(pf.report_vote_vorgaenge(report, cache)["767"], (["284990", "285168", "286269"], "resolved"))
+
+    # Value: protects=of two votes with one tally that share a Beschlussempfehlung each stands under its own bill; fails_when=a shared Drucksache and the tally are enough although the decision fits the other vote better or as well, so both votes stand under both bills; why_new=a decision's numbers can hold the Beschlussempfehlung too (889), and 21/99 has three votes of one tally; seam=none
+    def test_a_decision_two_votes_of_one_tally_could_claim_goes_to_the_better_fit_or_to_none(self) -> None:
+        cache = cache_of({i: vorgang() for i in ("1000", "2000", "3000")},
+                         {"21/100": ["1000"], "21/200": ["2000"], "21/300": ["1000", "2000", "3000"]})
+        votes = [ballot("1", (445, 132, 1), "21/100", "21/300"), ballot("2", (445, 132, 1), "21/200", "21/300")]
+        own = [["1000"], ["2000"]]
+
+        def named(*positions: dict[str, Any]) -> list[list[str]]:
+            context = pf.report_vote_vorgaenge(self.sitting(votes, list(positions), "21/99"), cache)
+            return [context[vote["id"]].vorgang_ids for vote in votes]
+
+        both = [decided("1000", "445:132:1", "21/100, 21/300"), decided("2000", "445:132:1", "21/200, 21/300")]
+        self.assertEqual(named(*both), own)
+        self.assertEqual(named(both[0]), own)  # DIP lacks the second decision: the first is not the second vote's.
+        # The Beschlussempfehlung alone does not say which vote is meant: their own numbers do.
+        self.assertEqual(named(decided("1000", "445:132:1", "21/300")), own)
+        self.assertEqual(named(decided("3000", "445:132:1", "21/300"), both[1]), own)
+
+    # Value: protects=an online build asks DIP for the Vorgang a decision names and the context says not_fetched until it is there; a number the cache lacks does not matter then; fails_when=the record of a Vorgang on no TOP (a cut sitting) is never fetched, or an unread number marks the answer incomplete; why_new=fetch_targets took a vote's ids from its numbers only; seam=none
+    def test_the_vorgang_of_a_decision_is_fetched_and_marked_until_it_is_there(self) -> None:
+        report = self.sitting([ballot("889", (363, 180, 20), "20/8657")], [decided("306919", "363:180:20", "20/8657")])
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache_of())["889"], (["306919"], "not_fetched"))
+        self.assertEqual(pf.fetch_targets([report], cache_of())[0], ["306919"])
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache_of({"306919": vorgang("Umwelt")}))["889"], (["306919"], "resolved"))
+
+    # Value: protects=a vote whose decided Vorgang has no cached record is not_fetched, not tagged from its Drucksachen or TOP, which can name another Vorgang; fails_when=tags_for_vote falls through to the numbers or the TOP while the context says not_fetched (889 without 306919 took Wirtschaft & Finanzen from the Solarpaket 302870); why_new=the fetch test reads the context only; seam=none
+    def test_until_the_decided_vorgang_is_there_no_other_gives_the_tags(self) -> None:
+        cache = cache_of({"302870": vorgang("Wirtschaft")}, {"20/8657": ["302870"]})
+        report = self.sitting([ballot("889", (363, 180, 20), "20/8657")], [decided("306919", "363:180:20", "20/8657")])
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["889"], (["306919"], "not_fetched"))
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["889"], ([pf.UNTAGGED], "not_fetched"))
+        vote = {"document_numbers": ["20/9999"]}
+        self.assertEqual(pf.tags_for_vote(vote, [(["Verkehr"], "sachgebiet")], cache, decided_vorgang_ids=["306919"]), ([pf.UNTAGGED], "not_fetched"))
+        # A decided Vorgang that is there but has no Sachgebiet still leaves the answer to the numbers.
+        cache["vorgaenge"]["306919"] = vorgang()
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["889"], (["Wirtschaft & Finanzen"], "drucksache"))
+
+    # Value: protects=the Vorgang and the outcome of a vote are read from the same decision: the positions of a TOP count like the sitting's list, and the copies of a vote are read as one; fails_when=the Politikfelder path reads fewer positions or one copy only; why_new=interpret_report_votes had its own list of copies; seam=none
+    def test_positions_of_a_top_and_every_copy_of_a_vote_count(self) -> None:
+        cache = cache_of({"306919": vorgang("Umwelt")})
+        top = item(1, votes=[ballot("889", (363, 180, 20))])
+        top["api"]["raw"] = {"positions": [decided("306919", "363:180:20", "20/8657")]}
+        report = {"protocol": {"dokumentnummer": "20/145"}, "agenda_items": [top],
+                  "api_records": {"matched_roll_call_votes": [ballot("889", (363, 180, 20), "20/8657"), ballot("890", (363, 180, 20), "20/1")]}}
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["889"], (["306919"], "resolved"))
 
 
 class CacheFileTests(unittest.TestCase):
