@@ -451,7 +451,9 @@ def _vorgaenge_of_numbers(
     huge fan-out says nothing about any one of them. With ``narrow_first`` a tier of
     the narrow numbers (at most ``NARROW_NUMBER_FANOUT`` Vorgänge) comes before it,
     for a vote, whose own Antrag is narrow and whose Beschlussempfehlung is a bundle
-    that would pull in Vorgänge the vote is not about.
+    that would pull in Vorgänge the vote is not about. That tier holds only the
+    numbers naming a single Vorgang where there is one: a Beschlussempfehlung on two
+    rival bills names both, and the vote was on the bill its own Drucksache names.
 
     A number of ``in_part`` is a paper of which only one item is meant ("18/11472 Nr.
     1.3"), and DIP names the Vorgänge of all its items. In the last tier it adds to
@@ -472,7 +474,8 @@ def _vorgaenge_of_numbers(
                 whole.update(ids)
     tiers = []
     if narrow_first:
-        tiers.append(_ranked([ids for ids in named if len(ids) <= NARROW_NUMBER_FANOUT]))
+        own = [ids for ids in named if len(ids) == 1]
+        tiers.append(_ranked(own or [ids for ids in named if len(ids) <= NARROW_NUMBER_FANOUT]))
     ranked = _ranked([ids for ids in named if len(ids) <= MAX_NUMBER_FANOUT])
     tiers.append([vorgang_id for vorgang_id in ranked if vorgang_id in whole] or ranked)
     return tiers, missing
@@ -660,8 +663,9 @@ def vote_vorgang_ids(
     """The Vorgänge a vote is about, for its prose context, and the state of that
     answer (one of CONTEXT_STATES).
 
-    Only the narrow tier of the vote's Drucksache numbers counts, narrowed to the
-    Vorgänge of the TOPs the vote sits under when the two meet. The wide tier, which
+    Only the narrow tier of the vote's Drucksache numbers counts (those naming one
+    Vorgang, else those naming two), narrowed to the Vorgänge of the TOPs the vote
+    sits under when the two meet. The wide tier, which
     ``tags_for_vote`` may still fall back to, is never used: a Beschlussempfehlung
     bundle would show the abstracts of Vorgänge the vote is not about. Where a vote's
     tags come from the narrow tier, both pick the same Vorgänge. A Vorgang id can be

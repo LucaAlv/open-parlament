@@ -437,6 +437,20 @@ class VoteListTests(unittest.TestCase):
         self.assertEqual([vote["id"] for vote in bills["9002"]["votes"]], ["702"])
         self.assertEqual([vote["id"] for vote in bills["9002"]["other_votes"]], ["704", "703", "701"])
 
+    # Value: protects=a law the Bundestag rejected does not show the vote that adopted its rival when one Beschlussempfehlung covers both: that vote stands in the second list; fails_when=a Drucksache number naming two laws puts the vote on both (31 law-vote pairs on 30 pages, "Angenommen" on 7 rejected laws); why_new=the main list claims every vote in it is on this law; seam=none
+    def test_a_beschlussempfehlung_on_two_bills_puts_the_vote_on_its_own_bill_only(self) -> None:
+        sitting, cache = rival_bills_sitting()
+        cache["dokumentnummern"]["20/109"] = ["9001", "9002"]
+        for vote in sitting["report"]["agenda_items"][0]["votes"]:
+            if vote["id"] in ("701", "702"):
+                vote["document_numbers"].append("20/109")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_site_store(Path(tmp) / "site", [sitting], vorgang_cache=cache)
+            bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=build.read_law_votes(path))}
+        self.assertEqual([(vote["id"], vote["application_result"]) for vote in bills["9002"]["votes"]], [("702", "rejected")])
+        self.assertIn("701", [vote["id"] for vote in bills["9002"]["other_votes"]])
+        self.assertEqual([vote["id"] for vote in bills["9001"]["votes"]], ["703", "701"])
+
     # Value: protects=a stored vote without a sitting (votes.protocol_id can be NULL) stands in the list without a link; fails_when=the reader drops it and the page crashes on the id vote_proceedings still names; why_new=the store deletes a vote with its sitting's refresh, not with the sitting; seam=none
     def test_a_vote_without_a_sitting_keeps_its_row(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

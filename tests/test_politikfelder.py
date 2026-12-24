@@ -319,12 +319,13 @@ class VoteTests(unittest.TestCase):
 
     def test_a_beschlussempfehlung_ranks_its_own_vorgang_among_a_bundle(self) -> None:
         cache = cache_of(
-            {"main": vorgang("Verkehr"), "other": vorgang("Recht")},
-            {"21/1": ["main"], "21/2": ["main"], "21/3": ["other", "main"]},
+            {"main": vorgang("Verkehr"), "other": vorgang("Recht"), "eu": vorgang()},
+            {"21/1": ["main"], "21/3": ["other", "main"], "21/4": ["eu", "main"]},
         )
-        vote = {"document_numbers": ["21/3", "21/1", "21/2"]}
-        # 21/3 names two Vorgänge, which is still narrow: `other` counts, `main` (named 3 times) leads.
-        self.assertEqual(pf.tags_for_vote(vote, [], cache), (["Verkehr", "Justiz"], "drucksache"))
+        # Two numbers naming two Vorgänge each are narrow: `other` counts, `main` (named twice) leads.
+        self.assertEqual(pf.tags_for_vote({"document_numbers": ["21/3", "21/4"]}, [], cache), (["Verkehr", "Justiz"], "drucksache"))
+        # 21/1 names `main` alone, so the vote is on `main` and `other` no longer counts.
+        self.assertEqual(pf.tags_for_vote({"document_numbers": ["21/3", "21/4", "21/1"]}, [], cache), (["Verkehr"], "drucksache"))
 
     def test_without_a_resolvable_drucksache_the_votes_tops_decide(self) -> None:
         cache = cache_of({"x": vorgang()}, {"21/1": ["x"]})
@@ -457,6 +458,21 @@ class VoteContextTests(unittest.TestCase):
         self.assertEqual(pf.vote_vorgang_ids(vote, cache, linked_vorgang_ids=["z"]), (["a", "b"], "resolved"))
         self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/2"]}, cache), ([], "none"))
 
+    # Value: protects=a vote on one Gesetzentwurf is not booked on the rival bill its Beschlussempfehlung also covers: a number that names one Vorgang alone decides, for context and tags, and two such numbers may name two; fails_when=the Beschlussempfehlung's second Vorgang joins the first (the AfD bill to abolish the EEG, rejected, showed the vote that passed the government's bill); why_new=98 of 839 vote_proceedings rows named a Vorgang DIP gives another decision; seam=none
+    def test_a_number_naming_one_vorgang_decides_before_one_naming_two(self) -> None:
+        # Vote 1009 (21/84): 21/4081 is the bill, 21/6393 the Beschlussempfehlung on it and on a rival bill of the same TOP.
+        cache = cache_of(
+            {"329481": vorgang("Recht"), "331625": vorgang("Verkehr"), "eu": vorgang()},
+            {"21/4081": ["329481"], "21/6393": ["329481", "331625"], "21/9": ["eu"]},
+        )
+        both = ("329481", "331625")
+        vote = {"document_numbers": ["21/4081", "21/6393"]}
+        self.assertEqual(pf.vote_vorgang_ids(vote, cache, linked_vorgang_ids=both), (["329481"], "resolved"))
+        self.assertEqual(pf.tags_for_vote(vote, [], cache, linked_vorgang_ids=both), (["Justiz"], "drucksache"))
+        # Without a number of its own the vote keeps both, and two numbers of their own keep two.
+        self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/6393"]}, cache, linked_vorgang_ids=both), (["329481", "331625"], "resolved"))
+        self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/4081", "21/9"]}, cache), (["329481", "eu"], "resolved"))
+
     # Value: protects=the export tells "no Vorgang" from "not fetched" (D7) by one fixed precedence; fails_when=a cache miss is stored as none, so a fetch outage reads as "DIP has no description"; why_new=votes.context_state is new; seam=none
     def test_the_state_is_resolved_then_not_fetched_then_none(self) -> None:
         cache = cache_of({"a": vorgang()}, {"21/1": ["a"], "21/2": ["a", "gone"], "21/3": []})
@@ -490,7 +506,7 @@ class VoteContextTests(unittest.TestCase):
 
     # Value: protects=D13: a vote under two TOPs gets one Vorgang selection, from the union of both TOPs' Vorgänge, like its tags; fails_when=the context is narrowed by one TOP only, so the vote's two panels and vote_proceedings can disagree; why_new=the union lived inside report_politikfelder; seam=none
     def test_a_vote_under_two_tops_is_narrowed_by_the_union_of_both(self) -> None:
-        cache = cache_of({"a": vorgang(), "b": vorgang(), "c": vorgang()}, {"21/1": ["a", "c"], "21/2": ["b"]})
+        cache = cache_of({"a": vorgang(), "b": vorgang(), "c": vorgang(), "d": vorgang()}, {"21/1": ["a", "c"], "21/2": ["b", "d"]})
         shared = {"id": "v1", "title": "Geteilt", "date": "2026-01-01", "document_numbers": ["21/1", "21/2"]}
         report = {
             "protocol": {"dokumentnummer": "21/5"},
