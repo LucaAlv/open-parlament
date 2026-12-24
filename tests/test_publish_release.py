@@ -1373,6 +1373,31 @@ class GateReceiptTests(ReleaseTestCase):
         self.assertNotIn("would refuse", stdout)
 
 
+class ReleasePolicyCommandsTests(unittest.TestCase):
+    # Value: protects=the release commands of docs/release-policy.md start from today's store on every run: any commit after
+    #   the gate asks for a second one; fails_when=cp finds the copy of the run before and puts the new one inside it, so
+    #   gate, export and --publish all pass on the old store; why_new=review finding 6.1; seam=the block's own lines before
+    #   the gate, run by the shell in a folder that holds only the store
+    def test_a_second_run_copies_the_store_of_today(self) -> None:
+        policy = (b.REPO_ROOT / "docs" / "release-policy.md").read_text(encoding="utf-8")
+        (block,) = re.findall(r"^```bash\n(.*?)^```$", policy, re.S | re.M)
+        copying, gate_line, _ = block.replace("<version>", VERSION).partition(f"python3 scripts/validate_store_gate.py .context/release-{VERSION} ")
+        self.assertTrue(gate_line)
+        if sys.platform != "darwin":
+            copying = copying.replace("cp -cR ", "cp -R ")  # as the block says
+        with tempfile.TemporaryDirectory() as tmp:
+            context = Path(tmp) / ".context"
+            (context / "site" / "data").mkdir(parents=True)
+            (context / ".site.private").mkdir()
+            for day in ("yesterday", "today"):
+                (context / "site" / "data" / "open-parlament.sqlite").write_text(day, encoding="utf-8")
+                (context / ".site.private" / "mdb-stammdaten.json").write_text(day, encoding="utf-8")
+                subprocess.run(["sh", "-e", "-c", copying], cwd=tmp, check=True, capture_output=True)
+                self.assertEqual((context / f"release-{VERSION}" / "data" / "open-parlament.sqlite").read_text(encoding="utf-8"), day)
+                self.assertEqual((context / f".release-{VERSION}.private" / "mdb-stammdaten.json").read_text(encoding="utf-8"), day)
+                self.assertEqual([path.name for path in (context / f"release-{VERSION}").iterdir()], ["data"])
+
+
 class NestedRedenExportTests(ReleaseTestCase):
     """The manifest's list of nested Reden against the rows a reader downloads (ADR 0005)."""
 
