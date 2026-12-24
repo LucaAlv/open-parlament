@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -61,37 +61,41 @@ def bulk_chunks(folder: Path) -> list[Path]:
     return [path for path in paths if not (path.name.endswith("_open.json") and path.name.partition("_")[0] in dated)]
 
 
+def _bulk_drucksachen(bulk_dir: Path) -> Iterator[dict[str, Any]]:
+    """The Drucksache of every staged position, in ``compact_drucksache_position``'s shape."""
+    for folder in sorted(bulk_dir.glob("wp*")):
+        for path in bulk_chunks(folder):
+            for position in _read(path).get("positions") or []:
+                yield position.get("compact") or {}
+
+
 def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str, dict[str, set[str]]]:
     """What the staged lists say about the Drucksachen with the ``documents`` ids
     ``wanted``: per id every distinct ``drucksachetyp``, ``datum`` and ``titel``.
     A Drucksache has one position per Vorgang that cites it, and DIP can word its
     title after the Vorgang, so a set may hold several."""
     found: dict[str, dict[str, set[str]]] = {}
-    for path in (chunk for folder in sorted(bulk_dir.glob("wp*")) for chunk in bulk_chunks(folder)):
-        for position in _read(path).get("positions") or []:
-            drucksache = position.get("compact") or {}
-            issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))
-            number = document_number(drucksache.get("dokumentnummer"), issuer)
-            key = document_id(issuer, number) if number else None
-            if key in wanted:
-                values = found.setdefault(key, {"drucksachetyp": set(), "datum": set(), "titel": set()})
-                for field_name, seen in values.items():
-                    text = key_text(drucksache.get(field_name))
-                    if text:
-                        seen.add(text)
+    for drucksache in _bulk_drucksachen(bulk_dir):
+        issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))
+        number = document_number(drucksache.get("dokumentnummer"), issuer)
+        key = document_id(issuer, number) if number else None
+        if key in wanted:
+            values = found.setdefault(key, {"drucksachetyp": set(), "datum": set(), "titel": set()})
+            for field_name, seen in values.items():
+                text = key_text(drucksache.get(field_name))
+                if text:
+                    seen.add(text)
     return found
 
 
 def bulk_vorgang_drucksachen(bulk_dir: Path, wanted: Collection[str]) -> dict[str, list[dict[str, Any]]]:
     """The Drucksachen the staged lists give the Vorgang ids ``wanted``, oldest
-    first, in ``compact_drucksache_position``'s shape."""
+    first."""
     found: dict[str, list[dict[str, Any]]] = {}
-    for path in sorted(bulk_dir.glob("wp*/drucksachen-*.json")):
-        for position in _read(path).get("positions") or []:
-            drucksache = position.get("compact") or {}
-            vorgang_id = str(drucksache.get("vorgang_id") or "")
-            if vorgang_id in wanted:
-                found.setdefault(vorgang_id, []).append(drucksache)
+    for drucksache in _bulk_drucksachen(bulk_dir):
+        vorgang_id = str(drucksache.get("vorgang_id") or "")
+        if vorgang_id in wanted:
+            found.setdefault(vorgang_id, []).append(drucksache)
     for drucksachen in found.values():
         drucksachen.sort(key=lambda drucksache: str(drucksache.get("datum") or ""))
     return found
