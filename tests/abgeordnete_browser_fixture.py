@@ -18,6 +18,10 @@ import _support  # noqa: F401  diff-guard-ok: side-effect import that puts scrip
 import build_site as build
 
 
+#: The basis the build gives every person (``build_site._current_members``).
+BASIS = {"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}
+
+
 def person(person_id: str, name: str, party: str | None, speeches: int, **extra: Any) -> dict[str, Any]:
     return {
         "id": person_id,
@@ -27,9 +31,9 @@ def person(person_id: str, name: str, party: str | None, speeches: int, **extra:
         "bundesland": None,
         "speech_count": speeches,
         "contribution_count": 0,
-        "is_mdb": True,
-        "current_mdb": True,
-        "roster_wahlperioden": [],
+        "membership": "current",
+        "membership_basis": BASIS,
+        "mandate_wahlperioden": [],
         "sprechrollen": [],
         **extra,
     }
@@ -49,24 +53,23 @@ PERSONS: list[dict[str, Any]] = [
     ),
     person("p-004", "Charlotte Schneidewind-Hartnagel", "BÜNDNIS 90/DIE GRÜNEN", 3),
     person("p-005", "Lena Ohnefraktion", None, 0),
-    # Former MdBs (earlier Wahlperioden only).
-    person("p-006", "Michael Kießling", "CDU/CSU", 41, current_mdb=False, roster_wahlperioden=[18, 19, 20]),
+    # Former MdBs.
+    person("p-006", "Michael Kießling", "CDU/CSU", 41, membership="former", mandate_wahlperioden=[18, 19, 20]),
     person(
         "p-007",
         "Dr. h. c. (Univ Kyiv) Hans Michelbach",
         "BÜNDNIS 90/DIE GRÜNEN",
         9,
-        current_mdb=False,
-        roster_wahlperioden=[18, 19, 20],
+        membership="former",
+        mandate_wahlperioden=[18, 19, 20],
     ),
-    # Redner outside the roster, with the longest role text the page prints.
+    # Redner outside both lists, with the longest role text the page prints.
     person(
         "p-008",
         "Anke Schwarzelühr-Sutter",
         None,
         5,
-        is_mdb=False,
-        current_mdb=False,
+        membership=None,
         sprechrollen=["Bundesregierung", "Bundesrat"],
         mandat_in_protocols=True,
     ),

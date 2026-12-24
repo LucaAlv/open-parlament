@@ -966,7 +966,7 @@ _MP_TITLE_WORDS = frozenset(
 )
 
 
-def _given_name_first(name: str) -> str:
+def given_name_first(name: str) -> str:
     """A name in the roster's and protocols' word order. Roll-call lists print
     "surname, given name"; mps keeps that spelling."""
     if "," not in name:
@@ -977,7 +977,7 @@ def _given_name_first(name: str) -> str:
 
 # Casefolded, whitespace-collapsed, title-free name used as a merge bucket key.
 def _normalized_mp_name(name: Any) -> str:
-    text = _given_name_first(clean_mp_name(name).casefold())
+    text = given_name_first(clean_mp_name(name).casefold())
     words = re.sub(r"\s+", " ", text).strip().split(" ")
     while len(words) > 2 and words[0].rstrip(".") in _MP_TITLE_WORDS:
         words.pop(0)
@@ -1041,13 +1041,13 @@ def accented_label(label: str, names: Iterable[str]) -> str | None:
     Salihović"). A name counts only as the label's name with accents added
     (``_adds_accents``): the diaeresis is a letter, and a title, a bracket or
     another surname makes another name. A roll call's "surname, given name" is
-    read as printed and in the label's word order (``_given_name_first``). The
+    read as printed and in the label's word order (``given_name_first``). The
     label's ", MdB" tail stays. Of several, the most accents, then string order. The
     Personenseite's heading and recipes r1 and r3 both take it from here."""
     text = str(label or "").strip()
     name = clean_mp_name(text)
     spellings = [unicodedata.normalize("NFC", spelling) for printed in map(clean_mp_name, names)
-                 for spelling in (printed, _given_name_first(printed)) if _adds_accents(spelling, name)]
+                 for spelling in (printed, given_name_first(printed)) if _adds_accents(spelling, name)]
     if not spellings:
         return None
     best = min(spellings, key=lambda spelling: (-len(unicodedata.normalize("NFD", spelling)), spelling))
@@ -1347,7 +1347,7 @@ def _stammdaten_groups(components: Mapping[str, list[dict[str, Any]]], mandates:
             unmatched += roots
         elif len(persons) + len(roots) > 1:
             groups.append([*persons, *roots])
-    return groups, sorted({_given_name_first(name) for root in unmatched for row in components[root] if row.get("vote_ids")
+    return groups, sorted({given_name_first(name) for root in unmatched for row in components[root] if row.get("vote_ids")
                            for name in printed_names(row)})
 
 

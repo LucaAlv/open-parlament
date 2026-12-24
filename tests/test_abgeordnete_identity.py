@@ -275,15 +275,18 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                 person_registry.reconcile(conn)
                 _, lookup = site.collect_abgeordnete(conn)
                 key = vote_member_occurrence_id("vote-1", store.clean(member["name"]), member["faction"])
-                self.assertNotIn(key, lookup)
                 anchor_key = "dip:d1" if case.endswith("with roster") else "xml:xml-1"
                 speaker_person = lookup[anchor_key]
                 vote_person = conn.execute("SELECT person_id FROM person_bindings WHERE id=?", (key,)).fetchone()[0]
                 self.assertNotEqual(vote_person, speaker_person)
+                # Whoever is on the roll call sits in the Bundestag, so the voter has a page of
+                # their own, never the speaker's. Two names against a total of one Stimme are no
+                # complete list: it makes nobody an MdB, and the voter has no page.
+                self.assertEqual(lookup.get(key), None if case == "same vote namesakes" else vote_person)
                 if case.startswith("different vote namesakes"):
                     second_key = vote_member_occurrence_id("vote-2", member["name"], "SPD")
-                    self.assertNotIn(second_key, lookup)
                     second_person = conn.execute("SELECT person_id FROM person_bindings WHERE id=?", (second_key,)).fetchone()[0]
+                    self.assertEqual(lookup.get(second_key), second_person)
                     self.assertEqual(len({speaker_person, vote_person, second_person}), 3)
 
     def test_speaker_and_vote_member_merge_with_vote_tally(self) -> None:
