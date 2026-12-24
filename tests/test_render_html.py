@@ -831,6 +831,24 @@ class TopWordingTests(unittest.TestCase):
         self.assertEqual([p.text() for p in head.select(".top-subject")], ["Freiwilligkeit der Organspende sichern"])
         self.assertIn(heading, head.text())
 
+    # Value: protects=a heading read from the deeper classes of Wahlperiode 18 (18/10, 18/54 and ten more) marks its bold subject; fails_when=only T_fett counts as a subject; why_new=the rule joins two branches, and neither had both halves; seam=none
+    def test_a_subject_of_a_deeper_level_is_marked(self) -> None:
+        head, _ = self._head((("T_NaS_NaS", "a) Beratung des Antrags der Abgeordneten"), ("T_E_fett", "Kündigung des Atomabkommens"),
+                              ("T_E_Drs", "Drucksache 18/2610"), ("T_NaS_NaS", "b) Beratung der Unterrichtung")))
+        self.assertEqual([p.text() for p in head.select(".top-subject")], ["Kündigung des Atomabkommens"])
+        self.assertEqual([m.text() for m in head.select(".top-marker")], ["a)", "b)"])
+
+    # Value: protects=a line that makes no part of the heading stays out although its class does elsewhere (18/115 Tagesordnungspunkt 36, 18/159 Zusatzpunkt 4: the Drucksache printed in the class of the heading), and it still ends its item; fails_when=top_parts picks lines by class; why_new=as above; seam=none
+    def test_a_drucksache_in_the_class_of_the_heading_is_left_out_and_ends_its_item(self) -> None:
+        wahl = "Wahl der vom Deutschen Bundestag zu benennenden Mitglieder des Kuratoriums " + "des Deutschen Instituts " * 4
+        head, heading = self._head((("T_Drs", wahl), ("T_Drs", "Drucksache 18/7703")))
+        self.assertEqual([part.text() for part in head.select(".top-part")], [heading])
+        self.assertNotIn("18/7703", head.text())
+        head, _ = self._head((("T_NaS_NaS", "a) Erste Beratung des Entwurfs eines Gesetzes"), ("T_E_fett", "Drucksache 18/5219"),
+                              ("T_ohne_NaS_NaS", "Beratung des Antrags der Fraktion")))
+        self.assertEqual([part.text() for part in head.select(".top-part")],
+                         ["Erste Beratung des Entwurfs eines Gesetzes", "Beratung des Antrags der Fraktion"])
+
     # Value: protects=a report parsed before heading_paragraphs keeps its heading as it was; fails_when=the layout reads the key unguarded or drops the heading; why_new=the demo fixture and older reports lack the key; seam=render_html
     def test_a_top_without_heading_paragraphs_keeps_its_heading_in_one_title(self) -> None:
         heading = "a) Beratung des Antrags " + "der Abgeordneten " * 20 + "b) Zweite Beratung"

@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.42.0] - 2026-12-24
+
+30 agenda items now show the heading the Protokoll prints. 27 of them had none, and 3 showed only the heading of an item added later. One of the 30 is the Bundestag's debate of April 2014 on the military mission EUFOR RCA in the Central African Republic: it was filed under health policy, and its roll-call vote belonged to no agenda item.
+
+### Fixed
+
+- **Headings printed in other places of the source file are read.** The Bundestag's XML marks a few headings in a way the site did not know. It now reads 30 of them, where the usual place gives none. In 11 more items the heading stands among the lines the chair speaks and is not read yet: six of them have no heading, and five show only a line such as "Dritte Beratung". One more heading, for the debate on aid for Greece in sitting 18/89, stands before the first agenda item and is not read yet either. Of all agenda items, 396 still have no heading (423 before).
+- **The debate on EUFOR RCA in sitting 18/30 has its heading, its vote and its policy fields.** It counts under foreign and defence policy instead of health. Only 7 of the 33 speeches in that section belong to this debate. The others are from the budget debate, which the source file puts under the same item.
+- **707 of the 742 roll-call votes have their agenda item** (706 before).
+- **The page of sitting 18/30 no longer says that its roll-call vote matched no agenda item.**
+
+### Changed
+
+- **Policy fields of 2014 move slightly.** In the example query on policy fields over time, health goes from 5.0 to 4.1 percent of the text of all speeches that year, foreign policy from 28.4 to 29.4, and defence from 10.9 to 11.9.
+- **Two weekly facts are compared with one week more.** They are the closest roll-call vote and the vote with the most deviating members. The week of the EUFOR RCA vote now counts, because its votes all have their agenda item. No fact changes its rank.
+
+A store built before this version shows the new headings after a rebuild with `--offline --repersist`. The rebuild stops until the DIP cache holds the Drucksachen 18/1081, 18/1095 and 18/1097; an online update fetches them.
+
 ## [0.49.41.0] - 2026-12-24
 
 Every speech now has a page, so every one can be cited. 440 of the 61,786 speeches had none before, and 198 had a wrong page or a wrong quarter of the page. Links from the site into the official PDF now open the printed page they name. About 26,700 of them opened another one: "S. 11593" in sitting 20/97 opened page 11585.

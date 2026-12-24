@@ -2523,10 +2523,11 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     """
     paragraphs = item.get("heading_paragraphs") or []
     heading = derive.clean_text(item.get("heading"))
-    classes = validate_dip_protocol.heading_classes(paragraphs)
+    lines = validate_dip_protocol.heading_lines(paragraphs)
+    made = {id(line) for line in lines}  # by identity: two lines can be equal
     if validate_dip_protocol.joined_heading(paragraphs) != heading:
         return []
-    if len(heading) <= TOP_TITLE_CHARS and sum(p["klasse"] in classes for p in paragraphs) == 1:
+    if len(heading) <= TOP_TITLE_CHARS and len(lines) == 1:
         return []
     parts: list[dict[str, Any]] = []
     part: dict[str, Any] | None = None
@@ -2534,15 +2535,15 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     part_column = entry_column = entries = 0
     after_subject = after_reference = False
     for paragraph in paragraphs:
-        if paragraph["klasse"] not in classes:
+        if id(paragraph) not in made:
             if "NaS" in paragraph["klasse"]:
                 # The opener of another item, which ``heading`` leaves out ("ZP 2 Beratung …"):
                 # its title follows, and must not stand under the item before it.
                 part = None
-            elif "Drs" in paragraph["klasse"]:
+            elif "Drs" in paragraph["klasse"] or _TOP_REFERENCE.match(derive.clean_text(paragraph["text"])):
                 after_reference = True
             continue
-        subject = paragraph["klasse"] == "T_fett"
+        subject = paragraph["klasse"] in {"T_fett", "T_E_fett"}
         text = derive.clean_text(paragraph["text"])
         match = _TOP_MARKER.match(text)
         marker, dash, start = match["marker"].strip(), match["dash"], match.end()

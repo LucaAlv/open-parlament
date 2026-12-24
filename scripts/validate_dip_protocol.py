@@ -33,7 +33,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterable, Literal, NamedTuple
 
 import derive
 import publication_state as publication
@@ -67,11 +67,13 @@ SUMMARY_CHUNK_MIN = 3
 SUMMARY_CHUNK_MAX = 5
 SUMMARY_CHUNK_CHARS = 900
 SUMMARY_SCHEMA_VERSION = 1
-#: A TOP's ``heading_paragraphs``: the ``T_`` <p> children it prints, each with its
-#: ``klasse`` and its text, tabs kept. A change of the list (which paragraphs, or how
-#: their text reads) bumps this, so every cached report is re-read from its XML
-#: (``build_site.stale_causes``, cause "heading"). 1: the list.
-HEADING_PARAGRAPHS_VERSION = 1
+#: A TOP's ``heading_paragraphs``: the heading lines it prints, each with its ``klasse``
+#: and its text, tabs kept. A change of the list (which lines, or how their text reads)
+#: or of the ``heading`` joined from it bumps this, so every cached report is re-read
+#: from its XML (``build_site.stale_causes``, cause "heading"). 1: the ``T_`` <p>
+#: children. 2: <top-titel> and the lines that open the first <rede> too; ``heading``
+#: read from the deeper classes too.
+HEADING_PARAGRAPHS_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -666,34 +668,79 @@ def elem_text(elem: ET.Element | None) -> str:
     return protocol_text.printed_text(elem)
 
 
-def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
-    """The heading paragraphs of a TOP (its ``T_`` <p> children that hold text), in
-    printed order, those after a Rede included. Tabs stay, as they show the nesting
-    and part a marker ("a)", "–") from its text; other whitespace collapses."""
-    paragraphs = []
-    for paragraph in top.findall("p"):
-        klass = paragraph.get("klasse", "")
-        if not klass.startswith("T_"):
+#: Where a heading is printed: the first group that yields a line wins, in printed order. The second holds
+#: the line of a Zusatzpunkt, which is all that some sittings print of a Befragung or Fragestunde (20/143,
+#: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
+#: in those and only its Zusatzpunkt as T_ZP_NaS. <top-titel> stands only in 18/1 and 18/2.
+HEADING_CLASSES = (
+    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"}),
+    frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
+               "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
+)
+_DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
+_WAHL_LINE = re.compile(r"\s*Wahl\b")
+
+
+def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
+    """The ``T_`` <p> and <top-titel> among the elements that hold text, each with its ``klasse``
+    ("top-titel" for the latter) and its text. Tabs stay; other whitespace collapses."""
+    lines = []
+    for element in elements:
+        klass = element.get("klasse", "") if element.tag == "p" else element.tag
+        if klass != "top-titel" and not (element.tag == "p" and klass.startswith("T_")):
             continue
-        printed = "".join(protocol_text.printed_parts(paragraph))
+        printed = "".join(protocol_text.printed_parts(element))
         text = "\t".join(protocol_text.collapse_whitespace(part) for part in printed.split("\t")).rstrip()
         if text:
-            paragraphs.append({"klasse": klass, "text": text})
-    return paragraphs
+            lines.append({"klasse": klass, "text": text})
+    return lines
 
 
-def heading_classes(paragraphs: list[dict[str, str]]) -> frozenset[str]:
-    """The classes of a TOP's ``heading_paragraphs`` that make its ``heading``. Some
-    sittings put the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph
-    (20/143, 20/159) and no T_NaS/T_fett one: it is the heading then."""
-    classes = frozenset({"T_NaS", "T_fett", "T_ohne_NaS"})
-    return classes if any(p["klasse"] in classes for p in paragraphs) else frozenset({"T_ZP_NaS"})
+def _opening_lines(top: ET.Element) -> list[dict[str, str]]:
+    """The heading lines the source files inside the TOP's first <rede> (19/1, 19/9, 19/19): only where that
+    <rede> is the TOP's first child, and only directly after its speaker marker, before any spoken word, or
+    directly after the chair's call (class T) that names this TOP's own top-id."""
+    rede = top[0] if len(top) else None
+    if rede is None or rede.tag != "rede" or not len(rede) or rede[0].get("klasse") != protocol_text.KLASSE_REDNER:
+        return []
+    own = clean_text(top.get("top-id"))
+    # Not a longer number: "Tagesordnungspunkt 1" is not called by "… 10", "… 1.2" or "… 1 a", nor "… I" by "… III".
+    call = re.compile(re.escape(own) + r"(?!\w|[ .]\d| [a-z]\b)") if own else None
+    children = list(rede)
+    starts = [1] + [n + 1 for n, child in enumerate(children)
+                    if call and child.tag == "p" and child.get("klasse") == "T" and call.search(elem_text(child))]
+    for start in starts:
+        run = []
+        for child in children[start:]:
+            if child.tag != "p" or not (child.get("klasse") or "").startswith("T_"):
+                break
+            run.append(child)
+        lines = _printed_lines(run)
+        if heading_lines(lines):
+            return lines
+    return []
+
+
+def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
+    """The heading paragraphs of a TOP (its ``T_`` <p> and <top-titel> children that hold text), in printed
+    order, those after a Rede included. Where they give no heading, the lines that open the TOP's first <rede>
+    (``_opening_lines``) stand before them. Tabs stay, as they show the nesting and part a marker ("a)", "–")
+    from its text."""
+    lines = _printed_lines(top)
+    return lines if heading_lines(lines) else _opening_lines(top) + lines
+
+
+def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Those of a TOP's ``heading_paragraphs`` that make its ``heading`` (``HEADING_CLASSES``)."""
+    own, deeper = ([p for p in paragraphs if p["klasse"] in classes] for classes in HEADING_CLASSES)
+    # 18/115 prints "Drucksache 18/5219" as T_E_fett; 18/159 prints the heading of a Wahl as T_Drs.
+    return (own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
+            or [p for p in paragraphs if p["klasse"] == "T_Drs" and _WAHL_LINE.match(p["text"])])
 
 
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:
     """The one-line ``heading`` of a TOP's ``heading_paragraphs``."""
-    classes = heading_classes(paragraphs)
-    return clean_text(" ".join(p["text"] for p in paragraphs if p["klasse"] in classes))
+    return clean_text(" ".join(p["text"] for p in heading_lines(paragraphs)))
 
 
 def child_text(elem: ET.Element, path: str) -> str:

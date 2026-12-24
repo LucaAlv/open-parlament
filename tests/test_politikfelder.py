@@ -249,6 +249,25 @@ class AgendaItemTests(unittest.TestCase):
         top = dict(item(heading=""), top_id="Einzelplan 04")
         self.assertEqual(self.tags(top, cache_of()), (["Staat & Demokratie"], "einzelplan"))
 
+    def test_a_beratung_of_its_own_takes_no_politikfeld_from_the_einzelplan_in_the_top_id(self) -> None:
+        # 18/30 item 11: the EUFOR RCA debate stands under the top-id "Einzelplan 15" (Gesundheit).
+        for opening in ("– Beratung der Beschlussempfehlung", "a) – Zweite und dritte Beratung", "15 a) Erste Beratung",
+                        "ZP 2 Zweite Beratung", "I. a) Dritte Beratung"):
+            with self.subTest(opening=opening):
+                top = dict(item(heading=f"{opening} zu dem Antrag der Bundesregierung"), top_id="Einzelplan 15")
+                self.assertEqual(self.tags(top, cache_of(), "18"), ([pf.UNTAGGED], "untagged"))
+
+    def test_a_heading_that_names_an_einzelplan_or_opens_otherwise_keeps_the_top_id(self) -> None:
+        for heading, top_id, wahlperiode, tags in (
+                ("Zweite Beratung Einzelplan 15 Bundesministerium für Gesundheit", "Einzelplan 15", "18", ["Gesundheit"]),
+                ("Einzelplan 32Bundesschuld", "Einzelplan 32", "19", ["Wirtschaft & Finanzen"]),
+                ("Berichtigung", "Einzelplan 30", "21", None)):
+            with self.subTest(heading=heading):
+                top = dict(item(heading=heading), top_id=top_id)
+                found, source = self.tags(top, cache_of(), wahlperiode)
+                self.assertEqual(source, "einzelplan")
+                self.assertEqual(found, tags or list(pf.EINZELPLAN_TO_POLITIKFELDER[(wahlperiode, "30")]))
+
     def test_a_bundled_einzelplan_heading_takes_each_in_order_and_caps_at_three(self) -> None:
         top = item(heading="Einzelplan 06 Inneres b) hier: Einzelplan 07 Justiz und Einzelplan 14")
         tags, source = self.tags(top, cache_of(), "21")
