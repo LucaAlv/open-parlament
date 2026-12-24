@@ -3143,9 +3143,9 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 **Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there and in the table of `docs/data-methods.md`, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` moves. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
 
-**Open owner decisions** (built with the default, not approved):
-1. *The word "Regierungsfraktion".* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
-2. *The hand-kept list of governments itself.* Five sourced periods in the SQL of r10. Without it the patterns stay and three columns go (`regierung_seit`, `regierungsfraktionen`, `regierungsfraktionen_wie_ergebnis`), and "coalition patterns" can only be read by hand.
+**Owner decisions of 2026-12-24** (both as built):
+1. *The word "Regierungsfraktion" stays.* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
+2. *The hand-kept list of governments stays.* Five sourced periods in the SQL of r10. Without it the patterns stay and three columns go (`regierung_seit`, `regierungsfraktionen`, `regierungsfraktionen_wie_ergebnis`), and "coalition patterns" can only be read by hand.
 
 **Open, P4:**
 - A page `muster.html` that renders the recipe rows. Done when its numbers equal the recipe output.
@@ -3155,7 +3155,7 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 - The text of r8's `gleich_prozent` says "leer ohne eine solche Abstimmung", which reads as "empty when the pair never agreed". The SQL gives 0.0 there and is empty only when `abstimmungen` is 0. Say that. No stored row is in either case (lowest share 4.3).
 - Test gaps, found by breaking the SQL or the constants (2026-12-23). The recipes are right; each break below leaves `tests/test_voting_recipes.py` green:
   - r9: no group votes only Nein, so `MAX(yes, abstain)` or `ja_und_nein` as `no_count > 0` passes. Add the counts (0, 7, 0).
-  - r10: nothing checks that fraktionslose and Unbekannt are left out (63 rows would become 87). The test of that rule calls r8 and r9 only.
+  - r10: nothing checks that fraktionslose and Unbekannt are left out (63 rows would become 88). The test of that rule calls r8 and r9 only.
   - r8: the only one-sided Enthaltung is on the second name, so `'abstain' <> y.votum` passes (47 of 57 pairs would change). Add CDU/CSU (0, 0, 9) against SPD (5, 0, 0).
   - `tage`, `erste_abstimmung` and `letzte_abstimmung` of r8, the two dates of r10 and the order of r9 (by name, no ranking) are checked nowhere.
   - `FEW_VOTES` is not tied to the "weniger als 30" in `docs/data-methods.md`; the excerpt sizes, the hidden columns and the note that namentliche Abstimmungen are a selection are tied to nothing.
