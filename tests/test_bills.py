@@ -752,13 +752,26 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertIn("Bruno Beispiel", speakers)
         self.assertIn("Bei 1 Beratung im Plenum ist kein Tagesordnungspunkt zugeordnet. Reden von dort können hier fehlen.", speakers)
 
-    # Value: protects=a build without the staged DIP lists still writes the pages and says what they lack; fails_when=the missing folder raises, or the Drucksachen vanish without a word; why_new=the folder is optional and gitignored; seam=stderr
+    # Value: protects=a build whose staged DIP lists are missing or do not name a law still writes the pages and says what they lack, and the overview counts no 0 documents for a law that has some; fails_when=the missing folder raises, a half-staged one empties the Drucksachen without a word, or the row says "0 Dokumente"; why_new=the folder is optional, gitignored and staged one month at a time; seam=stderr
     def test_without_the_staged_lists_the_page_stands_and_the_build_warns(self) -> None:
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            [bill] = build.collect_bill_pages([lobbyregister_entry()], dip_bulk_dir=Path("/nonexistent/dip-bulk"))
-        self.assertIn("Keine Dokumente in den erfassten Daten verknüpft.", build.render_bill_detail(bill))
-        self.assertRegex(stderr.getvalue(), r"warning: \[bills\] 1 .*dip-bulk.*prefetch_dip_bulk\.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            for folder in (Path("/nonexistent/dip-bulk"), bulk_folder(Path(tmp) / "dip-bulk", {"vorgang_id": "1", "dokumentnummer": "19/1"})):
+                stderr = io.StringIO()
+                with self.subTest(folder=folder.parent.name), contextlib.redirect_stderr(stderr):
+                    [bill] = build.collect_bill_pages([lobbyregister_entry()], dip_bulk_dir=folder)
+                    self.assertIn("Keine Dokumente in den erfassten Daten verknüpft.", build.render_bill_detail(bill))
+                    self.assertNotIn("0 Dokumente", build.render_bills_index([bill]))
+                    self.assertRegex(stderr.getvalue(), r"warning: \[bills\] 1 .*dip-bulk.*prefetch_dip_bulk\.py")
+
+    # Value: protects=a Drucksache whose number DIP corrected between two downloads of the newest month stands once on the law's page; fails_when=the open list of that month, which the prefetch leaves beside the dated one, is read too; why_new=the newest month is staged twice; seam=collect_bill_pages
+    def test_a_finished_month_replaces_its_open_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, number in (("2020-09-01_open", "19/22178"), ("2020-09-01_2020-09-30", "19/22179")):
+                (Path(tmp) / "wp19").mkdir(exist_ok=True)
+                (Path(tmp) / "wp19" / f"drucksachen-{name}.json").write_text(json.dumps({"positions": [{"compact": {
+                    "vorgang_id": LOBBYREGISTER, "dokumentnummer": number, "drucksachetyp": "Gesetzentwurf", "datum": "2020-09-08"}}]}))
+            [bill] = build.collect_bill_pages([lobbyregister_entry()], dip_bulk_dir=Path(tmp))
+        self.assertEqual([doc["dokumentnummer"] for doc in bill["documents"]], ["19/22179"])
 
 
 class PageTests(unittest.TestCase):

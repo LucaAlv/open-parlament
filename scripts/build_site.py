@@ -9940,11 +9940,12 @@ def collect_bill_pages(
     # lists hold them by Vorgang.
     undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
     if undocumented and dip_bulk_dir is not None:
-        if not dip_bulk_dir.is_dir():
-            print(f"warning: [bills] {len(undocumented)} Gesetzesvorhaben have no Drucksachen and {dip_bulk_dir} is not there to take them from. "
-                  "Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty lists", file=sys.stderr)
         for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
             add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
+        unnamed = sum(not bill["documents"] for bill in undocumented.values())
+        if unnamed:
+            print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
+                  "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)
 
     # Second pass: de-duplicate the accumulated lists, sort the timeline, and
     # derive the "latest step / latest date" shown on the index cards.
@@ -10603,7 +10604,8 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
         date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
         event = pulse_html.render_parliamentary_term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id=f"result-{index}-event")
         counts = " · ".join((
-            pulse_html.format_count(len(bill.get("documents") or []), "Dokument", "Dokumente"),
+            # A law always has a Drucksache: with none stored, the count is unknown, not 0.
+            *((pulse_html.format_count(len(bill["documents"]), "Dokument", "Dokumente"),) if bill.get("documents") else ()),
             pulse_html.format_count(len(bill.get("protocol_refs") or []), "Beratung im Plenum", "Beratungen im Plenum"),
             pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
             *((pulse_html.format_count(len(bill["entschliessung_votes"]), "Abstimmung über einen Entschließungsantrag dazu",
