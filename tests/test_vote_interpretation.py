@@ -27,6 +27,7 @@ import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
 import derive
+import dip_decisions
 import speech_kinds
 import protocol_cut
 import vote_links
@@ -453,16 +454,16 @@ class DipDecisionEvidenceTests(unittest.TestCase):
                 (item,) = interpret_with_decisions([self.ballot()], [bad])
                 self.assertIsNone(item["inverted"])
 
-    # Value: protects=a malformed Vorgang position or beschlussfassung in a cached DIP record adds nothing and the well-formed decisions beside it still count; fails_when=dip_vote_decisions iterates a non-list beschlussfassung or calls .get on a non-dict position; why_new=both raised a TypeError or AttributeError (TODOS.md "Vote direction", item 15); seam=none
+    # Value: protects=a malformed Vorgang position or beschlussfassung in a cached DIP record adds nothing and the well-formed decisions beside it still count; fails_when=vote_decisions iterates a non-list beschlussfassung or calls .get on a non-dict position; why_new=both raised a TypeError or AttributeError (TODOS.md "Vote direction", item 15); seam=none
     def test_a_malformed_position_or_beschlussfassung_is_skipped(self) -> None:
         positions = ["not a position", None, 7, {"beschlussfassung": 5}, {"beschlussfassung": "574:71:1"},
                      {"beschlussfassung": decision(self.REJECTING)}, {"beschlussfassung": [decision(self.REJECTING)]}]
-        decisions = dip.dip_vote_decisions([{"api": {"raw": {"positions": positions}}}])
-        self.assertEqual(decisions, [dip.DipDecision((574, 71, 1), frozenset({"20/10"}), self.REJECTING, "Ablehnung der Vorlage", "", "")])
+        decisions = dip_decisions.vote_decisions([{"api": {"raw": {"positions": positions}}}])
+        self.assertEqual(decisions, [dip_decisions.DipDecision((574, 71, 1), frozenset({"20/10"}), self.REJECTING, "Ablehnung der Vorlage", "", "")])
 
-    # Value: protects=the decision's parts are read by name; fails_when=dip_vote_decisions returns anonymous tuples again; why_new=readers indexed decision[0], [1], [2] (item 17); seam=none
+    # Value: protects=the decision's parts are read by name; fails_when=vote_decisions returns anonymous tuples again; why_new=readers indexed decision[0], [1], [2] (item 17); seam=none
     def test_a_decision_names_its_tally_drucksachen_and_note(self) -> None:
-        (found,) = dip.dip_vote_decisions([{"api": {"raw": {"positions": [{"beschlussfassung": [decision(self.REJECTING, "20/10, 20/20")]}]}}}])
+        (found,) = dip_decisions.vote_decisions([{"api": {"raw": {"positions": [{"beschlussfassung": [decision(self.REJECTING, "20/10, 20/20")]}]}}}])
         self.assertEqual((found.tally, found.numbers, found.note), ((574, 71, 1), frozenset({"20/10", "20/20"}), self.REJECTING))
 
     def test_without_cached_xml_the_decision_still_counts(self) -> None:

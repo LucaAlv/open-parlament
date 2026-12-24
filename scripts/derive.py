@@ -90,6 +90,13 @@ def clean_text(value: Any) -> str:
     return protocol_text.collapse_whitespace(str(value if value is not None else ""))
 
 
+def clamp_text(value: str, limit: int) -> str:
+    value = clean_text(value)
+    if len(value) <= limit:
+        return value
+    return value[: limit - 1].rstrip() + "…"
+
+
 def vote_member_key(vote_id: Any, member: Mapping[str, Any]) -> str | None:
     """Stable occurrence key for one member row in a roll-call vote."""
     vote_id_clean = clean_text(vote_id) or None
@@ -696,6 +703,13 @@ def debated_vorgang(item: Mapping[str, Any]) -> str | None:
 
 #: A Drucksache number's shape, e.g. "21/6561" (ASCII digits, like stable_ids).
 DOCUMENT_NUMBER_RE = re.compile(r"\b[0-9]{1,2}/[0-9]{1,6}\b")
+#: Its shape on the vote pages of bundestag.de, in the chair's announcements and in
+#: DIP's decisions on a vote. Unlike ``DOCUMENT_NUMBER_RE`` (Plenarprotokoll headings of
+#: every Wahlperiode) the Wahlperiode has two digits: bundestag.de lists namentliche
+#: Abstimmungen from WP 17 and structured XML starts at WP 18, so "2/3-Mehrheit" or
+#: "3/4" is never a Drucksache here and must neither join a vote's documents nor read
+#: as the "different document" that refuses an official outcome.
+VOTE_DOCUMENT_NUMBER_RE = re.compile(r"\b[1-9][0-9]/[0-9]{1,6}\b")
 
 
 def is_bundestag_xml_url(url: Any) -> bool:
