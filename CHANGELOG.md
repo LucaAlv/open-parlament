@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.39.0] - 2026-12-24
+
+Four roll-call votes now show the policy fields of the paper they were about, and 15 votes gain the text "Worum es geht". The Bundestag numbers its sittings and its Drucksachen the same way, so 18/180 is both a sitting and a Drucksache. The parliament's database DIP answers a search for that number with the business of both. The build took all of it: 72 items for Drucksache 18/180, where 2 are right. A low number is now looked up in a way that finds only the Drucksache.
+
+The vote on the Bundeswehr mission in Iraq of 12 December 2017 showed Wirtschaft & Finanzen, Außenpolitik and Migration. It now shows Außenpolitik and Verteidigung. The vote on the Abgeordnetengesetz of 13 December 2017 had no policy field and now has Staat & Demokratie. The vote on COVID-19 vaccination of 10 December 2021 loses Justiz and keeps Gesundheit. Reden, vote results, Abweichler and members do not change.
+
+### Fixed
+
+- **The vote on the epidemic situation of 11 June 2021 names the right paper.** The Bundestag's list of roll-call votes prints its number as "19/19/30398". The build read 19/19, a Bundeswehr mission in Darfur. It now reads 19/30398, so the vote shows Gesundheit instead of Soziales, Verteidigung and Außenpolitik, and it stands under its agenda item (707 of 742 votes have one, before 706). `docs/source-errors.md` (E20) records the misprint.
+- **15 roll-call votes now say what they were about.** They had no "Worum es geht". For 14 of them the old search mixed in the business of a sitting or of another chamber's paper with the same number, up to 342 entries for one number, so the build could not tell which was meant. The 15th is the vote of 11 June 2021.
+- **Four agenda items without a speech change their policy fields.** 18/6 gains Außenpolitik and Wirtschaft & Finanzen, 19/5 and item 5 of 21/1 gain Staat & Demokratie. Item 32 of 21/108 keeps its three in another order.
+- **The week of 7 June 2021 gains two facts,** because all its votes now have an agenda item: the closest vote (11.8 %) and the most Abweichler (14). With one more week to compare, later ranks of these two facts move by at most 1.5 percentage points, and the facts of three weeks change their order.
+
 ## [0.49.34.0] - 2026-12-24
 
 29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under a second person. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
