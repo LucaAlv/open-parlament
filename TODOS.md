@@ -247,6 +247,16 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Priority:** P4
 **Depends on:** None
 
+### The export format stays the same when a column gets a new code
+
+**What:** `docs/project-documentation.md` says `export_format` is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all under `EXPORT_FORMAT = 41`. Formats 18 and 22 were bumped for a new code. Decide on one rule before the first release: bump for these changes too, or say in the document which changes need no bump.
+
+**Why:** Someone who reads only the number cannot tell that a column holds a value it did not have before. Nothing is published yet, so no reader is affected. Found by the documentation audit of v0.49.37.0.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Withheld reasons are licensed as mixed source data
 
 **What:** in `scripts/data_dictionary.json`, `withheld_units.reason` and `withheld_contributions.reason` carry the licence layer `eigene-auswertung-uebernommene-quelldaten`, though they hold only the project's codes (`speech_kinds.WITHHELD_REASONS`, `ERASED`); `eigene-auswertung` fits. `withheld_contributions.kind` (the parser's Kind) is probably derived, as `unprinted_contributions.kind` is, yet `build_site.column_source` tags it `dip`. The manifest tags of both `reason` columns moved to `derived` on 2026-12-07; `_check_license_layers` accepts either tag under the mixed layer, so nothing fails today.
