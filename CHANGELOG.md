@@ -8,7 +8,7 @@ The Bundestag's debate of 27 February 2015 on aid for Greece now has its heading
 
 ### Fixed
 
-- **The debate on aid for Greece in sitting 18/89 has its heading, its two papers, its policy fields and its vote.** Its 11 speeches had no heading and no policy field, and its roll-call vote (541 yes, 32 no, 13 abstentions) belonged to no agenda item. The debate now counts under foreign policy and under economy and finance. With that, 708 of the 742 roll-call votes have their agenda item (707 before).
+- **The debate on aid for Greece in sitting 18/89 has its heading, its two papers, its policy fields and its vote.** Its 11 speeches had no heading and no policy field, and its roll-call vote (541 yes, 32 no, 13 abstentions) belonged to no agenda item. The debate now counts under foreign policy and under economy and finance. With that, 708 of the 742 roll-call votes have their agenda item (707 before). The new link was checked against the Protokoll, and DATA.md counts it among the reviewed ones.
 - **11 headings printed among the lines the chair speaks are read.** Six of these agenda items had no heading, and five showed only a line such as "Dritte Beratung". Of all agenda items, 389 still have no heading (396 before). For at least five of these the Protokoll prints one in another section of the file, which is not read yet.
 - **Seven headings show opening lines that were missing,** such as "Beratung des Antrags der Fraktion …" or "Vereinbarte Debatte".
 
