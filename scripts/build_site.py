@@ -128,8 +128,8 @@ import sitting_coverage
 import sitzungskalender
 import week_radar_feed
 from stable_ids import (
-    KEY_VERSION, canonical_dip_person_id, document_sort_key, key_prefix, roster_occurrence_id, source_index,
-    speech_occurrence_id, speech_rede_id,
+    KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
+    roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -162,7 +162,8 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, etwa Gesetzgebungsverfahren, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
-    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API.",
+    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), fehlt (no_passage) oder der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -1988,7 +1989,8 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
                                   today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
-                                  without_stammdaten=False, stamp: StoreStamp | None = None) -> Rebuilt:
+                                  without_stammdaten=False, dip_bulk_dir: Path | None = None,
+                                  stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
 
     Holds the writer lock; carries the person registry and previous facts forward;
@@ -2010,6 +2012,10 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
     cached file.
 
+    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
+    title of a Drucksache; where they do not name it, the previous store's values
+    stay (``persist_store.fill_missing_metadata``).
+
     ``stamp`` is the store ``entries`` were read beside: another one in its place
     raises StoreReplacedError before anything is staged."""
     # One spelling for the lock, the staging directory and the swap: a rebuild
@@ -2023,7 +2029,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
                 vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
-                without_stammdaten=without_stammdaten)
+                without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
             return rebuilt
@@ -2201,6 +2207,7 @@ def _rebuild_database_from_entries(
     vorgang_cache: dict[str, Any] | None = None,
     excluded_document_numbers: Collection[str] = (),
     without_stammdaten: bool = False,
+    dip_bulk_dir: Path | None = None,
 ) -> Rebuilt:
     """Body of rebuild_database_from_entries (see its docstring); the caller holds the writer lock."""
     excluded = {normalized_document_number(number) for number in excluded_document_numbers}
@@ -2279,6 +2286,7 @@ def _rebuild_database_from_entries(
     try:
         pulse_store.initialize(store)
         registry.begin_build(store)
+        known_documents: list[tuple[Any, ...]] = []
         if database_path.exists():
             previous = facts.open_readonly(database_path)
             try:
@@ -2293,6 +2301,9 @@ def _rebuild_database_from_entries(
                 if missing:
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
+                # An early store has no such table, so nothing to keep.
+                if {"document_type", "date", "title"} <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
+                    known_documents = [tuple(row) for row in previous.execute("SELECT id, document_type, date, title FROM documents")]
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
@@ -2370,6 +2381,7 @@ def _rebuild_database_from_entries(
         log_unmatched_voters(registry.reconcile(store))
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
+        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
@@ -3229,10 +3241,19 @@ def require_vorgang_cache_for_tags(
                     f"Cannot check Politikfelder in {database_path}: incomplete store, tag tables are missing. "
                     "Fix: restore a complete store before replay"
                 )
-            known_tops, known_votes = (
+            tagged_tops, known_votes = (
                 {row[0] for row in conn.execute(f"SELECT DISTINCT {key} FROM {table} WHERE source != 'not_fetched'")}
                 for table, key in (("agenda_item_politikfelder", "agenda_item_id"), ("vote_politikfelder", "vote_id"))
             )
+            # Named by today's rule: a store from before schema 21 keyed a TOP by
+            # its position, and none of those ids is one the replay would write.
+            stored_tops: dict[str, list[dict[str, Any]]] = {}
+            for top, protocol_id, item_index, top_id in conn.execute("SELECT id, protocol_id, item_index, top_id FROM agenda_items"):
+                stored_tops.setdefault(protocol_id, []).append({"id": top, "index": item_index, "top_id": top_id})
+            known_tops = {
+                agenda_occurrence_id(protocol_id, key)
+                for protocol_id, tops in stored_tops.items() for top, key in zip(tops, agenda_keys(tops)) if top["id"] in tagged_tops
+            }
             # A schema-5 store has no context yet, so there is nothing to lose.
             vote_columns = {row[1] for row in conn.execute("PRAGMA table_info(votes)")}
             known_contexts = (
@@ -3266,9 +3287,9 @@ def require_vorgang_cache_for_tags(
         contexts = politikfelder.report_vote_vorgaenge(report, cache)
         passages = antrag_text.report_vote_passages(report, cache, contexts)
         protocol_id = pulse_store.clean((report.get("protocol") or {}).get("id"))
-        for item, (_tags, source) in zip(report.get("agenda_items") or [], item_tags):
+        for key, (_tags, source) in zip(agenda_keys(report.get("agenda_items") or []), item_tags):
             if source == "not_fetched":
-                missing_tops.add(pulse_store.stable_key("agenda", protocol_id, source_index(item.get("index"))))
+                missing_tops.add(agenda_occurrence_id(protocol_id, key))
         for _item, vote in derive.iter_report_votes(report):
             vote_id = pulse_store.clean(vote.get("id"))
             if vote_id:
@@ -3337,7 +3358,8 @@ def repersist_cached_reports(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
         today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
-        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten, stamp=stamp,
+        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
+        dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
     )
     with stamp.locked():
         write_classification_diagnostics(output_dir, cached)
@@ -4214,7 +4236,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 42
+EXPORT_FORMAT = 43
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4632,7 +4654,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "       substr(MIN(printf('%09d', " + _sitting_number_sql("p") + ") || p.document_number), 10) AS erste_drucksache\n"
             "FROM proceedings pr\n"
             "JOIN proceeding_positions pp ON pp.proceeding_id = pr.id\n"
-            "JOIN agenda_items ai ON ai.id = pp.agenda_item_id\n"
+            "JOIN agenda_item_positions link ON link.proceeding_position_id = pp.id\n"
+            "JOIN agenda_items ai ON ai.id = link.agenda_item_id\n"
             "JOIN speeches s ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "GROUP BY pr.id, wahlperiode\n"
@@ -4649,9 +4672,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "sitzungen", "meaning": "Anzahl unterschiedlicher Sitzungen dieser Wahlperiode mit verknüpftem TOP und mindestens einer Rede zu diesem Vorgang.", "align": "num"},
         ),
         "depends_on": None,
-        "caveat": "Je Wahlperiode gezählt, die jüngste zuerst.",
+        "caveat": (
+            "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
+            "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
+            "berät, werden alle Reden zu diesen Einzelplänen zugerechnet."
+        ),
         "method": (
-            "Nur Verknüpfungen über proceeding_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
+            "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
             "Wahlperioden erscheint mit einer Zeile je Wahlperiode. Die erste Sitzung ist die mit der kleinsten "
             "Sitzungsnummer als Zahl (21/99 vor 21/100). Reihenfolge: Wahlperiode absteigend, dann Reden, dann "
             "Sitzungen absteigend, dann Kennung. " + _WP_LIMIT_METHOD + " Die CSV folgt der SQL-Projektion; das HTML "
@@ -15719,6 +15746,7 @@ def _build() -> int:
                     vorgang_cache=vorgang_cache,
                     excluded_document_numbers=listed,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME,
                     stamp=stamp,
                 ).facts_report
             except derive.SprechrolleError as exc:

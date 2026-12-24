@@ -192,16 +192,54 @@ def _page(value: Any) -> int | None:
         return None
 
 
-def _overlap(item: Mapping[str, Any], position: Mapping[str, Any]) -> int | None:
-    """How many pages a DIP position shares with a TOP; None where a page is unknown."""
+def _pages(item: Mapping[str, Any], position: Mapping[str, Any]) -> tuple[int, int, int, int] | None:
+    """First and last page of a TOP, then of a DIP position; None where one is unknown."""
     pages = item.get("page_range") or {}
     top_start, top_end = _page((pages.get("start") or {}).get("page")), _page((pages.get("end") or {}).get("page"))
     source = position.get("source") or {}
     start = _page(source.get("anfangsseite") or source.get("seite"))
     end = _page(source.get("endseite") or source.get("seite")) or start
-    if None in (top_start, top_end, start, end):
+    if top_start is None or top_end is None or start is None or end is None:
         return None
+    return top_start, top_end, start, end
+
+
+def _overlap(item: Mapping[str, Any], position: Mapping[str, Any]) -> int | None:
+    """How many pages a DIP position shares with a TOP; None where a page is unknown."""
+    pages = _pages(item, position)
+    if pages is None:
+        return None
+    top_start, top_end, start, end = pages
     return min(end, top_end) - max(start, top_start) + 1
+
+
+def _adjoins(item: Mapping[str, Any], position: Mapping[str, Any]) -> bool:
+    """Whether a TOP begins on the last page of a DIP position of several pages and
+    runs on past it, or ended on its first page: the debate before or after. A TOP
+    that lies inside the position does not adjoin it (18/4: the Vereidigung on
+    pp. 230-231 and the TOP "Eidesleistung" on p. 231)."""
+    pages = _pages(item, position)
+    if pages is None:
+        return False
+    top_start, top_end, start, end = pages
+    return start < end and (top_start == end < top_end or top_start < start == top_end)
+
+
+def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any]]]:
+    """The DIP positions debated under each TOP. A report lists a position under
+    every TOP that shares a page and a title or Drucksache with it, so also under
+    the next debate on the same subject when that begins on the page where the
+    position ends (19/2: UNAMID on pp. 67-75, UNMISS from p. 75). Such a TOP loses
+    the position while another TOP that lists it does not merely adjoin it."""
+    listed = [list((item.get("api") or {}).get("positions") or []) for item in items]
+    held = {
+        position["id"] for item, positions in zip(items, listed)
+        for position in positions if position.get("id") and not _adjoins(item, position)
+    }
+    return [
+        [position for position in positions if position.get("id") not in held or not _adjoins(item, position)]
+        for item, positions in zip(items, listed)
+    ]
 
 
 def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:

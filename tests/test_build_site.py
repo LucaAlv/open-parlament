@@ -304,6 +304,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                 conn.close()
 
     def test_cached_votes_and_profiles_survive_non_enriching_update(self) -> None:
+        # pregate-literal: EXPORT_FORMAT=42 the 42 is the id of a cached profile, not the export format
         cached_profile = {"id": 42, "url": "https://example.test/ada"}
         previous = {
             "agenda_items": [{
@@ -2839,6 +2840,7 @@ class WeekStatsVoteSittingTests(unittest.TestCase):
         unnumbered["page_path"] = Path("plenarprotokoll-21-99.html")
         stats = pulse_html.week_stats((2026, 24), [unnumbered])
         self.assertEqual(stats["vote_sittings"], [("plenarprotokoll-21-99", Path("plenarprotokoll-21-99.html"), 2, 1)])
+        # pregate-literal: EXPORT_FORMAT=42 the 42 is the id of a vote, not the export format
         self.assertEqual(pulse_html.vote_key({"id": 42, "title": "x"}), "42")
 
 

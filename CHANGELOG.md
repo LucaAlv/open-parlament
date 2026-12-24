@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.43.0] - 2026-12-24
+
+The id of an agenda item now keeps its meaning from one release to the next. Until now it was made from the item's place in the sitting, so an item added to a sitting gave every later item the id of its neighbour. Between the exports of 14 and 19 December, this project's own better reading of the protocols (v0.49.2.0) added a first item to 19 sittings, and 208 ids came to name another item. All ids of agenda items change once with this version. The store has to be rebuilt once from the stored files before the next daily update.
+
+### Changed
+
+- **The id of an agenda item comes from its printed label,** such as "Tagesordnungspunkt 3", and no longer from its place. The ids of questions and answers in the Fragestunde follow the same rule. For 171 of 8,309 items, whose label occurs earlier in the same sitting, the order still counts.
+- **A step of a procedure can belong to several agenda items.** The new table `agenda_item_positions` holds these links, 11,687 instead of 11,590, and the column `proceeding_positions.agenda_item_id` is gone. The format of the data export goes to 43.
+
+### Fixed
+
+- **Ten procedures had a wrong number of Reden in the table of the most debated procedures.** The Haushaltsgesetz 2027 has 378 instead of 291, the Finanzplan 2026 bis 2030 has 345 instead of 79, and the MINUSMA mandate debated in sitting 18/42 has 12 instead of 61.
+- **Nearly all Drucksachen now have a type and a date.** 6,193 of 27,277 had neither, now 64 are left. No procedure lacks its type any more; 423 did.
+- **Some facts of the week name another topic.** A budget debate no longer counts as a debate on one procedure alone, so the most debated procedure of February 2024 is now a Bundeswehr mandate.
+
 ## [0.49.42.0] - 2026-12-24
 
 30 agenda items now show the heading the Protokoll prints. 27 of them had none, and 3 showed only the heading of an item added later. One of the 30 is the Bundestag's debate of April 2014 on the military mission EUFOR RCA in the Central African Republic: it was filed under health policy, and its roll-call vote belonged to no agenda item.

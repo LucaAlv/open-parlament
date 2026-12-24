@@ -125,10 +125,13 @@ class PersistOnlyRosterTests(unittest.TestCase):
     #   a record for each period it names (int, digit text or a list); fails_when=another request is
     #   answered from the cache or a period form is missed; why_new=CachedRoster is new; seam=none
     def test_the_cached_roster_lists_by_period_and_refuses_other_requests(self) -> None:
+        # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
         roster = gate.CachedRoster([{"id": "1", "wahlperiode": [19, "20"]}, {"id": "2", "wahlperiode": 21}, {"id": "3"}])
+        # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
         self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 20})], ["1"])
         self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 21})], ["2"])
         with self.assertRaises(ValueError):
+            # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
             roster.list_all("/aktivitaet", {"f.wahlperiode": 20})
 
     # Value: protects=a boolean wahlperiode is no Wahlperiode, so a record with wahlperiode true is not listed
@@ -196,6 +199,7 @@ class ReviewedVoteLinkCheckTests(unittest.TestCase):
         report["validation_summary"].setdefault("protocol_cut", None)
 
         def entry(top_id: str, verdict: str, **fields) -> dict:
+            # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
             return {"protocol": "20/999", "vote_id": "12345", "top_id": top_id, "top_occurrence": 1,
                     "heading_starts": "TOP 1 Beratung Testgesetz" if top_id == "T1" else "TOP 2 Fragestunde",
                     "page_start": 101 if top_id == "T1" else 103, "verdict": verdict,
@@ -847,6 +851,28 @@ class WithheldGateTest(unittest.TestCase):
                                                  "store cannot hold under one: add its Dokumentnummer and persist it, or move it out of data/"])
             # Checks 8 and 10 keep skipping both, as before.
             self.assertEqual(gate.withheld_would_be_check(output, path)["problems"], [])
+
+    # Value: protects=the gate receipt says before and after a replay how many item-position links the store holds and how many
+    #   Drucksachen and Vorgänge have no type, so a replay without data/dip-bulk shows in the numbers; a store from before
+    #   schema 21 has no link table and reads as None, not 0; fails_when=the counts are left out, or the old store raises;
+    #   why_new=schema 21; seam=store_counts
+    def test_store_counts_read_the_position_links_and_the_empty_types(self) -> None:
+        import facts
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "store.sqlite"
+            conn = pulse_store.connect(path)
+            self.addCleanup(conn.close)
+            pulse_store.initialize(conn)
+            facts.ensure_tables(conn)
+            pulse_store.upsert_document(conn, now="n", document_number="21/1", document_type="Antrag")
+            pulse_store.upsert_document(conn, now="n", document_number="21/2")
+            conn.execute("INSERT INTO proceedings(id, created_at, updated_at) VALUES ('v1', 'n', 'n')")
+            conn.commit()
+            counts = gate.store_counts(path)
+            self.assertEqual((counts["agenda_item_positions"], counts["documents_without_type"], counts["proceedings_without_type"]), (0, 1, 1))
+            conn.execute("DROP TABLE agenda_item_positions")
+            conn.commit()
+            self.assertIsNone(gate.store_counts(path)["agenda_item_positions"])
 
     # Value: protects=run_gate counts the owner's store before the replay that upgrades it, so store_counts reads a store
     #   without the schema 12 withheld tables as None instead of crashing, and counts them once present;  # pregate-literal: SCHEMA_VERSION=12 the schema that added the withheld tables, on purpose

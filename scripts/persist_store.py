@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 import reviewed_units
 import speech_kinds
 import derive
+import dip_cache
 import dip_text
 import person_registry as registry
 import politikfelder
@@ -32,14 +33,14 @@ import protocol_text
 import reviewed_end_times
 import validate_dip_protocol
 from stable_ids import (
-    canonical_dip_person_id, contribution_occurrence_id, key_text, document_id, document_issuer,
-    document_number as document_number_canonical,
+    AgendaKey, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, contribution_occurrence_id, key_text,
+    document_id, document_issuer, document_number as document_number_canonical,
     roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, stable_key,
     unprinted_contribution_id, withheld_contribution_id, withheld_occurrence_id, withheld_turn_id,
 )
 
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -129,6 +130,12 @@ def require_current_schema(conn):
         # Schema 3 keyed a document by number and URL; its ids and junctions
         # are re-minted from the cached reports, never migrated in place.
         raise RuntimeError("Old build-store schema (documents keyed by URL). " + UPGRADE_INSTRUCTION)
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone():
+        stamped = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+        if stamped is not None and stamped < 21:
+            # Schema 20: agenda_items.id hashed the item's position in the sitting, so an
+            # item the source gained renamed the ones after it. No column shows it.
+            raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
 
 
 
@@ -366,7 +373,6 @@ def initialize(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS proceeding_positions (
           id TEXT PRIMARY KEY NOT NULL,
           proceeding_id TEXT REFERENCES proceedings(id) ON DELETE CASCADE,
-          agenda_item_id TEXT REFERENCES agenda_items(id) ON DELETE SET NULL,
           position_type TEXT,
           proceeding_type TEXT,
           title TEXT,
@@ -398,6 +404,18 @@ def initialize(conn: sqlite3.Connection) -> None:
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(herausgeber, document_number)
+        );
+
+        -- The Tagesordnungspunkte a DIP position was debated under: the build
+        -- assigns them by shared pages and title or Drucksache
+        -- (vote_links.item_positions), DIP names none. One position can lie under
+        -- several (the Haushaltsgesetz under several Einzelpläne): one row per
+        -- item, rank the position's place among that item's, in DIP order from 1.
+        CREATE TABLE IF NOT EXISTS agenda_item_positions (
+          agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
+          proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
+          rank INTEGER NOT NULL,
+          PRIMARY KEY (agenda_item_id, proceeding_position_id)
         );
 
         CREATE TABLE IF NOT EXISTS agenda_item_documents (
@@ -730,6 +748,7 @@ def initialize(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_contributions_mp ON contributions(mp_id);
         CREATE INDEX IF NOT EXISTS idx_contributions_agenda_item ON contributions(agenda_item_id);
         CREATE INDEX IF NOT EXISTS idx_positions_proceeding ON proceeding_positions(proceeding_id);
+        CREATE INDEX IF NOT EXISTS idx_agenda_item_positions_position ON agenda_item_positions(proceeding_position_id);
         CREATE INDEX IF NOT EXISTS idx_vote_proceedings_proceeding ON vote_proceedings(proceeding_id);
         CREATE INDEX IF NOT EXISTS idx_vote_members_mp ON vote_members(mp_id);
         CREATE INDEX IF NOT EXISTS idx_vote_members_party ON vote_members(party_id);
@@ -1313,13 +1332,14 @@ def persist_agenda_item(
     conn: sqlite3.Connection,
     protocol_id: str,
     item: dict[str, Any],
+    agenda_key: AgendaKey,
     now: str,
 ) -> str:
     page_range = item.get("page_range") or {}
     start_page, start_quadrant = source_page_ref(page_range.get("start"))
     end_page, end_quadrant = source_page_ref(page_range.get("end"))
     item_index = source_index(item.get("index"))
-    agenda_id = stable_key("agenda", protocol_id, item_index)
+    agenda_id = agenda_occurrence_id(protocol_id, agenda_key)
     conn.execute(
         """
         INSERT INTO agenda_items(
@@ -1331,7 +1351,7 @@ def persist_agenda_item(
         (
             agenda_id, protocol_id,
             item_index,
-            clean(item.get("top_id")),
+            agenda_key.top_id,
             clean(item.get("heading")),
             start_page,
             start_quadrant,
@@ -1439,13 +1459,13 @@ def persist_agenda_documents(
 
 def persist_positions(
     conn: sqlite3.Connection,
-    item: dict[str, Any],
+    positions: Iterable[Mapping[str, Any]],
     agenda_item_id: str,
     now: str,
     vorgang_cache: dict[str, Any] | None = None,
 ) -> None:
     cached_vorgaenge = (vorgang_cache or {}).get("vorgaenge") or {}
-    for position in (item.get("api") or {}).get("positions") or []:
+    for rank, position in enumerate(positions, 1):
         proceeding_id = clean(position.get("vorgang_id"))
         position_id = clean(position.get("id"))
         if proceeding_id:
@@ -1481,14 +1501,13 @@ def persist_positions(
         conn.execute(
             """
             INSERT INTO proceeding_positions(
-              id, proceeding_id, agenda_item_id, position_type, proceeding_type,
+              id, proceeding_id, position_type, proceeding_type,
               title, document_kind, activity_count, document_number, page, page_start,
               page_end, pdf_url, xml_url, mitberaten_json, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               proceeding_id = excluded.proceeding_id,
-              agenda_item_id = excluded.agenda_item_id,
               position_type = excluded.position_type,
               proceeding_type = excluded.proceeding_type,
               title = excluded.title,
@@ -1506,7 +1525,6 @@ def persist_positions(
             (
                 position_id,
                 proceeding_id,
-                agenda_item_id,
                 clean(position.get("vorgangsposition")),
                 clean(position.get("vorgangstyp")),
                 clean(position.get("titel")),
@@ -1522,6 +1540,11 @@ def persist_positions(
                 now,
                 now,
             ),
+        )
+        conn.execute(
+            "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
+            "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
+            (agenda_item_id, position_id, rank),
         )
 
 
@@ -1631,6 +1654,7 @@ def persist_contributions(
     protocol_id: str,
     item: dict[str, Any],
     agenda_item_id: str | None,
+    agenda_key: AgendaKey | None,
     now: str,
     protocol: dict[str, Any] | None = None,
 ) -> None:
@@ -1639,7 +1663,7 @@ def persist_contributions(
         speaker = contribution.get("speaker") or {}
         rede_id = clean(contribution.get("rede_id"))
         contribution_id = contribution_occurrence_id(
-            protocol_id, source_index(item.get("index")), int(contribution["sequence"]), rede_id
+            protocol_id, agenda_key, int(contribution["sequence"]), rede_id
         )
         # A question read out by the Sitzungsleitung whose asker never speaks
         # names a person the XML has no id for: keep the announced name, no MP.
@@ -2139,7 +2163,7 @@ def persist_vote_context(
     ``report_vote_vorgaenge`` the vote panel reads. A Vorgang only a vote names gets
     a proceedings row with the cached titel (D12); on a row a TOP already wrote, the
     titel fills only an empty title, so a position's title stays. The Vorgangstyp is
-    left to the positions: filling it here would move existing cells (D10)."""
+    left to ``fill_missing_metadata``, once every position has had its say (D10)."""
     cache = vorgang_cache or politikfelder.empty_cache()
     records = cache.get("vorgaenge") or {}
     contexts = politikfelder.report_vote_vorgaenge(report, cache)
@@ -2165,6 +2189,53 @@ def persist_vote_context(
                 (vote_id, proceeding_id, rank),
             )
         conn.execute("UPDATE votes SET context_state = ? WHERE id = ?", (context.state, vote_id))
+
+
+def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, bulk_dir: Path | None,
+                          previous: Iterable[tuple[str, str | None, str | None, str | None]] = ()) -> None:
+    """Fill what the sittings' own DIP answers left NULL, once every report is
+    persisted, so the result does not depend on their order; a filled cell stays.
+
+    - Title and Vorgangstyp of a Vorgang no position names, only a linked
+      Drucksache or a roll call: the Vorgang cache.
+    - Type, date and title of a Drucksache only the XML or a roll call names: the
+      DIP lists staged in ``bulk_dir`` (``dip_cache.bulk_drucksache_values``), each
+      only where they agree on one value. ``bulk_dir`` None asks for no fill; a
+      folder that is not there is a warning.
+    - What the lists say nothing about: the Drucksache's (id, type, date, title) in
+      the ``previous`` store, with a warning, so a rebuild whose lists are missing
+      or staged half-way empties no cell an earlier one filled. A value the lists
+      no longer agree on goes."""
+    records = (vorgang_cache or {}).get("vorgaenge") or {}
+    for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
+        record = records.get(proceeding_id) or {}
+        conn.execute("UPDATE proceedings SET title = COALESCE(title, ?), proceeding_type = COALESCE(proceeding_type, ?) WHERE id = ?",
+                     (clean(record.get("titel")), clean(record.get("vorgangstyp")), proceeding_id))
+    if bulk_dir is None:
+        return
+    wanted = {row[0] for row in conn.execute("SELECT id FROM documents WHERE document_type IS NULL OR date IS NULL OR title IS NULL")}
+    if not wanted:
+        return
+    if not bulk_dir.is_dir():
+        print(f"warning: [documents] {len(wanted)} Drucksachen lack a type, date or title and {bulk_dir} is not there to fill them "
+              "from. Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty cells", file=sys.stderr)
+    listed = dip_cache.bulk_drucksache_values(bulk_dir, wanted)
+    for key, values in listed.items():
+        only = {field: next(iter(seen)) if len(seen) == 1 else None for field, seen in values.items()}
+        conn.execute("UPDATE documents SET document_type = COALESCE(document_type, ?), date = COALESCE(date, ?), title = COALESCE(title, ?) WHERE id = ?",
+                     (only["drucksachetyp"], only["datum"], only["titel"], key))
+    kept = 0
+    for key, *known in previous:
+        if key in wanted:
+            said = listed.get(key, {})
+            unsaid = [None if said.get(field) else value for field, value in zip(("drucksachetyp", "datum", "titel"), known)]
+            kept += conn.execute(
+                "UPDATE documents SET document_type = COALESCE(document_type, ?1), date = COALESCE(date, ?2), title = COALESCE(title, ?3) WHERE id = ?4 "
+                "AND (document_type IS NULL AND ?1 IS NOT NULL OR date IS NULL AND ?2 IS NOT NULL OR title IS NULL AND ?3 IS NOT NULL)",
+                (*unsaid, key)).rowcount
+    if kept:
+        print(f"warning: [documents] {kept} Drucksachen keep the type, date or title of the previous store, because the lists in {bulk_dir} do not "
+              "name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month", file=sys.stderr)
 
 
 def persist_vote_passages(
@@ -2287,7 +2358,7 @@ def persist_report(
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
-        persist_contributions(conn, protocol_id, {"index": 0, "xml_contributions": report.get("xml_contributions") or []}, None, now, protocol)
+        persist_contributions(conn, protocol_id, report, None, None, now, protocol)
         persist_withheld_contributions(conn, protocol_id, report.get("xml_withheld_contributions") or [], None, now)
         # The report is a complete snapshot for this sitting. Remove old votes
         # from the sitting that disappeared from the refreshed report; linked
@@ -2301,13 +2372,14 @@ def persist_report(
         for old_vote_id in old_vote_ids:
             conn.execute("DELETE FROM votes WHERE id = ?", (old_vote_id,))
         agenda_ids: dict[int, str] = {}
-        for item in report.get("agenda_items") or []:
-            agenda_item_id = persist_agenda_item(conn, protocol_id, item, now)
+        items = report.get("agenda_items") or []
+        for item, agenda_key, positions in zip(items, agenda_keys(items), vote_links.item_positions(items)):
+            agenda_item_id = persist_agenda_item(conn, protocol_id, item, agenda_key, now)
             agenda_ids[source_index(item.get("index"))] = agenda_item_id
-            persist_positions(conn, item, agenda_item_id, now, vorgang_cache)
+            persist_positions(conn, positions, agenda_item_id, now, vorgang_cache)
             persist_agenda_documents(conn, item, agenda_item_id, now)
             persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol)
-            persist_contributions(conn, protocol_id, item, agenda_item_id, now, protocol)
+            persist_contributions(conn, protocol_id, item, agenda_item_id, agenda_key, now, protocol)
             persist_withheld(conn, protocol_id, item, agenda_item_id, now)
             persist_withheld_contributions(conn, protocol_id, item.get("xml_withheld_contributions") or [], agenda_item_id, now)
         for _item, vote in report_vote_pairs:

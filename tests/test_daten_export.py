@@ -1848,10 +1848,10 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
-    def test_all_thirty_five_csvs_named_and_headered(self) -> None:
+    def test_all_thirty_six_csvs_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 35)
+        self.assertEqual(len(csv_files), 36)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -1901,7 +1901,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 42)
+        self.assertEqual(manifest["export_format"], 43)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2479,6 +2479,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(keys, {
             "agenda_item_documents": ["agenda_item_id", "document_id", "source"],
             "agenda_item_politikfelder": ["agenda_item_id", "politikfeld"],
+            "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
             "agenda_items": ["id"], "contributions": ["id"], "datenstand": ["tag"], "documents": ["id"],
             "mdb_stammdaten_stand": ["sha256"], "mdb_zugehoerigkeiten": ["mdb_id", "wahlperiode", "valid_from"],

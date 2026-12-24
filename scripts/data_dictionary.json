@@ -60,6 +60,29 @@
         }
       }
     },
+    "agenda_item_positions": {
+      "meaning": "Verknüpfungen zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, eine Zeile je Tagesordnungspunkt und Position.",
+      "columns": {
+        "agenda_item_id": {
+          "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
+          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
+          "source": "Projektschlüssel des über die Protokollseiten und den Titel oder eine Drucksache zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "proceeding_position_id": {
+          "meaning": "Kennung der DIP-Vorgangsposition. Dieselbe Position kann unter mehreren Tagesordnungspunkten einer Sitzung stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+          "unit": "DIP-Vorgangspositionskennung als Text.",
+          "source": "DIP-API-Feld id der Vorgangsposition; keine neu ausgestellte Projektkennung.",
+          "license": "dip"
+        },
+        "rank": {
+          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort.",
+          "unit": "Ganzzahliger Rang ab 1, aufsteigend in Quellreihenfolge.",
+          "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
+          "license": "eigene-metadaten-zuordnung"
+        }
+      }
+    },
     "agenda_item_politikfelder": {
       "meaning": "Abgeleitete Politikfeldzuordnungen zu Tagesordnungspunkten.",
       "columns": {
@@ -124,7 +147,7 @@
         "id": {
           "meaning": "Projektkennung dieses Tagesordnungspunkts.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
-          "source": "Projektseitiger Schlüssel aus Protokollkennung und TOP-Reihenfolge.",
+          "source": "Projektseitiger Schlüssel aus Protokollkennung, TOP-Kennung (top_id) und der Stelle unter den Tagesordnungspunkten der Sitzung mit derselben TOP-Kennung.",
           "license": "eigene-metadaten"
         },
         "protocol_id": {
@@ -193,7 +216,7 @@
       "meaning": "Erfasste Beiträge, die keine Rede sind, etwa Kurzinterventionen und Fragen/Antworten.",
       "columns": {
         "id": {
-          "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Markeridentität.",
+          "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Rede-/Markerkennung (rede_id); ohne rede_id (Fragestunde) aus Protokoll, Tagesordnungspunkt und sequence.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
@@ -353,19 +376,19 @@
           "license": "dip"
         },
         "document_type": {
-          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei nur aus Protokoll-XML oder Abstimmungsliste bekannten Nummern.",
+          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei Nummern, die nur aus Protokoll-XML oder Abstimmungsliste bekannt sind und zu denen auch die DIP-Liste der Drucksachen keinen eindeutigen Typ nennt.",
           "unit": "DIP-Drucksachentyp als Text.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "date": {
-          "meaning": "Datum der Drucksache laut DIP-API; bei nur aus Nummer oder XML-Verweis bekannten Dokumenten kann es fehlen.",
+          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen eines nennen.",
           "unit": "Kalenderdatum YYYY-MM-DD.",
           "source": "DIP-API: date aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "title": {
-          "meaning": "Titel, unter dem die Bundestags-/Bundesratsdrucksache geführt wird.",
+          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste einer nur aus Protokoll-XML oder Abstimmungsliste bekannten Drucksache mehrere Titel gibt.",
           "unit": "Drucksachentitel als Text.",
           "source": "DIP-API: title aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -808,12 +831,6 @@
           "unit": "DIP-Vorgangskennung als Text.",
           "source": "DIP-API: proceeding_id aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
-        },
-        "agenda_item_id": {
-          "meaning": "Kennung des Tagesordnungspunkts, auf dem diese Vorgangsposition behandelt wurde; wird beim Speichern immer gesetzt.",
-          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des über Dokumentnummer und Vorgang zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
-          "license": "eigene-metadaten-zuordnung"
         },
         "position_type": {
           "meaning": "Art der Beziehung/Position dieses Eintrags im Vorgang.",

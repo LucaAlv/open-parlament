@@ -26,6 +26,7 @@ import politikfelder as pf
 import render_html as pulse_html
 import validate_dip_protocol as dip
 from _support import FIXTURES
+from stable_ids import AgendaKey, agenda_occurrence_id
 
 #: The 28 DIP Sachgebiete (DIP documentation, checked against /vorgang on 2026-10-04).
 DIP_SACHGEBIETE = (
@@ -1285,17 +1286,21 @@ class PersistTests(unittest.TestCase):
 
 
 class RepersistGuardTests(unittest.TestCase):
-    """build.require_vorgang_cache_for_tags on a store holding only the two tag tables."""
+    """build.require_vorgang_cache_for_tags on a store holding only the TOPs and the two tag tables."""
 
-    def top_id(self, index: Any, protocol: str = "p1") -> str:
-        return pulse_store.stable_key("agenda", pulse_store.clean(protocol), build.source_index(index))
+    def top_id(self, index: int, protocol: str = "p1") -> str:
+        """The stored id of ``item(index)``."""
+        return agenda_occurrence_id(protocol, AgendaKey(f"TOP {index}", 1))
 
     def store(self, tmp: str, tops: list[tuple[str, str]], votes: list[tuple[str, str]]) -> Path:
         path = Path(tmp) / "site" / "data" / "open-parlament.sqlite"
         path.parent.mkdir(parents=True)
         conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE agenda_items (id, protocol_id, item_index, top_id)")
         conn.execute("CREATE TABLE agenda_item_politikfelder (agenda_item_id, politikfeld, rank, source)")
         conn.execute("CREATE TABLE vote_politikfelder (vote_id, politikfeld, rank, source)")
+        conn.executemany("INSERT INTO agenda_items VALUES (?, 'p1', ?, ?)",
+                         [(self.top_id(i), i, f"TOP {i}") for i in range(1, 5)])
         conn.executemany("INSERT INTO agenda_item_politikfelder VALUES (?, 'x', 1, ?)", tops)
         conn.executemany("INSERT INTO vote_politikfelder VALUES (?, 'x', 1, ?)", votes)
         conn.commit()
@@ -1317,6 +1322,19 @@ class RepersistGuardTests(unittest.TestCase):
                 with self.assertRaisesRegex(build.DatabaseRebuildError, "1 previously known TOPs and 1 previously known votes"):
                     build.require_vorgang_cache_for_tags(path, partial, path.parent.parent, [{"report": report}])
             build.require_vorgang_cache_for_tags(path, cache_of({"V1": vorgang("Recht")}), path.parent.parent, [{"report": report}])
+
+    # Value: protects=the replay that upgrades a store from before schema 21, whose agenda ids hash the item's position, still refuses a cache that lost a known TOP's tags, and so does one whose source gained an item before that TOP; fails_when=the guard compares today's ids with the stored ones, which then never meet, so the upgrade drops the tags unnoticed; why_new=every agenda id is minted anew once; seam=none
+    def test_a_known_top_is_protected_across_the_new_agenda_ids_and_a_moved_position(self) -> None:
+        for stored_id in (pulse_store.stable_key("agenda", "p1", 1), self.top_id(1)):
+            with self.subTest(stored_id=stored_id), tempfile.TemporaryDirectory() as tmp:
+                path = self.store(tmp, [(stored_id, "sachgebiet")], [])
+                with contextlib.closing(sqlite3.connect(path)) as conn, conn:
+                    conn.execute("UPDATE agenda_items SET id = ? WHERE item_index = 1", (stored_id,))
+                known = {**item(2, positions=(position("V1"),)), "top_id": "TOP 1"}
+                report = {"protocol": {"id": "p1"}, "agenda_items": [{**item(1), "top_id": "Vor der Tagesordnung"}, known]}
+                with self.assertRaisesRegex(build.DatabaseRebuildError, "1 previously known TOPs"):
+                    build.require_vorgang_cache_for_tags(path, None, path.parent.parent, [{"report": report}])
+                build.require_vorgang_cache_for_tags(path, cache_of({"V1": vorgang("Recht")}), path.parent.parent, [{"report": report}])
 
     # Value: protects=a replay refuses a cache that would turn a stored resolved or none vote context (votes.context_state; none since the B4 ship run 2 review, 2026-10-22) into not_fetched even while the vote's tags stay known; fails_when=the guard checks only the tag tables, so a partial cache silently drops abstracts and vote_proceedings; why_new=the guard covered tags only; seam=none
     def test_a_resolved_vote_context_is_protected_even_when_its_tags_stay_known(self) -> None:
@@ -1384,7 +1402,7 @@ class RepersistGuardTests(unittest.TestCase):
                     path = self.store(tmp, tops, votes)
                     # String indexes and cleaned protocol/vote IDs match persistence.
                     report = {"protocol": {"id": " p1 "}, "agenda_items": [
-                        item(f" {i:02} ", positions=(position(f"V{i}"),), votes=[{"id": f" v{i} "}])
+                        {**item(f" {i:02} ", positions=(position(f"V{i}"),), votes=[{"id": f" v{i} "}]), "top_id": f" TOP\xa0{i}"}
                         for i, _ in states
                     ]}
                     cache = cache_of({f"V{i}": vorgang("Recht") for i, _ in states if i != 1})

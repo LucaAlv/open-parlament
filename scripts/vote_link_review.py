@@ -89,7 +89,7 @@ import validate_dip_protocol as dip
 import vote_links
 import reviewed_vote_links as reviewed
 import sqlite_open
-from stable_ids import source_index
+from stable_ids import agenda_keys
 
 COLUMNS = (
     "stratum", "batch", "protocol", "date", "vote_id", "vote_title", "item_index", "top_id", "top_occurrence", "top_heading",
@@ -290,10 +290,10 @@ class CachedTops:
     def __init__(self, items: Iterable[Mapping[str, Any]]) -> None:
         self.count: Counter[str | None] = Counter()
         self.keyed: dict[tuple[str | None, int], Mapping[str, Any]] = {}
-        for item in sorted(items, key=lambda item: source_index(item.get("index"))):
-            top_id = pulse_store.clean(item.get("top_id"))
-            self.count[top_id] += 1
-            self.keyed[(top_id, self.count[top_id])] = item
+        items = list(items)
+        for item, key in zip(items, agenda_keys(items)):
+            self.count[key.top_id] += 1
+            self.keyed[key] = item
 
     def item_of(self, link: Mapping[str, Any]) -> Mapping[str, Any] | None:
         """The cached TOP of a stored link, or None when the store and the

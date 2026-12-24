@@ -16,6 +16,7 @@ import _support  # noqa: F401
 import compare_store_values as compare
 import facts
 import persist_store as pulse_store
+from stable_ids import AgendaKey
 
 NOW = "2026-01-01T00:00:00Z"
 METRIC = facts.REGISTRY[0]["id"]
@@ -80,7 +81,7 @@ def make_output(
                 "INSERT INTO protocols(id, document_number, date, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
                 (protocol_id, number, "2026-03-04", NOW, NOW),
             )
-            items[number] = pulse_store.persist_agenda_item(conn, protocol_id, {"index": 0}, NOW)
+            items[number] = pulse_store.persist_agenda_item(conn, protocol_id, {"index": 0}, AgendaKey(None, 1), NOW)
             for sequence, (rede_id, fraktion, chars, role) in enumerate(speeches):
                 mp = pulse_store.upsert_mp(conn, now=NOW, identity_key=f"mp-{rede_id}", occurrence_id=f"fixture:mp-{rede_id}", display_name=f"MdB {rede_id}", party_id=party(fraktion or "SPD"), is_mdb=roster)
                 conn.execute(

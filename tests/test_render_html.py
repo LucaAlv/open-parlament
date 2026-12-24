@@ -1417,7 +1417,7 @@ class WeekRadarHelperTests(unittest.TestCase):
         item = {"index": 1, "xml_contributions": [
             {"kind": "befragung_frage", "rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"},
              "text": "Erster Absatz.\nZweiter Absatz.", "snippet": "Erster Absatz."}]}
-        markup = pulse_html.render_contribution_details(item, {"id": "1"})
+        markup = pulse_html.render_contribution_details(item, {"id": "1"}, None)
         self.assertIn('<details class="speech-card"', markup)
         self.assertNotIn("Absatz.", markup)
 

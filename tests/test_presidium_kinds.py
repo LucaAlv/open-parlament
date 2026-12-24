@@ -676,7 +676,7 @@ class SiteTests(unittest.TestCase):
         card = html.render_contribution_details({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
-                        'role': 'Präsident Dr. Norbert Lammert'}}]}, {'id': '18/178'})
+                        'role': 'Präsident Dr. Norbert Lammert'}}]}, {'id': '18/178'}, None)
         self.assertIn('<em>Ansprache · Präsident</em>', card)
 
     def test_an_ansprache_card_without_a_printed_role_is_labelled_plain(self):
@@ -685,7 +685,7 @@ class SiteTests(unittest.TestCase):
         card = html.render_contribution_details({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
-                        'role': 'Dr. Norbert Lammert'}}]}, {'id': '18/178'})
+                        'role': 'Dr. Norbert Lammert'}}]}, {'id': '18/178'}, None)
         self.assertIn('<em>Ansprache</em>', card)
         self.assertNotIn('Ansprache ·', card)
 

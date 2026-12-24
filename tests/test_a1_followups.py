@@ -15,7 +15,7 @@ import persist_store as store
 import render_html as html
 import speech_kinds as sk
 import validate_dip_protocol as dip
-from stable_ids import contribution_occurrence_id
+from stable_ids import agenda_keys, contribution_occurrence_id
 from withheld_assert import assert_withheld
 
 
@@ -543,8 +543,8 @@ class ContributionTests(unittest.TestCase):
         questions = [c for t in parsed['agenda_items'] for c in t['contributions']]
         self.assertTrue(questions)
         self.assertTrue(all(c['kind'] == sk.ZWISCHENFRAGE for c in questions))
-        for t in parsed['agenda_items']:
-            ids = [contribution_occurrence_id('p', t['index'], c['sequence'], c['rede_id']) for c in t['contributions']]
+        for t, key in zip(parsed['agenda_items'], agenda_keys(parsed['agenda_items'])):
+            ids = [contribution_occurrence_id('p', key, c['sequence'], c['rede_id']) for c in t['contributions']]
             self.assertEqual(len(ids), len(set(ids)))
             for c in t['contributions']:
                 self.assertTrue(c['rede_id'].startswith('nested:' + c['parent_rede_id'] + ':'))
@@ -622,7 +622,7 @@ class ReplayAndGuardTests(unittest.TestCase):
             conn = store.connect(path)
             store.persist_report(conn, r)
             self.assertEqual(sk.VERSION, 24)
-            self.assertEqual(store.SCHEMA_VERSION, 20)
+            self.assertEqual(store.SCHEMA_VERSION, 21)
             store.require_current_speech_rules(conn)
             for version in [None, 4]:
                 conn.execute('UPDATE speech_rule_inputs SET version=?', (version,)); conn.commit()
@@ -804,12 +804,16 @@ class AcceptanceFailuresTests(unittest.TestCase):
     #   contributions.id, with a rede id or by TOP index and sequence (Fragestunde), is a card id on the rendered page,
     #   and every panel link names one; fails_when=persist and the renderer key a Beitrag from different inputs, or one
     #   side adds a prefix the other lacks (on main the cards were "contribution-contribution-v1-…", 0 of 23 stored ids
-    #   on the page); why_new=the card-id, panel-link and store-id tests each recompute contribution_occurrence_id
+    #   on the page), or a second Fragestunde item of one top_id shares its ids with the first; why_new=the card-id, panel-link and store-id tests each recompute contribution_occurrence_id
     #   themselves, so none ties the persisted id to the page; seam=none; no_claim=the person link on the card
     def test_every_stored_beitrag_id_is_a_card_on_its_dossier_page(self):
         import re
         parsed = dip.parse_protocol_xml(source('speech-kinds-befragung-fragestunde.xml'))
         r = report(parsed,'21/6')
+        # A sitting can print one top_id twice; the Fragestunde turns of both are cards of their own.
+        questions = next(i for i in r['agenda_items'] if any(not c['rede_id'] for c in i['xml_contributions']))
+        r['agenda_items'].append({**questions,'index':max(i['index'] for i in r['agenda_items'])+1,'xml_speakers':[],
+                                  'xml_contributions':[c for c in questions['xml_contributions'] if not c['rede_id']]})
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'s.sqlite'
             build.rebuild_database_from_entries(path,[{'report':r}])
