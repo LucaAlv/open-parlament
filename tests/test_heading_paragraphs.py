@@ -150,6 +150,11 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual(debate["heading"], "Vereinbarte Debatte zur aktuellen Lage in Syrien")
         self.assertEqual(reading["heading"], "Zweite Beratung und Schlussabstimmung des Entwurfs eines Gesetzes Zweite Beratung")
 
+    def test_such_an_opening_line_joins_a_title_printed_in_a_deeper_class(self):
+        item, = fields(p("O", "Beratung des Antrags der Fraktion der SPD") + p("T_E_fett", "Schienenlärm mindern")
+                       + p("T_E_fett", "Drucksache 19/1"))
+        self.assertEqual(item["heading"], "Beratung des Antrags der Fraktion der SPD Schienenlärm mindern")
+
     def test_what_the_chair_says_in_that_class_is_no_heading(self):
         for text, following in (("Wir kommen zur Beratung des Antrags.", p("T_Drs", "Drucksache 21/1")),
                                 ("Beschlussempfehlung des Ausschusses", p("T_Drs", "Drucksache 21/1")),

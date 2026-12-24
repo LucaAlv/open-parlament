@@ -674,7 +674,7 @@ def elem_text(elem: ET.Element | None) -> str:
 #: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
 #: in those and only its Zusatzpunkt as T_ZP_NaS. <top-titel> stands only in 18/1 and 18/2.
 HEADING_CLASSES = (
-    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel", "O"}),
+    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"}),
     frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
                "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
 )
@@ -739,7 +739,7 @@ def _opening_lines(top: ET.Element) -> list[dict[str, str]]:
 
 
 def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
-    """The heading paragraphs of a TOP (its ``T_`` <p> and <top-titel> children that hold text), in printed
+    """The heading paragraphs of a TOP (those of its children that ``_printed_lines`` reads), in printed
     order, those after a Rede included. Where they give no heading, the lines that open the TOP's first <rede>
     (``_opening_lines``) stand before them. Tabs stay, as they show the nesting and part a marker ("a)", "–")
     from its text."""
@@ -748,11 +748,13 @@ def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
 
 
 def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
-    """Those of a TOP's ``heading_paragraphs`` that make its ``heading`` (``HEADING_CLASSES``)."""
+    """Those of a TOP's ``heading_paragraphs`` that make its ``heading``: the first group of ``HEADING_CLASSES``
+    that yields a line, with the opening lines of class O (``_heading_in_spoken_class``) in their printed place."""
     own, deeper = ([p for p in paragraphs if p["klasse"] in classes] for classes in HEADING_CLASSES)
     # 18/115 prints "Drucksache 18/5219" as T_E_fett; 18/159 prints the heading of a Wahl as T_Drs.
-    return (own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
-            or [p for p in paragraphs if p["klasse"] == "T_Drs" and _WAHL_LINE.match(p["text"])])
+    chosen = (own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
+              or [p for p in paragraphs if p["klasse"] == "T_Drs" and _WAHL_LINE.match(p["text"])])
+    return [p for p in paragraphs if p["klasse"] == "O" or any(p is line for line in chosen)]
 
 
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:
