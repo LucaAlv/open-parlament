@@ -9,7 +9,7 @@ from it, ``politikfelder`` the Vorgang, so both speak of the same decision.
 from __future__ import annotations
 
 import re
-from typing import Any, NamedTuple
+from typing import Any, Mapping, NamedTuple
 
 import derive
 
@@ -30,6 +30,7 @@ class DipDecision(NamedTuple):
     tenor: str  # beschlusstenor: what became of the Vorlage
     majority: str  # mehrheit, where DIP names a special one, else ""
     vorgang: str  # titel and vorgangstyp of the Vorgang it stands under, else ""
+    vorgang_id: str  # that Vorgang's DIP id, else ""
 
 
 def vote_decisions(
@@ -40,9 +41,10 @@ def vote_decisions(
     auf Ablehnung)". Read from the positions of every TOP and from
     ``sitting_positions``, the sitting's whole list: a Protokoll file that stops
     early (docs/source-errors.md E16) has no TOP for its last votes. The same
-    decision read several times counts once. A malformed record (a position that is no object, a beschlussfassung that is no list, a
-    decision without a tally) adds nothing, and neither does a note with several
-    tallies, whose one Beschlusstenor could speak of any of them."""
+    decision read several times counts once, and one booked under two Vorgänge twice.
+    A malformed record (a position that is no object, a beschlussfassung that is no
+    list, a decision without a tally) adds nothing, and neither does a note with
+    several tallies, whose one Beschlusstenor could speak of any of them."""
     def text(value: Any) -> str:
         return value.strip() if isinstance(value, str) else ""
 
@@ -60,6 +62,7 @@ def vote_decisions(
                     entry = DipDecision(
                         tuple(map(int, tallies[0])), frozenset(numbers), derive.clamp_text(note, 300), text(decision.get("beschlusstenor")),
                         text(decision.get("mehrheit")), f"{title} {text(position.get('vorgangstyp'))}".strip() if title else "",
+                        derive.clean_text(position.get("vorgang_id")),
                     )
                     decisions[entry] = None
     return list(decisions)
@@ -121,3 +124,34 @@ def vote_copies(
         representative["total"] = next((copy["total"] for copy in copies if copy.get("total")), {})
         found.append((copies, representative))
     return found
+
+
+def listed_votes(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The copies of its votes a stored report holds beside those of its TOPs: the
+    sitting-level votes and the matched list in ``api_records``."""
+    records = report.get("api_records") or {}
+    return [*(report.get("sitting_votes") or []), *(records.get("sitting_votes") or []),
+            *(records.get("matched_roll_call_votes") or [])]
+
+
+def decided_vorgang_ids(report: Mapping[str, Any]) -> dict[str, list[str]]:
+    """The Vorgänge DIP records its decision on each vote of a stored report under,
+    keyed by ``derive.vote_identity``; a vote DIP names none for is absent. By id,
+    since DIP's order carries no meaning (767, a vote on two merged bills, is booked
+    under both and under the merged one).
+
+    A decision without a Drucksache names none: DIP records a vote on the procedure
+    that way under the Vorgang it interrupted. The vote on the Stimmzettelverfahren
+    for four rival bills (370) stands under one of them, those on an Einspruch
+    against an Ordnungsruf (514, 741) under a Vorgang of their own."""
+    agenda_items = report.get("agenda_items") or []
+    decisions = vote_decisions(agenda_items, (report.get("api_records") or {}).get("vorgangspositionen"))
+    copied = vote_copies(agenda_items, listed_votes(report)) if decisions else []
+    votes = [vote for _, vote in copied]
+    named: dict[str, list[str]] = {}
+    for vote in votes:
+        found, _ = decisions_on_vote(vote, decisions, votes)
+        ids = {decision.vorgang_id for decision in found if decision.numbers and decision.vorgang_id}
+        if ids:
+            named[derive.vote_identity(vote)] = sorted(ids, key=lambda vorgang_id: (len(vorgang_id), vorgang_id))
+    return named

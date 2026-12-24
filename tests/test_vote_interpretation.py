@@ -459,7 +459,7 @@ class DipDecisionEvidenceTests(unittest.TestCase):
         positions = ["not a position", None, 7, {"beschlussfassung": 5}, {"beschlussfassung": "574:71:1"},
                      {"beschlussfassung": decision(self.REJECTING)}, {"beschlussfassung": [decision(self.REJECTING)]}]
         decisions = dip_decisions.vote_decisions([{"api": {"raw": {"positions": positions}}}])
-        self.assertEqual(decisions, [dip_decisions.DipDecision((574, 71, 1), frozenset({"20/10"}), self.REJECTING, "Ablehnung der Vorlage", "", "")])
+        self.assertEqual(decisions, [dip_decisions.DipDecision((574, 71, 1), frozenset({"20/10"}), self.REJECTING, "Ablehnung der Vorlage", "", "", "")])
 
     # Value: protects=the decision's parts are read by name; fails_when=vote_decisions returns anonymous tuples again; why_new=readers indexed decision[0], [1], [2] (item 17); seam=none
     def test_a_decision_names_its_tally_drucksachen_and_note(self) -> None:

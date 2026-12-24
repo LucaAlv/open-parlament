@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, Literal, Mapping, NamedTuple, get_args
 
 import derive
+import dip_decisions
 import person_registry as registry
 
 POLITIKFELDER: tuple[str, ...] = (
@@ -424,8 +425,9 @@ def _from_vorgaenge(vorgang_ids: list[str], cache: Mapping[str, Any]) -> tuple[l
 #: A number that resolves to more Vorgänge than this (a Plenarprotokoll or a Sammelübersicht;
 #: the real cache has numbers with 69) says nothing about any one of them.
 MAX_NUMBER_FANOUT = 10
-#: A number naming this many Vorgänge or fewer is "narrow": an Antrag and the EU paper it
-#: comments on. A Beschlussempfehlung or Sammelübersicht names more.
+#: A number naming this many Vorgänge or fewer is "narrow". One that names two is an Antrag
+#: with the EU paper it comments on, or a Beschlussempfehlung on two Vorlagen, so it counts
+#: only where none of the vote's numbers names one Vorgang alone (``_vorgaenge_of_numbers``).
 NARROW_NUMBER_FANOUT = 2
 
 
@@ -596,18 +598,24 @@ def tags_for_vote(
     *,
     wahlperiode: str = "",
     linked_vorgang_ids: Iterable[str] = (),
+    decided_vorgang_ids: Iterable[str] = (),
 ) -> Tagging:
     """Tags and source of one vote.
 
-    First the vote's own Drucksache numbers (source ``drucksache``), so a vote
-    on one Vorgang of a bundled TOP does not inherit the others' fields; then
-    the union of the TOPs it is linked to (source ``top``); then untagged, or
+    First the Vorgang whose Drucksache DIP records the decision on the vote with
+    (``decided_vorgang_ids``), then those the vote's own Drucksache numbers name
+    (source ``drucksache`` for both), so a vote on one Vorgang of a bundled TOP does
+    not inherit the others' fields; then the union of the TOPs it is linked to (source ``top``); then untagged, or
     ``not_fetched`` when a needed cache entry is missing. A Beschlussempfehlung or
     Sammelübersicht number can name Vorgänge the vote is not about; when some of the
     resolved Vorgänge are among those of the TOPs the vote sits under
     (``linked_vorgang_ids``), only those count.
     """
-    tiers, missing = _vorgaenge_of_numbers(vote_document_numbers(vote, wahlperiode), cache, narrow_first=True)
+    tags, missing = _from_vorgaenge(list(decided_vorgang_ids), cache)
+    if tags:
+        return tags, "drucksache"
+    tiers, numbers_missing = _vorgaenge_of_numbers(vote_document_numbers(vote, wahlperiode), cache, narrow_first=True)
+    missing |= numbers_missing
     linked = {str(i) for i in linked_vorgang_ids}
     # A tier that holds a Vorgang of the vote's TOP is about that TOP and comes first, narrowed
     # to those Vorgänge; the other tiers follow. The first tier that yields a tag wins.
@@ -636,12 +644,13 @@ def tags_for_vote(
 
 
 #: What ``vote_vorgang_ids`` says of a vote's context (``votes.context_state``):
-#: ``resolved``, the vote's narrow numbers name Vorgänge and every one has a cached
-#: record, and the cache knows all of its numbers; ``not_fetched``, at least one
-#: Vorgang or Drucksache is not in the cache (offline build, failed fetch): a named
-#: Vorgang has no record, or one of the vote's numbers is missing, whether or not the
-#: others name a Vorgang; rows that are known are still listed;
-#: ``none``, the cache knows every number and none names a Vorgang narrowly.
+#: ``resolved``, DIP's decision on the vote or else its narrow numbers name Vorgänge and
+#: every one has a cached record, and the cache knows all numbers that were read;
+#: ``not_fetched``, at least one Vorgang or Drucksache is not in the cache (offline build,
+#: failed fetch): a named Vorgang has no record, or one of the numbers read is missing,
+#: whether or not the others name a Vorgang; rows that are known are still listed;
+#: ``none``, DIP names no Vorgang for the vote, the cache knows every number and none
+#: names a Vorgang narrowly.
 ContextState = Literal["resolved", "none", "not_fetched"]
 CONTEXT_STATES: tuple[str, ...] = get_args(ContextState)
 
@@ -659,11 +668,15 @@ def vote_vorgang_ids(
     *,
     wahlperiode: str = "",
     linked_vorgang_ids: Iterable[str] = (),
+    decided_vorgang_ids: Iterable[str] = (),
 ) -> VoteContext:
     """The Vorgänge a vote is about, for its prose context, and the state of that
     answer (one of CONTEXT_STATES).
 
-    Only the narrow tier of the vote's Drucksache numbers counts (those naming one
+    Where DIP records its decision on the vote under a Vorgang (``decided_vorgang_ids``),
+    that is the answer and the numbers are not read: they also name what DIP decided
+    apart, the law an Entschließungsantrag belongs to or a rival bill. Else only the
+    narrow tier of the vote's Drucksache numbers counts (those naming one
     Vorgang, else those naming two), narrowed to the Vorgänge of the TOPs the vote
     sits under when the two meet. The wide tier, which
     ``tags_for_vote`` may still fall back to, is never used: a Beschlussempfehlung
@@ -672,11 +685,13 @@ def vote_vorgang_ids(
     resolved while its own record is not in the cache yet, or while another of the
     vote's numbers is not; the ids are kept and the state is ``not_fetched`` (D7), so
     a cache that lost one number fails the replay guard."""
-    (narrow, _wide), missing = _vorgaenge_of_numbers(
-        vote_document_numbers(vote, wahlperiode), cache, narrow_first=True
-    )
-    linked = {str(i) for i in linked_vorgang_ids}
-    ids = [i for i in narrow if i in linked] if linked & set(narrow) else narrow
+    ids, missing = list(decided_vorgang_ids), False
+    if not ids:
+        (narrow, _wide), missing = _vorgaenge_of_numbers(
+            vote_document_numbers(vote, wahlperiode), cache, narrow_first=True
+        )
+        linked = {str(i) for i in linked_vorgang_ids}
+        ids = [i for i in narrow if i in linked] if linked & set(narrow) else narrow
     if ids:
         records = cache.get("vorgaenge") or {}
         complete = not missing and all(i in records for i in ids)
@@ -703,9 +718,11 @@ def report_vote_vorgaenge(report: Mapping[str, Any], cache: Mapping[str, Any]) -
     ``vote_proceedings`` rows and its panels name the same Vorgänge."""
     wahlperiode = derive.report_wahlperiode(report)
     linked_ids = vote_linked_vorgang_ids(report)
+    decided_ids = dip_decisions.decided_vorgang_ids(report)
     return {
         vote_key(vote): vote_vorgang_ids(
-            vote, cache, wahlperiode=wahlperiode, linked_vorgang_ids=linked_ids.get(vote_key(vote), ())
+            vote, cache, wahlperiode=wahlperiode, linked_vorgang_ids=linked_ids.get(vote_key(vote), ()),
+            decided_vorgang_ids=decided_ids.get(vote_key(vote), ()),
         )
         for _item, vote in derive.iter_report_votes(report)
     }
@@ -722,6 +739,7 @@ def report_politikfelder(
     item_tags: list[Tagging] = []
     linked: dict[Any, list[Tagging]] = {}
     linked_ids = vote_linked_vorgang_ids(report)
+    decided_ids = dip_decisions.decided_vorgang_ids(report)
     for item in report.get("agenda_items") or []:
         tagging = tags_for_agenda_item(item, cache, wahlperiode=wahlperiode)
         item_tags.append(tagging)
@@ -731,7 +749,8 @@ def report_politikfelder(
     for _item, vote in derive.iter_report_votes(report):
         key = vote_key(vote)
         vote_tags[key] = tags_for_vote(
-            vote, linked.get(key, []), cache, wahlperiode=wahlperiode, linked_vorgang_ids=linked_ids.get(key, ())
+            vote, linked.get(key, []), cache, wahlperiode=wahlperiode, linked_vorgang_ids=linked_ids.get(key, ()),
+            decided_vorgang_ids=decided_ids.get(key, ()),
         )
     return item_tags, vote_tags
 
@@ -742,7 +761,7 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
     Returns (Vorgang ids, Drucksache numbers). Ids: every id the TOPs name that
     is missing from the cache, plus cached ones still without a Sachgebiet (DIP
     may have filled it since), plus the Vorgänge a vote's context reads
-    (``report_vote_vorgaenge``) whose record has an empty abstract.
+    (``report_vote_vorgaenge``) that have no record or an empty abstract.
 
     Numbers: those of every vote, and of every TOP whose tags may come from them
     (``reads_cited_numbers``), that the cache has not resolved, plus the Vorgänge
@@ -788,6 +807,6 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
         for context in report_vote_vorgaenge(report, cache).values():
             for vorgang_id in context.vorgang_ids:
                 record = records.get(vorgang_id)
-                if record is not None and not record.get("abstract") and vorgang_id not in ids:
+                if (record is None or not record.get("abstract")) and vorgang_id not in ids:
                     ids.append(vorgang_id)
     return ids, numbers

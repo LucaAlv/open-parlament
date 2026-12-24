@@ -41,7 +41,7 @@ import protocol_cut
 import protocol_text
 import speech_kinds
 import vote_links
-from dip_decisions import DipDecision, decisions_on_vote, vote_copies, vote_decisions
+from dip_decisions import DipDecision, decisions_on_vote, listed_votes, vote_copies, vote_decisions
 from stable_ids import source_index
 
 
@@ -4605,13 +4605,10 @@ def interpret_sitting_votes(
 
 def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[str, Any]] | None) -> None:
     """``interpret_sitting_votes`` on a stored report: its TOP votes and every
-    other copy of a vote it holds (sitting-level votes, the matched list in
-    ``api_records``). Restore sitting-level votes older reports kept only there."""
+    other copy of a vote it holds (``dip_decisions.listed_votes``). Restore sitting-level votes older reports kept only there."""
     records = report.get("api_records") or {}
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
-    others = [*(report.get("sitting_votes") or []), *(records.get("sitting_votes") or []),
-              *(records.get("matched_roll_call_votes") or [])]
-    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations,
+    interpret_sitting_votes(report.get("agenda_items") or [], listed_votes(report), recommendations,
                             records.get("vorgangspositionen"))
 
 
