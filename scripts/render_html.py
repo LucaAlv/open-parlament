@@ -2481,6 +2481,129 @@ def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | Non
     return strip_heading_boilerplate(heading) or None
 
 
+#: What a heading paragraph opens with. The marker is a sub-item's letter ("a)", "4 a)",
+#: "ZP 2 b)") or the number of a whole item ("ZP 2", "22 Beratung …"); other numbers belong
+#: to the text ("17. Juni 1953", "15. Bericht …"). A dash opens an entry inside a
+#: sub-item, but "– Einzelplan 20 –" is a title between dashes, unless it opens a reading.
+_TOP_MARKER = re.compile(
+    r"(?P<marker>(?:ZP ?\d+\.?|(?:\d+|[IVX]+)\.?"
+    r"(?= ?(?:[a-z]{1,4}\)|–|- |(?:Beratung|Erste|Zweite|Dritte|Wahlvorschlag)\b)))?"
+    r" ?(?:[a-z]{1,4}\))?) ?(?P<dash>(?:–|-(?= ))(?:(?= ?(?:Erste|Zweite|Dritte)\b)|(?!.*[–-]$)))? ?"
+)
+
+#: What some protocols print bold below an item though it is no subject: its Drucksache, and
+#: that the lead committee of its referral is disputed.
+_TOP_REFERENCE = re.compile(r"Drucksachen? \d|Federführung strittig")
+
+#: What still belongs to an item after its Drucksache: the report on it, what it is about, and
+#: the rest of the committees it goes to. Anything else opens the next item.
+_TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|Stellungnahme\b|Ausschuss für\b")
+
+#: What opens an item of its own even where no Drucksache is printed before it.
+_TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Beratung\b|Wahlvorschl[aä]ge?\b")
+
+#: A reading or final vote as the chair calls it later in the sitting ("dritten Beratung").
+#: The Protokoll prints it bold among the speeches, so it is no title and no part of the item
+#: above it.
+_TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung|Schlussabstimmung", re.IGNORECASE)
+
+#: What closes some sittings: a correction to the record of an earlier one, printed bold after
+#: the last item. It is no title either, and its own text can follow it.
+_TOP_CORRECTION = re.compile(r"Berichtigung(?:en)?")
+
+#: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
+TOP_TITLE_CHARS = 140
+
+
+def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """The heading of an agenda item as the parts the Protokoll prints: each a dict of
+    ``marker`` and ``content``, whose entries are paragraphs or, for a dash, a part.
+
+    Empty where the item is titled by its ``heading`` as it is: the report has no
+    ``heading_paragraphs`` (parsed before it held them), they do not add up to ``heading``,
+    or one short paragraph is the whole heading.
+    """
+    paragraphs = item.get("heading_paragraphs") or []
+    heading = derive.clean_text(item.get("heading"))
+    classes = validate_dip_protocol.heading_classes(paragraphs)
+    if validate_dip_protocol.joined_heading(paragraphs) != heading:
+        return []
+    if len(heading) <= TOP_TITLE_CHARS and sum(p["klasse"] in classes for p in paragraphs) == 1:
+        return []
+    parts: list[dict[str, Any]] = []
+    part: dict[str, Any] | None = None
+    entry: dict[str, Any] | None = None
+    part_column = entry_column = entries = 0
+    after_subject = after_reference = False
+    for paragraph in paragraphs:
+        if paragraph["klasse"] not in classes:
+            if "NaS" in paragraph["klasse"]:
+                # The opener of another item, which ``heading`` leaves out ("ZP 2 Beratung …"):
+                # its title follows, and must not stand under the item before it.
+                part = None
+            elif "Drs" in paragraph["klasse"]:
+                after_reference = True
+            continue
+        subject = paragraph["klasse"] == "T_fett"
+        text = derive.clean_text(paragraph["text"])
+        match = _TOP_MARKER.match(text)
+        marker, dash, start = match["marker"].strip(), match["dash"], match.end()
+        if part and marker and subject and after_subject and not after_reference:
+            # "b)" printed bold right below "hier: a)" (19/68): a list inside the title, no item.
+            marker, dash, start = "", None, 0
+        reference = bool(_TOP_REFERENCE.match(text))
+        reading = bool(_TOP_READING.fullmatch(text))
+        apart = reading or bool(_TOP_CORRECTION.fullmatch(text))
+        # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
+        # almost none (0), 20 only some: there only a report leaves an entry, once it can
+        # be on several.
+        column = paragraph["text"].count("\t")
+        if part and not marker and not dash:
+            if entry and (
+                column < entry_column if column
+                else entries > 1 and (after_reference or not subject and _TOP_SAME_ITEM.match(text))
+            ):
+                entry = None
+            if (
+                0 < column < part_column
+                or apart
+                or (after_reference and not reference and not _TOP_SAME_ITEM.match(text))
+                or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
+            ):
+                part = None
+        elif dash and not entries and after_reference and _TOP_NEW_ITEM.match(text[start:]):
+            # The first of several bills, after an item that has no dash of its own.
+            part = None
+        if marker or not part:
+            part, entry, entries = {"marker": marker, "content": []}, None, 0
+            part_column = column - bool(dash) if marker else 0
+            parts.append(part)
+        if dash:
+            entry, entry_column, entries = {"marker": dash, "content": []}, column, entries + 1
+            part["content"].append(entry)
+        (entry or part)["content"].append({
+            "subject": subject and not reference and not apart,
+            "text": text[start:],
+        })
+        # The next item can follow a reading as it follows a Drucksache.
+        after_subject, after_reference = subject, reference or reading
+    return parts
+
+
+def render_top_parts(parts: list[dict[str, Any]]) -> str:
+    """``top_parts`` as markup. Every marker is text, so print and copying keep the wording whole."""
+    cells = []
+    for part in parts:
+        content = "".join(
+            render_top_parts([entry]) if "content" in entry
+            else (f'<p class="top-subject">{esc(entry["text"])}</p>' if entry["subject"] else f'<p>{esc(entry["text"])}</p>')
+            for entry in part["content"]
+        )
+        marker = f'<span class="top-marker">{esc(part["marker"])}</span>' if part["marker"] else ""
+        cells.append(f'{marker}<div class="top-part">{content}</div>')
+    return f'<div class="top-parts">{"".join(cells)}</div>'
+
+
 def topic_identity(item: dict[str, Any]) -> dict[str, Any]:
     """What a radar row is named after.
 
@@ -3732,9 +3855,11 @@ def render_html(
             top_bars = '<p class="top-contributions">Keine Reden in dieser Sitzung, daher kein Rede- und kein Textanteil.</p>'
         # An item with no heading (such as "Zur Geschäftsordnung") is titled by its label,
         # which then leaves the eyebrow; the index is the file's position, not the
-        # Bundestag's number, so it is never shown.
+        # Bundestag's number, so it is never shown. A heading laid out in parts below
+        # is titled by the label too.
         top_label = str(item.get("top_id") or "").strip()
-        if str(item.get("heading") or "").strip():
+        heading_parts = top_parts(item)
+        if str(item.get("heading") or "").strip() and not heading_parts:
             top_title = item["heading"]
             top_eyebrow = " · ".join(part for part in (top_label, page_range_text(item)) if part)
         else:
@@ -3748,6 +3873,7 @@ def render_html(
                   <span class="eyebrow">{esc(top_eyebrow)}</span>
                   {back_to_rank}
                   <h2>{esc(top_title)}</h2>
+                  {render_top_parts(heading_parts) if heading_parts else ""}
                   {render_politikfeld_tags(item_politikfelder[item_position][0])}
                 </div>
                 <div class="score">
@@ -4227,6 +4353,25 @@ def render_html(
       align-items:start;
     }}
     h2 {{ margin:5px 0 0; font-size:21px; line-height:1.25; }}
+    /* A heading in the paragraphs the Protokoll prints (DESIGN.md "Tagesordnungspunkt wording").
+       All markers of one level share a column, so the texts of a) and b) start on one line. */
+    .top-parts {{
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      gap:16px 8px;
+      max-width:68ch;
+      font-size:1.0625rem;
+      line-height:1.6;
+      overflow-wrap:anywhere;
+      -webkit-hyphens:auto;
+      hyphens:auto;
+      hyphenate-limit-chars:12 5 5;
+    }}
+    h2 + .top-parts {{ margin-block:8px; }}
+    .top-part {{ display:grid; grid-template-columns:minmax(0,1fr); gap:4px; grid-column:1 / -1; }}
+    .top-marker + .top-part {{ grid-column:2; }}
+    .top-part p {{ margin:0; }}
+    .top-subject {{ font-weight:600; }}
     h3 {{ margin:0 0 10px; font-size:13px; text-transform:uppercase; color:var(--muted); letter-spacing:.04em; }}
     .score {{
       text-align:right;

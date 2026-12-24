@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.34.0] - 2026-12-24
+
+29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under a second person. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
+
+### Changed
+
+- **"Wer hielt die meisten Reden?" now names the group each person spoke for.** Until now the table showed one Fraktion per person for every Wahlperiode, also where the person had left it or spoke as a minister. It now shows Bundesregierung, Bundesrat or another role for speeches given in it, and otherwise the Fraktion at the time of the speech. Where several apply, all are named, the one with the most Reden first. In the full table, 449 of 2,896 rows change their label. Leaving aside speeches given in a role, 52 of them named a Fraktion or status that none of the speeches was given for, such as "AfD" for Matthias Helferich in the 20th Wahlperiode, when he was fraktionslos. The order and the five published rows do not change.
+- **Pages that say "Nicht zugeordnet" fall from 12 to 5.** The other seven were second pages of a member whose first page already showed the mandates. Their old addresses lead to the page that remains.
+
+### Fixed
+
+- **Names in a voting list that name and Fraktion do not match are now looked up in the Bundestag's official list of members.** Such a name is joined only if it fits exactly one member there, and that member held a mandate on every day the name voted. If several fit, or anything contradicts, nothing is joined, and the build log names the case. Three names stay open.
+
+## [0.49.33.0] - 2026-12-24
+
+The heading of an agenda item on a Dossier page is now readable. Until now the page printed it as one block of bold text, however long it was: 3,246 of the 8,309 agenda items since the 18th Wahlperiode have a heading of over 300 characters, and the longest has 48,266. A long heading now stands in the parts the Bundestag's protocol prints, one below the other. No word is added, dropped or moved, and no figure moves.
+
+### Changed
+
+- **Each sub-item of an agenda item has its own paragraph,** with its letter or number ("a)", "4 a)", "ZP 2") in front of it, and a list inside a sub-item is set as a list. Only the lines the protocol prints bold are bold, mostly the subject, for example "Freiwilligkeit der Organspende sichern", and no longer the formal words around it. This holds for 6,905 agenda items.
+- **The title of such an item is its label,** for example "Tagesordnungspunkt 3", and the full wording follows below it. 981 items with one short heading keep that heading as their title.
+- **The cards of these items are taller,** on screen and in print. Nothing is folded away or cut.
+
+## [0.49.32.0] - 2026-12-24
+
+The page on how the Bundestag works, the Impressum and the Datenschutz page now have the new design. Before, only the Abstimmungen page had it. Their text is word for word the same, and every link and address still works. Lines of running text on all four pages are shorter, with about 68 characters instead of about 94. No figure moves.
+
+### Changed
+
+- **"So arbeitet der Bundestag", Impressum and Datenschutz use the shared design.** They have the shared colours and fonts, and the navigation with six links that are always visible, also on a phone. The styles written into each page are gone.
+- **Lines of running text are easier to read.** `DESIGN.md` always asked for about 68 characters a line, but the value in the stylesheet gave about 94. It now gives 68. On the Abstimmungen page this narrows the notes; the list of votes keeps its width.
+- **`DESIGN.md` has rules for long text pages:** the first paragraph, the contents list, bullets, and the line that names the legal basis of a section.
+
+### Fixed
+
+- **A build stops when the operator file holds a web address the page could not link,** such as one with a backslash in the host name. The message names the field. Before, the build accepted the address.
+
 ## [0.49.31.0] - 2026-12-23
 
 Agenda items now also show the Drucksachen that the Bundestag's protocol prints under them as plain text. Until now the site read a number only where the protocol links it. The protocols of the 18th and 19th Wahlperiode and of 112 sittings of the 20th print the numbers only as plain text, so about 600 sittings had none. Drucksachen read from the protocols go from 5,662 to 24,880, at 6,931 agenda items instead of 1,673. Because votes and policy fields are found through these numbers, 24 more roll-call votes hang on their agenda item (706 of 742, before 682), and 1,052 agenda items lack a policy field instead of 2,081. Reden, vote results, Abweichler and members do not change.

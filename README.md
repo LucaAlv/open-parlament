@@ -540,13 +540,13 @@ Then let the server run the job every day. Enter this line after `crontab -e` th
 17 3 * * * python3 $HOME/open-parlament/visit_totals.py --logs $HOME/logs/caddy --totals $HOME/open-parlament/totals >> $HOME/open-parlament/totals.log 2>&1
 ```
 
-Running it more often does no harm, because a day is always counted from the start and never added twice. Keep it daily. The log goes back only seven days, so after a longer pause some days are missing or counted only in part, and the job cannot tell. It needs Python 3.9 or newer with time zone data. `datenschutz.html` describes the log and the totals (`render_datenschutz_page`); change the text there if the host or the totals change.
+Running it more often does no harm, because a day is always counted from the start and never added twice. Keep it daily. The log goes back only seven days, so after a longer pause some days are missing or counted only in part, and the job cannot tell. It needs Python 3.9 or newer with time zone data. `datenschutz.html` describes the log and the totals (`scripts/render/pages/datenschutz.py`); change the text there if the host or the totals change.
 
 Every link from one page of the site to another is relative, so the pages do not depend on the domain.
 
 **Other names of the site.** Every name except `open-parlament.de` leads to the same page there. On Uberspace each name is a link in `/var/www/virtual/NAME/`; those of the other names point to the folder `weiterleitung`, whose `.htaccess` holds `Redirect 301 / https://open-parlament.de/`. The upload script does not touch that folder.
 
-`assets/` ships beside the pages and holds the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. `votes/index.html` links them, and so does the dev view's `dev/komponenten.html`; every other page still carries its own CSS (`docs/plans/render-layer-and-order.md`).
+`assets/` ships beside the pages and holds the stylesheet `site.<hash>.css`, the script `site.<hash>.js` and, under `assets/fonts/`, the four WOFF2 fonts with their licence texts (`scripts/render/static.py`). Every build writes them, then deletes the hashed copies and fonts it no longer has. A hashed name changes whenever the file's bytes do; the fonts keep stable names. `votes/index.html`, `bundestag.html`, `impressum.html` and `datenschutz.html` link them, and so does the dev view's `dev/komponenten.html`; every other page still carries its own CSS (`docs/plans/render-layer-and-order.md`).
 
 `feeds/` ships beside the pages as well and is the stable place for machine-readable output of the week radar:
 
