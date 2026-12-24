@@ -11,12 +11,14 @@ All notable changes to this project will be documented in this file.
 - **Headings printed in other places of the source file are read.** The Bundestag's XML marks a few headings in a way the site did not know. It now reads them where the usual place is empty. Of all agenda items, 396 still have no heading (423 before).
 - **The debate on EUFOR RCA in sitting 18/30 has its heading, its vote and its policy fields.** It counts under foreign and defence policy instead of health. Only 7 of the 33 speeches in that section belong to this debate. The others are from the budget debate, which the source file puts under the same item.
 - **707 of the 742 roll-call votes have their agenda item** (706 before).
-- **A page no longer says that no vote was matched while it shows one.**
+- **The page of sitting 18/30 no longer says that its roll-call vote matched no agenda item.**
 
 ### Changed
 
 - **Policy fields of 2014 move slightly.** In the example query on policy fields over time, health goes from 5.0 to 4.1 percent of the text of all speeches that year, foreign policy from 28.4 to 29.4, and defence from 10.9 to 11.9.
 - **Two weekly facts are compared with one week more.** They are the closest roll-call vote and the vote with the most deviating members. The week of the EUFOR RCA vote now counts, because its votes all have their agenda item. No fact changes its rank.
+
+A store built before this version shows the new headings after a rebuild with `--offline --repersist`. The rebuild stops until the DIP cache holds the Drucksachen 18/1081, 18/1095 and 18/1097; an online update fetches them.
 
 ## [0.49.41.0] - 2026-12-24
 
