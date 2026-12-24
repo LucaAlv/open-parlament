@@ -5,7 +5,7 @@ whose ``rid`` is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``).""
 import re
 import unittest
 
-import _support  # noqa: F401  (puts scripts/ on the path)
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 
 import build_site
 import reviewed_units
