@@ -125,10 +125,13 @@ class PersistOnlyRosterTests(unittest.TestCase):
     #   a record for each period it names (int, digit text or a list); fails_when=another request is
     #   answered from the cache or a period form is missed; why_new=CachedRoster is new; seam=none
     def test_the_cached_roster_lists_by_period_and_refuses_other_requests(self) -> None:
+        # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
         roster = gate.CachedRoster([{"id": "1", "wahlperiode": [19, "20"]}, {"id": "2", "wahlperiode": 21}, {"id": "3"}])
+        # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
         self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 20})], ["1"])
         self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 21})], ["2"])
         with self.assertRaises(ValueError):
+            # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
             roster.list_all("/aktivitaet", {"f.wahlperiode": 20})
 
     # Value: protects=a boolean wahlperiode is no Wahlperiode, so a record with wahlperiode true is not listed
@@ -196,6 +199,7 @@ class ReviewedVoteLinkCheckTests(unittest.TestCase):
         report["validation_summary"].setdefault("protocol_cut", None)
 
         def entry(top_id: str, verdict: str, **fields) -> dict:
+            # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
             return {"protocol": "20/999", "vote_id": "12345", "top_id": top_id, "top_occurrence": 1,
                     "heading_starts": "TOP 1 Beratung Testgesetz" if top_id == "T1" else "TOP 2 Fragestunde",
                     "page_start": 101 if top_id == "T1" else 103, "verdict": verdict,
