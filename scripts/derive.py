@@ -689,6 +689,29 @@ def is_gesetzgebung(position: Mapping[str, Any]) -> bool:
 ENTSCHLIESSUNGSANTRAG = "Entschließungsantrag BT"
 
 
+_INFLECTION_RE = re.compile(r"(?:e[mnrs]?|n|s)$")
+_ON_A_GESETZ_RE = re.compile(r"Entschließungsantrag (?:zum (?:\w+ )?Gesetz|zur dritten Beratung des (?:\w+ )?Gesetzes)\b")
+
+
+def entschliessungsantrag_laws(position: Mapping[str, Any]) -> set[str]:
+    """The Vorgang ids of the Gesetzgebungen an Entschließungsantrag is on, from its
+    raw Vorgangsposition. ``mitberaten`` alone does not say: it names every Vorgang
+    of the debate, rival bills included. DIP's title does ("Entschließungsantrag zum
+    Zweiten Gesetz zur …"), compared without inflection. Of two titles it holds, one
+    inside the other, the longer counts; rival bills of one title leave it open. A
+    Gesetz renamed since goes by another title: the only one of the debate is meant
+    when the Antrag is on a Gesetz at all (60319, voted on as 5. SGB XI-ÄndG)."""
+    def words(title: Any) -> str:
+        return f" {' '.join(_INFLECTION_RE.sub('', word) for word in re.findall(r'\w+', str(title or '').casefold()))} "
+
+    title = words(position.get("titel"))
+    laws = {str(law["id"]): words(law.get("titel")) for law in position.get("mitberaten") or [] if law.get("id") and is_gesetzgebung(law)}
+    named = {law for law, name in laws.items() if name.strip() and name in title}
+    if not named and len(laws) == 1 and _ON_A_GESETZ_RE.match(clean_text(position.get("titel"))):
+        return set(laws)
+    return {law for law in named if not any(laws[law] in laws[other] for other in named - {law})}
+
+
 def debated_vorgang(item: Mapping[str, Any]) -> str | None:
     """The one Vorgang an agenda item debates, or None for a verbundene
     Beratung of several (or an item without a Vorgang). Of

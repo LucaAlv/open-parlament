@@ -164,6 +164,30 @@ class PredicateTests(unittest.TestCase):
                 self.assertFalse(derive.is_gesetzgebung(other))
 
 
+class EntschliessungsantragTests(unittest.TestCase):
+    # Value: protects=an Entschließungsantrag belongs to the Gesetz its DIP title names, whatever else was debated with it: DIP inflects that title, can name two Gesetze, and keeps an older title of a Gesetz renamed since; where rival bills share the title, or it names no Gesetz, none is given; fails_when=every Gesetz in mitberaten is taken for the one it is on (23 of 58 pairs were rivals); why_new=mitberaten names all Vorgänge of the debate; seam=none
+    def test_an_entschliessungsantrag_is_on_the_gesetz_its_title_names(self) -> None:
+        haushalt = "über die Feststellung des Bundeshaushaltsplans für das Haushaltsjahr 2024 (Haushaltsgesetz 2024 - HG 2024)"
+        nachtrag, paket = "Zweites Nachtragshaushaltsgesetz 2020", "Gesetz über begleitende Maßnahmen zur Umsetzung des Krisenbewältigungspakets"
+        for title, laws, expected in (
+            ("zum Zweiten Gesetz zur Änderung des Bundesnaturschutzgesetzes", ["Gesetz zum Wolfsmanagement", "Zweites Gesetz zur Änderung des Bundesnaturschutzgesetzes"], {"1"}),
+            (f"zur dritten Beratung des Gesetzes {haushalt} hier: Einzelplan 11", ["Zweites Haushaltsfinanzierungsgesetz 2024", f"Gesetz {haushalt}"], {"1"}),
+            (f"zum Zweiten Nachtragshaushaltsgesetz 2020 und zum {paket}", [nachtrag, paket, "Gesetz zur Änderung des Grundgesetzes"], {"0", "1"}),
+            ("zum Haushaltsfinanzierungsgesetz 2024", ["Haushaltsfinanzierungsgesetz", "Haushaltsfinanzierungsgesetz 2024"], {"1"}),
+            ("zum Integrationsgesetz", ["Integrationsgesetz", "Integrationsgesetz"], set()),
+            ("zum Fünften Gesetz zur Änderung des Elften Buches Sozialgesetzbuch", ["Erstes Pflegestärkungsgesetz"], {"0"}),
+            ("zum Fünften Gesetz zur Änderung des Elften Buches Sozialgesetzbuch", ["Erstes Pflegestärkungsgesetz", "Pflegezeitgesetz"], set()),
+            ("zur Verkehrslärmschutzverordnung", ["Achtes Gesetz zur Änderung des Bundesfernstraßengesetzes"], set()),
+            ("zum Gesetz zur Sache", [""], {"0"}),
+            ("zum Gesetz zur Sache", [], set()),
+        ):
+            with self.subTest(title=title, laws=laws):
+                beside = [{"id": str(index), "vorgangstyp": "Gesetzgebung", "titel": law} for index, law in enumerate(laws)]
+                beside.append({"id": "9", "vorgangstyp": "Antrag", "titel": title})
+                self.assertEqual(derive.entschliessungsantrag_laws({"titel": f"Entschließungsantrag {title}", "mitberaten": beside}), expected)
+        self.assertEqual(derive.entschliessungsantrag_laws({"titel": None}), set())
+
+
 class CollectTests(unittest.TestCase):
     def test_document_citations_keep_chamber_and_protocol_type(self) -> None:
         cases = [
@@ -485,6 +509,36 @@ class VoteListTests(unittest.TestCase):
         self.assertEqual([(vote["id"], vote["application_result"]) for vote in bills["9002"]["votes"]], [("702", "rejected")])
         self.assertIn("701", [vote["id"] for vote in bills["9002"]["other_votes"]])
         self.assertEqual([vote["id"] for vote in bills["9001"]["votes"]], ["703", "701"])
+
+    # Value: protects=a vote on an Entschließungsantrag to this Gesetz has a list of its own, also when it was called under another Tagesordnungspunkt, and the page says that no vote was on the Vorhaben itself, not that there was none; the rival debated with it keeps the vote under "nicht zugeordnet"; the Verlauf stays without it; fails_when=the vote stands under "nicht zugeordnet" on the page of its own Gesetz (30 of the 301 pairs) or on no page of it (5 votes); why_new=DIP books such a vote under the Antrag alone; seam=none
+    def test_a_vote_on_an_entschliessungsantrag_stands_on_the_page_of_its_law(self) -> None:
+        laws = [position("9001", "Gesetzgebung", "Zweites Gesetz zur Sache", "20/101"), position("9002", "Gesetzgebung", "Gesetz zur Sache (Opposition)", "20/102")]
+        sitting = entry(laws, [], number="20/500", date="2023-05-10")
+        sitting["report"]["protocol"]["id"] = "5900"
+        sitting["report"]["api_records"] = {"vorgangspositionen": [
+            {"id": f"pos-{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": derive.ENTSCHLIESSUNGSANTRAG, "titel": "Entschließungsantrag zum Zweiten Gesetz zur Sache",
+             "mitberaten": [{"id": law["vorgang_id"], "vorgangstyp": law["vorgangstyp"], "titel": law["titel"]} for law in laws]}
+            for vorgang_id in ("9101", "9102")]}
+        stored = {vote_id: {"id": vote_id, "date": "2023-05-10", "title": title, "protocol_number": "20/500"}
+                  for vote_id, title in (("801", "Zur Sache (Entschließungsantrag A)"), ("802", "Zur Sache (Entschließungsantrag B)"), ("803", "Gesetz der Opposition"))}
+        votes = LinkedVotes(stored, {"9101": ["801"], "9102": ["802"], "9002": ["803"]}, {("5900", 1): ["801", "803"], ("5900", 2): ["802"]})
+        bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
+        lists = {law: [[vote["id"] for vote in bill[field]] for field in ("votes", "entschliessung_votes", "other_votes")] for law, bill in bills.items()}
+        self.assertEqual(lists, {"9001": [[], ["802", "801"], ["803"]], "9002": [["803"], [], ["801"]]})
+        self.assertNotIn("Namentliche Abstimmung", [event["kind"] for event in bills["9001"]["events"]])
+
+        section = Page(build.render_bill_detail(bills["9001"])).select('section[id="abstimmungen"]')[0]
+        self.assertEqual([heading.text() for heading in section.select("h3")],
+                         ["Abstimmungen über Entschließungsanträge zu diesem Gesetz", "Weitere namentliche Abstimmungen am selben Tagesordnungspunkt"])
+        self.assertEqual([vote_list.links() for vote_list in section.select("ul.bill-votes")],
+                         [[f"../protocols/plenarprotokoll-20-500.html#vote-{vote_id}" for vote_id in ids] for ids in (("802", "801"), ("803",))])
+        self.assertIn("Keine namentliche Abstimmung über dieses Vorhaben selbst in den erfassten Daten verknüpft.", section.text())
+        self.assertNotIn("Keine namentliche Abstimmung in den erfassten Daten verknüpft.", section.text())
+        overview = Page(build.render_bills_index([bills["9001"], bills["9002"]])).select("article")
+        self.assertIn("0 namentliche Abstimmungen · 2 Abstimmungen über Entschließungsanträge dazu", overview[0].text())
+        self.assertNotIn("Entschließungsantr", overview[1].text())
+        rival = Page(build.render_bill_detail(bills["9002"])).select('section[id="abstimmungen"]')[0]
+        self.assertEqual([heading.text() for heading in rival.select("h3")], ["Weitere namentliche Abstimmungen am selben Tagesordnungspunkt"])
 
     # Value: protects=a stored vote without a sitting (votes.protocol_id can be NULL) stands in the list without a link; fails_when=the reader drops it and the page crashes on the id vote_proceedings still names; why_new=the store deletes a vote with its sitting's refresh, not with the sitting; seam=none
     def test_a_vote_without_a_sitting_keeps_its_row(self) -> None:

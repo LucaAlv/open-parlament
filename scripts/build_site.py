@@ -9347,6 +9347,8 @@ def collect_bill_pages(
     speaker_counts: dict[str, dict[str, dict[str, Any]]] = {}
     seen_speeches: dict[str, set[str]] = {}
     item_votes: dict[str, set[str]] = {}
+    # Vorgang id of a law -> the votes on an Entschließungsantrag to it.
+    entschliessung_votes: dict[str, set[str]] = {}
     # id(event) -> where it came from, for BILL_EVENT_ORIGIN_RANK; kept out of
     # the event itself because bills.json publishes the whole record.
     event_origin: dict[int, str] = {}
@@ -9380,6 +9382,7 @@ def collect_bill_pages(
                 "related": [],
                 "events": [],
                 "votes": [],
+                "entschliessung_votes": [],
                 "other_votes": [],
             },
         )
@@ -9414,6 +9417,10 @@ def collect_bill_pages(
             for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
             if isinstance(position, dict)
         }
+        for position in dip_positions.values():
+            if position.get("vorgangstyp") == derive.ENTSCHLIESSUNGSANTRAG:
+                for law in derive.entschliessungsantrag_laws(position):
+                    entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
         items = report.get("agenda_items") or []
         # The store's rule for which item a position was debated at (agenda_item_positions).
         for item, positions in zip(items, vote_links.item_positions(items)):
@@ -9611,10 +9618,13 @@ def collect_bill_pages(
         # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
         bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
         # A vote is on this bill when the store links it to its Vorgang, wherever
-        # it was called; the other votes of its agenda items are listed apart.
+        # it was called; the votes on an Entschließungsantrag to it and the other
+        # votes of its agenda items are listed apart.
         own = set(votes.of_vorgang.get(bill["vorgang_id"], []))
+        beside = entschliessung_votes.get(bill["vorgang_id"], set()) - own
         bill["votes"] = law_vote_rows(votes, own)
-        bill["other_votes"] = law_vote_rows(votes, item_votes.get(key, set()) - own)
+        bill["entschliessung_votes"] = law_vote_rows(votes, beside)
+        bill["other_votes"] = law_vote_rows(votes, item_votes.get(key, set()) - own - beside)
         for vote in bill["votes"]:
             add_event(
                 bill,
@@ -10258,6 +10268,8 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
             pulse_html.format_count(len(bill.get("documents") or []), "Dokument", "Dokumente"),
             pulse_html.format_count(len(bill.get("protocol_refs") or []), "Beratung im Plenum", "Beratungen im Plenum"),
             pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
+            *((pulse_html.format_count(len(bill["entschliessung_votes"]), "Abstimmung über einen Entschließungsantrag dazu",
+                                       "Abstimmungen über Entschließungsanträge dazu"),) if bill.get("entschliessung_votes") else ()),
             *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
         ))
         rows.append(f"""
@@ -10516,12 +10528,19 @@ def render_bill_detail(
         )
 
     vote_list = render_law_votes(bill.get("votes") or [])
+    entschliessung_votes = render_law_votes(bill.get("entschliessung_votes") or [])
+    entschliessung_votes_html = (
+        "<h3>Abstimmungen über Entschließungsanträge zu diesem Gesetz</h3>"
+        "<p>Hier ging es nicht um das Vorhaben selbst, sondern um einen Entschließungsantrag dazu. "
+        f"Ein solcher Antrag ändert den Text des Gesetzes nicht.</p>{entschliessung_votes}"
+    ) if entschliessung_votes else ""
     other_votes = render_law_votes(bill.get("other_votes") or [])
     other_votes_html = (
         "<h3>Weitere namentliche Abstimmungen am selben Tagesordnungspunkt</h3>"
         "<p>Diese Abstimmungen fanden an einem Tagesordnungspunkt statt, an dem auch dieses Vorhaben beraten wurde. "
         f"In den erfassten Daten sind sie diesem Vorhaben nicht zugeordnet.</p>{other_votes}"
     ) if other_votes else ""
+    on_itself = " über dieses Vorhaben selbst" if entschliessung_votes or other_votes else ""
 
     latest_date = pulse_html.format_date(bill.get("latest_date")) or "Datum nicht erfasst"
     latest_step = term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id="latest-event")
@@ -10579,7 +10598,8 @@ def render_bill_detail(
         </section>
         <section class="panel" id="abstimmungen"><h2>Abstimmungen</h2>
           <p>Hier sind nur verknüpfte {term('namentliche Abstimmungen', tip_id='vote-kind')} aufgeführt.</p>
-          {vote_list or '<p>Keine namentliche Abstimmung in den erfassten Daten verknüpft.</p>'}
+          {vote_list or f'<p>Keine namentliche Abstimmung{on_itself} in den erfassten Daten verknüpft.</p>'}
+          {entschliessung_votes_html}
           {other_votes_html}
         </section>
       </aside>
