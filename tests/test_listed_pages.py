@@ -292,7 +292,7 @@ class ReviewedPageTests(unittest.TestCase):
         self.assertEqual(pages(parsed), {'ID1': {'page': 2043, 'quadrant': 'A'}, 'ID2': {'page': 2044, 'quadrant': 'B'}})
         self.assertEqual(parsed['agenda_items'][0]['page_range']['start'], {'page': 2043, 'quadrant': 'A'})
 
-    # Value: protects=a place the Inhaltsverzeichnis misprints gives way to the PDF's, printed by id or by name (E19: 18/7,
+    # Value: protects=a place the Inhaltsverzeichnis misprints gives way to the PDF's, printed by id or by name (E22: 18/7,
     #   18/74); fails_when=the misprint stands; why_new=new kind; seam=reviewed
     def test_an_entry_corrects_the_place_it_says_is_misprinted(self):
         for case, printed in (('by id', listed('Rosemarie Hein (DIE LINKE)', '2043 D', rid='ID1')),

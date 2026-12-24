@@ -822,8 +822,10 @@
   "validation_summary": {
     "xml_top_count": 1,
     "speech_kinds_version": 24,
-    "vote_inputs_version": 1,
+    "vote_inputs_version": 2,
     "heading_paragraphs_version": 1,
+    "xml_drucksache_count": 2,
+    "tops_with_xml_drucksachen": 1,
     "xml_speech_count": 14,
     "xml_contribution_counts": {
       "erwiderung": 1,
@@ -838,7 +840,6 @@
     "protocol_cut": null,
     "cut_rule_version": 4,
     "printed_reden": 85,
-    "xml_drucksache_count": 2,
     "unique_person_ids": 14,
     "extracted_text_char_count": 57748
   }

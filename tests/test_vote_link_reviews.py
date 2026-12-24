@@ -189,6 +189,40 @@ class PageTests(unittest.TestCase):
             text = page.render_html(report)
         self.assertIn("Die Zuordnung zu T1 (Abschnitt 1 von 2: „TOP 1 Beratung Testgesetz“) ist nicht sicher geprüft", text)
 
+    # Value: protects=a plain --offline build renders a report that still waits for its re-parse, though a reviewed drop fits only what the current parse reads; fails_when=the page looks the entries up strictly, so the first build after an update stops on 18/42 and 19/154 and tells the operator to delete a right entry; why_new=Greptile found the stop in the ship review of the printed Drucksachen; seam=reviewed_vote_links.using
+    def test_a_report_that_waits_for_its_re_parse_renders_without_the_drop_that_does_not_fit_yet(self) -> None:
+        early = entry(top_id="T2", heading_starts="TOP 2 Fragestunde", page_start=103)
+        report = fixture_report()
+        with reviewed.using([early, entry(**FLAG)]):
+            with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
+                page.render_html(copy.deepcopy(report))
+            report["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION - 1  # pregate-literal: INPUTS_VERSION=1 one before the current version, whatever that is
+            build.place_cached_votes(report)
+            text = page.render_html(report)
+        self.assertEqual(text.count("vote-state-note vote-link-review"), 1)
+        self.assertIn("Die Zuordnung zu T1 ist nicht sicher geprüft", text)
+
+    # Value: protects=a sitting fetched without all its votes (--no-votes, an old sitting beyond the scanned list pages, a failed detail page) is built, though a reviewed entry names a vote it lacks; fails_when=such an entry reads as stale, so fetching 18/42 or 19/154 ends the whole run and tells the operator to delete a right entry, or an incomplete fetch hides an entry that does not fit a vote the report holds; why_new=the ship review found the stop: votes 282 and 666 are the first entries that act; seam=reviewed_vote_links.using; no_claim=a live roll-call list
+    def test_an_entry_waits_for_its_vote_only_while_the_votes_are_incomplete(self) -> None:
+        def place_and_render(state: str | None, *entries: reviewed.Entry) -> str:
+            report = fixture_report()
+            if state:
+                report.setdefault("acquisition", {}).setdefault("votes", {})["acquisition_state"] = state
+            with reviewed.using(entries):
+                vote_links.attribute_votes(report)
+                self.assertEqual(vote_links.placement_errors(report), [])
+                return page.render_html(report)
+
+        missing, misfit = entry(vote_id="999"), entry(heading_starts="Ein ganz anderer Titel")
+        for state in ("not_requested", "partial", "failed"):
+            with self.subTest(state):
+                self.assertEqual(place_and_render(state, missing, entry(**FLAG)).count("vote-state-note vote-link-review"), 1)
+                with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "heading starts"):
+                    place_and_render(state, misfit)
+        for state in ("complete", None):
+            with self.subTest(state), self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "holds no vote 999"):
+                place_and_render(state, missing)
+
     # Value: protects=a dropped link leaves the bill page of the TOP's Vorgang (plan section 9); fails_when=the bill page reads the vote from a placement the drop did not reach; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_drop_removes_the_vote_from_the_bill_page(self) -> None:
         for entries, expected in (([], ["12345"]), ([entry()], [])):
@@ -229,7 +263,7 @@ class OnlineFetchTests(unittest.TestCase):
             with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "holds no vote 999"):
                 vote_links.apply_reviews("21/43", [first], {})
 
-    # Value: protects=an acting entry whose vote this run's roll-call list names, but whose TOP or heading the sitting lacks, still stops the refresh; fails_when=listed_only drops every entry, so a stale entry passes once a scan lists its vote; why_new=OnlineFetchTests covered only a skipped scan, where no vote is listed (TODOS item 49); seam=dip.fetch_roll_call_vote_candidates patched; no_claim=a live roll-call list
+    # Value: protects=an acting entry whose vote this run's roll-call list names, but whose TOP or heading the sitting lacks, still stops the refresh, and one that fits takes the link away; fails_when=listed_only drops every entry, so a stale entry passes once a scan lists its vote, or a dropped vote still counts as matched; why_new=OnlineFetchTests covered only a skipped scan, where no vote is listed (TODOS item 49); seam=dip.fetch_roll_call_vote_candidates patched; no_claim=a live roll-call list
     def test_a_listed_vote_with_a_stale_entry_stops_the_online_fetch(self) -> None:
         import contextlib
         import io
@@ -264,6 +298,12 @@ class OnlineFetchTests(unittest.TestCase):
             with self.subTest(name), reviewed.using([drop]):
                 with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
                     enrich()
+        # An entry that fits takes the vote's only link away, and the report then counts the vote as unmatched.
+        fitting = entry(protocol="21/43", vote_id="999", top_id=first["top_id"],
+                        heading_starts=reviewed.heading_start(first["heading"]), page_start=page_start)
+        for entries, unmatched in (([], []), ([fitting], ["999"])):
+            with self.subTest(entries=len(entries)), reviewed.using(entries):
+                self.assertEqual(enrich()["api_records"]["unmatched_roll_call_vote_ids"], unmatched)
 
 
 if __name__ == "__main__":
