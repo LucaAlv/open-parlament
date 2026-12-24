@@ -1667,7 +1667,7 @@
         "context_state": {
           "meaning": "Ergebnis der festen Zuordnungsregel zu DIP-Vorgängen: Kontext gefunden, kein einzelner Vorgang gefunden oder DIP-Kontextdaten fehlen.",
           "unit": "Textcode resolved, none oder not_fetched; wird für jede gespeicherte Abstimmung gesetzt.",
-          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
+          "source": "scripts/politikfelder.py: aus dem Beschluss, den DIP mit dem Ergebnis dieser Abstimmung führt (scripts/dip_decisions.py), sonst aus den Drucksachennummern der Bundestagsabstimmung, und daraus, ob die DIP-Daten dazu im Zwischenspeicher des Projekts liegen.",
           "license": "eigene-auswertung"
         },
         "created_at": {
