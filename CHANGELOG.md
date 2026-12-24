@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.40.0] - 2026-12-24
+
+The Daten page now answers three questions about how the parties in the Bundestag vote, for all 742 roll-call votes since 2013. Until now a reader had to write the query alone. Each table comes with its SQL and a CSV file with every row. No existing figure moves.
+
+### Added
+
+- **How often did two Fraktionen or Gruppen vote alike?** The table compares the most frequent vote among the voting members of each ("majority vote" below), for every pair in each Wahlperiode since the 18th: 57 rows. In the current one, CDU/CSU and SPD had the same majority vote in all 100 roll-call votes, Bündnis 90/Die Grünen and Die Linke in 67.
+- **How often did everyone in a Fraktion or Gruppe cast the same vote?** Members who did not vote do not count as a deviation. In the current Wahlperiode the share runs from 75 percent (SPD) to 88 percent (Die Linke).
+- **Which Fraktionen and Gruppen were on the side of the result?** 63 patterns, counted per government. In 714 of the 726 votes held under a government formed in the same Wahlperiode, the majority vote of every governing Fraktion matched the result.
+- **"Regierungsfraktion" has a definition.** It means a Fraktion whose party leads ministries, from the day its ministers were appointed to the day the last of them was dismissed. The dates are kept by hand in the SQL, and `DATA.md` lists each with its source. They were last checked on 23 December 2026.
+
+### Changed
+
+- **The export has ten example queries instead of seven,** and its format number goes from 41 to 42. No table, column or ID changes.
+
 ## [0.49.38.0] - 2026-12-24
 
 The start page and the pages of single members now say when their counts leave out sittings. The archive holds 244 of the 245 sittings of the 18th Wahlperiode and 116 of the 119 of the 21st, but these pages gave their numbers without saying so. 1,204 of 1,606 member pages now carry a line such as "Ausgewertet sind 116 von 119 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)". The release also corrects wrong labels, unreadable text in dark mode and print. No figure moves.
