@@ -153,6 +153,14 @@ class SplitTests(unittest.TestCase):
                    ("zuruf_mit_worten", ("SPD",)), ("zuruf_mit_worten", (zwischenrufe.NOT_NAMED,)))
         self.check("(Erika Muster [SPD]: Ja! – Max Muster [AfD] Nein!)", ("zuruf_mit_worten", ("SPD",)), ("unlesbar", ()))
 
+    def test_a_caller_with_an_office_first_or_no_group_opens_a_note_too(self):
+        """What reads as a call at the start of a comment is not swallowed after another call's words."""
+        spd, unnamed = ("zuruf_mit_worten", ("SPD",)), ("zuruf_mit_worten", (zwischenrufe.NOT_NAMED,))
+        self.check("(Erika Muster [SPD]: Nein! – Bundesminister Max Muster: Genau!)", spd, ("zuruf_mit_worten", ("Bundesregierung",)))
+        self.check("(Erika Muster [SPD]: Nein! – Max Muster: Genau! – Beifall bei der AfD)", spd, unnamed, ("beifall", ("AfD",)))
+        # In the middle of a sentence a name and a colon are words of the call.
+        self.check("(Erika Muster [SPD]: Das sagte – Max Muster: Nein!)", spd)
+
     def test_a_lost_dash_between_two_calls(self):
         self.check("(Erika Muster [SPD]: Was heißt das? Dr. Max Muster [AfD]: Nichts!)",
                    ("zuruf_mit_worten", ("SPD",)), ("zuruf_mit_worten", ("AfD",)))
@@ -351,6 +359,10 @@ class FloorTests(unittest.TestCase):
         for number, date, name in (("20/150", "16.02.2024", "Gruppe Die Linke"), ("20/9", "12.01.2022", "Die Linke"),
                                    ("21/7", "12.06.2025", "Die Linke")):
             counts = count_sitting(sitting(rede("ID1", marker(fraktion="Die Linke"), note("Beifall bei der Linken")),
+                                           number=number, date=date), withheld=())
+            self.assertEqual(counts.reactions, {(name, name, "beifall"): 1}, number)
+            # A printed label says it like a speaker marker does.
+            counts = count_sitting(sitting("<name>Max Muster (DIE LINKE):</name>", note("Beifall bei der Linken"),
                                            number=number, date=date), withheld=())
             self.assertEqual(counts.reactions, {(name, name, "beifall"): 1}, number)
 

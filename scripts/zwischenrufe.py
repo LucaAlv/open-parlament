@@ -294,6 +294,8 @@ _BREAK_AT = re.compile(
 _OPENS = re.compile(
     rf"\(?\[?(?:{_HOW}(?:{_KIND})(?:\s*(?:$|[:,\])]|{_DASH}\s)|\s+(?:bei|beim|von|vom|der|des|dem|im|auf|aus|und|sowie|eine[rs]|mehrerer)\b)"
     rf"|{_NAME}\s*(?:{_GROUP_TAG}|[\[(][^\[\]():]{{2,40}}[\])]+\s*:)|{_OFFICE_CALLER.pattern.replace('?P<beside>', '?P<beside_office>')}"
+    # A name without a group is a caller only after the end of a sentence; inside one it can be part of the words.
+    rf"|{_OFFICE_FIRST_CALLER.pattern.replace('?P<office>', '?P<office_first>')}|(?<=[.!?…]\s{_DASH}\s){_CALLER_UNNAMED.pattern}"
     r"|Glocke\b|(?:Die|Der|Das|Dem|Alle)\s+(?:Redner|Rednerin|Abgeordneten|Anwesenden|Mikrofon)\b|(?:Der\s+|Die\s+)?Abg\.\s[^:]*$|Abgeordnete\s[^:]*$"
     rf"|(?:{_PRESIDIUM})\s[^:]*$)"
 )
@@ -375,14 +377,14 @@ def _floor(redner: ET.Element | None, protocol: dict[str, Any]) -> str:
     return derive.speech_zusammenschluss(speaker, protocol) or NOT_NAMED
 
 
-def _label_floor(label: str, chairs: set[str], *, speaks: bool) -> str:
+def _label_floor(label: str, chairs: set[str], protocol: dict[str, Any], *, speaks: bool) -> str:
     """Who has the floor under a printed label: the chair, or the speaker WP 18 and 19
     print so ("Erika Muster (SPD)", "Max Muster, Bundesminister der Finanzen").
     ``speaks``: a reviewed entry says that this label is a speaker's."""
     if not speaks and dip.chair_tag(label, chairs):
         return CHAIR
     if group := _LABEL_GROUP.search(label):
-        return _zusammenschluss(group["group"])
+        return _of_the_day(_zusammenschluss(group["group"]), protocol)
     side = derive.side_of_role(label.partition(",")[2].strip())
     return derive.SPRECHROLLE_LABELS[side] if side else NOT_NAMED
 
@@ -421,7 +423,7 @@ def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.E
     chairs = dip.sitting_chairs(labels)
     speaking = _speakers_labels(root, entries)
     floors = {id(paragraph): CHAIR for paragraph in root.iterfind("sitzungsverlauf//p") if _chair_paragraph(paragraph, chairs)}
-    floors |= {id(label): _label_floor(dip.name_tag(label), chairs, speaks=id(label) in speaking) for label in labels}
+    floors |= {id(label): _label_floor(dip.name_tag(label), chairs, protocol, speaks=id(label) in speaking) for label in labels}
     floor = NOT_NAMED
     for element in root.iter():
         if element.tag == "kommentar":
