@@ -1733,8 +1733,13 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 3. **`docs/source-errors.md` E21 says id and page are right in all of 21/6.** `ID21615000` (Alexander Engelhard) is listed at 448 A; the PDF and DIP have 448 B, which the store now holds. Name the exception, count the Rede in the effect line, and give its `page` entry `printed` if the parser can check it there.
 4. **The `reason` of the `page` entry 18/2 `ID1800202300:4`** (`scripts/reviewed_units.json`, Thomas Oppermann, 68 D) says the PDF lists no place for the Rede. It does: "Thomas Oppermann (SPD) (zur Geschäftsordnung) … 68 D". The page is right.
 5. **Three conditions without a failing test** (`tests/test_listed_pages.py` stays green without them, real sittings change): in `listed_pages`, the exemption for Reden listed by their own id (19/18 `ID191806900`, 19/32 `ID193203800` lose their page) and the `continue` for TOPs outside the Rede's blocks (18/10 `ID1801002700:2`, `N39`); in `names_somebody_else`, `if redner is None: return False` (18/46 and 18/63 stop with an AttributeError).
+6. **Wrong pages of Beiträge** (found 2026-12-24, listed in `docs/data-methods.md`): 18/133 `ID1813313700` (13058, the PDF prints 13057 D) and 20/80 `ID208008000` (9479, DIP 9626 D) are proven, 8 in 21/109 are likely, 6 are open. 18/133 needs only a `page` entry, its PDF was read.
+7. **The export does not say which pages come from the PDF.** `speeches`, `contributions` and `withheld_units` have no column for it; a reader has to join `scripts/reviewed_units.json` by sitting and `rede_id`. Ship the 468 entries with the export, or add a `page_source` column.
+8. **The `reason` of the `procedural` entry 19/33 `ID193303300`** says p. 3125 D, its `page` entry says 3125 C, as DIP does. The page is right.
+9. **No test covers a `page` entry beside an `erase` entry.** Tried on all twelve entries that are no Rede: the parser takes both, and page and counts stay while the text goes.
+10. **The source text of `withheld_contributions.page`** (`scripts/data_dictionary.json`) names only the XML. It becomes false once a Beitrag with a `page` entry is erased. None is today.
 
-**Effort:** S for the 22 to 33 and the review's five; M for the 373; S plus a run online for the DIP links
+**Effort:** S for the 22 to 33 and the review's ten; M for the 373; S plus a run online for the DIP links
 **Priority:** P3
 **Depends on:** None
 
