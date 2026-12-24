@@ -940,7 +940,7 @@ class DipTypedGuardGapTests(unittest.TestCase):
             'replay_vs_input': lambda *a: {'equal': True},
             'order_independence': lambda *a: {'equal': True, 'fresh': {'grouping': 'g'}},
             'replay_vs_fresh': lambda *a: {'equal': True, 'roster': {'equal': True}},
-            '_store_identity': lambda *a: 'same', 'audit_links': lambda *a: {'broken': []},
+            'audit_links': lambda *a: {'broken': []},
             'check_export': lambda *a: {'problems': []}, '_run': lambda *a: {'exit_code': 0},
         }
         with tempfile.TemporaryDirectory() as tmp:
@@ -1389,10 +1389,11 @@ class DipTypedMatchingTests(unittest.TestCase):
     def test_a_surname_group_of_a_thousand_units(self):
         dip = [activity('Rede', 'Petra Sitte', f'{1000 + n}A') for n in range(999)] + [activity('Kurzintervention', 'Petra Sitte', '999B')]
         stored = report(dip, [speech(f'ID{n}', 'Sitte', None, None) for n in range(1000)])
-        started = time.perf_counter()
+        # CPU time, not wall time: on a busy machine the wall time passed the bound (1.4 s against 0.3 s of CPU, 2026-12-23).
+        started = time.process_time()
         rows = sk.dip_typed_reden(stored)
-        # gstack-timing-ok: the bound is the contract; the recursive matching overflows here, the iterative one takes about 0.2 s
-        self.assertLess(time.perf_counter() - started, 1.0)
+        # gstack-timing-ok: the bound is the contract; the recursive matching overflows here, the iterative one takes about 0.3 s
+        self.assertLess(time.process_time() - started, 1.0)
         self.assertEqual(len(rows), 1000)
         self.assertEqual({tuple(row['dip']) for row in rows}, {('kurzintervention',)})
 

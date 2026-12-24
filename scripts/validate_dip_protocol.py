@@ -4159,13 +4159,16 @@ def special_majority_procedure(title: str | None = None, procedure_context: Any 
 
 
 def vote_result(
-    *, official: str | None, yes_count: int, no_count: int, title: str | None = None,
-    procedure_context: Any = None,
+    *, official: str | None, dip: str | None = None, yes_count: int, no_count: int, special_majority: bool = False,
 ) -> tuple[str | None, str | None]:
-    """Official proposition outcome wins; special procedures otherwise stay unknown."""
+    """The ballot's outcome and its source: bundestag.de's word leads, then the
+    decision DIP records on it, then Ja against Nein. Where a special majority
+    was needed, Ja against Nein proves nothing: without either word the outcome stays unknown."""
     if official in ("accepted", "rejected"):
         return official, "official"
-    if special_majority_procedure(title, procedure_context):
+    if dip in ("accepted", "rejected"):
+        return dip, "dip"
+    if special_majority:
         return None, None
     if yes_count == 0 and no_count == 0:
         return None, None
@@ -4197,10 +4200,17 @@ _RECOMMENDATION_DOCUMENT_RE = re.compile(
     r"Beschlussempfehlung(?:(?!Antr|Gesetzentwurf|Entwurf|Ablehnung|Annahme|empfiehl|Drucksache).){0,120}?"
     r"\bauf\s+(?:der\s+|den\s+)?Drucksachen?\s+((?:[0-9]{1,2}/[0-9]{1,6}(?:\s*\(neu\))?(?:,|\s+und)?\s*)+)"
 )
-# DIP's note on a decision opens with the tally. Bounded digits: int() refuses a
-# run of more than 4,300. ASCII digits only: int() also reads "٥٧٤", which \d matches.
-_DIP_TALLY_RE = re.compile(r"\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\b")
+# DIP's note on a decision gives the tally, at its start or after the part voted on
+# ("Artikel 125c GG (483:66:54)"). Four figures in a row are an election's and no
+# ballot's tally. Bounded digits: int() refuses a run of more than 4,300. ASCII
+# digits only: int() also reads "٥٧٤", which \d matches.
+_DIP_TALLY_RE = re.compile(
+    r"(?<![0-9/])(?<![0-9]:)(?<![0-9]: )(?<![0-9] :)([0-9]{1,4})\s*:\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\b(?!\s*:\s*[0-9])"
+)
 _DIP_REJECTING_RECOMMENDATION_RE = re.compile(r"Beschlussempfehlung\s+auf\s+Ablehnung", re.I)
+# DIP's Beschlusstenor says what became of the Vorlage.
+_DIP_TENOR_RE = re.compile(r"\s*(Annahme|Zustimmung|Ablehnung|Zurückweisung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
+_DIP_TENOR_OUTCOMES = {"annahme": "accepted", "zustimmung": "accepted", "ablehnung": "rejected", "zurückweisung": "rejected"}
 DIP_DECISION_SOURCE = "bundestag-dip-beschlussfassung"
 # What the chair's announcements say about one vote's recommendation; "none"
 # when no announcement is attributable to it.
@@ -4378,6 +4388,9 @@ class DipDecision(NamedTuple):
     tally: tuple[int, int, int]  # (yes, no, abstain)
     numbers: frozenset[str]  # its Drucksachen
     note: str  # abstimm_ergebnis_bemerkung, clamped
+    tenor: str  # beschlusstenor: what became of the Vorlage
+    majority: str  # mehrheit, where DIP names a special one, else ""
+    vorgang: str  # titel and vorgangstyp of the Vorgang it stands under, else ""
 
 
 def dip_vote_decisions(
@@ -4389,7 +4402,11 @@ def dip_vote_decisions(
     ``sitting_positions``, the sitting's whole list: a Protokoll file that stops
     early (docs/source-errors.md E16) has no TOP for its last votes. The same
     decision read several times counts once. A malformed record (a position that is no object, a beschlussfassung that is no list, a
-    decision without a tally) adds nothing."""
+    decision without a tally) adds nothing, and neither does a note with several
+    tallies, whose one Beschlusstenor could speak of any of them."""
+    def text(value: Any) -> str:
+        return value.strip() if isinstance(value, str) else ""
+
     decisions = {}
     position_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in agenda_items]
     for positions in [*position_lists, sitting_positions]:
@@ -4397,23 +4414,30 @@ def dip_vote_decisions(
             recorded = position.get("beschlussfassung") if isinstance(position, dict) else None
             for decision in recorded if isinstance(recorded, list) else []:
                 note = decision.get("abstimm_ergebnis_bemerkung") if isinstance(decision, dict) else None
-                tally = _DIP_TALLY_RE.match(note) if isinstance(note, str) else None
-                if tally:
+                tallies = _DIP_TALLY_RE.findall(note) if isinstance(note, str) else []
+                if len(tallies) == 1:
                     numbers = _DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))
-                    entry = DipDecision(tuple(map(int, tally.groups())), frozenset(numbers), clamp_text(note, 300))
+                    title = text(position.get("titel"))
+                    entry = DipDecision(
+                        tuple(map(int, tallies[0])), frozenset(numbers), clamp_text(note, 300), text(decision.get("beschlusstenor")),
+                        text(decision.get("mehrheit")), f"{title} {text(position.get('vorgangstyp'))}".strip() if title else "",
+                    )
                     decisions[entry] = None
     return list(decisions)
 
 
-def dip_decision_evidence(
+def dip_decisions_on_vote(
     vote: dict[str, Any],
     decisions: list[DipDecision],
     sitting_votes: list[dict[str, Any]],
-) -> str | None:
-    """The excerpt of a DIP decision saying this ballot was on a Beschlussempfehlung
-    to reject, else None. Its exact tally and a shared Drucksache prove which vote
-    it is. A vote with no document numbers (638) rests on the tally alone, so that
-    tally must occur once among the sitting's decisions and once among its votes.
+) -> tuple[list[DipDecision], bool]:
+    """The decisions DIP records on this ballot, and whether they may say what it was
+    on. Its exact tally and a shared Drucksache prove which vote a decision speaks of.
+    Without a shared one the tally alone must do, so it must occur once among the
+    sitting's decisions and once among its votes. That is enough for a vote with no
+    document numbers (638, 863). Where the vote names other Drucksachen than the
+    decision (469 lists the bill, DIP the Änderungsantrag), it gives the outcome but
+    not the subject, and nothing where the decision's Drucksache is another vote's (300).
     A count the vote does not give is unknown: it equals no decision's count, and a
     rival vote missing a count may still be the one the decision speaks of."""
     def tally_of(candidate: dict[str, Any]) -> tuple[int | None, ...]:
@@ -4426,15 +4450,70 @@ def dip_decision_evidence(
     tally = tally_of(vote)
     numbers = set(vote.get("document_numbers") or [])
     fitting = [decision for decision in decisions if decision.tally == tally and any(tally)]
-    if numbers:
-        fitting = [decision for decision in fitting if decision.numbers & numbers]
-    elif len(fitting) > 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
-        return None
+    shared = [decision for decision in fitting if decision.numbers & numbers]
+    if shared:
+        return shared, True
+    if len(fitting) != 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
+        return [], False
+    if numbers and any(fitting[0].numbers & set(other.get("document_numbers") or []) for other in sitting_votes):
+        return [], False
+    return fitting, not numbers
+
+
+def dip_decision_evidence(decisions: list[DipDecision]) -> str | None:
+    """The excerpt of a DIP decision saying the ballot it is on was on a
+    Beschlussempfehlung to reject, else None."""
     # A decision on the vote that does not say so leaves the direction open, as a chair's conflict does.
-    if not fitting or not all(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in fitting):
+    if not decisions or not all(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions):
         return None
-    chosen = min(fitting, key=lambda decision: (sorted(decision.numbers), decision.note))
+    chosen = min(decisions, key=lambda decision: (sorted(decision.numbers), decision.note))
     return f"Drucksache {', '.join(sorted(chosen.numbers))}: {chosen.note}" if chosen.numbers else chosen.note
+
+
+def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str | None:
+    """How the ballot ended by the ``decisions`` DIP records on it, None where they do
+    not settle it. DIP's Beschlusstenor speaks of the Vorlage, the result of what was
+    voted on: where that was a recommendation to reject (``inverted``), the tenor is
+    turned once here, and ``derive.vote_outcome`` turns it back for the Antrag.
+
+    The tally sets the bounds. No majority rule accepts anything with Ja at or below
+    Nein. A rejection despite more Ja needs a special majority, so the tenor counts
+    there only for a vote on the Vorlage itself or where DIP names that majority;
+    otherwise the ballot may have been on a recommendation to reject nothing establishes.
+    "Zurückweisung" never counts there: a vote on an Einspruch falls with it (Ordnungsrufe,
+    votes 514 and 741), a vote on rejecting the Bundesrat's Einspruch (Art. 77 Abs. 4 GG) passes."""
+    words = [match.group(1).lower() if (match := _DIP_TENOR_RE.match(decision.tenor)) else "" for decision in decisions]
+    outcomes = {_DIP_TENOR_OUTCOMES.get(word) for word in words}
+    if len(outcomes) != 1:
+        return None
+    outcome = outcomes.pop()
+    rejecting = bool(vote.get("inverted"))
+    if outcome is None or (not rejecting and any(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions)):
+        return None
+    if rejecting:
+        outcome = "rejected" if outcome == "accepted" else "accepted"
+    yes_count, no_count, _ = decisions[0].tally
+    if outcome == "accepted":
+        return outcome if yes_count > no_count else None
+    explained = not rejecting and "zurückweisung" not in words and (
+        derive.abstimmungsgegenstand(vote) == "vorlage" or any(decision.majority for decision in decisions)
+    )
+    return outcome if yes_count <= no_count or explained else None
+
+
+def vote_procedure_type(vote: dict[str, Any], decisions: list[DipDecision], vorgang: str = "") -> str | None:
+    """The kind of special-majority procedure the ballot belongs to, read from the
+    Vorgang DIP records its decision under; where no decision binds, from the vote's
+    own listing and ``vorgang``, the one Vorgang that holds all its Drucksachen. Never
+    from another Vorgang on the same Beschlussempfehlung: an ordinary bill debated
+    with a Grundgesetz amendment is none (612, 613, 624). DIP naming the majority of
+    the members (679) rules out an amendment, which needs two thirds."""
+    listing = " ".join(str(vote.get(field) or "") for field in ("title", "description", "vote_heading"))
+    own = sorted({decision.vorgang for decision in decisions if decision.vorgang}) or [listing, vorgang]
+    kind = next((found for found in map(special_majority_procedure, own) if found), None)
+    if kind == "constitutional_amendment" and any(decision.majority == "Absolute Mehrheit" for decision in decisions):
+        return None
+    return kind
 
 
 def _text_recommendation_inversion(
@@ -4517,20 +4596,23 @@ def _recorded_official_result(vote: dict[str, Any]) -> str | None:
 def interpret_vote(
     vote: dict[str, Any],
     documents: list[dict[str, Any]] | None = None,
-    procedure_context: Any = None,
     protocol_evidence: tuple[ProtocolDirection, dict[str, Any] | None] | None = None,
     dip_decision: str | None = None,
+    dip_decisions: list[DipDecision] | None = None,
+    vorgang: str = "",
 ) -> None:
     inverted, source, excerpt = recommendation_inversion(vote, documents, protocol_evidence, dip_decision)
     vote.update(inverted=inverted, inversion_source=source, inversion_excerpt=excerpt)
-    vote["procedure_type"] = special_majority_procedure(vote.get("title"), procedure_context)
+    decisions = dip_decisions or []
+    vote["procedure_type"] = vote_procedure_type(vote, decisions, vorgang)
     official = _recorded_official_result(vote)
     # Preserve the official outcome and its scope across reinterpretation.
     # Consumers already distinguish application outcomes from recommendations.
     counts = vote.get("total") or {}
     vote["result_raw"], vote["result_source"] = vote_result(
-        official=official, yes_count=int(counts.get("yes") or 0), no_count=int(counts.get("no") or 0),
-        title=vote.get("title"), procedure_context=procedure_context,
+        official=official, dip=dip_ballot_result(vote, decisions),
+        yes_count=int(counts.get("yes") or 0), no_count=int(counts.get("no") or 0),
+        special_majority=vote["procedure_type"] is not None or any(decision.majority for decision in decisions),
     )
     if vote["result_source"] != "official":
         vote["result_scope"] = "proposition"
@@ -4558,8 +4640,7 @@ def _read_contradicted_official_result(vote: dict[str, Any], dip_decision: str |
 
 def position_drucksache_numbers(position: dict[str, Any], vorgang_numbers: Callable[[str], set[str]]) -> set[str]:
     """The Drucksachen a Vorgang position links to: those of its Vorgang and of
-    every Vorgang beraten with it, as ``vorgang_numbers`` knows them (live from
-    DIP while enriching, from the stored documents on replay)."""
+    every Vorgang beraten with it, as ``vorgang_numbers`` knows them."""
     numbers: set[str] = set()
     if position.get("vorgang_id"):
         numbers |= vorgang_numbers(str(position["vorgang_id"]))
@@ -4583,8 +4664,8 @@ def interpret_sitting_votes(
     ``agenda_items`` need ``api.linked_drucksachen``, ``api.raw.positions`` and
     ``votes``; ``sitting_votes`` are the votes no TOP claimed.
     ``sitting_positions`` are all the sitting's DIP Vorgang positions; only DIP's
-    recorded decisions are read from them (see ``dip_vote_decisions``), the
-    procedure type stays with the TOPs' positions. A vote can appear
+    recorded decisions are read from them (see ``dip_vote_decisions``), each with
+    the Vorgang it stands under. A vote can appear
     several times (under several TOPs, among the matched votes), as separate
     dictionaries after a JSON reload: the evidence is gathered once per vote id
     from what all copies hold, and every copy is interpreted from it alike.
@@ -4600,21 +4681,13 @@ def interpret_sitting_votes(
     for doc in documents:
         if doc.get("vorgang_id") and doc.get("dokumentnummer"):
             numbers_by_vorgang.setdefault(str(doc["vorgang_id"]), set()).add(str(doc["dokumentnummer"]))
-
-    def vorgang_numbers(vorgang_id: str) -> set[str]:
-        return numbers_by_vorgang.get(vorgang_id, set())
-
-    context_items: list[tuple[str, str, set[str]]] = []
-    for item in agenda_items:
-        for position in ((item.get("api") or {}).get("raw") or {}).get("positions") or []:
-            linked_numbers = position_drucksache_numbers(position, vorgang_numbers)
-            if position.get("titel"):
-                context_items.append((str(position["titel"]), str(position.get("vorgangstyp") or ""), linked_numbers))
-            for linked in position.get("mitberaten") or []:
-                title = str(linked.get("titel") or "")
-                linked_type = str(linked.get("vorgangstyp") or linked.get("typ") or "")
-                if title or linked_type:
-                    context_items.append((title, linked_type, vorgang_numbers(str(linked["id"])) if linked.get("id") else linked_numbers))
+    positions = [position for item in agenda_items for position in ((item.get("api") or {}).get("raw") or {}).get("positions") or []
+                 if isinstance(position, dict)]
+    vorgang_texts = {
+        str(vorgang): f"{record.get('titel') or ''} {record.get('vorgangstyp') or ''}".strip()
+        for vorgang, record in [*((linked.get("id"), linked) for position in positions for linked in position.get("mitberaten") or []),
+                                *((position.get("vorgang_id"), position) for position in positions)]
+    }
 
     occurrences: dict[str, list[dict[str, Any]]] = {}
     for vote in [*(vote for item in agenda_items for vote in item.get("votes") or []), *sitting_votes]:
@@ -4641,8 +4714,6 @@ def interpret_sitting_votes(
                 copy["debate_url"] = debate_url
         numbers = set(representative["document_numbers"])
         vote_documents = [doc for doc in documents if doc.get("dokumentnummer") in numbers]
-        context = [f"{title} {vorgang_type}" for title, vorgang_type, linked_numbers in context_items if numbers & linked_numbers]
-        context.extend(f"{doc.get('titel') or ''} {doc.get('drucksachetyp') or ''}" for doc in vote_documents)
         official = next((o for o in map(_recorded_official_result, copies) if o is not None), None)
         scope = next((c.get("result_scope") for c in copies if _recorded_official_result(c) is not None and c.get("result_scope")), None)
         if recommendations is not None:
@@ -4658,9 +4729,12 @@ def interpret_sitting_votes(
         if official is not None:
             representative["official_result"] = official
             representative["result_scope"] = scope or "proposition"
-        dip_decision = dip_decision_evidence(representative, decisions, representatives)
-        interpret_vote(representative, documents=vote_documents, procedure_context=context, protocol_evidence=evidence,
-                       dip_decision=dip_decision)
+        holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
+        own_decisions, name_the_subject = dip_decisions_on_vote(representative, decisions, representatives)
+        dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
+                       dip_decision=dip_decision, dip_decisions=own_decisions,
+                       vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
         _read_contradicted_official_result(representative, dip_decision)
         fields = ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_raw", "result_source", "result_scope")
         for vote in copies:
@@ -5280,7 +5354,8 @@ def fetch_roll_call_vote_detail(vote: dict[str, Any]) -> dict[str, Any]:
     enriched_vote["official_result"] = official
     enriched_vote["result_scope"] = scope
     result_raw, result_source = vote_result(
-        official=official, yes_count=yes_count, no_count=no_count, title=vote.get("title")
+        official=official, yes_count=yes_count, no_count=no_count,
+        special_majority=special_majority_procedure(vote.get("title")) is not None,
     )
     enriched_vote["result_raw"] = result_raw
     enriched_vote["result_source"] = result_source
@@ -6525,6 +6600,9 @@ def build_report(
                        source_rejected=True) from exc
     except (ET.ParseError, ValueError) as exc:
         raise DipError(f"{document_number}: protocol source rejected: {exc}", source_rejected=True) from exc
+    if isinstance(xml_sink, dict):
+        # A caller that carries cached votes into the report interprets them from this XML too.
+        xml_sink["vote_recommendations"] = parsed_xml.get("vote_recommendations")
     parsed_speech_count = sum(len(top["speeches"]) for top in parsed_xml["agenda_items"])
     progress(
         f"Parsed XML: {len(parsed_xml['agenda_items'])} agenda item(s), "

@@ -201,13 +201,10 @@ class VoteResultTests(unittest.TestCase):
 
     def test_grundgesetz_amendment_with_more_ja_than_nein_is_unknown(self) -> None:
         # Art. 79 Abs. 2 GG: two thirds of the members, not Ja > Nein.
-        title = "Gesetz zur Änderung des Grundgesetzes"
-        self.assertEqual(dip.vote_result(official=None, yes_count=400, no_count=200, title=title), (None, None))
+        for yes, no in ((400, 200), (200, 400)):
+            self.assertEqual(dip.vote_result(official=None, yes_count=yes, no_count=no, special_majority=True), (None, None))
         self.assertEqual(
-            dip.vote_result(official=None, yes_count=200, no_count=400, title=title), (None, None)
-        )
-        self.assertEqual(
-            dip.vote_result(official="accepted", yes_count=400, no_count=200, title=title), ("accepted", "official")
+            dip.vote_result(official="accepted", yes_count=400, no_count=200, special_majority=True), ("accepted", "official")
         )
 
     def test_missing_counts_are_unknown(self) -> None:

@@ -697,6 +697,17 @@ class ExportDistributionDataTests(unittest.TestCase):
         for overstated in ("Unveränderliche Referenz", "wird nicht nachträglich geändert", "veröffentlicht die Dateien"):
             self.assertNotIn(overstated, block)
 
+    # Value: protects=DATA.md says where its reader finds datenstand.json: beside it in a release, whose files lie in one
+    #   folder, and one level up in a local export; fails_when=a release's DATA.md sends the reader to a folder the
+    #   release does not have; why_new=the sentence said "eine Ebene darüber" for both; seam=none; no_claim=the wording
+    def test_datamd_says_where_the_manifest_lies(self) -> None:
+        for tag, place in (("2026.11.01", "liegt im Release neben ihnen"), ("local", "liegt eine Ebene darüber")):
+            with self.subTest(tag):
+                manifest = self.export(tag=tag, commit="abc123def456")
+                codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
+                (line,) = [line for line in codebook.splitlines() if line.startswith("Alle folgenden Dateien gehören zu dieser Generation.")]
+                self.assertIn(f"`datenstand.json` {place} und", line)
+
     # Value: protects=a local export still says it carries no immutable reference and points at no repository release; fails_when=the release sentence leaks into a local export, which has no tag to cite; why_new=the release branch is new; seam=none; no_claim=wording beyond these anchors
     def test_local_export_keeps_the_no_reference_sentence(self) -> None:
         manifest = self.export()
@@ -2576,6 +2587,21 @@ if __name__ == "__main__":
     unittest.main()
 
 
+# The columns r1 and r3 read, as the distribution copy has them.
+RECIPE_TABLES_SQL = """
+    CREATE TABLE parties (id TEXT PRIMARY KEY, name TEXT);
+    CREATE TABLE mps (id TEXT PRIMARY KEY, identity_key TEXT, person_id TEXT, display_name TEXT,
+                      party_id TEXT, is_mdb INTEGER, xml_redner_id TEXT);
+    CREATE TABLE mp_canonical (mp_id TEXT PRIMARY KEY, canonical_id TEXT, has_page INTEGER, accented_name TEXT);
+    CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT);
+    CREATE TABLE votes (id TEXT PRIMARY KEY, protocol_id TEXT);
+    CREATE TABLE agenda_items (id TEXT PRIMARY KEY, protocol_id TEXT);
+    CREATE TABLE agenda_item_votes (agenda_item_id TEXT, vote_id TEXT);
+    CREATE TABLE speeches (mp_id TEXT, protocol_id TEXT, char_count INTEGER, fraktion TEXT, sprechrolle TEXT);
+    CREATE TABLE vote_members (vote_id TEXT, mp_id TEXT, party_id TEXT, vote TEXT, abweichung INTEGER);
+"""
+
+
 class RecipeRepresentativeTests(unittest.TestCase):
     """r1 and r3 show each person under one row of theirs, chosen by content:
     a roster row, then a speaker row, then the smallest identity_key, never
@@ -2594,17 +2620,8 @@ class RecipeRepresentativeTests(unittest.TestCase):
     def rows(self, members: list[tuple[str, tuple]]) -> dict[str, dict[str, tuple]]:
         conn = sqlite3.connect(":memory:")
         conn.executescript(
-            """
-            CREATE TABLE parties (id TEXT PRIMARY KEY, name TEXT);
-            CREATE TABLE mps (id TEXT PRIMARY KEY, identity_key TEXT, person_id TEXT, display_name TEXT,
-                              party_id TEXT, is_mdb INTEGER, xml_redner_id TEXT);
-            CREATE TABLE mp_canonical (mp_id TEXT PRIMARY KEY, canonical_id TEXT, has_page INTEGER, accented_name TEXT);
-            CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT);
-            CREATE TABLE votes (id TEXT PRIMARY KEY, protocol_id TEXT);
-            CREATE TABLE agenda_items (id TEXT PRIMARY KEY, protocol_id TEXT);
-            CREATE TABLE agenda_item_votes (agenda_item_id TEXT, vote_id TEXT);
-            CREATE TABLE speeches (mp_id TEXT, protocol_id TEXT, char_count INTEGER);
-            CREATE TABLE vote_members (vote_id TEXT, mp_id TEXT, party_id TEXT, vote TEXT, abweichung INTEGER);
+            RECIPE_TABLES_SQL
+            + """
             INSERT INTO parties VALUES ('spd', 'SPD');
             INSERT INTO protocols VALUES ('pp-1', '21/1');
             INSERT INTO votes VALUES ('v1', 'pp-1');
@@ -2613,7 +2630,7 @@ class RecipeRepresentativeTests(unittest.TestCase):
         for mp_id, (person, identity, name, is_mdb, xml) in members:
             conn.execute("INSERT INTO mps VALUES (?, ?, ?, ?, 'spd', ?, ?)", (mp_id, identity, person, name, is_mdb, xml))
             conn.execute("INSERT INTO mp_canonical VALUES (?, ?, 1, NULL)", (mp_id, person))
-            conn.execute("INSERT INTO speeches VALUES (?, 'pp-1', 100)", (mp_id,))
+            conn.execute("INSERT INTO speeches VALUES (?, 'pp-1', 100, 'SPD', NULL)", (mp_id,))
             conn.execute("INSERT INTO vote_members VALUES ('v1', ?, 'spd', 'no', 1)", (mp_id,))
         try:
             return {
@@ -2672,6 +2689,64 @@ class RecipeRepresentativeTests(unittest.TestCase):
                 self.assertEqual([(mp["name"], mp["has_page"]) for mp in mps], [("Aydan Özoguz", True)])
             finally:
                 conn.close()
+
+
+class RecipeFraktionOfTheRedeTests(unittest.TestCase):
+    """r1 has one row per person and Wahlperiode, and its fraktion is what the
+    counted Reden were given for, never the Fraktion of the person's record."""
+
+    # Value: protects=every r1 row names all the groups its Reden count for in r2 (Sprechrolle, else the Rede's own Fraktion, else the record's party), the one with the most Reden first, and pools them in one row per person and Wahlperiode; fails_when=the label comes from the person's record again, a role Rede shows the Fraktion, a second group is dropped or splits the row, equal counts order by chance, or a Rede without any group is lost; why_new=the representative tests give every Rede and every record the same Fraktion; seam=none
+    def test_a_row_names_what_its_reden_were_given_for(self) -> None:
+        records = (  # mps.id, person, party of the record
+            ("m-own", "p-own", "afd"), ("m-switch", "p-switch", "linke"), ("m-switch-2", "p-switch", None),
+            ("m-minister", "p-minister", "spd"), ("m-tie", "p-tie", "spd"), ("m-none", "p-none", None),
+            ("m-gap", "p-gap", None), ("m-record", "p-record", "spd"),
+        )
+        reden = (  # mps.id, sitting, char_count, fraktion, sprechrolle, how many
+            ("m-own", "20/1", 10, "fraktionslos", None, 2),
+            ("m-own", "21/1", 10, "AfD", None, 1),
+            # Two records of one person: the Fraktion lost its status, then became a Gruppe.
+            ("m-switch", "20/1", 10, "Die Linke", None, 2),
+            ("m-switch", "20/1", 10, "fraktionslos", None, 1),
+            ("m-switch-2", "20/1", 10, "Gruppe Die Linke", None, 3),
+            # A role counts for the role, with or without a printed Fraktion.
+            ("m-minister", "21/1", 10, None, "bundesregierung", 2),
+            ("m-minister", "21/1", 10, "SPD", "bundesregierung", 1),
+            ("m-minister", "21/1", 900, "SPD", None, 1),
+            ("m-minister", "21/1", 10, None, "bundesrat", 1),
+            # Equal counts: more Zeichen first, then the name.
+            ("m-tie", "21/1", 20, "SPD", None, 1),
+            ("m-tie", "21/1", 10, "FDP", None, 1),
+            ("m-tie", "21/1", 10, "AfD", None, 1),
+            ("m-none", "21/1", 10, None, None, 1),
+            ("m-gap", "21/1", 10, "", None, 2),
+            ("m-gap", "21/1", 10, "FDP", None, 1),
+            ("m-record", "21/1", 10, None, None, 1),
+        )
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.executescript(RECIPE_TABLES_SQL)
+        conn.executemany("INSERT INTO parties VALUES (?, ?)", [("afd", "AfD"), ("linke", "Die Linke"), ("spd", "SPD")])
+        conn.executemany("INSERT INTO protocols VALUES (?, ?)", [("20/1", "20/1"), ("21/1", "21/1")])
+        for mp_id, person, party in records:
+            conn.execute("INSERT INTO mps VALUES (?, ?, ?, ?, ?, 0, NULL)", (mp_id, mp_id, person, person, party))
+            conn.execute("INSERT INTO mp_canonical VALUES (?, ?, 1, NULL)", (mp_id, person))
+        for *rede, count in reden:
+            conn.executemany("INSERT INTO speeches VALUES (?, ?, ?, ?, ?)", [rede] * count)
+
+        rows = conn.execute(b.RECIPES_BY_ID["r1-meiste-reden"]["sql"].replace("LIMIT 5", "")).fetchall()
+
+        self.assertEqual(rows, [
+            ("p-minister", 21, "p-minister", "Bundesregierung, SPD, Bundesrat", 5, 940),
+            ("p-tie", 21, "p-tie", "SPD, AfD, FDP", 3, 40),
+            ("p-gap", 21, "p-gap", "FDP", 3, 30),
+            ("p-none", 21, "p-none", None, 1, 10),
+            ("p-own", 21, "p-own", "AfD", 1, 10),
+            ("p-record", 21, "p-record", "SPD", 1, 10),
+            ("p-switch", 20, "p-switch", "Gruppe Die Linke, Die Linke, fraktionslos", 6, 60),
+            ("p-own", 20, "p-own", "fraktionslos", 2, 20),
+        ])
+        self.assertEqual(sum(row[4] for row in rows), sum(count for *_, count in reden))
 
 
 class AccentedNameTests(unittest.TestCase):

@@ -1582,27 +1582,27 @@
           "license": "bundestag-abstimmungen"
         },
         "result_raw": {
-          "meaning": "Abstimmungsausgang accepted oder rejected, amtlich übernommen oder aus Ja-/Nein-Zahlen abgeleitet; NULL, wenn das Verfahren ohne Ergebnis bleibt.",
+          "meaning": "Ausgang dessen, worüber abgestimmt wurde: accepted (angenommen) oder rejected (abgelehnt), aus der Quelle in result_source. Lief die Abstimmung über die Empfehlung, einen Antrag abzulehnen (inverted = 1), ist es der Ausgang der Empfehlung, außer result_scope ist application; den Ausgang des Antrags gibt application_result. NULL, wo weder bundestag.de noch DIP ein zuordenbares Ergebnis gibt und nicht gerechnet wird: bei Verfahren mit besonderer Mehrheit und ohne Ja- und Nein-Stimmen.",
           "unit": "Ergebniscodes accepted/rejected als Text oder NULL.",
-          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
+          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten, der in DIP verzeichneten Beschlussfassung und den Stimmenzahlen; siehe result_source.",
           "license": "eigene-auswertung"
         },
         "result_source": {
-          "meaning": "Kennzeichnet den Abstimmungsausgang als official oder derived; NULL, wenn keine Ergebnisbestimmung möglich ist.",
-          "unit": "Quellcode official/derived oder NULL.",
-          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
+          "meaning": "Woher das Ergebnis stammt; es gilt die erste Quelle, die eines gibt: official (Beschlusstext der Abstimmungsseite auf bundestag.de), dip (in DIP verzeichnete Beschlussfassung, der Abstimmung über genau gleiche Stimmenzahlen und eine gemeinsame Drucksache zugeordnet, ohne gemeinsame Drucksache über Stimmenzahlen, die in der Sitzung nur einmal vorkommen; genaue Regel unter „Ergebnis einer namentlichen Abstimmung“) oder derived (berechnet: mehr Ja als Nein gilt als angenommen). NULL, wo es kein Ergebnis gibt.",
+          "unit": "Quellcode official/dip/derived oder NULL.",
+          "source": "Projektregel zur Auswahl der Quelle (scripts/validate_dip_protocol.py, vote_result); siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
         "result_scope": {
-          "meaning": "Worauf sich das gespeicherte Ergebnis (result_raw) bezieht: application, wenn der Beschlusstext den Antrag selbst als angenommen oder abgelehnt nennt; proposition, wenn er die Beschlussempfehlung oder eine Vorlage meint. Abgeleitete Ergebnisse tragen immer proposition. Nennt der Beschlusstext den Antrag als angenommen, obwohl eine Ja-Mehrheit für die empfohlene Ablehnung stimmte (inverted = 1), steht proposition: Die Seite widerspricht sich dort, und das Wort gilt der Beschlussempfehlung.",
+          "meaning": "Worauf sich das gespeicherte Ergebnis (result_raw) bezieht: application, wenn der Beschlusstext den Antrag selbst als angenommen oder abgelehnt nennt; proposition, wenn er die Beschlussempfehlung oder eine Vorlage meint. Ergebnisse aus DIP und berechnete Ergebnisse tragen immer proposition. Nennt der Beschlusstext den Antrag als angenommen, obwohl eine Ja-Mehrheit für die empfohlene Ablehnung stimmte (inverted = 1), steht proposition: Die Seite widerspricht sich dort, und das Wort gilt der Beschlussempfehlung.",
           "unit": "Textcode application oder proposition; NULL nur in Zeilen aus Berichten, die vor Einführung des Felds gespeichert wurden.",
           "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
         "procedure_type": {
-          "meaning": "Typ des parlamentarischen Verfahrens, zu dem die Abstimmung gehört.",
-          "unit": "Textcode constitutional_amendment, confidence, no_confidence oder chancellor_election; NULL, wenn keine Regel greift.",
-          "source": "Projektregel (special_majority_procedure) über Abstimmungstitel und verknüpften Vorgangskontext; kein Feld der Bundestagsquelle.",
+          "meaning": "Art des Verfahrens mit besonderer Mehrheit, zu dem die Abstimmung gehört: constitutional_amendment (Änderung des Grundgesetzes), confidence (Vertrauensfrage), no_confidence (Misstrauensvotum), chancellor_election (Wahl des Bundeskanzlers). Die Angabe gilt dem Verfahren, nicht der einzelnen Abstimmung: Auch ein Änderungsantrag zu einer Grundgesetzänderung trägt sie.",
+          "unit": "Textcode constitutional_amendment, confidence, no_confidence oder chancellor_election; NULL, wenn keine Regel greift. NULL heißt nicht, dass die einfache Mehrheit genügte.",
+          "source": "Projektregel (vote_procedure_type) über Titel und Vorgangstyp des DIP-Vorgangs, unter dem die Beschlussfassung zur Abstimmung steht, wobei eine dort verzeichnete absolute Mehrheit eine Änderung des Grundgesetzes ausschließt; lässt sich der Abstimmung keine Beschlussfassung zuordnen, über den Wortlaut der Abstimmungsliste und Titel und Vorgangstyp des einen Vorgangs, der alle Drucksachen der Abstimmung enthält. Kein Feld der Bundestagsquelle.",
           "license": "eigene-auswertung"
         },
         "inverted": {
