@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.49.34.0] - 2026-12-24
 
-29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under a second person. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
+29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under one or more other persons. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
 
 ### Changed
 
