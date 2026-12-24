@@ -141,7 +141,7 @@ def decided_vorgang_ids(report: Mapping[str, Any]) -> dict[str, list[str]]:
     under both and under the merged one).
 
     A decision without a Drucksache names none: DIP records a vote on the procedure
-    that way under the Vorgang it interrupted. The vote on the Stimmzettelverfahren
+    that way, under the Vorgang it came up in. The vote on the Stimmzettelverfahren
     for four rival bills (370) stands under one of them, those on an Einspruch
     against an Ordnungsruf (514, 741) under a Vorgang of their own."""
     agenda_items = report.get("agenda_items") or []

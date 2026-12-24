@@ -602,14 +602,14 @@ def tags_for_vote(
 ) -> Tagging:
     """Tags and source of one vote.
 
-    First the Vorgang whose Drucksache DIP records the decision on the vote with
+    First the Vorgang DIP records the decision on the vote under
     (``decided_vorgang_ids``), then those the vote's own Drucksache numbers name
     (source ``drucksache`` for both), so a vote on one Vorgang of a bundled TOP does
-    not inherit the others' fields; then the union of the TOPs it is linked to (source ``top``); then untagged, or
-    ``not_fetched`` when a needed cache entry is missing. A Beschlussempfehlung or
-    Sammelübersicht number can name Vorgänge the vote is not about; when some of the
-    resolved Vorgänge are among those of the TOPs the vote sits under
-    (``linked_vorgang_ids``), only those count.
+    not inherit the others' fields; then the union of the TOPs it is linked to
+    (source ``top``); then untagged, or ``not_fetched`` when a needed cache entry is
+    missing. A Beschlussempfehlung or Sammelübersicht number can name Vorgänge the
+    vote is not about; when some of the resolved Vorgänge are among those of the TOPs
+    the vote sits under (``linked_vorgang_ids``), only those count.
     """
     tags, missing = _from_vorgaenge(list(decided_vorgang_ids), cache)
     if tags:
