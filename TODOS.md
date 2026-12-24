@@ -1682,6 +1682,16 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 **Priority:** P3
 **Depends on:** None
 
+### A chair's label printed as an ordinary paragraph leaves the chair's words in the Rede
+
+**What:** The XML can print the chair's label as `<p klasse="O">Vizepräsidentin [Name]:</p>` (also `J` or no class) where it should stand as `<name>`. The parser knows `<name>` and `<p klasse="N">` only, so the label and the chair's handover after it ("Nächster Redner ist …") are stored as the end of the Rede before. Measured on a store replayed 2026-12-23: 8 Reden (19/87 `ID198703700`, 19/135 `ID1913500300`, 19/173 `ID1917303600`, 19/193 `ID1919308300`, 20/25 `ID202500900`, 20/188 `ID2018810500` and `ID2018813600`, 21/14 `ID211402300`) with 54 to 276 characters after the label, and 2 Beiträge (18/123 under `ID1812301400`, 19/13). Found in the review of the Zwischenrufe reader, whose `zwischenrufe._chair_paragraph` holds a rule that finds them without a false hit in 813 files: presidium role, the name of someone who chairs this sitting, a colon, nothing else. A label ending in a colon alone is no proof: 20/161 holds a quotation that is introduced with an office and a colon. Fix it in `validate_dip_protocol.py` (rename the paragraph to `<name>` before the labels are read, with its effect on the `N<ordinal>` keys checked) and let the reader use that rule.
+
+**Why:** `speeches.text` is said to hold only the Redner's own words, and the word counts of these units are too high. Older than the reader.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
 ### `elem_text` leaving out page anchors has no replay of the moved texts
 
 **What:** `elem_text` (`scripts/validate_dip_protocol.py`) now leaves out what a `druckseitennummer` anchor holds for all 39 callers, not only marker paragraphs, but 077721e measured only the 9 marker-paragraph units. No replay of the 806 held sittings (README "Validate a data correction", `scripts/compare_store_values.py`) reports what else moved: paragraph, heading and name texts and word counts wherever an anchor sits inside an element. Found in the review of the marker-paragraph change; the worktree had no store copy to replay on. Fix: replay on a copy of the reference store, report the moved units with old and new values in the PR, and bump nothing further (speech rule 21 already covers it).
@@ -3077,6 +3087,12 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 **Why:** Speech text no longer includes `<kommentar>` (`speech_text_and_paragraphs`, `scripts/validate_dip_protocol.py`, since the Rede-text fix; 6 of 34,771 stored Reden contain "(Beifall bei", checked 2026-09-30), so the signal is dropped entirely rather than typed and counted. It is the data behind the long-term question "who interrupts the debate most" (PRODUCT.md). Plenarwatch's Zwischenrufe tracker is their most-shared page.
 
 **Context:** Element name per the Bundestag DTD `dbtplenarprotokoll.dtd` (`kommentar` inside `rede`); verify against a live cached protocol before writing the parser, since no XML is cached in `.context/` today. Fraktion attribution is a regex over a small closed vocabulary ("bei der", "bei Abgeordneten der", "des Abg."), keep an `unattributed` bucket rather than guessing. 
+
+**Reader built 2026-12-24** (branch `claude/zwischenrufe-parser`): `scripts/zwischenrufe.py` reads the notes of a sitting into counts, `docs/plans/zwischenrufe.md` holds the census over 813 sittings, its limits and what the wiring needs. Nothing calls it yet; table, export, recipe and page are open and wait for the privacy check named there. Left by its review, none of which moves a count today:
+- **An error can print text of the file.** `derive.UnknownFraktionError`, raised under `zwischenrufe._floor` by `dip.parse_redner`, names the raw `<fraktion>` and the Redner-ID. A name in that field would reach the log. All 813 cached files count without an error. When a caller exists, catch it in `count_sitting` and raise one that names only the sitting.
+- **A withheld unit outside any `<rede>`** (`N<n>`, `M<n>`, `B<n>`; 91 stored Reden have such an id) makes `count_sitting` refuse the whole sitting, since no `<rede>` has that id. None of the 99 withheld units has one. Before the wiring, set the notes under that label or marker apart instead.
+- **A minister printed without the office** after a word of the chair (20/165 `ID2016506800`, 21/55 `ID215500600`, the other way round 21/58 `ID215802800`; 3 notes): the floor follows the print, the store has the other side. Carrying the office over for one Redner-ID inside one `<rede>` would settle it.
+- **Three rules about who chairs have no test here.** The module's tests stay green without `dip.mark_roleless_chairs` (decides floors in 18/36, 18/95 and 21/17), `dip.mark_presidium_markers_outside_reden` or the reviewed presidium kinds in `_comments`. One small test each.
 
 **Effort:** L
 **Priority:** P2 (raised 2026-09-30: long-term angle, PRODUCT.md)
