@@ -516,12 +516,12 @@ class VoteListTests(unittest.TestCase):
         sitting = entry(laws, [], number="20/500", date="2023-05-10")
         sitting["report"]["protocol"]["id"] = "5900"
         sitting["report"]["api_records"] = {"vorgangspositionen": [
-            {"id": f"pos-{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": derive.ENTSCHLIESSUNGSANTRAG, "titel": "Entschließungsantrag zum Zweiten Gesetz zur Sache",
+            {"id": f"pos-{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": kind, "titel": f"{kind} zum Zweiten Gesetz zur Sache",
              "mitberaten": [{"id": law["vorgang_id"], "vorgangstyp": law["vorgangstyp"], "titel": law["titel"]} for law in laws]}
-            for vorgang_id in ("9101", "9102")]}
+            for vorgang_id, kind in (("9101", derive.ENTSCHLIESSUNGSANTRAG), ("9102", derive.ENTSCHLIESSUNGSANTRAG), ("9103", "Antrag"))]}
         stored = {vote_id: {"id": vote_id, "date": "2023-05-10", "title": title, "protocol_number": "20/500"}
-                  for vote_id, title in (("801", "Zur Sache (Entschließungsantrag A)"), ("802", "Zur Sache (Entschließungsantrag B)"), ("803", "Gesetz der Opposition"))}
-        votes = LinkedVotes(stored, {"9101": ["801"], "9102": ["802"], "9002": ["803"]}, {("5900", 1): ["801", "803"], ("5900", 2): ["802"]})
+                  for vote_id, title in (("801", "Zur Sache (Entschließungsantrag A)"), ("802", "Zur Sache (Entschließungsantrag B)"), ("803", "Gesetz der Opposition"), ("804", "Zur Sache (Antrag)"))}
+        votes = LinkedVotes(stored, {"9101": ["801"], "9102": ["802"], "9103": ["804"], "9002": ["803"]}, {("5900", 1): ["801", "803"], ("5900", 2): ["802"]})
         bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
         lists = {law: [[vote["id"] for vote in bill[field]] for field in ("votes", "entschliessung_votes", "other_votes")] for law, bill in bills.items()}
         self.assertEqual(lists, {"9001": [[], ["802", "801"], ["803"]], "9002": [["803"], [], ["801"]]})
@@ -539,6 +539,8 @@ class VoteListTests(unittest.TestCase):
         self.assertNotIn("Entschließungsantr", overview[1].text())
         rival = Page(build.render_bill_detail(bills["9002"])).select('section[id="abstimmungen"]')[0]
         self.assertEqual([heading.text() for heading in rival.select("h3")], ["Weitere namentliche Abstimmungen am selben Tagesordnungspunkt"])
+        only_others = Page(build.render_bill_detail({**bills["9002"], "votes": []})).select('section[id="abstimmungen"]')[0]
+        self.assertIn("Keine namentliche Abstimmung über dieses Vorhaben selbst in den erfassten Daten verknüpft.", only_others.text())
 
     # Value: protects=a stored vote without a sitting (votes.protocol_id can be NULL) stands in the list without a link; fails_when=the reader drops it and the page crashes on the id vote_proceedings still names; why_new=the store deletes a vote with its sitting's refresh, not with the sitting; seam=none
     def test_a_vote_without_a_sitting_keeps_its_row(self) -> None:
