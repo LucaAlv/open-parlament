@@ -152,27 +152,27 @@
           "license": "dip"
         },
         "page_start": {
-          "meaning": "Kleinste im XML für native Wortmeldungen dieses TOPs gefundene Quellseite; keine vollständige inhaltliche TOP-Grenze.",
+          "meaning": "Kleinste Seite, auf der eine native Wortmeldung dieses TOPs beginnt; keine vollständige inhaltliche TOP-Grenze.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: kleinste Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis.",
+          "source": "Plenarprotokoll-XML: kleinste Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
           "license": "dip"
         },
         "page_start_quadrant": {
-          "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern das XML ihn markiert.",
+          "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Quadrant des Seitenverweises, der page_start liefert.",
+          "source": "Quadrant der Stelle, die page_start liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
         "page_end": {
-          "meaning": "Größte im XML für native Wortmeldungen dieses TOPs gefundene Quellseite; ohne Seitenbeleg NULL.",
+          "meaning": "Größte Seite, auf der eine native Wortmeldung dieses TOPs beginnt; ohne Seitenbeleg NULL.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis.",
+          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
           "license": "dip"
         },
         "page_end_quadrant": {
-          "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern das XML ihn markiert.",
+          "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Quadrant des Seitenverweises, der page_end liefert.",
+          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
         "created_at": {
@@ -261,7 +261,7 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page). Bei fünf Beiträgen die amtliche PDF (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "char_count": {
@@ -1229,7 +1229,7 @@
           "license": "dip"
         },
         "sequence": {
-          "meaning": "Stelle der Rede unter den <rede>-Elementen des Tagesordnungspunkts (nachdem eingebettete Reden abgetrennt und zweigeteilt gedruckte verbunden sind), ab 1. Eine zurückgehaltene oder als Verfahren gewertete Nachbarrede verschiebt sie nicht; deshalb hat die Folge Lücken. Gleicher Zahlenraum wie contributions.sequence redebasierter Beiträge.",
+          "meaning": "Stelle der Rede unter den <rede>-Elementen des Tagesordnungspunkts (nachdem eingebettete Reden abgetrennt und zweigeteilt gedruckte verbunden sind und in 21/30 eine Rede unter einen anderen Tagesordnungspunkt gestellt ist), ab 1. Eine zurückgehaltene oder als Verfahren gewertete Nachbarrede verschiebt sie nicht; deshalb hat die Folge Lücken. Gleicher Zahlenraum wie contributions.sequence redebasierter Beiträge.",
           "unit": "Ordnungszahl als Ganzzahl (Quellposition).",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
           "license": "dip"
@@ -1243,13 +1243,13 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt.",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 456 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-23), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Quadrant der gedruckten Seite, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt.",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 456 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-23), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "paragraph_count": {
@@ -1840,13 +1840,13 @@
         "page": {
           "meaning": "Druckseite, auf der die Einheit beginnt.",
           "unit": "Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md). Bei fünf Einheiten die amtliche PDF (scripts/reviewed_units.json, Art page).",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Seitenviertel (A–D) des Beginns der Einheit.",
           "unit": "Buchstabe oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md). Bei fünf Einheiten die amtliche PDF (scripts/reviewed_units.json, Art page).",
           "license": "dip"
         },
         "char_count": {

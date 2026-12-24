@@ -26,6 +26,10 @@ _Avoid_: "Fraktion (Gruppe)", "BSW (Gruppe)"
 The state of an MdB who belongs to no Fraktion and no Gruppe at a given date. It describes the absence of a membership, not an organisation.
 _Avoid_: treating "fraktionslos" as a Fraktion
 
+**Regierungsfraktion**:
+A Fraktion whose party, or one of whose parties, leads ministries in a Bundesregierung formed in the current Wahlperiode, from the day its ministers were appointed until the day the last of them was dismissed. While only a government from the Wahlperiode before is in office, no Fraktion is one. The dates are kept by hand with their source (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`); the store does not hold them, and the MdB-Stammdaten list ministries for WP 21 only and only for ministers who are MdBs.
+_Avoid_: Koalition (an agreement we do not record), nicknames such as Ampel, Regierungslager
+
 **Partei**:
 A political party outside the Bundestag (CDU, CSU, SPD, …). Party membership and parliamentary membership are separate facts: CDU and CSU are two Parteien but form one Fraktion.
 _Avoid_: using "Partei" for a Fraktion
@@ -403,4 +407,4 @@ _Avoid_: Quelle (names this site's data sources), receipt in public text
 
 ## Stable release identities (A.2)
 
-Build-store schema 20 / export format 41 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.
+Build-store schema 20 / export format 42 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.

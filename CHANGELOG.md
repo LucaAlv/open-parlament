@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.41.0] - 2026-12-24
+
+Every speech now has a page, so every one can be cited. 440 of the 61,786 speeches had none before, and 198 had a wrong page or a wrong quarter of the page. Links from the site into the official PDF now open the printed page they name. About 26,700 of them opened another one: "S. 11593" in sitting 20/97 opened page 11585.
+
+### Fixed
+
+- **Speeches without a page have one.** The site reads more of the table of contents of each Protokoll. Where that gives no sure page, or a wrong one, 468 entries read from the official PDF supply it, 456 of them for speeches. DIP's page stands beside 467 of them for comparison, and DIP agrees with 463.
+- **A speech no longer takes the page of another person's speech.** In seven sittings, entries of the table of contents carried the number of somebody else's speech, and speeches split off another one took over its page.
+- **80 agenda items have a corrected page range,** and three facts cite another page.
+- **Kay Gottschalk's speech in sitting 21/30 stands under agenda item 5,** where the PDF prints it. The Bundestag's XML files it under item 6.
+- **Links into the PDF use the page anchors DIP uses.** Where a PDF has no such anchor, it opens at its start.
+
+### Changed
+
+- **`DATA.md` says where each page comes from and which are known to be wrong.** At least 22 speeches still carry a place the table of contents misprints. In six sittings of the 18th Wahlperiode, 222 speeches stand under the wrong agenda item, an error in the source files.
+
+A store built before this version has to be rebuilt from its stored files with `--offline --repersist`.
+
+## [0.49.40.0] - 2026-12-24
+
+The Daten page now answers three questions about how the parties in the Bundestag vote, for all 742 roll-call votes since 2013. Until now a reader had to write the query alone. Each table comes with its SQL and a CSV file with every row. No existing figure moves.
+
+### Added
+
+- **How often did two Fraktionen or Gruppen vote alike?** The table compares the most frequent vote among the voting members of each ("majority vote" below), for every pair in each Wahlperiode since the 18th: 57 rows. In the current one, CDU/CSU and SPD had the same majority vote in all 100 roll-call votes, Bündnis 90/Die Grünen and Die Linke in 67.
+- **How often did everyone in a Fraktion or Gruppe cast the same vote?** Members who did not vote do not count as a deviation. In the current Wahlperiode the share runs from 75 percent (SPD) to 88 percent (Die Linke).
+- **Which Fraktionen and Gruppen were on the side of the result?** 63 patterns, counted separately for each period with the same governing Fraktionen. In 714 of the 726 votes held under a government formed in the same Wahlperiode, the majority vote of every governing Fraktion matched the result.
+- **"Regierungsfraktion" has a definition.** It means a Fraktion whose party leads ministries, from the day its ministers were appointed to the day the last of them was dismissed. The dates are kept by hand in the SQL, and `DATA.md` lists each with its source. They were last checked on 23 December 2026.
+
+### Changed
+
+- **The export has ten example queries instead of seven,** and its format number goes from 41 to 42. No table, column or ID changes.
+
 ## [0.49.38.0] - 2026-12-24
 
 The start page and the pages of single members now say when their counts leave out sittings. The archive holds 244 of the 245 sittings of the 18th Wahlperiode and 116 of the 119 of the 21st, but these pages gave their numbers without saying so. 1,204 of 1,606 member pages now carry a line such as "Ausgewertet sind 116 von 119 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)". The release also corrects wrong labels, unreadable text in dark mode and print. No figure moves.

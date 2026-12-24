@@ -277,6 +277,36 @@ A list of places where an official source file says something wrong or files con
 - **Effect if uncorrected:** 18/148, 19/19, 19/242, 19/2881 and 19/20017 are real Drucksachen on other subjects, so the Tagesordnungspunkt would name the wrong paper.
 - **Our side:** `PRINTED_MISPRINTS` in `scripts/validate_dip_protocol.py` gives the number meant for exactly that sitting and number, without a link. A number with a second slash that is not listed is not read.
 
+### E20. 19/32, 19/33, 19/162 and 19/173: Inhaltsverzeichnis entries carry the Rede-ID of another person's Rede
+
+- **Status:** verified 2026-12-23 on the XML of the 813 held sittings and the PDF of the sittings named.
+- **Source:** `https://dserver.bundestag.de/btp/19/19033.xml`: from `ID193303300` to `ID193308500` each entry carries the id of the `<rede>` before the one it names, so `ID193303400` is Peter Altmaier's Rede in the text and somebody else's in the Inhaltsverzeichnis.
+- **Which:** 74 entries: 19/33 (53), 19/162 (16, `ID1916210500` to `ID1916212000`), 19/32 (3: `ID193203800`, `ID193203900`, `ID193204000`), 19/173 (1: `ID1917303600`, the entry of Klaus Ernst, the Rede of Jens Beeck) and 18/237 (1: `ID1823725400`, the entry of Sebastian Hartmann, the text of Michael Hartmann, both SPD).
+- **What it should be:** the id of the Rede of the person the entry names. The page beside the name is that person's in the PDF. 18/237 is the exception: there the id and the place (24306 A) are Michael Hartmann's, where DIP has that Rede zu Protokoll, and the printed name and Redner-ID are the error.
+- **No case:** 19/1 `ID19100700` prints Marco Buschmann under two Redner-IDs (`11002190`, `11004023`). Name, Fraktion and page are his.
+- **Effect on open-parlament until 2026-12-23:** 66 Reden had the page of another Rede, and Kerstin Radomski's in 19/33 had none.
+- **Our side:** `release_misfiled_entries` in `scripts/validate_dip_protocol.py` drops the id of such an entry. It then counts for the person it names (`listed_pages`), or for nobody.
+
+### E21. 21/6 and 21/30: Inhaltsverzeichnis entries print one person's name beside another's Redner-ID
+
+- **Status:** verified 2026-12-23 on the XML and the PDF of both sittings.
+- **Source:** `https://dserver.bundestag.de/btp/21/21006.xml`, `ID21614500` to `ID21616000` (16 entries), and `https://dserver.bundestag.de/btp/21/21030.xml`, `ID213016300` to `ID213017100` (9 entries): the `<redner>` of the entry is the speaker of the `<rede>`, the printed name is somebody else's.
+- **Single entries of the same kind, with a namesake:** 19/170 `ID1917016200` prints "Dr. Christian Jung (FDP)" for the Rede of Ingmar Jung (CDU/CSU), 21/34 `ID213405900` "Martin Hess (AfD)" for Nicole Hess, 21/53 `ID215302800` "Daniela Ludwig (CDU/CSU)" for Dr. Saskia Ludwig. Id and page are right: DIP has the three Reden at 21334 C, 3700 B and 6294 C.
+- **What is wrong:** in 21/6 the names are shifted and id and page are right, but for one quadrant: `ID21615000` (Alexander Engelhard) is listed at 448 A, and the PDF prints the speaker's name at 448 B, where DIP has the Rede. In 21/30 the pages are not the Reden's: `ID213016600` Jan Dieren begins on 3187 D. Nothing in the XML tells the two cases apart.
+- **The cause in 21/30:** the `<rede>` of Kay Gottschalk (`ID213017100`) stands in the wrong item, between two Reden on Tagesordnungspunkt 6. The PDF prints it as the last Rede on Tagesordnungspunkt 5, at 3182 D; the chair calls Tagesordnungspunkt 6 after it, on p. 3184. The names of the Inhaltsverzeichnis keep the printed order, the ids follow the `<rede>`s, so the nine entries from Gottschalk's place on are shifted by one.
+- **What it should be:** name, id and page of one Rede, as the Inhaltsverzeichnis of each PDF prints them, and Gottschalk's `<rede>` in Tagesordnungspunkt 5.
+- **Effect on open-parlament until 2026-12-23:** nine units of 21/30 had a wrong page, seven Reden, a Kurzintervention and an Erwiderung. Gottschalk's Rede counted for Tagesordnungspunkt 6, whose range was 3183 A to 3193 C instead of 3184 B to 3193 C. In 21/6 Engelhard's Rede had 448 A instead of 448 B.
+- **Our side:** such an entry gives nobody a page, but for the three with a namesake, whose page stands (`names_somebody_else`). The places come from the PDF (`page` entries of `scripts/reviewed_units.json`). Gottschalk's entry names the `item` the PDF prints his Rede under, and `move_misfiled_reden` in `scripts/validate_dip_protocol.py` puts it there.
+
+### E22. WP 18: the Inhaltsverzeichnis names the wrong place of a Rede
+
+- **Status:** verified 2026-12-23 on the XML and the PDF of each sitting.
+- **Source:** `https://dserver.bundestag.de/btp/18/18007.xml` lists "Jan Korte (DIE LINKE)" at 364 C (`rid="ID1800703600"`), `https://dserver.bundestag.de/btp/18/18074.xml` "Susann Rüthrich (SPD)" at 7106 D (`rid="ID1807403700"`). The Inhaltsverzeichnis of each PDF prints the same. No `<rede>` in either file carries the `rid`; the Reden stand outside any `<rede>` (E14).
+- **What it should be:** 364 B and 7106 B, where the PDF prints the speaker's name and where DIP has the Rede.
+- **Which:** the same with seven Reden printed inside another person's `<rede>`, XML → PDF and DIP: 18/11 Lothar Binding 718 B → 718 D, 18/17 Bettina Kudla 1319 D → 1320 D, 18/29 Doris Wagner 2401 C → 2401 D, 18/30 Albert Rupprecht 2467 D → 2467 C and Kai Gehring 2472 C → 2472 B, 18/34 Volker Beck 2920 B → 2920 C, 18/68 Michaela Engelmeier 6490 D → 6490 C.
+- **Scale:** these nine, and at least 22 more Reden in the 66 sittings whose PDF was read, which still carry the printed place (TODOS.md, "Reden whose Inhaltsverzeichnis entry prints no page"). The other sittings are unchecked: where DIP lists exactly one Rede of the person in the sitting, its quadrant differs from the Inhaltsverzeichnis on the same page for 1,038 of 51,853 Reden, and either source can be the wrong one (18/23 Heiko Maas is on 1828 D, where DIP has 1828 B).
+- **Our side:** the nine have a `page` entry with the misprinted place (`printed`) in `scripts/reviewed_units.json`.
+
 ### E23. WP 18 and 19: 30 Tagesordnungspunkte print their heading in the wrong element or paragraph class
 
 - **Status:** verified 2026-12-23 on the 813 XML files of the reference store; read by the parser since then.
