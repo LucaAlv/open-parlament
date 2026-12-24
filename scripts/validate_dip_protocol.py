@@ -33,7 +33,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Iterable, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterable, Literal, Mapping, NamedTuple
 
 import derive
 import publication_state as publication
@@ -2247,6 +2247,11 @@ def mark_presidium_markers_outside_reden(root: ET.Element) -> None:
             name.remove(role)
 
 
+#: What the parser says about an item the XML does not print as it stands: how the item came
+#: about, the label the XML gave a renamed one, and the Rede a split one opens with.
+TOP_MARKS = ("top_source", "source_top_id", "section_rede_id")
+
+
 def adopt_reden_outside_tops(root: ET.Element) -> None:
     """18/49 and 18/44 print Reden directly under ``<sitzungsverlauf>``: the source
     lost the ``<tagesordnungspunkt>`` around them. The Inhaltsverzeichnis still names
@@ -2262,7 +2267,8 @@ def adopt_reden_outside_tops(root: ET.Element) -> None:
     if verlauf is None:
         return
     for element in verlauf.iter():
-        element.attrib.pop("top_source", None)
+        for mark in TOP_MARKS:
+            element.attrib.pop(mark, None)
     if verlauf.find("rede") is None:
         return
     blocks: dict[str, list[ET.Element]] = {}
@@ -2304,6 +2310,82 @@ def adopt_reden_outside_tops(root: ET.Element) -> None:
             open_label = title
         arranged[-1].append(child)
     verlauf.extend(arranged)
+
+
+#: A chair's sentence, which the source can print in the class of a heading line (18/122).
+CHAIR_CALL = re.compile(r"(?:Liebe Kolleginnen und Kollegen, )?(?:ich rufe|wir kommen)\b", re.IGNORECASE)
+
+
+def split_sections(root: ET.Element, entries: list[dict[str, str]], sitting: str, created: set[str]) -> None:
+    """Give each debate of a ``<tagesordnungspunkt>`` that holds several an item of its own
+    (docs/source-errors.md E23), by the sitting's ``section`` entries
+    (``scripts/reviewed_units.json``): 18/30 files the budget debates of three ministries and
+    the EUFOR RCA debate under "Einzelplan 15".
+
+    An entry names the first Rede of a debate. The debate begins at the paragraph that opens
+    with the entry's words, after the last word of the Rede before: the chair's call, which
+    the XML prints at the end of that ``<rede>``, or a paragraph that stands loose in the
+    section. Everything from there on moves, in document order, into a new
+    ``<tagesordnungspunkt>`` marked ``top_source="section"``, or to the front of the next one
+    where that bears the same label and prints no heading: the XML cut one debate in two
+    (19/4). A chair's sentence printed as a heading line there is none (18/122). An entry without such words
+    renames the section its Rede opens; ``source_top_id`` keeps the label of the XML, by which
+    a replay finds the item (``replay_top_map``).
+
+    Runs after every pass that counts positions in the source. An entry whose Rede, owner or
+    words the sitting does not hold is stale and stops the run."""
+    for entry in entries:
+        rede_id = entry["rede_id"]
+        where = f"scripts/reviewed_units.json: {sitting} {rede_id} ({entry['kind']})"
+        top = next((top for top in root.findall("./sitzungsverlauf/tagesordnungspunkt")
+                    if any(rede.get("id") in (rede_id, rede_id.partition(":")[0]) for rede in top.findall("rede"))), None)
+        if top is not None:
+            split_nested_reden(top, created)  # a debate can open with a Rede printed inside the one before it
+        children = list(top) if top is not None else []
+        at = next((n for n, child in enumerate(children) if child.tag == "rede" and child.get("id") == rede_id), None)
+        if at is None:
+            raise reviewed_units.ReviewedUnitsError(f"{where}: no Rede of a TOP has this id; the entry is stale or misapplied")
+        first = children[at].find("./p[@klasse='redner']/redner")
+        owner = derive.first_redner_id(first.get("id")) if first is not None else None
+        if owner != entry["redner_id"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: owned by Redner-ID {owner}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
+        before = next((n for n in range(at - 1, -1, -1) if children[n].tag == "rede"), None)
+        if not entry["begins"]:
+            if before is not None:
+                raise reviewed_units.ReviewedUnitsError(
+                    f"{where}: without begins the entry renames the section its Rede opens, and "
+                    f"{children[before].get('id')} stands before it; the entry is stale or misapplied")
+            top.set("source_top_id", top.get("top-id") or "")
+            top.set("top-id", entry["item"])
+            continue
+        last = list(children[before]) if before is not None else []
+        owned = max((n for n, child in enumerate(last) if child.tag == "p" and child.get("klasse") == "redner"), default=-1)
+        chair = next((n for n in range(owned + 1, len(last)) if last[n].tag == "name"), len(last))
+        stretch = last[chair + 1:] + children[(before + 1 if before is not None else 0):at]
+        opens = [n for n, child in enumerate(stretch) if child.tag == "p" and elem_text(child).startswith(entry["begins"])]
+        if len(opens) != 1:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: {len(opens)} paragraphs between this Rede and the one before it begin with {entry['begins']!r}, "
+                "not one; the entry is stale or misapplied")
+        verlauf = root.find("sitzungsverlauf")
+        place = list(verlauf).index(top) + 1
+        after = verlauf[place] if place < len(verlauf) else None
+        section = ET.Element("tagesordnungspunkt", {"top-id": entry["item"], "top_source": "section", "section_rede_id": rede_id})
+        parents = {id(child): parent for parent in (top, children[before] if before is not None else None)
+                   if parent is not None for child in parent}
+        for child in stretch[opens[0]:] + children[at:]:
+            parents[id(child)].remove(child)
+            section.append(child)
+            if child.tag == "p" and (child.get("klasse") or "").startswith("T_") and CHAIR_CALL.match(elem_text(child)):
+                child.set("klasse", "J")
+        if (after is not None and after.tag == "tagesordnungspunkt" and after.get("top-id") == entry["item"]
+                and not heading_paragraphs(after)):
+            for n, child in enumerate(list(section)):  # the source cut one debate in two (19/4)
+                after.insert(n, child)
+            after.set("section_rede_id", rede_id)
+        else:
+            verlauf.insert(place, section)
 
 
 def toc_block_label(block: ET.Element) -> str:
@@ -3787,6 +3869,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
     move_misfiled_reden(root, page_entries.values(), sitting)
+    split_sections(root, [entry for entry in sitting_entries if entry["kind"] == reviewed_units.SECTION], sitting, split_parts)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
         printed_heading = heading_paragraphs(top)
         heading = joined_heading(printed_heading)
@@ -4165,7 +4248,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             {
                 "index": index,
                 "top_id": top.attrib.get("top-id"),
-                "top_source": top.get("top_source"),
+                **{mark: top.get(mark) for mark in TOP_MARKS},
                 "heading": heading,
                 "heading_paragraphs": printed_heading,
                 "question_formats": sorted(top_format.formats),
@@ -5979,7 +6062,7 @@ def xml_top_fields(top: dict[str, Any]) -> dict[str, Any]:
     built and when a cached one is re-parsed from its cached XML, so the two
     cannot disagree."""
     return {
-        **({"top_source": top["top_source"]} if top.get("top_source") else {}),
+        **{mark: top[mark] for mark in TOP_MARKS if top.get(mark)},
         "top_id": top["top_id"],
         "heading": top["heading"],
         "heading_paragraphs": [dict(p) for p in top["heading_paragraphs"]],
@@ -6143,21 +6226,31 @@ def check_xml_belongs_to_report(
         raise ValueError(f"it has no agenda item {', '.join(missing)} that the report holds")
 
 
+def source_label(item: dict[str, Any]) -> str:
+    """The ``top-id`` the XML gives an item, also where a ``section`` entry renames it."""
+    return clean_text(item.get("source_top_id") or item.get("top_id") or "")
+
+
+def replay_identity(item: dict[str, Any]) -> str:
+    """What pairs an item of a cached report with its parsed TOP: the Rede that opens a section
+    ``split_sections`` made, whose label can equal another item's, else the label of the XML."""
+    return f"section {item['section_rede_id']}" if item.get("top_source") == "section" else source_label(item)
+
+
 def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[int, dict[str, Any]]:
     """Prove one-to-one source association before changing enrichment fields."""
     old = report.get("agenda_items") or []
-    # A TOP adopted since this report was built (adopt_reden_outside_tops) has no item
-    # in it yet: reparse_report_xml adds it. Any other change to the set still refuses.
-    adopted = {clean_text(item.get("top_id") or "") for item in old if item.get("top_source")}
-    new = [top for top in parsed_xml["agenda_items"]
-           if not top.get("top_source") or clean_text(top["top_id"]) in adopted]
+    # A TOP adopted since this report was built (adopt_reden_outside_tops, split_sections) has no
+    # item in it yet: reparse_report_xml adds it. Any other change to the set still refuses.
+    adopted = {replay_identity(item) for item in old if item.get("top_source")}
+    new = [top for top in parsed_xml["agenda_items"] if not top.get("top_source") or replay_identity(top) in adopted]
     if len(old) != len(new):
         raise ValueError("agenda item set changed; reacquire the sitting report")
     remaining = list(new)
     result = {}
     for old_index, item in enumerate(old):
-        top_id = clean_text(item.get("top_id") or "")
-        candidates = [t for t in remaining if clean_text(t.get("top_id") or "") == top_id]
+        top_id = replay_identity(item)
+        candidates = [t for t in remaining if replay_identity(t) == top_id]
         if len(candidates) > 1 or not top_id:
             same_heading = [t for t in candidates if clean_text(t.get("heading") or "") == clean_text(item.get("heading") or "")]
             if len(same_heading) == 1:
@@ -6171,7 +6264,7 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
                     # Distinguish them by their neighboring source identities;
                     # source index by itself is never sufficient evidence.
                     def neighborhood(items, position):
-                        return tuple(clean_text(items[i].get("top_id") or "") if 0 <= i < len(items) else None
+                        return tuple(replay_identity(items[i]) if 0 <= i < len(items) else None
                                      for i in (position - 1, position + 1))
                     context = neighborhood(old, old_index)
                     candidates = [t for t in same_heading if neighborhood(new, new.index(t)) == context]
@@ -6189,6 +6282,88 @@ def no_api_fields() -> dict[str, Any]:
     """The ``api`` of an agenda item that matched nothing in DIP."""
     return {"positions": [], "activities_count": 0, "activities": [], "activities_first": [],
             "linked_drucksachen": [], "raw": {"positions": [], "activities": []}}
+
+
+def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]],
+               drucksachen_of: Callable[[str], list[dict[str, Any]]]) -> dict[str, Any]:
+    """The ``api`` of a parsed TOP: the sitting's DIP Vorgangspositionen and Aktivitäten that belong to
+    it by page, and for a position by Drucksache number or title too, with the Drucksachen
+    ``drucksachen_of`` knows of their Vorgänge."""
+    def numbers_of(vorgang_id: str) -> set[str]:
+        return {str(doc.get("dokumentnummer")) for doc in drucksachen_of(vorgang_id) if doc.get("dokumentnummer")}
+
+    def matches(position: dict[str, Any]) -> bool:
+        if not overlaps(top, position):
+            return False
+        # Linked numbers only (every link in the XML has a URL): a replay assigns
+        # positions again only where a section was split, so a number the TOP prints
+        # as plain text would give an online build positions that a replayed report
+        # lacks. The rule may count them once every assignment is replayed (TODOS.md,
+        # "Vote links: the Vorgang-level side of patterns B and C").
+        xml_numbers = {
+            str(doc.get("dokumentnummer"))
+            for doc in derive.printed_drucksachen(top.get("drucksachen"))
+            if doc.get("dokumentnummer") and doc.get("url")
+        }
+        if xml_numbers and xml_numbers & position_drucksache_numbers(position, numbers_of):
+            return True
+        return vote_links.title_matches(top.get("heading"), position.get("titel"))
+
+    matching_positions = [position for position in positions if matches(position)]
+    matching_activities = [activity for activity in activities if activity_in_top(activity, top)]
+    vorgang_ids = {str(position.get("vorgang_id")) for position in matching_positions if position.get("vorgang_id")}
+    vorgang_ids |= {str(linked["id"]) for position in matching_positions
+                    for linked in position.get("mitberaten") or [] if linked.get("id")}
+    linked_drucksachen = [doc for vorgang_id in sorted(vorgang_ids) for doc in drucksachen_of(vorgang_id)]
+    return {
+        "positions": [compact_position(position) for position in matching_positions],
+        "activities_count": len(matching_activities),
+        "activities": [compact_activity(activity) for activity in matching_activities],
+        "activities_first": [compact_activity(activity) for activity in matching_activities[:5]],
+        "linked_drucksachen": unique_by(linked_drucksachen, ("vorgang_id", "dokumentnummer", "url")),
+        "raw": {"positions": matching_positions, "activities": matching_activities},
+    }
+
+
+def dip_match_warnings(items: list[dict[str, Any]]) -> list[str]:
+    """What a report says about items the page matching (``api_fields``) left without records."""
+    return [text for text, holds in (
+        (NO_POSITION_WARNING, any(not item["api"]["positions"] for item in items)),
+        (NO_ACTIVITY_WARNING, any(item["xml_speech_count"] and item["api"]["activities_count"] == 0 for item in items)),
+    ) if holds]
+
+
+NO_POSITION_WARNING = "Mindestens ein XML-TOP konnte über den Seitenbereich keiner DIP-Vorgangsposition zugeordnet werden."
+NO_ACTIVITY_WARNING = "Mindestens ein XML-TOP mit Reden hatte keine passenden DIP-Aktivitäten im Seitenbereich."
+
+
+def dip_match_counts(items: list[dict[str, Any]]) -> dict[str, int]:
+    return {"tops_with_api_positions": sum(1 for item in items if item["api"]["positions"]),
+            "tops_with_api_linked_drucksachen": sum(1 for item in items if item["api"]["linked_drucksachen"])}
+
+
+def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+                        vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
+    """Give the items of a cached report (``pairs``: item, parsed TOP) their DIP records again, from the
+    records the report stores: a split leaves the items it made without any and the others with
+    those of the debates they lost. The Drucksachen of a Vorgang come from ``vorgang_drucksachen``
+    (the DIP cache) or from what the report already held of it; nothing is requested."""
+    records = report.get("api_records") or {}
+    held: dict[str, list[dict[str, Any]]] = {}
+    for item, _top in pairs:
+        for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
+            held.setdefault(str(doc.get("vorgang_id")), []).append(doc)
+
+    def drucksachen_of(vorgang_id: str) -> list[dict[str, Any]]:
+        cached = vorgang_drucksachen.get(vorgang_id)
+        return cached["drucksachen"] if cached else held.get(vorgang_id, [])
+
+    for item, top in pairs:
+        item["api"] = api_fields(top, records.get("vorgangspositionen") or [], records.get("aktivitaeten") or [], drucksachen_of)
+    items = [item for item, _top in pairs]
+    report.setdefault("validation_summary", {}).update(dip_match_counts(items))
+    report["warnings"] = dip_match_warnings(items) + [
+        warning for warning in report.get("warnings") or [] if warning not in (NO_POSITION_WARNING, NO_ACTIVITY_WARNING)]
 
 
 #: How the warnings of ``restate_unmatched_votes`` read, so a replay finds the old ones.
@@ -6230,11 +6405,14 @@ def restate_unmatched_votes(report: dict[str, Any]) -> list[dict[str, Any]]:
     return unmatched
 
 
-def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> None:
+def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
+                       vorgang_drucksachen: Mapping[str, dict[str, Any]] | None = None) -> None:
     """Replace what a cached report holds of the XML-derived fields (heading,
     Reden, Beiträge; see ``xml_top_fields``) with what the current parser reads
     from the sitting's XML, leaving every DIP-derived field
-    alone. Agenda items pair by validated source TOP identity, including repeated
+    alone, but for a sitting whose sections the reviewed list splits, renames or joins: when its
+    entries change, its items get their DIP records again (``rematch_dip_records``, with
+    ``vorgang_drucksachen``, the Vorgänge the DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
     TOP context; the existing report index remains its stable enrichment key.
 
     An AI summary cites Reden of the old parse. One whose source no longer matches
@@ -6245,12 +6423,15 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> No
     by_index = replay_top_map(report, parsed_xml)
     protocol = report.setdefault("protocol", {})
     protocol["xml_sha256"] = parsed_xml.get("xml_sha256")
+    relisted = protocol.get("reviewed_digest") != parsed_xml.get("reviewed_digest")
     protocol["reviewed_digest"] = parsed_xml.get("reviewed_digest")
     protocol["xml_header"] = parsed_xml["xml_protocol"]
     dropped = 0
     for item in report.get("agenda_items") or []:
         top = by_index.get(item.get("index"))
         if top is not None:
+            for mark in TOP_MARKS:
+                item.pop(mark, None)
             item.update(xml_top_fields(top))
             summary = item.get("llm_summary")
             if summary and (
@@ -6262,9 +6443,10 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> No
             ):
                 del item["llm_summary"]
                 dropped += 1
+    pairs = [(item, by_index[item["index"]]) for item in report.get("agenda_items") or []]
     if len(by_index) != len(parsed_xml["agenda_items"]):
         # Newly adopted TOPs: the sitting's order and numbering a fresh build gives.
-        # Their DIP fields stay empty until the sitting is acquired again.
+        # The DIP fields of one that no split made stay empty until the sitting is acquired again.
         items = {id(by_index[item["index"]]): item for item in report["agenda_items"]}
         report["agenda_items"] = [
             items.get(id(top)) or {**xml_top_fields(top), "api": no_api_fields(), "votes": []}
@@ -6273,6 +6455,9 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any]) -> No
         for item, top in zip(report["agenda_items"], parsed_xml["agenda_items"]):
             item["index"] = top["index"]
         report.setdefault("validation_summary", {})["xml_top_count"] = len(parsed_xml["agenda_items"])
+        pairs = list(zip(report["agenda_items"], parsed_xml["agenda_items"]))
+    if relisted and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
+        rematch_dip_records(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
         generation["available_top_count"] = sum(1 for item in report.get("agenda_items") or [] if item.get("llm_summary"))
@@ -6374,64 +6559,11 @@ def enrich_with_api(
             }
         return linked_drucksachen_by_vorgang[vorgang_id]["drucksachen"]
 
-    def vorgang_drucksache_numbers(vorgang_id: str) -> set[str]:
-        return {str(doc.get("dokumentnummer")) for doc in linked_drucksachen_for_vorgang(vorgang_id) if doc.get("dokumentnummer")}
-
-    def position_matches_top(position: dict[str, Any], top: dict[str, Any]) -> bool:
-        if not overlaps(top, position):
-            return False
-        # Linked numbers only (every link in the XML has a URL): a replay never
-        # assigns positions again, so a number the TOP prints as plain text would
-        # give an online build positions that a replayed report lacks. The rule
-        # may count them once the assignment can be replayed (TODOS.md, "Vote
-        # links: the Vorgang-level side of patterns B and C").
-        xml_numbers = {
-            str(doc.get("dokumentnummer"))
-            for doc in derive.printed_drucksachen(top.get("drucksachen"))
-            if doc.get("dokumentnummer") and doc.get("url")
-        }
-        if xml_numbers:
-            return bool(xml_numbers & position_drucksache_numbers(position, vorgang_drucksache_numbers)) or vote_links.title_matches(
-                top.get("heading"), position.get("titel")
-            )
-        return vote_links.title_matches(top.get("heading"), position.get("titel"))
-
     enriched_tops: list[dict[str, Any]] = []
     agenda_items = parsed_xml["agenda_items"]
     for top_index, top in enumerate(agenda_items, start=1):
-        matching_positions = [position for position in positions if position_matches_top(position, top)]
-        matching_activities = [activity for activity in activities if activity_in_top(activity, top)]
-
-        linked_drucksachen: list[dict[str, Any]] = []
-        vorgang_ids = {str(position.get("vorgang_id")) for position in matching_positions if position.get("vorgang_id")}
-        for position in matching_positions:
-            for linked in position.get("mitberaten") or []:
-                if linked.get("id"):
-                    vorgang_ids.add(str(linked["id"]))
-
-        for vorgang_id in sorted(vorgang_ids):
-            linked_drucksachen.extend(linked_drucksachen_for_vorgang(vorgang_id))
-
-        linked_drucksachen = unique_by(linked_drucksachen, ("vorgang_id", "dokumentnummer", "url"))
-
-        enriched_tops.append(
-            {
-                "index": top["index"],
-                **xml_top_fields(top),
-                "api": {
-                    "positions": [compact_position(position) for position in matching_positions],
-                    "activities_count": len(matching_activities),
-                    "activities": [compact_activity(activity) for activity in matching_activities],
-                    "activities_first": [compact_activity(activity) for activity in matching_activities[:5]],
-                    "linked_drucksachen": linked_drucksachen,
-                    "raw": {
-                        "positions": matching_positions,
-                        "activities": matching_activities,
-                    },
-                },
-                "votes": [],
-            }
-        )
+        enriched_tops.append({"index": top["index"], **xml_top_fields(top),
+                              "api": api_fields(top, positions, activities, linked_drucksachen_for_vorgang), "votes": []})
         if progress and (top_index % 10 == 0 or top_index == len(agenda_items)):
             progress(f"Enriched agenda items: {top_index}/{len(agenda_items)}.")
 
@@ -6474,11 +6606,7 @@ def enrich_with_api(
                 f"({len(person_records)} fetched, {len(person_fetch_errors)} failed)."
             )
 
-    warnings: list[str] = []
-    if any(not top["api"]["positions"] for top in enriched_tops):
-        warnings.append("Mindestens ein XML-TOP konnte über den Seitenbereich keiner DIP-Vorgangsposition zugeordnet werden.")
-    if any(top["xml_speech_count"] and top["api"]["activities_count"] == 0 for top in enriched_tops):
-        warnings.append("Mindestens ein XML-TOP mit Reden hatte keine passenden DIP-Aktivitäten im Seitenbereich.")
+    warnings = dip_match_warnings(enriched_tops)
     if len(activities) >= 100:
         warnings.append("Die Zahl der Aktivitäten überschritt eine API-Seite; Cursor-Paginierung wurde verwendet.")
     # Which TOPs each listed vote belongs to: one rule (vote_links), here and on
@@ -6773,8 +6901,6 @@ def build_report(
     if args.limit_tops is not None:
         agenda_items = agenda_items[: args.limit_tops]
 
-    tops_with_api_positions = sum(1 for top in enrichment["agenda_items"] if top["api"]["positions"])
-    tops_with_api_drucksachen = sum(1 for top in enrichment["agenda_items"] if top["api"]["linked_drucksachen"])
     acquisition = enrichment.get("acquisition")
     if not acquisition:
         # enrich_with_api always reports its own vote acquisition. Without one,
@@ -6817,8 +6943,7 @@ def build_report(
         "validation_summary": {
             "xml_top_count": len(parsed_xml["agenda_items"]),
             **contribution_summary(parsed_xml["agenda_items"], parsed_xml.get("sitting_contributions")),
-            "tops_with_api_positions": tops_with_api_positions,
-            "tops_with_api_linked_drucksachen": tops_with_api_drucksachen,
+            **dip_match_counts(enrichment["agenda_items"]),
             **enrichment["api_totals"],
             **cut_keys,
         },

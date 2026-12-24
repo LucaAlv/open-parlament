@@ -1,0 +1,1128 @@
+<?xml version='1.0' encoding='utf-8'?>
+<dbtplenarprotokoll wahlperiode="18" sitzung-nr="26" sitzung-datum="03.04.2014" sitzung-start-uhrzeit="9:00" sitzung-ende-uhrzeit="22:19" sitzung-naechste-datum="04.04.2014" start-seitennr="2001">
+  <vorspann>
+    <kopfdaten>
+      <plenarprotokoll-nummer>Plenarprotokoll <wahlperiode>18</wahlperiode>/<sitzungsnr>26</sitzungsnr></plenarprotokoll-nummer>
+      <herausgeber>Deutscher Bundestag</herausgeber>
+      <berichtart>Stenografischer Bericht</berichtart>
+      <sitzungstitel><sitzungsnr>26</sitzungsnr>. Sitzung</sitzungstitel>
+      <veranstaltungsdaten><ort>Berlin</ort>, <datum date="3.04.2014">Donnerstag, den 3. April 2014</datum></veranstaltungsdaten>
+    </kopfdaten>
+    <inhaltsverzeichnis>
+      <ivz-titel>Inhalt:</ivz-titel>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Glückwünsche zum Geburtstag des Abgeordneten Eckhardt Rehberg </ivz-eintrag-inhalt>
+        <a href="S2001" typ="druckseitennummer"><seite>2001</seite> <seitenbereich>A</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Wahl des Abgeordneten Michael Roth (Heringen) als Mitglied des Kuratoriums der Stiftung Denkmal für die ermordeten Juden Europas </ivz-eintrag-inhalt>
+        <a href="S2001" typ="druckseitennummer"><seite>2001</seite> <seitenbereich>B</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Wahl der Abgeordneten Birgit Kömpel als Mitglied des Beirats der Schlichtungsstelle für den öffentlichen Personenverkehr </ivz-eintrag-inhalt>
+        <a href="S2001" typ="druckseitennummer"><seite>2001</seite> <seitenbereich>B</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Erweiterung und Abwicklung der Tagesordnung </ivz-eintrag-inhalt>
+        <a href="S2001" typ="druckseitennummer"><seite>2001</seite> <seitenbereich>B</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Absetzung des Tagesordnungspunktes 20 </ivz-eintrag-inhalt>
+        <a href="S2002" typ="druckseitennummer"><seite>2002</seite> <seitenbereich>A</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Nachträgliche Ausschussüberweisung </ivz-eintrag-inhalt>
+        <a href="S2002" typ="druckseitennummer"><seite>2002</seite> <seitenbereich>A</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 3:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes über Leistungsverbesserungen in der gesetzlichen Rentenversicherung – (RV-Leistungsverbesserungsgesetz) Drucksache 18/909 </ivz-eintrag-inhalt>
+          <a href="S2002" typ="druckseitennummer"><seite>2002</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003196"><name><vorname>Andrea</vorname><nachname>Nahles</nachname><fraktion>SPD</fraktion></name></redner>Andrea Nahles, Bundesministerin BMAS </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600100" pnr="2002" div="B">
+            <a href="S2002" typ="druckseitennummer"><seite>2002</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004012"><name><vorname>Matthias W.</vorname><nachname>Birkwald</nachname><fraktion>DIE LINKE</fraktion></name></redner>Matthias W. Birkwald (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600200" pnr="2004" div="A">
+            <a href="S2004" typ="druckseitennummer"><seite>2004</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003839"><name><vorname>Karl</vorname><nachname>Schiewerling</nachname><fraktion>CDU/CSU</fraktion></name></redner>Karl Schiewerling (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600300" pnr="2005" div="D">
+            <a href="S2005" typ="druckseitennummer"><seite>2005</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003132"><name><vorname>Katrin</vorname><nachname>Göring-Eckardt</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Katrin Göring-Eckardt (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600400" pnr="2007" div="C">
+            <a href="S2007" typ="druckseitennummer"><seite>2007</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Karl Schiewerling (CDU/CSU) ( § 30 GO) </ivz-eintrag-inhalt>
+          <a href="S2009" typ="druckseitennummer"><seite>2009</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003434"><name><titel>Dr.</titel><vorname>Carola</vorname><nachname>Reimann</nachname><fraktion>SPD</fraktion></name></redner>Dr. Carola Reimann (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600500" pnr="2009" div="C">
+            <a href="S2009" typ="druckseitennummer"><seite>2009</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003869"><name><vorname>Sabine</vorname><nachname>Zimmermann</nachname><ortszusatz>(Zwickau)</ortszusatz><fraktion>DIE LINKE</fraktion></name></redner>Sabine Zimmermann (Zwickau) (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600600" pnr="2010" div="D">
+            <a href="S2010" typ="druckseitennummer"><seite>2010</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003255"><name><vorname>Peter</vorname><nachname>Weiß</nachname><ortszusatz>(Emmendingen)</ortszusatz><fraktion>CDU/CSU</fraktion></name></redner>Peter Weiß (Emmendingen) (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600700" pnr="2011" div="D">
+            <a href="S2011" typ="druckseitennummer"><seite>2011</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003578"><name><vorname>Markus</vorname><nachname>Kurth</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Markus Kurth (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600800" pnr="2013" div="A">
+            <a href="S2013" typ="druckseitennummer"><seite>2013</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002812"><name><vorname>Max</vorname><nachname>Straubinger</nachname><fraktion>CDU/CSU</fraktion></name></redner>Max Straubinger (CDU/CSU) </ivz-eintrag-inhalt>
+          <a href="S2013" typ="druckseitennummer"><seite>2013</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003753"><name><vorname>Klaus</vorname><nachname>Ernst</nachname><fraktion>DIE LINKE</fraktion></name></redner>Klaus Ernst (DIE LINKE) </ivz-eintrag-inhalt>
+          <a href="S2014" typ="druckseitennummer"><seite>2014</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003804"><name><vorname>Katja</vorname><nachname>Mast</nachname><fraktion>SPD</fraktion></name></redner>Katja Mast (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802600900" pnr="2015" div="B">
+            <a href="S2015" typ="druckseitennummer"><seite>2015</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004169"><name><vorname>Stephan</vorname><nachname>Stracke</nachname><fraktion>CDU/CSU</fraktion></name></redner>Stephan Stracke (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601000" pnr="2016" div="A">
+            <a href="S2016" typ="druckseitennummer"><seite>2016</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004389"><name><titel>Dr.</titel><vorname>Martin</vorname><nachname>Rosemann</nachname><fraktion>SPD</fraktion></name></redner>Dr. Martin Rosemann (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601100" pnr="2017" div="C">
+            <a href="S2017" typ="druckseitennummer"><seite>2017</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004398"><name><vorname>Jana</vorname><nachname>Schimke</nachname><fraktion>CDU/CSU</fraktion></name></redner>Jana Schimke (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601200" pnr="2018" div="B">
+            <a href="S2018" typ="druckseitennummer"><seite>2018</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004401"><name><vorname>Dagmar</vorname><nachname>Schmidt</nachname><ortszusatz>(Wetzlar)</ortszusatz><fraktion>SPD</fraktion></name></redner>Dagmar Schmidt (Wetzlar) (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601300" pnr="2019" div="A">
+            <a href="S2019" typ="druckseitennummer"><seite>2019</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004192"><name><titel>Dr.</titel><vorname>Matthias</vorname><nachname>Zimmer</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Matthias Zimmer (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601400" pnr="2019" div="C">
+            <a href="S2019" typ="druckseitennummer"><seite>2019</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004415"><name><vorname>Albert</vorname><nachname>Stegemann</nachname><fraktion>CDU/CSU</fraktion></name></redner>Albert Stegemann (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601500" pnr="2020" div="D">
+            <a href="S2020" typ="druckseitennummer"><seite>2020</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004450"><name><vorname>Tobias</vorname><nachname>Zech</nachname><fraktion>CDU/CSU</fraktion></name></redner>Tobias Zech (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601600" pnr="2022" div="A">
+            <a href="S2022" typ="druckseitennummer"><seite>2022</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 4:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Durchführung der Direktzahlungen an Inhaber landwirtschaftlicher Betriebe im Rahmen von Stützungsregelungen der Gemeinsamen Agrarpolitik (Direktzahlungen-Durchführungsgesetz – DirektZahlDurchfG) Drucksache 18/908 </ivz-eintrag-inhalt>
+          <a href="S2022" typ="druckseitennummer"><seite>2022</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002003"><name><vorname>Christian</vorname><nachname>Schmidt</nachname><ortszusatz>(Fürth)</ortszusatz><fraktion>CDU/CSU</fraktion></name></redner>Christian Schmidt, Bundesminister BMEL </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601700" pnr="2023" div="B">
+            <a href="S2023" typ="druckseitennummer"><seite>2023</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003853"><name><titel>Dr.</titel><vorname>Kirsten</vorname><nachname>Tackmann</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Kirsten Tackmann (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601800" pnr="2025" div="C">
+            <a href="S2025" typ="druckseitennummer"><seite>2025</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002823"><name><vorname>Ute</vorname><nachname>Vogt</nachname><fraktion>SPD</fraktion></name></redner>Ute Vogt (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802601900" pnr="2026" div="D">
+            <a href="S2026" typ="druckseitennummer"><seite>2026</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002680"><name><vorname>Ulrike</vorname><nachname>Höfken</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Ulrike Höfken, Staatsministerin (Rheinland-Pfalz) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602000" pnr="2028" div="B">
+            <a href="S2028" typ="druckseitennummer"><seite>2028</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003514"><name><vorname>Gitta</vorname><nachname>Connemann</nachname><fraktion>CDU/CSU</fraktion></name></redner>Gitta Connemann (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602100" pnr="2029" div="B">
+            <a href="S2029" typ="druckseitennummer"><seite>2029</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004215"><name><vorname>Harald</vorname><nachname>Ebner</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Harald Ebner (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <a href="S2030" typ="druckseitennummer"><seite>2030</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004324"><name><vorname>Kerstin</vorname><nachname>Kassner</nachname><fraktion>DIE LINKE</fraktion></name></redner>Kerstin Kassner (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602200" pnr="2031" div="C">
+            <a href="S2031" typ="druckseitennummer"><seite>2031</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004444"><name><vorname>Dirk</vorname><nachname>Wiese</nachname><fraktion>SPD</fraktion></name></redner>Dirk Wiese (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602300" pnr="2032" div="C">
+            <a href="S2032" typ="druckseitennummer"><seite>2032</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003604"><name><vorname>Friedrich</vorname><nachname>Ostendorff</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Friedrich Ostendorff (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602400" pnr="2034" div="C">
+            <a href="S2034" typ="druckseitennummer"><seite>2034</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004269"><name><vorname>Hermann</vorname><nachname>Färber</nachname><fraktion>CDU/CSU</fraktion></name></redner>Hermann Färber (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602500" pnr="2035" div="D">
+            <a href="S2035" typ="druckseitennummer"><seite>2035</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004107"><name><vorname>Hans-Georg</vorname><nachname>Marwitz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Hans-Georg von der Marwitz (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602600" pnr="2037" div="C">
+            <a href="S2037" typ="druckseitennummer"><seite>2037</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003054"><name><vorname>Willi</vorname><nachname>Brase</nachname><fraktion>SPD</fraktion></name></redner>Willi Brase (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602700" pnr="2039" div="D">
+            <a href="S2039" typ="druckseitennummer"><seite>2039</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003596"><name><vorname>Marlene</vorname><nachname>Mortler</nachname><fraktion>CDU/CSU</fraktion></name></redner>Marlene Mortler (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602800" pnr="2041" div="D">
+            <a href="S2041" typ="druckseitennummer"><seite>2041</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 5:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Beratung des Antrags der Abgeordneten Dr. Rosemarie Hein, Diana Golze, Matthias W. Birkwald, weiterer Abgeordneter und der Fraktion DIE LINKE: Kooperationsverbot abschaffen – Gemeinschaftsaufgabe Bildung im Grundgesetz verankern Drucksache 18/588 </ivz-eintrag-inhalt>
+          <a href="S2042" typ="druckseitennummer"><seite>2042</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004053"><name><titel>Dr.</titel><vorname>Rosemarie</vorname><nachname>Hein</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Rosemarie Hein (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802602900" pnr="2043" div="A">
+            <a href="S2043" typ="druckseitennummer"><seite>2043</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003597"><name><vorname>Stefan</vorname><nachname>Müller</nachname><ortszusatz>(Erlangen)</ortszusatz><fraktion>CDU/CSU</fraktion></name></redner>Stefan Müller, Parl. Staatssekretär BMBF </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603000" pnr="2044" div="D">
+            <a href="S2044" typ="druckseitennummer"><seite>2044</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003756"><name><vorname>Kai</vorname><nachname>Gehring</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Kai Gehring (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603100" pnr="2046" div="A">
+            <a href="S2046" typ="druckseitennummer"><seite>2046</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003211"><name><titel>Dr.</titel><vorname>Ernst Dieter</vorname><nachname>Rossmann</nachname><fraktion>SPD</fraktion></name></redner>Dr. Ernst Dieter Rossmann (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603200" pnr="2047" div="A">
+            <a href="S2047" typ="druckseitennummer"><seite>2047</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004143"><name><vorname>Tankred</vorname><nachname>Schipanski</nachname><fraktion>CDU/CSU</fraktion></name></redner>Tankred Schipanski (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603300" pnr="2048" div="B">
+            <a href="S2048" typ="druckseitennummer"><seite>2048</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004360"><name><vorname>Özcan</vorname><nachname>Mutlu</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Özcan Mutlu (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603400" pnr="2049" div="B">
+            <a href="S2049" typ="druckseitennummer"><seite>2049</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003630"><name><vorname>Swen</vorname><nachname>Schulz</nachname><ortszusatz>(Spandau)</ortszusatz><fraktion>SPD</fraktion></name></redner>Swen Schulz (Spandau) (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603500" pnr="2050" div="B">
+            <a href="S2050" typ="druckseitennummer"><seite>2050</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004251"><name><vorname>Sybille</vorname><nachname>Benning</nachname><fraktion>CDU/CSU</fraktion></name></redner>Sybille Benning (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603600" pnr="2051" div="C">
+            <a href="S2051" typ="druckseitennummer"><seite>2051</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004381"><name><vorname>Martin</vorname><nachname>Rabanus</nachname><fraktion>SPD</fraktion></name></redner>Martin Rabanus (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603700" pnr="2052" div="D">
+            <a href="S2052" typ="druckseitennummer"><seite>2052</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004260"><name><vorname>Alexandra</vorname><nachname>Dinges-Dierig</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alexandra Dinges-Dierig (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603800" pnr="2053" div="D">
+            <a href="S2053" typ="druckseitennummer"><seite>2053</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004316"><name><vorname>Xaver</vorname><nachname>Jung</nachname><fraktion>CDU/CSU</fraktion></name></redner>Xaver Jung (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802603900" pnr="2055" div="A">
+            <a href="S2055" typ="druckseitennummer"><seite>2055</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 22:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>a) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Durchführung der Verordnung (EU) Nr. 1215/2012 sowie zur Änderung sonstiger Vorschriften Drucksache 18/823 </ivz-eintrag-inhalt>
+          <a href="S2056" typ="druckseitennummer"><seite>2056</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>b) Beratung des Antrags der Abgeordneten Uwe Kekeritz, Friedrich Ostendorff, Claudia Roth (Augsburg), weiterer Abgeordneter und der Fraktion BÜNDNIS 90/ DIE GRÜNEN: Weltagrarbericht jetzt unterzeichnen Drucksache 18/979 </ivz-eintrag-inhalt>
+          <a href="S2056" typ="druckseitennummer"><seite>2056</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 23:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>a) Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zum Vorschlag für einen Beschluss des Rates zur Aufhebung des Beschlusses 2007/124/EG, Euratom des Rates Drucksachen 18/824, 18/992 </ivz-eintrag-inhalt>
+          <a href="S2056" typ="druckseitennummer"><seite>2056</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>b)–f) Beratung der Beschlussempfehlungen des Petitionsausschusses: Sammelübersichten 28, 29, 30, 31 und 32 zu Petitionen Drucksachen 18/858, 18/859, 18/860,18/861, 18/862 </ivz-eintrag-inhalt>
+          <a href="S2056" typ="druckseitennummer"><seite>2056</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 6:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>– Beratung der Beschlussempfehlung und des Berichts des Auswärtigen Ausschusses zu dem Antrag der Bundesregierung: Beteiligung bewaffneter deutscher Streitkräfte an der EU-geführten Ausbildungsmission EUTM Somalia auf Grundlage des Ersuchens der somalischen Regierung mit Schreiben vom 27. November 2012 und 11. Januar 2013 sowie der Beschlüsse des Rates der Europäischen Union 2010/96/GASP vom 15. Februar 2010 und 2013/44/GASP vom 22. Januar 2013 in Verbindung mit der Resolution 1872 (2009) des Sicherheitsrates der Vereinten Nationen Drucksachen 18/857, 18/994 </ivz-eintrag-inhalt>
+          <a href="S2057" typ="druckseitennummer"><seite>2057</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>– Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung Drucksache 18/995 </ivz-eintrag-inhalt>
+          <a href="S2057" typ="druckseitennummer"><seite>2057</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002655"><name><vorname>Dagmar</vorname><nachname>Freitag</nachname><fraktion>SPD</fraktion></name></redner>Dagmar Freitag (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604000" pnr="2057" div="C">
+            <a href="S2057" typ="druckseitennummer"><seite>2057</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Sevim Da g delen (DIE LINKE) </ivz-eintrag-inhalt>
+          <a href="S2058" typ="druckseitennummer"><seite>2058</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003810"><name><vorname>Philipp</vorname><nachname>Mißfelder</nachname><fraktion>CDU/CSU</fraktion></name></redner>Philipp Mißfelder (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604100" pnr="2059" div="D">
+            <a href="S2059" typ="druckseitennummer"><seite>2059</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004106"><name><vorname>Agnieszka</vorname><nachname>Brugger</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Agnieszka Brugger (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604200" pnr="2061" div="A">
+            <a href="S2061" typ="druckseitennummer"><seite>2061</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004303"><name><vorname>Thomas</vorname><nachname>Hitschler</nachname><fraktion>SPD</fraktion></name></redner>Thomas Hitschler (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604300" pnr="2062" div="A">
+            <a href="S2062" typ="druckseitennummer"><seite>2062</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11000240"><name><vorname>Klaus</vorname><nachname>Brähmig</nachname><fraktion>CDU/CSU</fraktion></name></redner>Klaus Brähmig (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604400" pnr="2063" div="B">
+            <a href="S2063" typ="druckseitennummer"><seite>2063</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004249"><name><vorname>Julia</vorname><nachname>Bartz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Julia Bartz (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604500" pnr="2064" div="B">
+            <a href="S2064" typ="druckseitennummer"><seite>2064</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Namentliche Abstimmung </ivz-eintrag-inhalt>
+          <a href="S2065" typ="druckseitennummer"><seite>2065</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Ergebnis </ivz-eintrag-inhalt>
+          <a href="S2067" typ="druckseitennummer"><seite>2067</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 7:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>a) Beratung der Beschlussempfehlung und des Berichts des Ausschusses für Wahlprüfung, Immunität und Geschäftsordnung zu dem Antrag der Fraktionen der CDU/ CSU und SPD: Änderung der Geschäftsordnung zur besonderen Anwendung der Minderheitenrechte in der 18. Wahlperiode Drucksachen 18/481, 18/997 </ivz-eintrag-inhalt>
+          <a href="S2065" typ="druckseitennummer"><seite>2065</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>b) Zweite und dritte Beratung des von den Fraktionen BÜNDNIS 90/DIE GRÜNEN und DIE LINKE eingebrachten Entwurfs eines Gesetzes zur Sicherung der Oppositionsrechte in der 18. Wahlperiode des Deutschen Bundestages Drucksachen 18/380, 18/997 </ivz-eintrag-inhalt>
+          <a href="S2065" typ="druckseitennummer"><seite>2065</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>c) Zweite und dritte Beratung des von der Fraktion DIE LINKE eingebrachten Entwurfs eines … Gesetzes zur Änderung des Grundgesetzes (Artikel 23, 39, 44, 45a, 93) Drucksachen 18/838, 18/997 </ivz-eintrag-inhalt>
+          <a href="S2065" typ="druckseitennummer"><seite>2065</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>d) Beratung der Beschlussempfehlung und des Berichts des Ausschusses für Wahlprüfung, Immunität und Geschäftsordnung zu dem Antrag der Fraktionen BÜNDNIS 90/DIE GRÜNEN und DIE LINKE: Änderung der Geschäftsordnung des Deutschen Bundestages zwecks Sicherung der Minderheitenrechte der Opposition im 18. Deutschen Bundestag Drucksachen 18/379, 18/997 </ivz-eintrag-inhalt>
+          <a href="S2065" typ="druckseitennummer"><seite>2065</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003562"><name><vorname>Bernhard</vorname><nachname>Kaster</nachname><fraktion>CDU/CSU</fraktion></name></redner>Bernhard Kaster (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604600" pnr="2065" div="D">
+            <a href="S2065" typ="druckseitennummer"><seite>2065</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003848"><name><titel>Dr.</titel><vorname>Petra</vorname><nachname>Sitte</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Petra Sitte (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604700" pnr="2069" div="B">
+            <a href="S2069" typ="druckseitennummer"><seite>2069</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002273"><name><vorname>Hans-Christian</vorname><nachname>Ströbele</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Hans-Christian Ströbele (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <a href="S2070" typ="druckseitennummer"><seite>2070</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003167"><name><vorname>Christine</vorname><nachname>Lambrecht</nachname><fraktion>SPD</fraktion></name></redner>Christine Lambrecht (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604800" pnr="2072" div="A">
+            <a href="S2072" typ="druckseitennummer"><seite>2072</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003764"><name><vorname>Britta</vorname><nachname>Haßelmann</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Britta Haßelmann (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802604900" pnr="2073" div="B">
+            <a href="S2073" typ="druckseitennummer"><seite>2073</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004182"><name><titel>Dr.</titel><vorname>Johann</vorname><nachname>Wadephul</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Johann Wadephul (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605000" pnr="2074" div="A">
+            <a href="S2074" typ="druckseitennummer"><seite>2074</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003848"><name><titel>Dr.</titel><vorname>Petra</vorname><nachname>Sitte</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Petra Sitte (DIE LINKE) </ivz-eintrag-inhalt>
+          <a href="S2075" typ="druckseitennummer"><seite>2075</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004067"><name><vorname>Katja</vorname><nachname>Keul</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Katja Keul (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605100" pnr="2076" div="C">
+            <a href="S2076" typ="druckseitennummer"><seite>2076</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004247"><name><titel>Dr.</titel><vorname>Katarina</vorname><nachname>Barley</nachname><fraktion>SPD</fraktion></name></redner>Dr. Katarina Barley (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605200" pnr="2077" div="C">
+            <a href="S2077" typ="druckseitennummer"><seite>2077</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004185"><name><vorname>Halina</vorname><nachname>Wawzyniak</nachname><fraktion>DIE LINKE</fraktion></name></redner>Halina Wawzyniak (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605300" pnr="2078" div="D">
+            <a href="S2078" typ="druckseitennummer"><seite>2078</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004294"><name><titel>Dr.</titel><vorname>Stefan</vorname><nachname>Heck</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Stefan Heck (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605400" pnr="2079" div="A">
+            <a href="S2079" typ="druckseitennummer"><seite>2079</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004270"><name><titel>Dr.</titel><vorname>Johannes</vorname><nachname>Fechner</nachname><fraktion>SPD</fraktion></name></redner>Dr. Johannes Fechner (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605500" pnr="2080" div="B">
+            <a href="S2080" typ="druckseitennummer"><seite>2080</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003541"><name><vorname>Michael</vorname><nachname>Grosse-Brömer</nachname><fraktion>CDU/CSU</fraktion></name></redner>Michael Grosse-Brömer (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605600" pnr="2081" div="C">
+            <a href="S2081" typ="druckseitennummer"><seite>2081</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag><ivz-eintrag-inhalt>Namentliche Abstimmungen </ivz-eintrag-inhalt><a href="S2082" typ="druckseitennummer"><seite>2082</seite> <seitenbereich>C</seitenbereich></a>, <a href="S2082" typ="druckseitennummer"><seite>2082</seite> <seitenbereich>D</seitenbereich></a></ivz-eintrag>
+        <ivz-eintrag><ivz-eintrag-inhalt>Ergebnisse </ivz-eintrag-inhalt><a href="S2085" typ="druckseitennummer"><seite>2085</seite> <seitenbereich>C</seitenbereich></a>, <a href="S2087" typ="druckseitennummer"><seite>2087</seite> <seitenbereich>B</seitenbereich></a></ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 8:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Ersten Gesetzes zur Änderung des Arbeitnehmer-Entsendegesetzes Drucksache 18/910 </ivz-eintrag-inhalt>
+          <a href="S2083" typ="druckseitennummer"><seite>2083</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003162"><name><vorname>Anette</vorname><nachname>Kramme</nachname><fraktion>SPD</fraktion></name></redner>Anette Kramme, Parl. Staatssekretärin BMAS </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605700" pnr="2083" div="B">
+            <a href="S2083" typ="druckseitennummer"><seite>2083</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003869"><name><vorname>Sabine</vorname><nachname>Zimmermann</nachname><ortszusatz>(Zwickau)</ortszusatz><fraktion>DIE LINKE</fraktion></name></redner>Sabine Zimmermann (Zwickau) (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605800" pnr="2084" div="A">
+            <a href="S2084" typ="druckseitennummer"><seite>2084</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003839"><name><vorname>Karl</vorname><nachname>Schiewerling</nachname><fraktion>CDU/CSU</fraktion></name></redner>Karl Schiewerling (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802605900" pnr="2090" div="A">
+            <a href="S2090" typ="druckseitennummer"><seite>2090</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004181"><name><vorname>Kathrin</vorname><nachname>Vogler</nachname><fraktion>DIE LINKE</fraktion></name></redner>Kathrin Vogler (DIE LINKE) </ivz-eintrag-inhalt>
+          <a href="S2090" typ="druckseitennummer"><seite>2090</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004117"><name><vorname>Beate</vorname><nachname>Müller-Gemmeke</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Beate Müller-Gemmeke (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606000" pnr="2092" div="A">
+            <a href="S2092" typ="druckseitennummer"><seite>2092</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004392"><name><vorname>Bernd</vorname><nachname>Rützel</nachname><fraktion>SPD</fraktion></name></redner>Bernd Rützel (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606100" pnr="2093" div="A">
+            <a href="S2093" typ="druckseitennummer"><seite>2093</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004365"><name><vorname>Wilfried</vorname><nachname>Oellers</nachname><fraktion>CDU/CSU</fraktion></name></redner>Wilfried Oellers (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606200" pnr="2093" div="D">
+            <a href="S2093" typ="druckseitennummer"><seite>2093</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004388"><name><vorname>Dennis</vorname><nachname>Rohde</nachname><fraktion>SPD</fraktion></name></redner>Dennis Rohde (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606300" pnr="2094" div="D">
+            <a href="S2094" typ="druckseitennummer"><seite>2094</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002940"><name><vorname>Matthäus</vorname><nachname>Strebl</nachname><fraktion>CDU/CSU</fraktion></name></redner>Matthäus Strebl (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606400" pnr="2095" div="B">
+            <a href="S2095" typ="druckseitennummer"><seite>2095</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 9:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Beratung des Antrags der Abgeordneten Britta Haßelmann, Kerstin Andreae, Dr. Thomas Gambke, weiterer Abgeordneter und der Fraktion BÜNDNIS 90/DIE GRÜNEN: Eine Milliarde Euro Entlastung für Kommunen im Jahr 2014 umsetzen Drucksache 18/975 </ivz-eintrag-inhalt>
+          <a href="S2096" typ="druckseitennummer"><seite>2096</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003764"><name><vorname>Britta</vorname><nachname>Haßelmann</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Britta Haßelmann (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606500" pnr="2096" div="C">
+            <a href="S2096" typ="druckseitennummer"><seite>2096</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Dr. André Berghegger (CDU/CSU) </ivz-eintrag-inhalt>
+          <a href="S2097" typ="druckseitennummer"><seite>2097</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004324"><name><vorname>Kerstin</vorname><nachname>Kassner</nachname><fraktion>DIE LINKE</fraktion></name></redner>Kerstin Kassner (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606600" pnr="2099" div="A">
+            <a href="S2099" typ="druckseitennummer"><seite>2099</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004258"><name><vorname>Bernhard</vorname><nachname>Daldrup</nachname><fraktion>SPD</fraktion></name></redner>Bernhard Daldrup (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606700" pnr="2099" div="D">
+            <a href="S2099" typ="druckseitennummer"><seite>2099</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003578"><name><vorname>Markus</vorname><nachname>Kurth</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Markus Kurth (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <a href="S2100" typ="druckseitennummer"><seite>2100</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003784"><name><vorname>Alois</vorname><nachname>Karl</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alois Karl (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606800" pnr="2102" div="B">
+            <a href="S2102" typ="druckseitennummer"><seite>2102</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003157"><name><vorname>Johannes</vorname><nachname>Kahrs</nachname><fraktion>SPD</fraktion></name></redner>Johannes Kahrs (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802606900" pnr="2103" div="C">
+            <a href="S2103" typ="druckseitennummer"><seite>2103</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003784"><name><vorname>Alois</vorname><nachname>Karl</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alois Karl (CDU/CSU) </ivz-eintrag-inhalt>
+          <a href="S2103" typ="druckseitennummer"><seite>2103</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003801"><name><vorname>Ingbert</vorname><nachname>Liebing</nachname><fraktion>CDU/CSU</fraktion></name></redner>Ingbert Liebing (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607000" pnr="2105" div="C">
+            <a href="S2105" typ="druckseitennummer"><seite>2105</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 10:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Unterrichtung durch die Bundesregierung: Tätigkeitsbericht 2012/2013 der Bundesnetzagentur – Telekommunikation </ivz-eintrag-inhalt>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>mit </ivz-eintrag-inhalt>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Sondergutachten der Monopolkommission – Telekommunikation 2013: Vielfalt auf den Märkten erhalten Drucksache 18/209 </ivz-eintrag-inhalt>
+          <a href="S2107" typ="druckseitennummer"><seite>2107</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002622"><name><vorname>Klaus</vorname><nachname>Barthel</nachname><fraktion>SPD</fraktion></name></redner>Klaus Barthel (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607100" pnr="2107" div="A">
+            <a href="S2107" typ="druckseitennummer"><seite>2107</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004007"><name><vorname>Herbert</vorname><nachname>Behrens</nachname><fraktion>DIE LINKE</fraktion></name></redner>Herbert Behrens (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607200" pnr="2109" div="B">
+            <a href="S2109" typ="druckseitennummer"><seite>2109</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004264"><name><vorname>Hansjörg</vorname><nachname>Durz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Hansjörg Durz (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607300" pnr="2110" div="B">
+            <a href="S2110" typ="druckseitennummer"><seite>2110</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004263"><name><vorname>Katharina</vorname><nachname>Dröge</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Katharina Dröge (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607400" pnr="2112" div="A">
+            <a href="S2112" typ="druckseitennummer"><seite>2112</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004061"><name><vorname>Thomas</vorname><nachname>Jarzombek</nachname><fraktion>CDU/CSU</fraktion></name></redner>Thomas Jarzombek (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607500" pnr="2113" div="B">
+            <a href="S2113" typ="druckseitennummer"><seite>2113</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 11:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Herbert Behrens, Dr. Gregor Gysi, Caren Lay, weiterer Abgeordneter und der Fraktion DIE LINKE: Nachtruhe am Flughafen Berlin-Brandenburg sicherstellen – Antrag des Landes Brandenburg unterstützen Drucksache 18/971 </ivz-eintrag-inhalt>
+          <a href="S2114" typ="druckseitennummer"><seite>2114</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004122"><name><vorname>Thomas</vorname><nachname>Nord</nachname><fraktion>DIE LINKE</fraktion></name></redner>Thomas Nord (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607600" pnr="2115" div="A">
+            <a href="S2115" typ="druckseitennummer"><seite>2115</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004189"><name><vorname>Peter</vorname><nachname>Wichtel</nachname><fraktion>CDU/CSU</fraktion></name></redner>Peter Wichtel (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607700" pnr="2116" div="B">
+            <a href="S2116" typ="druckseitennummer"><seite>2116</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004085"><name><vorname>Stephan</vorname><nachname>Kühn</nachname><ortszusatz>(Dresden)</ortszusatz><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Stephan Kühn (Dresden) (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607800" pnr="2117" div="C">
+            <a href="S2117" typ="druckseitennummer"><seite>2117</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802607900" pnr="2119" div="A">
+            <a href="S2119" typ="druckseitennummer"><seite>2119</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004281"><name><vorname>Klaus-Dieter</vorname><nachname>Gröhler</nachname><fraktion>CDU/CSU</fraktion></name></redner>Klaus-Dieter Gröhler (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608000" pnr="2120" div="D">
+            <a href="S2120" typ="druckseitennummer"><seite>2120</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Zusatztagesordnungspunkt 2:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Stephan Mayer (Altötting), Armin Schuster (Weil am Rhein), Clemens Binninger, weiterer Abgeordneter und der Fraktion der CDU/CSU sowie der Abgeordneten Dr. Lars Castellucci, Gabriele Fograscher, Uli Grötsch, weiterer Abgeordneter und der Fraktion der SPD: Herstellung des Einvernehmens des Deutschen Bundestages mit der Bestellung des Instituts für Gesetzesfolgenabschätzung und Evaluation beim Deutschen Forschungsinstitut für Öffentliche Verwaltung, Speyer, als wissenschaftlicher Sachverständiger im Rahmen der Evaluierung des Rechtsextremismus- Datei-Gesetzes Drucksache 18/974 </ivz-eintrag-inhalt>
+          <a href="S2122" typ="druckseitennummer"><seite>2122</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003507"><name><vorname>Clemens</vorname><nachname>Binninger</nachname><fraktion>CDU/CSU</fraktion></name></redner>Clemens Binninger (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608100" pnr="2122" div="D">
+            <a href="S2122" typ="druckseitennummer"><seite>2122</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11001023"><name><vorname>Ulla</vorname><nachname>Jelpke</nachname><fraktion>DIE LINKE</fraktion></name></redner>Ulla Jelpke (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608200" pnr="2124" div="A">
+            <a href="S2124" typ="druckseitennummer"><seite>2124</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003549"><name><vorname>Michael</vorname><nachname>Hartmann</nachname><ortszusatz>(Wackernheim)</ortszusatz><fraktion>SPD</fraktion></name></redner>Michael Hartmann (Wackernheim) (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608300" pnr="2124" div="D">
+            <a href="S2124" typ="druckseitennummer"><seite>2124</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004353"><name><vorname>Irene</vorname><nachname>Mihalic</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Irene Mihalic (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608400" pnr="2126" div="A">
+            <a href="S2126" typ="druckseitennummer"><seite>2126</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 12:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Luise Amtsberg, Volker Beck (Köln), Hans-Christian Ströbele, weiterer Abgeordneter und der Fraktion BÜNDNIS 90/DIE GRÜNEN: Kontoeröffnungen für Flüchtlinge ermöglichen Drucksache 18/905 </ivz-eintrag-inhalt>
+          <a href="S2127" typ="druckseitennummer"><seite>2127</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002625"><name><vorname>Volker</vorname><nachname>Beck</nachname><ortszusatz>(Köln)</ortszusatz><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Volker Beck (Köln) (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608500" pnr="2127" div="B">
+            <a href="S2127" typ="druckseitennummer"><seite>2127</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003544"><name><vorname>Olav</vorname><nachname>Gutting</nachname><fraktion>CDU/CSU</fraktion></name></redner>Olav Gutting (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608600" pnr="2128" div="A">
+            <a href="S2128" typ="druckseitennummer"><seite>2128</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002625"><name><vorname>Volker</vorname><nachname>Beck</nachname><ortszusatz>(Köln)</ortszusatz><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Volker Beck (Köln) (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <a href="S2128" typ="druckseitennummer"><seite>2128</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11001023"><name><vorname>Ulla</vorname><nachname>Jelpke</nachname><fraktion>DIE LINKE</fraktion></name></redner>Ulla Jelpke (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608700" pnr="2129" div="B">
+            <a href="S2129" typ="druckseitennummer"><seite>2129</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004282"><name><vorname>Uli</vorname><nachname>Grötsch</nachname><fraktion>SPD</fraktion></name></redner>Uli Grötsch (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608800" pnr="2130" div="A">
+            <a href="S2130" typ="druckseitennummer"><seite>2130</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004342"><name><vorname>Andrea</vorname><nachname>Lindholz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Andrea Lindholz (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802608900" pnr="2131" div="C">
+            <a href="S2131" typ="druckseitennummer"><seite>2131</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 13:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Beschlussempfehlung und Bericht des Auswärtigen Ausschusses zu dem Antrag der Abgeordneten Inge Höger, Wolfgang Gehrcke, Jan van Aken, weiterer Abgeordneter und der Fraktion DIE LINKE: Atomwaffen ächten Drucksachen 18/287, 18/399 </ivz-eintrag-inhalt>
+          <a href="S2132" typ="druckseitennummer"><seite>2132</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004273"><name><titel>Dr.</titel><vorname>Ute</vorname><nachname>Finckh-Krämer</nachname><fraktion>SPD</fraktion></name></redner>Dr. Ute Finckh-Krämer (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609000" pnr="2132" div="C">
+            <a href="S2132" typ="druckseitennummer"><seite>2132</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003773"><name><vorname>Inge</vorname><nachname>Höger</nachname><fraktion>DIE LINKE</fraktion></name></redner>Inge Höger (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609100" pnr="2134" div="A">
+            <a href="S2134" typ="druckseitennummer"><seite>2134</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003815"><name><vorname>Carsten</vorname><nachname>Müller</nachname><ortszusatz>(Braunschweig)</ortszusatz><fraktion>CDU/CSU</fraktion></name></redner>Carsten Müller (Braunschweig) (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609200" pnr="2134" div="D">
+            <a href="S2134" typ="druckseitennummer"><seite>2134</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004106"><name><vorname>Agnieszka</vorname><nachname>Brugger</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Agnieszka Brugger (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609300" pnr="2135" div="D">
+            <a href="S2135" typ="druckseitennummer"><seite>2135</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003247"><name><titel>Dr.</titel><vorname>Hans-Peter</vorname><nachname>Uhl</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Hans-Peter Uhl (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609400" pnr="2136" div="D">
+            <a href="S2136" typ="druckseitennummer"><seite>2136</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 14:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Friedrich Ostendorff, Harald Ebner, Nicole Maisch, weiterer Abgeordneter und der Fraktion BÜNDNIS 90/DIE GRÜNEN: Zukunft der bäuerlichen Milchviehhaltung sichern Drucksache 18/976 </ivz-eintrag-inhalt>
+          <a href="S2137" typ="druckseitennummer"><seite>2137</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003604"><name><vorname>Friedrich</vorname><nachname>Ostendorff</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Friedrich Ostendorff (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609500" pnr="2138" div="A">
+            <a href="S2138" typ="druckseitennummer"><seite>2138</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004435"><name><vorname>Kees</vorname><nachname>Vries</nachname><fraktion>CDU/CSU</fraktion></name></redner>Kees de Vries (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609600" pnr="2138" div="D">
+            <a href="S2138" typ="druckseitennummer"><seite>2138</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003853"><name><titel>Dr.</titel><vorname>Kirsten</vorname><nachname>Tackmann</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Kirsten Tackmann (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609700" pnr="2139" div="C">
+            <a href="S2139" typ="druckseitennummer"><seite>2139</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004410"><name><vorname>Rainer</vorname><nachname>Spiering</nachname><fraktion>SPD</fraktion></name></redner>Rainer Spiering (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609800" pnr="2140" div="B">
+            <a href="S2140" typ="druckseitennummer"><seite>2140</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003706"><name><vorname>Artur</vorname><nachname>Auernhammer</nachname><fraktion>CDU/CSU</fraktion></name></redner>Artur Auernhammer (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802609900" pnr="2141" div="D">
+            <a href="S2141" typ="druckseitennummer"><seite>2141</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 15:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Sabine Leidig, Herbert Behrens, Caren Lay, weiterer Abgeordneter und der Fraktion DIE LINKE: Den Aufsichtsrat der Deutschen Bahn AG neu und verantwortungsvoll besetzen Drucksache 18/592 </ivz-eintrag-inhalt>
+          <a href="S2142" typ="druckseitennummer"><seite>2142</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610000" pnr="2143" div="A">
+            <a href="S2143" typ="druckseitennummer"><seite>2143</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004035"><name><vorname>Alexander</vorname><nachname>Funk</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alexander Funk (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610100" pnr="2144" div="C">
+            <a href="S2144" typ="druckseitennummer"><seite>2144</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE) </ivz-eintrag-inhalt>
+          <a href="S2145" typ="druckseitennummer"><seite>2145</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004278"><name><vorname>Matthias</vorname><nachname>Gastel</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Matthias Gastel (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610200" pnr="2145" div="D">
+            <a href="S2145" typ="druckseitennummer"><seite>2145</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003744"><name><vorname>Martin</vorname><nachname>Burkert</nachname><fraktion>SPD</fraktion></name></redner>Martin Burkert (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610300" pnr="2146" div="D">
+            <a href="S2146" typ="druckseitennummer"><seite>2146</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004262"><name><vorname>Michael</vorname><nachname>Donth</nachname><fraktion>CDU/CSU</fraktion></name></redner>Michael Donth (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610400" pnr="2148" div="A">
+            <a href="S2148" typ="druckseitennummer"><seite>2148</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 16:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Katharina Dröge, Kerstin Andreae, Dr. Thomas Gambke, weiterer Abgeordneter und der Fraktion BÜNDNIS 90/DIE GRÜNEN: Nationales Reformprogramm 2014 nutzen – Wirtschaftspolitische Steuerung in der EU ernst nehmen und Investitionen stärken Drucksache 18/978 </ivz-eintrag-inhalt>
+          <a href="S2149" typ="druckseitennummer"><seite>2149</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004263"><name><vorname>Katharina</vorname><nachname>Dröge</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Katharina Dröge (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610500" pnr="2149" div="C">
+            <a href="S2149" typ="druckseitennummer"><seite>2149</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004339"><name><titel>Dr.</titel><vorname>Andreas</vorname><nachname>Lenz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Andreas Lenz (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610600" pnr="2150" div="B">
+            <a href="S2150" typ="druckseitennummer"><seite>2150</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004176"><name><vorname>Wolfgang</vorname><nachname>Tiefensee</nachname><fraktion>SPD</fraktion></name></redner>Wolfgang Tiefensee (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610700" pnr="2152" div="A">
+            <a href="S2152" typ="druckseitennummer"><seite>2152</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 17:</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Antrag der Abgeordneten Kerstin Andreae, Anja Hajduk, Volker Beck (Köln), weiterer Abgeordneter und der Fraktion BÜNDNIS 90/DIE GRÜNEN: Fördermitteltransparenz erhöhen Drucksache 18/980 </ivz-eintrag-inhalt>
+          <a href="S2153" typ="druckseitennummer"><seite>2153</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Nächste Sitzung </ivz-eintrag-inhalt>
+        <a href="S2154" typ="druckseitennummer"><seite>2154</seite> <seitenbereich>C</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-block>
+        <ivz-block-titel>Anlage 1</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Liste der entschuldigten Abgeordneten </ivz-eintrag-inhalt>
+          <a href="S2155" typ="druckseitennummer"><seite>2155</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Anlage 2</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Erklärung nach § 31 GO der Abgeordneten Roland Claus, Kersten Steinke, Kerstin Kassner, Birgit Wöllert (alle DIE LINKE) zur Abstimmung über die Beschlussempfehlung des Petitionsausschusses zu Sammelübersicht 31 zu Petitionen (Tagesordnungspunkt 23 e) </ivz-eintrag-inhalt>
+          <a href="S2155" typ="druckseitennummer"><seite>2155</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Anlage 3</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Zu Protokoll gegebene Rede zur Beratung des Antrags: Nationales Reformprogramm 2014 nutzen – Wirtschaftspolitische Steuerung in der EU ernst nehmen und Investitionen stärken (Tagesordnungspunkt 16) </ivz-eintrag-inhalt>
+          <a href="S2156" typ="druckseitennummer"><seite>2156</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003753"><name><vorname>Klaus</vorname><nachname>Ernst</nachname><fraktion>DIE LINKE</fraktion></name></redner>Klaus Ernst (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610800" pnr="2156" div="C">
+            <a href="S2156" typ="druckseitennummer"><seite>2156</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Anlage 4</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Zu Protokoll gegebene Reden zur Beratung des Antrags: Fördermitteltransparenz erhöhen (Tagesordnungspunkt 17) </ivz-eintrag-inhalt>
+          <a href="S2157" typ="druckseitennummer"><seite>2157</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004293"><name><vorname>Mark</vorname><nachname>Hauptmann</nachname><fraktion>CDU/CSU</fraktion></name></redner>Mark Hauptmann (CDU/CSU) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802610900" pnr="2157" div="B">
+            <a href="S2157" typ="druckseitennummer"><seite>2157</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003659"><name><vorname>Andrea</vorname><nachname>Wicklein</nachname><fraktion>SPD</fraktion></name></redner>Andrea Wicklein (SPD) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802611000" pnr="2159" div="A">
+            <a href="S2159" typ="druckseitennummer"><seite>2159</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004122"><name><vorname>Thomas</vorname><nachname>Nord</nachname><fraktion>DIE LINKE</fraktion></name></redner>Thomas Nord (DIE LINKE) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802611100" pnr="2160" div="B">
+            <a href="S2160" typ="druckseitennummer"><seite>2160</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003493"><name><vorname>Kerstin</vorname><nachname>Andreae</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Kerstin Andreae (BÜNDNIS 90/DIE GRÜNEN) </ivz-eintrag-inhalt>
+          <xref ref-type="rede" rid="ID1802611200" pnr="2160" div="D">
+            <a href="S2160" typ="druckseitennummer"><seite>2160</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+    </inhaltsverzeichnis>
+  </vorspann>
+  <sitzungsverlauf>
+    <sitzungsbeginn sitzung-start-uhrzeit="9:00">
+      <p klasse="N">Präsident Dr. Norbert Lammert: </p>
+      <p klasse="J_1"><a typ="druckseitennummer" id="S2001" name="S2001" />Die Sitzung ist eröffnet. Nehmen Sie bitte Platz. </p>
+      <p klasse="J">Liebe Kolleginnen und Kollegen, ich begrüße Sie alle herzlich. </p>
+      <p klasse="J">Der Kollege Eckhardt Rehberg begeht heute seinen 60. Geburtstag. Dazu möchte ich ihm ganz herzlich gratulieren </p>
+      <kommentar>(Beifall) </kommentar>
+      <p klasse="O">und alles Gute für das neue Lebensjahr wünschen. Wir geben uns auch große Mühe, ein passendes Programm für den heutigen Tag hier im Plenarsaal des Deutschen Bundestages zu veranstalten, </p>
+      <kommentar>(Heiterkeit) </kommentar>
+      <p klasse="O">damit der Tag in unauslöschlicher Erinnerung bleibt. </p>
+      <p klasse="J">Wir müssen vor Eintritt in die Tagesordnung noch zwei Wahlen durchführen. </p>
+      <p klasse="J">Für das Kuratorium der Stiftung Denkmal für die ermordeten Juden Europas schlägt die SPD-Fraktion vor, den Kollegen Michael Roth als Mitglied zu wählen. Sind Sie mit diesem Vorschlag einverstanden? – Das ist offensichtlich der Fall. Damit ist der Kollege Roth gewählt. </p>
+      <p klasse="J">Des Weiteren schlägt die SPD-Fraktion vor, für den ausgeschiedenen Kollegen Heinz Paula die Kollegin Birgit Kömpel als Mitglied des Beirats der Schlichtungsstelle für den öffentlichen Personenverkehr zu wählen. – Auch hierzu kann ich offensichtlich Einvernehmen feststellen. Damit ist die Kollegin Kömpel als Beiratsmitglied gewählt. </p>
+      <p klasse="J">Es gibt eine interfraktionelle Vereinbarung, die verbundene Tagesordnung um die in der Zusatzpunktliste aufgeführten Punkte zu erweitern: </p>
+      <p klasse="T_ZP_NaS">ZP 1 Aktuelle Stunde auf Verlangen der Fraktion BÜNDNIS 90/DIE GRÜNEN </p>
+      <p klasse="T_fett">Konsequenzen der Bundesregierung aus dem IPCC-Weltklimabericht </p>
+      <p klasse="T_Drs">(siehe 25. Sitzung)</p>
+      <p klasse="T_ZP_NaS">ZP 2 Beratung des Antrags der Abgeordneten Stephan Mayer (Altötting), Armin Schuster (Weil am Rhein), Clemens Binninger, weiterer Abgeordneter und der Fraktion der CDU/CSU sowie der Abgeordneten Dr. Lars Castellucci, Gabriele Fograscher, Uli Grötsch, weiterer Abgeordneter und der Fraktion der SPD </p>
+      <p klasse="T_fett">Herstellung des Einvernehmens des Deutschen Bundestages mit der Bestellung des Instituts für Gesetzesfolgenabschätzung und Evaluation beim Deutschen Forschungsinstitut für Öffentliche Verwaltung, Speyer, als wissenschaftlichen Sachverständigen im Rahmen der Evaluierung des Rechtsextremismus- Datei-Gesetzes </p>
+      <p klasse="T_Drs">Drucksache 18/974</p>
+      <p klasse="T_ZP_NaS">ZP 3 Beratung des Antrags der Bundesregierung </p>
+      <p klasse="T_fett">Beteiligung bewaffneter deutscher Streitkräfte am maritimen Begleitschutz bei der Hydrolyse syrischer Chemiewaffen an Bord der CAPE RAY im Rahmen der gemeinsamen VN/OVCW-Mission zur Vernichtung der syrischen Chemiewaffen </p>
+      <p klasse="T_Drs">Drucksache 18/984</p>
+      <p klasse="T_Ueberweisung">Überweisungsvorschlag: Auswärtiger Ausschuss (f) Ausschuss für Recht und Verbraucherschutz Verteidigungsausschuss Ausschuss für Menschenrechte und Humanitäre Hilfe Ausschuss für wirtschaftliche Zusammenarbeit und Entwicklung Haushaltsauschuss gemäß § 96 der GO </p>
+      <p klasse="J">Dabei soll wie üblich von der Frist für den Beginn der Beratungen, soweit erforderlich, abgewichen werden. </p>
+      <p klasse="J">Nach dem Tagesordnungspunkt 11 soll der Antrag der Fraktionen der CDU/CSU und SPD auf der Drucksache 18/974 zur Herstellung des Einvernehmens des Deutschen Bundestages mit der Bestellung des Instituts für Gesetzesfolgenabschätzung und Evaluation beim Deutschen Forschungsinstitut für Öffentliche Verwaltung als wissenschaftlichem Sachverständigen im Rahmen der Evaluierung des Rechtsextremismus-Datei-Gesetzes aufgerufen werden. Dazu sind als Debattenzeit 25 Minuten vorgesehen. </p>
+      <p klasse="J">Der Tagesordnungspunkt 20 wird abgesetzt. An dessen Stelle soll im Umfang von 38 Minuten der Antrag der Bundesregierung auf Drucksache 18/984 zur Beteiligung bewaffneter deutscher Streitkräfte am maritimen Begleitschutz im Rahmen der VN-Mission zur Vernichtung der syrischen Chemiewaffen debattiert werden. </p>
+      <p klasse="J"><a typ="druckseitennummer" id="S2002" name="S2002" />Schließlich mache ich noch auf eine nachträgliche Ausschussüberweisung im Anhang zur Zusatzpunktliste aufmerksam: </p>
+      <p klasse="J">Der am 14. Februar 2014 (15. Sitzung) überwiesene nachfolgende Gesetzentwurf soll zusätzlich dem Ausschuss für Arbeit und Soziales (11. Ausschuss) zur Mitberatung überwiesen werden: </p>
+      <p klasse="T_ohne_NaS">Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Erleichterung der Bewältigung von Konzerninsolvenzen </p>
+      <p klasse="T_Drs">Drucksache 18/407</p>
+      <p klasse="T_Ueberweisung">Überweisungsvorschlag: Ausschuss für Recht und Verbraucherschutz (f) Finanzausschuss Ausschuss für Arbeit und Soziales </p>
+      <p klasse="J">Ich frage Sie, ob irgendjemand gegen irgendeine dieser Vereinbarungen Einwände hat. – Das ist nicht zu erkennen. Dann haben wir das damit so beschlossen. </p>
+      <p klasse="J">Ich rufe den Tagesordnungspunkt 3 auf: </p>
+    </sitzungsbeginn>
+    <tagesordnungspunkt top-id="Tagesordnungspunkt 13">
+      <p klasse="T_ohne_NaS">Beratung der Beschlussempfehlung und des Berichts des Auswärtigen Ausschusses (3. Ausschuss) zu dem Antrag der Abgeordneten Inge Höger, Wolfgang Gehrcke, Jan van Aken, weiterer Abgeordneter und der Fraktion DIE LINKE </p>
+      <p klasse="T_fett">Atomwaffen ächten </p>
+      <p klasse="T_Drs">Drucksachen 18/287, 18/399 </p>
+      <p klasse="J">Nach einer interfraktionellen Vereinbarung sind für die Aussprache 25 Minuten vorgesehen. – Ich höre dazu keinen Widerspruch. Dann ist das so beschlossen. </p>
+      <p klasse="J">Ich eröffne die Aussprache. Als erste Rednerin hat die Kollegin Ute Finckh-Krämer das Wort. </p>
+      <rede id="ID1802609000">
+        <p klasse="redner"><redner id="11004273"><name><titel>Dr.</titel><vorname>Ute</vorname><nachname>Finckh-Krämer</nachname><fraktion>SPD</fraktion></name></redner>Dr. Ute Finckh-Krämer (SPD): </p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Liebe Zuschauerinnen und Zuschauer oben auf den Tribünen! Die nukleare Abrüstung ist mir und vielen anderen Mitgliedern des Deutschen Bundestages, aber auch zahlreichen engagierten Bürgerinnen und Bürgern sehr wichtig. Heute Morgen gab es zum Beispiel ein abrüstungspolitisches Frühstück mit Vertreterinnen und Vertretern der Ärzteorganisation IPPNW, dem Abrüstungspolitischen Netzwerk ICAN, dem Deutschen Roten Kreuz und einem Vertreter der niederländischen Sektion von Pax Christi. Ich freue mich, dass bei diesem Gespräch alle Fraktionen des Hauses vertreten waren, und nehme dies als bestätigendes Zeichen dafür, dass unter uns ein breiter Konsens zum Thema der nuklearen Abrüstung besteht. </p>
+        <a typ="druckseitennummer" id="S2134" name="S2134" />
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1">Frau Kollegin, Sie müssen zum Schluss kommen. </p>
+        <p klasse="redner"><redner id="11004273"><name><titel>Dr.</titel><vorname>Ute</vorname><nachname>Finckh-Krämer</nachname><fraktion>SPD</fraktion></name></redner>Dr. Ute Finckh-Krämer (SPD): </p>
+        <p klasse="J_1">Ja. – Liebe Kolleginnen und Kollegen, in der geschilderten komplizierten Situation ist der Antrag der Fraktion Die Linke eher kontraproduktiv. Wir lehnen ihn daher, entsprechend der Beschlussempfehlung, ab. </p>
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1">Als nächste Rednerin hat Inge Höger das Wort. </p>
+        </rede>
+      <rede id="ID1802609100">
+        <p klasse="redner"><redner id="11003773"><name><vorname>Inge</vorname><nachname>Höger</nachname><fraktion>DIE LINKE</fraktion></name></redner>Inge Höger (DIE LINKE): </p>
+        <p klasse="J_1">Frau Präsidentin! Meine Damen und Herren! Liebe Zuschauerinnen und Zuschauer! Gerne würde ich hier heute sagen können: Es gibt kein Risiko eines Atomkrieges mehr. – Leider erleben wir gerade auch angesichts der Krim-Krise aber das Gegenteil. </p>
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1">Als nächster Redner hat Carsten Müller das Wort. </p>
+        <p klasse="redner"><redner id="11003815"><name><vorname>Carsten</vorname><nachname>Müller</nachname><ortszusatz>(Braunschweig)</ortszusatz><fraktion>CDU/CSU</fraktion></name></redner>Carsten Müller (Braunschweig) (CDU/CSU): </p>
+        <p klasse="J_1">Frau Präsidentin! Meine sehr geehrten Damen und Herren! Wir haben heute den Antrag einer Fraktion zu beraten, die in Abrüstungsfragen intern tief zerstritten ist. </p>
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1">Als nächste Rednerin hat die Kollegin Agnieszka Brugger das Wort. </p>
+        <p klasse="redner"><redner id="11004106"><name><vorname>Agnieszka</vorname><nachname>Brugger</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Agnieszka Brugger (BÜNDNIS 90/DIE GRÜNEN): </p>
+        <p klasse="J_1">Frau Präsidentin! Meine Damen und Herren! Die Krim-Krise erfüllt uns aktuell mit großer Sorge. Aber während derzeit alle – zu Recht natürlich – mit dem kurzfristigen Management dieser schweren Krise vollauf beschäftigt sind, wird deutlich, dass ihre Auswirkungen auf die Abrüstungspolitik verheerend sind. </p>
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1">Als letzter Redner in dieser Aussprache hat der Kollege Hans-Peter Uhl das Wort. </p>
+        <a typ="druckseitennummer" id="S2137" name="S2137" />
+        <p klasse="redner"><redner id="11003247"><name><titel>Dr.</titel><vorname>Hans-Peter</vorname><nachname>Uhl</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Hans-Peter Uhl (CDU/CSU): </p>
+        <p klasse="J_1">Frau Präsidentin! Verehrte Kolleginnen und Kollegen, insbesondere von der Fraktion Die Linke! Ich komme gleich zu den Gründen, warum wir Ihren Antrag ablehnen. Zuvor möchte ich aber die Intention Ihres Antrags näher beleuchten, nämlich die sofortige Herstellung einer atomwaffenfreien Welt, beginnend mit einer einseitigen Vorleistung der NATO-Staaten, in dem Kontext der aktuellen politischen Vorkommnisse in der Ukraine, die in dem Zusammenhang bereits zu Recht angesprochen worden sind. </p>
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1">Liebe Kolleginnen und Kollegen, ich schließe die Aussprache. </p>
+        <p klasse="J">Wir kommen zur Beschlussfassung des Auswärtigen Ausschusses zu dem Antrag der Fraktion Die Linke mit dem Titel „Atomwaffen ächten“. Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf Drucksache 18/399, den Antrag der Fraktion Die Linke auf Drucksache 18/287 abzulehnen. Wer stimmt für diese Beschlussempfehlung? – Das ist die Koalition. Wer stimmt dagegen? – Das ist die Linke. Wer enthält sich? – Bündnis 90/Die Grünen. Dann ist die Beschlussempfehlung mit den Stimmen der Koalition gegen die Stimmen der Linken bei Enthaltung von Bündnis 90/Die Grünen angenommen worden. </p>
+        <p klasse="J"><a typ="druckseitennummer" id="S2138" name="S2138" />Ich rufe den Tagesordnungspunkt 14 auf: </p>
+        <p klasse="T_ohne_NaS">Beratung des Antrags der Abgeordneten Friedrich Ostendorff, Harald Ebner, Nicole Maisch, weiterer Abgeordneter und der Fraktion BÜNDNIS 90/DIE GRÜNEN </p>
+        <p klasse="T_fett">Zukunft der bäuerlichen Milchviehhaltung sichern </p>
+        <p klasse="T_Drs">Drucksache 18/976 </p>
+        <p klasse="T_Ueberweisung">Überweisungsvorschlag: Ausschuss für Ernährung und Landwirtschaft </p>
+        <p klasse="J">Nach einer interfraktionellen Vereinbarung sind für die Aussprache 25 Minuten vorgesehen. – Ich höre dazu keinen Widerspruch. Dann ist das so beschlossen. </p>
+        <p klasse="J">Ich eröffne die Aussprache. Als erster Redner hat der Kollege Friedrich Ostendorff das Wort. </p>
+      </rede>
+      <rede id="ID1802609500">
+        <p klasse="redner"><redner id="11003604"><name><vorname>Friedrich</vorname><nachname>Ostendorff</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Friedrich Ostendorff (BÜNDNIS 90/DIE GRÜNEN): </p>
+        <p klasse="J_1">Frau Präsidentin! Sehr geehrte Damen und Herren! Die Milchviehhaltung ist eines der wichtigsten Standbeine der Landwirtschaft in Deutschland und erst recht der wichtigste landschaftsprägende Betriebszweig. </p>
+        <name>Vizepräsidentin Edelgard Bulmahn: </name>
+        <p klasse="J_1"><a typ="druckseitennummer" id="S2139" name="S2139" />Als nächster Redner hat der Kollege Kees de Vries das Wort. </p>
+        <p klasse="redner"><redner id="11004435"><name><vorname>Kees</vorname><nachname>Vries</nachname><fraktion>CDU/CSU</fraktion></name></redner>Kees de Vries (CDU/CSU): </p>
+        <p klasse="J_1">Frau Präsidentin! Meine sehr verehrten Kolleginnen und Kollegen! Der Antrag der Grünen ist überschrieben mit dem Titel „Zukunft der bäuerlichen Milchviehhaltung sichern“. Dem kann ich nur zustimmen, und zwar aus vollem Herzen. Was dann allerdings im Antrag folgt, führt so zu nichts. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Das Wort hat die Kollegin Dr. Kirsten Tackmann für die Fraktion Die Linke. </p>
+        </rede>
+      <rede id="ID1802609700">
+        <p klasse="redner"><redner id="11003853"><name><titel>Dr.</titel><vorname>Kirsten</vorname><nachname>Tackmann</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Kirsten Tackmann (DIE LINKE): </p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Liebe Gäste! Milch ist gesund. Das behaupten zumindest viele. Aber die Milcherzeugerbetriebe sind alles andere als gesund, und zwar schon eine ganze Weile. Vor allen Dingen 2009 gab es viele Proteste gegen viel zu geringe Milchpreise. Sogar Milchbäuerinnen belagerten einige Tage das Kanzleramt. Im Durchschnitt gab es damals 25 Cent pro Liter, vielfach sogar noch deutlich weniger. Gefordert wurden aber 40 Cent, um die Produktionskosten ausgleichen zu können. Im vergangenen Jahr gab es zumindest im Durchschnitt schon einmal 37 Cent, so viel wie noch nie nach der Wiedervereinigung. Erstmals bekamen sogar die Kühe in Ost und West für ihre Arbeit das gleiche Gehalt. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Das Wort hat der Kollege Rainer Spiering für die SPD-Fraktion. </p>
+        <p klasse="redner"><redner id="11004410"><name><vorname>Rainer</vorname><nachname>Spiering</nachname><fraktion>SPD</fraktion></name></redner>Rainer Spiering (SPD): </p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Milchviehhaltung und die Kuh auf der Weide sind für mich keine Fremdworte. Die Antragsteller sagen: „Das Leitbild muss die Kuh auf der Weide sein.“ Als wahrhaftiges Kind vom Land habe ich dabei zwei Gedanken: meine Kindheit und die Milka-Werbung. </p>
+        <a typ="druckseitennummer" id="S2142" name="S2142" />
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Kollege Spiering, das war Ihre erste Rede im Deutschen Bundestag. Wir wünschen Ihnen viel Erfolg für Ihre Arbeit. </p>
+        <p klasse="J">Für die CDU/CSU-Fraktion hat nun der Kollege Artur Auernhammer das Wort. </p>
+        <p klasse="redner"><redner id="11003706"><name><vorname>Artur</vorname><nachname>Auernhammer</nachname><fraktion>CDU/CSU</fraktion></name></redner>Artur Auernhammer (CDU/CSU): </p>
+        <p klasse="J_1">Frau Präsidentin! Meine sehr verehrten Damen und Herren! Wenn im Deutschen Bundestag von der bäuerlichen Milchviehhaltung die Rede ist und von fünf Rednern drei Milcherzeuger sind, dann freut mich das. </p>
+        <a typ="druckseitennummer" id="S2143" name="S2143" />
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Ich schließe die Aussprache. </p>
+        <p klasse="J">Interfraktionell wird die Überweisung der Vorlage auf Drucksache 18/976 an den Ausschuss für Ernährung und Landwirtschaft vorgeschlagen. Sind Sie damit einverstanden? – Das ist der Fall. Dann ist die Überweisung so beschlossen. </p>
+        <p klasse="J">Ich rufe den Tagesordnungspunkt 15 auf: </p>
+        <p klasse="T_ohne_NaS">Beratung des Antrags der Abgeordneten Sabine Leidig, Herbert Behrens, Caren Lay, weiterer Abgeordneter und der Fraktion DIE LINKE </p>
+        <p klasse="T_fett">Den Aufsichtsrat der Deutschen Bahn AG neu und verantwortungsvoll besetzen </p>
+        <p klasse="T_Drs">Drucksache 18/592 </p>
+        <p klasse="T_Ueberweisung">Überweisungsvorschlag: Ausschuss für Verkehr und digitale Infrastruktur (f) Ausschuss für Recht und Verbraucherschutz Ausschuss für Wirtschaft und Energie Ausschuss für Familie, Senioren, Frauen und Jugend Ausschuss für Umwelt, Naturschutz, Bau und Reaktorsicherheit Ausschuss für Tourismus </p>
+        <p klasse="J">Nach einer interfraktionellen Vereinbarung sind für die Aussprache 25 Minuten vorgesehen. – Ich höre keinen Widerspruch. Dann ist das so beschlossen. </p>
+        <p klasse="J">Ich bitte die notwendigen Umgruppierungen in den Fraktionen so vorzunehmen, dass wir die nötige Aufmerksamkeit für die folgende Debatte herstellen können. – </p>
+        <p klasse="O">– Es geht weiter, wenn die CDU/CSU-Fraktion und die SPD-Fraktion die notwendigen Umgruppierungen vorgenommen und gegebenenfalls notwendige Gespräche an den Rand des Plenums verlagert haben. </p>
+        <p klasse="J">Ich eröffne die Aussprache. Das Wort hat die Kollegin Sabine Leidig für die Fraktion Die Linke. </p>
+        </rede>
+      <rede id="ID1802610000">
+        <p klasse="redner"><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE): </p>
+        <p klasse="J_1">Frau Präsidentin! Werte Kolleginnen und Kollegen! Auf dem Nachrichtenportal Die Weltpresse konnte man am 27. März dieses Jahres lesen – ich zitiere –: </p>
+        <zitat>
+          <p klasse="Z">Nach Limburg-Aus Tebartz-van Elst wechselt zum Bahnvorstand </p>
+        </zitat>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Kollegin Leidig, die letzten vier Namen müssen Sie bitte in Ihren letzten Satz fassen und zum Ende kommen. </p>
+        <p klasse="redner"><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE): </p>
+        <p klasse="J_1">Die letzten vier Namen können Sie in unserem Antrag nachlesen. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Kollegin Leidig, ich meine das ausgesprochen ernst. Setzen Sie einen Punkt! </p>
+        <p klasse="redner"><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE): </p>
+        <p klasse="J_1">Außerdem haben wir einen Klimaleugner, den wir durch jemanden ersetzen müssen, der den Klimaschutz ernst nimmt. Schließlich brauchen wir auch keinen Stahlbaron wie Herrn Großmann, </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Für die CDU/CSU-Fraktion hat der Kollege Alexander Funk das Wort. </p>
+        </rede>
+      <rede id="ID1802610100">
+        <p klasse="redner"><redner id="11004035"><name><vorname>Alexander</vorname><nachname>Funk</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alexander Funk (CDU/CSU): </p>
+        <p klasse="J_1">Frau Präsidentin! Meine sehr geehrten Damen und Herren! Ich wollte ja schon immer einmal im Bundestag zu einer so späten Stunde sprechen. Das ist allerdings die einzige Freude, die Sie mir mit diesem Antrag bereitet haben. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Kollege Funk, gestatten Sie eine Frage oder Bemerkung der Kollegin Leidig? </p>
+        <p klasse="redner"><redner id="11004035"><name><vorname>Alexander</vorname><nachname>Funk</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alexander Funk (CDU/CSU): </p>
+        <p klasse="J_1">Ja, gerne. </p>
+        <p klasse="redner"><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE): </p>
+        <p klasse="J_1">Selbst auf die Gefahr hin, dass Sie Ihren Feierabend noch um fünf Minuten verschieben müssen, </p>
+        <p klasse="redner"><redner id="11004035"><name><vorname>Alexander</vorname><nachname>Funk</nachname><fraktion>CDU/CSU</fraktion></name></redner>Alexander Funk (CDU/CSU): </p>
+        <p klasse="J_1">Grundziel der Bahnreform war, mehr Verkehr auf die Schiene zu bekommen. Das ist nachweislich gelungen. Auch der Service ist deutlich verbessert. Die Investitionen sind deutlich gesteigert worden. Heute haben wir ein Bahnunternehmen, das jährlich einen Gewinn abwirft. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Der Kollege Matthias Gastel hat für die Fraktion Bündnis 90/Die Grünen das Wort. </p>
+        <p klasse="redner"><redner id="11004278"><name><vorname>Matthias</vorname><nachname>Gastel</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Matthias Gastel (BÜNDNIS 90/DIE GRÜNEN): </p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Dem Antrag der Linken sei Dank: Das Plenum diskutiert über Bahnpolitik, und es ist auch notwendig und gut so, dass wir das heute machen. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1"><a typ="druckseitennummer" id="S2147" name="S2147" />Kollege Gastel, das war Ihre erste Rede im Deutschen Bundestag. Ich wünsche Ihnen viel Erfolg für Ihre weitere Arbeit. </p>
+        <p klasse="J">Für die SPD-Fraktion hat nun der Kollege Martin Burkert das Wort. </p>
+        <p klasse="redner"><redner id="11003744"><name><vorname>Martin</vorname><nachname>Burkert</nachname><fraktion>SPD</fraktion></name></redner>Martin Burkert (SPD): </p>
+        <p klasse="J_1">Frau Präsidentin! Liebe Kolleginnen und Kollegen! Wir wissen, Rituale sind wichtig. Man denke etwa an die Förderung des Familienzusammenhalts zu Hause durch das gemeinsame Abendessen. Unsere Rituale in diesem Hause sind genauso wichtig; sie stärken das Zusammengehörigkeitsgefühl der Parlamentarier. Ich denke an die Feierstunden und Ähnliches. Vielleicht sollten wir so manche Anträge einfach als freundliches Zeichen der Fraktionen sehen, durch die unser Wirgefühl gestärkt wird. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Der Kollege Michael Donth hat für die CDU/CSU- Fraktion das Wort. </p>
+        </rede>
+      <rede id="ID1802610400">
+        <p klasse="redner"><redner id="11004262"><name><vorname>Michael</vorname><nachname>Donth</nachname><fraktion>CDU/CSU</fraktion></name></redner>Michael Donth (CDU/CSU): </p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Meine Damen und Herren! Vor 225 Jahren kam in Reutlingen ein Mann zur Welt, der als Pionier des Eisenbahnwesens in Deutschland gilt und es vorangebracht hat. </p>
+        <name>Vizepräsidentin Petra Pau: </name>
+        <p klasse="J_1">Kollege Donth, das war Ihre erste Rede im Deutschen Bundestag. Wir wünschen Ihnen viel Erfolg für Ihre weitere Arbeit. </p>
+        <p klasse="J">Ich schließe die Aussprache. Interfraktionell wird Überweisung der Vorlage auf Drucksache 18/592 an die in der Tagesordnung aufgeführten Ausschüsse vorgeschlagen. Sind Sie damit einverstanden? – Das ist der Fall. Dann ist die Überweisung so beschlossen. </p>
+        <p klasse="J">Ich rufe den Tagesordnungspunkt 16 auf: </p>
+      </rede>
+    </tagesordnungspunkt>
+    <sitzungsende sitzung-ende-uhrzeit="22:19" />
+  </sitzungsverlauf>
+  </dbtplenarprotokoll>

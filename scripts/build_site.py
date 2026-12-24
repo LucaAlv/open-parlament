@@ -2671,6 +2671,7 @@ def reparse_cached_xml(
     # The XML knows nothing of abgeordnetenwatch: the profiles resolved online must
     # survive the re-parse, also for a Person who only asks a Frage in a sitting.
     by_redner_id = redner_id_profiles(entries if profiles_from is None else profiles_from)
+    vorgaenge = dip_cache.stored_vorgaenge(output_dir)
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -2687,7 +2688,7 @@ def reparse_cached_xml(
         profiles = {id(item): speaker_profiles(item) for item in [report, *(report.get("agenda_items") or [])]}
         try:
             parsed = dip.parse_protocol_xml(path.read_text(encoding="utf-8"))
-            dip.reparse_report_xml(report, parsed)
+            dip.reparse_report_xml(report, parsed, vorgaenge)
         except protocol_cut.ProtocolCutError as exc:
             # The file or the cached DIP Aktivitäten say something the cut rule cannot place: a re-fetch cannot help.
             raise CachedReportError(f"{path} of {document_number}: {exc}", [document_number],
