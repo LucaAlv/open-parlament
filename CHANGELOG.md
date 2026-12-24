@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.30.0] - 2026-12-23
+## [0.49.33.0] - 2026-12-24
 
 The heading of an agenda item on a Dossier page is now readable. Until now the page printed it as one block of bold text, however long it was: 3,246 of the 8,309 agenda items since the 18th Wahlperiode have a heading of over 300 characters, and the longest has 48,266. A long heading now stands in the parts the Bundestag's protocol prints, one below the other. No word is added, dropped or moved, and no figure moves.
 
@@ -11,6 +11,27 @@ The heading of an agenda item on a Dossier page is now readable. Until now the p
 - **Each sub-item of an agenda item has its own paragraph,** with its letter or number ("a)", "4 a)", "ZP 2") in front of it, and a list inside a sub-item is set as a list. Only the lines the protocol prints bold are bold, mostly the subject, for example "Freiwilligkeit der Organspende sichern", and no longer the formal words around it. This holds for 6,905 agenda items.
 - **The title of such an item is its label,** for example "Tagesordnungspunkt 3", and the full wording follows below it. 981 items with one short heading keep that heading as their title.
 - **The cards of these items are taller,** on screen and in print. Nothing is folded away or cut.
+
+## [0.49.31.0] - 2026-12-23
+
+Agenda items now also show the Drucksachen that the Bundestag's protocol prints under them as plain text. Until now the site read a number only where the protocol links it. The protocols of the 18th and 19th Wahlperiode and of 112 sittings of the 20th print the numbers only as plain text, so about 600 sittings had none. Drucksachen read from the protocols go from 5,662 to 24,880, at 6,931 agenda items instead of 1,673. Because votes and policy fields are found through these numbers, 24 more roll-call votes hang on their agenda item (706 of 742, before 682), and 1,052 agenda items lack a policy field instead of 2,081. Reden, vote results, Abweichler and members do not change.
+
+### Added
+
+- **The Drucksachen of the older sittings.** For example, 18/115 of 2 July 2015 lists them under 36 of its 37 agenda items, and its votes on the Bleiberecht law now stand under one. A number the protocol prints without a link is shown without one, unless DIP gives an address for it. A number printed only inside a speech is still left out, because a speaker can also quote the paper of another item. Where the protocol puts one agenda item inside another's section, as with TOP 12 in 19/143, its Drucksachen stand under that other item, as its Reden already do.
+
+### Changed
+
+- **More speech counts toward a policy field.** The share of the characters spoken under an agenda item with a policy field rises from 91.8 to 96.1 % in the 18th Wahlperiode, from 95.5 to 97.4 % in the 19th and from 94.5 to 96.3 % in the 20th. The 21st stays at 95.4 %.
+- **In budget debates the ministry's budget decides the policy field first.** 22 agenda items take their field from it instead of from their Drucksachen, and 14 others the other way round. No vote changes its policy fields.
+- **The week overview names a closest vote and the most Abweichler in 17 more weeks each,** because all votes of those weeks now have an agenda item. With more weeks to compare, some ranks shift. The weeks fit to publish go from 240 to 238: the closest votes of 2023-W17 and 2024-W24 now rank below the limit of 50 %.
+- **51 links between a vote and an agenda item need a person's check before a release, before 37.** All are checked. For the 32 new ones, 30 were right and two were removed: vote 282 in 18/42 and vote 666 in 19/154.
+
+### Fixed
+
+- **Seven misprinted numbers are corrected,** in 18/37, 18/146, 19/46, 19/166, 19/210, 19/230 and 20/208. `docs/source-errors.md` (E19) names them.
+- **An agenda item no longer takes policy fields from bills that are not on it.** Where the protocol cites one item of a collective paper, as in "18/11472 Nr. 1.3", the other items no longer count. This also corrects 21/59 and 21/108, each at agenda item 32, which were wrong before.
+- **A rebuild from cached data that skips the vote check no longer keeps an old count of unmatched votes.**
 
 ## [0.49.28.0] - 2026-12-23
 

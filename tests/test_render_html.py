@@ -103,7 +103,7 @@ class DossierLayoutTests(unittest.TestCase):
         self.assertIn('class="doc-link" href="https://www.bundestag.de/20-123.pdf"', card)
         self.assertIn('<span class="doc-link muted">20/456</span>', card)
 
-    # Value: protects=a TOP whose XML tags no Drucksache (every WP 18/19 protocol) lists the papers DIP links to it, one pill per document, and the header card counts exactly the distinct documents the TOP sections list; fails_when=the section or the card read the XML references alone (19/29 showed 0 while its TOPs link 37 papers), a number both sources name is listed twice, or a document two TOPs name counts twice; why_new=TODOS.md "Dossier header: the Drucksachen card counts only XML-tagged Drucksachen"; seam=none
+    # Value: protects=a TOP whose XML tags no Drucksache (every WP 18/19 protocol) lists the papers DIP links to it, one pill per document, and the header card counts exactly the distinct documents the TOP sections list; fails_when=the section or the card read the XML references alone (19/29 showed 0 while its TOPs link 37 papers), a number both sources name is listed twice or stays without the link DIP gives it, or a document two TOPs name counts twice; why_new=TODOS.md "Dossier header: the Drucksachen card counts only XML-tagged Drucksachen"; seam=none
     def test_top_documents_add_dip_papers_and_the_header_counts_what_the_page_lists(self) -> None:
         report = copy.deepcopy(self.report)
         first = report["agenda_items"][0]
@@ -137,6 +137,12 @@ class DossierLayoutTests(unittest.TestCase):
         # A DIP-only paper given zero-padded prints the canonical number, as the store and the archive do.
         padded = {"xml_drucksachen": [], "api": {"linked_drucksachen": [{"dokumentnummer": "21/06561", "url": None}]}}
         self.assertEqual([label for _key, label, _href in pulse_html.top_documents(padded)], ["21/6561"])
+        # A number the Protokoll prints without a link takes the link DIP gives for the same paper, and stays one entry.
+        link = "https://dserver.bundestag.de/btd/18/012/1801234.pdf"
+        printed = {"xml_drucksachen": [{"dokumentnummer": "18/1234", "url": None}, {"dokumentnummer": "18/1235", "url": None}],
+                   "api": {"linked_drucksachen": [{"dokumentnummer": "18/1234", "url": link}]}}
+        self.assertEqual([(label, href) for _key, label, href in pulse_html.top_documents(printed)],
+                         [("18/1234", link), ("18/1235", None)])
 
     # Value: protects=a sitting DIP gives no distribution date (every WP 18 sitting) prints no dangling "verteilt am"; fails_when=the subtitle or the overview card interpolate an empty verteildatum; why_new=TODOS.md "Dossier header" item, A3 spot checks; seam=none
     def test_no_verteilt_am_without_a_distribution_date(self) -> None:
