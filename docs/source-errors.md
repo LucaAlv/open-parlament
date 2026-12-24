@@ -285,7 +285,7 @@ A list of places where an official source file says something wrong or files con
 - **What it should be:** 19/30398, the Antrag "Feststellung des Fortbestehens der epidemischen Lage von nationaler Tragweite". The Protokoll of 19/234 prints it under Tagesordnungspunkt 19, and DIP's Vorgang 278947 holds it.
 - **Scale:** the only one of 742 votes with a number of that form.
 - **Effect if uncorrected:** the vote names 19/19, a Bundeswehr mission in Darfur of 2017, so it takes that paper's Politikfelder and "Worum es geht" and hangs on no Tagesordnungspunkt.
-- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and, on a replay, in cached votes (`correct_listed_numbers`).
+- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and in cached votes (`correct_listed_numbers`): a cached report that still holds the misread number is stale, so the next online update or `--offline --repersist` corrects it.
 
 ## Candidates
 

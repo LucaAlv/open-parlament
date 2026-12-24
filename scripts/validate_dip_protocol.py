@@ -32,7 +32,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterator, Literal, NamedTuple
 
 import derive
 import publication_state as publication
@@ -5024,11 +5024,10 @@ def _listed_numbers(text: str) -> set[str]:
     return set(_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text)))
 
 
-def correct_listed_numbers(report: dict[str, Any]) -> None:
-    """Give every copy of a vote that a cached report holds the numbers
-    ``_listed_numbers`` reads, where it was cached with "19/19/30398" read as
-    19/19. Only the numbers its title and description decide change: the list page
-    can name others, which the report does not hold as text."""
+def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[str]]]:
+    """(vote, the numbers it should have) for every copy of a vote that ``report``
+    holds with "19/19/30398" read as 19/19. Only the numbers in its topic, title
+    and description are judged; any other it was given stays."""
     records = report.get("api_records") or {}
     for vote in [
         *(vote for item in report.get("agenda_items") or [] for vote in derive.item_votes(item)),
@@ -5036,11 +5035,25 @@ def correct_listed_numbers(report: dict[str, Any]) -> None:
         *(vote for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes")
           for vote in records.get(key) or []),
     ]:
-        text = f"{vote.get('title') or ''} {vote.get('description') or ''}"
-        if _WAHLPERIODE_TWICE_RE.search(text):
-            meant = _listed_numbers(text)
-            misread = set(_DOCUMENT_NUMBER_RE.findall(text)) - meant
-            vote["document_numbers"] = sorted(set(vote.get("document_numbers") or []) - misread | meant)
+        text = " ".join(str(vote.get(key) or "") for key in ("topic", "title", "description"))
+        if not _WAHLPERIODE_TWICE_RE.search(text):
+            continue
+        meant = _listed_numbers(text)
+        held = vote.get("document_numbers") or []
+        numbers = sorted(set(held) - (set(_DOCUMENT_NUMBER_RE.findall(text)) - meant) | meant)
+        if numbers != held:
+            yield vote, numbers
+
+
+def holds_misread_numbers(report: dict[str, Any]) -> bool:
+    """Whether ``correct_listed_numbers`` would change ``report``."""
+    return any(True for _ in _misread_votes(report))
+
+
+def correct_listed_numbers(report: dict[str, Any]) -> None:
+    """Give every vote of a cached report the numbers its text means (``_misread_votes``)."""
+    for vote, numbers in _misread_votes(report):
+        vote["document_numbers"] = numbers
 
 
 def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:

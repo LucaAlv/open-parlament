@@ -457,7 +457,9 @@ class PathsTests(unittest.TestCase):
         for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"):
             records[key] = [json.loads(json.dumps(cached))]
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            self.assertIn("numbers", build.stale_causes(report))
             build.reparse_cached_xml(Path(tmp), [{"report": report}])
+        self.assertNotIn("numbers", build.stale_causes(report))  # the misprint itself stays in the description
         [placed] = report["agenda_items"][0]["votes"]
         self.assertEqual(report["sitting_votes"], [])
         for copy_ in [placed, *(records[key][0] for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"))]:
