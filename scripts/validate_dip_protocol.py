@@ -5015,6 +5015,34 @@ def roll_call_vote_url(vote_id: str) -> str:
     return f"{BT_BASE_URL}/parlament/plenum/abstimmung/abstimmung?id={urllib.parse.quote(vote_id)}"
 
 
+#: A number the list prints with its Wahlperiode twice: vote 746 has "Drucksache 19/19/30398" (docs/source-errors.md, E20).
+_WAHLPERIODE_TWICE_RE = re.compile(r"\b([1-9][0-9])/(?=\1/[0-9])")
+
+
+def _listed_numbers(text: str) -> set[str]:
+    """The Drucksache numbers a vote's text on the list page names; "19/19/30398" is 19/30398, not 19/19."""
+    return set(_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text)))
+
+
+def correct_listed_numbers(report: dict[str, Any]) -> None:
+    """Give every copy of a vote that a cached report holds the numbers
+    ``_listed_numbers`` reads, where it was cached with "19/19/30398" read as
+    19/19. Only the numbers its title and description decide change: the list page
+    can name others, which the report does not hold as text."""
+    records = report.get("api_records") or {}
+    for vote in [
+        *(vote for item in report.get("agenda_items") or [] for vote in derive.item_votes(item)),
+        *(report.get("sitting_votes") or []),
+        *(vote for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes")
+          for vote in records.get(key) or []),
+    ]:
+        text = f"{vote.get('title') or ''} {vote.get('description') or ''}"
+        if _WAHLPERIODE_TWICE_RE.search(text):
+            meant = _listed_numbers(text)
+            misread = set(_DOCUMENT_NUMBER_RE.findall(text)) - meant
+            vote["document_numbers"] = sorted(set(vote.get("document_numbers") or []) - misread | meant)
+
+
 def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     blocks = re.split(r'(?=<div class="col-xs-12 bt-slide">)', html_text)
@@ -5033,7 +5061,7 @@ def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
         heading = strip_tags(heading_matches[-1]) if heading_matches else ""
         if topic and heading.startswith(topic):
             heading = clean_text(heading[len(topic) :])
-        document_numbers = sorted(set(_DOCUMENT_NUMBER_RE.findall(strip_tags(block))))
+        document_numbers = sorted(_listed_numbers(strip_tags(block)))
         vote_id = vote_id_match.group(1)
         entries.append(
             {

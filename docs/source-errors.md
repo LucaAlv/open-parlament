@@ -277,6 +277,16 @@ A list of places where an official source file says something wrong or files con
 - **Effect if uncorrected:** 18/148, 19/19, 19/242, 19/2881 and 19/20017 are real Drucksachen on other subjects, so the Tagesordnungspunkt would name the wrong paper.
 - **Our side:** `PRINTED_MISPRINTS` in `scripts/validate_dip_protocol.py` gives the number meant for exactly that sitting and number, without a link. A number with a second slash that is not listed is not read.
 
+### E20. Vote 746: the list of namentliche Abstimmungen prints the Wahlperiode of a Drucksache twice
+
+- **Status:** verified 2026-12-24 on the cached list entry and the XML of 19/234; corrected by a rule since then.
+- **Source:** the entry of 11 June 2021, "Fortbestehen der epidemischen Lage", in the list of namentliche Abstimmungen on bundestag.de (`https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=746`).
+- **What is wrong:** "Drucksache 19/19/30398".
+- **What it should be:** 19/30398, the Antrag "Feststellung des Fortbestehens der epidemischen Lage von nationaler Tragweite". The Protokoll of 19/234 prints it under Tagesordnungspunkt 19, and DIP's Vorgang 278947 holds it.
+- **Scale:** the only one of 742 votes with a number of that form.
+- **Effect if uncorrected:** the vote names 19/19, a Bundeswehr mission in Darfur of 2017, so it takes that paper's Politikfelder and "Worum es geht" and hangs on no Tagesordnungspunkt.
+- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and, on a replay, in cached votes (`correct_listed_numbers`).
+
 ## Candidates
 
 ### C1. Whole speeches and replies filed inside the previous speaker's `<rede>` (WP 18/19)

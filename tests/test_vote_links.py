@@ -446,6 +446,23 @@ class PathsTests(unittest.TestCase):
         self.assertEqual([v["id"] for v in stale["agenda_items"][0]["votes"]], ["12345"])
         self.assertEqual(stale["agenda_items"][1]["votes"], [])
 
+    # Value: protects=a vote cached with the misread number of "20/20/123" gets the Drucksache meant in every copy, and with it its TOP, by a replay alone; fails_when=only the list page parser is corrected, or the votes are placed before the correction; why_new=no replay corrected a vote's numbers; seam=none
+    def test_a_replay_corrects_a_number_cached_with_its_wahlperiode_twice(self) -> None:
+        report = fixture_report()
+        [cached] = report["agenda_items"][0]["votes"]
+        cached.update(document_numbers=["20/20", "20/999"], description="Antrag (Drucksache 20/20/123)")
+        report["agenda_items"][0]["votes"] = []
+        report["sitting_votes"] = [cached]
+        records = report.setdefault("api_records", {})
+        for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"):
+            records[key] = [json.loads(json.dumps(cached))]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            build.reparse_cached_xml(Path(tmp), [{"report": report}])
+        [placed] = report["agenda_items"][0]["votes"]
+        self.assertEqual(report["sitting_votes"], [])
+        for copy_ in [placed, *(records[key][0] for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"))]:
+            self.assertEqual(copy_["document_numbers"], ["20/123", "20/999"])
+
     # Value: protects=a re-parse that adds a TOP places a vote under it when the rule links it there (step 2 reads the parse field of the added TOP); fails_when=reparse_cached_xml attributes before the re-parse adds the TOP, or the added TOP lacks called_drucksachen; why_new=TODOS "Check that vote links are right" item 8; seam=none
     def test_a_reparse_that_adds_a_top_places_the_vote_under_it(self) -> None:
         import test_reden_outside_tops as outside

@@ -2649,7 +2649,8 @@ def reparse_cached_xml(
 ) -> int:
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
-    carry or that ``profiles_from`` (default: ``entries``) holds for them, place
+    carry or that ``profiles_from`` (default: ``entries``) holds for them, correct
+    the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
     hang on none (``dip.restate_unmatched_votes``), and interpret them again
@@ -2662,6 +2663,7 @@ def reparse_cached_xml(
     reparsed = 0
     for entry in entries:
         report = entry["report"]
+        dip.correct_listed_numbers(report)  # before the votes are placed by their numbers
         document_number = normalized_document_number((report.get("protocol") or {}).get("dokumentnummer"))
         path = xml_cache_path(output_dir, document_number)
         if not document_number or not path.exists():
