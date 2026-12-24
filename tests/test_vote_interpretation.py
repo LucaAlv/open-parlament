@@ -662,6 +662,20 @@ class DipOutcomeTests(unittest.TestCase):
         interpret_with_decisions([item], [decision("400:200:3", beschlusstenor=tenor) for tenor in ("Annahme der Vorlage", "Ablehnung der Vorlage")])
         self.assertEqual((item["result_raw"], item["result_source"]), ("accepted", "derived"))
 
+    # Value: protects=of two votes with one tally that share a Drucksache each takes the outcome of its own decision, and none where both fit alike; fails_when=a shared Drucksache binds a decision although it fits the other vote better, so the two decisions contradict and neither counts, or one decision speaks for both; why_new=a decision's numbers can hold the Beschlussempfehlung too (889); seam=none
+    def test_two_votes_with_one_tally_and_a_shared_drucksache_read_their_own_decision(self) -> None:
+        def read(*decisions: dict) -> list[tuple]:
+            votes = [{"id": number, "title": f"Thema {number}", "document_numbers": [f"20/{number}0", "20/30"],
+                      "total": {"yes": 400, "no": 200, "abstain": 3}} for number in ("1", "2")]
+            interpret_with_decisions(votes, list(decisions))
+            return [(vote["result_raw"], vote["result_source"], derive.vote_outcome(vote)) for vote in votes]
+
+        adopted = decision("400:200:3", "20/10, 20/30", beschlusstenor="Annahme der Vorlage")
+        note = "400:200:3 (Annahme der Beschlussempfehlung auf Ablehnung)"
+        self.assertEqual(read(adopted, decision(note, "20/20, 20/30")), [("accepted", "dip", "accepted"), ("accepted", "dip", "rejected")])
+        self.assertEqual(read(adopted), [("accepted", "dip", "accepted"), ("accepted", "derived", "accepted")])
+        self.assertEqual(read(decision(note, "20/30")), [("accepted", "derived", "accepted")] * 2)
+
     def test_bundestag_de_stays_first(self) -> None:
         for official in ("accepted", "rejected"):
             self.assertEqual(self.outcome("400:200:3", "Annahme der Vorlage", ballot={"official_result": official})[:2], (official, "official"))

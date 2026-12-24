@@ -74,7 +74,10 @@ def decisions_on_vote(
     sitting_votes: list[dict[str, Any]],
 ) -> tuple[list[DipDecision], bool]:
     """The decisions DIP records on this ballot, and whether they may say what it was
-    on. Its exact tally and a shared Drucksache prove which vote a decision speaks of.
+    on. Its exact tally and a shared Drucksache prove which vote a decision speaks of,
+    unless another vote of the sitting has the same tally and shares as many: a
+    Beschlussempfehlung covers several Vorlagen, and DIP can list it with the decision
+    on one (889). The decision is on the vote that shares more, or left open.
     Without a shared one the tally alone must do, so it must occur once among the
     sitting's decisions and once among its votes. That is enough for a vote with no
     document numbers (638, 863). Where the vote names other Drucksachen than the
@@ -94,7 +97,10 @@ def decisions_on_vote(
     fitting = [decision for decision in decisions if decision.tally == tally and any(tally)]
     shared = [decision for decision in fitting if decision.numbers & numbers]
     if shared:
-        return shared, True
+        twins = [set(other.get("document_numbers") or []) for other in sitting_votes if other is not vote and tally_of(other) == tally]
+        own = [decision for decision in shared
+               if all(len(decision.numbers & twin) < len(decision.numbers & numbers) for twin in twins)]
+        return own, bool(own)
     if len(fitting) != 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
         return [], False
     if numbers and any(fitting[0].numbers & set(other.get("document_numbers") or []) for other in sitting_votes):

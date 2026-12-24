@@ -617,6 +617,24 @@ class DecidedVorgangTests(unittest.TestCase):
             report = self.sitting([ballot("767", (296, 378, 9), "20/1353", "20/899", "20/954")], listed, "20/28")
             self.assertEqual(pf.report_vote_vorgaenge(report, cache)["767"], (["284990", "285168", "286269"], "resolved"))
 
+    # Value: protects=of two votes with one tally that share a Beschlussempfehlung each stands under its own bill; fails_when=a shared Drucksache and the tally are enough although the decision fits the other vote better or as well, so both votes stand under both bills; why_new=a decision's numbers can hold the Beschlussempfehlung too (889), and 21/99 has three votes of one tally; seam=none
+    def test_a_decision_two_votes_of_one_tally_could_claim_goes_to_the_better_fit_or_to_none(self) -> None:
+        cache = cache_of({i: vorgang() for i in ("1000", "2000", "3000")},
+                         {"21/100": ["1000"], "21/200": ["2000"], "21/300": ["1000", "2000", "3000"]})
+        votes = [ballot("1", (445, 132, 1), "21/100", "21/300"), ballot("2", (445, 132, 1), "21/200", "21/300")]
+        own = [["1000"], ["2000"]]
+
+        def named(*positions: dict[str, Any]) -> list[list[str]]:
+            context = pf.report_vote_vorgaenge(self.sitting(votes, list(positions), "21/99"), cache)
+            return [context[vote["id"]].vorgang_ids for vote in votes]
+
+        both = [decided("1000", "445:132:1", "21/100, 21/300"), decided("2000", "445:132:1", "21/200, 21/300")]
+        self.assertEqual(named(*both), own)
+        self.assertEqual(named(both[0]), own)  # DIP lacks the second decision: the first is not the second vote's.
+        # The Beschlussempfehlung alone does not say which vote is meant: their own numbers do.
+        self.assertEqual(named(decided("1000", "445:132:1", "21/300")), own)
+        self.assertEqual(named(decided("3000", "445:132:1", "21/300"), both[1]), own)
+
     # Value: protects=an online build asks DIP for the Vorgang a decision names and the context says not_fetched until it is there; a number the cache lacks does not matter then; fails_when=the record of a Vorgang on no TOP (a cut sitting) is never fetched, or an unread number marks the answer incomplete; why_new=fetch_targets took a vote's ids from its numbers only; seam=none
     def test_the_vorgang_of_a_decision_is_fetched_and_marked_until_it_is_there(self) -> None:
         report = self.sitting([ballot("889", (363, 180, 20), "20/8657")], [decided("306919", "363:180:20", "20/8657")])
