@@ -41,6 +41,8 @@ Three names fit no MdB: Christoph Naser, Stefan Glaser and Dr. Felix Winter ente
 
 150 roll-call records belong to 8 MdBs who have neither a Rede nor a page: Trabert (100), Krüger-Leißner (32), Edathy (5), Wetterich (3), Herdan (3), Florian Jäger (3), Jost (2) and Priska Hinz (2). The log does not name them, because they fit exactly one MdB each. Nobody holds the id they fit.
 
+**Update 2026-12-24:** on `claude/current-members` each of the 8 has a page, because every member the Abgeordnete list shows has one. None of the 8 has a Redner-ID to find the Mandat by, so 13 pages say "Nicht zugeordnet" there. The figures in this report, 5 among them, were measured before that.
+
 ### Headings that change
 
 | Person | Old | New |
@@ -53,7 +55,9 @@ Three names fit no MdB: Christoph Naser, Stefan Glaser and Dr. Felix Winter ente
 | **Pasemann** | AfD | **fraktionslos** |
 | **Hollnagel** | AfD | **fraktionslos** |
 
-The last three are their last status, but not the one most of their Reden were given in. They are listed and not held back: the join is right, and "Take the Fraktion of the date in R1, R3 and the head of a Personenseite" (TODOS.md) mends the heading.
+The last three are their last status, but not the one most of their Reden were given in. They are listed and not held back: the join is right.
+
+**Update 2026-12-24:** on `claude/current-members` these three headings say "zuletzt fraktionslos" on purpose, because a heading shows the last known status. Recipe r1 counts their Reden for the Fraktion each was given for.
 
 ### Per person
 
