@@ -490,12 +490,45 @@ def fetch_vorgaenge(
     return records
 
 
+#: The highest number a Drucksache can share with another document DIP would also
+#: match: a sitting (at most 282 in a Wahlperiode so far), or the two-digit year of a
+#: Bundesrat Drucksache (its 19/20 is number 19 of 2020). 400 leaves room.
+SHARED_NUMBER_MAX = 400
+
+
 def resolve_dokumentnummer(client: ApiClient, number: str, *, page_pause: float = 0.0) -> list[dict[str, Any]]:
-    """The Vorgänge a Drucksache number belongs to, as raw DIP records. One lookup
-    per number (a list_all, so two requests): a repeated ``f.dokumentnummer``
-    returns one deduplicated union, so a batch cannot say which number belongs to
-    which Vorgang."""
-    return client.list_all("/vorgang", {"f.dokumentnummer": number}, page_pause=page_pause)
+    """The Vorgänge a Bundestag Drucksache number belongs to, as raw DIP records.
+    One lookup per number (a list_all): a repeated ``f.dokumentnummer`` returns one
+    deduplicated union, so a batch cannot say which number belongs to which Vorgang.
+
+    A number up to SHARED_NUMBER_MAX is looked up through its positions, one more
+    request. ``/vorgang`` matches the Plenarprotokoll of that number too, and
+    ``f.dokumentart`` does not help there: it asks for any Drucksache of the Vorgang,
+    not for one with this number (18/180: 71 Vorgänge with it, 72 without, 2 right;
+    2026-12-24). A position has one document, so there both filters mean the same one."""
+    tail = number.rpartition("/")[2]
+    if tail.isdecimal() and int(tail) > SHARED_NUMBER_MAX:
+        return client.list_all("/vorgang", {"f.dokumentnummer": number}, page_pause=page_pause)
+    try:
+        positions = client.list_all(
+            "/vorgangsposition", {"f.dokumentnummer": number, "f.dokumentart": "Drucksache"}, page_pause=page_pause
+        )
+    except DipShapeError as exc:
+        # Its documents are positions, which the caller would cache as Vorgänge.
+        raise DipShapeError(str(exc)) from exc
+    ids = list(dict.fromkeys(
+        vorgang_id({"id": position.get("vorgang_id")}) for position in positions
+        if (position.get("fundstelle") or {}).get("herausgeber") in (None, "BT")
+    ))
+    if not ids:
+        return []
+    if page_pause:
+        time.sleep(page_pause)
+    documents = client.list_all("/vorgang", {"f.id": ids}, page_pause=page_pause)
+    missing = set(ids) - {str(document.get("id")).strip() for document in documents}
+    if missing:
+        raise DipShapeError(f"DIP did not return Vorgang {', '.join(sorted(missing))} of Drucksache {number}", documents)
+    return documents
 
 
 #: Drucksache numbers per ``/drucksache?f.dokumentnummer=`` request. Each record

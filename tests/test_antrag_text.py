@@ -475,7 +475,7 @@ class RefreshTests(unittest.TestCase):
 
             def list_all(self, path, params, *, page_pause=0.0):
                 self.calls.append(path)
-                if path == "/vorgang" and "f.dokumentnummer" in params:
+                if path in ("/vorgang", "/vorgangsposition") and "f.dokumentnummer" in params:
                     raise build.dip.DipError("blocked")
                 return []
 
