@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des über Dokumentnummer und Vorgang zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
+          "source": "Projektschlüssel des über die Protokollseiten und den Titel oder eine Drucksache zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -76,7 +76,7 @@
           "license": "dip"
         },
         "rank": {
-          "meaning": "Stelle der Vorgangsposition in der Liste der DIP-Positionen dieses Tagesordnungspunkts.",
+          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort.",
           "unit": "Ganzzahliger Rang ab 1, aufsteigend in Quellreihenfolge.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"

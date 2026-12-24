@@ -306,6 +306,45 @@ class PersistReportTests(unittest.TestCase):
             self.assertEqual([row[0] for row in conn.execute("SELECT title FROM proceedings")], [newer["api_records"]["vorgangspositionen"][0]["titel"]])
             self.assertEqual(conn.execute("SELECT title FROM proceeding_positions WHERE id = '570801'").fetchone()[0], "Erster Titel")
 
+    # Value: protects=a position keeps no link to the Tagesordnungspunkt that only begins on the page where it ends, or ended where it begins, so r5 counts the Reden of its own debate; fails_when=every item whose pages touch the position's is stored, or an item that lies inside the position is dropped with the neighbours; why_new=57 links on 54 positions, 6 Vorgänge with a wrong Reden count (UNAMID 30 for 15); seam=persist_report to SQL
+    def test_a_position_keeps_no_link_to_the_neighbour_on_its_boundary_page(self):
+        base = json.loads((FIXTURES / "report.json").read_text())
+        position = {**base["agenda_items"][0]["api"]["positions"][0], "id": "pos-1"}
+
+        def links(pages, items):
+            report = json.loads(json.dumps(base))
+            start, end = pages
+            listed = {**position, "source": {**position["source"], "anfangsseite": start, "endseite": end}}
+            template = {**report["agenda_items"][1], "xml_speakers": [], "xml_contributions": []}
+            report["agenda_items"] = [
+                {**template, "index": index, "top_id": top_id, "api": {"positions": [listed]},
+                 "page_range": {"start": {"page": first}, "end": {"page": last}} if first else None}
+                for index, (top_id, first, last) in enumerate(items, start=1)
+            ]
+            with tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                try:
+                    pulse_store.persist_report(conn, report)
+                    return [row[0] for row in conn.execute(
+                        "SELECT ai.top_id FROM agenda_item_positions link JOIN agenda_items ai ON ai.id = link.agenda_item_id ORDER BY ai.item_index")]
+                finally:
+                    conn.close()
+
+        # 19/2: UNAMID on pp. 67-75, UNMISS begins on p. 75.
+        self.assertEqual(links((67, 75), [("UNAMID", 67, 74), ("UNMISS", 75, 82)]), ["UNAMID"])
+        # 21/24: Einzelplan 05 on pp. 2503-2524, Einzelplan 04 ended on p. 2503.
+        self.assertEqual(links((2503, 2524), [("EP 04", 2455, 2503), ("EP 05", 2504, 2524)]), ["EP 05"])
+        # 21/111: the Haushaltsgesetz over the whole week keeps every Einzelplan.
+        self.assertEqual(links((14020, 14128), [("EP 04", 14020, 14064), ("EP 05", 14065, 14089), ("EP 23", 14108, 14127)]),
+                         ["EP 04", "EP 05", "EP 23"])
+        # 18/4: the Vereidigung (pp. 230-231) is the Eidesleistung on p. 231;
+        # 21/91: the first reading is called on one page and debated later.
+        self.assertEqual(links((230, 231), [("Wahl", 230, 230), ("Eidesleistung", 231, 231)]), ["Wahl", "Eidesleistung"])
+        self.assertEqual(links((11253, 11279), [("TOP 3", 11253, 11253), ("EP 08", 11260, 11278)]), ["TOP 3", "EP 08"])
+        # The only item a position has stays, and so does one without pages.
+        self.assertEqual(links((67, 75), [("UNMISS", 75, 82)]), ["UNMISS"])
+        self.assertEqual(links((67, 75), [("UNAMID", 67, 74), ("ohne Seite", None, None)]), ["UNAMID", "ohne Seite"])
+
     def test_persist_report_writes_expected_graph_and_is_idempotent(self) -> None:
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
 

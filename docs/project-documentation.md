@@ -716,7 +716,7 @@ An online build, like `--offline --repersist`, always stages a fresh `data/open-
 - `agenda_items`
 - `proceedings`
 - `proceeding_positions`
-- `agenda_item_positions` (which TOPs a DIP position was debated under, with its `rank` in the TOP's DIP list: one position can lie under several TOPs, as the Haushaltsgesetz under several Einzelpläne)
+- `agenda_item_positions` (which TOPs a DIP position was debated under, with its `rank` among the TOP's positions. DIP names no TOP; the build assigns it by shared pages and title or Drucksache, and `vote_links.item_positions` drops the debate before or after that only touches the position's first or last page. One position can lie under several TOPs, as the Haushaltsgesetz under several Einzelpläne)
 - `documents`
 - `agenda_item_documents`
 - `speeches` (Reden only)
