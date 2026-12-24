@@ -20,7 +20,7 @@ A new script counts the reactions the protocols note in brackets: Beifall, Lache
 - **Laws without an agenda item have a page** with their readings, dates, decisions and Drucksachen. The page says that no agenda item is assigned and that speeches are therefore not listed.
 - **634 laws that already had a page now also list the readings no agenda item is assigned to,** 699 in all, each with its date and pages in the protocol.
 - **The timeline of a law shows what DIP records for each reading:** the decision, the committees and DIP's note.
-- **Votes on an Entschließungsantrag to a law stand in a list of their own** on the law's page, 35 on 27 laws.
+- **Votes on an Entschließungsantrag to a law stand in a list of their own** on the law's page, 34 votes on 27 laws.
 
 ### Changed
 
