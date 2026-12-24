@@ -8,7 +8,7 @@ Built 2026-12-23 on `claude/one-person-one-page` (cut from main 8f7623d).
 | (b) DIP records of people without a Rede, Stimme or page | measured only: TODOS.md, "Government-office DIP records", leaves it to the owner |
 | (c) Government members, Bundesrat members and guests under two or three Redner-IDs | evidence and entries written, **awaiting the owner's decision, not applied** |
 
-**What the figures were measured on.** A clone of the 813-sitting reference store, replayed by main, on which this branch's `reconcile` ran once more. `reconcile` is the step that groups records into persons. That is not a replay: the XML and the reports were not read again, and recipes r1 and r3, the export and a full build from nothing were not run. That check is still owed; "What a replay should show" lists what to expect.
+**What the figures were measured on.** A clone of the 813-sitting reference store, replayed by main, on which this branch's `reconcile` ran once more. `reconcile` is the step that groups records into persons. That is not a replay: the XML and the reports were not read again, and recipes r1 and r3, the export and a full build from nothing were not run. Both ran on 2026-12-24, together with six other branches: the replay shows what "What a replay should show" lists, and a build from nothing gives the same 1,833 persons.
 
 ## (a) Roll-call names
 
