@@ -16,6 +16,7 @@ const recipeCheck = fs.readFileSync(path.join(__dirname, 'recipe_copy_browser_ch
 const weekCheck = fs.readFileSync(path.join(__dirname, 'week_comparison_browser_check.js'), 'utf8');
 const radarCheck = fs.readFileSync(path.join(__dirname, 'radar_browser_check.js'), 'utf8');
 const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_browser_check.js'), 'utf8');
+const textPagesCheck = fs.readFileSync(path.join(__dirname, 'text_pages_browser_check.js'), 'utf8');
 const sittingsCheck = fs.readFileSync(path.join(__dirname, 'sittings_browser_check.js'), 'utf8');
 const nextSittingCheck = fs.readFileSync(path.join(__dirname, 'next_sitting_browser_check.js'), 'utf8');
 const componentCheck = fs.readFileSync(path.join(__dirname, 'komponenten_browser_check.js'), 'utf8');
@@ -352,6 +353,19 @@ async function checkComponents(origin, frozenDate) {
   if (plain.visible !== 'hidden' || plain.place < 44 || plain.age !== '13.11.2026') throw new Error(`without script: ${JSON.stringify(plain)}`);
   console.log(`PASS components without script: ${JSON.stringify(plain)}`);
 }
+// The long text pages at every width and in both themes, and once as print.
+async function checkTextPages(origin) {
+  const sizes = [['desktop', 1280, 900], ['phone', 375, 812], ['narrow phone', 320, 640]];
+  const themes = [['light', '', 'rgb(255, 255, 255)'], ['dark', '', 'rgb(35, 36, 39)'], ['dark', 'print', 'rgb(255, 255, 255)']];
+  for (const name of ['bundestag', 'impressum', 'datenschutz']) for (const [label, width, height] of sizes) for (const [scheme, media, ground] of themes) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    // By way of about:blank: the check leaves a hash behind, and a new hash alone would not load the page again.
+    for (const url of ['about:blank', `${origin}/text/${name}.html`]) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url }); await loaded; }
+    console.log(`PASS ${label} ${media || scheme} text page ${name}: ${JSON.stringify(await ws.evaluate(`(${textPagesCheck})(${JSON.stringify({ ground, print: media === 'print' })})`))}`);
+  }
+  await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+}
 async function main() {
   const py = process.argv[2] || process.env.PYTHON || process.env.PYTHON3 || 'python3';
   const publicDir = path.join(temp, 'public'); fs.mkdirSync(publicDir);
@@ -367,6 +381,8 @@ async function main() {
   if (radarFixture.status !== 0) throw new Error(`radar fixture generation failed (${py}): ${radarFixture.error?.message || radarFixture.stderr || radarFixture.stdout}`);
   const votesArchiveFixture = spawnSync(py, [path.join(__dirname, 'votes_archive_browser_fixture.py'), path.join(publicDir, 'archive')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (votesArchiveFixture.status !== 0) throw new Error(`votes archive fixture generation failed (${py}): ${votesArchiveFixture.error?.message || votesArchiveFixture.stderr || votesArchiveFixture.stdout}`);
+  const textPagesFixture = spawnSync(py, [path.join(__dirname, 'text_pages_browser_fixture.py'), path.join(publicDir, 'text')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (textPagesFixture.status !== 0) throw new Error(`text pages fixture generation failed (${py}): ${textPagesFixture.error?.message || textPagesFixture.stderr || textPagesFixture.stdout}`);
   const sittingsFixture = spawnSync(py, [path.join(__dirname, 'sittings_browser_fixture.py'), path.join(publicDir, 'sittings')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (sittingsFixture.status !== 0) throw new Error(`sittings fixture generation failed (${py}): ${sittingsFixture.error?.message || sittingsFixture.stderr || sittingsFixture.stdout}`);
   const nextSittingFixture = spawnSync(py, [path.join(__dirname, 'test_sitzungskalender.py'), '--browser-fixture', path.join(publicDir, 'next-sitting')], { cwd: root, encoding: 'utf8', timeout: 30000 });
@@ -518,6 +534,7 @@ async function main() {
     }
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await checkTextPages(origin);
   await checkSittings(origin + '/sittings/index.html');
   await checkDisplay(origin);
   // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the
