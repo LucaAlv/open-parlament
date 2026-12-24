@@ -1499,7 +1499,7 @@
           "license": "eigene-auswertung"
         },
         "source": {
-          "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel: drucksache steht für den Vorgang, zu dessen Drucksache DIP den Beschluss der Abstimmung führt, sonst für die Vorgänge ihrer eigenen Drucksachen; top für ihre Tagesordnungspunkte; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag.",
+          "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel: drucksache steht für den Vorgang, zu dessen Drucksache DIP den Beschluss der Abstimmung führt, sonst für die Vorgänge ihrer eigenen Drucksachen; top für ihre Tagesordnungspunkte; not_fetched signalisiert fehlenden DIP-Kontext, auch wenn nur der Vorgang des Beschlusses fehlt, untagged keinen passenden Tag.",
           "unit": "Textcode drucksache, top, not_fetched oder untagged.",
           "source": "scripts/politikfelder.py: Regel aus DIP-Sachgebieten verknüpfter Vorgänge, Drucksachen, ersatzweise WP-spezifischen Einzelplänen (TOP) bzw. verknüpften TOP-Tags (Abstimmung).",
           "license": "eigene-metadaten-zuordnung"

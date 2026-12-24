@@ -624,6 +624,18 @@ class DecidedVorgangTests(unittest.TestCase):
         self.assertEqual(pf.fetch_targets([report], cache_of())[0], ["306919"])
         self.assertEqual(pf.report_vote_vorgaenge(report, cache_of({"306919": vorgang("Umwelt")}))["889"], (["306919"], "resolved"))
 
+    # Value: protects=a vote whose decided Vorgang has no cached record is not_fetched, not tagged from its Drucksachen or TOP, which can name another Vorgang; fails_when=tags_for_vote falls through to the numbers or the TOP while the context says not_fetched (889 without 306919 took Wirtschaft & Finanzen from the Solarpaket 302870); why_new=the fetch test reads the context only; seam=none
+    def test_until_the_decided_vorgang_is_there_no_other_gives_the_tags(self) -> None:
+        cache = cache_of({"302870": vorgang("Wirtschaft")}, {"20/8657": ["302870"]})
+        report = self.sitting([ballot("889", (363, 180, 20), "20/8657")], [decided("306919", "363:180:20", "20/8657")])
+        self.assertEqual(pf.report_vote_vorgaenge(report, cache)["889"], (["306919"], "not_fetched"))
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["889"], ([pf.UNTAGGED], "not_fetched"))
+        vote = {"document_numbers": ["20/9999"]}
+        self.assertEqual(pf.tags_for_vote(vote, [(["Verkehr"], "sachgebiet")], cache, decided_vorgang_ids=["306919"]), ([pf.UNTAGGED], "not_fetched"))
+        # A decided Vorgang that is there but has no Sachgebiet still leaves the answer to the numbers.
+        cache["vorgaenge"]["306919"] = vorgang()
+        self.assertEqual(pf.report_politikfelder(report, cache)[1]["889"], (["Wirtschaft & Finanzen"], "drucksache"))
+
     # Value: protects=the Vorgang and the outcome of a vote are read from the same decision: the positions of a TOP count like the sitting's list, and the copies of a vote are read as one; fails_when=the Politikfelder path reads fewer positions or one copy only; why_new=interpret_report_votes had its own list of copies; seam=none
     def test_positions_of_a_top_and_every_copy_of_a_vote_count(self) -> None:
         cache = cache_of({"306919": vorgang("Umwelt")})
