@@ -1229,7 +1229,7 @@
           "license": "dip"
         },
         "sequence": {
-          "meaning": "Stelle der Rede unter den <rede>-Elementen des Tagesordnungspunkts (nachdem eingebettete Reden abgetrennt und zweigeteilt gedruckte verbunden sind), ab 1. Eine zurückgehaltene oder als Verfahren gewertete Nachbarrede verschiebt sie nicht; deshalb hat die Folge Lücken. Gleicher Zahlenraum wie contributions.sequence redebasierter Beiträge.",
+          "meaning": "Stelle der Rede unter den <rede>-Elementen des Tagesordnungspunkts (nachdem eingebettete Reden abgetrennt und zweigeteilt gedruckte verbunden sind und in 21/30 eine Rede unter einen anderen Tagesordnungspunkt gestellt ist), ab 1. Eine zurückgehaltene oder als Verfahren gewertete Nachbarrede verschiebt sie nicht; deshalb hat die Folge Lücken. Gleicher Zahlenraum wie contributions.sequence redebasierter Beiträge.",
           "unit": "Ordnungszahl als Ganzzahl (Quellposition).",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
           "license": "dip"
