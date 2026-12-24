@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.46.0] - 2026-12-24
+
+The Bundestag's debate of 27 February 2015 on aid for Greece now has its heading, its papers, its policy fields and its roll-call vote. 11 more agenda items get the heading the Protokoll prints, and seven get an opening line that was missing.
+
+### Fixed
+
+- **The debate on aid for Greece in sitting 18/89 has its heading, its two papers, its policy fields and its vote.** Its 11 speeches had no heading and no policy field, and its roll-call vote (541 yes, 32 no, 13 abstentions) belonged to no agenda item. The debate now counts under foreign policy and under economy and finance. With that, 708 of the 742 roll-call votes have their agenda item (707 before). The new link was checked against the Protokoll, and DATA.md counts it among the reviewed ones.
+- **11 headings printed among the lines the chair speaks are read.** Six of these agenda items had no heading, and five showed only a line such as "Dritte Beratung". Of all agenda items, 389 still have no heading (396 before). For at least five of these the Protokoll prints one in another section of the file, which is not read yet.
+- **Seven headings show opening lines that were missing,** such as "Beratung des Antrags der Fraktion …" or "Vereinbarte Debatte".
+
+### Changed
+
+- **Policy fields of 2015 move slightly.** In the example query on policy fields over time, economy and finance goes from 33.1 to 33.5 percent of the text of all speeches that year, foreign policy from 25.4 to 25.8, and speeches without a policy field from 4.3 to 3.9.
+
+A store built before this version shows the new headings after a rebuild with `--offline --repersist`.
+
 ## [0.49.45.0] - 2026-12-24
 
 A new script counts the reactions the protocols note in brackets: Beifall, Lachen, Zwischenrufe and others, with the group they came from and the group of the person speaking. Nothing on the site and in the data export uses it yet, and no figure moves. It has to pass a privacy check first.

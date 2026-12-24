@@ -124,11 +124,11 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 469)
+        self.assertEqual(len(entries), 474)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 413, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+                         {("right", "-"): 418, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
         self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
-                                                                    "source-errors E23": 1})
+                                                                    "source-errors E23": 6})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
