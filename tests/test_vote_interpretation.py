@@ -612,6 +612,7 @@ class DipOutcomeTests(unittest.TestCase):
         for note in ("1:" * 20_000, "1 " * 20_000, "1:1" + " " * 20_000, "1:1:1" + " " * 20_000 + ":", ":::" * 20_000):
             start = time.perf_counter()
             self.outcome("400:200:3", "Annahme" + " " * 20_000, note=note)
+            # gstack-timing-ok: the bound is the contract; each of these notes takes under 2 ms (2026-12-24)
             self.assertLess(time.perf_counter() - start, 2.0, note[:10])
 
     def test_the_tenor_on_the_vorlage_is_turned_once_for_a_recommendation_to_reject(self) -> None:
