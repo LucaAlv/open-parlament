@@ -315,7 +315,7 @@ class NestedListTests(unittest.TestCase):
     #   that is no integer excuses nothing; fails_when=a damaged manifest ships as "not known" or as "none";
     #   why_new=item 14; seam=assemble
     def test_a_manifest_needs_the_list_from_format_40(self) -> None:
-        for fmt in (40, 41,  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
+        for fmt in (40, 42,  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
                     "39"):  # pregate-literal: EXPORT_FORMAT=39 the last format before the list, the input under test
             for label, lacking in (("absent", self.without_list(export_format=fmt)),
                                    ("null", manifest(export_format=fmt, withheld_nested_reden=None))):
