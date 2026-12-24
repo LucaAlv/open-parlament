@@ -202,7 +202,7 @@ def staged_positions(output_dir: Path, wahlperiode: int) -> list[dict[str, Any]]
     """Every staged position of a Wahlperiode, whatever chunks are staged so far,
     oldest chunk first, each in DIP's listing order."""
     positions: list[dict[str, Any]] = []
-    for path in sorted(staging_dir(output_dir, wahlperiode).glob("drucksachen-*.json"),
+    for path in sorted(dip_cache.bulk_chunks(staging_dir(output_dir, wahlperiode)),
                        key=lambda path: path.name.replace("drucksachen-open_", "drucksachen-0000_")):
         positions.extend((_read_chunk(path) or {}).get("positions") or [])
     return positions
