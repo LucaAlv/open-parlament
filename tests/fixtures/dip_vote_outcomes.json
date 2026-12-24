@@ -1,0 +1,1853 @@
+{
+ "18/26": {
+  "recommendations": [
+   {
+    "top_id": "Tagesordnungspunkt 7",
+    "paragraph": 104,
+    "direction": "accept",
+    "antrag_numbers": [
+     "18/481"
+    ],
+    "recommendation_numbers": [
+     "18/997"
+    ],
+    "excerpt": "Der Ausschuss empfiehlt unter Buchstabe a seiner Beschlussempfehlung auf Drucksache 18/997, den Antrag der Fraktionen der CDU/CSU und SPD auf Drucksache 18/481 in der Ausschussfassung anzunehmen."
+   }
+  ],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "257",
+       "title": "Minderheitenrechte in der 18. Wahlperiode",
+       "description": "Gesetzentwurf der Fraktion Die Linke zur Änderung des Grundgesetzes (Artikel 23, 39, 44, 45a, 93) (Drucksachen 18/838 und 18/997)",
+       "vote_heading": "Minderheitenrechte in der 18. Wahlperiode",
+       "document_numbers": [
+        "18/838",
+        "18/997"
+       ],
+       "total": {
+        "yes": 55,
+        "no": 470,
+        "abstain": 58,
+        "absent": 48
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "258",
+       "title": "Minderheitenrechte in der 18. Wahlperiode",
+       "description": "Beschlussempfehlung des Ausschusses für Wahlprüfung, Immunität und Geschäftsordnung zu dem Antrag der Fraktionen der CDU/CSU und SPD - Änderung der Geschäftsordnung zur besonderen Anwendung der Minderheitenrechte in der 18. Wahlperiode (Drucksachen 18/481 und 18/997)",
+       "vote_heading": "Minderheitenrechte in der 18. Wahlperiode",
+       "document_numbers": [
+        "18/481",
+        "18/997"
+       ],
+       "total": {
+        "yes": 530,
+        "no": 0,
+        "abstain": 55,
+        "absent": 46
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "18/997",
+        "titel": "Änderung der Geschäftsordnung des Deutschen Bundestages zwecks Sicherung der Minderheitenrechte der Opposition im 18. Deutschen Bundestag",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "57219"
+       },
+       {
+        "dokumentnummer": "18/997",
+        "titel": "Gesetz zur Sicherung der Oppositionsrechte in der 18. Wahlperiode des Deutschen Bundestages",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "57222"
+       },
+       {
+        "dokumentnummer": "18/481",
+        "titel": "Änderung der Geschäftsordnung zur besonderen Anwendung der Minderheitenrechte in der 18. Wahlperiode",
+        "drucksachetyp": "Antrag",
+        "vorgang_id": "57608"
+       },
+       {
+        "dokumentnummer": "18/997",
+        "titel": "Änderung der Geschäftsordnung zur besonderen Anwendung der Minderheitenrechte in der 18. Wahlperiode",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "57608"
+       },
+       {
+        "dokumentnummer": "18/838",
+        "titel": "... Gesetz zur Änderung des Grundgesetzes (Artikel 23, 39, 44, 45a, 93)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "58760"
+       },
+       {
+        "dokumentnummer": "18/997",
+        "titel": "... Gesetz zur Änderung des Grundgesetzes (Artikel 23, 39, 44, 45a, 93)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "58760"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Änderung der Geschäftsordnung zur besonderen Anwendung der Minderheitenrechte in der 18. Wahlperiode",
+         "vorgangstyp": "Geschäftsordnung",
+         "vorgang_id": "57608",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme in Ausschussfassung",
+           "abstimm_ergebnis_bemerkung": "530:0:55",
+           "dokumentnummer": "18/481, 18/997"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "57222",
+           "titel": "Gesetz zur Sicherung der Oppositionsrechte in der 18. Wahlperiode des Deutschen Bundestages",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "58760",
+           "titel": "... Gesetz zur Änderung des Grundgesetzes (Artikel 23, 39, 44, 45a, 93)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "57219",
+           "titel": "Änderung der Geschäftsordnung des Deutschen Bundestages zwecks Sicherung der Minderheitenrechte der Opposition im 18. Deutschen Bundestag",
+           "vorgangstyp": "Geschäftsordnung"
+          }
+         ]
+        },
+        {
+         "titel": "... Gesetz zur Änderung des Grundgesetzes (Artikel 23, 39, 44, 45a, 93)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "58760",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung der Vorlage",
+           "abstimm_ergebnis_bemerkung": "55:470:58",
+           "dokumentnummer": "18/838"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "57608",
+           "titel": "Änderung der Geschäftsordnung zur besonderen Anwendung der Minderheitenrechte in der 18. Wahlperiode",
+           "vorgangstyp": "Geschäftsordnung"
+          },
+          {
+           "id": "57222",
+           "titel": "Gesetz zur Sicherung der Oppositionsrechte in der 18. Wahlperiode des Deutschen Bundestages",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "57219",
+           "titel": "Änderung der Geschäftsordnung des Deutschen Bundestages zwecks Sicherung der Minderheitenrechte der Opposition im 18. Deutschen Bundestag",
+           "vorgangstyp": "Geschäftsordnung"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": []
+   }
+  }
+ },
+ "18/66": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "307",
+       "title": "Bund-Länder-Wissenschaftskooperation, Änderungsantrag Die Linke",
+       "description": "Änderungsantrag der Fraktion Die Linke zu dem Gesetzentwurf der Bundesregierung zur Änderung des Grundgesetzes (Artikel 91b) (Drucksachen 18/2710, 18/3141 und 18/3162)",
+       "vote_heading": "Bund-Länder-Wissenschaftskooperation, Änderungsantrag Die Linke",
+       "document_numbers": [
+        "18/2710",
+        "18/3141",
+        "18/3162"
+       ],
+       "total": {
+        "yes": 54,
+        "no": 538,
+        "abstain": 0,
+        "absent": 39
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "308",
+       "title": "Bund-Länder-Wissenschaftskooperation, Änderungsantrag Bündnis 90/Die...",
+       "description": "Änderungsantrag der Fraktion Bündnis 90/Die Grünen zu dem Gesetzentwurf der Bundesregierung zur Änderung des Grundgesetzes (Artikel 91b) (Drucksachen 18/2710, 18/3141 und 18/3163)",
+       "vote_heading": "Bund-Länder-Wissenschaftskooperation, Änderungsantrag Bündnis 90/Die Grünen",
+       "document_numbers": [
+        "18/2710",
+        "18/3141",
+        "18/3163"
+       ],
+       "total": {
+        "yes": 56,
+        "no": 482,
+        "abstain": 54,
+        "absent": 39
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "309",
+       "title": "Bund-Länder-Wissenschaftskooperation",
+       "description": "Gesetzentwurf der Bundesregierung zur Änderung des Grundgesetzes (Artikel 91b) (Drucksachen 18/2710 und 18/3141)",
+       "vote_heading": "Bund-Länder-Wissenschaftskooperation",
+       "document_numbers": [
+        "18/2710",
+        "18/3141"
+       ],
+       "total": {
+        "yes": 482,
+        "no": 54,
+        "abstain": 56,
+        "absent": 39
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "18/3141",
+        "titel": "Kooperationsverbot abschaffen - Gemeinschaftsaufgabe Bildung im Grundgesetz verankern",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "57839"
+       },
+       {
+        "dokumentnummer": "18/2710",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "61500"
+       },
+       {
+        "dokumentnummer": "18/3141",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "61500"
+       },
+       {
+        "dokumentnummer": "18/3162",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+        "drucksachetyp": "Änderungsantrag",
+        "vorgang_id": "61500"
+       },
+       {
+        "dokumentnummer": "18/3163",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+        "drucksachetyp": "Änderungsantrag",
+        "vorgang_id": "61500"
+       },
+       {
+        "dokumentnummer": "18/3141",
+        "titel": "Kooperationsverbot kippen - Zusammenarbeit von Bund und Ländern für bessere Bildung und Wissenschaft ermöglichen",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "62666"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "61500",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung des Änderungsantrags",
+           "abstimm_ergebnis_bemerkung": "54:538:0",
+           "dokumentnummer": "18/3162"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung des Änderungsantrags",
+           "abstimm_ergebnis_bemerkung": "56:482:54",
+           "dokumentnummer": "18/3163"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "57839",
+           "titel": "Kooperationsverbot abschaffen - Gemeinschaftsaufgabe Bildung im Grundgesetz verankern",
+           "vorgangstyp": "Antrag"
+          },
+          {
+           "id": "62666",
+           "titel": "Kooperationsverbot kippen - Zusammenarbeit von Bund und Ländern für bessere Bildung und Wissenschaft ermöglichen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": [
+     {
+      "titel": "Entschließungsantrag zum Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+      "vorgangstyp": "Entschließungsantrag BT",
+      "vorgang_id": "63488",
+      "mitberaten": [
+       {
+        "id": "61500",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+        "vorgangstyp": "Gesetzgebung"
+       },
+       {
+        "id": "57839",
+        "titel": "Kooperationsverbot abschaffen - Gemeinschaftsaufgabe Bildung im Grundgesetz verankern",
+        "vorgangstyp": "Antrag"
+       },
+       {
+        "id": "62666",
+        "titel": "Kooperationsverbot kippen - Zusammenarbeit von Bund und Ländern für bessere Bildung und Wissenschaft ermöglichen",
+        "vorgangstyp": "Antrag"
+       }
+      ]
+     },
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 91b)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "61500",
+      "beschlussfassung": [
+       {
+        "mehrheit": "Zweidrittelmehrheit",
+        "abstimmungsart": "Namentliche Abstimmung",
+        "beschlusstenor": "Annahme der Vorlage",
+        "abstimm_ergebnis_bemerkung": "482:54:56",
+        "dokumentnummer": "18/2710"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "18/237": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "465",
+       "title": "Änderung von Artikel 91 b und Artikel 104c des Grundgesetzes",
+       "description": "Änderungsantrag der Abgeordneten Kai Gehring, Katja Dörner, Özcan Mutlu, weiterer Abgeordneter und der Fraktion Bündnis 90/Die Grünen zu der zweiten Beratung des Gesetzentwurfs der Bundesregierung: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Änderung von Artikel 91 b und Artikel 104c des Grundgesetzes (Drucksachen 18/11131, 18/11186, 18/12588 und 18/12595)",
+       "vote_heading": "Änderung von Artikel 91 b und Artikel 104c des Grundgesetzes",
+       "document_numbers": [
+        "18/11131",
+        "18/11186",
+        "18/12588",
+        "18/12595"
+       ],
+       "total": {
+        "yes": 117,
+        "no": 481,
+        "abstain": 4,
+        "absent": 28
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "466",
+       "title": "Artikel 1 Nummer 9 des Gesetzentwurfs in der Ausschussfassung betrifft...",
+       "description": "Gesetzentwurf der Bundesregierung: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Artikel 1 Nummer 9 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 125c Grundgesetz (Drucksache 18/11131 und 18/12588)",
+       "vote_heading": "Artikel 1 Nummer 9 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 125c Grundgesetz",
+       "document_numbers": [
+        "18/11131",
+        "18/12588"
+       ],
+       "total": {
+        "yes": 483,
+        "no": 66,
+        "abstain": 54,
+        "absent": 27
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "467",
+       "title": "Änderung von Artikel 90 und Artikel 143e des Grundgesetzes",
+       "description": "Änderungsantrag der Abgeordneten Sven-Christian Kindler, Dr. Valerie Wilms, Anja Hajduk, weiterer Abgeordneter und der Fraktion Bündnis 90/Die Grünen zu der zweiten Beratung des Gesetzentwurfs der Bundesregierung. Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Änderung von Artikel 90 und Artikel 143e des Grundgesetzes (Drucksachen 18/11131, 18/11186, 18/12588 und 18/12597)",
+       "vote_heading": "Änderung von Artikel 90 und Artikel 143e des Grundgesetzes",
+       "document_numbers": [
+        "18/11131",
+        "18/11186",
+        "18/12588",
+        "18/12597"
+       ],
+       "total": {
+        "yes": 115,
+        "no": 484,
+        "abstain": 4,
+        "absent": 27
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "468",
+       "title": "Änderung von Artikel 90 des Grundgesetzes",
+       "description": "Änderungsantrag der Abgeordneten Roland Claus, Dr. Gesine Lötzsch, Caren Lay, weiterer Abgeordneter und der Fraktion Die Linke zu der zweiten Beratung des Gesetzentwurfs der Bundesregierung. Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91 c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Änderung von Artikel 90 des Grundgesetzes (Drucksachen 18/11131, 18/11186, 18/12588 und 18/12594)",
+       "vote_heading": "Änderung von Artikel 90 des Grundgesetzes",
+       "document_numbers": [
+        "18/11131",
+        "18/11186",
+        "18/12588",
+        "18/12594"
+       ],
+       "total": {
+        "yes": 117,
+        "no": 482,
+        "abstain": 4,
+        "absent": 27
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "469",
+       "title": "Änderungsantrag der Fraktion Die Linke zur Neuregelung des bundesstaatliche...",
+       "description": "Änderungsantrag der Abgeordneten Roland Claus, Dr. Gesine Lötzsch, Caren Lay, weiterer Abgeordneter und der Fraktion Die Linke. zu der zweiten Beratung des Gesetzentwurfs der Bundesregierung. Entwurf eines Gesetzes zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften (Drucksachen 18/11135, 18/11185, 18/12589 und 12601)",
+       "vote_heading": "Änderungsantrag der Fraktion Die Linke zur Neuregelung des bundesstaatlichen Finanzausgleichssystems",
+       "document_numbers": [
+        "18/11135",
+        "18/11185",
+        "18/12589"
+       ],
+       "total": {
+        "yes": 54,
+        "no": 481,
+        "abstain": 62,
+        "absent": 33
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "471",
+       "title": "Artikel 1 Nummer 5 des Gesetzentwurfs in der Ausschussfassung betrifft...",
+       "description": "Gesetzentwurf der Bundesregierung: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Artikel 1 Nummer 5 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 107 Grundgesetz (Drucksachen 18/11131 und 18/12588)",
+       "vote_heading": "Artikel 1 Nummer 5 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 107 Grundgesetz",
+       "document_numbers": [
+        "18/11131",
+        "18/12588"
+       ],
+       "total": {
+        "yes": 536,
+        "no": 65,
+        "abstain": 0,
+        "absent": 29
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "473",
+       "title": "Artikel 1 Nummer 11 des Gesetzentwurfs in der Ausschussfassung betrifft...",
+       "description": "Gesetzentwurf der Bundesregierung: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Artikel 1 Nummer 11 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 143e Grundgesetz (Drucksachen 18/11131 und 18/12588)",
+       "vote_heading": "Artikel 1 Nummer 11 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 143e Grundgesetz",
+       "document_numbers": [
+        "18/11131",
+        "18/12588"
+       ],
+       "total": {
+        "yes": 455,
+        "no": 145,
+        "abstain": 3,
+        "absent": 27
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "478",
+       "title": "Artikel 1 Nummer 1 des Gesetzentwurfs in der Ausschussfassung betrifft...",
+       "description": "Gesetzentwurf der Bundesregierung: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Art. 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) hier: Artikel 1 Nummer 1 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 90 Grundgesetz (Drucksachen 18/11131 und 18/12588)",
+       "vote_heading": "Artikel 1 Nummer 1 des Gesetzentwurfs in der Ausschussfassung betrifft Artikel 90 Grundgesetz",
+       "document_numbers": [
+        "18/11131",
+        "18/12588"
+       ],
+       "total": {
+        "yes": 455,
+        "no": 146,
+        "abstain": 2,
+        "absent": 27
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "472",
+       "title": "Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90,...",
+       "description": "Gesetzentwurf der Bundesregierung: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g) (Drucksachen 18/11131 und 18/12588)",
+       "vote_heading": "Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+       "document_numbers": [
+        "18/11131",
+        "18/12588"
+       ],
+       "total": {
+        "yes": 455,
+        "no": 87,
+        "abstain": 61,
+        "absent": 27
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "18/11131",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "78664"
+       },
+       {
+        "dokumentnummer": "18/11186",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "drucksachetyp": "Unterrichtung",
+        "vorgang_id": "78664"
+       },
+       {
+        "dokumentnummer": "18/12588",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "78664"
+       },
+       {
+        "dokumentnummer": "18/12594",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "drucksachetyp": "Änderungsantrag",
+        "vorgang_id": "78664"
+       },
+       {
+        "dokumentnummer": "18/12595",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "drucksachetyp": "Änderungsantrag",
+        "vorgang_id": "78664"
+       },
+       {
+        "dokumentnummer": "18/12597",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "drucksachetyp": "Änderungsantrag",
+        "vorgang_id": "78664"
+       },
+       {
+        "dokumentnummer": "18/11135",
+        "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "78938"
+       },
+       {
+        "dokumentnummer": "18/11185",
+        "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+        "drucksachetyp": "Unterrichtung",
+        "vorgang_id": "78938"
+       },
+       {
+        "dokumentnummer": "18/12589",
+        "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "78938"
+       },
+       {
+        "dokumentnummer": "18/12588",
+        "titel": "Autobahnprivatisierungen im Grundgesetz ausschließen",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "79870"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "78664",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung des Änderungsantrags",
+           "abstimm_ergebnis_bemerkung": "117:482:4 (zu Artikel 90 GG)",
+           "dokumentnummer": "18/12594"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung des Änderungsantrags",
+           "abstimm_ergebnis_bemerkung": "115:484:4 (zu Artikel 90 und 143e GG)",
+           "dokumentnummer": "18/12597"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung des Änderungsantrags",
+           "abstimm_ergebnis_bemerkung": "117:481:4 (zu Artikel 91b und 104c GG)",
+           "dokumentnummer": "18/12595"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme in Ausschussfassung",
+           "abstimm_ergebnis_bemerkung": "Artikel 90 GG (455:146:2) ",
+           "dokumentnummer": "18/11131, 18/12588"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme in Ausschussfassung",
+           "abstimm_ergebnis_bemerkung": "Artikel 107 GG (536:65:0)",
+           "dokumentnummer": "18/11131, 18/12588"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme in Ausschussfassung",
+           "abstimm_ergebnis_bemerkung": "Artikel 143e GG (455:145:3)",
+           "dokumentnummer": "18/11131, 18/12588"
+          },
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme in Ausschussfassung",
+           "abstimm_ergebnis_bemerkung": "Artikel 125c GG (483:66:54)",
+           "dokumentnummer": "18/11131, 18/12588"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "78938",
+           "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "79870",
+           "titel": "Autobahnprivatisierungen im Grundgesetz ausschließen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "78938",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung des Änderungsantrags",
+           "abstimm_ergebnis_bemerkung": "54:481:62",
+           "dokumentnummer": "18/12601"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "78664",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "79870",
+           "titel": "Autobahnprivatisierungen im Grundgesetz ausschließen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": [
+     {
+      "titel": "Entschließungsantrag zum Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+      "vorgangstyp": "Entschließungsantrag BT",
+      "vorgang_id": "81978",
+      "mitberaten": [
+       {
+        "id": "78664",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+        "vorgangstyp": "Gesetzgebung"
+       },
+       {
+        "id": "78938",
+        "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+        "vorgangstyp": "Gesetzgebung"
+       },
+       {
+        "id": "79870",
+        "titel": "Autobahnprivatisierungen im Grundgesetz ausschließen",
+        "vorgangstyp": "Antrag"
+       }
+      ]
+     },
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "78664",
+      "mitberaten": [
+       {
+        "id": "78938",
+        "titel": "Gesetz zur Neuregelung des bundesstaatlichen Finanzausgleichssystems ab dem Jahr 2020 und zur Änderung haushaltsrechtlicher Vorschriften",
+        "vorgangstyp": "Gesetzgebung"
+       },
+       {
+        "id": "79870",
+        "titel": "Autobahnprivatisierungen im Grundgesetz ausschließen",
+        "vorgangstyp": "Antrag"
+       }
+      ]
+     },
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "78664"
+     },
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 90, 91c, 104b, 104c, 107, 108, 109a, 114, 125c, 143d, 143e, 143f, 143g)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "78664",
+      "beschlussfassung": [
+       {
+        "mehrheit": "Zweidrittelmehrheit",
+        "abstimmungsart": "Namentliche Abstimmung",
+        "beschlusstenor": "Annahme in Ausschussfassung",
+        "abstimm_ergebnis_bemerkung": "455:87:61",
+        "dokumentnummer": "18/11131, 18/12588"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "18/240": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "481",
+       "title": "Änderung von Artikel 21 des Grundgesetzes (Parteienfinanzierung)",
+       "description": "Gesetzentwurf der Fraktionen CDU/CSU und SPD: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 21) (Drucksachen 18/12357 und 18/12846)",
+       "vote_heading": "Änderung von Artikel 21 des Grundgesetzes (Parteienfinanzierung)",
+       "document_numbers": [
+        "18/12357",
+        "18/12846"
+       ],
+       "total": {
+        "yes": 502,
+        "no": 57,
+        "abstain": 20,
+        "absent": 51
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "18/12846",
+        "titel": "Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "79900"
+       },
+       {
+        "dokumentnummer": "18/12846",
+        "titel": "Begleitgesetz zum Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "79901"
+       },
+       {
+        "dokumentnummer": "18/12357",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "81583"
+       },
+       {
+        "dokumentnummer": "18/12846",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "81583"
+       },
+       {
+        "dokumentnummer": "18/12846",
+        "titel": "Gesetz zum Ausschluss verfassungsfeindlicher Parteien von der Parteienfinanzierung",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "81584"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "81583",
+         "mitberaten": [
+          {
+           "id": "81584",
+           "titel": "Gesetz zum Ausschluss verfassungsfeindlicher Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "79900",
+           "titel": "Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "79901",
+           "titel": "Begleitgesetz zum Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "81583",
+         "beschlussfassung": [
+          {
+           "mehrheit": "Zweidrittelmehrheit",
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme der Vorlage",
+           "abstimm_ergebnis_bemerkung": "502:57:20",
+           "dokumentnummer": "18/12357"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "79900",
+         "mitberaten": [
+          {
+           "id": "81583",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "81584",
+           "titel": "Gesetz zum Ausschluss verfassungsfeindlicher Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "79901",
+           "titel": "Begleitgesetz zum Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        },
+        {
+         "titel": "Begleitgesetz zum Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "79901",
+         "mitberaten": [
+          {
+           "id": "81583",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 21)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "81584",
+           "titel": "Gesetz zum Ausschluss verfassungsfeindlicher Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "79900",
+           "titel": "Gesetz zur Änderung des Grundgesetzes zum Zweck des Ausschlusses extremistischer Parteien von der Parteienfinanzierung",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": []
+   }
+  }
+ },
+ "19/68": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "560",
+       "title": "Änderung des Grundgesetzes - Bildung, Bau, Verkehr",
+       "description": "Gesetzentwurf der Bundesregierung zum Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 104c, 104d, 125c , 143e) (Drucksachen 19/3440 und 19/6144)",
+       "vote_heading": "Änderung des Grundgesetzes - Bildung, Bau, Verkehr",
+       "document_numbers": [
+        "19/3440",
+        "19/6144"
+       ],
+       "total": {
+        "yes": 578,
+        "no": 87,
+        "abstain": 3,
+        "absent": 41
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "19/3440",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "235235"
+       },
+       {
+        "dokumentnummer": "19/6144",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "235235"
+       },
+       {
+        "dokumentnummer": "19/6144",
+        "titel": "Bildungsföderalismus stärken",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "239670"
+       },
+       {
+        "dokumentnummer": "19/6144",
+        "titel": "Bessere Bildung durch einen modernen Bildungsföderalismus",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "239686"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "235235",
+         "mitberaten": [
+          {
+           "id": "239670",
+           "titel": "Bildungsföderalismus stärken",
+           "vorgangstyp": "Antrag"
+          },
+          {
+           "id": "239686",
+           "titel": "Bessere Bildung durch einen modernen Bildungsföderalismus",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": [
+     {
+      "titel": "Entschließungsantrag zum Gesetz zur Änderung des Grundgesetzes (Artikel 104c, 104d, 125c, 143e)",
+      "vorgangstyp": "Entschließungsantrag BT",
+      "vorgang_id": "242110",
+      "mitberaten": [
+       {
+        "id": "235235",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "vorgangstyp": "Gesetzgebung"
+       },
+       {
+        "id": "239670",
+        "titel": "Bildungsföderalismus stärken",
+        "vorgangstyp": "Antrag"
+       },
+       {
+        "id": "239686",
+        "titel": "Bessere Bildung durch einen modernen Bildungsföderalismus",
+        "vorgangstyp": "Antrag"
+       }
+      ]
+     },
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "235235",
+      "beschlussfassung": [
+       {
+        "mehrheit": "Zweidrittelmehrheit",
+        "abstimmungsart": "Namentliche Abstimmung",
+        "beschlusstenor": "Annahme in Ausschussfassung",
+        "abstimm_ergebnis_bemerkung": "578:87:3 ",
+        "dokumentnummer": "19/3440, 19/6144"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "19/83": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "574",
+       "title": "Beschlussempfehlung des Vermittlungsausschusses (Änderung des Grundgesetzes...",
+       "description": "Beschlussempfehlung des Vermittlungsausschusses zu dem Gesetz zur Änderung des Grundgesetzes (Artikel 104c, 104d, 125c, 143e) (Drucksachen 19/3440, 19/6144, 19/6612 und 19/7940)",
+       "vote_heading": "Beschlussempfehlung des Vermittlungsausschusses (Änderung des Grundgesetzes)",
+       "document_numbers": [
+        "19/3440",
+        "19/6144",
+        "19/6612",
+        "19/7940"
+       ],
+       "total": {
+        "yes": 574,
+        "no": 74,
+        "abstain": 0,
+        "absent": 61
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "19/3440",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "235235"
+       },
+       {
+        "dokumentnummer": "19/6144",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "235235"
+       },
+       {
+        "dokumentnummer": "19/6612",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "drucksachetyp": "Unterrichtung",
+        "vorgang_id": "235235"
+       },
+       {
+        "dokumentnummer": "19/7940",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+        "drucksachetyp": "Beschlussempfehlung",
+        "vorgang_id": "235235"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "235235"
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104b, 104c, 104d, 125c, 143e)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "235235",
+         "beschlussfassung": [
+          {
+           "mehrheit": "Zweidrittelmehrheit",
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme",
+           "abstimm_ergebnis_bemerkung": "574:74:0",
+           "dokumentnummer": "19/7940"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": []
+   }
+  }
+ },
+ "19/108": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "612",
+       "title": "Gesetzentwurf Bündnis 90/Die Grünen: Kohlekraftwerk-Sofortmaßnahme-Gesetz",
+       "description": "Gesetzentwurf Fraktion BÜNDNIS 90/DIE GRÜNEN - Entwurf eines Ersten Gesetzes zur Beendigung des Betriebs von Kohlekraftwerken zur Stromerzeugung (Kohlekraftwerk-Sofortmaßnahme-Gesetz) (Drucksachen 19/9920 und 19/11174)",
+       "vote_heading": "Gesetzentwurf Bündnis 90/Die Grünen: Kohlekraftwerk-Sofortmaßnahme-Gesetz",
+       "document_numbers": [
+        "19/11174",
+        "19/9920"
+       ],
+       "total": {
+        "yes": 62,
+        "no": 479,
+        "abstain": 60,
+        "absent": 108
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "613",
+       "title": "Antrag Die Linke: Klimanotstand anerkennen",
+       "description": "Antrag der Fraktion DIE LINKE.: Klimanotstand anerkennen - Klimaschutz-Sofortmaßnahmen verabschieden, Strukturwandel sozial gerecht umsetzen (Drucksache 19/10290)",
+       "vote_heading": "Antrag Die Linke: Klimanotstand anerkennen",
+       "document_numbers": [
+        "19/10290"
+       ],
+       "total": {
+        "yes": 138,
+        "no": 463,
+        "abstain": 0,
+        "absent": 108
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "19/9920",
+        "titel": "Gesetz zur Beendigung des Betriebs von Kohlekraftwerken zur Stromerzeugung (Kohlekraftwerk-Sofortmaßnahme-Gesetz)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "247726"
+       },
+       {
+        "dokumentnummer": "19/11174",
+        "titel": "Gesetz zur Beendigung des Betriebs von Kohlekraftwerken zur Stromerzeugung (Kohlekraftwerk-Sofortmaßnahme-Gesetz)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "247726"
+       },
+       {
+        "dokumentnummer": "19/11174",
+        "titel": "Aussetzung des Ausstiegs aus der Kohleverstromung bis alternative Energien grundlastfähig sind und jederzeit bedarfsgerecht eingespeist werden können",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "247830"
+       },
+       {
+        "dokumentnummer": "19/10290",
+        "titel": "Klimanotstand anerkennen - Klimaschutz-Sofortmaßnahmen verabschieden, Strukturwandel sozial gerecht umsetzen",
+        "drucksachetyp": "Antrag",
+        "vorgang_id": "248331"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Klimanotstand anerkennen - Klimaschutz-Sofortmaßnahmen verabschieden, Strukturwandel sozial gerecht umsetzen",
+         "vorgangstyp": "Antrag",
+         "vorgang_id": "248331",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung der Vorlage",
+           "abstimm_ergebnis_bemerkung": "138:463:0",
+           "dokumentnummer": "19/10290"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "247726",
+           "titel": "Gesetz zur Beendigung des Betriebs von Kohlekraftwerken zur Stromerzeugung (Kohlekraftwerk-Sofortmaßnahme-Gesetz)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "247830",
+           "titel": "Aussetzung des Ausstiegs aus der Kohleverstromung bis alternative Energien grundlastfähig sind und jederzeit bedarfsgerecht eingespeist werden können",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 20a, 74, 106, 143h - Stärkung des Klimaschutzes)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "239654",
+         "mitberaten": [
+          {
+           "id": "247726",
+           "titel": "Gesetz zur Beendigung des Betriebs von Kohlekraftwerken zur Stromerzeugung (Kohlekraftwerk-Sofortmaßnahme-Gesetz)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "247830",
+           "titel": "Aussetzung des Ausstiegs aus der Kohleverstromung bis alternative Energien grundlastfähig sind und jederzeit bedarfsgerecht eingespeist werden können",
+           "vorgangstyp": "Antrag"
+          },
+          {
+           "id": "248331",
+           "titel": "Klimanotstand anerkennen - Klimaschutz-Sofortmaßnahmen verabschieden, Strukturwandel sozial gerecht umsetzen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Beendigung des Betriebs von Kohlekraftwerken zur Stromerzeugung (Kohlekraftwerk-Sofortmaßnahme-Gesetz)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "247726",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung der Vorlage",
+           "abstimm_ergebnis_bemerkung": "62:479:60",
+           "dokumentnummer": "19/9920"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "247830",
+           "titel": "Aussetzung des Ausstiegs aus der Kohleverstromung bis alternative Energien grundlastfähig sind und jederzeit bedarfsgerecht eingespeist werden können",
+           "vorgangstyp": "Antrag"
+          },
+          {
+           "id": "248331",
+           "titel": "Klimanotstand anerkennen - Klimaschutz-Sofortmaßnahmen verabschieden, Strukturwandel sozial gerecht umsetzen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": []
+   }
+  }
+ },
+ "19/119": {
+  "recommendations": [
+   {
+    "top_id": "Tagesordnungspunkt 27",
+    "paragraph": 24,
+    "direction": "reject",
+    "antrag_numbers": [
+     "19/8358"
+    ],
+    "recommendation_numbers": [
+     "19/14118"
+    ],
+    "excerpt": "Der Ausschuss empfiehlt unter Buchstabe b seiner Beschlussempfehlung auf Drucksache 19/14118, den Antrag der Fraktion Die Linke auf Drucksache 19/8358 abzulehnen."
+   }
+  ],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "624",
+       "title": "Beschlussempfehlung zum Antrag Die Linke - Grundsteuer",
+       "description": "Beschlussempfehlung des Ausschusses für Recht und Verbraucherschutz (6. Ausschuss) zu dem Antrag der Fraktion DIE LINKE. - Grundsteuer nicht länger auf Mieterinnen und Mieter umlegen (Drucksachen 19/8358 und 19/14118)",
+       "vote_heading": "Beschlussempfehlung zum Antrag Die Linke - Grundsteuer",
+       "document_numbers": [
+        "19/14118",
+        "19/8358"
+       ],
+       "total": {
+        "yes": 517,
+        "no": 125,
+        "abstain": 0,
+        "absent": 66
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "623",
+       "title": "Gesetzentwurf der CDU/CSU und SPD zur Änderung des Grundgesetzes -...",
+       "description": "Gesetzentwurf der Fraktionen der CDU/CSU und SPD Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 72,105 und 125b) (Drucksachen 19/11084, 19/14136 und 19/14157)",
+       "vote_heading": "Gesetzentwurf der CDU/CSU und SPD zur Änderung des Grundgesetzes - Grundsteuerreform",
+       "document_numbers": [
+        "19/11084",
+        "19/14136",
+        "19/14157"
+       ],
+       "total": {
+        "yes": 495,
+        "no": 139,
+        "abstain": 10,
+        "absent": 64
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "19/8358",
+        "titel": "Grundsteuer nicht länger auf Mieterinnen und Mieter umlegen",
+        "drucksachetyp": "Antrag",
+        "vorgang_id": "245177"
+       },
+       {
+        "dokumentnummer": "19/14118",
+        "titel": "Grundsteuer nicht länger auf Mieterinnen und Mieter umlegen",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "245177"
+       },
+       {
+        "dokumentnummer": "19/14118",
+        "titel": "Gesetz zur Änderung des Bürgerlichen Gesetzbuches und anderer Gesetze - Abschaffung der Grundsteuer-Umlagefähigkeit (Mieter-Grundsteuer-Entlastungsgesetz)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "245476"
+       },
+       {
+        "dokumentnummer": "19/11084",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "249990"
+       },
+       {
+        "dokumentnummer": "19/14136",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+        "drucksachetyp": "Beschlussempfehlung",
+        "vorgang_id": "249990"
+       },
+       {
+        "dokumentnummer": "19/14157",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+        "drucksachetyp": "Bericht",
+        "vorgang_id": "249990"
+       },
+       {
+        "dokumentnummer": "19/14136",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+        "drucksachetyp": "Beschlussempfehlung",
+        "vorgang_id": "251061"
+       },
+       {
+        "dokumentnummer": "19/14157",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+        "drucksachetyp": "Bericht",
+        "vorgang_id": "251061"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Grundsteuer nicht länger auf Mieterinnen und Mieter umlegen",
+         "vorgangstyp": "Antrag",
+         "vorgang_id": "245177",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung der Vorlage",
+           "abstimm_ergebnis_bemerkung": "517:125:0 (Annahme der Beschlussempfehlung auf Ablehnung)",
+           "dokumentnummer": "19/8358"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "249990",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "251061",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "245476",
+           "titel": "Gesetz zur Änderung des Bürgerlichen Gesetzbuches und anderer Gesetze - Abschaffung der Grundsteuer-Umlagefähigkeit (Mieter-Grundsteuer-Entlastungsgesetz)",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "249990",
+         "mitberaten": [
+          {
+           "id": "251061",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "245476",
+           "titel": "Gesetz zur Änderung des Bürgerlichen Gesetzbuches und anderer Gesetze - Abschaffung der Grundsteuer-Umlagefähigkeit (Mieter-Grundsteuer-Entlastungsgesetz)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "245177",
+           "titel": "Grundsteuer nicht länger auf Mieterinnen und Mieter umlegen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "251061",
+         "mitberaten": [
+          {
+           "id": "249990",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "245476",
+           "titel": "Gesetz zur Änderung des Bürgerlichen Gesetzbuches und anderer Gesetze - Abschaffung der Grundsteuer-Umlagefähigkeit (Mieter-Grundsteuer-Entlastungsgesetz)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "245177",
+           "titel": "Grundsteuer nicht länger auf Mieterinnen und Mieter umlegen",
+           "vorgangstyp": "Antrag"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": [
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 72, 105 und 125b)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "249990",
+      "beschlussfassung": [
+       {
+        "mehrheit": "Zweidrittelmehrheit",
+        "abstimmungsart": "Namentliche Abstimmung",
+        "beschlusstenor": "Annahme der Vorlage",
+        "abstimm_ergebnis_bemerkung": "495:139:10",
+        "dokumentnummer": "19/11084"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "19/170": {
+  "recommendations": [
+   {
+    "top_id": "Tagesordnungspunkt 8",
+    "paragraph": 25,
+    "direction": "accept",
+    "antrag_numbers": [
+     "19/20128"
+    ],
+    "recommendation_numbers": [
+     "19/20716"
+    ],
+    "excerpt": "Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf der Drucksache 19/20716, den Antrag der Fraktionen der CDU/CSU und SPD auf der Drucksache 19/20128 anzunehmen."
+   }
+  ],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "680",
+       "title": "Corona-Konjunkturpaket (Entschließungsantrag 19/20739)",
+       "description": "Entschließungsantrag der Fraktion der AfD zu der dritten Beratung des Gesetzentwurfs der Bundesregierung (Drucksachen 19/2000, 19/20600) Entwurf eines Gesetzes über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020) und zu der dritten Beratung des Gesetzentwurfs der Fraktionen der CDU/CSU und SPD (Drucksachen 19/20057, 19/20717) Entwurf eines Gesetzes über begleitende Maßnahmen zur Umsetzung des Konjunktur-...",
+       "vote_heading": "Corona-Konjunkturpaket (Entschließungsantrag 19/20739)",
+       "document_numbers": [
+        "19/2000",
+        "19/20057",
+        "19/20600",
+        "19/20717",
+        "19/20739"
+       ],
+       "total": {
+        "yes": 87,
+        "no": 580,
+        "abstain": 3,
+        "absent": 39
+       },
+       "result_scope": "proposition"
+      },
+      {
+       "id": "679",
+       "title": "Corona-Konjunkturpaket (Beschlussempfehlung 19/20716)",
+       "description": "Beschlussempfehlung des Haushaltsausschusses (8. Ausschuss) zu dem Antrag der Fraktionen der CDU/CSU und SPD - Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes (Drucksachen 19/20128 und 19/20716)",
+       "vote_heading": "Corona-Konjunkturpaket (Beschlussempfehlung 19/20716)",
+       "document_numbers": [
+        "19/20128",
+        "19/20716"
+       ],
+       "total": {
+        "yes": 388,
+        "no": 173,
+        "abstain": 119,
+        "absent": 29
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "19/20057",
+        "titel": "Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "263610"
+       },
+       {
+        "dokumentnummer": "19/20717",
+        "titel": "Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "263610"
+       },
+       {
+        "dokumentnummer": "19/20600",
+        "titel": "Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020)",
+        "drucksachetyp": "Beschlussempfehlung",
+        "vorgang_id": "263709"
+       },
+       {
+        "dokumentnummer": "19/20128",
+        "titel": "Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+        "drucksachetyp": "Antrag",
+        "vorgang_id": "263718"
+       },
+       {
+        "dokumentnummer": "19/20716",
+        "titel": "Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "263718"
+       },
+       {
+        "dokumentnummer": "19/20739",
+        "titel": "Entschließungsantrag zum Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020) und zum Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets sowie zum Antrag betr. Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+        "drucksachetyp": "Entschließungsantrag",
+        "vorgang_id": "264573"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "264437",
+         "mitberaten": [
+          {
+           "id": "263718",
+           "titel": "Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+           "vorgangstyp": "Antrag"
+          },
+          {
+           "id": "263709",
+           "titel": "Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "263610",
+           "titel": "Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "264573",
+           "titel": "Entschließungsantrag zum Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020) und zum Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets sowie zum Antrag betr. Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+           "vorgangstyp": "Entschließungsantrag BT"
+          }
+         ]
+        },
+        {
+         "titel": "Entschließungsantrag zum Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020) und zum Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets sowie zum Antrag betr. Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+         "vorgangstyp": "Entschließungsantrag BT",
+         "vorgang_id": "264573",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung der Vorlage",
+           "abstimm_ergebnis_bemerkung": "87:580:3",
+           "dokumentnummer": "19/20739"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "263718",
+           "titel": "Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+           "vorgangstyp": "Antrag"
+          },
+          {
+           "id": "263709",
+           "titel": "Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "263610",
+           "titel": "Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        },
+        {
+         "titel": "Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+         "vorgangstyp": "Antrag",
+         "vorgang_id": "263718",
+         "beschlussfassung": [
+          {
+           "mehrheit": "Absolute Mehrheit",
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Annahme der Vorlage",
+           "abstimm_ergebnis_bemerkung": "388:173:119",
+           "dokumentnummer": "19/20128"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "263709",
+           "titel": "Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "263610",
+           "titel": "Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "264573",
+           "titel": "Entschließungsantrag zum Gesetz über die Feststellung eines Zweiten Nachtrags zum Bundeshaushaltsplan für das Haushaltsjahr 2020 (Zweites Nachtragshaushaltsgesetz 2020) und zum Gesetz über begleitende Maßnahmen zur Umsetzung des Konjunktur- und Krisenbewältigungspakets sowie zum Antrag betr. Beschluss des Bundestages gemäß Artikel 115 Absatz 2 Satz 6 und 7 des Grundgesetzes",
+           "vorgangstyp": "Entschließungsantrag BT"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": []
+   }
+  }
+ },
+ "19/176": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "685",
+       "title": "Finanzielle Entlastung der Kommunen",
+       "description": "Gesetzentwurf der Fraktion der CDU/CSU und SPD - Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 104a und 143h) (Drucksachen 19/20595 und 19/22586)",
+       "vote_heading": "Finanzielle Entlastung der Kommunen",
+       "document_numbers": [
+        "19/20595",
+        "19/22586"
+       ],
+       "total": {
+        "yes": 571,
+        "no": 67,
+        "abstain": 0,
+        "absent": 71
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "19/22586",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "264205"
+       },
+       {
+        "dokumentnummer": "19/22586",
+        "titel": "Gesetz zur finanziellen Entlastung der Kommunen und der neuen Länder",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "264207"
+       },
+       {
+        "dokumentnummer": "19/20595",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "264437"
+       },
+       {
+        "dokumentnummer": "19/22586",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "264437"
+       },
+       {
+        "dokumentnummer": "19/22586",
+        "titel": "Gesetz zur finanziellen Entlastung der Kommunen und der neuen Länder",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "264439"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "264437",
+         "mitberaten": [
+          {
+           "id": "264205",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "264439",
+           "titel": "Gesetz zur finanziellen Entlastung der Kommunen und der neuen Länder",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "264207",
+           "titel": "Gesetz zur finanziellen Entlastung der Kommunen und der neuen Länder",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        },
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "264205",
+         "mitberaten": [
+          {
+           "id": "264437",
+           "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "264439",
+           "titel": "Gesetz zur finanziellen Entlastung der Kommunen und der neuen Länder",
+           "vorgangstyp": "Gesetzgebung"
+          },
+          {
+           "id": "264207",
+           "titel": "Gesetz zur finanziellen Entlastung der Kommunen und der neuen Länder",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": [
+     {
+      "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 104a und 143h)",
+      "vorgangstyp": "Gesetzgebung",
+      "vorgang_id": "264437",
+      "beschlussfassung": [
+       {
+        "mehrheit": "Zweidrittelmehrheit",
+        "abstimmungsart": "Namentliche Abstimmung",
+        "beschlusstenor": "Annahme der Vorlage",
+        "abstimm_ergebnis_bemerkung": "571:67:0",
+        "dokumentnummer": "19/20595"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "21/40": {
+  "recommendations": [],
+  "report": {
+   "agenda_items": [
+    {
+     "votes": [
+      {
+       "id": "971",
+       "title": "Gesetzentwurf zur Änderung des Artikels 143h des Grundgesetzes",
+       "description": "Gesetzentwurf der Fraktion der AfD: Entwurf eines Gesetzes zur Änderung des Grundgesetzes (Artikel 143h - Klimaschutzfolgenbereinigung) (Drucksachen 21/575 und 21/1725 Buchstabe a)",
+       "vote_heading": "Gesetzentwurf zur Änderung des Artikels 143h des Grundgesetzes",
+       "document_numbers": [
+        "21/1725",
+        "21/575"
+       ],
+       "total": {
+        "yes": 128,
+        "no": 432,
+        "abstain": 0,
+        "absent": 70
+       },
+       "result_scope": "proposition"
+      }
+     ],
+     "api": {
+      "linked_drucksachen": [
+       {
+        "dokumentnummer": "21/575",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 143h - Klimaschutzfolgenbereinigung)",
+        "drucksachetyp": "Gesetzentwurf",
+        "vorgang_id": "322787"
+       },
+       {
+        "dokumentnummer": "21/1725",
+        "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 143h - Klimaschutzfolgenbereinigung)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "322787"
+       },
+       {
+        "dokumentnummer": "21/1725",
+        "titel": "Gesetz zur Beseitigung der Klimaschutzfolgen und Wiederherstellung der Energieinfrastruktur in Deutschland (Klimaschutzfolgenbereinigungsgesetz)",
+        "drucksachetyp": "Beschlussempfehlung und Bericht",
+        "vorgang_id": "322788"
+       }
+      ],
+      "raw": {
+       "positions": [
+        {
+         "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 143h - Klimaschutzfolgenbereinigung)",
+         "vorgangstyp": "Gesetzgebung",
+         "vorgang_id": "322787",
+         "beschlussfassung": [
+          {
+           "abstimmungsart": "Namentliche Abstimmung",
+           "beschlusstenor": "Ablehnung der Vorlage",
+           "abstimm_ergebnis_bemerkung": "128:432:0",
+           "dokumentnummer": "21/575"
+          }
+         ],
+         "mitberaten": [
+          {
+           "id": "322788",
+           "titel": "Gesetz zur Beseitigung der Klimaschutzfolgen und Wiederherstellung der Energieinfrastruktur in Deutschland (Klimaschutzfolgenbereinigungsgesetz)",
+           "vorgangstyp": "Gesetzgebung"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sitting_votes": [],
+   "api_records": {
+    "vorgangspositionen": []
+   }
+  }
+ }
+}

@@ -67,9 +67,19 @@ checks, in order:
    cleaned ``rede_id``), both ways, and every sitting with stored withheld
    units has a cached report. The replay wrote that report, so this proves
    the store holds what the replay read, not that the parse is right.
+11. What the receipt names is what was checked. Every replay loads the code from
+   the disk at its own start, so no file under ``scripts/`` may change during the
+   run, even if it is back as it was at the end (``code_unchanged_during_run``;
+   ``code_files_changed`` names them). The store at the end is the file the last
+   replay left (``store_unchanged_since_last_replay``).
 
 The receipt (JSON) records each check, the store counts, the timings and the
-fingerprints. Exit codes: 0 every check passed, 1 a check failed, 2 bad input.
+fingerprints. Its top level names what passed: ``store_sha256``, the store as
+the gate leaves it, and ``commit``, the full commit of the code that ran (with
+its ``-dirty-<hash>`` mark where tracked files differ from it, and as
+``<start>..<end>`` where the two differ). A release goes out
+only with a receipt that names its store and its commit
+(``publish_release.py --gate-receipt``). Exit codes: 0 every check passed, 1 a check failed, 2 bad input.
 Recreates the A1/A2 harness of 2026-10-05, which lived in /tmp and is gone
 (docs/plans/a3-coverage.md, Phase 0).
 """
@@ -99,6 +109,7 @@ from urllib.parse import unquote, urlsplit
 SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
+import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path just above
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
 import protocol_cut  # noqa: E402
@@ -1105,6 +1116,26 @@ def replay_vs_fresh(fresh_path: Path, database_path: Path, input_roster: set[tup
             "bindings_of_retired_occurrences": len(binding_ids(database_path) - live)}
 
 
+def code_revision() -> str | None:
+    """The full commit of the code that runs, or its marked revision when tracked
+    files differ from it (``build_revision``), which no release can cite."""
+    revision = build_revision.resolve_commit(SCRIPTS.parent)
+    return revision and (build_revision.full_commit(SCRIPTS.parent, revision) or revision)
+
+
+def code_files() -> dict[str, tuple[int, int, int]]:
+    """Each file under ``scripts/`` with its size, modification time and inode,
+    which move when it is written again, also with the same text. Not what Python
+    (``__pycache__``) and the Finder or an editor (dot files) leave there."""
+    files = {}
+    for path in SCRIPTS.rglob("*"):
+        name = path.relative_to(SCRIPTS)
+        if path.is_file() and not any(part.startswith((".", "__pycache__")) for part in name.parts):
+            status = path.stat()
+            files[name.as_posix()] = (status.st_size, status.st_mtime_ns, status.st_ino)
+    return files
+
+
 def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
     output_dir = output_dir.resolve()
     scratch = scratch.resolve()
@@ -1113,11 +1144,11 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         _require_disjoint_paths(output_dir, scratch / name)
     scratch.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
+    code_before = code_files()
     receipt: dict[str, Any] = {
         "output_dir": str(output_dir),
         "started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "commit": subprocess.run(["git", "-C", str(SCRIPTS), "rev-parse", "--short", "HEAD"],
-                                 capture_output=True, text=True).stdout.strip(),
+        "commit": code_revision(),
         "today": today,
         "reports": len([p for p in (output_dir / "data").glob("plenarprotokoll-*.json")
                         if p.name != "plenarprotokoll-catalog.json"]),
@@ -1209,6 +1240,19 @@ def run_gate(output_dir: Path, scratch: Path, today: str) -> dict[str, Any]:
         receipt["publication"] = publication
         checks["publication_valid"] = publication["exit_code"] == 0
 
+    # Last: what the release script compares is the store as this run leaves it
+    # and the code that ran, so both must be what the checks above saw.
+    final = _store_identity(database_path) if database_path.is_file() else None
+    receipt["store_sha256"] = final and final["sha256"]
+    if "unchanged_replay" in receipt:
+        checks["store_unchanged_since_last_replay"] = final == receipt["unchanged_replay"]["store_after"]
+    ended = code_revision()
+    if ended != receipt["commit"]:
+        receipt["commit"] = f"{receipt['commit']}..{ended}"
+    code_after = code_files()
+    receipt["code_files_changed"] = sorted(name for name in code_before.keys() | code_after.keys()
+                                           if code_before.get(name) != code_after.get(name))
+    checks["code_unchanged_during_run"] = not receipt["code_files_changed"]
     checks["all_passed"] = all(checks.values())
     receipt["checks"] = checks
     receipt["seconds_total"] = round(time.monotonic() - started, 1)

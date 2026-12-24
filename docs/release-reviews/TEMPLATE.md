@@ -11,6 +11,7 @@ Copy this file to `<version>.md` and fill it in while running `docs/release-revi
 | Input | Version or path | SHA-256 |
 |---|---|---|
 | Candidate release directory (`SHA256SUMS` checked) | | |
+| Store gate receipt (all checks passed; `store_sha256` and `commit` are the candidate's) | | |
 | Last stable release (none for the first) | | |
 | Source XML directory, number of files | | |
 | CPP-BT speech metadata (version, Zenodo record) | | |

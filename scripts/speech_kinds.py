@@ -25,7 +25,7 @@ import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
 #: A1 (Kurzinterventionen, Fragen and Antworten counted as Reden) and is warned about.
-VERSION = 23
+VERSION = 24
 
 KURZINTERVENTION = "kurzintervention"
 ERWIDERUNG = "erwiderung"

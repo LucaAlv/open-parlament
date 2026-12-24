@@ -389,10 +389,18 @@ class CompareStoreValuesTests(unittest.TestCase):
                 mp(f"Peter Mueller{n}", f"xml:p{n}a", xml_redner_id=f"p{n}a")
                 mp(f"Peter Mueller{n}", f"xml:p{n}b", xml_redner_id=f"p{n}b")
                 mp(f"Peter Mueller{n}", f"dip:p{n}", dip_person_id=f"p{n}", is_mdb=True)
+            # a roll-call spelling only the MdB-Stammdaten lead to its MdB: 1 merge
+            mp("Dr. Angela Merkel", "xml:11001478", party="CDU/CSU", xml_redner_id="11001478")
+            voter = mp("Merkel, Dr. Angela Dorothea", "vote-only:merkel", party="CDU/CSU")
+            conn.execute("INSERT INTO votes(id, date, top_link_step, created_at, updated_at) VALUES ('roll-call', '2018-02-01', 'none', ?, ?)", (NOW, NOW))
+            conn.execute("INSERT INTO vote_members(vote_id, mp_id, vote) VALUES ('roll-call', ?, 'yes')", (voter,))
+            pulse_store.persist_seat_counts(conn, [{"mdb_id": "11001478", "name": "Angela Merkel", "wahlperiode": 19, "party": "CDU/CSU",
+                                                    "valid_from": "2017-10-24", "valid_until": "2021-10-27"}], [],
+                                            stand="2026-04-29T08:03:03+00:00", sha256="0" * 64, now=NOW)
             conn.commit()
         finally:
             conn.close()
-        expected = {"rows": 26, "entries": 20, "merges_ext_id": 2, "merges_corroborated_name": 1, "merges_unique_name": 3,
+        expected = {"rows": 28, "entries": 21, "merges_ext_id": 2, "merges_corroborated_name": 1, "merges_unique_name": 3, "merges_stammdaten_name": 1,
                     "buckets_split_namesakes": 4, "buckets_split_3plus": 2}
         store = compare.open_store(root)
         try:
@@ -406,6 +414,7 @@ class CompareStoreValuesTests(unittest.TestCase):
                            ("merges by Personenkennung (ext_id)", "merges_ext_id"),
                            ("merges by corroborated name-found id", "merges_corroborated_name"),
                            ("merges by unique name + party", "merges_unique_name"),
+                           ("merges by name and Mandat days in the MdB-Stammdaten", "merges_stammdaten_name"),
                            ("name buckets left split: two on one side", "buckets_split_namesakes"),
                            ("name buckets left split: 3+ records", "buckets_split_3plus")):
             with self.subTest(label):

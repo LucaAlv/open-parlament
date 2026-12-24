@@ -20,6 +20,7 @@ import build_site as build
 import derive
 import facts
 import persist_store as pulse_store
+import validate_dip_protocol as dip
 import validate_store_gate as gate
 from _support import FIXTURES
 
@@ -271,6 +272,29 @@ class ReadersUseTheColumnsTests(unittest.TestCase):
         markup = _site_store_fixture.archive_page(rows)
         self.assertIn('<span class="vote-result vote-result-rejected"', markup)
         self.assertNotIn('<span class="vote-result vote-result-accepted"', markup)
+
+    def test_a_result_from_dip_reaches_the_store_and_the_archive_turned_once(self) -> None:
+        # DIP: "Ablehnung der Vorlage" on a Ja majority for the recommendation to reject it (the shape of vote 624).
+        vote = make_vote(ONE_DEVIATOR["fractions"], ONE_DEVIATOR["members"], result_raw=None, result_source=None,
+                         description="Beschlussempfehlung des Ausschusses zu dem Antrag der Fraktion X",
+                         total={"yes": 3, "no": 2, "abstain": 0, "absent": 0})
+        report = report_with(vote)
+        report["api_records"] = {**(report.get("api_records") or {}), "vorgangspositionen": [{
+            "titel": "Thema", "vorgangstyp": "Antrag", "beschlussfassung": [{
+                "beschlusstenor": "Ablehnung der Vorlage", "dokumentnummer": "20/123",
+                "abstimm_ergebnis_bemerkung": "3:2:0 (Annahme der Beschlussempfehlung auf Ablehnung)"}]}]}
+        dip.interpret_report_votes(report, [])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable([{"report": report}]))
+            conn = sqlite3.connect(path)
+            try:
+                stored = conn.execute("SELECT result_raw, result_source, inverted, application_result FROM votes").fetchall()
+            finally:
+                conn.close()
+            markup = _site_store_fixture.archive_page(build.votes_archive_rows(path))
+        self.assertEqual(stored, [("accepted", "dip", 1, "rejected")])
+        self.assertIn('class="vote-result vote-result-rejected" title="Laut DIP', markup)
+        self.assertNotIn("(berechnet)", markup)
 
     def test_the_gate_finds_a_count_that_differs_from_its_flags(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
