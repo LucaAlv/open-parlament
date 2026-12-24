@@ -456,6 +456,7 @@ class HostileTextTests(unittest.TestCase):
             with self.subTest(text[:30]):
                 start = time.process_time()
                 read_comment(f"({text})")
+                # gstack-timing-ok: the bound is the contract, one hostile note must not stall a run; it takes milliseconds
                 self.assertLess(time.process_time() - start, 2)
 
 
