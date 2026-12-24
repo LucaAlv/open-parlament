@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.33.0] - 2026-12-24
+
+The heading of an agenda item on a Dossier page is now readable. Until now the page printed it as one block of bold text, however long it was: 3,246 of the 8,309 agenda items since the 18th Wahlperiode have a heading of over 300 characters, and the longest has 48,266. A long heading now stands in the parts the Bundestag's protocol prints, one below the other. No word is added, dropped or moved, and no figure moves.
+
+### Changed
+
+- **Each sub-item of an agenda item has its own paragraph,** with its letter or number ("a)", "4 a)", "ZP 2") in front of it, and a list inside a sub-item is set as a list. Only the lines the protocol prints bold are bold, mostly the subject, for example "Freiwilligkeit der Organspende sichern", and no longer the formal words around it. This holds for 6,905 agenda items.
+- **The title of such an item is its label,** for example "Tagesordnungspunkt 3", and the full wording follows below it. 981 items with one short heading keep that heading as their title.
+- **The cards of these items are taller,** on screen and in print. Nothing is folded away or cut.
+
+## [0.49.32.0] - 2026-12-24
+
+The page on how the Bundestag works, the Impressum and the Datenschutz page now have the new design. Before, only the Abstimmungen page had it. Their text is word for word the same, and every link and address still works. Lines of running text on all four pages are shorter, with about 68 characters instead of about 94. No figure moves.
+
+### Changed
+
+- **"So arbeitet der Bundestag", Impressum and Datenschutz use the shared design.** They have the shared colours and fonts, and the navigation with six links that are always visible, also on a phone. The styles written into each page are gone.
+- **Lines of running text are easier to read.** `DESIGN.md` always asked for about 68 characters a line, but the value in the stylesheet gave about 94. It now gives 68. On the Abstimmungen page this narrows the notes; the list of votes keeps its width.
+- **`DESIGN.md` has rules for long text pages:** the first paragraph, the contents list, bullets, and the line that names the legal basis of a section.
+
+### Fixed
+
+- **A build stops when the operator file holds a web address the page could not link,** such as one with a backslash in the host name. The message names the field. Before, the build accepted the address.
+
 ## [0.49.31.0] - 2026-12-23
 
 Agenda items now also show the Drucksachen that the Bundestag's protocol prints under them as plain text. Until now the site read a number only where the protocol links it. The protocols of the 18th and 19th Wahlperiode and of 112 sittings of the 20th print the numbers only as plain text, so about 600 sittings had none. Drucksachen read from the protocols go from 5,662 to 24,880, at 6,931 agenda items instead of 1,673. Because votes and policy fields are found through these numbers, 24 more roll-call votes hang on their agenda item (706 of 742, before 682), and 1,052 agenda items lack a policy field instead of 2,081. Reden, vote results, Abweichler and members do not change.
