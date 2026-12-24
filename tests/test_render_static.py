@@ -122,7 +122,7 @@ class BuildTests(unittest.TestCase):
 
     def test_a_failed_build_keeps_the_stylesheet_its_old_pages_link(self) -> None:
         seed(self.out, STALE_CSS)
-        with mock.patch.object(site, "render_datenschutz_page", side_effect=RuntimeError("stop")), self.assertRaises(RuntimeError):
+        with mock.patch.object(site.datenschutz, "page", side_effect=RuntimeError("stop")), self.assertRaises(RuntimeError):
             demo.build_demo(self.out)
         self.assertIn(STALE_CSS, self.assets())
         (self.out / STALE_CSS).unlink()

@@ -303,7 +303,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         roster = self.roster_of(dip_person("5", "Ada Carla Example"))
         self.rebuild([sitting], preserve_roster=False, roster_ingest=roster)
         split = [page for page in self.pages()[0] if "Example" in page["name"]]
-        self.assertEqual(sorted((page["speech_count"], len(page["votes"])) for page in split if page["has_page"]), [(0, 0), (1, 0), (1, 0)])
+        self.assertEqual(sorted((page["speech_count"], len(page["votes"])) for page in split if page["has_page"]), [(0, 0), (0, 1), (1, 0), (1, 0)])
         with self.correction_file({"same_person": [same_person("xml:11", "xml:99", "dip:5")]}):
             for _ in range(3):
                 self.rebuild([sitting])
@@ -519,8 +519,8 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             with self.subTest(replay=replay):
                 mps, index = pages()
                 self.assertTrue(mps["Lea Former"]["has_page"])
-                self.assertFalse(mps["Lea Former"]["current_mdb"])
-                self.assertTrue(mps["Ada Example"]["current_mdb"])
+                self.assertEqual(mps["Lea Former"]["membership"], "former")
+                self.assertEqual(mps["Ada Example"]["membership"], "current")
                 self.assertEqual(mps["Lea Former"]["wahlperioden"], [18])
                 current_rows = [line for line in index.splitlines() if "data-mp-row " in line]
                 self.assertEqual(current_rows, [line for line in index_before.splitlines() if "data-mp-row " in line])

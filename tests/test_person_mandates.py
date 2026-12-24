@@ -127,6 +127,91 @@ class MandateJoinTests(MandateFixture, unittest.TestCase):
         self.assertIn("mandates: 0 of 1 MdB ids matched", log)
 
 
+class RollCallNameTests(MandateFixture, unittest.TestCase):
+    """Pass 4 of the Namensabgleich through the store: ``reconcile`` reads the
+    MdB-Stammdaten and the days of the roll calls (the rule itself:
+    tests/test_registry_evidence.py, StammdatenNameTests)."""
+    MAAS = stretch("11000010", "Heiko Maas", 19, "SPD", "2017-10-24", "2021-10-27")
+    BIO = "https://www.bundestag.de/abgeordnete/{}/M/maas_heiko-857754?subview=na"
+
+    def ballot(self, conn, vote: str, day: str, name: str, party: str, folder: str) -> str:
+        record = self.vote_up(conn, vote, name, party, self.BIO.format(folder))
+        conn.execute("UPDATE votes SET date = ? WHERE id = ?", (day, vote))
+        return record
+
+    def persist(self, conn, order: int = 1) -> None:
+        """A minister whose Rede prints no Fraktion, his roster record and his two ballots."""
+        steps = [lambda: self.up(conn, "speech-1", "xml:11000010", "Heiko Maas", xml="11000010"),
+                 lambda: self.up(conn, "roster-1", "dip:1984", "Heiko Maas, MdB, SPD", dip="1984", mdb=True, party="SPD"),
+                 lambda: self.ballot(conn, "v1", "2018-02-01", "Maas, Heiko", "SPD", "biografien"),
+                 lambda: self.ballot(conn, "v2", "2020-05-14", "Maas, Dr. h.c. Heiko", "SPD", "biografien20")]
+        for step in steps[::order]:
+            step()
+
+    # Value: protects=Reden, Mandat, biography and Stimmen of one MdB stand on one page, in any persist order;
+    #   fails_when=reconcile does not hand the Stammdaten or the roll-call days to the match, or moves the ballot without
+    #   the roster record it already joined; why_new=Maas had 73 Reden on one page and 319 roll calls on another;
+    #   seam=collect_abgeordnete
+    def test_a_minister_gets_his_stimmen_and_his_roster_record(self):
+        for order in (1, -1):
+            with self.subTest(order=order):
+                conn = self.open_store(f"order{order}.sqlite")
+                self.persist(conn, order)
+                self.load(conn, self.MAAS)
+                people, _ = self.collect(conn)
+                self.assertEqual(list(people), ["Heiko Maas"])
+                maas = people["Heiko Maas"]
+                self.assertEqual((sorted(vote["vote_id"] for vote in maas["votes"]), maas["is_mdb"], [m["mdb_id"] for m in maas["mandates"]]),
+                                 (["v1", "v2"], True, ["11000010"]))
+
+    # Value: protects=the join is a guess: it retires no person key, the page it replaced redirects, a replay groups like a
+    #   fresh build, and without the Stammdaten a replay takes it back; fails_when=the pass runs among the durable merges or
+    #   reads an earlier grouping; why_new=a durable alias would keep a wrong join for good; seam=reconcile
+    def test_the_join_is_recomputed_and_leaves_no_alias(self):
+        first = self.open_store()
+        self.persist(first)
+        registry.reconcile(first)
+        apart = self.grouping(first)
+        old_page = first.execute("SELECT person_id FROM person_records WHERE identity_key = 'dip:1984'").fetchone()[0]
+        replay, fresh = self.next_build(first), self.open_store("fresh.sqlite")
+        for conn in (replay, fresh):
+            self.persist(conn)
+            self.load(conn, self.MAAS)
+            registry.reconcile(conn)
+        self.assertEqual(self.grouping(replay), self.grouping(fresh))
+        self.assertEqual((len(apart), len(self.grouping(fresh))), (3, 1))
+        self.assertEqual(replay.execute("SELECT COUNT(*) FROM person_aliases").fetchone()[0], 0)
+        person = replay.execute("SELECT DISTINCT person_id FROM person_records").fetchone()[0]
+        with contextlib.redirect_stderr(io.StringIO()):
+            mps, _lookup = build.collect_abgeordnete(replay)
+        self.assertEqual([mp["id"] for mp in mps], [person])
+        self.assertIn(old_page, mps[0]["aliases"])
+        without = self.next_build(replay)
+        self.persist(without)
+        registry.reconcile(without)
+        self.assertEqual(self.grouping(without), apart)
+
+    # Value: protects=the build log names every roll-call name no MdB of the Stammdaten fits, and says nothing without a
+    #   file; fails_when=an unmatched name is only counted, or a build without Stammdaten names everybody; why_new=the three
+    #   MdBs who entered after the Stand are the store's only ones, and a wrong or stale file would show here first;
+    #   seam=build_site.log_unmatched_voters
+    def test_the_log_names_the_roll_call_names_no_mdb_fits(self):
+        def logged(totals):
+            log = io.StringIO()
+            with contextlib.redirect_stderr(log):
+                build.log_unmatched_voters(totals)
+            return log.getvalue()
+
+        conn = self.open_store()
+        self.persist(conn)
+        self.ballot(conn, "v2", "2020-05-14", "Neu, Nora", "SPD", "biografien/neu")
+        self.assertEqual(logged(registry.reconcile(conn)), "")
+        self.load(conn, self.MAAS)
+        totals = registry.reconcile(conn)
+        self.assertEqual(logged(totals), "roll-call names: 1 fit no single MdB of the MdB-Stammdaten: Nora Neu\n")
+        self.assertTrue(logged({"voters_unmatched": [f"Ada N{n}" for n in range(42)]}).endswith(", Ada N39 and 2 more\n"))
+
+
 class MandateCollectTests(MandateFixture, unittest.TestCase):
     # Value: protects=one Mandat per Wahlperiode, newest first, with every Zugehörigkeit and the stored exclusive ends;
     #   fails_when=a switch starts a new Mandat, the Mandat ends with its first stretch, or an open end is closed;
@@ -200,6 +285,151 @@ class MandateCollectTests(MandateFixture, unittest.TestCase):
         conn.execute("DELETE FROM mdb_zugehoerigkeiten WHERE mdb_id != '11000006'")
         _, log = self.collect(conn)
         self.assertEqual(log, "mandates: 1 of 1 MdB ids matched to a person\n")
+
+
+class MembershipTests(MandateFixture, unittest.TestCase):
+    """Who sits today (``membership``), and each person's latest Zugehörigkeit (``party``)."""
+    KLINGE = stretch("11000020", "Lars Klinge", 21, "SPD", "2025-03-25", None)
+    GRUEN = "BÜNDNIS 90/DIE GRÜNEN"
+
+    def sitting(self, conn, number: str, day: str) -> str:
+        conn.execute("INSERT OR IGNORE INTO protocols(id, document_number, date, created_at, updated_at) VALUES (?, ?, ?, '', '')",
+                     (f"pr-{number}", number, day))
+        return f"pr-{number}"
+
+    def roll_call(self, conn, vote: str, day: str, *ballots: tuple[str, str], number: str = "21/50", counted: int | None = None) -> None:
+        """One namentliche Abstimmung; ``counted`` is how many the page's totals add up to (default: everyone listed)."""
+        for name, party in ballots:
+            surname = name.split(",")[0].lower()
+            record = self.vote_up(conn, vote, name, party, f"https://www.bundestag.de/abgeordnete/biografien/X/{surname}-{sum(map(ord, surname))}")
+            conn.execute("UPDATE vote_members SET party_id = (SELECT id FROM parties WHERE name = ?) WHERE vote_id = ? AND mp_id = ?",
+                         (party, vote, record))
+        conn.execute("UPDATE votes SET protocol_id = ?, date = ?, yes_count = ?, no_count = 0, abstain_count = 0, absent_count = 0 WHERE id = ?",
+                     (self.sitting(conn, number, day), day, len(ballots) if counted is None else counted, vote))
+
+    def states(self, people: dict[str, dict[str, Any]]) -> dict[str, str | None]:
+        return {name: mp["membership"] for name, mp in people.items()}
+
+    # Value: protects=the list of current MdBs is the newest roll call: a minister DIP does not call MdB is on it, someone
+    #   who left is not although the Stammdaten and DIP still list the Mandat, and someone who entered after the Stand is;
+    #   fails_when=membership is read from the DIP roster or the Stammdaten while a roll call exists; why_new=Merz stood
+    #   among the other Redner, Habeck among the current MdBs; seam=collect_abgeordnete
+    def test_the_newest_roll_call_says_who_sits_today(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000020", "Lars Klinge", xml="11000020")
+        self.up(conn, "roster-2", "dip:2", "Robert Weg, MdB, BÜNDNIS 90/DIE GRÜNEN", dip="2", mdb=True, party=self.GRUEN, wahlperiode=[20, 21])
+        self.up(conn, "speech-2", "xml:11000021", "Robert Weg", xml="11000021", party=self.GRUEN)
+        self.up(conn, "speech-3", "xml:11000022", "Nora Neu", xml="11000022", party="CDU/CSU")
+        self.up(conn, "speech-4", "xml:999990009", "Gerd Gast", xml="999990009")
+        self.load(conn, self.KLINGE, stretch("11000021", "Robert Weg", 21, self.GRUEN, "2025-03-25", None))
+        self.roll_call(conn, "v9", "2026-01-30", ("Klinge, Lars", "SPD"), ("Weg, Robert", self.GRUEN))
+        self.roll_call(conn, "v10", "2026-12-11", ("Klinge, Lars", "SPD"), ("Neu, Nora", "CDU/CSU"))
+        people, _ = self.collect(conn)
+        self.assertEqual(self.states(people), {"Lars Klinge": "current", "Robert Weg": "former", "Nora Neu": "current", "Gerd Gast": None})
+        self.assertEqual({json.dumps(mp["membership_basis"]) for mp in people.values()},
+                         {'{"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}'})
+        self.assertFalse(people["Lars Klinge"]["is_mdb"], "is_mdb stays the DIP roster's biography flag")
+        self.assertEqual(people["Robert Weg"]["mandate_wahlperioden"], [21])
+
+    # Value: protects=an MdB who has only voted has a page, under the name as people say it, so the list of current MdBs is
+    #   complete; fails_when=a page needs a Rede or a roster row, or the heading keeps the roll call's "surname, given name";
+    #   why_new=Gerhard Trabert sits in the Bundestag with 100 roll calls and had no page; seam=collect_abgeordnete
+    def test_an_mdb_who_only_voted_has_a_page(self):
+        conn = self.open_store()
+        self.roll_call(conn, "v1", "2026-12-11", ("Trabert, Dr. Gerhard", "Die Linke"))
+        registry.reconcile(conn)
+        mps, lookup = build.collect_abgeordnete(conn)
+        self.assertEqual([(mp["name"], mp["membership"], build.has_abgeordnete_page(mp)) for mp in mps],
+                         [("Dr. Gerhard Trabert", "current", True)])
+        self.assertIn(mps[0]["id"], lookup.values())
+        self.assertTrue(mps[0]["has_page"])
+
+    # Value: protects=nobody is called a former MdB who may sit in the Bundestag: not someone who entered after the roll call
+    #   (a later Mandat in the Stammdaten, a returning MdB's later Rede for a Fraktion, or only DIP's list), nor someone DIP lists for an
+    #   office; a person who left stays former when they speak later for the Bundesregierung; fails_when=everyone with any
+    #   sign of a Mandat who is not on the roll call is former; why_new=the next roll call can be weeks away, and DIP
+    #   lists the Wehrbeauftragte Königshaus as an MdB of WP 18; seam=collect_abgeordnete
+    def test_only_a_proven_and_ended_mandat_makes_a_former_mdb(self):
+        conn = self.open_store()
+        self.load(conn, stretch("11000031", "Spät Stamm", 21, "SPD", "2026-12-15", None),
+                  stretch("11000032", "Otto Amt", 20, "SPD", "2021-10-26", "2025-03-26"),
+                  stretch("11000033", "Rita Rede", 19, "SPD", "2017-10-24", "2021-10-27"),
+                  stretch("11000036", "Stella Still", 19, "SPD", "2017-10-24", "2021-10-27"))
+        for number, name in (("31", "Spät Stamm"), ("32", "Otto Amt"), ("33", "Rita Rede"), ("35", "Hugo Wehr"), ("36", "Stella Still")):
+            self.up(conn, f"speech-{number}", f"xml:110000{number}", name, xml=f"110000{number}")
+        self.up(conn, "roster-34", "dip:34", "Dora Dip, MdB, SPD", dip="34", mdb=True, party="SPD", wahlperiode=[21])
+        self.up(conn, "roster-35", "dip:35", "Hugo Wehr, MdB, FDP", dip="35", mdb=True, party="FDP", wahlperiode=[18])
+        self.roll_call(conn, "v1", "2026-12-11", ("Alt, Anna", "SPD"))
+        later = self.sitting(conn, "21/117", "2027-01-13")
+        conn.execute("INSERT INTO agenda_items(id, protocol_id, item_index, created_at, updated_at) VALUES ('a1', ?, 1, '', '')", (later,))
+        for sequence, name, fraktion, side in ((1, "Rita Rede", "SPD", None), (2, "Otto Amt", None, "Bundesregierung")):
+            conn.execute("INSERT INTO speeches(id, protocol_id, agenda_item_id, mp_id, fraktion, sprechrolle, sequence, created_at, updated_at) "
+                         "SELECT ?, ?, 'a1', id, ?, ?, ?, '', '' FROM mps WHERE display_name = ?", (name, later, fraktion, side, sequence, name))
+        people, _ = self.collect(conn)
+        self.assertEqual(self.states(people), {"Spät Stamm": None, "Otto Amt": "former", "Rita Rede": None, "Dora Dip": None,
+                                               "Hugo Wehr": None, "Stella Still": "former", "Anna Alt": "current"})
+        self.assertTrue(build.has_abgeordnete_page(people["Stella Still"]), "a row of the list links to a page")
+
+    # Value: protects=before the first roll call of a new Wahlperiode the open Mandate and DIP's newcomers say who sits, and
+    #   without the Stammdaten DIP alone; a list shorter than the page's totals makes nobody a former MdB; fails_when=the
+    #   last roll call of the old Wahlperiode stays the measure after an election, the Stammdaten hide a newcomer, an MdB
+    #   in an office DIP does not call MdB is former, or an incomplete list counts; why_new=WP 22 begins one day and its
+    #   first roll call comes weeks later; seam=collect_abgeordnete
+    def test_the_measure_before_the_first_roll_call_and_after_a_cut_list(self):
+        mia, nils, olga = "Mia Amt", "Nils Neu", "Olga Alt"
+        dip, file = ("dip",), ("dip", "stammdaten")
+        for number, (sources, stated, basis, expected) in enumerate((
+            (file, 1, ("roll_call", "2026-02-01"), {mia: "current", nils: None, olga: "former"}),
+            (file, 2, ("stammdaten", "2026-04-29"), {mia: "current", nils: "current", olga: "former"}),
+            (file, None, ("stammdaten", "2026-04-29"), {mia: "current", nils: "current", olga: "former"}),
+            (dip, None, ("dip", None), {mia: None, nils: "current", olga: "former"}),
+            ((), None, None, {mia: None, olga: None}),
+        )):
+            with self.subTest(sources=sources, stated=stated):
+                conn = self.open_store(f"{number}.sqlite")
+                self.up(conn, "speech-1", "xml:11000041", mia, xml="11000041")
+                self.up(conn, "roster-3", "dip:3", f"{olga}, MdB, SPD", dip="3", mdb=True, party="SPD", wahlperiode=[20])
+                if "dip" in sources:
+                    self.up(conn, "roster-2", "dip:2", f"{nils}, MdB, SPD", dip="2", mdb=True, party="SPD", wahlperiode=[21])
+                if "stammdaten" in sources:
+                    self.load(conn, stretch("11000041", mia, 20, "SPD", "2021-10-26", "2025-03-26"),
+                              stretch("11000041", mia, 21, "SPD", "2025-03-25", None))
+                self.roll_call(conn, "v1", "2025-01-30", ("Amt, Mia", "SPD"), ("Alt, Olga", "SPD"), number="20/210")
+                self.sitting(conn, "21/1", "2025-03-25")
+                if stated:
+                    self.roll_call(conn, "v2", "2026-02-01", ("Amt, Mia", "SPD"), number="21/40", counted=stated)
+                people, _ = self.collect(conn)
+                found = people[olga]["membership_basis"]
+                self.assertEqual((found["source"], found["date"]) if found else None, basis)
+                states = self.states(people)
+                self.assertEqual({name: states[name] for name in expected}, expected)
+
+    # Value: protects=the Fraktion of a page and of the list is the person's latest Zugehörigkeit: the Stammdaten's last one,
+    #   or a roll call's from after the day they prove; the record's own only where neither says anything; fails_when=DIP's
+    #   or the speaker record's Fraktion wins, a roll call older than a switch in the Stammdaten wins, or a switch after the
+    #   Stand is missed; why_new=Caren Lay's page read "Gruppe Die Linke" in WP 21, Volker Wissing's "FDP";
+    #   seam=collect_abgeordnete
+    def test_the_fraktion_is_the_latest_zugehoerigkeit(self):
+        conn = self.open_store()
+        see, frei, wechsel, spaeter, rede = "Cara See", "Volker Frei", "Wilma Wechsel", "Sven Später", "Rita Rede"
+        for name, number, party in ((see, "51", "Gruppe Die Linke"), (frei, "52", "FDP"), (wechsel, "53", "SPD"), (spaeter, "54", "SPD"),
+                                    (rede, "55", "FDP")):
+            self.up(conn, f"speech-{number}", f"xml:110000{number}", name, xml=f"110000{number}", party=party)
+        self.load(conn,
+                  stretch("11000051", see, 20, "Gruppe Die Linke", "2024-02-02", "2025-03-26"),
+                  stretch("11000051", see, 21, "Die Linke", "2025-03-25", None),
+                  stretch("11000052", frei, 20, "FDP", "2021-10-26", "2024-11-08"),
+                  stretch("11000052", frei, 20, "fraktionslos", "2024-11-08", "2025-03-26"),
+                  stretch("11000053", wechsel, 21, "SPD", "2025-03-25", "2026-03-01"),
+                  stretch("11000053", wechsel, 21, "fraktionslos", "2026-03-01", None),
+                  stretch("11000054", spaeter, 21, "SPD", "2025-03-25", None))
+        # Newest first, so no record's own Fraktion is that of its newest roll call.
+        self.roll_call(conn, "v3", "2026-12-11", ("Später, Sven", "CDU/CSU"), ("Neu, Nora", "SPD"), ("See, Cara", "Die Linke"))
+        self.roll_call(conn, "v2", "2026-01-30", ("Wechsel, Wilma", "SPD"), ("Später, Sven", "SPD"), ("Neu, Nora", "FDP"), ("See, Cara", "Die Linke"))
+        self.roll_call(conn, "v1", "2024-01-30", ("Frei, Volker", "FDP"), number="20/150")
+        people, _ = self.collect(conn)
+        self.assertEqual({name: mp["party"] for name, mp in people.items()},
+                         {see: "Die Linke", frei: "fraktionslos", wechsel: "fraktionslos", spaeter: "CDU/CSU", "Nora Neu": "SPD", rede: "FDP"})
 
 
 def mandate(wahlperiode: int, valid_from: str, valid_until: str | None, *zugehoerigkeiten: tuple[str, str, str | None]) -> dict[str, Any]:
