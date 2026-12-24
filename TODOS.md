@@ -1646,6 +1646,14 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### Two code comments say every Drucksache lookup takes two DIP requests
+
+**What:** The comment above `NUMBER_LOOKUP_PAUSE` (`scripts/build_site.py`) and the Value comment of `test_list_all_pauses_between_pages` (`tests/test_politikfelder.py`) say a lookup takes two requests because the second confirms the end of the list. `validate_dip_protocol.holds_all` ends a full list after its last page, so a lookup usually takes one request, or two for a number up to 400. README and `docs/project-documentation.md` are corrected. Found 2026-12-24 by the docs audit of the ship.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### A heading line that holds only a Drucksache number is not read
 
 **What:** 19/23, Tagesordnungspunkt 9, prints "– 19/1196 –" in two `T_NaS` lines without the word "Drucksache". `validate_dip_protocol.top_drucksachen` reads only lines that start with it (`_PRINTED_LINE_RE`), so 19/1196 has no row with `source = xml` there. Found 2026-12-23 by the ship review; no other sitting was searched for the form.
