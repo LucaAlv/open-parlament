@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.44.0] - 2026-12-24
+
+906 more laws have a page, 2,420 instead of 1,514, among them the Lobbyregistergesetz. They were missing because no agenda item was assigned to them. Each law page now shows the votes that were on this law and lists other votes of the same debate apart from them. Before, a page could show a vote on a rival bill as its own, and the Mindestlohn law and the Lieferkettengesetz showed no vote at all.
+
+### Added
+
+- **Laws without an agenda item have a page** with their readings, dates, decisions and Drucksachen. The page says that no agenda item is assigned and that speeches are therefore not listed.
+- **634 laws that already had a page now also list the readings no agenda item is assigned to,** 699 in all, each with its date and pages in the protocol.
+- **The timeline of a law shows what DIP records for each reading:** the decision, the committees and DIP's note.
+- **Votes on an Entschließungsantrag to a law stand in a list of their own** on the law's page, 35 on 27 laws.
+
+### Changed
+
+- **The procedure of a vote comes from DIP's own decision** where date and count fit, for 723 of the 742 votes. The Drucksache numbers decide only for the rest. Three votes have no procedure, 42 before.
+- **44 votes get other Politikfelder through this.** The vote on the epidemische Lage (746) now stands under Gesundheit.
+- **Law pages no longer end in a block of raw records.** It also held the text of speeches the site withholds. All law pages together shrink from 791 to 113 MB.
+
+### Fixed
+
+- **The main list of a law page holds 344 votes instead of 398.** 147 that were on something else are gone from it, 93 that were missing are in it.
+
+## [0.49.43.0] - 2026-12-24
+
+The id of an agenda item now keeps its meaning from one release to the next. Until now it was made from the item's place in the sitting, so an item added to a sitting gave every later item the id of its neighbour. Between the exports of 14 and 19 December, this project's own better reading of the protocols (v0.49.2.0) added a first item to 19 sittings, and 208 ids came to name another item. All ids of agenda items change once with this version. The store has to be rebuilt once from the stored files before the next daily update.
+
+### Changed
+
+- **The id of an agenda item comes from its printed label,** such as "Tagesordnungspunkt 3", and no longer from its place. The ids of questions and answers in the Fragestunde follow the same rule. For 171 of 8,309 items, whose label occurs earlier in the same sitting, the order still counts.
+- **A step of a procedure can belong to several agenda items.** The new table `agenda_item_positions` holds these links, 11,687 instead of 11,590, and the column `proceeding_positions.agenda_item_id` is gone. The format of the data export goes to 43.
+
+### Fixed
+
+- **Ten procedures had a wrong number of Reden in the table of the most debated procedures.** The Haushaltsgesetz 2027 has 378 instead of 291, the Finanzplan 2026 bis 2030 has 345 instead of 79, and the MINUSMA mandate debated in sitting 18/42 has 12 instead of 61.
+- **Nearly all Drucksachen now have a type and a date.** 6,193 of 27,277 had neither, now 64 are left. No procedure lacks its type any more; 423 did.
+- **Some facts of the week name another topic.** A budget debate no longer counts as a debate on one procedure alone, so the most debated procedure of February 2024 is now a Bundeswehr mandate.
+
 ## [0.49.42.0] - 2026-12-24
 
 30 agenda items now show the heading the Protokoll prints. 27 of them had none, and 3 showed only the heading of an item added later. One of the 30 is the Bundestag's debate of April 2014 on the military mission EUFOR RCA in the Central African Republic: it was filed under health policy, and its roll-call vote belonged to no agenda item.
