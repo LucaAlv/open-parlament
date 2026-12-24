@@ -1602,7 +1602,7 @@
         "procedure_type": {
           "meaning": "Art des Verfahrens mit besonderer Mehrheit, zu dem die Abstimmung gehört: constitutional_amendment (Änderung des Grundgesetzes), confidence (Vertrauensfrage), no_confidence (Misstrauensvotum), chancellor_election (Wahl des Bundeskanzlers). Die Angabe gilt dem Verfahren, nicht der einzelnen Abstimmung: Auch ein Änderungsantrag zu einer Grundgesetzänderung trägt sie.",
           "unit": "Textcode constitutional_amendment, confidence, no_confidence oder chancellor_election; NULL, wenn keine Regel greift. NULL heißt nicht, dass die einfache Mehrheit genügte.",
-          "source": "Projektregel (vote_procedure_type) über den Titel des DIP-Vorgangs, unter dem die Beschlussfassung zur Abstimmung steht, wobei eine dort verzeichnete absolute Mehrheit eine Änderung des Grundgesetzes ausschließt; ohne verzeichnete Beschlussfassung über den Wortlaut der Abstimmungsliste und den einen Vorgang, der alle Drucksachen der Abstimmung enthält. Kein Feld der Bundestagsquelle.",
+          "source": "Projektregel (vote_procedure_type) über Titel und Vorgangstyp des DIP-Vorgangs, unter dem die Beschlussfassung zur Abstimmung steht, wobei eine dort verzeichnete absolute Mehrheit eine Änderung des Grundgesetzes ausschließt; lässt sich der Abstimmung keine Beschlussfassung zuordnen, über den Wortlaut der Abstimmungsliste und Titel und Vorgangstyp des einen Vorgangs, der alle Drucksachen der Abstimmung enthält. Kein Feld der Bundestagsquelle.",
           "license": "eigene-auswertung"
         },
         "inverted": {

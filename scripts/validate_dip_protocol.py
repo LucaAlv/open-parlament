@@ -4450,7 +4450,7 @@ def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str
 
 def vote_procedure_type(vote: dict[str, Any], decisions: list[DipDecision], vorgang: str = "") -> str | None:
     """The kind of special-majority procedure the ballot belongs to, read from the
-    Vorgang DIP records its decision under; before DIP records one, from the vote's
+    Vorgang DIP records its decision under; where no decision binds, from the vote's
     own listing and ``vorgang``, the one Vorgang that holds all its Drucksachen. Never
     from another Vorgang on the same Beschlussempfehlung: an ordinary bill debated
     with a Grundgesetz amendment is none (612, 613, 624). DIP naming the majority of

@@ -12740,6 +12740,7 @@ def render_sources_page(
          "zitierte Plenarprotokolle als „BT-PlPr.“ mit Nummer, etwa „BT-PlPr. 21/84“."),
         ("Namentliche Abstimmungen: Ergebnisse und Einzelstimmen",
          "Quelle „Deutscher Bundestag“ (Ergebnisse und Namenslisten auf bundestag.de). "
+         "Der Ausgang stammt von bundestag.de, sonst aus der in DIP verzeichneten Beschlussfassung, sonst aus unserer Rechnung Ja gegen Nein. "
          "Das Plenarprotokoll nennt Ja, Nein und Enthaltungen. Die Weiterverbreitung der Listen ist ungeklärt."),
         ("MdB-Stammdaten: Mitgliedschaften und Stand der Datei",
          'Quelle „Deutscher Bundestag – <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten</a>“. '
