@@ -20,6 +20,7 @@ The start page and the pages of single members now say when their counts leave o
 - **The folded table of relationships on the Daten page has column headers.**
 - **The Quellen page says how a vote finds its agenda item.** It named only shared Drucksache numbers. Of the 706 votes with an agenda item, 31 are matched another way: 19 by the Einzelplan (budget section) they name, and 12 by their title or by the number the chair reads out.
 - **Outdated sentences in the README and the project documentation are corrected,** among them how to record why a sitting is left out.
+
 ## [0.49.37.0] - 2026-12-24
 
 Every roll-call vote now says how it ended. 25 of the 742 votes read "Ergebnis nicht verfügbar", among them votes on the Grundgesetz, because the Bundestag's website gives no outcome for them that can be used and a plain count of Ja and Nein does not settle a vote that needs a special majority. The Bundestag's own information system DIP records a decision on all 25, and the site now shows it. The outcome of the other 717 votes stays the same.

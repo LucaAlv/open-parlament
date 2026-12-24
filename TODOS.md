@@ -247,6 +247,26 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Priority:** P3
 **Depends on:** None
 
+### An online build does not notice a changed rule for vote outcomes
+
+**What:** `stale_causes` in `scripts/build_site.py` has no cause for the rule that decides a vote's outcome and `procedure_type`. An online build on an existing store therefore interprets only the votes of sittings it fetches or re-reads for another cause, and the others keep the outcome of the older rule. Give the rule a version in `validation_summary` and a cause of its own, as `HEADING_PARAGRAPHS_VERSION` has.
+
+**Why:** After v0.49.37.0, a store from before it can export the 25 votes without an outcome until it is replayed. `update_store.py` and `validate_store_gate.py` replay every report, so neither the daily update nor a release is affected; an online build by hand without `--offline --repersist` is. Found by Greptile on [PR 338](https://github.com/LucaAlv/open-parlament/pull/338); the rule had no version before that either.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### The Quellen page says Drucksache numbers come only from links
+
+**What:** the card "Drucksachen und PDFs" in `render_sources_page` (`scripts/build_site.py`) says "Dokumentnummern werden aus Protokoll-Links extrahiert und mit DIP-Positionen abgeglichen." Since v0.49.31.0 the numbers printed in an item's heading lines count as well, as the entry "Verknüpfte Dokumente" on the same page says. Write "Dokumentnummern werden aus den Links und den Überschriftszeilen des Protokolls gelesen und mit DIP-Positionen abgeglichen."
+
+**Why:** 19,219 of the 24,880 links between agenda items and Drucksachen that come from the protocol have no link in it (rebuild of 2026-12-24), so the card describes the smaller part. Found by the review of `claude/display-correctness`; the sentence predates that branch.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
 ### Withheld reasons are licensed as mixed source data
 
 **What:** in `scripts/data_dictionary.json`, `withheld_units.reason` and `withheld_contributions.reason` carry the licence layer `eigene-auswertung-uebernommene-quelldaten`, though they hold only the project's codes (`speech_kinds.WITHHELD_REASONS`, `ERASED`); `eigene-auswertung` fits. `withheld_contributions.kind` (the parser's Kind) is probably derived, as `unprinted_contributions.kind` is, yet `build_site.column_source` tags it `dip`. The manifest tags of both `reason` columns moved to `derived` on 2026-12-07; `_check_license_layers` accepts either tag under the mixed layer, so nothing fails today.
