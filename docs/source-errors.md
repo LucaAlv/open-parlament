@@ -290,7 +290,7 @@ A list of places where an official source file says something wrong or files con
 - **Also wrong in 18/30:** the section with the top-id "Einzelplan 15" holds three debates. The first is the Beratung of the EUFOR RCA Antrag (18/1081), whose heading the section prints, `<rede>` `ID1803004300` to `ID1803004900`. The Geschäftsbereich Arbeit und Soziales (Einzelplan 11) begins with `ID1803005000`, and Einzelplan 16 follows. None of the three is Einzelplan 15.
 - **What it should be:** the heading in the first-level classes, directly in the `<tagesordnungspunkt>`; in 18/30 one `<tagesordnungspunkt>` for each of the three debates.
 - **Effect on open-parlament until 2026-12-23:** 27 of the 30 had no heading, and 18/63, 18/88 and 18/103 showed only their Zusatzpunkt. All 33 Reden of the 18/30 section counted under Gesundheit, and roll-call vote 261 (EUFOR RCA) stood under no Tagesordnungspunkt.
-- **Our side:** `validate_dip_protocol.heading_paragraphs` and `heading_lines` read these places (`docs/project-documentation.md`). In 18/30 the EUFOR RCA heading stands over all 33 Reden and is right for seven of them (`ID1803004300` to `ID1803004800`); the section is untagged. Splitting it: TODOS.md, "Split a section that holds several debates".
+- **Our side:** `validate_dip_protocol.heading_paragraphs` and `heading_lines` read these places (`docs/project-documentation.md`). In 18/30 the EUFOR RCA heading stands over all 33 Reden and is right for seven of them (`ID1803004300` to `ID1803004800`). The section counts under Außenpolitik and Verteidigung, from the Drucksachen it prints (18/1081, 18/1095, 18/1097), which is right for the same seven. Splitting it: TODOS.md, "Split a section that holds several debates".
 
 ## Candidates
 
