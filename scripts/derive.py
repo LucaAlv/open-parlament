@@ -702,7 +702,8 @@ def entschliessungsantrag_laws(position: Mapping[str, Any]) -> set[str]:
     Gesetz renamed since goes by another title: the only one of the debate is meant
     when the Antrag is on a Gesetz at all (60319, voted on as 5. SGB XI-ÄndG)."""
     def words(title: Any) -> str:
-        return f" {' '.join(_INFLECTION_RE.sub('', word) for word in re.findall(r'\w+', str(title or '').casefold()))} "
+        stems = (_INFLECTION_RE.sub("", word) for word in re.findall(r"\w+", str(title or "").casefold()))
+        return f" {' '.join(stems)} "
 
     title = words(position.get("titel"))
     laws = {str(law["id"]): words(law.get("titel")) for law in position.get("mitberaten") or [] if law.get("id") and is_gesetzgebung(law)}
