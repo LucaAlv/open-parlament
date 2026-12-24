@@ -9426,10 +9426,11 @@ def collect_bill_pages(
         for item, positions in zip(items, vote_links.item_positions(items)):
             linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
-            # Entschließungsanträge, Anträge and the like. DIP does not say which
+            # Entschließungsanträge, Anträge and the like. DIP has no field for the
             # Gesetzgebung one of them belongs to when an item bundles several
-            # procedures, so each Gesetzgebung page lists them as the other
-            # Vorgänge of the same item, not as its own companions.
+            # procedures (only the title of an Entschließungsantrag names it), so
+            # each Gesetzgebung page lists them as the other Vorgänge of the same
+            # item, not as its own companions.
             related = _related_vorgaenge(positions, linked_docs)
             # A position is one step of a procedure (first reading, committee
             # report, ...). Collect the documents that belong to this procedure,
