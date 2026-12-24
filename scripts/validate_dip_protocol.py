@@ -6547,6 +6547,9 @@ def build_report(
                        source_rejected=True) from exc
     except (ET.ParseError, ValueError) as exc:
         raise DipError(f"{document_number}: protocol source rejected: {exc}", source_rejected=True) from exc
+    if isinstance(xml_sink, dict):
+        # A caller that carries cached votes into the report interprets them from this XML too.
+        xml_sink["vote_recommendations"] = parsed_xml.get("vote_recommendations")
     parsed_speech_count = sum(len(top["speeches"]) for top in parsed_xml["agenda_items"])
     progress(
         f"Parsed XML: {len(parsed_xml['agenda_items'])} agenda item(s), "

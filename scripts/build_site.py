@@ -3555,10 +3555,13 @@ def reuse_existing_dossier_enrichments(
     *,
     votes: bool,
     profiles: bool,
+    recommendations: list[dict[str, Any]] | None = None,
 ) -> None:
     """Carry cached optional data forward when this update does not refresh it.
     Carried votes then go where ``vote_links`` puts them under this run's TOPs,
-    never where the cached report had them (review checklist class 2)."""
+    never where the cached report had them (review checklist class 2), and are
+    interpreted again from this run's DIP records and ``recommendations``, the
+    chair's announcements in its XML (None: no XML at hand), as a replay does."""
     carry_forward_vote_provenance(report, existing_report)
     # A run that fetched no vote carries every cached one, from all cached TOPs
     # (a repeated top_id included) and the sitting votes alike; vote_links then
@@ -3593,6 +3596,7 @@ def reuse_existing_dossier_enrichments(
 
     if votes:
         vote_links.attribute_votes(report)
+        dip.interpret_report_votes(report, recommendations)
     if not profiles:
         return
 
@@ -3879,7 +3883,8 @@ def write_report_and_page(
     effective_summary_mode = "off" if summary_mode == "reuse" else (
         "auto" if summary_mode == "required" else summary_mode
     )
-    xml_sink: dict[str, str] = {}  # the downloaded XML, kept only with an accepted report
+    # The downloaded XML, kept only with an accepted report, and the chair's announcements in it.
+    xml_sink: dict[str, Any] = {}
     args = argparse.Namespace(
         api_key=api_key,
         protocol_id=str(protocol["id"]),
@@ -3921,6 +3926,7 @@ def write_report_and_page(
         existing_report,
         votes=vote_scan_pages == 0,
         profiles=profile_resolver is None,
+        recommendations=xml_sink.get("vote_recommendations"),
     )
     # Post-processing steps supplied by enrichment components. In reuse mode the
     # summaries component carries cached summaries over; aw-profiles attaches

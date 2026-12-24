@@ -431,7 +431,7 @@ Common options:
 | Option | Default | Effect |
 |---|---:|---|
 | `--enrich ID` | `votes` | Acquire `votes`, `aw-profiles`, `mp-roster`, `mdb-stammdaten`, or `all` during an online update; repeatable. `votes` is on unless vetoed. `mdb-stammdaten` fetches the Bundestag's MdB-Stammdaten zip into the store's private directory (see "SQLite Store") |
-| `--no-votes` | off | Skip the roll-call scan; beats `--enrich votes` and `--vote-scan-pages`. Cached votes and their state are kept |
+| `--no-votes` | off | Skip the roll-call scan; beats `--enrich votes` and `--vote-scan-pages`. Cached votes and their state are kept, and interpreted again from the sitting's DIP records and XML |
 | `--without-stammdaten` | off | Let a rebuild (online or `--offline --repersist`) go on with no MdB-Stammdaten file cached over a store built with one: the re-filed Stimmen go back under the page's groups and the seat tables stay empty. A cached file is still used; refused together with `--enrich mdb-stammdaten` |
 | `--features-file PATH` | none | Read `{"enrich":[...]}` from another JSON file; legacy selection keys are deprecated |
 | `--enable`, `--disable`, `--features` | deprecated | Accepted for one release; data selections map to enrichments but published UI is unaffected |

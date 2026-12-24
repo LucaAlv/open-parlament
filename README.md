@@ -179,7 +179,7 @@ Related knobs, in the order you will reach for them:
 | `--roster-wahlperiode N` | Wahlperiode whose MdB roster `--enrich mp-roster` fetches (repeatable). Default: every one from 18 to the catalog's newest; the Abgeordnete index lists the members of the newest. |
 | `--summary-mode auto` | Regenerate summaries with an LLM. Default `reuse` keeps existing summaries without new calls. |
 | `--enrich ID` | Add optional profile, full-roster or MdB-Stammdaten acquisition to this update (`aw-profiles`, `mp-roster`, `mdb-stammdaten`, `all`). Votes are already on by default. |
-| `--no-votes` | Skip roll-call vote acquisition for this update. Cached votes and their acquisition state are kept. |
+| `--no-votes` | Skip roll-call vote acquisition for this update. Cached votes and their acquisition state are kept; what each vote was about and how it ended are read again from the sitting's DIP records and XML, as a replay does. |
 | `--without-stammdaten` | Rebuild a store that was built with an MdB-Stammdaten file although none is cached now: every re-filed Stimme goes back under the group its roll-call page lists and the seat tables stay empty. Without the flag such a rebuild refuses and names the file to restore. Also with `--offline --repersist`; not with `--enrich mdb-stammdaten`. |
 
 `--protocol-wahlperiode` narrows acquisition only together with `--limit N > 0` or `--backfill-incomplete`; it never narrows the catalog fetch. With the defaults (`--limit 0 --protocol-wahlperiode 0`), acquisition considers all Wahlperioden, and `--detail-limit 5` selects the newest five sittings with XML for dossiers. Setting `--protocol-wahlperiode 20` alone does not restrict a plain update to WP 20.

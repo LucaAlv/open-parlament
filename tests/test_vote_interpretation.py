@@ -699,6 +699,9 @@ class DipOutcomeTests(unittest.TestCase):
         self.assertIsNone(typed({**ordinary, "mitberaten": [{"id": "V2", **amendment}]}))
         # An amendment needs two thirds: DIP naming the majority of the members rules it out.
         self.assertIsNone(typed(amendment, mehrheit="Absolute Mehrheit"))
+        # Vote 938: the title of the Vertrauensfrage names no Vertrauen, only the Vorgangstyp does.
+        self.assertEqual(typed({"titel": "Antrag des Bundeskanzlers Olaf Scholz gemäß Artikel 68 des Grundgesetzes",
+                                "vorgangstyp": "Vertrauensantrag des Bundeskanzlers"}), "confidence")
 
     def test_before_dip_records_a_decision_the_one_vorgang_with_all_its_drucksachen_types_the_vote(self) -> None:
         amendment = {"vorgang_id": "A", "titel": "Gesetz zur Änderung des Grundgesetzes (Artikel 23)", "vorgangstyp": "Gesetzgebung"}
@@ -1064,6 +1067,50 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         dip.interpret_report_votes(saved, parsed["vote_recommendations"])
         for item in copies:
             self.assertEqual({key: item.get(key) for key in INTERPRETATION_KEYS}, values)
+
+    # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=write_report_and_page
+    def test_a_build_without_a_scan_interprets_the_votes_it_carries_again(self) -> None:
+        parsed = dip.parse_protocol_xml(PROTOCOL_XML)
+        ballot = {"id": "9002", "date": "2024-03-14", "title": "Grundgesetz", "document_numbers": ["20/7777"],
+                  "description": "Beschlussempfehlung des Ausschusses zu dem Antrag der Fraktion der CDU/CSU",
+                  "total": {"yes": 311, "no": 222, "abstain": 3, "absent": 0}}
+        self.candidates.append(ballot)
+        cached = json.loads(json.dumps(self.enrich(parsed)))
+        before = {str(v["id"]): v for _, v in derive.iter_report_votes(cached)}
+        # The one Vorgang with 20/7777 amends the Grundgesetz: no outcome before DIP records one.
+        self.assertEqual([before["9002"][key] for key in ("result_raw", "procedure_type", "inverted")], [None, "constitutional_amendment", None])
+        # 906 as an older rule left it: the chair's announcement in this run's XML says otherwise.
+        for v in [v for _, v in derive.iter_report_votes(cached) if v["id"] == "906"]:
+            v.update(inverted=None, inversion_source=None, inversion_excerpt=None, procedure_type="constitutional_amendment", result_raw=None, result_source=None)
+        # Since then DIP has recorded its decision on 9002.
+        self.client.list_all("/vorgangsposition", {})[0]["beschlussfassung"] = [{
+            "abstimm_ergebnis_bemerkung": "311:222:3 (Annahme der Beschlussempfehlung auf Ablehnung)",
+            "dokumentnummer": "20/7777", "beschlusstenor": "Ablehnung der Vorlage"}]
+        protocol = {"id": "157", "dokumentnummer": "20/157", "datum": "2024-03-14",
+                    "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/20/20157.xml"}}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(dip, "load_local_env"), mock.patch.object(dip, "ApiClient", return_value=self.client), \
+                mock.patch.object(dip, "fetch_text", return_value=PROTOCOL_XML), mock.patch.object(dip, "overlaps", return_value=True), \
+                mock.patch.object(build, "write_report_files", side_effect=lambda report, *_args, **_kwargs: {"report": report}):
+            fresh = build.write_report_and_page(
+                protocol=protocol, output_dir=Path(tmp), api_key="k", sleep=0, person_limit=0, vote_scan_pages=0,
+                roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None,
+                gemini_api_key=None, summary_model=None, existing_report=cached,
+            )["report"]
+        self.assertEqual(build.stale_causes(fresh), ())
+
+        def values(report: dict) -> dict[str, dict]:
+            return {str(v["id"]): {key: v.get(key) for key in INTERPRETATION_KEYS} for _, v in derive.iter_report_votes(report)}
+
+        carried = values(fresh)
+        self.assertEqual(set(carried), {"906", "996", "9001", "9002"})
+        self.assertEqual([carried["9002"][key] for key in ("result_raw", "result_source", "procedure_type", "inverted")], ["accepted", "dip", None, True])
+        self.assertEqual([carried["906"][key] for key in ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_source")],
+                         [True, "bundestag-protocol", EXCERPT_906, None, "derived"])
+        # The page's own word cannot be fetched again: it is kept.
+        self.assertEqual((carried["996"]["result_raw"], carried["996"]["result_source"]), ("rejected", "official"))
+        dip.interpret_report_votes(fresh, parsed["vote_recommendations"])
+        self.assertEqual(values(fresh), carried)
 
 
 FIELDS = ("inverted", "inversion_source", "inversion_excerpt", "result_raw", "result_source", "result_scope", "debate_url")
