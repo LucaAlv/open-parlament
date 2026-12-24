@@ -130,6 +130,38 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual(paragraphs(item), [("T_NaS", "Beratung"), ("T_fett", "Dritte Beratung")])
         self.assertEqual(item["heading"], "Beratung Dritte Beratung")
 
+    def test_an_opening_line_in_the_class_of_the_spoken_text_is_the_heading(self):
+        # 18/228 TOP 10.
+        item, = fields(p("O", "Zweite und dritte Beratung des Entwurfs eines Gesetzes") + p("T_Drs", "Drucksache 18/11300")
+                       + p("J", "Ich eröffne die Aussprache."))
+        self.assertEqual(paragraphs(item), [("O", "Zweite und dritte Beratung des Entwurfs eines Gesetzes"),
+                                            ("T_Drs", "Drucksache 18/11300")])
+        self.assertEqual(item["heading"], "Zweite und dritte Beratung des Entwurfs eines Gesetzes")
+
+    def test_such_an_opening_line_stands_before_a_bold_title_and_before_a_later_reading(self):
+        # 19/46 Zusatzpunkt 2 and 18/130 TOP 22, where a page starts between the line and its Drucksache.
+        page = '<a id="S1" typ="druckseitennummer"><seite>12</seite><seitenbereich>A</seitenbereich></a>'
+        title, reading = fields(
+            p("O", "Beratung des Antrags der Fraktion der SPD") + p("T_fett", "Schienenlärm mindern") + p("T_Drs", "Drucksache 19/1"),
+            p("O", "Zweite Beratung und Schlussabstimmung des Entwurfs eines Gesetzes") + page + p("T_Drs", "Drucksache 18/5579")
+            + p("J", "Wir kommen zur Abstimmung.") + p("T_fett", "Zweite Beratung") + p("O", "und Schlussabstimmung."))
+        self.assertEqual(title["heading"], "Beratung des Antrags der Fraktion der SPD Schienenlärm mindern")
+        self.assertEqual(reading["heading"], "Zweite Beratung und Schlussabstimmung des Entwurfs eines Gesetzes Zweite Beratung")
+
+    def test_what_the_chair_says_in_that_class_is_no_heading(self):
+        for text, following in (("Wir kommen zur Beratung des Antrags.", p("T_Drs", "Drucksache 21/1")),
+                                ("Beschlussempfehlung des Ausschusses", p("T_Drs", "Drucksache 21/1")),
+                                ("Beratungen dauern an.", p("T_Drs", "Drucksache 21/1")),
+                                ("Beratung des Antrags", p("J", "Ich eröffne die Aussprache.") + p("T_Drs", "Drucksache 21/1")),
+                                ("Beratung des Antrags", p("T", "Ich rufe den Tagesordnungspunkt 2 auf:")),
+                                ("Beratung des Antrags", "")):
+            with self.subTest(text=text, following=following):
+                item, = fields(p("O", text) + following)
+                self.assertEqual(item["heading"], "")
+                self.assertNotIn("O", [klasse for klasse, _ in paragraphs(item)])
+        inside, = fields(REDE.format(inner=p("O", "Beratung des Antrags") + p("T_Drs", "Drucksache 21/1")))
+        self.assertEqual((inside["heading"], inside["heading_paragraphs"]), ("", []))
+
     def test_a_top_without_t_paragraphs_has_an_empty_list(self):
         item, = fields(p("J", "Wir kommen zur Abstimmung."))
         self.assertEqual((item["heading_paragraphs"], item["heading"]), ([], ""))
@@ -208,8 +240,9 @@ class HeadingStaleTests(unittest.TestCase):
     def test_a_report_without_the_current_version_is_stale_for_heading(self):
         self.assertEqual(build.stale_causes(self.report()), ())
         # 1: the list before it held <top-titel> and the opening lines of the first <rede>.
+        # 2: before the opening line in class O and the heading of 18/89.
         # pregate-literal: HEADING_PARAGRAPHS_VERSION=1 the old version a report was written with, the input under test
-        for version in (None, 1, dip.HEADING_PARAGRAPHS_VERSION + 1):
+        for version in (None, 1, 2, dip.HEADING_PARAGRAPHS_VERSION + 1):
             with self.subTest(version=version):
                 old = self.report(heading_paragraphs_version=version)
                 self.assertEqual(build.stale_causes(old), ("heading",))

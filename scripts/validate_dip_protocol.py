@@ -72,8 +72,9 @@ SUMMARY_SCHEMA_VERSION = 1
 #: or of the ``heading`` joined from it bumps this, so every cached report is re-read
 #: from its XML (``build_site.stale_causes``, cause "heading"). 1: the ``T_`` <p>
 #: children. 2: <top-titel> and the lines that open the first <rede> too; ``heading``
-#: read from the deeper classes too.
-HEADING_PARAGRAPHS_VERSION = 2
+#: read from the deeper classes too. 3: the opening line in class O, and the lines in
+#: <sitzungsbeginn> of an item named "Zusatztagesordnungspunkt" (18/89).
+HEADING_PARAGRAPHS_VERSION = 3
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -673,27 +674,41 @@ def elem_text(elem: ET.Element | None) -> str:
 #: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
 #: in those and only its Zusatzpunkt as T_ZP_NaS. <top-titel> stands only in 18/1 and 18/2.
 HEADING_CLASSES = (
-    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"}),
+    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel", "O"}),
     frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
                "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
 )
 _DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
 _WAHL_LINE = re.compile(r"\s*Wahl\b")
+_BERATUNG_LINE = re.compile(r"\s*(?:(?:Erste|Zweite|Dritte|Zweite und dritte) )?Beratung\b")
 
 
 def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
-    """The ``T_`` <p> and <top-titel> among the elements that hold text, each with its ``klasse``
-    ("top-titel" for the latter) and its text. Tabs stay; other whitespace collapses."""
+    """The ``T_`` <p>, <top-titel> and heading lines of class O (``_heading_in_spoken_class``) among the
+    elements that hold text, each with its ``klasse`` ("top-titel" for the second) and its text. Tabs stay;
+    other whitespace collapses."""
     lines = []
-    for element in elements:
+    elements = list(elements)
+    for index, element in enumerate(elements):
         klass = element.get("klasse", "") if element.tag == "p" else element.tag
-        if klass != "top-titel" and not (element.tag == "p" and klass.startswith("T_")):
+        if not (klass == "top-titel" or element.tag == "p" and klass.startswith("T_")
+                or _heading_in_spoken_class(elements, index)):
             continue
         printed = "".join(protocol_text.printed_parts(element))
         text = "\t".join(protocol_text.collapse_whitespace(part) for part in printed.split("\t")).rstrip()
         if text:
             lines.append({"klasse": klass, "text": text})
     return lines
+
+
+def _heading_in_spoken_class(elements: list[ET.Element], index: int) -> bool:
+    """Whether the element is a <p> of class O, a class of the spoken text, that opens a heading: with "Beratung" or
+    a reading, and directly before a ``T_`` <p> (18/130 TOP 19, 19/46 Zusatzpunkt 2)."""
+    element = elements[index]
+    if element.tag != "p" or element.get("klasse") != "O" or not _BERATUNG_LINE.match(elem_text(element)):
+        return False
+    following = next((e for e in elements[index + 1:] if e.tag != "a"), None)  # <a> marks a page
+    return following is not None and following.tag == "p" and (following.get("klasse") or "").startswith("T_")
 
 
 def _opening_lines(top: ET.Element) -> list[dict[str, str]]:
@@ -2253,8 +2268,13 @@ def mark_presidium_markers_outside_reden(root: ET.Element) -> None:
             name.remove(role)
 
 
+#: How the label of an item the chair calls by number starts. "Zusatztagesordnungspunkt" is what
+#: some sittings of Wahlperiode 18 name a Zusatzpunkt (18/89).
+CALLED_ITEM_LABELS = ("Tagesordnungspunkt", "Zusatzpunkt", "Zusatztagesordnungspunkt")
+
+
 def adopt_reden_outside_tops(root: ET.Element) -> None:
-    """18/49 and 18/44 print Reden directly under ``<sitzungsverlauf>``: the source
+    """18/49, 18/44 and 18/89 print Reden directly under ``<sitzungsverlauf>``: the source
     lost the ``<tagesordnungspunkt>`` around them. The Inhaltsverzeichnis still names
     each one's item ("Einzelplan 06", "Zur Geschäftsordnung"), the labels other sittings
     use as ``top-id``. Each run under one Inhaltsverzeichnis label is wrapped in place
@@ -2301,7 +2321,7 @@ def adopt_reden_outside_tops(root: ET.Element) -> None:
             raise ValueError(f"{sitting}: Rede {rid} stands outside any TOP, with no Inhaltsverzeichnis entry")
         if title != open_label:
             top = ET.Element("tagesordnungspunkt", {"top-id": title, "top_source": "inhaltsverzeichnis"})
-            if arranged and arranged[-1].tag == "sitzungsbeginn" and title.startswith(("Tagesordnungspunkt", "Zusatzpunkt")):
+            if arranged and arranged[-1].tag == "sitzungsbeginn" and title.startswith(CALLED_ITEM_LABELS):
                 for paragraph in arranged[-1].findall("p"):
                     if (paragraph.get("klasse") or "").startswith("T_"):
                         arranged[-1].remove(paragraph)
