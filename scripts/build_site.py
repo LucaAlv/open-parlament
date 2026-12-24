@@ -11753,12 +11753,11 @@ def _vote_group_count(votes: list[dict[str, Any]]) -> str:
 def person_coverage_text(mp: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
     """What a Personenseite's counts leave out: one sentence per Wahlperiode of
     the person with a Sitzung without a Dossier, newest first. Their Wahlperioden
-    are those of a Rede, Beitrag or Stimme here and of a Mandat, as the Überblick
-    names them; DIP's own list counts offices without a Mandat too. A page with
-    none of these speaks of the whole covered range."""
+    are those the page shows: of a Rede, Beitrag, Stimme or Mandat, and the ones
+    the Überblick lists. A page with none speaks of the whole covered range."""
     units = [unit for key in ("speeches", "contribution_links", "votes") for unit in mp.get(key) or []]
     periods = {_protocol_wahlperiode(unit.get("document_number")) for unit in units}
-    periods.update(str(number) for number in mp.get("mandate_wahlperioden") or [])
+    periods.update(str(number) for number in mp.get("wahlperioden") or [])
     periods.update(str(mandate["wahlperiode"]) for mandate in mp.get("mandates") or [])
     sentences = [
         share.sentence(f"der {number}. Wahlperiode")
