@@ -1636,6 +1636,16 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P1
 **Depends on:** The merge of that PR
 
+### The result of vote 746 is not judged again after its Drucksache number is corrected
+
+**What:** `validate_dip_protocol.correct_listed_numbers` replaces only `document_numbers`. `official_result`, `result_scope` and `result_source` of a cached report were judged when the vote was fetched, against the misread 19/19, and `official_vote_result` leaves out a Beschluss block that names another Drucksache. So vote 746 (19/234) can stay at `result_source` = `derived` where a fresh fetch might give `official`. The shown result (accepted, 375 to 218) is right either way. Found 2026-12-24 by the second red-team pass of the ship review. Not checked: whether the live page of the vote prints a Beschluss block at all.
+
+**Fix:** Fetch the votes of 19/234 once and compare `result_source`. If it changes, judge the result again where the number is corrected, or name the effect in `docs/source-errors.md`, E20.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### A heading line that holds only a Drucksache number is not read
 
 **What:** 19/23, Tagesordnungspunkt 9, prints "– 19/1196 –" in two `T_NaS` lines without the word "Drucksache". `validate_dip_protocol.top_drucksachen` reads only lines that start with it (`_PRINTED_LINE_RE`), so 19/1196 has no row with `source = xml` there. Found 2026-12-23 by the ship review; no other sitting was searched for the form.
