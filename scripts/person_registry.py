@@ -7,6 +7,7 @@ import fcntl
 import os
 import stat
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from collections.abc import Iterable, Iterator, Mapping
@@ -965,7 +966,7 @@ _MP_TITLE_WORDS = frozenset(
 )
 
 
-def _given_name_first(name: str) -> str:
+def given_name_first(name: str) -> str:
     """A name in the roster's and protocols' word order. Roll-call lists print
     "surname, given name"; mps keeps that spelling."""
     if "," not in name:
@@ -976,7 +977,7 @@ def _given_name_first(name: str) -> str:
 
 # Casefolded, whitespace-collapsed, title-free name used as a merge bucket key.
 def _normalized_mp_name(name: Any) -> str:
-    text = _given_name_first(clean_mp_name(name).casefold())
+    text = given_name_first(clean_mp_name(name).casefold())
     words = re.sub(r"\s+", " ", text).strip().split(" ")
     while len(words) > 2 and words[0].rstrip(".") in _MP_TITLE_WORDS:
         words.pop(0)
@@ -1040,13 +1041,13 @@ def accented_label(label: str, names: Iterable[str]) -> str | None:
     Salihović"). A name counts only as the label's name with accents added
     (``_adds_accents``): the diaeresis is a letter, and a title, a bracket or
     another surname makes another name. A roll call's "surname, given name" is
-    read as printed and in the label's word order (``_given_name_first``). The
+    read as printed and in the label's word order (``given_name_first``). The
     label's ", MdB" tail stays. Of several, the most accents, then string order. The
     Personenseite's heading and recipes r1 and r3 both take it from here."""
     text = str(label or "").strip()
     name = clean_mp_name(text)
     spellings = [unicodedata.normalize("NFC", spelling) for printed in map(clean_mp_name, names)
-                 for spelling in (printed, _given_name_first(printed)) if _adds_accents(spelling, name)]
+                 for spelling in (printed, given_name_first(printed)) if _adds_accents(spelling, name)]
     if not spellings:
         return None
     best = min(spellings, key=lambda spelling: (-len(unicodedata.normalize("NFD", spelling)), spelling))
@@ -1182,18 +1183,10 @@ def require_reviewed_redner_ids(rows: list[dict[str, Any]]) -> None:
             f"to {CORRECTIONS_PATH}; one person printed under two unrelated names gets one owner for both (docs/stable-ids.md)")
 
 
-def mandate_owners(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
-                   stammdaten_names: Mapping[str, Iterable[str]]) -> dict[str, str]:
-    """MdB id of the MdB-Stammdaten -> the person whose page shows its Mandate.
-
-    An MdB id is the number the Plenarprotokoll prints as Redner-ID, so a live
-    ``mps`` record claims the Redner-IDs among its ``mp_keys``, a partitioned one
-    included. The protocols also print an id for someone else (11005304 is Föhr's
-    and stands on Mende's Reden), so a claim counts only where the names printed
-    for the record share two words, accents aside, with a name the Stammdaten give
-    the id: a given name alone fits too many people. An id two persons still claim
-    goes to neither. ``rows`` holds current records only: a stale record claims
-    nothing."""
+def _mandate_claims(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
+                    stammdaten_names: Mapping[str, Iterable[str]]) -> dict[str, set[str]]:
+    """MdB id of the MdB-Stammdaten -> every person whose records claim it
+    (``mandate_owners`` says what a claim is)."""
 
     def words(names: Iterable[str]) -> frozenset[str]:
         return frozenset().union(*(_name_words(_without_accents(name)) for name in names))
@@ -1207,15 +1200,165 @@ def mandate_owners(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
         for mdb_id in claimed:
             if any(len(printed & words([name])) >= 2 for name in stammdaten_names[mdb_id]):
                 claims.setdefault(mdb_id, set()).add(person_of[row["id"]])
+    return claims
+
+
+def mandate_owners(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
+                   stammdaten_names: Mapping[str, Iterable[str]]) -> dict[str, str]:
+    """MdB id of the MdB-Stammdaten -> the person whose page shows its Mandate.
+
+    An MdB id is the number the Plenarprotokoll prints as Redner-ID, so a live
+    ``mps`` record claims the Redner-IDs among its ``mp_keys``, a partitioned one
+    included. The protocols also print an id for someone else (11005304 is Föhr's
+    and stands on Mende's Reden), so a claim counts only where the names printed
+    for the record share two words, accents aside, with a name the Stammdaten give
+    the id: a given name alone fits too many people. An id two persons still claim
+    goes to neither. ``rows`` holds current records only: a stale record claims
+    nothing."""
+    claims = _mandate_claims(rows, person_of, stammdaten_names)
     return {mdb_id: next(iter(persons)) for mdb_id, persons in claims.items() if len(persons) == 1}
 
 
-def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True) -> tuple[dict, dict]:
+@dataclass(frozen=True)
+class Mandates:
+    """The MdB-Stammdaten as the last pass of ``match_rows`` reads them: each MdB
+    id's names and the days its Mandate cover (first day, and the first day no
+    longer covered or None while open), the MdB ids by the last part of a surname,
+    and the day of the file's Stand."""
+
+    names: Mapping[str, list[str]]
+    days: Mapping[str, list[tuple[str, str | None]]]
+    by_surname: Mapping[str, set[str]]
+    stand: str
+
+
+def read_mandates(zugehoerigkeiten: Iterable[Mapping[str, Any]], stand: str) -> Mandates:
+    """``Mandates`` of ``mdb_zugehoerigkeiten`` rows; ``stand`` is the file's Stand."""
+    names: dict[str, list[str]] = {}
+    days: dict[str, list[tuple[str, str | None]]] = {}
+    by_surname: dict[str, set[str]] = {}
+    for row in zugehoerigkeiten:
+        if row["name"] not in names.setdefault(row["mdb_id"], []):
+            names[row["mdb_id"]].append(row["name"])
+            for part in _hyphen_parts(_plain_words(row["name"]))[-1:]:
+                by_surname.setdefault(part, set()).add(row["mdb_id"])
+        days.setdefault(row["mdb_id"], []).append((row["valid_from"], row["valid_until"]))
+    return Mandates(names, days, by_surname, stand[:10])
+
+
+def load_mandates(conn: sqlite3.Connection) -> Mandates | None:
+    """The store's ``Mandates``; None without loaded MdB-Stammdaten."""
+    stand = conn.execute("SELECT stand FROM mdb_stammdaten_stand").fetchone()
+    if stand is None:
+        return None
+    return read_mandates(conn.execute("SELECT mdb_id, name, valid_from, valid_until FROM mdb_zugehoerigkeiten"
+                                      " ORDER BY mdb_id, valid_from"), stand[0])
+
+
+def _plain_words(name: str) -> list[str]:
+    """A name's words in print order as ``_bucket_name`` reads them, without
+    particles, title words and words ending in a dot ("h.c.", "iur.", "A.")."""
+    return [word for word in _bucket_name(_normalized_mp_name(name)).split()
+            if not word.endswith(".") and word not in _MP_TITLE_WORDS and word not in _NAME_PARTICLES]
+
+
+def _hyphen_parts(words: list[str]) -> list[str]:
+    return [part for word in words for part in word.split("-") if part]
+
+
+def _listed_surname(printed: str) -> list[str]:
+    """The surname of a roll call's "surname, given name"; the last word of a name
+    printed without a comma."""
+    return _plain_words(printed.split(",", 1)[0]) if "," in printed else _plain_words(printed)[-1:]
+
+
+def _names_the_mdb(printed: str, listed: str) -> bool:
+    """Whether a roll call's "surname, given name" can stand for the name the
+    MdB-Stammdaten list: the surname is the listed one, and the words of one name
+    are all in the other, at least two of them ("Link, Michael" and "Michael Georg
+    Link"; a title this module does not know counts as such an extra word). A
+    double surname is one word, so "Meier" is not "Müller-Meier"; written with a
+    space for the hyphen it is the same name only when nothing else differs. Two
+    Wahlkreiszusätze that differ are two people."""
+    marks = {match.group(1) for name in (printed, listed) if (match := _WAHLKREISZUSATZ.search(_normalized_mp_name(name)))}
+    if len(marks) > 1:
+        return False
+    ours, surname, theirs = _plain_words(printed), _listed_surname(printed), _plain_words(listed)
+
+    def fits(ours: list[str], surname: list[str], theirs: list[str]) -> bool:
+        return (len({*ours} & {*theirs}) >= 2 and theirs[-1] in surname and {*surname} <= {*theirs}
+                and ({*ours} <= {*theirs} or {*theirs} <= {*ours}))
+
+    if fits(ours, surname, theirs):
+        return True
+    ours, surname, theirs = (_hyphen_parts(words) for words in (ours, surname, theirs))
+    return {*ours} == {*theirs} and fits(ours, surname, theirs)
+
+
+def _fitting_mdb_ids(voter: Mapping[str, Any], mandates: Mandates) -> set[str]:
+    """The MdB ids whose name a roll-call record prints and whose Mandate cover
+    every day it voted on. None for a roll call without a day, and none for a
+    record that voted only after the Stand: an MdB who entered since is not in
+    the file, so a unique fit there proves nothing."""
+    days = voter["vote_days"]
+    if None in days or min(days) > mandates.stand:
+        return set()
+    printed = printed_names(voter)
+    candidates = set().union(*(mandates.by_surname.get(part, ()) for name in printed for part in _hyphen_parts(_listed_surname(name))))
+    return {mdb_id for mdb_id in candidates
+            if any(_names_the_mdb(name, listed) for name in printed for listed in mandates.names[mdb_id])
+            and all(any(first <= day and (end is None or day < end) for first, end in mandates.days[mdb_id]) for day in days)}
+
+
+def _one_person(groups: list[list[dict[str, Any]]]) -> bool:
+    """Whether nothing contradicts that all ``groups`` of records are one person:
+    no two voted in one roll call, are of two partitions or hold contradicting
+    official ids. Profile links are compared between roll-call records only, as
+    in pass 3."""
+    votes = [set().union(*(row.get("vote_ids") or () for row in group)) for group in groups]
+    ids = [{**_merge_external_ids(group), "profile": _merge_external_ids([row for row in group if row.get("vote_ids")])["profile"]}
+           for group in groups]
+    partitions = {row["partition"] for group in groups for row in group if row.get("partition")}
+    return len(partitions) < 2 and not any(votes[a] & votes[b] or _external_ids_conflict(ids[a], ids[b])
+                                           for a, b in itertools.combinations(range(len(groups)), 2))
+
+
+def _stammdaten_groups(components: Mapping[str, list[dict[str, Any]]], mandates: Mandates) -> tuple[list[list[str]], list[str]]:
+    """The components that are one MdB of the MdB-Stammdaten, and the printed names
+    of the roll-call records that are not known to be any (``match_rows``, pass 4)."""
+    claims = _mandate_claims([row for members in components.values() for row in members],
+                             {row["id"]: root for root, members in components.items() for row in members}, mandates.names)
+    holders = {person for persons in claims.values() if len(persons) == 1 for person in persons}
+    fitting: dict[str, list[str]] = {}
+    unmatched: list[str] = []
+    for root, members in components.items():
+        voters = [row for row in members if row.get("vote_ids")]
+        if not voters or root in holders:
+            continue
+        mdb_ids = {frozenset(_fitting_mdb_ids(row, mandates)) for row in voters}
+        if len(mdb_ids) == 1 and len(only := next(iter(mdb_ids))) == 1:
+            fitting.setdefault(next(iter(only)), []).append(root)
+        else:
+            unmatched.append(root)
+    groups = []
+    for mdb_id, roots in fitting.items():
+        persons = claims.get(mdb_id, set())
+        if len(persons) > 1 or not _one_person([components[root] for root in (*persons, *roots)]):
+            unmatched += roots
+        elif len(persons) + len(roots) > 1:
+            groups.append([*persons, *roots])
+    return groups, sorted({given_name_first(name) for root in unmatched for row in components[root] if row.get("vote_ids")
+                           for name in printed_names(row)})
+
+
+def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Mandates | None = None) -> tuple[dict, dict]:
     """Group rows into persons. ``guesses=False`` stops after the passes that rest
-    on a shared Personenkennung; the name-based passes only ever propose."""
+    on a shared Personenkennung; the name-based passes only ever propose. Without
+    ``mandates`` the pass that reads the MdB-Stammdaten does nothing."""
     # Union-find: link rows that share any external id into one person.
     parent = {row["id"]: row["id"] for row in rows}
-    totals = {"ext_id": 0, "same_identity": 0, "corroborated_name": 0, "unique_name": 0, "buckets_split_namesakes": 0, "buckets_split_3plus": 0}
+    totals = {"ext_id": 0, "same_identity": 0, "corroborated_name": 0, "unique_name": 0, "stammdaten_name": 0, "buckets_split_namesakes": 0, "buckets_split_3plus": 0,
+              "voters_unmatched": []}
 
     def find(node: str) -> str:
         while parent[node] != node:
@@ -1427,6 +1570,21 @@ def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True) -> tuple[dic
             if voter not in clash and union(voter, anchor, "unique_name"):
                 rows_of[anchor].extend(rows_of.pop(voter))
 
+    # Pass 4: roll-call records of a person without an MdB id. Pass 3 needs one
+    # spelling and one Zusammenschluss on both sides; a roll call also prints
+    # "Merkel, Dr. Angela Dorothea", and a minister's Reden print no Fraktion. The
+    # MdB-Stammdaten list every MdB with the days of the Mandat, and only MdBs
+    # vote: a record whose name and roll-call days fit exactly one MdB joins the
+    # person that holds that MdB id. It stays a guess and is recomputed. It joins
+    # nobody when the name or a day fits none or several, when two persons claim
+    # the id, or when ids or a shared roll call contradict (``_one_person``); then
+    # none of the records that fit the MdB move, so the order of the rows decides nothing.
+    if mandates is not None:
+        groups, totals["voters_unmatched"] = _stammdaten_groups(rows_of, mandates)
+        for first, *others in groups:
+            for other in others:
+                union(other, first, "stammdaten_name")
+
     # Group the merged rows back into one bucket per person.
     components: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
@@ -1438,7 +1596,7 @@ def _load_rows(conn: sqlite3.Connection, touched: set[str]) -> list[dict[str, An
     """Every record's evidence with its current person, its partition and whether
     it is live: this build touched it (``touched``). A record that is not live is
     stale evidence: it keeps its person but takes part in no match."""
-    vote_ids, wahlperioden = _vote_evidence(conn)
+    vote_ids, wahlperioden, days = _vote_evidence(conn)
     spoken = _spoken_wahlperioden(conn)
     rows = []
     for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
@@ -1448,25 +1606,29 @@ def _load_rows(conn: sqlite3.Connection, touched: set[str]) -> list[dict[str, An
         evidence.update(id=record["id"], person_id=record["person_id"], partition=record["partition"], live=live,
                         vote_ids=vote_ids.get(record["id"], set()),
                         vote_wahlperioden=wahlperioden.get(record["id"], set()),
+                        vote_days=days.get(record["id"], set()),
                         spoken_wahlperioden=spoken.get(record["id"], set()))
         rows.append(evidence)
     return rows
 
 
-def _vote_evidence(conn: sqlite3.Connection) -> tuple[dict[str, set[str]], dict[str, set[int]]]:
-    """Per record, the roll calls it voted in and their Wahlperioden (from the
-    protocol's Dokumentnummer; a vote without a protocol adds none)."""
+def _vote_evidence(conn: sqlite3.Connection) -> tuple[dict[str, set[str]], dict[str, set[int]], dict[str, set[str | None]]]:
+    """Per record, the roll calls it voted in, their Wahlperioden (from the
+    protocol's Dokumentnummer; a vote without a protocol adds none) and their days
+    (None for a vote without one)."""
     vote_ids: dict[str, set[str]] = {}
     wahlperioden: dict[str, set[int]] = {}
+    days: dict[str, set[str | None]] = {}
     for member in conn.execute(
-        "SELECT vm.mp_id, vm.vote_id, p.document_number FROM vote_members vm"
+        "SELECT vm.mp_id, vm.vote_id, v.date, p.document_number FROM vote_members vm"
         " LEFT JOIN votes v ON v.id = vm.vote_id LEFT JOIN protocols p ON p.id = v.protocol_id"
     ):
         vote_ids.setdefault(member["mp_id"], set()).add(member["vote_id"])
+        days.setdefault(member["mp_id"], set()).add(member["date"])
         prefix = str(member["document_number"] or "").split("/", 1)[0]
         if prefix.isdigit():
             wahlperioden.setdefault(member["mp_id"], set()).add(int(prefix))
-    return vote_ids, wahlperioden
+    return vote_ids, wahlperioden, days
 
 
 def _spoken_wahlperioden(conn: sqlite3.Connection) -> dict[str, set[int]]:
@@ -1540,17 +1702,18 @@ def _stale_roster_partners(
     return partners
 
 
-def _guess_merges(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> dict[str, int]:
-    """Apply the name-based guesses to the current persons, from the rows alone.
+def _guess_merges(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Apply the name-based guesses to the current persons, from the rows and the
+    store's MdB-Stammdaten alone.
 
-    A pure function of ``rows``: it reads no earlier guess, so a replay, an
+    A pure function of the two: it reads no earlier guess, so a replay, an
     incremental build and a fresh build agree. Only live records are matched (one
     this build did not touch is stale evidence); a stale roster record joins afterwards as a
     partner only (``_stale_roster_partners``). Whole persons move, so a guess can never
     tear a durable merge apart. A group that would join two partitions, or
     persons whose official ids contradict, stays split; otherwise the person
     issued first keeps its key."""
-    components, totals = match_rows([row for row in rows if row["live"]])
+    components, totals = match_rows([row for row in rows if row["live"]], mandates=load_mandates(conn))
     parent: dict[str, str] = {}
 
     def find(person: str) -> str:
@@ -1600,8 +1763,8 @@ def begin_build(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TEMP TABLE registry_touched (id TEXT PRIMARY KEY NOT NULL, baseline TEXT)")
 
 
-def reconcile(conn: sqlite3.Connection) -> dict[str, int]:
-    """Settle which person every record belongs to.
+def reconcile(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Settle which person every record belongs to; the totals of ``match_rows``.
 
     Durable: the issued home key, reviewed merges, and merges that rest on a
     shared Personenkennung (retired keys stay as aliases). Recomputed on every run: the name-based guesses

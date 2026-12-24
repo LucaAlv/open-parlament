@@ -61,5 +61,14 @@
     "votes": ["869"],
     "document_numbers": ["20/7226", "20/7623"],
     "editing": "Heading and Beschluss section only."
+  },
+  {
+    "fixture": "dip_vote_outcomes.json",
+    "url": "https://search.dip.bundestag.de/api/v1/vorgangsposition",
+    "source_sha256": null,
+    "retrieved": "2026-12-20",
+    "votes": ["257", "258", "307", "308", "309", "465", "466", "467", "468", "469", "471", "472", "473", "478", "481", "560", "574", "612", "613", "623", "624", "679", "680", "685", "971"],
+    "document_numbers": null,
+    "editing": "The 25 votes without a result, by sitting, as the reference store's cached reports of 2026-12-20 hold them: listing fields without fractions and members, the Vorgangspositionen that record a decision with one of their tallies or name a Grundgesetz amendment linked to their Drucksachen, those Drucksachen, and the chair's recommendation announcements. All other positions, decisions and fields are left out; every kept value is verbatim."
   }
 ]

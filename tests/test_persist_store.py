@@ -9,6 +9,8 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import persist_store as pulse_store
+import validate_dip_protocol as validator
+from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry
 from _support import FIXTURES
 
 
@@ -52,6 +54,17 @@ class SchemaGuardTests(unittest.TestCase):
             finally:
                 conn.close()
             self.assertEqual(before, path.read_bytes())
+
+    # Value: protects=a store from before schema 21, whose agenda_items.id hashes the item's position, is refused with the repersist instruction by its stamped version, since no column tells the two apart; fails_when=require_current_schema reads columns alone, so an export publishes ids that name another item after the next inserted one; why_new=schema 21 changes ids, not only columns; seam=require_current_schema
+    def test_a_schema_20_store_with_positional_agenda_ids_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            pulse_store.initialize(conn)
+            pulse_store.require_current_schema(conn)
+            conn.execute("UPDATE schema_migrations SET version = 20")
+            with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                pulse_store.require_current_schema(conn)
 
 
 def _context_cache(numbers: dict, vorgaenge: dict) -> dict:
@@ -234,6 +247,104 @@ class ParagraphMigrationTests(unittest.TestCase):
 
 
 class PersistReportTests(unittest.TestCase):
+    # Value: protects=a DIP position listed under several Tagesordnungspunkte (the Haushaltsgesetz under several Einzelpläne) keeps a link to each, with its place in that item's DIP list; fails_when=the position row carries one agenda_item_id and the last item persisted overwrites the others; why_new=80 stored positions had lost 153 of their links; seam=persist_report to SQL
+    def test_one_position_under_three_items_keeps_three_links(self):
+        report = json.loads((FIXTURES / "report.json").read_text())
+        shared = report["agenda_items"][0]["api"]["positions"][0]
+        own = {**shared, "id": "pos-9", "vorgang_id": "v9", "titel": "Einzelplan"}
+        report["agenda_items"].append({**report["agenda_items"][1], "index": 3, "top_id": "T3", "xml_speakers": [], "xml_contributions": []})
+        for item, positions in zip(report["agenda_items"], ([shared], [own, shared], [shared, shared])):
+            item.setdefault("api", {})["positions"] = positions
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            for _refresh in range(2):
+                pulse_store.persist_report(conn, report)
+                rows = conn.execute(
+                    "SELECT ai.top_id, link.proceeding_position_id, link.rank FROM agenda_item_positions link "
+                    "JOIN agenda_items ai ON ai.id = link.agenda_item_id ORDER BY ai.item_index, link.rank"
+                ).fetchall()
+                self.assertEqual([tuple(row) for row in rows],
+                                 [("T1", "pos-1", 1), ("T2", "pos-9", 1), ("T2", "pos-1", 2), ("T3", "pos-1", 1)])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM proceeding_positions").fetchone()[0], 2)
+
+    # Value: protects=a Gesetz DIP records in a stored sitting is in the store with its readings, protocol and pages, also when no Tagesordnungspunkt lists it, and a later assignment adds the link to the same rows; fails_when=the readings of the Lobbyregistergesetz (266665) are dropped with the unassigned positions, or the second persist doubles them; why_new=906 of 2,420 Gesetze of WP 18 to 21 had no row; seam=persist_report to SQL
+    def test_a_law_without_an_agenda_item_keeps_its_readings(self):
+        report = lobbyregister_entry()["report"]
+        antrag = {**report["api_records"]["vorgangspositionen"][0], "id": "1", "vorgang_id": "9", "vorgangstyp": "Antrag"}
+        report["api_records"]["vorgangspositionen"] += [antrag, None, "junk", {"vorgangstyp": "Gesetzgebung"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            pulse_store.persist_report(conn, report)
+            positions = "SELECT id, proceeding_id, position_type, document_number, page_start, page_end, activity_count FROM proceeding_positions ORDER BY id"
+            stored = [("589007", LOBBYREGISTER, "2. Beratung", "19/218", "27594", "27602", 9),
+                      ("589008", LOBBYREGISTER, "3. Beratung", "19/218", "27602", "27602", 0),
+                      ("589266", LOBBYREGISTER, "2. Beratung", "19/218", "27672", "27677", 23)]
+            self.assertEqual([tuple(row) for row in conn.execute(positions)], stored)
+            self.assertEqual([(row["id"], row["proceeding_type"]) for row in conn.execute("SELECT * FROM proceedings")], [(LOBBYREGISTER, "Gesetzgebung")])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM agenda_item_positions").fetchone()[0], 0)
+
+            report["agenda_items"][0]["api"]["positions"] = [validator.compact_position(report["api_records"]["vorgangspositionen"][0])]
+            pulse_store.persist_report(conn, report)
+            self.assertEqual([tuple(row) for row in conn.execute(positions)], stored)
+            self.assertEqual([row[0] for row in conn.execute("SELECT proceeding_position_id FROM agenda_item_positions")], ["589007"])
+
+    # Value: protects=a law on a Tagesordnungspunkt keeps the title that position gives it when an unassigned reading of another sitting words it differently; fails_when=the store takes an earlier title of the law (334568 would lose "und weiterer Vorschriften", and recipe r5 with it); why_new=unassigned readings are stored, and the sittings are persisted newest first; seam=persist_report to SQL
+    def test_an_unassigned_reading_does_not_retitle_a_law(self):
+        newer = lobbyregister_entry()["report"]
+        newer["agenda_items"][0]["api"]["positions"] = [validator.compact_position(newer["api_records"]["vorgangspositionen"][0])]
+        older = lobbyregister_entry()["report"]
+        older["protocol"].update(id="5347", dokumentnummer="19/174", datum="2020-09-11")
+        older["agenda_items"] = []
+        older["api_records"]["vorgangspositionen"] = [{**older["api_records"]["vorgangspositionen"][0], "id": "570801", "titel": "Erster Titel"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            for report in (newer, older):
+                pulse_store.persist_report(conn, report)
+            self.assertEqual([row[0] for row in conn.execute("SELECT title FROM proceedings")], [newer["api_records"]["vorgangspositionen"][0]["titel"]])
+            self.assertEqual(conn.execute("SELECT title FROM proceeding_positions WHERE id = '570801'").fetchone()[0], "Erster Titel")
+
+    # Value: protects=a position keeps no link to the Tagesordnungspunkt that only begins on the page where it ends, or ended where it begins, so r5 counts the Reden of its own debate; fails_when=every item whose pages touch the position's is stored, or an item that lies inside the position is dropped with the neighbours; why_new=57 links on 54 positions, 6 Vorgänge with a wrong Reden count (UNAMID 30 for 15); seam=persist_report to SQL
+    def test_a_position_keeps_no_link_to_the_neighbour_on_its_boundary_page(self):
+        base = json.loads((FIXTURES / "report.json").read_text())
+        position = {**base["agenda_items"][0]["api"]["positions"][0], "id": "pos-1"}
+
+        def links(pages, items):
+            report = json.loads(json.dumps(base))
+            start, end = pages
+            listed = {**position, "source": {**position["source"], "anfangsseite": start, "endseite": end}}
+            template = {**report["agenda_items"][1], "xml_speakers": [], "xml_contributions": []}
+            report["agenda_items"] = [
+                {**template, "index": index, "top_id": top_id, "api": {"positions": [listed]},
+                 "page_range": {"start": {"page": first}, "end": {"page": last}} if first else None}
+                for index, (top_id, first, last) in enumerate(items, start=1)
+            ]
+            with tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                try:
+                    pulse_store.persist_report(conn, report)
+                    return [row[0] for row in conn.execute(
+                        "SELECT ai.top_id FROM agenda_item_positions link JOIN agenda_items ai ON ai.id = link.agenda_item_id ORDER BY ai.item_index")]
+                finally:
+                    conn.close()
+
+        # 19/2: UNAMID on pp. 67-75, UNMISS begins on p. 75.
+        self.assertEqual(links((67, 75), [("UNAMID", 67, 74), ("UNMISS", 75, 82)]), ["UNAMID"])
+        # 21/24: Einzelplan 05 on pp. 2503-2524, Einzelplan 04 ended on p. 2503.
+        self.assertEqual(links((2503, 2524), [("EP 04", 2455, 2503), ("EP 05", 2504, 2524)]), ["EP 05"])
+        # 21/111: the Haushaltsgesetz over the whole week keeps every Einzelplan.
+        self.assertEqual(links((14020, 14128), [("EP 04", 14020, 14064), ("EP 05", 14065, 14089), ("EP 23", 14108, 14127)]),
+                         ["EP 04", "EP 05", "EP 23"])
+        # 18/4: the Vereidigung (pp. 230-231) is the Eidesleistung on p. 231;
+        # 21/91: the first reading is called on one page and debated later.
+        self.assertEqual(links((230, 231), [("Wahl", 230, 230), ("Eidesleistung", 231, 231)]), ["Wahl", "Eidesleistung"])
+        self.assertEqual(links((11253, 11279), [("TOP 3", 11253, 11253), ("EP 08", 11260, 11278)]), ["TOP 3", "EP 08"])
+        # The only item a position has stays, and so does one without pages.
+        self.assertEqual(links((67, 75), [("UNMISS", 75, 82)]), ["UNMISS"])
+        self.assertEqual(links((67, 75), [("UNAMID", 67, 74), ("ohne Seite", None, None)]), ["UNAMID", "ohne Seite"])
+
     def test_persist_report_writes_expected_graph_and_is_idempotent(self) -> None:
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
 

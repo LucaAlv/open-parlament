@@ -23,6 +23,7 @@ import shlex
 import socket
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,7 +33,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Literal, NamedTuple
+from typing import Any, Callable, Collection, Iterable, Literal, NamedTuple
 
 import derive
 import publication_state as publication
@@ -41,6 +42,7 @@ import protocol_cut
 import protocol_text
 import speech_kinds
 import vote_links
+from dip_decisions import DipDecision, decisions_on_vote, listed_votes, vote_copies, vote_decisions
 from stable_ids import source_index
 
 
@@ -66,11 +68,13 @@ SUMMARY_CHUNK_MIN = 3
 SUMMARY_CHUNK_MAX = 5
 SUMMARY_CHUNK_CHARS = 900
 SUMMARY_SCHEMA_VERSION = 1
-#: A TOP's ``heading_paragraphs``: the ``T_`` <p> children it prints, each with its
-#: ``klasse`` and its text, tabs kept. A change of the list (which paragraphs, or how
-#: their text reads) bumps this, so every cached report is re-read from its XML
-#: (``build_site.stale_causes``, cause "heading"). 1: the list.
-HEADING_PARAGRAPHS_VERSION = 1
+#: A TOP's ``heading_paragraphs``: the heading lines it prints, each with its ``klasse``
+#: and its text, tabs kept. A change of the list (which lines, or how their text reads)
+#: or of the ``heading`` joined from it bumps this, so every cached report is re-read
+#: from its XML (``build_site.stale_causes``, cause "heading"). 1: the ``T_`` <p>
+#: children. 2: <top-titel> and the lines that open the first <rede> too; ``heading``
+#: read from the deeper classes too.
+HEADING_PARAGRAPHS_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -635,13 +639,6 @@ def clean_text(value: str | None) -> str:
     return "" if not value else protocol_text.collapse_whitespace(value)
 
 
-def clamp_text(value: str, limit: int) -> str:
-    value = clean_text(value)
-    if len(value) <= limit:
-        return value
-    return value[: limit - 1].rstrip() + "…"
-
-
 def strip_tags(value: str | None) -> str:
     if not value:
         return ""
@@ -665,28 +662,79 @@ def elem_text(elem: ET.Element | None) -> str:
     return protocol_text.printed_text(elem)
 
 
-def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
-    """The heading paragraphs of a TOP (its ``T_`` <p> children that hold text), in
-    printed order, those after a Rede included. Tabs stay, as they show the nesting
-    and part a marker ("a)", "–") from its text; other whitespace collapses."""
-    paragraphs = []
-    for paragraph in top.findall("p"):
-        klass = paragraph.get("klasse", "")
-        if not klass.startswith("T_"):
+#: Where a heading is printed: the first group that yields a line wins, in printed order. The second holds
+#: the line of a Zusatzpunkt, which is all that some sittings print of a Befragung or Fragestunde (20/143,
+#: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
+#: in those and only its Zusatzpunkt as T_ZP_NaS. <top-titel> stands only in 18/1 and 18/2.
+HEADING_CLASSES = (
+    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"}),
+    frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
+               "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
+)
+_DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
+_WAHL_LINE = re.compile(r"\s*Wahl\b")
+
+
+def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
+    """The ``T_`` <p> and <top-titel> among the elements that hold text, each with its ``klasse``
+    ("top-titel" for the latter) and its text. Tabs stay; other whitespace collapses."""
+    lines = []
+    for element in elements:
+        klass = element.get("klasse", "") if element.tag == "p" else element.tag
+        if klass != "top-titel" and not (element.tag == "p" and klass.startswith("T_")):
             continue
-        printed = "".join(protocol_text.printed_parts(paragraph))
+        printed = "".join(protocol_text.printed_parts(element))
         text = "\t".join(protocol_text.collapse_whitespace(part) for part in printed.split("\t")).rstrip()
         if text:
-            paragraphs.append({"klasse": klass, "text": text})
-    return paragraphs
+            lines.append({"klasse": klass, "text": text})
+    return lines
+
+
+def _opening_lines(top: ET.Element) -> list[dict[str, str]]:
+    """The heading lines the source files inside the TOP's first <rede> (19/1, 19/9, 19/19): only where that
+    <rede> is the TOP's first child, and only directly after its speaker marker, before any spoken word, or
+    directly after the chair's call (class T) that names this TOP's own top-id."""
+    rede = top[0] if len(top) else None
+    if rede is None or rede.tag != "rede" or not len(rede) or rede[0].get("klasse") != protocol_text.KLASSE_REDNER:
+        return []
+    own = clean_text(top.get("top-id"))
+    # Not a longer number: "Tagesordnungspunkt 1" is not called by "… 10", "… 1.2" or "… 1 a", nor "… I" by "… III".
+    call = re.compile(re.escape(own) + r"(?!\w|[ .]\d| [a-z]\b)") if own else None
+    children = list(rede)
+    starts = [1] + [n + 1 for n, child in enumerate(children)
+                    if call and child.tag == "p" and child.get("klasse") == "T" and call.search(elem_text(child))]
+    for start in starts:
+        run = []
+        for child in children[start:]:
+            if child.tag != "p" or not (child.get("klasse") or "").startswith("T_"):
+                break
+            run.append(child)
+        lines = _printed_lines(run)
+        if heading_lines(lines):
+            return lines
+    return []
+
+
+def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
+    """The heading paragraphs of a TOP (its ``T_`` <p> and <top-titel> children that hold text), in printed
+    order, those after a Rede included. Where they give no heading, the lines that open the TOP's first <rede>
+    (``_opening_lines``) stand before them. Tabs stay, as they show the nesting and part a marker ("a)", "–")
+    from its text."""
+    lines = _printed_lines(top)
+    return lines if heading_lines(lines) else _opening_lines(top) + lines
+
+
+def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Those of a TOP's ``heading_paragraphs`` that make its ``heading`` (``HEADING_CLASSES``)."""
+    own, deeper = ([p for p in paragraphs if p["klasse"] in classes] for classes in HEADING_CLASSES)
+    # 18/115 prints "Drucksache 18/5219" as T_E_fett; 18/159 prints the heading of a Wahl as T_Drs.
+    return (own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
+            or [p for p in paragraphs if p["klasse"] == "T_Drs" and _WAHL_LINE.match(p["text"])])
 
 
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:
-    """The one-line ``heading`` of a TOP's ``heading_paragraphs``. Some sittings put
-    the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph (20/143, 20/159)
-    and no T_NaS/T_fett one: it is the heading then."""
-    lines = [p["text"] for p in paragraphs if p["klasse"] in {"T_NaS", "T_fett", "T_ohne_NaS"}]
-    return clean_text(" ".join(lines or [p["text"] for p in paragraphs if p["klasse"] == "T_ZP_NaS"]))
+    """The one-line ``heading`` of a TOP's ``heading_paragraphs``."""
+    return clean_text(" ".join(p["text"] for p in heading_lines(paragraphs)))
 
 
 def child_text(elem: ET.Element, path: str) -> str:
@@ -893,6 +941,248 @@ def parse_toc(root: ET.Element) -> list[dict[str, Any]]:
             "rid_pages": rid_pages,
         })
     return toc
+
+
+#: The page and quadrant a page anchor of the Inhaltsverzeichnis prints: "2043 A", and
+#: "BMWi . . . 2697 C" where the role before it ran into the anchor (18/33).
+LISTED_PLACE_RE = re.compile(r"(?<!\d)(\d{1,5}) ([A-D])$")
+#: A speaker alone, as the Inhaltsverzeichnis prints one: "Volker Beck (Köln) (SPD)", with
+#: the Fraktion last, or "Manuela Schwesig, Bundesministerin BMFSFJ", with the role.
+LISTED_SPEAKER_RE = re.compile(r"(?P<name>[^(),]+?)(?: \([^()]+\))?(?: \((?P<fraktion>[^()]+)\)|, (?P<role>.+))")
+
+
+class ListedSpeaker(NamedTuple):
+    """An Inhaltsverzeichnis entry that names no ``<rede>`` of the file."""
+    redner_id: str | None
+    name: str
+    fraktion: str | None
+    role: str | None
+    page: dict[str, Any] | None
+
+
+def listed_text(entry: ET.Element) -> tuple[ET.Element | None, str]:
+    """The ``<redner>`` of an ``<ivz-eintrag>`` and the words printed beside it."""
+    content = entry.find("ivz-eintrag-inhalt")
+    if content is None:
+        return None, ""
+    redner = content.find("redner")
+    return redner, clean_text((content.text or "") + "".join(
+        ("" if child is redner else elem_text(child)) + (child.tail or "") for child in content))
+
+
+#: Words of a printed name that are no name of their own.
+NAME_PARTICLES = frozenset({"von", "van", "der", "den", "vom", "zum", "zur", "und", "graf", "freiherr"})
+
+
+def shares_a_name(one: str, other: str) -> bool:
+    """Whether two printed names have a word in common, read without diacritics and
+    spaces ("AydanÖzoguz", "Aydan Özoğuz"); True where either prints none, which
+    proves nothing."""
+    def words(name: str) -> list[str]:
+        plain = unicodedata.normalize("NFKD", re.sub(r"\([^()]*\)?", " ", name).split(",")[0].casefold())
+        return re.findall(r"[^\W\d_]+", "".join(char for char in plain if not unicodedata.combining(char)))
+
+    pair = [words(one), words(other)]
+    names = [[word for word in found if len(word) > 2 and word not in NAME_PARTICLES] for found in pair]
+    return not all(names) or any(word in "".join(pair[1 - side]) for side in (0, 1) for word in names[side])
+
+
+def tagged_name(redner: ET.Element | None) -> str:
+    """The first and last name inside a ``<redner>``."""
+    name = redner.find("name") if redner is not None else None
+    return f"{child_text(name, 'vorname')} {child_text(name, 'nachname')}" if name is not None else ""
+
+
+def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
+    """The speaker an ``<ivz-eintrag>`` prints, with the page, or None where it prints
+    anything else than one speaker: a Drucksache, an Erklärung, several names, or one
+    person's name beside another's ``<redner>`` (21/6, 21/30)."""
+    redner, printed = listed_text(entry)
+    match = LISTED_SPEAKER_RE.fullmatch(printed)
+    if match is None or not shares_a_name(printed, tagged_name(redner)):
+        return None
+    places = [LISTED_PLACE_RE.search(clean_text("".join(anchor.itertext())))
+              for anchor in entry.iter("a") if protocol_text.is_page_anchor(anchor)]
+    place = places[0] if len(places) == 1 else None
+    return ListedSpeaker(redner_key(redner), match["name"], match["fraktion"], match["role"],
+                         {"page": int(place[1]), "quadrant": place[2]} if place else None)
+
+
+def is_listed_speaker(listed: ListedSpeaker, speaker: dict[str, Any]) -> bool:
+    """Whether an entry names this speaker: by the Redner-ID where the entry has one,
+    else by the full name and the Fraktion, or the first word of the role, which the
+    Inhaltsverzeichnis prints short ("Bundesministerin BMFSFJ")."""
+    if listed.redner_id is not None:
+        return listed.redner_id == derive.first_redner_id(speaker.get("xml_redner_id"))
+    if listed.name != speaker["display_name"]:
+        return False
+    if listed.fraktion is not None:
+        group = derive.zusammenschluss(listed.fraktion)
+        return group is not None and group == derive.zusammenschluss(speaker.get("fraktion"))
+    return (listed.role or "").split()[:1] == (speaker.get("role") or "").split()[:1]
+
+
+def names_somebody_else(entry: ET.Element, redner: ET.Element | None) -> bool:
+    """Whether an entry names another person than the speaker of this ``<redner>``:
+    another name altogether, whatever the ids say; else another Redner-ID, unless the
+    full name and the Fraktion or role are the speaker's (19/1 prints Marco Buschmann
+    under two); else, where either has no id, another full name, Fraktion or role."""
+    if redner is None:
+        return False
+    tag, printed = listed_text(entry)
+    if not shares_a_name(printed, f"{tagged_name(redner)} {redner.tail or ''}"):
+        return True
+    ids = [set((element.get("id") or "").split()) if element is not None else set() for element in (tag, redner)]
+    if ids[0] & ids[1]:
+        return False
+    listed = listed_speaker(entry)
+    if listed is None:
+        return all(ids)
+    return not is_listed_speaker(listed._replace(redner_id=None), parse_redner(redner))
+
+
+def release_misfiled_entries(root: ET.Element) -> None:
+    """Take the ``rid`` off each Inhaltsverzeichnis entry that names somebody else than
+    the speaker of the ``<rede>`` it points to (docs/source-errors.md E20): 19/33 and
+    19/162 print a run of ids shifted by one. Its page is not that Rede's; the entry
+    then counts as one with no id (``listed_pages``)."""
+    speakers: dict[str | None, list[ET.Element | None]] = {}
+    for rede in root.iter("rede"):
+        speakers.setdefault(rede.get("id"), []).append(rede.find(f"{SPEAKER_MARKER}/redner"))
+    for entry in root.iterfind("./vorspann/inhaltsverzeichnis/ivz-block//ivz-eintrag"):
+        for xref in entry.iter("xref"):
+            found = speakers.get(xref.get("rid"))
+            if found and all(names_somebody_else(entry, redner) for redner in found):
+                del xref.attrib["rid"]
+
+
+def last_page_marker(root: ET.Element, rede: ET.Element) -> int | None:
+    """The page of the last page marker the Sitzungsverlauf prints before a ``<rede>``."""
+    page = None
+    for node in root.find("sitzungsverlauf").iter():
+        if node is rede:
+            break
+        if protocol_text.is_page_anchor(node):
+            page = page_number(node.get("id"))
+    return page
+
+
+def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[str, Any]],
+                 source_ids: Collection[str], joined: Collection[str]) -> dict[str, dict[str, Any]]:
+    """The pages the Inhaltsverzeichnis prints for those Reden of one TOP, as it stands
+    after ``join_own_words``, that ``rid_pages`` holds no page for. WP 18 and 19 print
+    entries with no ``<xref>`` (18/115 "Kerstin Kassner (DIE LINKE) 11097 A") or with a
+    ``rid`` that is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``;
+    ``source_ids`` holds those that are). Only such an entry counts: one with the id of a
+    ``<rede>`` belongs to that Rede (19/33 lists Kerstin Radomski under another's).
+
+    Read are the blocks that list a ``<rede>`` of the TOP, or where none does those with
+    its title. An entry gives a page only one to one: it is the person's only one there,
+    and the Rede their only turn in the TOPs of those blocks, but for Reden listed by
+    their own id. An entry with no id can stand for a Zwischenfrage as well, and the
+    order of several proves nothing. A Rede joined from two ``<rede>`` (``joined``) takes
+    none: its entry can print where the second begins (18/98). A page more than one from
+    the last page marker before the Rede is refused; one page off, the marker is what is
+    misplaced (18/26 and 18/115, checked in the PDF)."""
+    unlisted = [rede for rede in top.findall("rede")
+                if rede.get("id") not in rid_pages and rede.get("id") not in joined]
+    if not unlisted:
+        return {}
+    blocks = root.findall("./vorspann/inhaltsverzeichnis/ivz-block")
+
+    def own_blocks(item: ET.Element) -> list[ET.Element]:
+        ids = {raw_rede_id(rede.get("id") or "") for rede in item.findall("rede")}
+        title = clean_text(item.get("top-id"))
+        return ([block for block in blocks if any(xref.get("rid") in ids for xref in block.iter("xref"))]
+                or [block for block in blocks if title and toc_block_label(block) == title])
+
+    own = own_blocks(top)
+    entries = [listed for block in own for entry in block.iter("ivz-eintrag")
+               if not any(xref.get("rid") in source_ids for xref in entry.iter("xref"))
+               and (listed := listed_speaker(entry)) is not None]
+    if not entries:
+        return {}
+    turns: list[tuple[ET.Element | None, dict[str, Any]]] = []  # each speaker marker: its <rede>, its speaker
+    for item in root.findall("./sitzungsverlauf/tagesordnungspunkt"):
+        if item is not top and not any(block in own for block in own_blocks(item)):
+            continue
+        for rede in [None, *item.findall("rede")]:
+            markers = item.findall(SPEAKER_MARKER) if rede is None else rede.iter("p")
+            turns += [(rede, speaker) for marker in markers if marker.get("klasse") == protocol_text.KLASSE_REDNER
+                      and (speaker := parse_redner(marker.find("redner"))) is not None]
+    pages: dict[str, dict[str, Any]] = {}
+    for rede in unlisted:
+        speaker = parse_redner(rede.find(f"{SPEAKER_MARKER}/redner"))
+        if speaker is None:
+            continue
+        named = [listed for listed in entries if is_listed_speaker(listed, speaker)]
+        if len(named) != 1 or named[0].page is None:
+            continue
+        person = derive.first_redner_id(speaker.get("xml_redner_id"))
+
+        def same(other: dict[str, Any] | None) -> bool:
+            return other is not None and (other["display_name"] == speaker["display_name"] or (
+                person is not None and derive.first_redner_id(other.get("xml_redner_id")) == person))
+
+        # Any other turn of the person, but in a <rede> of theirs that the Inhaltsverzeichnis lists by its id.
+        if any(same(turn) for host, turn in turns if host is not rede and not (
+                host is not None and host.get("id") in source_ids and host.get("id") in rid_pages
+                and same(parse_redner(host.find(f"{SPEAKER_MARKER}/redner"))))):
+            continue
+        marker = last_page_marker(root, rede)
+        if marker is None or abs(marker - named[0].page["page"]) <= 1:
+            pages[rede.get("id")] = named[0].page
+    return pages
+
+
+def move_misfiled_reden(root: ET.Element, entries: Collection[dict[str, str]], sitting: str) -> None:
+    """Put each ``<rede>`` whose ``page`` entry names the ``item`` the PDF prints it under
+    behind the last Rede of that item: the XML of 21/30 files the last Rede on
+    Tagesordnungspunkt 5 in the middle of Tagesordnungspunkt 6 (docs/source-errors.md
+    E21). Runs after every mark that counts elements in document order. A Rede or item
+    the sitting does not hold once, or a Rede that is there already, stops the run."""
+    tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
+    for entry in entries:
+        if "item" not in entry:
+            continue
+        found = [(top, rede) for top in tops for rede in top.findall("rede") if rede.get("id") == entry["rede_id"]]
+        targets = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"] and top.find("rede") is not None]
+        if len(found) != 1 or len(targets) != 1 or found[0][0] is targets[0]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']}): the entry moves it to {entry['item']}, "
+                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items with a Rede, or the Rede is there "
+                "already; the entry is stale or misapplied")
+        (source, rede), target = found[0], targets[0]
+        source.remove(rede)
+        target.insert(list(target).index(target.findall("rede")[-1]) + 1, rede)
+
+
+def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
+                         entry_pages: dict[str, dict[str, Any]], matched: set[str], sitting: str) -> None:
+    """Give each Rede of one TOP that one of ``entries`` (the sitting's ``page`` entries
+    by id) lists the page it was read at, in ``entry_pages``. An entry whose speaker is
+    another, or whose ``printed`` is not what the Inhaltsverzeichnis gives the Rede
+    (``rid_pages`` by id, ``entry_pages`` by person), is stale and stops the run."""
+    for rede in redes:
+        rid = rede.get("id") or ""
+        entry = entries.get(rid)
+        if entry is None:
+            continue
+        matched.add(rid)
+        where = f"scripts/reviewed_units.json: {sitting} {rid} ({entry['kind']})"
+        redner = rede.find(f"{SPEAKER_MARKER}/redner")
+        owner = redner_key(redner)
+        if owner != entry["redner_id"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the Rede is owned by Redner-ID {owner}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
+        listed = rid_pages.get(rid) or entry_pages.get(rid)
+        printed = f"{listed['page']}{listed['quadrant'] or ''}" if listed else ""
+        if printed != entry["printed"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the Inhaltsverzeichnis gives {printed or 'nothing'}, the entry says {entry['printed'] or 'nothing'}; "
+                "read the place in the PDF again, and drop the entry if the Inhaltsverzeichnis is right")
+        page = reviewed_units.PAGE_RE.fullmatch(entry["page"])
+        entry_pages[rid] = {"page": int(page.group(1)), "quadrant": page.group(2)}
 
 
 def redner_key(redner: ET.Element | None) -> str | None:
@@ -3454,6 +3744,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     loose_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.LOOSE_KINDS}
     unit_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.UNIT_KINDS}
     own_words_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.OWN_WORDS}
+    page_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.PAGE}
     erase_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.ERASE}
     # A list handed here skips reviewed_units._check, which refuses an erase and a withhold entry for one unit.
     both = sorted(reviewed_entries.keys() & erase_entries.keys())
@@ -3467,10 +3758,12 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     matched_erase: set[str] = set()
     matched_loose: set[str] = set()
     matched_entries: set[str] = set()
+    matched_pages: set[str] = set()
     inventory = raw_rede_inventory(root)
     statuses: dict[str, str] = {}
     split_parts: set[str] = set()
     exclude_annex_reden_in_verlauf(root, statuses)
+    release_misfiled_entries(root)
     adopt_reden_outside_tops(root)
     toc = parse_toc(root)
     rid_pages: dict[str, dict[str, Any]] = {}
@@ -3493,6 +3786,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     except ValueError as exc:
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
+    move_misfiled_reden(root, page_entries.values(), sitting)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
         printed_heading = heading_paragraphs(top)
         heading = joined_heading(printed_heading)
@@ -3510,10 +3804,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         if joined:
             name_diagnostics.setdefault(id(top), []).extend(joined)
         redes = top.findall("rede")
-        for rede in redes:
-            outer = raw_rede_id(rede.get("id") or "")
-            if outer != rede.get("id") and outer in rid_pages:
-                rid_pages.setdefault(rede.get("id"), rid_pages[outer])
+        entry_pages = listed_pages(root, top, rid_pages, inventory, [entry["target_rede_id"] for entry in joined])
+        apply_reviewed_pages(redes, page_entries, rid_pages, entry_pages, matched_pages, sitting)
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         mark_read_units(redes, read_entries, top_format.formats, sitting)
         try:
@@ -3675,7 +3967,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             grant_epoch = 0
             open_exchange = None
             text, paragraphs, unattributed_chars = own_text
-            page_ref = rid_pages.get(rid or "")
+            page_ref = entry_pages.get(rid or "") or rid_pages.get(rid or "")
             if page_ref:
                 pages.append(page_ref)
             unit = {
@@ -3894,7 +4186,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             }
         )
 
-    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries)
+    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries
+                       | set(page_entries) - matched_pages)
     if unmatched:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "
@@ -4006,6 +4299,23 @@ def compact_position(position: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The raw Gesetzgebung positions DIP records for the sitting that ``report``
+    assigns to none of its Tagesordnungspunkte, in DIP's order. A position a later
+    run assigns leaves this list and stands on its item."""
+    assigned = {
+        str(position.get("id"))
+        for item in report.get("agenda_items") or []
+        for position in (item.get("api") or {}).get("positions") or []
+    }
+    return [
+        position
+        for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
+        if isinstance(position, dict) and derive.is_gesetzgebung(position)
+        and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+    ]
+
+
 def compact_activity(activity: dict[str, Any]) -> dict[str, Any]:
     fundstelle = activity.get("fundstelle") or {}
     return {
@@ -4106,13 +4416,16 @@ def special_majority_procedure(title: str | None = None, procedure_context: Any 
 
 
 def vote_result(
-    *, official: str | None, yes_count: int, no_count: int, title: str | None = None,
-    procedure_context: Any = None,
+    *, official: str | None, dip: str | None = None, yes_count: int, no_count: int, special_majority: bool = False,
 ) -> tuple[str | None, str | None]:
-    """Official proposition outcome wins; special procedures otherwise stay unknown."""
+    """The ballot's outcome and its source: bundestag.de's word leads, then the
+    decision DIP records on it, then Ja against Nein. Where a special majority
+    was needed, Ja against Nein proves nothing: without either word the outcome stays unknown."""
     if official in ("accepted", "rejected"):
         return official, "official"
-    if special_majority_procedure(title, procedure_context):
+    if dip in ("accepted", "rejected"):
+        return dip, "dip"
+    if special_majority:
         return None, None
     if yes_count == 0 and no_count == 0:
         return None, None
@@ -4144,10 +4457,10 @@ _RECOMMENDATION_DOCUMENT_RE = re.compile(
     r"Beschlussempfehlung(?:(?!Antr|Gesetzentwurf|Entwurf|Ablehnung|Annahme|empfiehl|Drucksache).){0,120}?"
     r"\bauf\s+(?:der\s+|den\s+)?Drucksachen?\s+((?:[0-9]{1,2}/[0-9]{1,6}(?:\s*\(neu\))?(?:,|\s+und)?\s*)+)"
 )
-# DIP's note on a decision opens with the tally. Bounded digits: int() refuses a
-# run of more than 4,300. ASCII digits only: int() also reads "٥٧٤", which \d matches.
-_DIP_TALLY_RE = re.compile(r"\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\b")
 _DIP_REJECTING_RECOMMENDATION_RE = re.compile(r"Beschlussempfehlung\s+auf\s+Ablehnung", re.I)
+# DIP's Beschlusstenor says what became of the Vorlage.
+_DIP_TENOR_RE = re.compile(r"\s*(Annahme|Zustimmung|Ablehnung|Zurückweisung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
+_DIP_TENOR_OUTCOMES = {"annahme": "accepted", "zustimmung": "accepted", "ablehnung": "rejected", "zurückweisung": "rejected"}
 DIP_DECISION_SOURCE = "bundestag-dip-beschlussfassung"
 # What the chair's announcements say about one vote's recommendation; "none"
 # when no announcement is attributable to it.
@@ -4163,7 +4476,7 @@ def _protocol_sentences(text: str) -> list[str]:
 
 
 def _document_numbers_in(text: str) -> list[str]:
-    return list(dict.fromkeys(_DOCUMENT_NUMBER_RE.findall(text)))
+    return list(dict.fromkeys(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)))
 
 
 def _copy_element(elem: ET.Element) -> ET.Element:
@@ -4273,7 +4586,7 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
                     "direction": direction,
                     "antrag_numbers": _document_numbers_in(clause[antrag.start():]),
                     "recommendation_numbers": recommendation_numbers,
-                    "excerpt": clamp_text(clause, 300),
+                    "excerpt": derive.clamp_text(clause, 300),
                 })
     return records
 
@@ -4320,68 +4633,60 @@ def protocol_recommendation_evidence(
     return directions.pop(), matching[0]
 
 
-class DipDecision(NamedTuple):
-    """One decision DIP records with a tally in a Vorgang position."""
-    tally: tuple[int, int, int]  # (yes, no, abstain)
-    numbers: frozenset[str]  # its Drucksachen
-    note: str  # abstimm_ergebnis_bemerkung, clamped
-
-
-def dip_vote_decisions(
-    agenda_items: list[dict[str, Any]], sitting_positions: list[dict[str, Any]] | None = None
-) -> list[DipDecision]:
-    """Every decision DIP records with a tally, in the sitting's Vorgang positions:
-    ``abstimm_ergebnis_bemerkung`` reads "546:79:0 (Annahme der Beschlussempfehlung
-    auf Ablehnung)". Read from the positions of every TOP and from
-    ``sitting_positions``, the sitting's whole list: a Protokoll file that stops
-    early (docs/source-errors.md E16) has no TOP for its last votes. The same
-    decision read several times counts once. A malformed record (a position that is no object, a beschlussfassung that is no list, a
-    decision without a tally) adds nothing."""
-    decisions = {}
-    position_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in agenda_items]
-    for positions in [*position_lists, sitting_positions]:
-        for position in positions or []:
-            recorded = position.get("beschlussfassung") if isinstance(position, dict) else None
-            for decision in recorded if isinstance(recorded, list) else []:
-                note = decision.get("abstimm_ergebnis_bemerkung") if isinstance(decision, dict) else None
-                tally = _DIP_TALLY_RE.match(note) if isinstance(note, str) else None
-                if tally:
-                    numbers = _DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))
-                    entry = DipDecision(tuple(map(int, tally.groups())), frozenset(numbers), clamp_text(note, 300))
-                    decisions[entry] = None
-    return list(decisions)
-
-
-def dip_decision_evidence(
-    vote: dict[str, Any],
-    decisions: list[DipDecision],
-    sitting_votes: list[dict[str, Any]],
-) -> str | None:
-    """The excerpt of a DIP decision saying this ballot was on a Beschlussempfehlung
-    to reject, else None. Its exact tally and a shared Drucksache prove which vote
-    it is. A vote with no document numbers (638) rests on the tally alone, so that
-    tally must occur once among the sitting's decisions and once among its votes.
-    A count the vote does not give is unknown: it equals no decision's count, and a
-    rival vote missing a count may still be the one the decision speaks of."""
-    def tally_of(candidate: dict[str, Any]) -> tuple[int | None, ...]:
-        counts = candidate.get("total") or {}
-        return tuple(None if counts.get(key) in (None, "") else int(counts[key]) for key in ("yes", "no", "abstain"))
-
-    def could_be(other: tuple[int | None, ...]) -> bool:
-        return all(count is None or count == mine for count, mine in zip(other, tally))
-
-    tally = tally_of(vote)
-    numbers = set(vote.get("document_numbers") or [])
-    fitting = [decision for decision in decisions if decision.tally == tally and any(tally)]
-    if numbers:
-        fitting = [decision for decision in fitting if decision.numbers & numbers]
-    elif len(fitting) > 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
-        return None
+def dip_decision_evidence(decisions: list[DipDecision]) -> str | None:
+    """The excerpt of a DIP decision saying the ballot it is on was on a
+    Beschlussempfehlung to reject, else None."""
     # A decision on the vote that does not say so leaves the direction open, as a chair's conflict does.
-    if not fitting or not all(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in fitting):
+    if not decisions or not all(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions):
         return None
-    chosen = min(fitting, key=lambda decision: (sorted(decision.numbers), decision.note))
+    chosen = min(decisions, key=lambda decision: (sorted(decision.numbers), decision.note))
     return f"Drucksache {', '.join(sorted(chosen.numbers))}: {chosen.note}" if chosen.numbers else chosen.note
+
+
+def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str | None:
+    """How the ballot ended by the ``decisions`` DIP records on it, None where they do
+    not settle it. DIP's Beschlusstenor speaks of the Vorlage, the result of what was
+    voted on: where that was a recommendation to reject (``inverted``), the tenor is
+    turned once here, and ``derive.vote_outcome`` turns it back for the Antrag.
+
+    The tally sets the bounds. No majority rule accepts anything with Ja at or below
+    Nein. A rejection despite more Ja needs a special majority, so the tenor counts
+    there only for a vote on the Vorlage itself or where DIP names that majority;
+    otherwise the ballot may have been on a recommendation to reject nothing establishes.
+    "Zurückweisung" never counts there: a vote on an Einspruch falls with it (Ordnungsrufe,
+    votes 514 and 741), a vote on rejecting the Bundesrat's Einspruch (Art. 77 Abs. 4 GG) passes."""
+    words = [match.group(1).lower() if (match := _DIP_TENOR_RE.match(decision.tenor)) else "" for decision in decisions]
+    outcomes = {_DIP_TENOR_OUTCOMES.get(word) for word in words}
+    if len(outcomes) != 1:
+        return None
+    outcome = outcomes.pop()
+    rejecting = bool(vote.get("inverted"))
+    if outcome is None or (not rejecting and any(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions)):
+        return None
+    if rejecting:
+        outcome = "rejected" if outcome == "accepted" else "accepted"
+    yes_count, no_count, _ = decisions[0].tally
+    if outcome == "accepted":
+        return outcome if yes_count > no_count else None
+    explained = not rejecting and "zurückweisung" not in words and (
+        derive.abstimmungsgegenstand(vote) == "vorlage" or any(decision.majority for decision in decisions)
+    )
+    return outcome if yes_count <= no_count or explained else None
+
+
+def vote_procedure_type(vote: dict[str, Any], decisions: list[DipDecision], vorgang: str = "") -> str | None:
+    """The kind of special-majority procedure the ballot belongs to, read from the
+    Vorgang DIP records its decision under; where no decision binds, from the vote's
+    own listing and ``vorgang``, the one Vorgang that holds all its Drucksachen. Never
+    from another Vorgang on the same Beschlussempfehlung: an ordinary bill debated
+    with a Grundgesetz amendment is none (612, 613, 624). DIP naming the majority of
+    the members (679) rules out an amendment, which needs two thirds."""
+    listing = " ".join(str(vote.get(field) or "") for field in ("title", "description", "vote_heading"))
+    own = sorted({decision.vorgang for decision in decisions if decision.vorgang}) or [listing, vorgang]
+    kind = next((found for found in map(special_majority_procedure, own) if found), None)
+    if kind == "constitutional_amendment" and any(decision.majority == "Absolute Mehrheit" for decision in decisions):
+        return None
+    return kind
 
 
 def _text_recommendation_inversion(
@@ -4400,7 +4705,7 @@ def _text_recommendation_inversion(
             continue
         text = str(doc.get("titel") or "")
         # A recommendation naming another document cannot establish this vote.
-        named = set(_DOCUMENT_NUMBER_RE.findall(text))
+        named = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
         if named - numbers:
             continue
         evidence.append(("bundestag-dip", text))
@@ -4464,20 +4769,23 @@ def _recorded_official_result(vote: dict[str, Any]) -> str | None:
 def interpret_vote(
     vote: dict[str, Any],
     documents: list[dict[str, Any]] | None = None,
-    procedure_context: Any = None,
     protocol_evidence: tuple[ProtocolDirection, dict[str, Any] | None] | None = None,
     dip_decision: str | None = None,
+    dip_decisions: list[DipDecision] | None = None,
+    vorgang: str = "",
 ) -> None:
     inverted, source, excerpt = recommendation_inversion(vote, documents, protocol_evidence, dip_decision)
     vote.update(inverted=inverted, inversion_source=source, inversion_excerpt=excerpt)
-    vote["procedure_type"] = special_majority_procedure(vote.get("title"), procedure_context)
+    decisions = dip_decisions or []
+    vote["procedure_type"] = vote_procedure_type(vote, decisions, vorgang)
     official = _recorded_official_result(vote)
     # Preserve the official outcome and its scope across reinterpretation.
     # Consumers already distinguish application outcomes from recommendations.
     counts = vote.get("total") or {}
     vote["result_raw"], vote["result_source"] = vote_result(
-        official=official, yes_count=int(counts.get("yes") or 0), no_count=int(counts.get("no") or 0),
-        title=vote.get("title"), procedure_context=procedure_context,
+        official=official, dip=dip_ballot_result(vote, decisions),
+        yes_count=int(counts.get("yes") or 0), no_count=int(counts.get("no") or 0),
+        special_majority=vote["procedure_type"] is not None or any(decision.majority for decision in decisions),
     )
     if vote["result_source"] != "official":
         vote["result_scope"] = "proposition"
@@ -4505,8 +4813,7 @@ def _read_contradicted_official_result(vote: dict[str, Any], dip_decision: str |
 
 def position_drucksache_numbers(position: dict[str, Any], vorgang_numbers: Callable[[str], set[str]]) -> set[str]:
     """The Drucksachen a Vorgang position links to: those of its Vorgang and of
-    every Vorgang beraten with it, as ``vorgang_numbers`` knows them (live from
-    DIP while enriching, from the stored documents on replay)."""
+    every Vorgang beraten with it, as ``vorgang_numbers`` knows them."""
     numbers: set[str] = set()
     if position.get("vorgang_id"):
         numbers |= vorgang_numbers(str(position["vorgang_id"]))
@@ -4530,11 +4837,10 @@ def interpret_sitting_votes(
     ``agenda_items`` need ``api.linked_drucksachen``, ``api.raw.positions`` and
     ``votes``; ``sitting_votes`` are the votes no TOP claimed.
     ``sitting_positions`` are all the sitting's DIP Vorgang positions; only DIP's
-    recorded decisions are read from them (see ``dip_vote_decisions``), the
-    procedure type stays with the TOPs' positions. A vote can appear
-    several times (under several TOPs, among the matched votes), as separate
-    dictionaries after a JSON reload: the evidence is gathered once per vote id
-    from what all copies hold, and every copy is interpreted from it alike.
+    recorded decisions are read from them (see ``dip_decisions.vote_decisions``), each with
+    the Vorgang it stands under. The evidence is gathered once per vote id from what
+    all copies of a vote hold (``dip_decisions.vote_copies``), and every copy is
+    interpreted from it alike.
 
     With ``recommendations`` None (no protocol XML at hand) a protocol-sourced
     inversion already on a vote is kept rather than cleared. A present XML is
@@ -4542,43 +4848,22 @@ def interpret_sitting_votes(
     vote: the plan's "missing source evidence must not silently clear" means
     a missing XML (docs/plans/fix-vote-interpretation.md, step 4)."""
     documents = [doc for item in agenda_items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
-    decisions = dip_vote_decisions(agenda_items, sitting_positions)
+    decisions = vote_decisions(agenda_items, sitting_positions)
     numbers_by_vorgang: dict[str, set[str]] = {}
     for doc in documents:
         if doc.get("vorgang_id") and doc.get("dokumentnummer"):
             numbers_by_vorgang.setdefault(str(doc["vorgang_id"]), set()).add(str(doc["dokumentnummer"]))
+    positions = [position for item in agenda_items for position in ((item.get("api") or {}).get("raw") or {}).get("positions") or []
+                 if isinstance(position, dict)]
+    vorgang_texts = {
+        str(vorgang): f"{record.get('titel') or ''} {record.get('vorgangstyp') or ''}".strip()
+        for vorgang, record in [*((linked.get("id"), linked) for position in positions for linked in position.get("mitberaten") or []),
+                                *((position.get("vorgang_id"), position) for position in positions)]
+    }
 
-    def vorgang_numbers(vorgang_id: str) -> set[str]:
-        return numbers_by_vorgang.get(vorgang_id, set())
-
-    context_items: list[tuple[str, str, set[str]]] = []
-    for item in agenda_items:
-        for position in ((item.get("api") or {}).get("raw") or {}).get("positions") or []:
-            linked_numbers = position_drucksache_numbers(position, vorgang_numbers)
-            if position.get("titel"):
-                context_items.append((str(position["titel"]), str(position.get("vorgangstyp") or ""), linked_numbers))
-            for linked in position.get("mitberaten") or []:
-                title = str(linked.get("titel") or "")
-                linked_type = str(linked.get("vorgangstyp") or linked.get("typ") or "")
-                if title or linked_type:
-                    context_items.append((title, linked_type, vorgang_numbers(str(linked["id"])) if linked.get("id") else linked_numbers))
-
-    occurrences: dict[str, list[dict[str, Any]]] = {}
-    for vote in [*(vote for item in agenda_items for vote in item.get("votes") or []), *sitting_votes]:
-        if vote.get("id") is not None:
-            occurrences.setdefault(str(vote["id"]), []).append(vote)
-    representatives = []
-    for copies in occurrences.values():
-        first = next((copy for copy in copies if derive.abstimmungsgegenstand(copy) is not None), copies[0])
-        representative = dict(first)
-        representative["document_numbers"] = list(dict.fromkeys(
-            number for copy in copies for number in copy.get("document_numbers") or []
-        ))
-        for field in ("title", "description", "vote_heading"):
-            representative[field] = "\n".join(dict.fromkeys(str(copy.get(field) or "") for copy in [first, *copies])).strip()
-        representative["total"] = next((copy["total"] for copy in copies if copy.get("total")), {})
-        representatives.append(representative)
-    for copies, representative in zip(occurrences.values(), representatives):
+    copied = vote_copies(agenda_items, sitting_votes)
+    representatives = [representative for _, representative in copied]
+    for copies, representative in copied:
         # An absent legacy key contributes no evidence; explicit null is a fresh
         # refusal. Conflicting copies lose the link rather than picking an order.
         debate_urls = {publication.vote_debate_url(copy.get("debate_url")) for copy in copies if "debate_url" in copy}
@@ -4588,8 +4873,6 @@ def interpret_sitting_votes(
                 copy["debate_url"] = debate_url
         numbers = set(representative["document_numbers"])
         vote_documents = [doc for doc in documents if doc.get("dokumentnummer") in numbers]
-        context = [f"{title} {vorgang_type}" for title, vorgang_type, linked_numbers in context_items if numbers & linked_numbers]
-        context.extend(f"{doc.get('titel') or ''} {doc.get('drucksachetyp') or ''}" for doc in vote_documents)
         official = next((o for o in map(_recorded_official_result, copies) if o is not None), None)
         scope = next((c.get("result_scope") for c in copies if _recorded_official_result(c) is not None and c.get("result_scope")), None)
         if recommendations is not None:
@@ -4605,9 +4888,12 @@ def interpret_sitting_votes(
         if official is not None:
             representative["official_result"] = official
             representative["result_scope"] = scope or "proposition"
-        dip_decision = dip_decision_evidence(representative, decisions, representatives)
-        interpret_vote(representative, documents=vote_documents, procedure_context=context, protocol_evidence=evidence,
-                       dip_decision=dip_decision)
+        holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
+        own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
+        dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
+                       dip_decision=dip_decision, dip_decisions=own_decisions,
+                       vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
         _read_contradicted_official_result(representative, dip_decision)
         fields = ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_raw", "result_source", "result_scope")
         for vote in copies:
@@ -4618,13 +4904,10 @@ def interpret_sitting_votes(
 
 def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[str, Any]] | None) -> None:
     """``interpret_sitting_votes`` on a stored report: its TOP votes and every
-    other copy of a vote it holds (sitting-level votes, the matched list in
-    ``api_records``). Restore sitting-level votes older reports kept only there."""
+    other copy of a vote it holds (``dip_decisions.listed_votes``). Restore sitting-level votes older reports kept only there."""
     records = report.get("api_records") or {}
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
-    others = [*(report.get("sitting_votes") or []), *(records.get("sitting_votes") or []),
-              *(records.get("matched_roll_call_votes") or [])]
-    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations,
+    interpret_sitting_votes(report.get("agenda_items") or [], listed_votes(report), recommendations,
                             records.get("vorgangspositionen"))
 
 
@@ -4636,15 +4919,6 @@ _VOTE_OUTCOME_WORD_RE = re.compile(r"\b(angenommen|abgelehnt)\b")
 _VOTE_NEGATION_RE = re.compile(r"\bnicht\b", re.I)
 # Where the next vote's narration starts: its "Gesamt" or its own tally.
 _NEXT_TALLY_RE = re.compile(r"Gesamt|Ja:\s*\d")
-# A Drucksache number's shape on the vote pages and in the chair's
-# announcements, e.g. "21/6561". Shared with parse_roll_call_list_page, which
-# populates the document_numbers this function cross-checks against. Unlike
-# derive.DOCUMENT_NUMBER_RE (Plenarprotokoll headings of every Wahlperiode) the
-# Wahlperiode has two digits: bundestag.de lists namentliche Abstimmungen from
-# WP 17 and structured XML starts at WP 18, so "2/3-Mehrheit" or "3/4" is never
-# a Drucksache here and must neither join a vote's documents nor read as the
-# "different document" that refuses an official outcome.
-_DOCUMENT_NUMBER_RE = re.compile(r"\b[1-9][0-9]/[0-9]{1,6}\b")
 
 
 def _beschluss_paragraphs(section_html: str) -> list[list[str]]:
@@ -4722,8 +4996,8 @@ def _trailing_outcome(lines: list[str], announcement: str) -> str:
         if line:
             upcoming.append(line)
     text = " ".join(upcoming)
-    named = set(_DOCUMENT_NUMBER_RE.findall(text))
-    if named and named <= set(_DOCUMENT_NUMBER_RE.findall(announcement)) and not _NEXT_TALLY_RE.search(text):
+    named = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
+    if named and named <= set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(announcement)) and not _NEXT_TALLY_RE.search(text):
         return text
     return ""
 
@@ -4776,7 +5050,7 @@ def _official_vote_text(
             tally for tally in tallies
             if not (
                 _ROLL_CALL_START_RE.search(tally.announcement)
-                and (announced := set(_DOCUMENT_NUMBER_RE.findall(tally.announcement)))
+                and (announced := set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(tally.announcement)))
                 and not announced & own
             )
         ]
@@ -4785,7 +5059,7 @@ def _official_vote_text(
         # recommendation, name the same documents in several blocks: not unique.
         identified = [
             tally for tally in tallies
-            if (named := set(_DOCUMENT_NUMBER_RE.findall(f"{tally.announcement} {tally.outcome_text}"))) and named <= own
+            if (named := set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(f"{tally.announcement} {tally.outcome_text}"))) and named <= own
         ]
         if len(identified) == 1:
             (tally,) = identified
@@ -4818,7 +5092,7 @@ def official_vote_result(
     # Refuse only on a proven mismatch (the text names a specific OTHER
     # document): a genuine outcome sentence often names no number at all, so
     # absence of our own number is not itself suspicious.
-    named_numbers = set(_DOCUMENT_NUMBER_RE.findall(text))
+    named_numbers = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
     if document_numbers and named_numbers and not named_numbers & set(document_numbers):
         return None, "proposition"
     outcome = "accepted" if words == {"angenommen"} else "rejected"
@@ -4994,7 +5268,7 @@ def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
         heading = strip_tags(heading_matches[-1]) if heading_matches else ""
         if topic and heading.startswith(topic):
             heading = clean_text(heading[len(topic) :])
-        document_numbers = sorted(set(_DOCUMENT_NUMBER_RE.findall(strip_tags(block))))
+        document_numbers = sorted(set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(strip_tags(block))))
         vote_id = vote_id_match.group(1)
         entries.append(
             {
@@ -5227,7 +5501,8 @@ def fetch_roll_call_vote_detail(vote: dict[str, Any]) -> dict[str, Any]:
     enriched_vote["official_result"] = official
     enriched_vote["result_scope"] = scope
     result_raw, result_source = vote_result(
-        official=official, yes_count=yes_count, no_count=no_count, title=vote.get("title")
+        official=official, yes_count=yes_count, no_count=no_count,
+        special_majority=special_majority_procedure(vote.get("title")) is not None,
     )
     enriched_vote["result_raw"] = result_raw
     enriched_vote["result_source"] = result_source
@@ -5298,7 +5573,7 @@ def summary_source_chunks(top: dict[str, Any]) -> list[dict[str, Any]]:
     chunks: list[dict[str, Any]] = []
     for speech in speeches:
         text = speech.get("text") or " ".join(speech.get("paragraphs") or [])
-        text = clamp_text(text, SUMMARY_CHUNK_CHARS)
+        text = derive.clamp_text(text, SUMMARY_CHUNK_CHARS)
         if not text:
             continue
         speaker = speech.get("speaker") or {}
@@ -6472,6 +6747,9 @@ def build_report(
                        source_rejected=True) from exc
     except (ET.ParseError, ValueError) as exc:
         raise DipError(f"{document_number}: protocol source rejected: {exc}", source_rejected=True) from exc
+    if isinstance(xml_sink, dict):
+        # A caller that carries cached votes into the report interprets them from this XML too.
+        xml_sink["vote_recommendations"] = parsed_xml.get("vote_recommendations")
     parsed_speech_count = sum(len(top["speeches"]) for top in parsed_xml["agenda_items"])
     progress(
         f"Parsed XML: {len(parsed_xml['agenda_items'])} agenda item(s), "

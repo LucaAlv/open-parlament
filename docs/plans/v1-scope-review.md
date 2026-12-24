@@ -129,6 +129,18 @@ Recommended: Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, An
 
 **A (recommended).** Drop both: E8, 633 MB, 45% of all site HTML, and principle 3. The content is in the release in structured form. **B.** Move them to the exempt dev view. **C.** Keep them on public pages.
 
+#### Q7 check: what only the "Erfasste Quelldaten" block held (2026-12-23)
+
+Method: every field path of the raw copies on the 1,514 Gesetzesvorhaben pages (`data/bills.json` of the reference store, 607.9 MB), compared with what a public page or a table of the store shows. Three fields a reader needs stood nowhere else:
+
+| DIP field of a Vorgangsposition | On the readings of these 1,514 laws that sit on a Tagesordnungspunkt | Where it stands now |
+| --- | --- | --- |
+| `beschlussfassung` (decision, vote type, majority, tally, Drucksachen, page) | 2,429 of 2,553 readings, 2,916 decisions | Verlauf of the page, "Beschluss laut DIP" |
+| `ueberweisung` (committees, lead committee, kind) | 1,088 readings, 4,568 entries | Verlauf of the page, "Ausschüsse laut DIP" |
+| `abstract` (DIP's note on the step) | 228 readings | Verlauf of the page, "Vermerk in DIP" |
+
+All three come from the report's own DIP records, not from the store: the store has no column for them, so the data release lacks them (TODOS, "Gesetzesvorhaben: decisions and committees into the store"). The block also held them for the other Vorgänge of a Tagesordnungspunkt (Anträge, Entschließungsanträge); those stand on no page now, and the same TODO covers them. Everything else in the block is on the Dossier page (Reden, Beiträge, votes with every Stimme, linked Drucksachen, DIP positions), or is bookkeeping (ids, hashes, fetch times, character counts, DIP keywords of single speeches). It also printed the text of withheld Reden, which no other page shows (40 copies, some of one Rede on several pages).
+
 ### Q8. Public host (coupled to Q7)
 
 With Q7 and a shared stylesheet the pages are about 670 MB (E8), so every host below fits. The host decides what the Datenschutz page has to say, which is why it comes before the Impressum values.
@@ -191,7 +203,7 @@ The reason sentence is drafted from the go/no-go's cost list. The owner should c
 | Q4 owner | criterion 4, E1 | out of v1, site and release | none | approved | owner in chat, 2026-11-06: "Yes, out of v1". Criterion 4 moves to a "later" list, the code stays, slice 5 adds no `summaries` table. |
 | Q5 owner | E10 to E13 | table in Q5, except Fakt der Woche | none | approved | owner in chat, 2026-11-06: "agree with all", then "yes" to Fakt der Woche off the v1 site (`puls.html`, nav, archive pages) and its `facts` tables out of the release; it returns later as a rebuilt feature that meets the project's quality bar. Engine stays. Fakt B, C and "post one card" wait for that rethink. This overrides the table's "Merge" row. |
 | Q6 owner | E10 | Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen, Daten; footer: Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz | none | approved | owner in chat, 2026-11-06: "Yes, as proposed". Analysen appears once the first analysis exists. Collapse at 375 px is for the design session. |
-| Q7 owner | A4 D10, E8 | both raw dumps dropped | none | approved | owner in chat, 2026-11-06: "yes, drop both". Pages stay; only the collapsed blocks go. Slice 7 first checks that no field readers need exists only in the dump, and moves any such field into the store. |
+| Q7 owner | A4 D10, E8 | both raw dumps dropped | none | approved | owner in chat, 2026-11-06: "yes, drop both". Pages stay; only the collapsed blocks go. Slice 7 first checks that no field readers need exists only in the dump, and moves any such field into the store. Checked and dropped 2026-12-23: see "Q7 check"; the fields are on the pages, the store columns are open. |
 | Q8 owner | E8, E16 | German host with SSH for the pages; data on GitHub Releases and Zenodo | none | approved | owner in chat, 2026-11-06: "German host". Provider picked 2026-12-19: Uberspace, €6 a month, with Hetzner Webhosting L as the fallback (TODOS "Site hosting plan"). `generation_file_href` changes, and `data/` is not deployed wholesale. |
 | Q9 owner | `PRODUCT.md:70` | one site | none | approved | owner in chat, 2026-11-06: "One site". |
 | Q10 owner | `PRODUCT.md:69`, TODOS | short page: main and stable downloads, citation, coverage per year, last review date, changelog, recipes; schema and codebook in `DATA.md`; pilot gate deleted | none | approved | owner in chat, 2026-11-06: "Yes, both". |

@@ -36,7 +36,9 @@ def report(pid="s1", names=("Ada Example",), rede_ids=None):
         for index, name in enumerate(names)
     ]
     # pregate-literal: INPUTS_VERSION=1 the 1 is an index into pid; the version comes from the constant
-    return {"validation_summary": {"speech_kinds_version": store.speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": build.dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None}, "protocol": {"id": pid, "dokumentnummer": f"21/{pid[-1]}", "datum": "2026-06-10",  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
+    return {"validation_summary": {"speech_kinds_version": store.speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": build.dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
+            # pregate-literal: HEADING_PARAGRAPHS_VERSION=1 the 1 is an index into pid; the version comes from the constant
+            "protocol": {"id": pid, "dokumentnummer": f"21/{pid[-1]}", "datum": "2026-06-10",  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
                                                                                                 "reviewed_digest": _support.reviewed_units.sitting_digest(f"21/{pid[-1]}")},
             "agenda_items": [{"index": 1, "heading": "Debatte", "xml_speakers": speakers}]}
 
@@ -303,7 +305,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         roster = self.roster_of(dip_person("5", "Ada Carla Example"))
         self.rebuild([sitting], preserve_roster=False, roster_ingest=roster)
         split = [page for page in self.pages()[0] if "Example" in page["name"]]
-        self.assertEqual(sorted((page["speech_count"], len(page["votes"])) for page in split if page["has_page"]), [(0, 0), (1, 0), (1, 0)])
+        self.assertEqual(sorted((page["speech_count"], len(page["votes"])) for page in split if page["has_page"]), [(0, 0), (0, 1), (1, 0), (1, 0)])
         with self.correction_file({"same_person": [same_person("xml:11", "xml:99", "dip:5")]}):
             for _ in range(3):
                 self.rebuild([sitting])
@@ -519,8 +521,8 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             with self.subTest(replay=replay):
                 mps, index = pages()
                 self.assertTrue(mps["Lea Former"]["has_page"])
-                self.assertFalse(mps["Lea Former"]["current_mdb"])
-                self.assertTrue(mps["Ada Example"]["current_mdb"])
+                self.assertEqual(mps["Lea Former"]["membership"], "former")
+                self.assertEqual(mps["Ada Example"]["membership"], "current")
                 self.assertEqual(mps["Lea Former"]["wahlperioden"], [18])
                 current_rows = [line for line in index.splitlines() if "data-mp-row " in line]
                 self.assertEqual(current_rows, [line for line in index_before.splitlines() if "data-mp-row " in line])

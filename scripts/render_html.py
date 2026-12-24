@@ -23,7 +23,10 @@ import derive
 import politikfelder
 import protocol_cut
 import antrag_text
-from stable_ids import contribution_occurrence_id, key_text, source_index, speech_occurrence_id, speech_rede_id, withheld_contribution_id, withheld_occurrence_id
+from stable_ids import (
+    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index, speech_occurrence_id, speech_rede_id,
+    withheld_contribution_id, withheld_occurrence_id,
+)
 from stable_ids import document_issuer, document_number as stable_document_number
 import person_registry as registry
 import publication_state as publication
@@ -553,6 +556,12 @@ VOTE_RESULT_BADGE_CSS = """
     :root[data-theme="dark"] .vote-panel .vote-result-derived.vote-result-rejected { color:#fca5a5; }
     /* .member-votes summary is a fixed light-mode blue, about 2.2:1 on the dark panel. */
     :root[data-theme="dark"] .member-votes summary { color:var(--blue); }
+    }
+    /* Browsers print no backgrounds by default: the filled pills print as outlines. */
+    @media print {
+    .vote-result { background:transparent; border:1px solid currentColor; padding:1px 7px; }
+    .vote-result-accepted { color:#0f766e; }
+    .vote-result-rejected { color:#b91c1c; }
     }
 """
 
@@ -2025,7 +2034,7 @@ def _prints_position(item: dict[str, Any], position: dict[str, Any]) -> bool:
     printed = {derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)}
     # DIP writes a decision's several Drucksachen into one field ("21/568, 21/797").
     decided = {derive.canonical_document_number(number) for decision in position.get("beschlussfassung") or []
-               for number in validate_dip_protocol._DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))}
+               for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))}
     return bool(printed & decided) and vote_links.title_matches(heading, title)
 
 
@@ -2055,15 +2064,13 @@ def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def pdf_page_href(protocol: dict[str, Any], page: Any) -> str | None:
-    """The protocol's PDF at a printed page (the file's page, counted from the
-    XML head's start page), else the PDF itself, else None."""
+    """The protocol's PDF at a printed page, else the PDF itself, else None. The
+    target is the anchor the Bundestag sets per printed page (``#P.11593``), the one
+    DIP links to: the file's own page number counts the Inhaltsverzeichnis in front
+    of the first printed page, whose length the XML does not give."""
     pdf = safe_href(protocol.get("pdf_url"))
-    start_page = (protocol.get("xml_header") or {}).get("start_page")
-    try:
-        physical_page = int(page) - int(start_page) + 1 if page and start_page else None
-    except (TypeError, ValueError):
-        physical_page = None
-    return pdf + f"#page={physical_page}" if pdf and physical_page and physical_page > 0 else pdf
+    printed = str(page or "")
+    return f"{pdf}#P.{printed}" if pdf and printed.isdecimal() else pdf
 
 
 def render_cut_gap(report: dict[str, Any]) -> str:
@@ -2095,8 +2102,8 @@ def render_cut_gap(report: dict[str, Any]) -> str:
             missing += (f" {format_count(cut['unplaced_reden'], 'weitere Rede', 'weitere Reden')} nennt DIP an der Stelle "
                         "des Abbruchs, ohne dass sich sagen lässt, ob sie davor oder danach liegen.")
     href = pdf_page_href(protocol, page)
-    # "ab Seite" only where the link opens there: without a readable start page the href is the bare PDF.
-    link = (f'<p><a href="{esc(href)}">Im PDF ab Seite {esc(page)} ↗</a></p>' if href and "#page=" in href else
+    # "ab Seite" only where the link opens there: without a page the href is the bare PDF.
+    link = (f'<p><a href="{esc(href)}">Im PDF ab Seite {esc(page)} ↗</a></p>' if href and "#P." in href else
             f'<p><a href="{esc(href)}">Vollständiges Protokoll als PDF ↗</a></p>' if href else "")
     rows = []
     for entry in cut.get("entries") or []:
@@ -2127,20 +2134,24 @@ def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) 
     share an id and a parent link would go to the first. Persist refuses the pair
     (primary key on contributions.id); a --no-persist render refuses it here."""
     seen: set[str] = set()
-    sources = [report, *(report.get("agenda_items") or [])]
-    for source in sources:
+    items = report.get("agenda_items") or []
+    for source, agenda_key in [(report, None), *zip(items, agenda_keys(items))]:
         for c in source.get("xml_contributions") or []:
-            key = contribution_occurrence_id(protocol.get("id"), source_index(source.get("index")), c["sequence"], c.get("rede_id"))
+            key = contribution_occurrence_id(protocol.get("id"), agenda_key, c["sequence"], c.get("rede_id"))
             if key in seen:
                 raise ValueError(f"protocol {protocol.get('id')}: two Beiträge share rede id {key_text(c.get('rede_id'))!r}, so their cards would share one HTML id")
             seen.add(key)
 
 
-def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], mp_lookup: dict[str, str] | None = None) -> str:
+def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], agenda_key: AgendaKey | None,
+                                mp_lookup: dict[str, str] | None = None) -> str:
+    """The cards of the Beiträge of one TOP or, with ``agenda_key`` None, of the
+    sitting outside any TOP. ``agenda_key`` is the item's in ``agenda_keys`` of
+    the whole sitting, so a card's HTML id is the stored ``contributions.id``."""
     cards = []
     for c in item.get("xml_contributions") or []:
         speech_kinds.validate_kind(c["kind"])
-        key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), c["sequence"], c.get("rede_id"))
+        key = contribution_occurrence_id(protocol.get("id"), agenda_key, c["sequence"], c.get("rede_id"))
         speaker = c.get("speaker") or {}
         name = esc(derive.speaker_display_name(speaker) or "Nicht zugeordnet")
         # The registry lookup keys occurrences; never guess a person from a name.
@@ -2173,7 +2184,7 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
             if not containing:
                 for other in item.get("xml_contributions") or []:
                     if key_text(other.get("rede_id")) == parent:
-                        parent_key = contribution_occurrence_id(protocol.get("id"), source_index(item.get("index")), other["sequence"], other.get("rede_id"))
+                        parent_key = contribution_occurrence_id(protocol.get("id"), agenda_key, other["sequence"], other.get("rede_id"))
                         containing = f'<a href="#{esc(parent_key)}">Enthaltender Beitrag</a>'
                         break
             if not containing:
@@ -2449,6 +2460,15 @@ def strip_heading_boilerplate(heading: Any) -> str:
     return text
 
 
+def listed_label_and_title(item: dict[str, Any]) -> tuple[str, str]:
+    """The label and the title of an agenda item in a list. An item without a
+    heading (such as "Zur Geschäftsordnung") is titled by its label, which then
+    does not stand beside the title ("")."""
+    label = str(item.get("top_id") or "").strip()
+    heading = " ".join(str(item.get("heading") or "").split())
+    return (label, heading) if heading else ("", label or "Tagesordnungspunkt ohne Bezeichnung")
+
+
 def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | None:
     """What an agenda item is about, in reader's words, or None.
 
@@ -2464,6 +2484,130 @@ def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | Non
     if title:
         return title
     return strip_heading_boilerplate(heading) or None
+
+
+#: What a heading paragraph opens with. The marker is a sub-item's letter ("a)", "4 a)",
+#: "ZP 2 b)") or the number of a whole item ("ZP 2", "22 Beratung …"); other numbers belong
+#: to the text ("17. Juni 1953", "15. Bericht …"). A dash opens an entry inside a
+#: sub-item, but "– Einzelplan 20 –" is a title between dashes, unless it opens a reading.
+_TOP_MARKER = re.compile(
+    r"(?P<marker>(?:ZP ?\d+\.?|(?:\d+|[IVX]+)\.?"
+    r"(?= ?(?:[a-z]{1,4}\)|–|- |(?:Beratung|Erste|Zweite|Dritte|Wahlvorschlag)\b)))?"
+    r" ?(?:[a-z]{1,4}\))?) ?(?P<dash>(?:–|-(?= ))(?:(?= ?(?:Erste|Zweite|Dritte)\b)|(?!.*[–-]$)))? ?"
+)
+
+#: What some protocols print bold below an item though it is no subject: its Drucksache, and
+#: that the lead committee of its referral is disputed.
+_TOP_REFERENCE = re.compile(r"Drucksachen? \d|Federführung strittig")
+
+#: What still belongs to an item after its Drucksache: the report on it, what it is about, and
+#: the rest of the committees it goes to. Anything else opens the next item.
+_TOP_SAME_ITEM = re.compile(r"(?:\w+ )?(?:Beschlussempfehlung|Bericht)\b|hier:|Stellungnahme\b|Ausschuss für\b")
+
+#: What opens an item of its own even where no Drucksache is printed before it.
+_TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Beratung\b|Wahlvorschl[aä]ge?\b")
+
+#: A reading or final vote as the chair calls it later in the sitting ("dritten Beratung").
+#: The Protokoll prints it bold among the speeches, so it is no title and no part of the item
+#: above it.
+_TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung|Schlussabstimmung", re.IGNORECASE)
+
+#: What closes some sittings: a correction to the record of an earlier one, printed bold after
+#: the last item. It is no title either, and its own text can follow it.
+_TOP_CORRECTION = re.compile(r"Berichtigung(?:en)?")
+
+#: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
+TOP_TITLE_CHARS = 140
+
+
+def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """The heading of an agenda item as the parts the Protokoll prints: each a dict of
+    ``marker`` and ``content``, whose entries are paragraphs or, for a dash, a part.
+
+    Empty where the item is titled by its ``heading`` as it is: the report has no
+    ``heading_paragraphs`` (parsed before it held them), they do not add up to ``heading``,
+    or one short paragraph is the whole heading.
+    """
+    paragraphs = item.get("heading_paragraphs") or []
+    heading = derive.clean_text(item.get("heading"))
+    lines = validate_dip_protocol.heading_lines(paragraphs)
+    made = {id(line) for line in lines}  # by identity: two lines can be equal
+    if validate_dip_protocol.joined_heading(paragraphs) != heading:
+        return []
+    if len(heading) <= TOP_TITLE_CHARS and len(lines) == 1:
+        return []
+    parts: list[dict[str, Any]] = []
+    part: dict[str, Any] | None = None
+    entry: dict[str, Any] | None = None
+    part_column = entry_column = entries = 0
+    after_subject = after_reference = False
+    for paragraph in paragraphs:
+        if id(paragraph) not in made:
+            if "NaS" in paragraph["klasse"]:
+                # The opener of another item, which ``heading`` leaves out ("ZP 2 Beratung …"):
+                # its title follows, and must not stand under the item before it.
+                part = None
+            elif "Drs" in paragraph["klasse"] or _TOP_REFERENCE.match(derive.clean_text(paragraph["text"])):
+                after_reference = True
+            continue
+        subject = paragraph["klasse"] in {"T_fett", "T_E_fett"}
+        text = derive.clean_text(paragraph["text"])
+        match = _TOP_MARKER.match(text)
+        marker, dash, start = match["marker"].strip(), match["dash"], match.end()
+        if part and marker and subject and after_subject and not after_reference:
+            # "b)" printed bold right below "hier: a)" (19/68): a list inside the title, no item.
+            marker, dash, start = "", None, 0
+        reference = bool(_TOP_REFERENCE.match(text))
+        reading = bool(_TOP_READING.fullmatch(text))
+        apart = reading or bool(_TOP_CORRECTION.fullmatch(text))
+        # The tabs up to a text are its column in print. Wahlperiode 18 and 19 print
+        # almost none (0), 20 only some: there only a report leaves an entry, once it can
+        # be on several.
+        column = paragraph["text"].count("\t")
+        if part and not marker and not dash:
+            if entry and (
+                column < entry_column if column
+                else entries > 1 and (after_reference or not subject and _TOP_SAME_ITEM.match(text))
+            ):
+                entry = None
+            if (
+                0 < column < part_column
+                or apart
+                or (after_reference and not reference and not _TOP_SAME_ITEM.match(text))
+                or (after_subject and not subject and _TOP_NEW_ITEM.match(text))
+            ):
+                part = None
+        elif dash and not entries and after_reference and _TOP_NEW_ITEM.match(text[start:]):
+            # The first of several bills, after an item that has no dash of its own.
+            part = None
+        if marker or not part:
+            part, entry, entries = {"marker": marker, "content": []}, None, 0
+            part_column = column - bool(dash) if marker else 0
+            parts.append(part)
+        if dash:
+            entry, entry_column, entries = {"marker": dash, "content": []}, column, entries + 1
+            part["content"].append(entry)
+        (entry or part)["content"].append({
+            "subject": subject and not reference and not apart,
+            "text": text[start:],
+        })
+        # The next item can follow a reading as it follows a Drucksache.
+        after_subject, after_reference = subject, reference or reading
+    return parts
+
+
+def render_top_parts(parts: list[dict[str, Any]]) -> str:
+    """``top_parts`` as markup. Every marker is text, so print and copying keep the wording whole."""
+    cells = []
+    for part in parts:
+        content = "".join(
+            render_top_parts([entry]) if "content" in entry
+            else (f'<p class="top-subject">{esc(entry["text"])}</p>' if entry["subject"] else f'<p>{esc(entry["text"])}</p>')
+            for entry in part["content"]
+        )
+        marker = f'<span class="top-marker">{esc(part["marker"])}</span>' if part["marker"] else ""
+        cells.append(f'{marker}<div class="top-part">{content}</div>')
+    return f'<div class="top-parts">{"".join(cells)}</div>'
 
 
 def topic_identity(item: dict[str, Any]) -> dict[str, Any]:
@@ -2663,6 +2807,7 @@ def week_topic_rows(
                         "href": f"{dossier_href}#top-{source_index(item.get('index'))}",
                         "datum": protocol.get("datum"),
                         "index": source_index(item.get("index")),
+                        "top_id": item.get("top_id"),
                     }
                 )
                 continue
@@ -2755,7 +2900,7 @@ def render_delta(value: float | None, unit: str = "%", digits: int = 1) -> str:
 
 
 #: The sparkline's accessible name, pointing to the table render_sparkline_table() builds.
-SPARKLINE_LABEL = ("Reden je Woche mit Sitzung als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
+SPARKLINE_LABEL = ("Reden je Woche mit Dossier als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
                    "unter dem Diagramm.")
 
 
@@ -2811,10 +2956,10 @@ def render_sparkline_table(points: list[dict[str, Any]]) -> str:
             cells += (f'<td class="num">{esc(_sparkline_missing_cell(point))}</td>'
                       f'<td>{esc(", ".join(point["cut_sittings"]) or "–")}</td>')
         rows.append(f"<tr>{cells}</tr>")
-    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")})'
+    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Dossier", "Wochen mit Dossier")})'
     return (f'<details class="spark-table"><summary>{esc(summary)}</summary>'
             '<div class="spark-table-scroll" tabindex="0" role="region" aria-label="Verlauf als Tabelle">'
-            f'<table aria-label="Reden je Woche mit Sitzung"><thead><tr>{head}</tr></thead>'
+            f'<table aria-label="Reden je Woche mit Dossier"><thead><tr>{head}</tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
@@ -3414,12 +3559,12 @@ def render_session_llm_summary(
     for item in visible_items:
         stats = stats_by_index[item["index"]]
         summary = item.get("llm_summary") or {}
+        label, title = listed_label_and_title(item)
+        jump = f'<a class="top-jump" href="#top-{esc(source_index(item.get("index")))}">{esc(label or title)}</a>'
+        head = f"{jump}<h3>{esc(short(title, 120))}</h3>" if label else f"<h3>{jump}</h3>"
         rows.append(
             '<article class="session-summary-item">'
-            '<div class="session-summary-item-head">'
-            f'<a class="top-jump" href="#top-{esc(source_index(item.get("index")))}">{esc(item.get("top_id"))}</a>'
-            f"<h3>{esc(short(item.get('heading'), 120))}</h3>"
-            "</div>"
+            f'<div class="session-summary-item-head">{head}</div>'
             f"<p>{esc(summary.get('text'))}</p>"
             f'<div class="session-summary-sources">{render_receipts(item, stats, summary, pdf_url=pdf_url)}</div>'
             "</article>"
@@ -3580,6 +3725,7 @@ def render_html(
     for review in vote_links.reviewed_links(report, skip_unfit=vote_links.predates_inputs(report))[1]:
         link_reviews.setdefault(review.entry.vote_id, []).append(review)
     votes_component_ctx["link_reviews"] = link_reviews
+    item_keys = agenda_keys(items)
     stats_by_index = {item["index"]: item_stats(item, protocol) for item in items}
     # Each TOP's Drucksachen once: its section lists them, the header counts them.
     documents_by_index = {item["index"]: top_documents(item) for item in items}
@@ -3595,19 +3741,21 @@ def render_html(
         speech_share = percent(stats["speech_count"], total_speeches)
         text_share = percent(stats["total_chars"], total_chars)
         normalized_heading = " ".join(str(item.get("heading") or "").split())
-        heading_topic = strip_heading_boilerplate(normalized_heading)
+        label, title = listed_label_and_title(item)
+        if normalized_heading:  # the row's tooltip has the whole heading, but no label
+            title = short(strip_heading_boilerplate(normalized_heading), 78)
         heading_title = f' title="{esc(normalized_heading)}"' if normalized_heading else ""
         attention_rows.append(
             '<a class="attention-row" href="#top-{index}"{heading_title}>'
-            '<span class="row-top">{top}</span>'
+            '{top}'
             '<span class="row-title">{title}</span>'
             '<span class="mini-bars" title="Türkis: Anteil an allen Reden dieser Sitzung. Ocker: Anteil am extrahierten Redetext."><i style="width:{speech_share:.2f}%"></i><b style="width:{text_share:.2f}%"></b></span>'
             '<span class="row-metric">{speeches} Reden · {speech_share_label} der Sitzung</span>'
             "</a>".format(
                 index=esc(source_index(item["index"])),
                 heading_title=heading_title,
-                top=esc(item.get("top_id")),
-                title=esc(short(heading_topic, 78)),
+                top=f'<span class="row-top">{esc(label)}</span>' if label else "",
+                title=esc(title),
                 speech_share=speech_share,
                 text_share=text_share,
                 speech_share_label=format_percent(speech_share),
@@ -3714,9 +3862,11 @@ def render_html(
             top_bars = '<p class="top-contributions">Keine Reden in dieser Sitzung, daher kein Rede- und kein Textanteil.</p>'
         # An item with no heading (such as "Zur Geschäftsordnung") is titled by its label,
         # which then leaves the eyebrow; the index is the file's position, not the
-        # Bundestag's number, so it is never shown.
+        # Bundestag's number, so it is never shown. A heading laid out in parts below
+        # is titled by the label too.
         top_label = str(item.get("top_id") or "").strip()
-        if str(item.get("heading") or "").strip():
+        heading_parts = top_parts(item)
+        if str(item.get("heading") or "").strip() and not heading_parts:
             top_title = item["heading"]
             top_eyebrow = " · ".join(part for part in (top_label, page_range_text(item)) if part)
         else:
@@ -3730,6 +3880,7 @@ def render_html(
                   <span class="eyebrow">{esc(top_eyebrow)}</span>
                   {back_to_rank}
                   <h2>{esc(top_title)}</h2>
+                  {render_top_parts(heading_parts) if heading_parts else ""}
                   {render_politikfeld_tags(item_politikfelder[item_position][0])}
                 </div>
                 <div class="score">
@@ -3741,7 +3892,7 @@ def render_html(
               {render_top_contributions(item)}
               {render_top_withheld(item, protocol)}
               {render_withheld_contributions(item, protocol)}
-              {render_contribution_details(item, protocol, mp_lookup)}
+              {render_contribution_details(item, protocol, item_keys[item_position], mp_lookup)}
               {top_bars}
               <div class="party-block">
                 {render_party_stack(stats['party_counts'], party_total)}
@@ -3802,7 +3953,7 @@ def render_html(
     sitting_contributions_html = (
         '<section class="top-card"><h2>Beiträge ohne gesicherte TOP-Zuordnung</h2>'
         + render_top_contributions(report) + render_withheld_contributions(report, protocol)
-        + render_contribution_details(report, protocol, mp_lookup) + '</section>'
+        + render_contribution_details(report, protocol, None, mp_lookup) + '</section>'
         if report.get("xml_contributions") or report.get("xml_withheld_contributions") else ""
     )
     protocol_dev_sections = (
@@ -4209,6 +4360,25 @@ def render_html(
       align-items:start;
     }}
     h2 {{ margin:5px 0 0; font-size:21px; line-height:1.25; }}
+    /* A heading in the paragraphs the Protokoll prints (DESIGN.md "Tagesordnungspunkt wording").
+       All markers of one level share a column, so the texts of a) and b) start on one line. */
+    .top-parts {{
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      gap:16px 8px;
+      max-width:68ch;
+      font-size:1.0625rem;
+      line-height:1.6;
+      overflow-wrap:anywhere;
+      -webkit-hyphens:auto;
+      hyphens:auto;
+      hyphenate-limit-chars:12 5 5;
+    }}
+    h2 + .top-parts {{ margin-block:8px; }}
+    .top-part {{ display:grid; grid-template-columns:minmax(0,1fr); gap:4px; grid-column:1 / -1; }}
+    .top-marker + .top-part {{ grid-column:2; }}
+    .top-part p {{ margin:0; }}
+    .top-subject {{ font-weight:600; }}
     h3 {{ margin:0 0 10px; font-size:13px; text-transform:uppercase; color:var(--muted); letter-spacing:.04em; }}
     .score {{
       text-align:right;

@@ -90,6 +90,13 @@ def clean_text(value: Any) -> str:
     return protocol_text.collapse_whitespace(str(value if value is not None else ""))
 
 
+def clamp_text(value: str, limit: int) -> str:
+    value = clean_text(value)
+    if len(value) <= limit:
+        return value
+    return value[: limit - 1].rstrip() + "…"
+
+
 def vote_member_key(vote_id: Any, member: Mapping[str, Any]) -> str | None:
     """Stable occurrence key for one member row in a roll-call vote."""
     vote_id_clean = clean_text(vote_id) or None
@@ -111,9 +118,9 @@ def is_mdb_funktion(funktion: Any) -> bool:
     listed Bundesrat members as MdBs (151 for WP 21 on 2026-10-30).
 
     DIP's ``funktion`` is the current office only, so an MdB who is also
-    Parl. Staatssekretär or Bundesminister does not carry "MdB" here (TODOS.md,
-    "List MdBs in a government office"). DIP gives no Mandat end date: an MdB
-    who left during the Wahlperiode still counts."""
+    Parl. Staatssekretär or Bundesminister does not carry "MdB" here, and it gives
+    no Mandat end date: an MdB who left during the Wahlperiode still counts. Who
+    sits today is therefore read elsewhere (``build_site._current_members``)."""
     return "MdB" in {str(value).strip() for value in funktion or []}
 
 
@@ -667,10 +674,42 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
     return procedures, lead
 
 
+def is_gesetzgebung(position: Mapping[str, Any]) -> bool:
+    """Whether a Vorgangsposition belongs to a Gesetzgebung, the only legislation
+    (CONTEXT.md): DIP's Vorgangstyp says so. An Entschließungsantrag or Antrag
+    that accompanies one is its own Vorgang, and a Rechtsverordnung is none even
+    when the Bundestag must consent to it. A keyword test would also keep
+    anything mentioning "Grundgesetz" or "gesetzliche Krankenversicherung"."""
+    return str(position.get("vorgangstyp") or "") == "Gesetzgebung"
+
+
 #: DIP's Vorgangstyp of an Entschließungsantrag. It is an unselbständige Vorlage
 #: (§ 75 Abs. 2 Buchstabe c GOBT): moved to a Gesetzentwurf, a Regierungserklärung
 #: or the like, and debated with it, so it does not make a second subject.
 ENTSCHLIESSUNGSANTRAG = "Entschließungsantrag BT"
+
+
+_INFLECTION_RE = re.compile(r"(?:e[mnrs]?|n|s)$")
+_ON_A_GESETZ_RE = re.compile(r"Entschließungsantrag (?:zum (?:\w+ )?Gesetz|zur dritten Beratung des (?:\w+ )?Gesetzes)\b")
+
+
+def entschliessungsantrag_laws(position: Mapping[str, Any]) -> set[str]:
+    """The Vorgang ids of the Gesetzgebungen an Entschließungsantrag is on, from its
+    raw Vorgangsposition. ``mitberaten`` alone does not say: it names every Vorgang
+    of the debate, rival bills included. DIP's title does ("Entschließungsantrag zum
+    Zweiten Gesetz zur …"), compared without inflection. Of two titles it holds, one
+    inside the other, the longer counts; rival bills of one title leave it open. A
+    Gesetz renamed since goes by another title: the only one of the debate is meant
+    when the Antrag is on a Gesetz at all (60319, voted on as 5. SGB XI-ÄndG)."""
+    def words(title: Any) -> str:
+        return f" {' '.join(_INFLECTION_RE.sub('', word) for word in re.findall(r'\w+', str(title or '').casefold()))} "
+
+    title = words(position.get("titel"))
+    laws = {str(law["id"]): words(law.get("titel")) for law in position.get("mitberaten") or [] if law.get("id") and is_gesetzgebung(law)}
+    named = {law for law, name in laws.items() if name.strip() and name in title}
+    if not named and len(laws) == 1 and _ON_A_GESETZ_RE.match(clean_text(position.get("titel"))):
+        return set(laws)
+    return {law for law in named if not any(laws[law] in laws[other] for other in named - {law})}
 
 
 def debated_vorgang(item: Mapping[str, Any]) -> str | None:
@@ -687,6 +726,13 @@ def debated_vorgang(item: Mapping[str, Any]) -> str | None:
 
 #: A Drucksache number's shape, e.g. "21/6561" (ASCII digits, like stable_ids).
 DOCUMENT_NUMBER_RE = re.compile(r"\b[0-9]{1,2}/[0-9]{1,6}\b")
+#: Its shape on the vote pages of bundestag.de, in the chair's announcements and in
+#: DIP's decisions on a vote. Unlike ``DOCUMENT_NUMBER_RE`` (Plenarprotokoll headings of
+#: every Wahlperiode) the Wahlperiode has two digits: bundestag.de lists namentliche
+#: Abstimmungen from WP 17 and structured XML starts at WP 18, so "2/3-Mehrheit" or
+#: "3/4" is never a Drucksache here and must neither join a vote's documents nor read
+#: as the "different document" that refuses an official outcome.
+VOTE_DOCUMENT_NUMBER_RE = re.compile(r"\b[1-9][0-9]/[0-9]{1,6}\b")
 
 
 def is_bundestag_xml_url(url: Any) -> bool:

@@ -17,13 +17,16 @@ from . import BaseComponent, REGISTRY
 
 
 RESULT_BADGE_LABELS = {"accepted": "Angenommen", "rejected": "Abgelehnt"}
-# Only bundestag.de's own Beschluss wording is official; anything else is our
-# yes>no rule, which misreads Beschlussempfehlungen and qualified-majority votes,
-# so the reader sees which one a badge is.
+# Where a result comes from (``votes.result_source``): bundestag.de's own Beschluss
+# wording, the decision DIP records on the ballot, or our yes>no rule, which knows
+# no other majority. The reader sees which one it is; only the last is computed.
 RESULT_SOURCE_NOTES = {
     "official": "Laut Beschluss auf bundestag.de",
+    "dip": "Laut DIP, dem Dokumentations- und Informationssystem für Parlamentsmaterialien",
     "derived": "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis gefunden",
 }
+#: The same in the lead sentence. A result without one of the recorded sources is computed.
+RESULT_SOURCE_LEADS = {"official": "laut Beschluss auf bundestag.de", "dip": "laut DIP"}
 
 
 def result_badge_label(result_raw: Any) -> str | None:
@@ -59,10 +62,10 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     subject = _badge_subject(vote)
     if subject:
         label = f"{subject}: {label}"
-    if result_source == "official":
+    if result_source in RESULT_SOURCE_LEADS:
         return (
             f'<span class="vote-result vote-result-{html.esc(result_raw)}"'
-            f' title="{html.esc(RESULT_SOURCE_NOTES["official"])}">{html.esc(label)}</span>'
+            f' title="{html.esc(RESULT_SOURCE_NOTES[result_source])}">{html.esc(label)}</span>'
         )
     return (
         f'<span class="vote-result vote-result-{html.esc(result_raw)} vote-result-derived"'
@@ -273,10 +276,7 @@ def render_vote_lead(vote: Mapping[str, Any], report: Mapping[str, Any], site_pr
             result = f"Die Vorlage wurde {label}"
         else:
             result = f"Das verzeichnete Ergebnis lautet: {label}"
-        if vote.get("result_source") != "official":
-            result += " (aus den Stimmenzahlen berechnet)"
-        else:
-            result += " (laut Beschluss auf bundestag.de)"
+        result += f" ({RESULT_SOURCE_LEADS.get(vote.get('result_source'), 'aus den Stimmenzahlen berechnet')})"
     else:
         if vote.get("inverted"):
             inverted_note = " Die Empfehlung lautete, den Antrag abzulehnen."
@@ -829,6 +829,42 @@ def stored_votes(conn: Any) -> list[StoredVote]:
             document_number=row["document_number"],
         ))
     return result
+
+
+@dataclass(frozen=True)
+class LinkedVotes:
+    """What the pages of a Vorgang read of the stored votes. ``votes``: vote id ->
+    the fields a list row and ``render_result_badge`` need, with the sitting's
+    ``protocol_number``. ``of_vorgang``: Vorgang id -> the votes
+    ``vote_proceedings`` gives it. ``of_item``: (protocol id, ``item_index``) ->
+    the votes linked to that TOP."""
+
+    votes: Mapping[str, dict[str, Any]] = field(default_factory=dict)
+    of_vorgang: Mapping[str, list[str]] = field(default_factory=dict)
+    of_item: Mapping[tuple[str, int], list[str]] = field(default_factory=dict)
+
+
+def linked_votes(conn: Any) -> LinkedVotes:
+    votes = {}
+    for row in conn.execute(
+        "SELECT v.id, v.date, v.title, v.description, v.result_source, v.result_scope, v.procedure_type, v.inverted, "
+        "v.application_result, p.document_number FROM votes v LEFT JOIN protocols p ON p.id = v.protocol_id"
+    ):
+        votes[row["id"]] = {
+            **{key: row[key] for key in ("id", "date", "title", "description", "result_source", "result_scope",
+                                         "procedure_type", "application_result")},
+            "inverted": None if row["inverted"] is None else bool(row["inverted"]),
+            "protocol_number": row["document_number"],
+        }
+    of_vorgang: dict[str, list[str]] = {}
+    for vote_id, vorgang_id in conn.execute("SELECT vote_id, proceeding_id FROM vote_proceedings"):
+        of_vorgang.setdefault(vorgang_id, []).append(vote_id)
+    of_item: dict[tuple[str, int], list[str]] = {}
+    for vote_id, protocol_id, item_index in conn.execute(
+        "SELECT aiv.vote_id, ai.protocol_id, ai.item_index FROM agenda_item_votes aiv JOIN agenda_items ai ON ai.id = aiv.agenda_item_id"
+    ):
+        of_item.setdefault((protocol_id, item_index), []).append(vote_id)
+    return LinkedVotes(votes, of_vorgang, of_item)
 
 
 class VotesComponent(BaseComponent):

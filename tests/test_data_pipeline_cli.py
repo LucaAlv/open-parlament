@@ -198,6 +198,10 @@ class OperatorFileTests(unittest.TestCase):
             # /gstack-review 2026-11-01: these three ended in a traceback.
             ("lone surrogate", b'{"name": "Erika\\ud800"}', "name contains a control character"),
             ("nested too deeply", b"[" * 50_000, "nested too deeply"),
+            # The page's link check refuses these too; the operator must hear it here, not in a traceback.
+            ("empty credentials in URL", {"supervisory_authority": {"url": "https://@lfd.example.org/"}}, "must be an https:// URL"),
+            ("URL with an impossible port", {"hosting": {"privacy_url": "https://h.example.org:99999/ds"}}, "hosting.privacy_url must be an https:// URL"),
+            ("URL with a backslash", {"hosting": {"privacy_url": "https://h.example.org\\ds"}}, "hosting.privacy_url must be an https:// URL"),
             ("unparseable URL host", {"hosting": {"privacy_url": "https://[::1"}}, "hosting.privacy_url must be an https:// URL"),
         ]
         for label, content, fragment in cases:
@@ -791,7 +795,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
         self.assertNotIn("Datenbank erkunden", with_page)
         self.assertRegex(with_page, r'<li><h3><a href="database.html">Daten</a></h3>')
         # Value: protects=the landing card counts the recipes the Daten page runs ("sechs geprüfte SQL-Abfragen" for six); fails_when=the card's count word is hard-coded again and stays "fünf" after a recipe is added; why_new=the Daten page test counts its own eyebrow, nothing read the landing card's number; seam=none; no_claim=German wording beyond the count word
-        word = {5: "fünf", 6: "sechs", 7: "sieben", 8: "acht"}[len(b.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(b.RECIPES)]
         self.assertIn(f"{word} geprüfte SQL-Abfragen", with_page)
 
         # The global header nav always links to database.html regardless (a

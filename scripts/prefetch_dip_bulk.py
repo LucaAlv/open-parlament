@@ -42,7 +42,6 @@ import dip_cache
 import facts
 import validate_dip_protocol as dip
 
-STAGING_DIRNAME = "dip-bulk"
 #: The build's backfill pace (build_site.BACKFILL_SLEEP_SECONDS).
 SLEEP_SECONDS = 2.0
 #: Fields of a person record that change without the person changing.
@@ -158,7 +157,7 @@ def month_chunks(first: date, last: date) -> list[tuple[str | None, str | None]]
 
 
 def staging_dir(output_dir: Path, wahlperiode: int) -> Path:
-    return output_dir / "data" / STAGING_DIRNAME / f"wp{wahlperiode}"
+    return output_dir / "data" / dip_cache.BULK_DIRNAME / f"wp{wahlperiode}"
 
 
 def _chunk_path(output_dir: Path, wahlperiode: int, chunk: tuple[str | None, str | None]) -> Path:
@@ -282,7 +281,7 @@ def _merge_vorgaenge(
     dip.write_text_atomic(staging_dir(output_dir, wahlperiode) / "vorgaenge.json",
                           json.dumps(sorted(grouped), ensure_ascii=False) + "\n")
     elsewhere: set[str] = set()
-    for other in (output_dir / "data" / STAGING_DIRNAME).glob("wp*/vorgaenge.json"):
+    for other in (output_dir / "data" / dip_cache.BULK_DIRNAME).glob("wp*/vorgaenge.json"):
         if other.parent.name != f"wp{wahlperiode}":
             try:
                 elsewhere.update(map(str, json.loads(other.read_text(encoding="utf-8"))))

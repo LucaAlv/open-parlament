@@ -70,7 +70,7 @@ import _support  # noqa: F401
 import derive
 import facts
 import persist_store as pulse_store
-from stable_ids import stable_key, synthetic_rede_id
+from stable_ids import AgendaKey, agenda_occurrence_id, stable_key, synthetic_rede_id
 
 
 def catalog_for(sittings: list[dict[str, str]], *, authoritative: bool = True) -> facts.SittingCatalog:
@@ -195,7 +195,7 @@ def seed_weeks(
                         VALUES (?, ?, ?, ?, ?, ?, 'A', ?, ?)
                         """,
                         (
-                            stable_key("agenda", protocol_id, item_index), protocol_id,
+                            agenda_occurrence_id(protocol_id, AgendaKey(f"T{item_index}", 1)), protocol_id,
                             item_index,
                             f"T{item_index}",
                             item.get("heading"),
@@ -204,7 +204,7 @@ def seed_weeks(
                             now,
                         ),
                     )
-                    agenda_item_id = stable_key("agenda", protocol_id, item_index)
+                    agenda_item_id = agenda_occurrence_id(protocol_id, AgendaKey(f"T{item_index}", 1))
                     agenda_item_ids.append(agenda_item_id)
                     if item.get("proceeding_title"):
                         # "proceeding_id" lets two items in different protocols
@@ -228,21 +228,24 @@ def seed_weeks(
                             )
                             conn.execute(
                                 """
-                                INSERT INTO proceeding_positions(id, proceeding_id, agenda_item_id,
+                                INSERT INTO proceeding_positions(id, proceeding_id,
                                                                  proceeding_type, title, mitberaten_json,
                                                                  created_at, updated_at)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
                                 """,
                                 (
-                                    str(9000000 + index * 10000 + item_index * 10 + offset),
+                                    position_id := str(9000000 + index * 10000 + item_index * 10 + offset),
                                     proceeding_id,
-                                    agenda_item_id,
                                     proceeding_type,
                                     title,
                                     json.dumps(item.get("mitberaten", []) if offset == 0 else []),
                                     now,
                                     now,
                                 ),
+                            )
+                            conn.execute(
+                                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?)",
+                                (agenda_item_id, position_id, offset + 1),
                             )
 
                 speaker = spec.get("speaker", DEFAULT_SPEAKER)

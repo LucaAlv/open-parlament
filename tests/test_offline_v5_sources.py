@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 import _support
 import build_site as build
 import validate_dip_protocol as dip
-from stable_ids import contribution_occurrence_id
+from stable_ids import AgendaKey, contribution_occurrence_id
 
 
 FIXTURES = _support.FIXTURES / "offline-v5"
@@ -210,9 +210,9 @@ class OfflineV5SourceTests(unittest.TestCase):
                         assert_whole_source_paragraphs(self, unit["paragraphs"], unit_turns(sitting, agenda, source_id, marker))
                         assert_counts(self, unit)
                         occurrence_id = contribution_occurrence_id(
-                            f"offline-v5:{sitting}", agenda["index"], unit["sequence"], unit["rede_id"])
+                            f"offline-v5:{sitting}", AgendaKey(agenda["top_id"], 1), unit["sequence"], unit["rede_id"])
                         self.assertEqual(occurrence_id, contribution_occurrence_id(
-                            f"offline-v5:{sitting}", agenda["index"], unit["sequence"], f"nested:{source_id}:{marker}"))
+                            f"offline-v5:{sitting}", AgendaKey(agenda["top_id"], 1), unit["sequence"], f"nested:{source_id}:{marker}"))
                         self.assertNotIn(occurrence_id, seen_occurrences)
                         seen_occurrences.add(occurrence_id)
                     else:
@@ -233,9 +233,9 @@ class OfflineV5SourceTests(unittest.TestCase):
             native = source_markers(sitting, reply_id)[0]["paragraphs"]
             assert_whole_source_paragraphs(self, reply["paragraphs"], [*prefix_turns, native])
             assert_counts(self, reply)
-            occurrence_id = contribution_occurrence_id(f"offline-v5:{sitting}", item["index"], reply["sequence"], reply_id)
+            occurrence_id = contribution_occurrence_id(f"offline-v5:{sitting}", AgendaKey(item["top_id"], 1), reply["sequence"], reply_id)
             self.assertEqual(occurrence_id,
-                             contribution_occurrence_id(f"offline-v5:{sitting}", item["index"], reply["sequence"], reply["rede_id"]))
+                             contribution_occurrence_id(f"offline-v5:{sitting}", AgendaKey(item["top_id"], 1), reply["sequence"], reply["rede_id"]))
 
     def test_brandner_procedural_exchange_and_froemming_resume_match_raw_paragraphs(self):
         parsed = parse_sitting("21-43")
@@ -300,7 +300,7 @@ class OfflineV5SourceTests(unittest.TestCase):
 
         def occurrence_ids(item):
             return [contribution_occurrence_id(
-                protocol["id"], item["index"], unit["sequence"], unit.get("rede_id"))
+                protocol["id"], AgendaKey(item["top_id"], 1), unit["sequence"], unit.get("rede_id"))
                 for unit in item["xml_contributions"]]
 
         self.assertEqual(occurrence_ids(original_reparsed), occurrence_ids(original_fresh))
@@ -375,7 +375,7 @@ class OfflineV5SourceTests(unittest.TestCase):
                 assert_whole_source_paragraphs(self, unit["paragraphs"], unit_turns(sitting, item, source_id, marker))
                 assert_counts(self, unit)
                 occurrence_id = contribution_occurrence_id(
-                    f"offline-v5:{sitting}", item["index"], unit["sequence"], unit["rede_id"])
+                    f"offline-v5:{sitting}", AgendaKey(item["top_id"], 1), unit["sequence"], unit["rede_id"])
                 self.assertEqual(unit["rede_id"], f"nested:{source_id}:{marker}")
                 self.assertNotIn(occurrence_id, seen_occurrences)
                 seen_occurrences.add(occurrence_id)
@@ -447,9 +447,9 @@ class OfflineV5SourceTests(unittest.TestCase):
             self.assertEqual(target(reparsed)["xml_turn_diagnostics"], fresh_item["xml_turn_diagnostics"])
             self.assertEqual(reparsed_item["xml_speakers"], fresh_item["xml_speakers"])
             self.assertEqual(reparsed_item["xml_contributions"], fresh_item["xml_contributions"])
-            ids = [contribution_occurrence_id(protocol_id, fresh_item["index"], unit["sequence"], unit.get("rede_id"))
+            ids = [contribution_occurrence_id(protocol_id, AgendaKey(fresh_item["top_id"], 1), unit["sequence"], unit.get("rede_id"))
                    for unit in fresh_item["xml_contributions"]]
-            reparsed_ids = [contribution_occurrence_id(protocol_id, reparsed_item["index"], unit["sequence"], unit.get("rede_id"))
+            reparsed_ids = [contribution_occurrence_id(protocol_id, AgendaKey(reparsed_item["top_id"], 1), unit["sequence"], unit.get("rede_id"))
                             for unit in reparsed_item["xml_contributions"]]
             self.assertEqual(reparsed_ids, ids)
             self.assertEqual(len(ids), len(set(ids)))

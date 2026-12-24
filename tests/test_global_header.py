@@ -5,6 +5,7 @@ import unittest
 
 import _support  # noqa: F401
 from _support import split_media_screen
+import build_site
 import render_html as pulse_html
 
 
@@ -31,6 +32,28 @@ class GlobalHeaderTests(unittest.TestCase):
                 self.assertTrue(blocks)
                 self.assertIn('[data-theme="dark"]', "".join(blocks))
                 self.assertNotIn('[data-theme="dark"]', rest)
+
+    # Value: protects=a page read in the dark theme prints in the light theme's colours, its own rules included; fails_when=a [data-theme="dark"] rule in the page's <style> stands outside an @media screen block; why_new=chips, tiles and borders of Abgeordnete and Sitzungen printed in dark-theme colours; seam=none; no_claim=site.css, the shared rules
+    def test_page_local_dark_rules_are_screen_only(self) -> None:
+        for name, markup in (
+            ("Abgeordnete", build_site.render_abgeordnete_index([])),
+            ("Personenseite", build_site.render_abgeordnete_detail({"name": "Ada Example"})),
+            ("Sitzungen", build_site.render_overview([], [])),
+            ("Quellen", build_site.render_sources_page([])),
+            ("Start", build_site.render_landing_page([])),
+            ("Dossier", pulse_html.render_html({"protocol": {}, "agenda_items": []})),
+        ):
+            with self.subTest(name):
+                rest, blocks = split_media_screen("".join(re.findall(r"<style>(.*?)</style>", markup, re.S)))
+                self.assertTrue(blocks)
+                self.assertNotIn('[data-theme="dark"]', rest)
+
+    # Value: protects=the Angenommen/Abgelehnt pill stays readable where the browser prints no backgrounds; fails_when=print keeps white text on the fill, or a pill loses its outline or its colour; why_new=both filled pills vanished on paper; seam=VOTE_RESULT_BADGE_CSS
+    def test_filled_result_pills_print_as_outlines(self) -> None:
+        printed = pulse_html.VOTE_RESULT_BADGE_CSS.split("@media print {", 1)[1]
+        self.assertRegex(printed, r"\.vote-result \{ background:transparent; border:1px solid currentColor; padding:1px 7px; \}")
+        self.assertIn(".vote-result-accepted { color:#0f766e; }", printed)
+        self.assertIn(".vote-result-rejected { color:#b91c1c; }", printed)
 
     def test_shared_link_states_use_teal_and_visible_focus(self) -> None:
         css = pulse_html.global_header_styles()

@@ -60,6 +60,29 @@
         }
       }
     },
+    "agenda_item_positions": {
+      "meaning": "Verknüpfungen zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, eine Zeile je Tagesordnungspunkt und Position.",
+      "columns": {
+        "agenda_item_id": {
+          "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
+          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
+          "source": "Projektschlüssel des über die Protokollseiten und den Titel oder eine Drucksache zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "proceeding_position_id": {
+          "meaning": "Kennung der DIP-Vorgangsposition. Dieselbe Position kann unter mehreren Tagesordnungspunkten einer Sitzung stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+          "unit": "DIP-Vorgangspositionskennung als Text.",
+          "source": "DIP-API-Feld id der Vorgangsposition; keine neu ausgestellte Projektkennung.",
+          "license": "dip"
+        },
+        "rank": {
+          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort.",
+          "unit": "Ganzzahliger Rang ab 1, aufsteigend in Quellreihenfolge.",
+          "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
+          "license": "eigene-metadaten-zuordnung"
+        }
+      }
+    },
     "agenda_item_politikfelder": {
       "meaning": "Abgeleitete Politikfeldzuordnungen zu Tagesordnungspunkten.",
       "columns": {
@@ -124,7 +147,7 @@
         "id": {
           "meaning": "Projektkennung dieses Tagesordnungspunkts.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
-          "source": "Projektseitiger Schlüssel aus Protokollkennung und TOP-Reihenfolge.",
+          "source": "Projektseitiger Schlüssel aus Protokollkennung, TOP-Kennung (top_id) und der Stelle unter den Tagesordnungspunkten der Sitzung mit derselben TOP-Kennung.",
           "license": "eigene-metadaten"
         },
         "protocol_id": {
@@ -152,27 +175,27 @@
           "license": "dip"
         },
         "page_start": {
-          "meaning": "Kleinste im XML für native Wortmeldungen dieses TOPs gefundene Quellseite; keine vollständige inhaltliche TOP-Grenze.",
+          "meaning": "Kleinste Seite, auf der eine native Wortmeldung dieses TOPs beginnt; keine vollständige inhaltliche TOP-Grenze.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: kleinste Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis.",
+          "source": "Plenarprotokoll-XML: kleinste Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
           "license": "dip"
         },
         "page_start_quadrant": {
-          "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern das XML ihn markiert.",
+          "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Quadrant des Seitenverweises, der page_start liefert.",
+          "source": "Quadrant der Stelle, die page_start liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
         "page_end": {
-          "meaning": "Größte im XML für native Wortmeldungen dieses TOPs gefundene Quellseite; ohne Seitenbeleg NULL.",
+          "meaning": "Größte Seite, auf der eine native Wortmeldung dieses TOPs beginnt; ohne Seitenbeleg NULL.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis.",
+          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
           "license": "dip"
         },
         "page_end_quadrant": {
-          "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern das XML ihn markiert.",
+          "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Quadrant des Seitenverweises, der page_end liefert.",
+          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
         "created_at": {
@@ -193,7 +216,7 @@
       "meaning": "Erfasste Beiträge, die keine Rede sind, etwa Kurzinterventionen und Fragen/Antworten.",
       "columns": {
         "id": {
-          "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Markeridentität.",
+          "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Rede-/Markerkennung (rede_id); ohne rede_id (Fragestunde) aus Protokoll, Tagesordnungspunkt und sequence.",
           "unit": "Projekt- oder Quellkennung als Text (Bedeutung des konkreten Schlüssels siehe Feldbeschreibung).",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
@@ -261,7 +284,7 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page). Bei fünf Beiträgen die amtliche PDF (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "char_count": {
@@ -353,19 +376,19 @@
           "license": "dip"
         },
         "document_type": {
-          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei nur aus Protokoll-XML oder Abstimmungsliste bekannten Nummern.",
+          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei Nummern, die nur aus Protokoll-XML oder Abstimmungsliste bekannt sind und zu denen auch die DIP-Liste der Drucksachen keinen eindeutigen Typ nennt.",
           "unit": "DIP-Drucksachentyp als Text.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "date": {
-          "meaning": "Datum der Drucksache laut DIP-API; bei nur aus Nummer oder XML-Verweis bekannten Dokumenten kann es fehlen.",
+          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen eines nennen.",
           "unit": "Kalenderdatum YYYY-MM-DD.",
           "source": "DIP-API: date aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "title": {
-          "meaning": "Titel, unter dem die Bundestags-/Bundesratsdrucksache geführt wird.",
+          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste einer nur aus Protokoll-XML oder Abstimmungsliste bekannten Drucksache mehrere Titel gibt.",
           "unit": "Drucksachentitel als Text.",
           "source": "DIP-API: title aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -795,7 +818,7 @@
       }
     },
     "proceeding_positions": {
-      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs.",
+      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs. Positionen einer Gesetzgebung stehen hier auch ohne Zeile in agenda_item_positions: Ihnen ist kein Tagesordnungspunkt zugeordnet, die zugehörigen Reden sind also nicht bekannt.",
       "columns": {
         "id": {
           "meaning": "Unveränderte DIP-API-Kennung der Vorgangsposition.",
@@ -808,12 +831,6 @@
           "unit": "DIP-Vorgangskennung als Text.",
           "source": "DIP-API: proceeding_id aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
-        },
-        "agenda_item_id": {
-          "meaning": "Kennung des Tagesordnungspunkts, auf dem diese Vorgangsposition behandelt wurde; wird beim Speichern immer gesetzt.",
-          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des über Dokumentnummer und Vorgang zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
-          "license": "eigene-metadaten-zuordnung"
         },
         "position_type": {
           "meaning": "Art der Beziehung/Position dieses Eintrags im Vorgang.",
@@ -923,7 +940,7 @@
           "license": "dip"
         },
         "sachgebiet": {
-          "meaning": "Unveränderte DIP-Sachgebietsliste aus dem zwischengespeicherten Vorgang, nur für Vorgänge mit einer Position in einem gespeicherten Tagesordnungspunkt; leere JSON-Liste, wenn der Cache für diesen Vorgang kein Sachgebiet hat; NULL, wenn der Vorgang nicht im Cache steht oder nur über eine Abstimmung oder eine verknüpfte Drucksache in den Store kam.",
+          "meaning": "Unveränderte DIP-Sachgebietsliste aus dem zwischengespeicherten Vorgang, nur für Vorgänge mit einer gespeicherten Vorgangsposition (proceeding_positions); leere JSON-Liste, wenn der Cache für diesen Vorgang kein Sachgebiet hat; NULL, wenn der Vorgang nicht im Cache steht oder nur über eine Abstimmung oder eine verknüpfte Drucksache in den Store kam.",
           "unit": "JSON-Text einer Liste von Sachgebietsbezeichnungen oder NULL.",
           "source": "DIP-API: sachgebiet aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -1229,7 +1246,7 @@
           "license": "dip"
         },
         "sequence": {
-          "meaning": "Stelle der Rede unter den <rede>-Elementen des Tagesordnungspunkts (nachdem eingebettete Reden abgetrennt und zweigeteilt gedruckte verbunden sind), ab 1. Eine zurückgehaltene oder als Verfahren gewertete Nachbarrede verschiebt sie nicht; deshalb hat die Folge Lücken. Gleicher Zahlenraum wie contributions.sequence redebasierter Beiträge.",
+          "meaning": "Stelle der Rede unter den <rede>-Elementen des Tagesordnungspunkts (nachdem eingebettete Reden abgetrennt und zweigeteilt gedruckte verbunden sind und in 21/30 eine Rede unter einen anderen Tagesordnungspunkt gestellt ist), ab 1. Eine zurückgehaltene oder als Verfahren gewertete Nachbarrede verschiebt sie nicht; deshalb hat die Folge Lücken. Gleicher Zahlenraum wie contributions.sequence redebasierter Beiträge.",
           "unit": "Ordnungszahl als Ganzzahl (Quellposition).",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
           "license": "dip"
@@ -1243,13 +1260,13 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt.",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 456 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-23), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Quadrant der gedruckten Seite, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt.",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 456 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-23), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "paragraph_count": {
@@ -1482,7 +1499,7 @@
           "license": "eigene-auswertung"
         },
         "source": {
-          "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag.",
+          "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel: drucksache steht für den Vorgang, zu dessen Drucksache DIP den Beschluss der Abstimmung führt, sonst für die Vorgänge ihrer eigenen Drucksachen; top für ihre Tagesordnungspunkte; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag.",
           "unit": "Textcode drucksache, top, not_fetched oder untagged.",
           "source": "scripts/politikfelder.py: Regel aus DIP-Sachgebieten verknüpfter Vorgänge, Drucksachen, ersatzweise WP-spezifischen Einzelplänen (TOP) bzw. verknüpften TOP-Tags (Abstimmung).",
           "license": "eigene-metadaten-zuordnung"
@@ -1493,21 +1510,21 @@
       "meaning": "Vorgänge, denen eine Abstimmung regelbasiert zugeordnet wurde.",
       "columns": {
         "vote_id": {
-          "meaning": "Kennung der Abstimmung, für die der Drucksachenabgleich diesen Vorgang gefunden hat.",
+          "meaning": "Kennung der Abstimmung, der dieser Vorgang zugeordnet wurde.",
           "unit": "Kennung der Abstimmung als Text.",
-          "source": "scripts/politikfelder.py: Drucksachennummern der Bundestagsabstimmung werden regelbasiert DIP-Vorgängen zugeordnet und nach Trefferregel gereiht.",
+          "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
         },
         "proceeding_id": {
-          "meaning": "DIP-Kennung des nach fester Drucksachenregel gefundenen Vorgangs.",
+          "meaning": "DIP-Kennung des Vorgangs, unter dem DIP den Beschluss zu dieser Abstimmung führt; nur wo sich kein solcher Beschluss zuordnen lässt, des nach fester Drucksachenregel gefundenen.",
           "unit": "DIP-Vorgangskennung als Text.",
-          "source": "scripts/politikfelder.py: Drucksachennummern der Bundestagsabstimmung werden regelbasiert DIP-Vorgängen zugeordnet und nach Trefferregel gereiht.",
+          "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge der nach Drucksachennummern regelbasiert gefundenen Vorgänge; 1 ist der erste Treffer.",
-          "unit": "Ganzzahliger Trefferrang, aufsteigend; Rang 1 ist der erste Treffer.",
-          "source": "scripts/politikfelder.py: Drucksachennummern der Bundestagsabstimmung werden regelbasiert DIP-Vorgängen zugeordnet und nach Trefferregel gereiht.",
+          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
+          "unit": "Ganzzahliger Rang, aufsteigend; Rang 1 kommt zuerst.",
+          "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
         }
       }
@@ -1582,27 +1599,27 @@
           "license": "bundestag-abstimmungen"
         },
         "result_raw": {
-          "meaning": "Abstimmungsausgang accepted oder rejected, amtlich übernommen oder aus Ja-/Nein-Zahlen abgeleitet; NULL, wenn das Verfahren ohne Ergebnis bleibt.",
+          "meaning": "Ausgang dessen, worüber abgestimmt wurde: accepted (angenommen) oder rejected (abgelehnt), aus der Quelle in result_source. Lief die Abstimmung über die Empfehlung, einen Antrag abzulehnen (inverted = 1), ist es der Ausgang der Empfehlung, außer result_scope ist application; den Ausgang des Antrags gibt application_result. NULL, wo weder bundestag.de noch DIP ein zuordenbares Ergebnis gibt und nicht gerechnet wird: bei Verfahren mit besonderer Mehrheit und ohne Ja- und Nein-Stimmen.",
           "unit": "Ergebniscodes accepted/rejected als Text oder NULL.",
-          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
+          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten, der in DIP verzeichneten Beschlussfassung und den Stimmenzahlen; siehe result_source.",
           "license": "eigene-auswertung"
         },
         "result_source": {
-          "meaning": "Kennzeichnet den Abstimmungsausgang als official oder derived; NULL, wenn keine Ergebnisbestimmung möglich ist.",
-          "unit": "Quellcode official/derived oder NULL.",
-          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
+          "meaning": "Woher das Ergebnis stammt; es gilt die erste Quelle, die eines gibt: official (Beschlusstext der Abstimmungsseite auf bundestag.de), dip (in DIP verzeichnete Beschlussfassung, der Abstimmung über genau gleiche Stimmenzahlen und eine gemeinsame Drucksache zugeordnet, ohne gemeinsame Drucksache über Stimmenzahlen, die in der Sitzung nur einmal vorkommen; genaue Regel unter „Ergebnis einer namentlichen Abstimmung“) oder derived (berechnet: mehr Ja als Nein gilt als angenommen). NULL, wo es kein Ergebnis gibt.",
+          "unit": "Quellcode official/dip/derived oder NULL.",
+          "source": "Projektregel zur Auswahl der Quelle (scripts/validate_dip_protocol.py, vote_result); siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
         "result_scope": {
-          "meaning": "Worauf sich das gespeicherte Ergebnis (result_raw) bezieht: application, wenn der Beschlusstext den Antrag selbst als angenommen oder abgelehnt nennt; proposition, wenn er die Beschlussempfehlung oder eine Vorlage meint. Abgeleitete Ergebnisse tragen immer proposition. Nennt der Beschlusstext den Antrag als angenommen, obwohl eine Ja-Mehrheit für die empfohlene Ablehnung stimmte (inverted = 1), steht proposition: Die Seite widerspricht sich dort, und das Wort gilt der Beschlussempfehlung.",
+          "meaning": "Worauf sich das gespeicherte Ergebnis (result_raw) bezieht: application, wenn der Beschlusstext den Antrag selbst als angenommen oder abgelehnt nennt; proposition, wenn er die Beschlussempfehlung oder eine Vorlage meint. Ergebnisse aus DIP und berechnete Ergebnisse tragen immer proposition. Nennt der Beschlusstext den Antrag als angenommen, obwohl eine Ja-Mehrheit für die empfohlene Ablehnung stimmte (inverted = 1), steht proposition: Die Seite widerspricht sich dort, und das Wort gilt der Beschlussempfehlung.",
           "unit": "Textcode application oder proposition; NULL nur in Zeilen aus Berichten, die vor Einführung des Felds gespeichert wurden.",
           "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
         "procedure_type": {
-          "meaning": "Typ des parlamentarischen Verfahrens, zu dem die Abstimmung gehört.",
-          "unit": "Textcode constitutional_amendment, confidence, no_confidence oder chancellor_election; NULL, wenn keine Regel greift.",
-          "source": "Projektregel (special_majority_procedure) über Abstimmungstitel und verknüpften Vorgangskontext; kein Feld der Bundestagsquelle.",
+          "meaning": "Art des Verfahrens mit besonderer Mehrheit, zu dem die Abstimmung gehört: constitutional_amendment (Änderung des Grundgesetzes), confidence (Vertrauensfrage), no_confidence (Misstrauensvotum), chancellor_election (Wahl des Bundeskanzlers). Die Angabe gilt dem Verfahren, nicht der einzelnen Abstimmung: Auch ein Änderungsantrag zu einer Grundgesetzänderung trägt sie.",
+          "unit": "Textcode constitutional_amendment, confidence, no_confidence oder chancellor_election; NULL, wenn keine Regel greift. NULL heißt nicht, dass die einfache Mehrheit genügte.",
+          "source": "Projektregel (vote_procedure_type) über Titel und Vorgangstyp des DIP-Vorgangs, unter dem die Beschlussfassung zur Abstimmung steht, wobei eine dort verzeichnete absolute Mehrheit eine Änderung des Grundgesetzes ausschließt; lässt sich der Abstimmung keine Beschlussfassung zuordnen, über den Wortlaut der Abstimmungsliste und Titel und Vorgangstyp des einen Vorgangs, der alle Drucksachen der Abstimmung enthält. Kein Feld der Bundestagsquelle.",
           "license": "eigene-auswertung"
         },
         "inverted": {
@@ -1650,7 +1667,7 @@
         "context_state": {
           "meaning": "Ergebnis der festen Zuordnungsregel zu DIP-Vorgängen: Kontext gefunden, kein einzelner Vorgang gefunden oder DIP-Kontextdaten fehlen.",
           "unit": "Textcode resolved, none oder not_fetched; wird für jede gespeicherte Abstimmung gesetzt.",
-          "source": "Projektableitung aus den Bundestags-Abstimmungsseiten und – für Vorgangskontext – den verknüpften DIP-Drucksachen; siehe genaue Feldbedeutung.",
+          "source": "scripts/politikfelder.py: aus dem Beschluss, den DIP mit dem Ergebnis dieser Abstimmung führt (scripts/dip_decisions.py), sonst aus den Drucksachennummern der Bundestagsabstimmung, und daraus, ob die DIP-Daten dazu im Zwischenspeicher des Projekts liegen.",
           "license": "eigene-auswertung"
         },
         "created_at": {
@@ -1840,13 +1857,13 @@
         "page": {
           "meaning": "Druckseite, auf der die Einheit beginnt.",
           "unit": "Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md). Bei fünf Einheiten die amtliche PDF (scripts/reviewed_units.json, Art page).",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Seitenviertel (A–D) des Beginns der Einheit.",
           "unit": "Buchstabe oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md). Bei fünf Einheiten die amtliche PDF (scripts/reviewed_units.json, Art page).",
           "license": "dip"
         },
         "char_count": {

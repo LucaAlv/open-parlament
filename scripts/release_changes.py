@@ -17,7 +17,7 @@ import json
 import math
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import confidential_requests
 import release_version
@@ -460,7 +460,34 @@ def _released_beitrag_line(unit: dict[str, Any], erased: set[str]) -> str:
     return f"- {label}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}"
 
 
-def render_markdown(changes: dict[str, Any]) -> str:
+def file_guide(files: list[dict[str, Any]], citation: str) -> list[str]:
+    """What a reader of the release page needs to use its files: where to start,
+    what each file holds, how to check them and how to cite the version.
+    ``files`` is the manifest's list."""
+    (sqlite,) = [entry["name"] for entry in files if entry["kind"] == "sqlite"]
+    (speeches,) = [entry["name"] for entry in files if entry["kind"] == "table_csv" and entry["name"].partition("-")[0] == "speeches"]
+    return [
+        "## Dateien dieser Version", "",
+        f"Zum Einstieg genügen zwei Dateien: `{sqlite}` ist die Datenbank mit allen Tabellen, `DATA.md` erklärt sie. "
+        "Maßgeblich ist die Datenbank, denn CSV unterscheidet einen leeren nicht von einem fehlenden Wert.", "",
+        "| Datei | Inhalt |", "|---|---|",
+        f"| `{sqlite}` | SQLite-Datenbank mit allen Tabellen; vor dem Öffnen mit gzip entpacken |",
+        "| `DATA.md` | Bedeutung jeder Tabelle und Spalte, Methoden, Abdeckung und bekannte Grenzen |",
+        f"| `{speeches}` und die anderen `*.csv.gz` | je eine Tabelle der Datenbank als CSV, mit gzip gepackt; diese enthält die gespeicherten Reden |",
+        "| `recipe-*.csv` | Ergebnisse der SQL-Rezepte aus `DATA.md` |",
+        "| `LICENSE-DATA.md` | Lizenzen und Nutzungsbedingungen je Quelle |",
+        "| `datenstand.json` | Version, Schema, Abdeckung und Dateiliste für Programme |",
+        "| `CHANGES.md`, `changes.json` | Änderungen dieser Version, als Text und für Programme |",
+        "| `SHA256SUMS` | Prüfsummen aller anderen Dateien |", "",
+        "**Prüfen:** Alle Dateien in einen Ordner laden und dort `shasum -a 256 -c SHA256SUMS` ausführen, unter Linux auch `sha256sum -c SHA256SUMS`. Hinter jeder "
+        "unveränderten Datei steht `OK`. Wer nur einen Teil geladen hat, hängt `--ignore-missing` an.", "",
+        f"**Zitieren:** {citation}. Die verwendete Datei und ihre Prüfsumme aus `SHA256SUMS` mit angeben.", "",
+    ]
+
+
+def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
+    """CHANGES.md, which is also the text of the GitHub release. The release
+    script passes ``file_guide``'s section as ``guide``."""
     lines = [
         f"# Änderungen in Version {changes['version']}",
         "",
@@ -470,7 +497,7 @@ def render_markdown(changes: dict[str, Any]) -> str:
     ]
     if changes["previous_version"]:
         lines += [f"Vorherige Version: {changes['previous_version']}", ""]
-    lines += [changes["summary"], ""]
+    lines += [changes["summary"], "", *guide]
     lines += ["## Schemaänderungen", ""]
     if changes["schema_changes"]:
         for entry in changes["schema_changes"]:

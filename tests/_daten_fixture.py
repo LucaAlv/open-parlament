@@ -245,6 +245,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (party_cdu,),
             )
+            # A known result and whole group sums, as r10 needs them.
+            conn.execute("UPDATE votes SET result_raw = 'accepted', result_scope = 'proposition', abweichler_count = 1")
             # speaker_mp (SPD) votes 'no' while their Fraktion's leading vote is
             # 'yes': one deviation. vote_only_mp (CDU/CSU) also deviates on v2.
             # The seeded member lists are not whole, so abweichung is set as
@@ -270,24 +272,28 @@ def seed_store(path: Path) -> dict[str, Any]:
             conn.execute(
                 """
                 INSERT INTO proceeding_positions(
-                  id, proceeding_id, agenda_item_id, position_type, proceeding_type, title,
+                  id, proceeding_id, position_type, proceeding_type, title,
                   document_kind, activity_count, document_number, created_at, updated_at
                 )
-                VALUES ('pos-1', 'vg-1', ?, 'Beratung', 'Gesetzgebung', 'Erste Beratung',
+                VALUES ('pos-1', 'vg-1', 'Beratung', 'Gesetzgebung', 'Erste Beratung',
                         'Drucksache', 1, '20/100', ?, ?)
                 """,
-                (agenda_item_1, now, now),
+                (now, now),
             )
             conn.execute(
                 """
                 INSERT INTO proceeding_positions(
-                  id, proceeding_id, agenda_item_id, position_type, proceeding_type, title,
+                  id, proceeding_id, position_type, proceeding_type, title,
                   document_kind, activity_count, document_number, created_at, updated_at
                 )
-                VALUES ('pos-2', 'vg-1', ?, 'Beratung', 'Gesetzgebung', 'Zweite Beratung',
+                VALUES ('pos-2', 'vg-1', 'Beratung', 'Gesetzgebung', 'Zweite Beratung',
                         'Drucksache', 1, '20/101', ?, ?)
                 """,
-                (agenda_item_2, now, now),
+                (now, now),
+            )
+            conn.executemany(
+                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, 1)",
+                [(agenda_item_1, "pos-1"), (agenda_item_2, "pos-2")],
             )
             # v1 cites a committee's Beschlussempfehlung, the row R6 counts.
             beschlussempfehlung = pulse_store.upsert_document(
