@@ -624,7 +624,34 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertNotIn("kein Tagesordnungspunkt zugeordnet", page.text())
         self.assertEqual([event["kind"] for event in bill["events"] if event["kind"].endswith("Beratung")], ["3. Beratung", "2. Beratung", "2. Beratung"])
 
-    # Value: protects=a law with one reading on a Tagesordnungspunkt and one without keeps the Reden of the first and says that Reden of the other can be missing; fails_when=the second reading vanishes, or the list of speakers looks complete; why_new=655 laws with a page gain such a reading; seam=none
+    # Value: protects=a third reading DIP places after the counting of a roll call, pages behind the Tagesordnungspunkt that holds the second, is that debate and adds no Beratung, while its decision stays in the Verlauf; fails_when=only a page inside the item's range joins the two (30 laws, 283166 with 3 Beratungen for 2, and "Reden von dort können hier fehlen" about a debate whose Reden stand there); why_new=the result of a namentliche Abstimmung is announced after the next debate; seam=none
+    def test_a_third_reading_printed_after_the_roll_call_is_no_second_debate(self) -> None:
+        def sitting(second: str, *others: tuple[str, int, int]) -> tuple[dict, dict]:
+            entry_ = lobbyregister_entry()
+            report = entry_["report"]
+            raw = report["api_records"]["vorgangspositionen"] = [report["api_records"]["vorgangspositionen"][0]]
+            raw[0]["vorgangsposition"] = second
+            raw += [{**raw[0], "id": f"other-{index}", "vorgangsposition": step, "beschlussfassung": [],
+                     "fundstelle": {**raw[0]["fundstelle"], "anfangsseite": start, "endseite": end}}
+                    for index, (step, start, end) in enumerate(others)]
+            report["agenda_items"][0]["api"]["positions"] = [validator.compact_position(raw[0])]
+            bill = self.lobbyregister(entry_)
+            return bill, Page(build.render_bill_detail(bill))
+
+        bill, page = sitting("2. Beratung", ("3. Beratung", 27620, 27621))
+        self.assertEqual(len(bill["protocol_refs"]), 1)
+        self.assertNotIn("Reden von dort", page.text())
+        self.assertIn("1 Beratung im Plenum", Page(build.render_bills_index([bill])).text())
+        self.assertIn("BT-PlPr. 19/218, S. 27620A–27621D", page.select('section[id="verlauf"]')[0].text())
+        # The first reading of the same day is a debate of its own, and so is a
+        # Haushaltsgesetz's third beside its Einzelpläne.
+        for second, other in (("2. Beratung", ("1. Beratung", 27550, 27551)), ("2. Beratung (Einzelpläne)", ("3. Beratung", 27620, 27640))):
+            with self.subTest(other=other):
+                bill, page = sitting(second, other)
+                self.assertEqual([ref.get("steps") for ref in bill["protocol_refs"]], [None, [other[0]]])
+                self.assertIn("Bei 1 Beratung im Plenum ist kein Tagesordnungspunkt zugeordnet.", page.text())
+
+    # Value: protects=a law with one reading on a Tagesordnungspunkt and one without keeps the Reden of the first and says that Reden of the other can be missing; fails_when=the second reading vanishes, or the list of speakers looks complete; why_new=634 laws with a page gain such a reading; seam=none
     def test_a_law_with_one_unassigned_reading_says_reden_can_be_missing(self) -> None:
         sitting = entry([dict(GESETZ, vorgang_id=LOBBYREGISTER)], DOCS, number="19/174", date="2020-09-11")
         sitting["report"]["agenda_items"][0].update(xml_speech_count=1, xml_speakers=[{"rede_id": "ID1", "speaker": {"display_name": "Bruno Beispiel"}, "char_count": 10}])

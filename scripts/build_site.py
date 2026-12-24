@@ -9401,8 +9401,8 @@ def collect_bill_pages(
         report = entry["report"]
         protocol = report.get("protocol") or {}
         protocol_href = f"../protocols/{entry['page_path'].name}"
-        # key -> the pages of its positions on this sitting's Tagesordnungspunkte.
-        item_pages: dict[str, list[tuple[int, int] | None]] = {}
+        # key -> name and pages of its positions on this sitting's Tagesordnungspunkte.
+        item_steps: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
         dip_positions = {
             str(position.get("id")): position
             for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
@@ -9465,7 +9465,7 @@ def collect_bill_pages(
                 bill["type"] = first_value(position.get("vorgangstyp"), bill.get("type"))
                 bill["positions"].append(position)
                 raw_position = dip_positions.get(str(position.get("id")), {})
-                item_pages.setdefault(key, []).append(_page_span(raw_position))
+                item_steps.setdefault(key, []).append((str(position.get("vorgangsposition") or ""), _page_span(raw_position)))
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
@@ -9570,7 +9570,7 @@ def collect_bill_pages(
                         "details": position_details(position),
                     },
                 )
-            readings = [position for position in positions if _is_separate_reading(position, item_pages.get(key, []))]
+            readings = [position for position in positions if _is_separate_reading(position, item_steps.get(key, []))]
             if readings:
                 bill["protocol_refs"].append({
                     "protocol_number": protocol.get("dokumentnummer"),
@@ -9673,15 +9673,22 @@ def _printed_pages(positions: list[dict[str, Any]]) -> str:
     return f"S. {', '.join(labels)}" if labels else ""
 
 
-def _is_separate_reading(position: Mapping[str, Any], item_pages: list[tuple[int, int] | None]) -> bool:
+def _is_separate_reading(position: Mapping[str, Any], item_steps: list[tuple[str, tuple[int, int] | None]]) -> bool:
     """Whether a raw position no Tagesordnungspunkt lists is a Beratung of its own:
     not a referral, a Geschäftsordnungsantrag or a Nachtrag, and not a step printed
-    where this law already stands on a Tagesordnungspunkt of the sitting. DIP puts a
-    3. Beratung on the last page of the 2., after the last Rede of that item."""
-    if position.get("nachtrag") or not re.match(r"\d\.|Beratung", str(position.get("vorgangsposition") or "")):
+    where this law already stands on a Tagesordnungspunkt of the sitting
+    (``item_steps``: name and pages of its positions there). A 3. Beratung follows
+    the 2. under the same item: DIP puts it on that item's last page, or pages later
+    where a roll call was counted first. Only a Haushaltsgesetz, whose 2. Beratung
+    goes by Einzelplan, has an item of its own for the 3."""
+    step = str(position.get("vorgangsposition") or "")
+    if position.get("nachtrag") or not re.match(r"\d\.|Beratung", step):
+        return False
+    names = [name for name, _span in item_steps]
+    if step.startswith("3.") and any(name.startswith("2.") for name in names) and not any("Einzelpl" in name for name in names):
         return False
     pages = _page_span(position)
-    return pages is None or not any(span and span[0] <= pages[0] <= span[1] for span in item_pages)
+    return pages is None or not any(span and span[0] <= pages[0] <= span[1] for _name, span in item_steps)
 
 
 def _is_record(value: Any) -> bool:
