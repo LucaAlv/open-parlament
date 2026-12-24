@@ -155,6 +155,20 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
         self.assertIn('title="Aus den Stimmenzahlen berechnet', derived)
         self.assertIn("(berechnet)", derived)
 
+    def test_a_result_from_dip_names_dip_and_is_not_called_computed(self) -> None:
+        for description, inverted, badge, sentence in (
+            ("Gesetzentwurf der Fraktion X", None, "Angenommen", "Die Vorlage wurde angenommen (laut DIP)."),
+            ("Beschlussempfehlung zu dem Antrag", True, "Antrag: Abgelehnt",
+             "Die Empfehlung lautete, den Antrag abzulehnen; der Antrag wurde abgelehnt (laut DIP)."),
+        ):
+            with self.subTest(description):
+                markup = vote_summary({"votes": [_vote(description=description, result_raw="accepted", result_source="dip", inverted=inverted)]})
+                self.assertIn('title="Laut DIP, dem Dokumentations- und Informationssystem für Parlamentsmaterialien"', markup)
+                self.assertIn(f">{badge}</span>", markup)
+                self.assertIn(sentence, markup)
+                self.assertNotIn("berechnet", markup)
+                self.assertNotIn("bundestag.de)", markup)
+
     def test_unknown_result_renders_no_badge(self) -> None:
         vote = _vote(result_raw=None, total={"yes": 0, "no": 0, "abstain": 0, "absent": 0})
         markup = vote_summary({"votes": [vote]})

@@ -8,14 +8,27 @@ Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#ame
 
 ## Two kinds of release
 
-**Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `CHANGES.md`, `changes.json` and `SHA256SUMS`, and `--publish` creates one GitHub release for it.
-- It is published only if every check of the release script passes. One of them asks DIP, at that moment, which sittings it lists: a release waits until every sitting from Wahlperiode 18 on with XML is in the export or on its exclusion record.
+**Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `datenstand.json`, `CHANGES.md`, `changes.json` and `SHA256SUMS` in one folder, as GitHub serves them, so `shasum -a 256 -c SHA256SUMS` works on the downloaded files, and `--publish` creates one GitHub release for it.
+- It is published only if every check of the release script passes. One of them asks DIP, at that moment, which sittings it lists: a release waits until every sitting from Wahlperiode 18 on with XML is in the export or on its exclusion record. Another reads the receipt of the store gate (below).
 - Every main release is kept, with its date and checksums.
 - Until "Scheduled data-release workflow" (TODOS.md) is built, each main release is cut by hand. After that, one is cut for each completed Sitzungswoche.
 
 **Stable release.** A main release the owner has reviewed with `docs/release-review.md`, about every three months.
 - It is a marker on that main release, not a second database: the annotated tag `stable-<version>` on the commit of `data-<version>`, and the record `docs/release-reviews/<version>.md` with the verdict "stable".
 - The first release is reviewed in full and published as main only. Only stable releases get a Zenodo DOI. The first stable release waits until one month after the first `--publish` with no unresolved removal request or authority inquiry, or until question 4 is answered, whichever comes first. The stop conditions in ADR 0003 still apply.
+
+**The store gate receipt.** The store gate (`scripts/validate_store_gate.py`) replays the whole store with the current code and checks the result. Its receipt names the store it left (`store_sha256`) and the commit it ran at (`commit`). `--publish` refuses without a receipt (`--gate-receipt`), when a check in it failed, when the export was made from another store (`source_sha256` in `datenstand.json`), or when the export cites another commit; a dry run says so as `--publish would refuse`. So a release cannot cite a commit whose fixes are missing from its data. The gate changes the copy it runs on, so the export is made from that copy afterwards, all at one clean commit. Leave the checkout alone while the gate runs: every replay loads `scripts/` again, so the gate fails when a file there was written during the run, even if it is back as it was.
+
+```bash
+rm -rf .context/release-<version> .context/.release-<version>.private
+cp -cR .context/site .context/release-<version>
+mkdir -p .context/.release-<version>.private && cp .context/.site.private/mdb-stammdaten.* .context/.release-<version>.private/
+python3 scripts/validate_store_gate.py .context/release-<version> --receipt .context/release-<version>-gate.json
+python3 scripts/build_site.py --offline --output-dir .context/release-<version> --data-tag <version> --today <"today" in the receipt>
+scripts/publish_release.sh --exports-dir .context/release-<version>/data/exports --output-dir release --initial --gate-receipt .context/release-<version>-gate.json
+```
+
+The first line removes what an earlier try left: `cp` would copy into that directory and leave its old store in place. A `release/data-<version>` of an earlier try that was not published has to go too, because the release script never overwrites one. Outside macOS the copy is `cp -R`. The gate takes half an hour or more. `scripts/publish_release.sh --next-version` prints the version. `--today` keeps the store as the gate left it: in a later month the build can complete the facts of the month before, which rewrites the file. Any commit after the gate asks for a new run, from the first command on. The daily update leaves its own receipt in `.context/store-update/gate.json`; it serves a release too, as long as the store has not changed since and the export is built at the commit it names. Keep the folder and the receipt of each release until it is reviewed: the review reads both.
 
 **A bug found in review.** The candidate is not patched and does not become stable. The fix goes into a new main release, the change is checked on a copy of the store (README, "Validate a data correction"), and that release becomes stable after the affected review steps have run again. Until then the last stable stays the stable one. The steps are in `docs/release-review.md`, "A bug found in review".
 

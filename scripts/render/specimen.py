@@ -12,7 +12,8 @@ from typing import Iterable
 from . import shell
 from .components.controls import button, button_row, select_field, text_field
 from .components.lists import (
-    Row, fact_list, fraktion_name, official_title, outcome_word, period_heading, prose, result_count, rows, share_line, tag_list, tally,
+    Bullets, Row, contents, fact_list, fraktion_name, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
+    tag_list, tally,
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
 from .components.tables import Column, data_table
@@ -122,6 +123,18 @@ def _lists() -> Html:
     ))
 
 
+def _text() -> Html:
+    return _section("text", "Textseite", (
+        ("Einleitung und Inhalt", lead("Worum es auf der Beispielseite geht.") + contents([("Beispielabschnitt", href("#beispielabschnitt")), ("Listen", href("#listen"))])),
+        ("Abschnitt mit Aufzählung und Rechtsgrundlage", section(
+            "Beispielabschnitt",
+            ["Ein Absatz des Beispieltextes, der auf eine Aufzählung führt:", Bullets(["ein Beispielpunkt", "noch ein Beispielpunkt"]), "Ein Absatz danach."],
+            basis=[Reference("Art. 1 Beispielgesetz", href("#text")), Reference("§§ 2, 3 Beispielordnung", href("#text")), Reference("§ 4 Beispielordnung")],
+            anchor="beispielabschnitt",
+        )),
+    ))
+
+
 def _tables() -> Html:
     return _section("tabellen", "Tabellen", (
         ("Auf der Seite", data_table("Reden je Fraktion (Beispieldaten)", [Column("Fraktion"), Column("Reden", numeric=True), Column("Beiträge", numeric=True)], [
@@ -154,7 +167,7 @@ def page() -> Html:
         heading="Komponenten",
         body=join((
             prose(["Beispieldaten. Keine Zahl, kein Name und kein Titel auf dieser Seite ist echt."]),
-            _provenance(), _votes(), _lists(), _tables(), _controls(),
+            _provenance(), _votes(), _lists(), _text(), _tables(), _controls(),
         )),
         data_note="Beispieldaten für die Entwicklung.",
         depth=1,

@@ -587,7 +587,7 @@ class Update:
         self.save_state(unindexed=unindexed)
         shutil.rmtree(self.root / "gate-scratch", ignore_errors=True)
         if not self.problems:
-            self.rehearse_release()
+            self.rehearse_release(receipt)
 
     def gate_problems(self, receipt: Path) -> list[str]:
         """Add what the failed gate found to the problems; return the sittings DIP has not indexed."""
@@ -608,7 +608,9 @@ class Update:
                 f"DIP says {', '.join(row['dip'] or ['nothing yet'])}. Read it and {row['remedy']} (scripts/reviewed_units.json)")
         return unindexed
 
-    def rehearse_release(self) -> None:
+    def rehearse_release(self, receipt: Path) -> None:
+        """The export and dry run of a first release, with the gate's own receipt and date.
+        A build dated in a later month can complete facts of the month before, which rewrites the store."""
         version = self.tools.release_version(self.now.date())
         if version is None:
             self.notes.append("No release dry run: a data release exists, so the next one needs a changes file a person writes (docs/data-changelog.md).")
@@ -617,8 +619,9 @@ class Update:
         shutil.rmtree(directory, ignore_errors=True)
         clone_site(self.candidate, trial)
         for name, command in (
-            ("export", ("build_site.py", "--output-dir", str(trial), "--offline", "--data-tag", version)),
-            ("release", ("publish_release.py", "--exports-dir", str(trial / "data/exports"), "--output-dir", str(directory), "--initial")),
+            ("export", ("build_site.py", "--output-dir", str(trial), "--offline", "--data-tag", version, "--today", self.now.date().isoformat())),
+            ("release", ("publish_release.py", "--exports-dir", str(trial / "data/exports"), "--output-dir", str(directory), "--initial",
+                         "--gate-receipt", str(receipt))),
         ):
             if self.step(name, *command):
                 self.problems.append(f"the release {name} was refused: {self.last_lines(name)}")

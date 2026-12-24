@@ -265,7 +265,7 @@ The `display` size is for the single verdict of a detail page. It stops at 4.5re
 
 ## Layout
 
-Strict grid, left-aligned, maximum content width 1120px, with a 16px gutter at phone width. Running text stays within about 68 characters; data may take the full width. A slip holding running text hugs that measure instead of leaving a white field beside it.
+Strict grid, left-aligned, maximum content width 1120px, with a 16px gutter at phone width. Running text stays within about 68 characters (`--measure`, 50ch: `ch` is the width of the zero, which is wider than an average letter); data may take the full width. A slip holding running text hugs that measure instead of leaving a white field beside it.
 
 Grouping comes from whitespace first: 72px between sections, 32px at phone width. A hairline separates items and rows, and one line in `text-muted` stays under a table's header. A box must mean something: a slip is the record, and a dashed box is a gap.
 
@@ -374,7 +374,22 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Small multiples.** One panel per Fraktion on a shared axis: a 2px line in the Fraktion's colour, the others as 1px neutral ghost lines, the latest value labelled directly, the name in the panel title. Crosshair and tooltip on hover or touch, plus a table of all values below. Figures are aggregated in Python before they reach a chart.
 
+**Tagesordnungspunkt wording.** A dossier shows the heading of a Tagesordnungspunkt in the paragraphs the Protokoll prints, never as one block.
+- **When.** A heading that is one paragraph of up to about 140 characters is the card's title (`heading-2`), as before. Every other one is titled by its label ("Tagesordnungspunkt 3"), and the wording stands below it in `body`, at most `68ch` wide. In today's dossier font that is about 85 characters a line, not 68; it takes the shared measure when the Dossier moves to `site.css`. No short title is added, because the record prints none.
+- **Parts.** Each sub-item is its own part, 16px apart, with its marker ("a)", "4 a)", "ZP 2") hanging in a column of its own, so all texts of a level start on one line. A dash opens an entry inside a part in the same way. An item printed without a marker starts flush left.
+- **Weight.** The procedural text ("Beratung des Antrags …") is at 400. The subject title, which the Protokoll prints bold, is at 600 in the same size, 4px below. It is the only emphasis; a Drucksache printed bold stays at 400, and so does the note "Federführung strittig". A reading or final vote called later in the sitting ("Dritte Beratung", "Schlussabstimmung") and a correction at its end ("Berichtigung") are parts of their own, also at 400.
+- **Whole.** Nothing folds or is cut, also in print, and markers are text. The Drucksachen printed with a part are left out, because the card has its own list of them below. If the paragraphs do not add up to the stored heading, the card shows the heading in one piece.
+
 **Reading a speech.** One slip per Rede, hugging the measure: the origin line with protocol and page, name in `name-large` with the Fraktion bar, paragraphs in `body`. A Zwischenfrage or Kurzintervention stays inside the Rede, indented between hairlines under a small heading saying what it is and who asked, with a note that it is not counted as a Rede. Above the slips, a list of the speakers in order, each a full target with Fraktion and page. Never a box inside the slip. An Ansprache (ADR 0004) is a slip of its own in document order, with origin line and name but no Fraktion bar, under a small heading "Ansprache" with the printed role and the note that it is not counted as a Rede; in the speaker list it shows "Ansprache" where a Rede shows the Fraktion.
+
+**Long text pages.** So arbeitet der Bundestag, Impressum and Datenschutz are text this site wrote. They stand on the ground, use only tokens and forms from this file, and carry no Stand line, because they show no figure from the dataset.
+- **Lead.** The first paragraph under the page head, in `body` and full ink like the rest, within the measure.
+- **Contents list.** On a page whose sections other pages link. It stands under the lead, one link per line in page order, each a full target with the normal underline. No bullets, no heading of its own and no box.
+- **Sections.** `heading-2`, 12px, then paragraphs in `body` with 12px between them, within the measure. The normal section space separates them, not a line or a box. In print a heading stays with its text.
+- **Bullets.** A list among the paragraphs keeps its bullets, indented by 24px, with 8px between items. It is the one list with bullets, since here they mark where an item starts in running text.
+- **Rechtsgrundlage.** Where a section states law, its last line names it: the label "Rechtsgrundlage:" in `note` at weight 600, then each reference in `reference`, as in an origin line. It stays on the ground, because the section explains the law and does not print it. Each reference is a full target, also where the line wraps, and the dot between two stays with the first.
+- **No hyphens from the browser.** These pages take `hyphens: manual`, as text this site writes (Typography), and not the `hyphens: auto` of body text: a hyphen the browser adds reads as part of a domain ("abgeordneten-watch.de") or an abbreviation ("DS-GVO"). No word on them is wider than a 320px phone, so none needs a soft hyphen.
+- **An e-mail address** is a full target wherever it stands, and a name of a stored setting is set in `reference`.
 
 **Controls.** 44px minimum height at every width, 1px `slip-edge` outline (3.59:1), no fill, no colour, pressed state inverted. Every control has hover, focus-visible, pressed and disabled states; disabled uses the muted colour with a dashed outline and is never low-contrast text carrying needed information. One primary form exists, filled ink, for the single main action of a page such as a download.
 - **Targets.** A link alone on its line is a 44px target at phone width: nav links, source lists, list actions, a row's title, a reference on a slip, any link that is the only thing in its paragraph. Where the row must not grow, the link takes 11px of padding and the same negative margin. A link inside a sentence is not a target.
@@ -476,7 +491,9 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Field | `.field` | ground | `--target`, 1px `--edge`, `note` label | No fill |
 | Table | `table.data`, `.tablewrap` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour |
 | Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
-| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, 68ch | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
+| Text page | `.lead`, `.contents`, `.text`, `.basis`, `.product` | ground | `body`, `heading-2`, `note`, `reference`, `--target`, `--s3`, `--s5`, the measure | See Long text pages. `.product` keeps the site's name on one line in a sentence |
+| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, the measure | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
+| Tagesordnungspunkt wording | `.top-parts`, `.top-part`, `.top-marker`, `.top-subject` | the card's `--panel` | `body`, 600 for the subject, `--s4`, `--s1`, 68ch | In today's dossier renderer (`render_html.py`), not in `site.css` yet |
 | Small multiples | `.panels`, `.panel` | ground | 2px `--c`, 1px `--ghost` | **Not built yet.** 3 columns, 2 from 761 to 1000px, 1 up to 760px |
 | Fraktion bar | `.fbar` | either | 4px by 0.78em, `--c` | Always beside the name |
 
@@ -542,3 +559,6 @@ Name to slug: CDU/CSU `cdu`; AfD `afd`; SPD `spd`; BÜNDNIS 90/DIE GRÜNEN `grue
 | 2026-12-17 | In a strip, a kind with at least one vote is at least 3px wide. Owner decision | One vote of 736 would be under half a pixel on a phone. The printed counts stay exact |
 | 2026-12-17 | The ballot sentence in the key has fixed wording, and above a list of strips only its second half stands. Owner decision | This file asked for the sentence and gave none. A strip's segment is not one member |
 | 2026-12-22 | The filters on Abstimmungen stay buttons, against the rule of seven or more. Owner decision | Two selects would drop "Verkehr or Digitales", which the page offers today. The price is height: at 375 px the first vote starts at 1,264 px, against about 830 px with selects in the mock-up |
+| 2026-12-23 | Long text pages get rules: lead, contents list, bullets, Rechtsgrundlage line, no hyphens from the browser. Owner approved | This file had none, and step 4 of the render plan needed them. They reuse the origin line's form, the link target and the section space instead of adding a new one |
+| 2026-12-23 | The measure is 50ch, was 68ch. Owner decision | 68ch held about 94 characters a line, because `ch` is the width of the zero. The rule of about 68 characters stands and the value now meets it, on every page that uses `site.css` |
+| 2026-12-23 | A dossier shows the wording of a Tagesordnungspunkt in the parts the Protokoll prints, titled by its label. Owner approved | One bold block of all sub-items could not be read: 3,246 of 8,309 Tagesordnungspunkte have a heading over 300 characters. Approved from pictures of the current layout, so its width of `68ch` stays although a line holds about 85 characters. The price is taller cards |

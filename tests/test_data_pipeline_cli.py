@@ -198,6 +198,10 @@ class OperatorFileTests(unittest.TestCase):
             # /gstack-review 2026-11-01: these three ended in a traceback.
             ("lone surrogate", b'{"name": "Erika\\ud800"}', "name contains a control character"),
             ("nested too deeply", b"[" * 50_000, "nested too deeply"),
+            # The page's link check refuses these too; the operator must hear it here, not in a traceback.
+            ("empty credentials in URL", {"supervisory_authority": {"url": "https://@lfd.example.org/"}}, "must be an https:// URL"),
+            ("URL with an impossible port", {"hosting": {"privacy_url": "https://h.example.org:99999/ds"}}, "hosting.privacy_url must be an https:// URL"),
+            ("URL with a backslash", {"hosting": {"privacy_url": "https://h.example.org\\ds"}}, "hosting.privacy_url must be an https:// URL"),
             ("unparseable URL host", {"hosting": {"privacy_url": "https://[::1"}}, "hosting.privacy_url must be an https:// URL"),
         ]
         for label, content, fragment in cases:

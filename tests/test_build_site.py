@@ -1322,49 +1322,102 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("Der vollständige Abgeordnetenkader wurde nicht abgerufen", markup)
         self.assertIn("Profilverknüpfungen konnten nicht abgerufen werden", markup)
 
-    # Value: protects=only a roster MdB is shown as an Abgeordnete; anyone else who spoke is a Redner with the Sprechrolle they spoke in, the Fraktion stays visible when the protocols record a Mandat, and a page kept by registry evidence alone claims no Rede; fails_when=a minister's page shows a Fraktion metric again, a roster-less build hides every MdB's Fraktion, an orphan page says "Redner", or the index lists non-MdBs as Abgeordnete or not at all; why_new=CONTEXT.md (MdB, Personenseite) and review 2026-10-30; seam=none
-    def test_only_mdbs_are_called_abgeordnete(self) -> None:
-        base = {"speeches": [], "votes": [], "vote_tally": {}, "contribution_counts": {}, "contribution_count": 0}
-        mdb = {**base, "id": "p1", "name": "Ada Example", "party": "SPD", "is_mdb": True, "current_mdb": True,
-               "speech_count": 3, "sprechrollen": [], "mandat_in_protocols": True}
-        minister = {**base, "id": "p2", "name": "Bea Minister", "party": None, "is_mdb": False, "speech_count": 5,
-                    "sprechrollen": ["Bundesregierung"], "mandat_in_protocols": False}
-        spoke_as_mdb = {**base, "id": "p3", "name": "Cem Protokoll", "party": "CDU/CSU", "is_mdb": False, "speech_count": 2,
-                        "sprechrollen": [], "mandat_in_protocols": True}
-        orphan = {**base, "id": "p4", "name": "Dora Land", "party": None, "is_mdb": False, "speech_count": 0,
-                  "has_page": True, "sprechrollen": [], "mandat_in_protocols": False}
-        answers_only = {**base, "id": "p5", "name": "Emil Antwort", "party": None, "is_mdb": False, "speech_count": 0,
-                        "contribution_count": 2, "sprechrollen": ["Bundesregierung"], "mandat_in_protocols": False}
+    # Value: protects=who sits today is shown as an Abgeordnete, a minister DIP does not call MdB too, with the Sprechrolle beside the Fraktion; who left is a former member with the last Fraktion; anyone else who spoke is a Redner with the Sprechrolle they spoke in, the Fraktion stays visible when the protocols record a Mandat, and a page kept by registry evidence alone claims no Rede; fails_when=the page or a list goes by is_mdb, a roster-less build hides every MdB's Fraktion, an orphan page says "Redner", or somebody stands in two lists or in none; why_new=Merz stood among the other Redner and Habeck among the current MdBs (2026-12-20); seam=none
+    def test_each_person_is_shown_as_what_they_are_today(self) -> None:
+        basis = {"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}
 
-        page = build_site.render_abgeordnete_detail(minister, default_selection())
-        self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page)
-        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page)
-        self.assertNotIn("<span>Fraktion</span>", page)
-        self.assertIn('href="index.html#weitere-redner"', page)
-        # Without the roster (or for an MdB in a government office) the protocols still give the Fraktion.
-        protocol_page = build_site.render_abgeordnete_detail(spoke_as_mdb, default_selection())
-        self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", protocol_page)
-        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", protocol_page)
-        orphan_page = build_site.render_abgeordnete_detail(orphan, default_selection())
-        self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', orphan_page)
-        self.assertNotIn("Redner", orphan_page)
-        self.assertNotIn("<span>Sprechrolle</span>", orphan_page)
-        mdb_page = build_site.render_abgeordnete_detail(mdb, default_selection())
-        self.assertIn('<span class="eyebrow">SPD</span>', mdb_page)
-        self.assertIn("<span>Fraktion</span><strong>SPD</strong>", mdb_page)
+        def person(key: str, name: str, party: str | None, membership: str | None, speeches: int, **extra: Any) -> dict[str, Any]:
+            return {"speeches": [], "votes": [], "vote_tally": {}, "contribution_counts": {}, "contribution_count": 0, "sprechrollen": [],
+                    "is_mdb": False, "mandat_in_protocols": False, "id": key, "name": name, "party": party, "membership": membership,
+                    "membership_basis": basis, "mandate_wahlperioden": [], "speech_count": speeches, **extra}
 
-        index = build_site.render_abgeordnete_index([mdb, minister, spoke_as_mdb, orphan, answers_only], default_selection())
-        roster, redner = index.split('id="weitere-redner"', 1)
-        self.assertEqual(roster.count("data-mp-row"), 1)
-        self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>1</strong></div>', roster)
-        self.assertIn("<strong data-mp-count>4</strong>", roster)
+        mdb = person("p1", "Ada Example", "SPD", "current", 3, is_mdb=True, mandat_in_protocols=True)
+        minister = person("p6", "Fritz Kanzler", "CDU/CSU", "current", 9, sprechrollen=["Bundesregierung"], mandat_in_protocols=True)
+        left = person("p7", "Robert Weg", "fraktionslos", "former", 4, is_mdb=True, roster_wahlperioden=[20, 21], mandate_wahlperioden=[20],
+                      sprechrollen=["Bundesregierung"], mandat_in_protocols=True)
+        guest = person("p2", "Bea Minister", None, None, 5, sprechrollen=["Bundesregierung"])
+        spoke_as_mdb = person("p3", "Cem Protokoll", "CDU/CSU", None, 2, mandat_in_protocols=True)
+        orphan = person("p4", "Dora Land", None, None, 0, has_page=True)
+        answers_only = person("p5", "Emil Antwort", None, None, 0, contribution_count=2, sprechrollen=["Bundesregierung"])
+
+        def page(mp: dict[str, Any]) -> str:
+            return build_site.render_abgeordnete_detail(mp, default_selection())
+
+        self.assertIn('<span class="eyebrow">SPD</span>', page(mdb))
+        self.assertIn("<span>Fraktion</span><strong>SPD</strong>", page(mdb))
+        self.assertNotIn("<span>Sprechrolle</span>", page(mdb))
+        self.assertIn('<span class="eyebrow">CDU/CSU</span>', page(minister))
+        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(minister))
+        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(minister))
+        self.assertNotIn("#weitere-redner", page(minister))
+        self.assertIn('<span class="eyebrow">Früheres Mitglied des Bundestages · zuletzt fraktionslos</span>', page(left))
+        self.assertIn("<span>Fraktion zuletzt</span><strong>fraktionslos</strong>", page(left))
+        self.assertIn('href="index.html#fruehere-abgeordnete"', page(left))
+        self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page(guest))
+        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(guest))
+        self.assertNotIn("<span>Fraktion</span>", page(guest))
+        self.assertIn('href="index.html#weitere-redner"', page(guest))
+        # Without anything that says who sits today the protocols still give the Fraktion.
+        self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", page(spoke_as_mdb))
+        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(spoke_as_mdb))
+        self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', page(orphan))
+        self.assertNotIn("Redner", page(orphan))
+        self.assertNotIn("<span>Sprechrolle</span>", page(orphan))
+
+        index = build_site.render_abgeordnete_index([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only], default_selection())
+        current, rest = index.split('id="fruehere-abgeordnete"', 1)
+        former, redner = rest.split('id="weitere-redner"', 1)
         # Most Reden first, then Beiträge only; a page kept by registry evidence alone gets no row.
-        self.assertEqual(re.findall(r'<a href="(p\d)\.html">', redner), ["p2", "p3", "p5"])
+        self.assertEqual([re.findall(r'<a href="(p\d)\.html">', part) for part in (current, former, redner)],
+                         [["p1", "p6"], ["p7"], ["p2", "p3", "p5"]])
+        self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>2</strong></div>', current)
+        self.assertIn("<strong data-mp-count>5</strong>", current)
+        self.assertIn("<td>20</td>", former)
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
         empty = build_site.render_abgeordnete_index([mdb], default_selection())
         self.assertIn('id="weitere-redner"', empty)
         self.assertIn("sprach niemand außerhalb der Liste", empty)
+
+    # Value: protects=the list says what it was read from and from which day, and each sentence holds for the rows it covers: the roll call's day, the Stand and DIP before the first one, DIP alone; the number of Fraktionen leaves out "fraktionslos" and a Gruppe; the note on a missing roster stays off a list that did not need it; fails_when=the page names a source it did not use, calls a list current without its day, or a second Personenseite of a listed MdB stands under "in keiner der Listen oben", the third table denies a Mandat to a person whose row says "Mitglied des Bundestages", or the page claims every former MdB is listed; why_new=the page said "laut DIP-Personendaten" over a list without Merz, 16 rows of the third table belong to somebody listed above, and Thomas Jepsen, an MdB of 2017 who never spoke or voted, is in no list; seam=none
+    def test_the_abgeordnete_list_names_its_source_and_day(self) -> None:
+        def index(basis: dict[str, Any] | None, *parties: str, **fields: Any) -> str:
+            mps = [{"id": f"p{number}", "name": f"Ada {number}", "party": party, "speech_count": 1, "membership": "current",
+                    "membership_basis": basis, **fields} for number, party in enumerate(parties)]
+            page = build_site.render_abgeordnete_index(mps, default_selection(), {"roster": {"acquisition_state": "not_requested"}})
+            return " ".join(re.sub(r"<[^>]+>", " ", page.split("<body>", 1)[1]).split())
+
+        listed = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", "SPD", "AfD", "fraktionslos", "Gruppe BSW",
+                       votes=[{"vote_id": "1"}], mandates=[{}])
+        self.assertIn("Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom 11.12.2026 stehen. "
+                      "Spätere Ein- und Austritte sind noch nicht berücksichtigt.", listed)
+        self.assertIn("Abgeordnete 5 Fraktionen 2 ", listed)
+        self.assertIn("Mitgliedschaft und Fraktion aus den namentlichen Abstimmungen auf bundestag.de und den MdB-Stammdaten des Deutschen Bundestages", listed)
+        self.assertNotIn("Abgeordnetenkader", listed)
+        self.assertNotIn("bis auf Weiteres", listed)
+        self.assertIn("Das Plenarprotokoll führt einige Personen unter mehreren Redner-IDs.", listed)
+
+        # Where nothing says whether a Mandat lasts, the row reads "Mitglied des Bundestages" and the text above it must allow for that.
+        unsure = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership=None, mandat_in_protocols=True)
+        third = unsure[unsure.index("Weitere Rednerinnen und Redner"):]
+        self.assertIn("Mitglied des Bundestages laut Plenarprotokoll", third)
+        self.assertNotIn("kein Mandat", third)
+        self.assertIn("Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht", third)
+
+        former = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership="former", mandate_wahlperioden=[20])
+        self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
+                      "Frühere Abgeordnete . Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen.", former)
+
+        before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{}])
+        self.assertIn("laut den MdB-Stammdaten (Stand 29.04.2029) und, wo diese keinen Eintrag haben, laut DIP. "
+                      "Für die 22. Wahlperiode liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.", before)
+        self.assertNotIn("Abstimmungen auf bundestag.de", before)
+
+        dip = index({"source": "dip", "wahlperiode": 22, "date": None}, "SPD")
+        self.assertIn("Die Mitglieder des Bundestages der 22. Wahlperiode laut DIP, einschließlich ausgeschiedener.", dip)
+        self.assertIn("Der vollständige Abgeordnetenkader wurde nicht abgerufen", dip)
+        self.assertNotIn("Mitgliedschaft und Fraktion aus", dip)
+        self.assertNotIn("Die Mitglieder des Bundestages", index(None))
 
     def test_manifest_preserves_cached_acquisition_times_and_fails_empty_requested_roster(self) -> None:
         previous_time = "2026-08-01T10:00:00Z"
@@ -1461,6 +1514,20 @@ class OverviewPageTests(unittest.TestCase):
         ])
         self.assertEqual(len(self._cards(markup)), 6)
         self.assertEqual(markup.count("<h4>"), 6)
+
+    # Value: protects=every agenda item in a Sitzungen card's preview has a title, and a label that serves as the title stands there once; fails_when=a blank heading renders an empty <strong> or repeats the label beside it, or the row loses the cell that keeps the titles in line; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
+    def test_a_preview_row_without_a_heading_is_titled_by_its_label(self) -> None:
+        protocol = CurrentPulseOrderTests._protocol("21/84", "1", "2026-06-12")
+        entry = CurrentPulseOrderTests._entry(Path("site"), protocol)
+        entry["report"]["agenda_items"] = [
+            {"index": 1, "top_id": "TOP\xa01", "heading": "Erste  Beratung", "xml_speech_count": 3},
+            {"index": 2, "top_id": "Eid <1>", "heading": None, "xml_speech_count": 2},
+            {"index": 3, "top_id": None, "heading": " ", "xml_speech_count": 1},
+        ]
+        rows = re.search(r'<ul class="top-preview">(.*?)</ul>', build_site.render_overview([protocol], [entry]), re.S).group(1)
+        self.assertEqual(re.findall(r"<li><span>(.*?)</span><strong>(.*?)</strong>", rows), [
+            ("TOP\xa01", "Erste Beratung"), ("", "Eid &lt;1&gt;"), ("", "Tagesordnungspunkt ohne Bezeichnung"),
+        ])
 
     @staticmethod
     def _buttons(markup: str) -> list[tuple[str, str, str, str]]:
@@ -2381,25 +2448,11 @@ class SittingWeekComparisonTests(unittest.TestCase):
             self.assertLessEqual(len(entry["kurz"]), 200, msg=f"{kind}: bubble text too long")
         self.assertIsNone(pulse_html.vorgangstyp_anchor("Nie gesehen"))
 
-    # Value: protects=every section of the explainer names its legal basis with a working GG or GOBT link, and the page links back to the glossary; fails_when=a section is added without a citation, or a citation link points outside the allowlisted law sources; why_new=bundestag.html is the first prose page that states rules rather than data (TODOS "So arbeitet der Bundestag"); seam=none
-    def test_bundestag_page_cites_a_legal_basis_in_every_section(self) -> None:
-        markup = build_site.render_bundestag_page(features=default_selection())
-        sections = re.findall(r'<section class="panel explainer-section" id="([^"]+)">(.*?)</section>', markup, re.S)
-        self.assertEqual([key for key, _ in sections], ["vorlagen", "sitzungen", "abstimmen", "mandat", "gesetzgebung"])
-        for key, body in sections:
-            with self.subTest(section=key):
-                cite = re.search(r'<p class="explainer-cite">Rechtsgrundlage: (.*?)</p>', body, re.S)
-                self.assertIsNotNone(cite)
-                hrefs = re.findall(r'href="([^"]+)"', cite.group(1))
-                self.assertTrue(hrefs)
-                for href in hrefs:
-                    self.assertRegex(href, r"^https://www\.(gesetze-im-internet\.de/gg/art_\d+\.html|bundestag\.de/parlament/aufgaben/rechtsgrundlagen/go_btg)$")
-        self.assertIn("bis zum Beginn der Sitzung", markup)  # § 52 GOBT, as worded
-        self.assertIn(f'href="sources.html#{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}"', markup)
-        self.assertIn('aria-current="page"', markup)
+    # Value: protects=the sources page links the explainer, and the Vorgangstyp glossary links its section on Vorlagen; fails_when=a link or the anchor it names is dropped; why_new=split from the explainer's own test when that page moved to render/pages; seam=none
+    def test_sources_page_links_the_explainer_and_its_section_on_vorlagen(self) -> None:
         sources = build_site.render_sources_page([], features=default_selection())
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
-        self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)  # from the Vorgangstyp glossary
+        self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
         markup = build_site.render_sources_page([], features=default_selection())
@@ -3886,7 +3939,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
 
     def test_homepage_running_year_boundary_and_partial_week(self) -> None:
         entries = [self._entry("2027-01-01", "21/100", []), self._entry("", "21/101", [])]
-        markup = build_site.render_landing_page(entries, today=date(2027, 1, 1))
+        markup = build_site.render_landing_page(entries, today=date(2027, 1, 1), coverage=complete_coverage(entries))
         weekly = self._home_section(markup, "selected-week")
         self.assertIn('KW 53/2026 · 1 Sitzung bisher erfasst', weekly)
         self.assertIn('<time datetime="2026-12-28">28.12.2026</time>', weekly)
@@ -5229,6 +5282,23 @@ class WeekRadarPageTests(unittest.TestCase):
             radar,
         )
 
+    # Value: protects=a radar row and an "Außerdem" entry name the item as the Protokoll and the linked card do, not by its place in the file; fails_when=the label is built from the index ("Tagesordnungspunkt 1" for the card "Tagesordnungspunkt 22" in 21/116); why_new=the fixtures gave every item a top_id equal to its index; seam=none
+    def test_radar_names_an_item_by_its_printed_label(self) -> None:
+        entries = [self._entry("2026-06-10", "21/82", [
+            {**self._item(1, [("SPD", 100)] * 3, [self._pos("K1", "KI-Antrag")]), "top_id": "Tagesordnungspunkt 22"},
+            {**self._item(2, [("SPD", 100)] * 2, [self._pos("K2", "Bahn-Antrag")]), "top_id": "Zusatzpunkt 5"},
+            {**self._item(3, [("SPD", 100)], [self._pos("K3", "Wald-Antrag")]), "top_id": None},
+            {**self._item(4, []), "top_id": "Tagesordnungspunkt 2", "heading": "Fragestunde",
+             "question_formats": ["fragestunde"], "xml_contributions": [{"kind": "fragestunde_frage"}]},
+        ])]
+        radar = self._section(self._render(entries), "radar")
+        self.assertEqual(re.findall(r'radar-open"><a href="[^"]*#(top-\d+)">([^<]*)</a>', radar), [
+            ("top-1", "Mi 10.06. · Tagesordnungspunkt 22 · Debatte im Protokoll öffnen"),
+            ("top-2", "Mi 10.06. · Zusatzpunkt 5 · Debatte im Protokoll öffnen"),
+            ("top-3", "Mi 10.06. · Debatte im Protokoll öffnen"),
+        ])
+        self.assertIn("(Mi 10.06., TOP 2)", radar)
+
     def test_ausserdem_line_formats_only(self) -> None:
         entries = [self._entry("2026-06-10", "21/82", [
             {
@@ -5312,7 +5382,7 @@ class WeekRadarPageTests(unittest.TestCase):
         entries.append(self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)] * 2)]))
         band = self._section(self._render(entries), "week-compare")
         self.assertIn("Für Wochenpuls und Redeanteil verglichen: Do–Fr beider Wochen.", band)
-        self.assertIn("Verlauf aller Sitzungstage: Reden je Woche mit Sitzung", band)
+        self.assertIn("Verlauf über alle Wochentage: Reden je Woche, letzte 2 Wochen mit Dossier bis KW 24/2026.", band)
         metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<div class="week-spark', band, re.S).group(1)
         self.assertNotIn("n/a", metrics)
         self.assertIn("Anteil an allen Reden der verglichenen Sitzungstage", band)
@@ -5485,6 +5555,52 @@ class SittingCoveragePagesTests(unittest.TestCase):
         self.assertIn('<p class="coverage-note">Gezählt sind nur Sitzungen mit Dossier.</p>', after_tiles())
         self.assertNotIn("Dossier", after_tiles(coverage=self.COMPLETE))
 
+    # Value: protects=the start page's week line names the week's missing Sitzungen; fails_when=an incomplete week, or a build without a catalogue, prints the bare count, or a gap in another week reaches the line; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_start_page_names_the_weeks_missing_sitzungen(self) -> None:
+        week = {"21/115": "2026-12-10", "21/116": "2026-12-11"}  # KW 50
+        gap, elsewhere = {"21/114": "2026-12-09"}, {"21/113": "2026-12-03"}
+        only = "(nur Sitzungen mit Dossier)"
+        for today, missing, expected in (
+            (date(2026, 12, 22), gap, f"2 von 3 Sitzungen {only}"),
+            (date(2026, 12, 22), None, f"2 Sitzungen {only}"),
+            (date(2026, 12, 22), elsewhere, "2 Sitzungen erfasst"),
+            (date(2026, 12, 13), gap, f"2 von 3 Sitzungen {only}, Woche läuft"),
+            (date(2026, 12, 13), None, f"2 Sitzungen {only}, Woche läuft"),
+            (date(2026, 12, 13), {}, "2 Sitzungen bisher erfasst"),
+        ):
+            with self.subTest(today=today, missing=missing):
+                entries = [SittingWeekComparisonTests._entry(day, number, []) for number, day in week.items()]
+                markup = build_site.render_landing_page(entries, today=today, coverage=coverage_of(week, missing, today))
+                self.assertIn(f'<p class="home-meta">KW 50/2026 · {expected}</p>', markup)
+
+    # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, a Mandat or the Überblick is left out, or the gap of a Wahlperiode the page does not show is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    def test_person_page_names_the_missing_sitzungen_of_its_wahlperioden(self) -> None:
+        def notes(mp: dict[str, Any], **kwargs: Any) -> list[str]:
+            markup = build_site.render_abgeordnete_detail({"name": "Ada Example", **mp}, default_selection(), **kwargs)
+            return re.findall(r'</section>\s*<p class="coverage-note">(.*?)</p>', markup)
+
+        wp18 = "Ausgewertet ist 1 von 2 Sitzungen der 18. Wahlperiode (nur Sitzungen mit Dossier)."
+        wp21 = "Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)."
+        rede = [{"document_number": "18/19"}]
+        mandate = {"wahlperiode": 21, "valid_from": "2025-03-25", "valid_until": None, "zugehoerigkeiten": []}
+        for name, mp, expected in (
+            ("Rede", {"speeches": rede}, [wp18]),
+            ("Beitrag", {"contribution_links": [{"document_number": "21/115", "id": "c1", "kind": "zwischenfrage"}]}, [wp21]),
+            ("Stimme", {"votes": [{"document_number": "21/116", "vote": "yes"}]}, [wp21]),
+            ("Überblick", {"wahlperioden": [17, 21]}, [wp21]),
+            ("Überblick names an office without a Mandat", {"speeches": [{"document_number": "20/1"}],
+             "wahlperioden": [18, 20], "mandate_wahlperioden": [20]}, [wp18]),
+            ("Mandat", {"mandates": [mandate], "mandates_stand": "2026-12-01"}, [wp21]),
+            ("two", {"speeches": rede, "wahlperioden": [21]}, [f"{wp21} {wp18}"]),
+            ("complete Wahlperiode", {"speeches": [{"document_number": "20/1"}]}, []),
+            ("no Wahlperiode", {}, ["Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier)."]),
+        ):
+            with self.subTest(name):
+                self.assertEqual(notes(mp, coverage=self.GAP), expected)
+                self.assertEqual(notes(mp, coverage=self.COMPLETE), [])
+                for unknown in ({}, {"coverage": coverage_of(self.DOSSIERS, None)}):
+                    self.assertEqual(notes(mp, **unknown), ["Gezählt sind nur Sitzungen mit Dossier."])
+
     # Value: protects=render_site judges coverage by the cached authoritative catalogue and by nothing else; fails_when=protocols (filled from the Dossiers offline) or an old or empty catalogue is taken as complete, or a listed Sitzung before WP 18 or dated today counts as missing; why_new=an offline build without a catalogue would read "N von N"; seam=none
     def test_render_site_takes_the_figures_from_an_authoritative_catalogue_only(self) -> None:
         protocols = [CurrentPulseOrderTests._protocol(number, str(i), day) for i, (number, day) in enumerate(self.DOSSIERS.items())]
@@ -5512,6 +5628,32 @@ class SittingCoveragePagesTests(unittest.TestCase):
                 index = (output_dir / "abgeordnete" / "index.html").read_text(encoding="utf-8")
                 self.assertEqual(re.findall(r'<p class="coverage-note">(.*?)</p>', index), [expected])
 
+    # Value: protects=the start page, a Personenseite and a Gesetz page print the build's own figures; fails_when=render_site, a feature component or a page writer drops the coverage on the way, so the page falls back to the note without figures; why_new=dropping it in features/bills.py or write_bill_pages failed no test; seam=none
+    def test_render_site_hands_its_coverage_to_every_page_that_counts(self) -> None:
+        from test_bills import browser_fixture_bills
+        dossiers = {"21/115": "2026-12-10", "21/116": "2026-12-11"}
+        protocols = [CurrentPulseOrderTests._protocol(number, number, day) for number, day in dossiers.items()]
+        gap = CurrentPulseOrderTests._protocol("21/114", "21/114", "2026-12-09")
+        bill = {**browser_fixture_bills()[0], "protocol_refs": [{"protocol_number": "21/115"}]}
+        person = {"id": "p1", "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site, "collect_bill_pages", return_value=[bill]):
+            output_dir = CurrentPulseOrderTests._output_dir(tmp)
+            (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(
+                json.dumps({"authoritative": True, "protocols": [*protocols, gap]}), encoding="utf-8")
+            build_site.render_site(
+                output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite", protocols=protocols,
+                entries=[CurrentPulseOrderTests._entry(output_dir, p) for p in protocols], abg_mps=[person], mp_lookup={},
+                today=date(2026, 12, 22),
+            )
+            wahlperiode = "Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)."
+            for page, expected in (
+                ("index.html", "KW 50/2026 · 2 von 3 Sitzungen (nur Sitzungen mit Dossier)"),
+                ("abgeordnete/p1.html", wahlperiode),
+                (f"bills/{bill['slug']}.html", wahlperiode),
+            ):
+                with self.subTest(page):
+                    self.assertIn(expected, (output_dir / page).read_text(encoding="utf-8"))
+
 
 class MethodikCoverageTests(unittest.TestCase):
     RULE = (
@@ -5530,7 +5672,9 @@ class MethodikCoverageTests(unittest.TestCase):
              "Laut DIP-Katalog vom 17.12.2026 gibt es ein Dossier für: 18. Wahlperiode 1 von 2 Sitzungen, 21. Wahlperiode 1 von 1 Sitzung."),
             ("complete", {"coverage": SittingCoverage.build(dossiers, dossiers, today)},
              "Laut DIP-Katalog gibt es ein Dossier für: 18. Wahlperiode 1 von 1 Sitzung, 21. Wahlperiode 1 von 1 Sitzung."),
-            ("no catalogue", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
+            ("no catalogue", {"coverage": SittingCoverage.build(dossiers, None, today)},
+             "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
+            ("no coverage", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
         ):
             with self.subTest(name):
                 markup = build_site.render_sources_page([], features=default_selection(), **kwargs)
@@ -5560,12 +5704,12 @@ class PulsCoverageTests(unittest.TestCase):
     WEEK = {"21/82": "2026-06-10", "21/84": "2026-06-12"}  # KW 24
     BEFORE = {"21/80": "2026-05-21", "21/81": "2026-05-22"}  # KW 21
 
-    def _page(self, dossiers: dict[str, str], missing: dict[str, str] | None, *, today: date = date(2026, 6, 16)) -> str:  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+    def _page(self, dossiers: dict[str, str], missing: dict[str, str] | None, *, today: date = date(2026, 6, 16), week: tuple[int, int] | None = None) -> str:  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         item = SittingWeekComparisonTests._item(1, [("SPD", 100)])
         entries = [SittingWeekComparisonTests._entry(day, number, [item]) for number, day in dossiers.items()]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
             return build_site.render_front_page(
-                entries, features=default_selection(), today=today, coverage=coverage_of(dossiers, missing, today)
+                entries, features=default_selection(), today=today, week=week, coverage=coverage_of(dossiers, missing, today)
             )
 
     @staticmethod
@@ -5602,6 +5746,21 @@ class PulsCoverageTests(unittest.TestCase):
         self.assertNotIn("mit Sitzung", header)
         self.assertNotIn(" von ", header)
 
+    # Value: protects=a week chosen with --week is never called the last one with a Dossier while a newer one has some; fails_when=the header of an older week reads "letzte Woche mit Dossier" or carries the "Nicht aktuell" flag, or the newest week, chosen or not, loses either; why_new=`--week 2026-24 --today 2026-12-22` called KW 24 the last week although KW 50 had three Dossiers; seam=none
+    def test_an_older_chosen_week_is_not_called_the_last_one(self) -> None:
+        dossiers = {**self.WEEK, "21/115": "2026-12-10"}  # KW 24 and KW 50
+        frame = "{} · 2 Reden in 2 Tagesordnungspunkten · 2 Sitzungen, letztes Protokoll 21/84"
+        for today, age in ((date(2026, 12, 22), 28), (date(2026, 6, 23), 2)):
+            with self.subTest(today=today):
+                header = self._header(self._page(dossiers, {}, today=today, week=(2026, 24)))
+                self.assertIn(frame.format(f"Ausgewählte Woche: vor {age} Wochen"), header)
+                self.assertNotIn("etzte Woche mit Dossier", header)
+                self.assertNotIn("Nicht aktuell", header)
+        for week in (None, (2026, 24)):
+            with self.subTest(week=week):
+                self.assertIn("Letzte Woche mit Dossier: vor 2 Wochen", self._header(self._page(self.WEEK, {}, today=date(2026, 6, 23), week=week)))
+                self.assertIn("Nicht aktuell: letzte Woche mit Dossier vor 5 Wochen", self._header(self._page(self.WEEK, {}, today=date(2026, 7, 14), week=week)))
+
     # Value: protects=the line under the Wochenvergleich heading shows each side's own gap; fails_when=one side's gap is dropped or put on the other, or the note is missing with a gap or present without one; why_new=the two weeks can miss Sitzungen independently; seam=none
     def test_comparison_line_shows_each_sides_own_gap(self) -> None:
         now, before = {"21/83": "2026-06-11"}, {"21/79": "2026-05-20"}
@@ -5630,11 +5789,27 @@ class PulsCoverageTests(unittest.TestCase):
 
     def test_without_a_comparison_week_the_wochenpuls_carries_the_note(self) -> None:
         start = "Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung."
-        for missing, note in (({"21/83": "2026-06-11"}, f"{start} {self.COUNTED}"), (None, f"{start} {self.COUNTED}"), ({}, start)):
+        for missing, note in (
+            ({"21/83": "2026-06-11"}, f"{start} {self.COUNTED}"), (None, f"{start} {self.COUNTED}"), ({}, start),
+            ({"21/79": "2026-05-20"}, start),  # KW 21: a gap outside the shown week is not the card's
+        ):
             with self.subTest(missing=missing):
                 band = self._band(self._page(self.WEEK, missing))
                 self.assertIn(f'<p class="week-note">{note}</p>', band)
                 self.assertEqual(band.count(self.COUNTED), note.count(self.COUNTED))
+
+    # Value: protects=the Wochenvergleich says nothing of Sitzungen without a Dossier: no shared Sitzungstag "mit Dossier", and the sparkline's weeks are those mit Dossier in its note, its name and its table; fails_when=a sentence claims all Sitzungstage or calls the plotted weeks "mit Sitzung" while a Sitzung of the range has no Dossier; why_new=both were false in a week with a gap; seam=none
+    def test_wochenvergleich_claims_only_sitzungen_mit_dossier(self) -> None:
+        # KW 24 has Dossiers for Thursday and Friday, KW 21 for Wednesday only; the Friday of KW 21 has none.
+        dossiers = {"21/83": "2026-06-11", "21/84": "2026-06-12", "21/79": "2026-05-20"}
+        band = self._band(self._page(dossiers, {"21/81": "2026-05-22"}))
+        self.assertIn(f"{self.COUNTED} Kein gemeinsamer Sitzungstag mit Dossier; kein Wochenpuls- oder Redeanteil-Vergleich.</p>", band)
+        self.assertIn("Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag mit Dossier f&uuml;r einen Vergleich.", band)
+        self.assertIn("Reden je Woche, letzte 2 Wochen mit Dossier bis KW 24/2026.", band)
+        self.assertIn('aria-label="Reden je Woche mit Dossier als Säulen;', band)
+        self.assertIn("<summary>Verlauf als Tabelle (2 Wochen mit Dossier)</summary>", band)
+        self.assertIn('<table aria-label="Reden je Woche mit Dossier">', band)
+        self.assertNotIn("Woche mit Sitzung", band)
 
     # Value: protects=the chart names the plotted range's weeks with a missing Dossier, those it skips for having none included; fails_when=a week without any Dossier stays silent, a week before the first plotted one or after the shown one is named, or the compared weeks are named twice; why_new=the sparkline draws no bar for a week without a Dossier; seam=none
     def test_sparkline_names_the_weeks_with_a_gap(self) -> None:
