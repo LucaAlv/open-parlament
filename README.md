@@ -314,7 +314,7 @@ An offline rebuild does *not* re-derive the rows in that store — it only re-re
 
 - **The update changed what gets persisted** (new columns filled during persist, values derived from the cached reports). Re-persist the cached reports without any network access, see [Re-persist the cached reports](#re-persist-the-cached-reports) below.
 
-- **The update changed what is read from the Plenarprotokoll XML** (what counts as a Rede, Redner parsing in `validate_dip_protocol.py` and `speech_kinds.py`, how its text is read in `protocol_text.py`, where the page and the Tagesordnungspunkt of a Rede come from, which paragraphs of a heading are kept). The cached XML in `data/xml/` is re-read by `--offline --repersist` without a network, see [Re-persist the cached reports](#re-persist-the-cached-reports) below.
+- **The update changed what is read from the Plenarprotokoll XML** (what counts as a Rede, Redner parsing in `validate_dip_protocol.py` and `speech_kinds.py`, how its text is read in `protocol_text.py`, where the page and the Tagesordnungspunkt of a Rede come from, where the heading of a Tagesordnungspunkt is read and which of its paragraphs are kept). The cached XML in `data/xml/` is re-read by `--offline --repersist` without a network, see [Re-persist the cached reports](#re-persist-the-cached-reports) below.
 
 - **The update changed fetching** (DIP records, roll-call scraping, profile resolution). The cached reports predate the fix, so re-fetch with 4b.
 
