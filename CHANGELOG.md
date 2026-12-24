@@ -14,7 +14,7 @@ The list of members of the Bundestag now shows who sits there today. It names th
 
 ### Added
 
-- **Eight members who voted but never spoke have a page.** Gerhard Trabert is one of them; he sits today and is on 100 roll calls. This takes the number of pages from 1,598 to 1,606. In the data export, `has_page` is now 1 for these eight.
+- **Eight members who are on roll-call lists but gave no Rede or Beitrag since 2013 now have a page.** Gerhard Trabert is one of them; he sits today and is on 100 roll calls. This takes the number of pages from 1,598 to 1,606. In the data export, `has_page` is now 1 for these eight.
 
 ## [0.49.34.0] - 2026-12-24
 
