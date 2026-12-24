@@ -616,15 +616,17 @@ def tags_for_vote(
     (source ``drucksache`` for both), so a vote on one Vorgang of a bundled TOP does
     not inherit the others' fields; then the union of the TOPs it is linked to
     (source ``top``); then untagged, or ``not_fetched`` when a needed cache entry is
-    missing. A Beschlussempfehlung or Sammelübersicht number can name Vorgänge the
+    missing. While the decided Vorgang itself is missing the vote is ``not_fetched`` at
+    once: its numbers and TOPs can name another Vorgang. A Beschlussempfehlung or Sammelübersicht number can name Vorgänge the
     vote is not about; when some of the resolved Vorgänge are among those of the TOPs
     the vote sits under (``linked_vorgang_ids``), only those count.
     """
-    tags, missing = _from_vorgaenge(list(decided_vorgang_ids), cache)
+    tags, decided_missing = _from_vorgaenge(list(decided_vorgang_ids), cache)
     if tags:
         return tags, "drucksache"
-    tiers, numbers_missing = _vorgaenge_of_numbers(vote_document_numbers(vote, wahlperiode), cache, narrow_first=True)
-    missing |= numbers_missing
+    if decided_missing:
+        return [UNTAGGED], "not_fetched"
+    tiers, missing = _vorgaenge_of_numbers(vote_document_numbers(vote, wahlperiode), cache, narrow_first=True)
     linked = {str(i) for i in linked_vorgang_ids}
     # A tier that holds a Vorgang of the vote's TOP is about that TOP and comes first, narrowed
     # to those Vorgänge; the other tiers follow. The first tier that yields a tag wins.
