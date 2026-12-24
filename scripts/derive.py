@@ -118,9 +118,9 @@ def is_mdb_funktion(funktion: Any) -> bool:
     listed Bundesrat members as MdBs (151 for WP 21 on 2026-10-30).
 
     DIP's ``funktion`` is the current office only, so an MdB who is also
-    Parl. Staatssekretär or Bundesminister does not carry "MdB" here (TODOS.md,
-    "List MdBs in a government office"). DIP gives no Mandat end date: an MdB
-    who left during the Wahlperiode still counts."""
+    Parl. Staatssekretär or Bundesminister does not carry "MdB" here, and it gives
+    no Mandat end date: an MdB who left during the Wahlperiode still counts. Who
+    sits today is therefore read elsewhere (``build_site._current_members``)."""
     return "MdB" in {str(value).strip() for value in funktion or []}
 
 

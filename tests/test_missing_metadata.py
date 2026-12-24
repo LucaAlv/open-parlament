@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_site as build
 from _support import FIXTURES
 

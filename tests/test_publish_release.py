@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -214,6 +215,7 @@ class ReleaseTestCase(unittest.TestCase):
         self.exports_copy = self.work / "exports"
         shutil.copytree(self.exports, self.exports_copy)
         self.runner = Runner()
+        self.receipt = self.write_receipt()
         self.write_catalog()
         # What DIP lists when --publish asks it, and the newest Wahlperiode each call named.
         self.dip_answer = [self.protocol(number, day) for number, day in self.stored]
@@ -224,6 +226,19 @@ class ReleaseTestCase(unittest.TestCase):
         if isinstance(self.dip_answer, Exception):
             raise self.dip_answer
         return self.dip_answer
+
+    def write_receipt(self, **changes) -> Path:
+        """The receipt of a store gate that passed for this class's export (validate_store_gate.run_gate), with ``changes``."""
+        path = self.work / "gate.json"
+        path.write_text(json.dumps({"commit": self.head, "store_sha256": self.manifest["source_sha256"],
+                                    "checks": {"replay_exit_0": True, "all_passed": True}, **changes}), encoding="utf-8")
+        return path
+
+    @property
+    def typed(self) -> list[str]:
+        """The arguments run_script gives every run, before those of the test."""
+        return ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out),
+                *(["--gate-receipt", str(self.receipt)] if self.receipt else [])]
 
     @staticmethod
     def protocol(number, day, xml=True) -> dict:
@@ -254,7 +269,7 @@ class ReleaseTestCase(unittest.TestCase):
                 runner.gh_assets[f"data-{json.loads(path.read_bytes())['tag']}"] = path.read_bytes()
             except (OSError, ValueError, KeyError, TypeError):
                 pass  # a file the script refuses before it asks gh
-        argv = ["--exports-dir", str(exports or self.exports_copy), "--output-dir", str(self.out), *args]
+        argv = [*self.typed, *(["--exports-dir", str(exports)] if exports else []), *args]
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = publish.main(argv, repo_root=repo_root or self.repo, run=runner, today=TODAY, ask_dip=self.ask_dip)
@@ -286,12 +301,10 @@ class DryRunTests(ReleaseTestCase):
         code, stdout, stderr = self.run_script("--initial")
         self.assertEqual(code, 0, stderr)
         release = self.out / f"data-{VERSION}"
-        generation = release / self.manifest["generation"]
-        names = {path.relative_to(release).as_posix() for path in release.rglob("*") if path.is_file()}
-        expected = {f"{self.manifest['generation']}/{file['name']}" for file in self.manifest["files"]}
-        expected |= {"datenstand.json", "CHANGES.md", "changes.json", "SHA256SUMS"}
+        names = {path.relative_to(release).as_posix() for path in release.rglob("*")}
+        expected = {file["name"] for file in self.manifest["files"]} | {"datenstand.json", "CHANGES.md", "changes.json", "SHA256SUMS"}
         self.assertEqual(names, expected)
-        self.assertIn("DATA.md", {path.name for path in generation.iterdir()})
+        self.assertIn("DATA.md", names)
         self.assertEqual((release / "datenstand.json").read_bytes(), (self.exports_copy / "datenstand.json").read_bytes())
         sums = (release / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
         self.assertEqual(sums, sorted(sums, key=lambda line: line.split("  ", 1)[1]))
@@ -330,7 +343,7 @@ class DryRunTests(ReleaseTestCase):
         self.assertEqual(words[words.index("--target") + 1], self.head)
         self.assertEqual(words[words.index("--notes-file") + 1], str(release / "CHANGES.md"))
         uploaded = words[4 : words.index("--title")]
-        self.assertIn(str(release / self.manifest["generation"] / self.manifest["files"][0]["name"]), uploaded)
+        self.assertIn(str(release / self.manifest["files"][0]["name"]), uploaded)
         self.assertIn(str(release / "SHA256SUMS"), uploaded)
         self.assertIn("immutability checks: local tags only (best effort)", stdout)
         self.assertIn("LICENSE-DATA.md", stdout)
@@ -347,8 +360,7 @@ class DryRunTests(ReleaseTestCase):
         self.assertEqual(code, 0, stderr)
         sentence, step = step_to_publish(stdout)
         self.assertEqual(sentence, f"to publish, run this {SAME_FILES}:")
-        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
-                                str(self.out), *args, "--publish"])
+        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, *self.typed, *args, "--publish"])
         lines = stdout.splitlines()
         (gh,) = [index for index, line in enumerate(lines) if line.startswith("gh release create")]
         self.assertEqual(lines[gh - 1], "for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
@@ -388,7 +400,7 @@ class DryRunTests(ReleaseTestCase):
     # Value: protects=as above, for the real entry point, which calls main() with no argv; fails_when=the step reads None
     #   or drops the arguments typed at the shell; why_new=as above; seam=main with sys.argv
     def test_the_step_repeats_the_arguments_of_the_command_line(self) -> None:
-        typed = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--initial"]
+        typed = [*self.typed, "--initial"]
         stdout, stderr = io.StringIO(), io.StringIO()
         with mock.patch.object(sys, "argv", ["publish_release.py", *typed]), \
                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -803,16 +815,15 @@ class PublishTests(ReleaseTestCase):
         code, _, stderr = self.run_script("--initial", "--publish", repo_root=repo)
         self.assertEqual(code, 0, stderr)
         release = self.out / f"data-{VERSION}"
-        self.assertEqual([path.relative_to(release).as_posix() for path in release.rglob("LICENSE-DATA.md")], [f"{self.manifest['generation']}/LICENSE-DATA.md"])
-        self.assertEqual((release / self.manifest["generation"] / "LICENSE-DATA.md").read_bytes(), (b.REPO_ROOT / "LICENSE-DATA.md").read_bytes().replace(b"\r\n", b"\n"))
+        self.assertEqual((release / "LICENSE-DATA.md").read_bytes(), (b.REPO_ROOT / "LICENSE-DATA.md").read_bytes().replace(b"\r\n", b"\n"))
 
     # Value: protects=with the licence file present --publish checks the remote for existing releases, ships LICENSE-DATA.md in the directory and in SHA256SUMS, and calls gh release create exactly once with exact arguments; fails_when=the licence file is not shipped or checksummed, the gh check is skipped, or the create arguments differ; why_new=the one real-upload path; seam=main with a recorded gh; no_claim=gh's behaviour (mocked)
     def test_publish_with_the_licence_file_creates_the_release_through_gh(self) -> None:
         code, stdout, stderr = self.run_script("--initial", "--publish")
         self.assertEqual(code, 0, stderr)
         release = self.out / f"data-{VERSION}"
-        self.assertTrue((release / self.manifest["generation"] / "LICENSE-DATA.md").is_file())
-        self.assertIn(f"{self.manifest['generation']}/LICENSE-DATA.md", (release / "SHA256SUMS").read_text(encoding="utf-8"))
+        self.assertTrue((release / "LICENSE-DATA.md").is_file())
+        self.assertIn("  LICENSE-DATA.md\n", (release / "SHA256SUMS").read_text(encoding="utf-8"))
         (listing,) = self.runner.gh("release", "list")
         self.assertEqual(listing[listing.index("--repo") + 1], REPOSITORY)
         # The first release has no previous one: nothing is fetched, no asset is needed.
@@ -844,7 +855,7 @@ class PublishTests(ReleaseTestCase):
         self.assertNotIn("published:", stdout)
         release = self.out / f"data-{VERSION}"
         self.assertIn(str(release), stderr)
-        self.assertTrue((release / "SHA256SUMS").is_file() and (release / self.manifest["generation"] / "LICENSE-DATA.md").is_file())
+        self.assertTrue((release / "SHA256SUMS").is_file() and (release / "LICENSE-DATA.md").is_file())
         self.assertEqual(len(runner.gh("release", "create")), 1)
         before = {path.relative_to(release).as_posix(): path.read_bytes() for path in release.rglob("*") if path.is_file()}
         retry = Runner()
@@ -871,7 +882,7 @@ class PublishTests(ReleaseTestCase):
         before = sorted(path.relative_to(release).as_posix() for path in release.rglob("*") if path.is_file())
         runner = Runner()
         stderr = io.StringIO()
-        argv = ["--exports-dir", str(self.exports_copy), "--output-dir", str(self.out), "--initial", "--publish"]
+        argv = [*self.typed, "--initial", "--publish"]
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
             code = publish.main(argv, repo_root=self.repo, run=runner, today=date(2026, 11, 2), ask_dip=self.ask_dip)
         self.assertEqual(code, 1)
@@ -1196,6 +1207,195 @@ class PublishTests(ReleaseTestCase):
                 self.edit_manifest(coverage=edit)
                 code, _, stderr = self.run_script("--initial", "--publish")
                 self.assert_refused(code, stderr, "coverage.excluded")
+
+
+class DownloadTests(ReleaseTestCase):
+    """What a reader gets from GitHub: the files gh was given, each under its own name, in no folder."""
+
+    def download(self, *args) -> tuple[Path, Path, str]:
+        """A dry run's release directory, the files its gh command names copied into one empty folder, and its output."""
+        code, stdout, stderr = self.run_script("--initial", *args)
+        self.assertEqual(code, 0, stderr)
+        create = shlex.split(next(line for line in stdout.splitlines() if line.startswith("gh release create")))
+        folder = self.work / "downloads"
+        folder.mkdir()
+        for path in map(Path, create[4:create.index("--title")]):
+            self.assertFalse((folder / path.name).exists(), path.name)
+            shutil.copyfile(path, folder / path.name)
+        return self.out / f"data-{VERSION}", folder, stdout
+
+    # Value: protects=the checksums of a release hold for whoever downloads it: every line of SHA256SUMS names a file as
+    #   GitHub serves it, every other file has a line, and the command CHANGES.md names passes in that folder;
+    #   fails_when=SHA256SUMS lists a file under g-<hash>/, which GitHub does not serve, a file has no line or a digest
+    #   is wrong; why_new=TODOS "Release pipeline: deferred /ship review findings" item 7: 43 of the 46 lines of the
+    #   2026-12-14 dry run carry the folder; seam=main and shasum, where the machine has it; no_claim=GitHub's own serving
+    def test_every_checksum_holds_for_the_downloaded_files(self) -> None:
+        _, folder, _ = self.download()
+        listed = dict(reversed(line.split("  ", 1)) for line in (folder / "SHA256SUMS").read_text(encoding="utf-8").splitlines())
+        self.assertEqual(set(listed), {path.name for path in folder.iterdir()} - {"SHA256SUMS"})
+        for name, digest in listed.items():
+            self.assertEqual(hashlib.sha256((folder / name).read_bytes()).hexdigest(), digest, name)
+        if shutil.which("shasum"):
+            command = "shasum -a 256 -c SHA256SUMS"
+            self.assertIn(f"`{command}`", (folder / "CHANGES.md").read_text(encoding="utf-8"))
+            result = subprocess.run(command.split(), cwd=folder, capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stdout.count(": OK\n")), (0, len(listed)), result.stdout + result.stderr)
+
+    # Value: protects=the site built with the printed line offers only files the release holds: build_site accepts the
+    #   manifest and the address, and each file of the manifest has its link's name in the release; fails_when=the printed
+    #   manifest path or address no longer fits the release directory, so the build stops or its downloads 404;
+    #   why_new=the release directory lost its g-<hash> folder; seam=main and build_site's own argument, manifest, address
+    #   and link functions; no_claim=the rendered page (test_daten_page)
+    def test_the_printed_site_build_finds_every_file_of_the_release(self) -> None:
+        release, _, stdout = self.download()
+        line = next(line for line in stdout.splitlines() if line.startswith("once published, build the site with: "))
+        with mock.patch.object(sys, "argv", shlex.split(line.split(": ", 1)[1])[1:]):
+            args = b.parse_args()
+        manifest = b.validate_manifest(json.loads(Path(args.data_manifest).read_text(encoding="utf-8")), args.data_manifest)
+        base = b.resolve_data_base_url(args.data_base_url)
+        b.require_release_address(base, manifest["tag"])
+        for file in manifest["files"]:
+            href = b.release_file_href(base, file["name"])
+            self.assertTrue((release / href.removeprefix(base)).is_file(), href)
+
+    # Value: protects=no file of a release overwrites another, on GitHub or in a reader's folder; fails_when=an export file
+    #   named like one the script writes, in any spelling of upper and lower case, replaces it or is replaced silently;
+    #   why_new=the folder g-<hash>/ kept the names apart; seam=main with a renamed result CSV; no_claim=names GitHub changes
+    #   (validate_manifest allows letters, digits, "_", "-" and "." only)
+    def test_two_files_with_one_name_are_refused(self) -> None:
+        for name in ("changes.json", "datenstand.json", "Changes.md", "sha256sums"):
+            with self.subTest(name):
+                shutil.rmtree(self.exports_copy)
+                shutil.copytree(self.exports, self.exports_copy)
+                manifest = json.loads((self.exports_copy / "datenstand.json").read_text(encoding="utf-8"))
+                entry = next(file for file in manifest["files"] if file["kind"] == "recipe_csv")
+                recipe = next(recipe for recipe in manifest["recipes"] if recipe["file"] == entry["name"])
+                generation = self.exports_copy / manifest["generation"]
+                (generation / entry["name"]).rename(generation / name)
+                entry["name"] = recipe["file"] = name
+                self.edit_manifest(files=manifest["files"], recipes=manifest["recipes"])
+                code, _, stderr = self.run_script("--initial")
+                self.assert_refused(code, stderr, "two files of this release have the name", name)
+
+    # Value: protects=a copy of the release directory can be served and read by another account; fails_when=it keeps the
+    #   0700 of the temporary directory it was built in; why_new=as the checksum test, item 7; seam=main
+    def test_the_release_directory_is_readable_for_others(self) -> None:
+        release, _, _ = self.download()
+        self.assertEqual(release.stat().st_mode & 0o777, 0o755)
+
+    # Value: protects=the release text on GitHub tells a reader which file to open first, what the others are, and how to
+    #   check and cite the version, with this release's own names; fails_when=it names a file the release does not hold,
+    #   leaves a kind of file out, or cites another release, revision or generation than DATA.md; why_new=the release text
+    #   named no file; seam=CHANGES.md of a dry run; no_claim=the wording
+    def test_the_release_text_guides_through_the_files(self) -> None:
+        release, folder, _ = self.download()
+        text = (folder / "CHANGES.md").read_text(encoding="utf-8")
+        guide = text.split("## Dateien dieser Version\n")[1].split("\n## ")[0]
+        self.assertLess(text.index("## Dateien dieser Version"), text.index("## Schemaänderungen"))
+        named = {name for name in re.findall(r"`([^` ]+)`", guide) if "*" not in name}
+        self.assertLessEqual(named - {"OK", "--ignore-missing"}, {path.name for path in folder.iterdir()})
+        self.assertLessEqual({self.manifest["files"][0]["name"], f"speeches-{VERSION}.csv.gz", "DATA.md", "LICENSE-DATA.md", "datenstand.json",
+                              "CHANGES.md", "changes.json", "SHA256SUMS"}, named)
+        self.assertTrue(list(folder.glob(next(name for name in re.findall(r"`([^` ]+)`", guide) if "*" in name))))
+        citation = b.export_citation(self.manifest)
+        self.assertIn(f"{citation}, https://{REPOSITORY}/releases/tag/data-{VERSION}", guide)
+        self.assertIn(f"{citation}.", (folder / "DATA.md").read_text(encoding="utf-8"))
+
+
+class GateReceiptTests(ReleaseTestCase):
+    # Value: protects=no release goes out on a store the gate did not pass at the commit the release cites (the reference
+    #   store of 2026-12-19 still held vote 883 as before #324 and passed every other check): --publish refuses before it
+    #   asks gh or DIP, and a dry run names the same refusal, still builds the directory and sends the operator to it
+    #   first; fails_when=a missing, unreadable, malformed, failed, foreign or old receipt passes in either mode, or only
+    #   the first of two mismatches is named; why_new=the release script never asked for the gate; seam=main with a
+    #   recorded gh; no_claim=what the gate checks
+    def test_a_release_needs_a_passed_store_gate_for_its_store_and_commit(self) -> None:
+        other = "f" * 64
+        store = self.manifest["source_sha256"]
+        failed = {"replay_exit_0": True, "no_erased_text": False, "sqlite_integrity_ok": False, "all_passed": False}
+        cases = {
+            "no receipt": (None, ["no store gate receipt", "--gate-receipt", "validate_store_gate.py"]),
+            "no such file": (self.work / "gone.json", ["cannot read store gate receipt", "gone.json"]),
+            "not JSON": ("{", ["cannot read store gate receipt"]),
+            "null": ("null", ["is not a store gate receipt"]),
+            "a list": ("[]", ["is not a store gate receipt"]),
+            "no checks": ({"checks": {}}, ["is not a store gate receipt"]),
+            "no verdict": ({"checks": {"replay_exit_0": True}}, ["is not a store gate receipt"]),
+            "a failed check": ({"checks": failed}, ["the store gate failed: no_erased_text, sqlite_integrity_ok"]),
+            "a verdict that is no true": ({"checks": {"replay_exit_0": "yes", "all_passed": True}}, ["the store gate failed: replay_exit_0"]),
+            "a verdict its checks do not explain": ({"checks": {"replay_exit_0": True, "all_passed": False}}, ["the store gate failed: all_passed"]),
+            "another store": ({"store_sha256": other}, [f"the store gate checked the store {other[:12]}", f"made from {store[:12]}"]),
+            "no store": ({"store_sha256": None}, ["the store gate checked the store none"]),
+            "another commit": ({"commit": "e" * 40}, ["the store gate ran at commit eeeeeeeeeeee", f"cites {self.head[:12]}"]),
+            "a short commit": ({"commit": self.head[:7]}, [f"the store gate ran at commit {self.head[:7]},"]),
+            "changed files": ({"commit": f"{self.head[:12]}-dirty-00000000"}, [f"ran at commit {self.head[:12]}-dirty-00000000,"]),
+            "a commit that is no text": ({"commit": 7}, ["the store gate ran at commit 7,"]),
+            "another store and commit": ({"store_sha256": other, "commit": "e" * 40}, ["checked the store ffffffffffff", "ran at commit eeeeeeeeeeee"]),
+        }
+        for label, (content, fragments) in cases.items():
+            if isinstance(content, dict):
+                self.receipt = self.write_receipt(**content)
+            elif isinstance(content, str):
+                self.receipt = self.write_receipt()
+                self.receipt.write_text(content, encoding="utf-8")
+            else:
+                self.receipt = content
+            with self.subTest(label, mode="dry run"):
+                code, stdout, stderr = self.run_script("--initial")
+                self.assertEqual(code, 0, stderr)
+                (line,) = [line for line in stdout.splitlines() if line.startswith("--publish would refuse: ")]
+                for fragment in fragments:
+                    self.assertIn(fragment, line)
+                self.assertNotIn("store gate: passed", stdout)
+                self.assertIn('settle every "--publish would refuse" line above', step_to_publish(stdout)[0])
+                self.assertTrue((self.out / f"data-{VERSION}" / "SHA256SUMS").is_file())
+            shutil.rmtree(self.out)
+            with self.subTest(label, mode="--publish"):
+                code, _, stderr = self.run_script("--initial", "--publish")
+                self.assert_refused(code, stderr, "--publish refused: ", *fragments)
+                self.assertEqual((self.runner.gh(), self.dip_asked), ([], []))
+
+    # Value: protects=a manifest that names no store is no match for a receipt that names none; fails_when=null equals null
+    #   and the release passes ungated, or the missing field ends in a traceback; why_new=validate_manifest does not
+    #   require source_sha256; seam=main with an edited manifest
+    def test_a_manifest_without_its_store_matches_no_receipt(self) -> None:
+        self.edit_manifest(source_sha256=None)
+        self.receipt = self.write_receipt(store_sha256=None)
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assert_refused(code, stderr, "--publish refused: the store gate checked the store none, the export was made from none")
+
+    # Value: protects=the operator reads in the dry run that the gate passed, and for which store; fails_when=a passing
+    #   receipt goes unmentioned, or reads as a refusal; why_new=as above; seam=main
+    def test_a_dry_run_names_the_receipt_that_passed(self) -> None:
+        code, stdout, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn(f"store gate: passed for this export's store ({self.manifest['source_sha256'][:12]}) and commit ({self.receipt})", stdout)
+        self.assertNotIn("would refuse", stdout)
+
+
+class ReleasePolicyCommandsTests(unittest.TestCase):
+    # Value: protects=the release commands of docs/release-policy.md start from today's store on every run: any commit after
+    #   the gate asks for a second one; fails_when=cp finds the copy of the run before and puts the new one inside it, so
+    #   gate, export and --publish all pass on the old store; why_new=review finding 6.1; seam=the block's own lines before
+    #   the gate, run by the shell in a folder that holds only the store
+    def test_a_second_run_copies_the_store_of_today(self) -> None:
+        policy = (b.REPO_ROOT / "docs" / "release-policy.md").read_text(encoding="utf-8")
+        (block,) = re.findall(r"^```bash\n(.*?)^```$", policy, re.S | re.M)
+        copying, gate_line, _ = block.replace("<version>", VERSION).partition(f"python3 scripts/validate_store_gate.py .context/release-{VERSION} ")
+        self.assertTrue(gate_line)
+        if sys.platform != "darwin":
+            copying = copying.replace("cp -cR ", "cp -R ")  # as the block says
+        with tempfile.TemporaryDirectory() as tmp:
+            context = Path(tmp) / ".context"
+            (context / "site" / "data").mkdir(parents=True)
+            (context / ".site.private").mkdir()
+            for day in ("yesterday", "today"):
+                (context / "site" / "data" / "open-parlament.sqlite").write_text(day, encoding="utf-8")
+                (context / ".site.private" / "mdb-stammdaten.json").write_text(day, encoding="utf-8")
+                subprocess.run(["sh", "-e", "-c", copying], cwd=tmp, check=True, capture_output=True)
+                self.assertEqual((context / f"release-{VERSION}" / "data" / "open-parlament.sqlite").read_text(encoding="utf-8"), day)
+                self.assertEqual((context / f".release-{VERSION}.private" / "mdb-stammdaten.json").read_text(encoding="utf-8"), day)
+                self.assertEqual([path.name for path in (context / f"release-{VERSION}").iterdir()], ["data"])
 
 
 class NestedRedenExportTests(ReleaseTestCase):
@@ -2057,8 +2257,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
         # It kept no directory, so the step to run has no note about a later day (TODOS "A dry run prints a gh command").
         sentence, step = step_to_publish(stdout)
         self.assertEqual(sentence, 'to publish, settle every "--publish would refuse" line above, then run this:')
-        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, "--exports-dir", str(self.exports_copy), "--output-dir",
-                                str(self.out), *args, "--publish"])
+        self.assertEqual(step, [f"PYTHON={sys.executable}", WRAPPER, *self.typed, *args, "--publish"])
         # Value: protects=TODOS (aw), (az): a rehearsal that refuses (a staging problem, or an OSError such as a full
         #   disk) still refuses the dry run as it would --publish, and the dry run first prints its header, a
         #   release-directory line pointing at the error and every other refusal --publish would meet (here an

@@ -92,7 +92,7 @@ class RuleEquivalenceTests(unittest.TestCase):
     #   both, then replay as README "Validate a data correction" says); why_new=TODOS "protocol_text" item 1: the rule was
     #   tied to the stamps only by a docstring; seam=none; no_claim=which stamp a given rule change needs
     def test_the_rule_is_pinned_next_to_the_stamps(self):
-        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 23))
+        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 24))
         hostile = [
             ("a\xa0b", "a b"),  # NBSP
             ("a\u2028b", "a b"),  # line separator

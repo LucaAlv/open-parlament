@@ -205,6 +205,7 @@ def report(number: str, *speakers: dict) -> dict:
         "validation_summary": {"speech_kinds_version": speech_kinds.VERSION, "vote_inputs_version": vote_links.INPUTS_VERSION, "heading_paragraphs_version": build.dip.HEADING_PARAGRAPHS_VERSION, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "protocol_cut": None},
         "agenda_items": [
             {
+                # pregate-literal: HEADING_PARAGRAPHS_VERSION=1 the 1 is the TOP's index; the version comes from the constant
                 "index": 1,  # pregate-literal: INPUTS_VERSION=1 the 1 is the TOP's index; the version comes from the constant
                 "top_id": "T1",
                 "heading": "TOP 1",

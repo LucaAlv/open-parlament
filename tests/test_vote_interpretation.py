@@ -34,7 +34,7 @@ import protocol_cut
 import vote_links
 import validate_dip_protocol as dip
 from _page import Page
-from _support import FIXTURES
+from _support import FIXTURES, ROOT
 from _votes_fixture import vote_summary
 
 LEGEND = "Ja = Antrag ablehnen · Nein = Antrag annehmen"
@@ -44,7 +44,7 @@ EXCERPT_906 = (
 )
 PROTOCOL_XML = (FIXTURES / "vote_interpretation_protocol.xml").read_text(encoding="utf-8")
 VOTES = json.loads((FIXTURES / "vote_interpretation_votes.json").read_text(encoding="utf-8"))
-DIP_OUTCOMES = json.loads((FIXTURES / "dip_vote_outcomes.json").read_text(encoding="utf-8"))
+DIP_OUTCOMES = json.loads((ROOT / "tests/fixtures/dip_vote_outcomes.json").read_text(encoding="utf-8"))
 INTERPRETATION_KEYS = (
     "inverted", "inversion_source", "inversion_excerpt", "procedure_type",
     "result_raw", "result_source", "result_scope",
@@ -614,6 +614,7 @@ class DipOutcomeTests(unittest.TestCase):
         for note in ("1:" * 20_000, "1 " * 20_000, "1:1" + " " * 20_000, "1:1:1" + " " * 20_000 + ":", ":::" * 20_000):
             start = time.perf_counter()
             self.outcome("400:200:3", "Annahme" + " " * 20_000, note=note)
+            # gstack-timing-ok: the bound is the contract; each of these notes takes under 2 ms (2026-12-24)
             self.assertLess(time.perf_counter() - start, 2.0, note[:10])
 
     def test_the_tenor_on_the_vorlage_is_turned_once_for_a_recommendation_to_reject(self) -> None:
