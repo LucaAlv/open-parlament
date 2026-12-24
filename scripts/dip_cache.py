@@ -51,13 +51,23 @@ def _read(path: Path) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def bulk_chunks(folder: Path) -> list[Path]:
+    """The staged lists of one Wahlperiode's ``folder``, without the open list of a
+    month that has a dated one: ``prefetch_dip_bulk`` stages the newest month
+    without an end, asks for it again once a later month has a sitting, and leaves
+    the open file there."""
+    paths = sorted(folder.glob("drucksachen-*.json"))
+    dated = {path.name.partition("_")[0] for path in paths if not path.name.endswith("_open.json")}
+    return [path for path in paths if not (path.name.endswith("_open.json") and path.name.partition("_")[0] in dated)]
+
+
 def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str, dict[str, set[str]]]:
     """What the staged lists say about the Drucksachen with the ``documents`` ids
     ``wanted``: per id every distinct ``drucksachetyp``, ``datum`` and ``titel``.
     A Drucksache has one position per Vorgang that cites it, and DIP can word its
     title after the Vorgang, so a set may hold several."""
     found: dict[str, dict[str, set[str]]] = {}
-    for path in sorted(bulk_dir.glob("wp*/drucksachen-*.json")):
+    for path in (chunk for folder in sorted(bulk_dir.glob("wp*")) for chunk in bulk_chunks(folder)):
         for position in _read(path).get("positions") or []:
             drucksache = position.get("compact") or {}
             issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))

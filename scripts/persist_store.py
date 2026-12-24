@@ -2192,7 +2192,7 @@ def persist_vote_context(
 
 
 def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, bulk_dir: Path | None,
-                          previous: Iterable[tuple[str, str, str | None, str | None, str | None]] = ()) -> None:
+                          previous: Iterable[tuple[str, str | None, str | None, str | None]] = ()) -> None:
     """Fill what the sittings' own DIP answers left NULL, once every report is
     persisted, so the result does not depend on their order; a filled cell stays.
 
@@ -2202,10 +2202,10 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
       DIP lists staged in ``bulk_dir`` (``dip_cache.bulk_drucksache_values``), each
       only where they agree on one value. ``bulk_dir`` None asks for no fill; a
       folder that is not there is a warning.
-    - What is left of a Drucksache whose Wahlperiode has no staged folder: its
-      (id, number, type, date, title) in the ``previous`` store, with a warning, so
-      a rebuild without the lists empties no cell an earlier one filled. Where the
-      folder is there, a value the lists no longer agree on goes."""
+    - What the lists say nothing about: the Drucksache's (id, type, date, title) in
+      the ``previous`` store, with a warning, so a rebuild whose lists are missing
+      or staged half-way empties no cell an earlier one filled. A value the lists
+      no longer agree on goes."""
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
         record = records.get(proceeding_id) or {}
@@ -2219,20 +2219,23 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     if not bulk_dir.is_dir():
         print(f"warning: [documents] {len(wanted)} Drucksachen lack a type, date or title and {bulk_dir} is not there to fill them "
               "from. Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty cells", file=sys.stderr)
-    for key, values in dip_cache.bulk_drucksache_values(bulk_dir, wanted).items():
+    listed = dip_cache.bulk_drucksache_values(bulk_dir, wanted)
+    for key, values in listed.items():
         only = {field: next(iter(seen)) if len(seen) == 1 else None for field, seen in values.items()}
         conn.execute("UPDATE documents SET document_type = COALESCE(document_type, ?), date = COALESCE(date, ?), title = COALESCE(title, ?) WHERE id = ?",
                      (only["drucksachetyp"], only["datum"], only["titel"], key))
     kept = 0
-    for key, number, *known in previous:
-        if key in wanted and not (bulk_dir / f"wp{number.partition('/')[0]}").is_dir():
+    for key, *known in previous:
+        if key in wanted:
+            said = listed.get(key, {})
+            unsaid = [None if said.get(field) else value for field, value in zip(("drucksachetyp", "datum", "titel"), known)]
             kept += conn.execute(
                 "UPDATE documents SET document_type = COALESCE(document_type, ?1), date = COALESCE(date, ?2), title = COALESCE(title, ?3) WHERE id = ?4 "
                 "AND (document_type IS NULL AND ?1 IS NOT NULL OR date IS NULL AND ?2 IS NOT NULL OR title IS NULL AND ?3 IS NOT NULL)",
-                (*known, key)).rowcount
+                (*unsaid, key)).rowcount
     if kept:
-        print(f"warning: [documents] {kept} Drucksachen keep the type, date or title of the previous store, because {bulk_dir} has no lists of "
-              "their Wahlperiode. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for it", file=sys.stderr)
+        print(f"warning: [documents] {kept} Drucksachen keep the type, date or title of the previous store, because the lists in {bulk_dir} do not "
+              "name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month", file=sys.stderr)
 
 
 def persist_vote_passages(

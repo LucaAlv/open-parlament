@@ -2013,8 +2013,8 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     cached file.
 
     ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
-    title of a Drucksache; for a Wahlperiode without lists the previous store's
-    values stay (``persist_store.fill_missing_metadata``).
+    title of a Drucksache; where they do not name it, the previous store's values
+    stay (``persist_store.fill_missing_metadata``).
 
     ``stamp`` is the store ``entries`` were read beside: another one in its place
     raises StoreReplacedError before anything is staged."""
@@ -2301,7 +2301,9 @@ def _rebuild_database_from_entries(
                 if missing:
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
-                known_documents = [tuple(row) for row in previous.execute("SELECT id, document_number, document_type, date, title FROM documents")]
+                # An early store has no such table, so nothing to keep.
+                if {"document_type", "date", "title"} <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
+                    known_documents = [tuple(row) for row in previous.execute("SELECT id, document_type, date, title FROM documents")]
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []

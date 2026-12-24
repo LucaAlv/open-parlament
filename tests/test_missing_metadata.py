@@ -86,19 +86,33 @@ class MissingMetadataTests(unittest.TestCase):
             self.assertRegex(stderr, r"warning: .*\b2 Drucksachen keep .*previous store.*prefetch_dip_bulk\.py")
         self.assertEqual(filled["20/7"], ("Antrag", "2024-05-02", "Antrag A"))
 
-    # Value: protects=the previous store fills only where a Wahlperiode has no staged list: with the list there, a value DIP no longer agrees on goes, so a store does not depend on the ones before it; fails_when=every known value is carried over, or a missing wp folder beside a staged one empties its Drucksachen; why_new=the lists are staged per Wahlperiode; seam=rebuild_database_from_entries
-    def test_the_previous_store_fills_only_a_wahlperiode_without_lists(self) -> None:
-        self.report["agenda_items"][0]["xml_drucksachen"].append({"dokumentnummer": "19/5", "url": None})
+    # Value: protects=the previous store fills only what the staged lists do not name, so a prefetch DIP stopped half-way or an unreadable chunk empties no cell, while a value the lists no longer agree on goes; fails_when=the carry-over asks for the wp folder, which exists before its first chunk does, or every known value is carried over; why_new=the lists are staged one month at a time; seam=rebuild_database_from_entries
+    def test_the_previous_store_fills_only_what_the_lists_do_not_name(self) -> None:
+        self.report["agenda_items"][0]["xml_drucksachen"].append({"dokumentnummer": "20/10", "url": None})
         self.stage(20, listed("20/7", "Antrag A"))
-        self.stage(19, listed("19/5", "Antrag B"))
+        self.stage(20, listed("20/8", "Antrag B"))
+        self.stage(20, listed("20/10", "Antrag C"))
         self.rebuilt()
-        shutil.rmtree(self.output / "data" / "dip-bulk" / "wp19")
-        self.stage(20, listed("20/7", "Antrag A, neu gefasst"))
+        lost, unreadable = sorted((self.output / "data" / "dip-bulk" / "wp20").iterdir())[1:]
+        lost.write_text(json.dumps({"positions": [listed("20/7", "Antrag A, neu gefasst")]}))
+        unreadable.write_text("{")
         conn, stderr = self.rebuilt()
         documents = self.documents(conn)
-        self.assertEqual(documents["19/5"], ("Antrag", "2024-05-02", "Antrag B"))
         self.assertEqual(documents["20/7"], ("Antrag", "2024-05-02", None))
-        self.assertRegex(stderr, r"\b1 Drucksachen keep ")
+        self.assertEqual(documents["20/8"], ("Antrag", "2024-05-02", "Antrag B"))
+        self.assertEqual(documents["20/10"], ("Antrag", "2024-05-02", "Antrag C"))
+        self.assertRegex(stderr, r"\b2 Drucksachen keep .*previous store")
+
+    # Value: protects=a value DIP corrected between two downloads of the newest month is filled as DIP has it now; fails_when=the open list of that month, which the prefetch leaves beside the dated one, still counts, so old and new value disagree and the cell stays empty; why_new=the newest month is staged twice; seam=rebuild_database_from_entries
+    def test_a_finished_month_replaces_its_open_list(self) -> None:
+        folder = self.output / "data" / "dip-bulk" / "wp20"
+        folder.mkdir(parents=True)
+        for name, *positions in (("2024-05-01_open", listed("20/7", "Alter Titel"), listed("20/8", "Antrag B")),
+                                 ("2024-05-01_2024-05-31", listed("20/7", "Neuer Titel")),
+                                 ("2024-06-01_open", listed("20/8", "Antrag B"))):
+            (folder / f"drucksachen-{name}.json").write_text(json.dumps({"positions": positions}))
+        documents = self.documents(self.rebuilt()[0])
+        self.assertEqual((documents["20/7"][2], documents["20/8"][2]), ("Neuer Titel", "Antrag B"))
 
     # Value: protects=a Vorgang only a roll call or a linked Drucksache names gets its Vorgangstyp and title from the Vorgang cache, and a Vorgang a Tagesordnungspunkt lists keeps its own; fails_when=the type stays NULL (423 Vorgänge, 251 of them Entschließungsanträge), or the cache overwrites what the position said; why_new=the vote path left the type empty, the linked Drucksache (363 Vorgänge) the title too; seam=rebuild_database_from_entries to SQL
     def test_a_vorgang_without_a_type_gets_it_from_the_cache(self) -> None:
