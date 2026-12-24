@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.45.0] - 2026-12-24
+
+A new script counts the reactions the protocols note in brackets: Beifall, Lachen, Zwischenrufe and others, with the group they came from and the group of the person speaking. Nothing on the site and in the data export uses it yet, and no figure moves. It has to pass a privacy check first.
+
+### Added
+
+- **`scripts/zwischenrufe.py` reads the reactions of one sitting** and returns counts only. The result holds no name and no wording.
+- **`docs/plans/zwischenrufe.md` shows the count over all 813 sittings,** 801,847 notes, with how it was checked and where its limits are.
+
 ## [0.49.44.0] - 2026-12-24
 
 906 more laws have a page, 2,420 instead of 1,514, among them the Lobbyregistergesetz. They were missing because no agenda item was assigned to them. Each law page now shows the votes that were on this law and lists other votes of the same debate apart from them. Before, a page could show a vote on a rival bill as its own, and the Mindestlohn law and the Lieferkettengesetz showed no vote at all.

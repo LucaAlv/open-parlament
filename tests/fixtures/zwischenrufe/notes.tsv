@@ -1,0 +1,400 @@
+18	(Beifall bei der CDU/CSU und der SPD)	beifall CDU/CSU, SPD
+18	(Muster Muster [CDU/CSU]: Muster, wort! Muster wort Muster!)	zuruf_mit_worten CDU/CSU
+18	(Dr. Muster Muster-Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Beifall des Abg. Muster Muster [SPD])	beifall SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster [CDU/CSU]: Muster wort sich wort im Muster wort!)	zuruf_mit_worten CDU/CSU
+18	(Beifall bei der SPD)	beifall SPD
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Zuruf des Abg. Muster Muster [CDU/CSU])	zuruf_ohne_worte CDU/CSU
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+18	(Beifall bei der CDU/CSU – Lachen beim BÜNDNIS 90/DIE GRÜNEN – Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster Muster! Muster Muster Muster! – Weitere Zurufe vom BÜNDNIS 90/DIE GRÜNEN)	beifall CDU/CSU | lachen BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN | zuruf_ohne_worte BÜNDNIS 90/DIE GRÜNEN
+18	(Beifall bei Abgeordneten der CDU/CSU)	beifall CDU/CSU
+18	(Beifall bei der SPD und der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Beifall bei der CDU/CSU und der SPD sowie bei Abgeordneten der LINKEN und des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, Die Linke, SPD
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+18	(Beifall bei der LINKEN sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Beifall des Abg. Muster Muster [DIE LINKE])	beifall Die Linke
+18	(Beifall bei Abgeordneten der SPD)	beifall SPD
+18	(Muster Muster [CDU/CSU]: Muster!)	zuruf_mit_worten CDU/CSU
+18	(Beifall bei der SPD und der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Muster-Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster [SPD]: Muster! Muster wort: Muster! – Muster Muster [SPD]: Muster Muster wort wort wort!)	zuruf_mit_worten SPD | zuruf_mit_worten SPD
+18	(Muster Muster [DIE LINKE]: Muster wort wort Muster wort, wort wort in die Muster wort! Muster wort wort Muster!)	zuruf_mit_worten Die Linke
+18	(Beifall bei der LINKEN – Dr. Muster Muster [SPD]: Muster wort wort Muster, Muster! Muster!)	beifall Die Linke | zuruf_mit_worten SPD
+18	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort?)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster-Muster [CDU/CSU]: Muster wort wort wort!)	zuruf_mit_worten CDU/CSU
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+18	(Beifall bei Abgeordneten der CDU/CSU)	beifall CDU/CSU
+18	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+18	(Beifall bei der LINKEN)	beifall Die Linke
+18	(Muster Muster [SPD]: Muster wort wort wort wort! – Muster Muster [Muster] [CDU/CSU]: Muster wort wort wort wort! – Muster Muster [CDU/CSU]: Muster Muster wort wort wort! Muster wort! – Muster Muster-Muster [CDU/CSU]: Muster wort wort wort wort wort einer wort Muster? – Muster Muster [CDU/Muster]): Muster wort Muster wort wort!)	zuruf_mit_worten SPD | zuruf_mit_worten CDU/CSU | zuruf_mit_worten CDU/CSU | zuruf_mit_worten CDU/CSU | unlesbar
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall bei der CDU/CSU und der SPD sowie des Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN])	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD
+18	(Beifall bei der SPD)	beifall SPD
+18	(Zurufe von der CDU/CSU)	zuruf_ohne_worte CDU/CSU
+18	(Beifall bei der LINKEN – Dr. Muster ­Muster [CDU/CSU]: Muster, das wort‘wort wort?)	beifall Die Linke | zuruf_mit_worten CDU/CSU
+18	(Beifall)	beifall ohne Angabe
+18	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort das wort wort wort wort Muster? – Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort Muster wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Heiterkeit bei der CDU/CSU)	heiterkeit CDU/CSU
+18	(Beifall im ganzen Hause)	beifall ganzes Haus
+18	(Beifall bei der SPD)	beifall SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der SPD – Muster Muster. Muster [DIE LINKE]: Muster, der Muster wort an!)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD | zuruf_mit_worten Die Linke
+18	(Beifall bei Abgeordneten der CDU/CSU)	beifall CDU/CSU
+18	(Beifall der Abg. Muster Muster [DIE LINKE])	beifall Die Linke
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Beifall bei der LINKEN)	beifall Die Linke
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Muster Muster [CDU/CSU]: Muster wort wort wort!)	zuruf_mit_worten CDU/CSU
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie des Abg. Muster Muster [DIE LINKE])	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster. Muster [DIE LINKE]: „Muster“? Muster wort wort wort!)	zuruf_mit_worten Die Linke
+18	(Beifall bei der LINKEN)	beifall Die Linke
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie der Abg. Muster Muster [DIE LINKE])	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Beifall bei der LINKEN und dem BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Beifall bei der CDU/CSU – Muster-Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort wort! Muster wort auf wort Muster, Muster Muster! – Zuruf des Abg. Muster Muster [SPD])	beifall CDU/CSU | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN | zuruf_ohne_worte SPD
+18	(Beifall bei der SPD und der CDU/CSU – Muster Muster [DIE LINKE]: Muster wort wort Muster, die Muster wort!)	beifall CDU/CSU, SPD | zuruf_mit_worten Die Linke
+18	(Beifall bei der LINKEN)	beifall Die Linke
+18	(Beifall bei der SPD und der CDU/CSU sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD
+18	(Muster Muster [DIE LINKE]: Muster Muster wort wort!)	zuruf_mit_worten Die Linke
+18	(Beifall bei der LINKEN)	beifall Die Linke
+18	(Muster Muster. Muster [DIE LINKE]: Muster Muster wort das wort wort!)	zuruf_mit_worten Die Linke
+18	(Beifall bei Abgeordneten der SPD)	beifall SPD
+18	(Beifall bei Abgeordneten der SPD und der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN, bei der CDU/CSU und der SPD)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD
+18	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU – Muster Muster-Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort wort?)	beifall CDU/CSU, SPD | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster [DIE LINKE]: Muster wort wort wort!)	zuruf_mit_worten Die Linke
+18	(Muster Muster [Muster] [SPD]: Muster wort wort wort wort die Muster!)	zuruf_mit_worten SPD
+18	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Zuruf des Abg. Muster-Muster Muster [BÜNDNIS 90/DIE GRÜNEN])	zuruf_ohne_worte BÜNDNIS 90/DIE GRÜNEN
+18	(Muster Muster [Muster] [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU – Zurufe vom BÜNDNIS 90/ DIE GRÜNEN)	beifall CDU/CSU, SPD | zuruf_ohne_worte BÜNDNIS 90/DIE GRÜNEN
+18	(Zurufe von der LINKEN)	zuruf_ohne_worte Die Linke
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Muster Muster [DIE LINKE]: Muster das der wort Muster wort: Muster wort Muster wort wort wort Muster?)	zuruf_mit_worten Die Linke
+18	(Beifall bei der CDU/CSU und der SPD sowie bei Abgeordneten der LINKEN)	beifall CDU/CSU, Die Linke, SPD
+18	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+18	(Beifall bei der LINKEN)	beifall Die Linke
+18	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+18	(Dr. Muster Muster [DIE LINKE]: Muster wort Muster wort wort!)	zuruf_mit_worten Die Linke
+18	(Heiterkeit bei Abgeordneten der SPD und des BÜNDNISSES 90/DIE GRÜNEN – Beifall des Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN])	heiterkeit BÜNDNIS 90/DIE GRÜNEN, SPD | beifall BÜNDNIS 90/DIE GRÜNEN
+18	(Dr. Muster Muster [DIE LINKE]: Muster wort!)	zuruf_mit_worten Die Linke
+18	(Beifall bei der CDU/CSU und der SPD)	beifall CDU/CSU, SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der SPD)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+18	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+18	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der SPD sowie bei Abgeordneten der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, SPD
+18	(Beifall bei Abgeordneten der CDU/CSU – Dr. Muster Muster [DIE LINKE]: Muster, das wort Muster wort Muster Muster wort!)	beifall CDU/CSU | zuruf_mit_worten Die Linke
+18	(Muster Muster [DIE LINKE]: Muster!)	zuruf_mit_worten Die Linke
+18	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort Muster zu wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+19	(Beifall bei der SPD und der LINKEN sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, SPD
+19	(Beifall bei der AfD – Muster Muster [SPD]: Muster wort die wort Muster von wort Muster des Muster!)	beifall AfD | zuruf_mit_worten SPD
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der FDP sowie bei Abgeordneten der CDU/CSU und der SPD)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, FDP, SPD
+19	(Muster von Muster [AfD]: Muster, die Muster wort! Muster Muster wort wort, wort Muster wort!)	zuruf_mit_worten AfD
+19	(Beifall bei der AfD)	beifall AfD
+19	(Beifall bei der SPD)	beifall SPD
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+19	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Beifall der Abg. Muster Muster [CDU/CSU] und Muster Muster-Muster [BÜNDNIS 90/DIE GRÜNEN])	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU
+19	(Muster Muster-Muster [FDP]: Muster wort wort sich auf der Muster wort wort!)	zuruf_mit_worten FDP
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Beifall bei der SPD sowie des Abg. Muster Muster [CDU/CSU])	beifall CDU/CSU, SPD
+19	(Beifall bei der AfD – Muster Muster Muster [DIE LINKE]: Muster Muster wort wort!)	beifall AfD | zuruf_mit_worten Die Linke
+19	(Beifall bei der SPD – Muster Muster [FDP]: Muster wort im Muster das Muster!)	beifall SPD | zuruf_mit_worten FDP
+19	(Beifall bei der SPD – Muster Muster [CDU/CSU]: Muster wort auf dem Muster!)	beifall SPD | zuruf_mit_worten CDU/CSU
+19	(Muster Muster [SPD]: „Muster“!)	zuruf_mit_worten SPD
+19	(Muster Muster [CDU/CSU]: Muster!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU und des Abg. Muster Muster [FDP])	beifall CDU/CSU, FDP, SPD
+19	(Zuruf der Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN])	zuruf_ohne_worte BÜNDNIS 90/DIE GRÜNEN
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+19	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD und der Abg. Dr. Muster Muster-Muster [BÜNDNIS 90/DIE GRÜNEN])	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP
+19	(Muster Muster [SPD]: Muster Muster!)	zuruf_mit_worten SPD
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+19	(Muster Muster [SPD]: Muster wort Muster wort wort wort, den Muster!)	zuruf_mit_worten SPD
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie des Abg. Muster Muster [DIE LINKE])	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+19	(Beifall bei der AfD)	beifall AfD
+19	(Beifall bei der SPD)	beifall SPD
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Muster Muster [CDU/CSU]: Muster wort wort? Muster Muster das wort wort?)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der AfD)	beifall AfD
+19	(Beifall bei der SPD – Dr. Muster Muster [CDU/CSU]: Muster Muster wort!)	beifall SPD | zuruf_mit_worten CDU/CSU
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+19	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD – Muster Muster [CDU/CSU]: Muster wort wort wort!)	beifall CDU/CSU, SPD | zuruf_mit_worten CDU/CSU
+19	(Muster Muster Muster [AfD]: Muster wort Muster wort wort wort im Muster?)	zuruf_mit_worten AfD
+19	(Muster Muster [DIE LINKE]: Die FDP!)	zuruf_mit_worten Die Linke
+19	(Unruhe bei der AfD – Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort das wort?)	unruhe AfD | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+19	(Muster Muster [FDP]: Muster, wort!)	zuruf_mit_worten FDP
+19	(Beifall bei der AfD)	beifall AfD
+19	(Dr. Muster Muster [FDP]: Muster wort der wort wort!)	zuruf_mit_worten FDP
+19	(Dr. Muster Muster [CDU/CSU]: Muster wort wort wort Muster! Muster wort wort wort wort wort!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei Abgeordneten der CDU/CSU und der SPD)	beifall CDU/CSU, SPD
+19	(Beifall bei Abgeordneten der CDU/CSU)	beifall CDU/CSU
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der CDU/CSU – Muster Muster [Muster] [FDP]: Muster wort wort wort wort wort!)	beifall CDU/CSU | zuruf_mit_worten FDP
+19	(Beifall bei Abgeordneten der SPD)	beifall SPD
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Muster Muster [SPD]: Muster! Muster wort!)	zuruf_mit_worten SPD
+19	(Beifall bei der AfD)	beifall AfD
+19	(Dr. Muster Muster [CDU/CSU]: Muster wort wort wort wort wort!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD und der FDP)	beifall CDU/CSU, FDP, SPD
+19	(Dr. Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster! Muster wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+19	(Beifall des Abg. Muster Muster [SPD])	beifall SPD
+19	(Dr. h. c. Muster Muster [CDU/CSU]: Muster, das wort Muster von wort! Muster!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der LINKEN – Muster Muster [CDU/CSU]: Muster Muster!)	beifall Die Linke | zuruf_mit_worten CDU/CSU
+19	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+19	(Beifall bei der SPD sowie des Abg. Dr. Muster Muster-Muster [BÜNDNIS 90/DIE GRÜNEN])	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Beifall bei der FDP)	beifall FDP
+19	(Heiterkeit bei Abgeordneten der SPD und der CDU/CSU – Muster Muster [CDU/CSU]: Muster wort wort wort wort bei Muster!)	heiterkeit CDU/CSU, SPD | zuruf_mit_worten CDU/CSU
+19	(Dr. Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Zurufe von der AfD)	beifall BÜNDNIS 90/DIE GRÜNEN | zuruf_ohne_worte AfD
+19	(Zuruf des Abg. Dr. Muster Muster [FDP])	zuruf_ohne_worte FDP
+19	(Beifall bei der FDP)	beifall FDP
+19	(Beifall bei der AfD)	beifall AfD
+19	(Beifall bei Abgeordneten der CDU/CSU)	beifall CDU/CSU
+19	(Beifall)	beifall ohne Angabe
+19	(Beifall bei der CDU/CSU, der SPD und dem BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der FDP und der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, Die Linke, FDP, SPD
+19	(Beifall bei der SPD)	beifall SPD
+19	(Heiterkeit und Beifall bei Abgeordneten der CDU/CSU und der FDP)	heiterkeit CDU/CSU, FDP | beifall CDU/CSU, FDP
+19	(Muster Muster [SPD]: Muster wort wort wort des Muster wort!)	zuruf_mit_worten SPD
+19	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+19	(Beifall bei der FDP)	beifall FDP
+19	(Dr. Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+19	(Muster Muster-Muster [FDP]: Die Muster wort wort!)	zuruf_mit_worten FDP
+19	(Muster Muster [Muster] [CDU/CSU]: Muster Muster Muster wort wort!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der AfD – Muster Muster [SPD]: Muster Muster zu den Muster! Muster wort wort das wort? – Muster Muster-Muster [CDU/CSU]: Muster, Muster, Muster! – Gegenruf der Abg. Dr. Muster Muster [AfD]: Muster wort wort Muster wort wort wort? – Gegenruf des Abg. Muster Muster-Muster [CDU/CSU]: Muster wort bei der Muster wort wort wort wort! – Gegenruf der Abg. Dr. Muster Muster [AfD]: Muster wort wort wort wort!)	beifall AfD | zuruf_mit_worten SPD | zuruf_mit_worten CDU/CSU | zuruf_an_andere AfD | zuruf_an_andere CDU/CSU | zuruf_an_andere AfD
+19	(Dr. Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Die Muster wort wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP
+19	(Beifall bei der LINKEN)	beifall Die Linke
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Muster Muster [AfD]: Muster! Die wort Muster!)	beifall BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten AfD
+19	(Beifall bei der AfD)	beifall AfD
+19	(Beifall bei der AfD)	beifall AfD
+19	(Muster de Muster [CDU/CSU]: Muster wort! Muster wort!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der SPD sowie bei Abgeordneten der LINKEN und der Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN] – Muster Muster [DIE LINKE]: Muster! – Muster Muster [DIE LINKE]: Muster wort!)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, SPD | zuruf_mit_worten Die Linke | zuruf_mit_worten Die Linke
+19	(Dr. Muster Muster [AfD]: Muster Muster!)	zuruf_mit_worten AfD
+19	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der FDP und der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, FDP
+19	(Muster Muster [CDU/CSU]: Muster!)	zuruf_mit_worten CDU/CSU
+19	(Dr. Muster Muster [CDU/CSU]: Muster wort wort wort, wort der Muster wort!)	zuruf_mit_worten CDU/CSU
+19	(Dr. Muster Muster [CDU/CSU]: Muster Muster!)	zuruf_mit_worten CDU/CSU
+19	(Beifall bei der SPD)	beifall SPD
+19	(Muster Muster [FDP]: Muster!)	zuruf_mit_worten FDP
+20	(Dr. Muster Muster [AfD]: Muster wort Muster wort wort wort!)	zuruf_mit_worten AfD
+20	(Beifall bei der FDP, der SPD und dem BÜNDNIS 90/DIE GRÜNEN – Muster Muster [CDU/CSU]: Muster wort die wort Muster! Muster wort die ganzen wort Muster!)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD | zuruf_mit_worten CDU/CSU
+20	(Muster Muster [AfD]: Muster die Muster wort!)	zuruf_mit_worten AfD
+20	(Muster Muster [AfD]: Muster wort das Muster wort Muster wort!)	zuruf_mit_worten AfD
+20	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD, des BÜNDNISSES 90/DIE GRÜNEN und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, FDP, SPD
+20	(Dr. Muster Muster [SPD]: Muster wort das! Muster wort, wort wort das wort!)	zuruf_mit_worten SPD
+20	(Muster Muster [FDP]: Muster wort wort Muster?)	zuruf_mit_worten FDP
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Muster Muster [CDU/CSU]: Muster Muster!)	zuruf_mit_worten CDU/CSU
+20	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Beifall bei der SPD sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster einer wort Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Lachen bei der CDU/CSU und der AfD – Dr. Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster? Muster!)	lachen AfD, CDU/CSU | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei der LINKEN)	beifall Die Linke
+20	(Zuruf von der AfD: Muster!)	zuruf_mit_worten AfD
+20	(Beifall bei der FDP)	beifall FDP
+20	(Zuruf des Abg. Dr. Muster Muster [AfD])	zuruf_ohne_worte AfD
+20	(Muster Muster [CDU/CSU]: Muster wort sich auf!)	zuruf_mit_worten CDU/CSU
+20	(Zuruf des Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN])	zuruf_ohne_worte BÜNDNIS 90/DIE GRÜNEN
+20	(Dr. Muster Muster [SPD]: Muster wort wort! Muster wort!)	zuruf_mit_worten SPD
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN, bei der SPD und der FDP sowie der Abg. Muster Muster [CDU/CSU])	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, FDP, SPD
+20	(Muster Muster [SPD]: Muster!)	zuruf_mit_worten SPD
+20	(Beifall bei Abgeordneten der CDU/CSU – Muster Muster [SPD]: Muster wort wort 0. Muster! – Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster, wort wort wort wort wort Muster wort wort! Muster wort wort wort 0000? – Zuruf der Abg. Muster Muster [SPD])	beifall CDU/CSU | zuruf_mit_worten SPD | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN | zuruf_ohne_worte SPD
+20	(Dr. Muster Muster Muster [CDU/CSU]: Muster wort wort im Muster!)	zuruf_mit_worten CDU/CSU
+20	(Beifall bei der SPD und der FDP sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [FDP]: Muster wort wort wort?)	zuruf_mit_worten FDP
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Muster Muster [CDU/CSU]: Muster, Muster wort’wort!)	zuruf_mit_worten CDU/CSU
+20	(Dr. Muster Muster [AfD]: Muster! Muster der Muster! Muster wort wort wort wort?)	zuruf_mit_worten AfD
+20	(Beifall bei Abgeordneten der CDU/CSU – Zurufe von der AfD: Muster! – Muster Muster [AfD]: Muster wort das wort!)	beifall CDU/CSU | zuruf_mit_worten AfD | zuruf_mit_worten AfD
+20	(Beifall bei der LINKEN)	beifall Die Linke
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Beifall bei der FDP sowie bei Abgeordneten der SPD)	beifall FDP, SPD
+20	(Dr. Muster Muster Muster [FDP], an die AfD gewandt: Muster Muster?)	zuruf_an_andere FDP
+20	(Beifall bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN, der SPD und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Beifall bei der LINKEN)	beifall Die Linke
+20	(Beifall bei der FDP sowie bei Abgeordneten der SPD und des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Beifall bei der AfD)	beifall AfD
+20	(Heiterkeit bei Abgeordneten der FDP)	heiterkeit FDP
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Beifall bei der AfD)	beifall AfD
+20	(Beifall bei Abgeordneten der SPD und des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+20	(Beifall bei der Linken)	beifall Die Linke
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der SPD und der FDP – Muster Muster [AfD]: Muster die Muster wort wort wort Muster im wort Muster! – Gegenruf der Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort Muster sich wort wort wort aus, Muster Muster! – Muster Muster [AfD]: Muster wort Hause wort! – Gegenruf der Abg. Muster Muster [SPD]: Muster! Muster wort wort wort!)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD | zuruf_mit_worten AfD | zuruf_an_andere BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten AfD | zuruf_an_andere SPD
+20	(Muster Muster [AfD]: … wort wort der Muster!)	zuruf_mit_worten AfD
+20	(Muster Muster [AfD]: Muster der Muster!)	zuruf_mit_worten AfD
+20	(Beifall bei der CDU/CSU – Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort Muster, Muster Muster!)	beifall CDU/CSU | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei der FDP und der SPD sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Beifall bei der FDP sowie bei Abgeordneten der CDU/CSU und des Abg. Muster Muster [AfD] – Zuruf der Abg. Muster Muster [DIE LINKE])	beifall AfD, CDU/CSU, FDP | zuruf_ohne_worte Die Linke
+20	(Beifall bei der CDU/CSU – Zuruf des Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN])	beifall CDU/CSU | zuruf_ohne_worte BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei der CDU/CSU – Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort Muster!)	beifall CDU/CSU | zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Muster Muster [AfD]: Muster Muster! Muster wort wort! Muster wort wort wort Muster Muster wort wort Muster!)	zuruf_mit_worten AfD
+20	(Beifall bei der CDU/CSU sowie der Abg. Muster Muster [AfD] – Zuruf von der SPD: Muster das Muster wort!)	beifall AfD, CDU/CSU | zuruf_mit_worten SPD
+20	(Dr. Muster Muster [CDU/CSU]: Muster!)	zuruf_mit_worten CDU/CSU
+20	(Dr. Muster Muster [FDP]: Muster, bei Muster wort wort wort wort wort!)	zuruf_mit_worten FDP
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Zurufe von der CDU/CSU)	zuruf_ohne_worte CDU/CSU
+20	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort „Muster in der Muster“ wort wort Muster Muster-Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei Abgeordneten der SPD und des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+20	(Muster von Muster [AfD]: Muster Muster Muster!)	zuruf_mit_worten AfD
+20	(Beifall bei der CDU/CSU – Muster Muster [CDU/CSU]: Muster, das wort wort wort wort!)	beifall CDU/CSU | zuruf_mit_worten CDU/CSU
+20	(Beifall bei der AfD)	beifall AfD
+20	(Beifall bei Abgeordneten der SPD, des BÜNDNISSES 90/DIE GRÜNEN und der Linken)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, SPD
+20	(Muster Muster [SPD]: Muster Muster wort wort wort!)	zuruf_mit_worten SPD
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Muster Muster [CDU/CSU]: Muster Muster wort wort Muster wort! Muster wort Muster, wort Muster wort!)	beifall BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten CDU/CSU
+20	(Beifall bei der SPD sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [CDU/CSU]: Muster wort? – Muster Muster [CDU/CSU]: Muster wort wort „wort wort“?)	zuruf_mit_worten CDU/CSU | zuruf_mit_worten CDU/CSU
+20	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall der Abg. Muster Muster [CDU/CSU])	beifall CDU/CSU
+20	(Beifall bei der CDU/CSU – Abg. Muster Muster [BÜNDNIS 90/DIE GRÜNEN] meldet sich zu einer Zwischenfrage)	beifall CDU/CSU | keine_reaktion
+20	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort Muster wort Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei der SPD sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+20	(Zuruf des Abg. Muster Muster [AfD])	zuruf_ohne_worte AfD
+20	(Muster Muster [CDU/CSU]: „Muster“? Muster wort wort das, wort Muster Muster-Muster wort? – Gegenruf des Abg. Muster Muster [FDP]: Muster wort wort Muster!)	zuruf_mit_worten CDU/CSU | zuruf_an_andere FDP
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Beifall bei der FDP, der SPD und dem BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [CDU/CSU]: Muster wort Muster Muster wort?)	zuruf_mit_worten CDU/CSU
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der SPD sowie bei Abgeordneten der CDU/CSU und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, FDP, SPD
+20	(Lachen bei Abgeordneten der CDU/CSU)	lachen CDU/CSU
+20	(Muster Muster [SPD]: Muster wort das Muster wort wort!)	zuruf_mit_worten SPD
+20	(Muster Muster [CDU/CSU]: Muster wort!)	zuruf_mit_worten CDU/CSU
+20	(Beifall bei der FDP sowie bei Abgeordneten der SPD und des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Beifall bei der SPD sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [AfD]: Muster wort wort wort von Muster!)	zuruf_mit_worten AfD
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie des Abg. Muster Muster [SPD])	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der SPD sowie bei Abgeordneten der FDP – Muster Muster [AfD]: Muster wort wort wort wort Muster vom Muster! Muster!)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD | zuruf_mit_worten AfD
+20	(Muster Muster [CDU/CSU]: Muster Muster wort!)	zuruf_mit_worten CDU/CSU
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der SPD und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [SPD]: Muster wort wort wort wort wort!)	zuruf_mit_worten SPD
+20	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster die Muster wort wort wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+20	(Beifall bei Abgeordneten der SPD, der CDU/CSU, des BÜNDNISSES 90/DIE GRÜNEN, der FDP und der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, Die Linke, FDP, SPD
+20	(Beifall bei der SPD und dem BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+20	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der SPD und der FDP)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Muster Muster [CDU/CSU]: Muster wort Muster sich wort!)	zuruf_mit_worten CDU/CSU
+20	(Beifall bei der FDP sowie bei Abgeordneten der SPD und des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, FDP, SPD
+20	(Dr. Muster Muster [AfD]: Muster wort wort wort Muster! – Muster Muster [AfD]: Muster wort Muster! Muster wort wort! Muster wort wort das wort Muster! Muster wort wort!)	zuruf_mit_worten AfD | zuruf_mit_worten AfD
+20	(Beifall bei der CDU/CSU – Muster Muster [SPD]: Die Muster wort wort wort Muster!)	beifall CDU/CSU | zuruf_mit_worten SPD
+20	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+20	(Beifall bei Abgeordneten der FDP, der SPD, der CDU/CSU, des BÜNDNISSES 90/DIE GRÜNEN und der LINKEN)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, Die Linke, FDP, SPD
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort das wort wort Muster? Muster wort Muster wort Fraktion wort, wort Muster wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Muster Muster [CDU/CSU]: Muster wort wort wort!)	zuruf_mit_worten CDU/CSU
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall bei der CDU/CSU sowie der Abg. Muster Muster [SPD])	beifall CDU/CSU, SPD
+21	(Beifall bei der SPD)	beifall SPD
+21	(Zuruf des Abg. Muster Muster [Die Linke])	zuruf_ohne_worte Die Linke
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort von wort wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall bei der AfD)	beifall AfD
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Muster Muster [CDU/CSU]: Muster Muster wort wort wort zum Muster!)	zuruf_mit_worten CDU/CSU
+21	(Muster Muster [AfD]: Muster Muster wort wort!)	zuruf_mit_worten AfD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Muster Muster [CDU/CSU]: Muster wort bei den Muster!)	zuruf_mit_worten CDU/CSU
+21	(Muster-Muster Muster [AfD]: Muster wort der Muster! Muster wort!)	zuruf_mit_worten AfD
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Beifall bei der AfD – Muster Muster [AfD]: Muster!)	beifall AfD | zuruf_mit_worten AfD
+21	(Muster Muster [AfD]: Muster wort die Muster wort!)	zuruf_mit_worten AfD
+21	(Dr. Muster Muster [AfD]: Muster wort wort Muster wort bei der Muster!)	zuruf_mit_worten AfD
+21	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU)	beifall CDU/CSU, SPD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der CDU/CSU und der SPD)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD
+21	(Beifall bei der CDU/CSU und der SPD)	beifall CDU/CSU, SPD
+21	(Muster Muster [SPD]: Muster wort wort wort!)	zuruf_mit_worten SPD
+21	(Muster Muster [AfD]: Muster wort „Muster“-Muster!)	zuruf_mit_worten AfD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Zurufe der Abg. Muster Muster [CDU/CSU] und Muster Muster [CDU/CSU])	beifall BÜNDNIS 90/DIE GRÜNEN | zuruf_ohne_worte CDU/CSU
+21	(Beifall bei der SPD sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, SPD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Dr. Muster Muster [AfD]: Muster wort in der Muster!)	zuruf_mit_worten AfD
+21	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU und des BÜNDNISSES 90/DIE GRÜNEN – Muster Muster [AfD]: Muster? Muster! Muster Muster wort? Muster wort wort Muster!)	beifall BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD | zuruf_mit_worten AfD
+21	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+21	(Beifall bei der Linken)	beifall Die Linke
+21	(Beifall bei Abgeordneten der CDU/CSU und der SPD)	beifall CDU/CSU, SPD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Zuruf vom BÜNDNIS 90/DIE GRÜNEN: Muster wort die wort Muster wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der Linken)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+21	(Muster Muster Muster [Die Linke]: Muster wort die wort Muster!)	zuruf_mit_worten Die Linke
+21	(Beifall bei Abgeordneten der CDU/CSU und der SPD)	beifall CDU/CSU, SPD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall bei der AfD – Zuruf der Abg. Muster Muster [Die Linke])	beifall AfD | zuruf_ohne_worte Die Linke
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster wort wort wort wort?)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall bei der SPD sowie des Abg. Muster Muster [CDU/CSU])	beifall CDU/CSU, SPD
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Beifall bei der Linken – Zuruf des Abg. Muster Muster. Muster. Muster [CDU/CSU])	beifall Die Linke | zuruf_ohne_worte CDU/CSU
+21	(Beifall bei der Linken)	beifall Die Linke
+21	(Dr. Muster-Muster Muster [CDU/CSU]: Muster wort wort in Muster! Muster Muster aller Muster und Muster!)	zuruf_mit_worten CDU/CSU
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der Linken sowie bei Abgeordneten der SPD)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, SPD
+21	(Beifall bei Abgeordneten der CDU/CSU und der Abg. Muster Muster [Muster] [SPD])	beifall CDU/CSU, SPD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN und bei der Linken)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+21	(Muster Muster [AfD]: Muster wort wort wort wort!)	zuruf_mit_worten AfD
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Zuruf der Abg. Muster von Muster [AfD])	zuruf_ohne_worte AfD
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Beifall bei der SPD und der CDU/CSU)	beifall CDU/CSU, SPD
+21	(Beifall bei Abgeordneten der SPD und des Abg. Muster Muster [CDU/CSU])	beifall CDU/CSU, SPD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Dr. Muster Muster [Die Linke]: Die Muster wort das Muster Muster aus!)	zuruf_mit_worten Die Linke
+21	(Zuruf von der AfD: Muster wort wort wort wort, wort wort!)	zuruf_mit_worten AfD
+21	(Beifall bei der Linken)	beifall Die Linke
+21	(Muster-Muster Muster [AfD]: Muster wort Muster! Muster wort wort, wort die Muster wort wort wort!)	zuruf_mit_worten AfD
+21	(Dr. Muster Muster [AfD]: Muster, beim Muster!)	zuruf_mit_worten AfD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Muster Muster [CDU/CSU]: Muster wort das wort wort wort wort!)	beifall BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten CDU/CSU
+21	(Beifall bei der Linken)	beifall Die Linke
+21	(Muster Muster [AfD]: Muster wort wort, wort Muster wort Muster im Muster wort! Muster wort wort wort wort wort wort!)	zuruf_mit_worten AfD
+21	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+21	(Muster von Muster [AfD]: Muster die wort wort wort! Muster wort wort die wort! – Muster Muster [AfD]: Muster wort wort die 00 Muster!)	zuruf_mit_worten AfD | zuruf_mit_worten AfD
+21	(Beifall bei der CDU/CSU und der SPD – Zuruf der Abg. Muster Muster [Die Linke])	beifall CDU/CSU, SPD | zuruf_ohne_worte Die Linke
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Muster Muster [AfD]: Muster wort wort dem Muster? – Zuruf der Abg. Muster Muster [Die Linke])	zuruf_mit_worten AfD | zuruf_ohne_worte Die Linke
+21	(Beifall bei der CDU/CSU sowie bei Abgeordneten der SPD)	beifall CDU/CSU, SPD
+21	(Beifall bei der Linken sowie bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster Muster!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der SPD und der Linken – Muster Muster [AfD]: Muster wort Muster wort wort wort! – Muster Muster [AfD]: Muster, wort Muster wort!)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke, SPD | zuruf_mit_worten AfD | zuruf_mit_worten AfD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Heiterkeit bei Abgeordneten der AfD)	heiterkeit AfD
+21	(Muster Muster [AfD]: Muster wort das Muster!)	zuruf_mit_worten AfD
+21	(Muster Muster [BÜNDNIS 90/DIE GRÜNEN]: Muster Muster wort, wort wort Muster wort!)	zuruf_mit_worten BÜNDNIS 90/DIE GRÜNEN
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
+21	(Dr. Muster Muster [Die Linke]: Muster wort die Muster wort wort!)	zuruf_mit_worten Die Linke
+21	(Beifall bei Abgeordneten der SPD)	beifall SPD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der Linken)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+21	(Beifall bei der AfD)	beifall AfD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Muster-Muster Muster [AfD]: Muster wort wort wort Muster des Muster! 00 Muster Muster Muster in 0000!)	zuruf_mit_worten AfD
+21	(Beifall bei der SPD und der CDU/CSU sowie bei Abgeordneten der AfD und des BÜNDNISSES 90/DIE GRÜNEN)	beifall AfD, BÜNDNIS 90/DIE GRÜNEN, CDU/CSU, SPD
+21	(Beifall bei der Linken)	beifall Die Linke
+21	(Dr. Muster Muster [AfD]: … wort wort!)	zuruf_mit_worten AfD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Beifall bei der SPD sowie bei Abgeordneten der CDU/CSU – Zuruf von der AfD: Muster wort sich der Muster!)	beifall CDU/CSU, SPD | zuruf_mit_worten AfD
+21	(Beifall bei der CDU/CSU)	beifall CDU/CSU
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Dr. Muster Muster [AfD]: Muster wort wort, wort Muster wort wort wort wort wort!)	beifall BÜNDNIS 90/DIE GRÜNEN | zuruf_mit_worten AfD
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN sowie bei Abgeordneten der Linken)	beifall BÜNDNIS 90/DIE GRÜNEN, Die Linke
+21	(Muster Muster [AfD]: Muster! Muster! – Muster Muster [AfD]: Muster wort!)	zuruf_mit_worten AfD | zuruf_mit_worten AfD
+21	(Beifall bei der AfD)	beifall AfD
+21	(Zuruf der Abg. Muster Muster [Die Linke])	zuruf_ohne_worte Die Linke
+21	(Beifall beim BÜNDNIS 90/DIE GRÜNEN)	beifall BÜNDNIS 90/DIE GRÜNEN
