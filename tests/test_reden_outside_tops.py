@@ -277,7 +277,7 @@ class AdoptionGuardTests(unittest.TestCase):
 
 class SitzungsbeginnParagraphTests(unittest.TestCase):
     """A TOP the chair called in <sitzungsbeginn> moves into the first adopted run:
-    only its T_ paragraphs, and only when that run is a Tagesordnungspunkt or Zusatzpunkt."""
+    only its T_ paragraphs, and only when that run is a Tagesordnungspunkt or a Zusatzpunkt."""
 
     def adopt(self, first_title=None):
         root = dip.ET.fromstring(source("18-49"))
@@ -297,6 +297,10 @@ class SitzungsbeginnParagraphTests(unittest.TestCase):
 
     def test_a_zusatzpunkt_run_takes_them_too(self):
         self.assertEqual(self.adopt("Zusatzpunkt 1:"), (self.OTHER_PARAGRAPHS, self.T_PARAGRAPHS))
+
+    def test_a_zusatztagesordnungspunkt_run_takes_them_too(self):
+        # 18/89, the debate on aid for Greece: some sittings of Wahlperiode 18 name a Zusatzpunkt so.
+        self.assertEqual(self.adopt("Zusatztagesordnungspunkt 4:"), (self.OTHER_PARAGRAPHS, self.T_PARAGRAPHS))
 
     def test_any_other_run_leaves_them_in_sitzungsbeginn(self):
         beginn, first_top = self.adopt("Einzelplan 99:")
