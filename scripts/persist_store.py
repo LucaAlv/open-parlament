@@ -406,9 +406,11 @@ def initialize(conn: sqlite3.Connection) -> None:
           UNIQUE(herausgeber, document_number)
         );
 
-        -- DIP lists one position under every Tagesordnungspunkt it was debated
-        -- with (the Haushaltsgesetz under several Einzelpläne): one row per item,
-        -- rank its place in that item's DIP list, from 1.
+        -- The Tagesordnungspunkte a DIP position was debated under: the build
+        -- assigns them by shared pages and title or Drucksache
+        -- (vote_links.item_positions), DIP names none. One position can lie under
+        -- several (the Haushaltsgesetz under several Einzelpläne): one row per
+        -- item, rank the position's place among that item's, in DIP order from 1.
         CREATE TABLE IF NOT EXISTS agenda_item_positions (
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
           proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
@@ -1457,13 +1459,13 @@ def persist_agenda_documents(
 
 def persist_positions(
     conn: sqlite3.Connection,
-    item: dict[str, Any],
+    positions: Iterable[Mapping[str, Any]],
     agenda_item_id: str,
     now: str,
     vorgang_cache: dict[str, Any] | None = None,
 ) -> None:
     cached_vorgaenge = (vorgang_cache or {}).get("vorgaenge") or {}
-    for rank, position in enumerate((item.get("api") or {}).get("positions") or [], 1):
+    for rank, position in enumerate(positions, 1):
         proceeding_id = clean(position.get("vorgang_id"))
         position_id = clean(position.get("id"))
         if proceeding_id:
@@ -2354,10 +2356,10 @@ def persist_report(
             conn.execute("DELETE FROM votes WHERE id = ?", (old_vote_id,))
         agenda_ids: dict[int, str] = {}
         items = report.get("agenda_items") or []
-        for item, agenda_key in zip(items, agenda_keys(items)):
+        for item, agenda_key, positions in zip(items, agenda_keys(items), vote_links.item_positions(items)):
             agenda_item_id = persist_agenda_item(conn, protocol_id, item, agenda_key, now)
             agenda_ids[source_index(item.get("index"))] = agenda_item_id
-            persist_positions(conn, item, agenda_item_id, now, vorgang_cache)
+            persist_positions(conn, positions, agenda_item_id, now, vorgang_cache)
             persist_agenda_documents(conn, item, agenda_item_id, now)
             persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol)
             persist_contributions(conn, protocol_id, item, agenda_item_id, agenda_key, now, protocol)

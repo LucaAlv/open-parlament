@@ -105,7 +105,7 @@ WITHHELD_NO_TOPIC = "no_topic"
 WITHHELD_BELOW_FLOOR = "below_floor"
 
 # The lead proceeding of an agenda item: a Gesetzgebung position first, then the
-# lowest proceeding_positions.id, among all positions DIP lists under the item
+# lowest proceeding_positions.id, among all positions stored under the item
 # (agenda_item_positions). A simplified form of topic_identity's rule (it
 # reads no ``mitberaten`` twins and has no equal_weight case; TODOS.md, "One
 # rule for a Tagesordnungspunkt's Thema"), so the two can name different Themen. Shared
@@ -131,7 +131,8 @@ LEAD_POSITION_CTE = (
 # so such an item counts for none. The Vorgang set is derive.agenda_procedures'
 # set (each position's Vorgang plus its ``mitberaten`` twins, by id), where an
 # Entschließungsantrag, an unselbständige Vorlage (§ 75 Abs. 2 GOBT), counts
-# only when nothing else is there: derive.debated_vorgang is the same rule.
+# only when nothing else is there: derive.debated_vorgang is the same rule over a
+# report's own list, which still holds the positions vote_links.item_positions drops.
 SINGLE_VORGANG_CTE = (
     "WITH item_vorgaenge AS (\n"
     "  SELECT link.agenda_item_id AS agenda_item_id, pp.proceeding_id AS vorgang_id,\n"
