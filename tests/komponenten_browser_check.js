@@ -51,14 +51,14 @@ async (expected = {}) => {
   result.navRowsWithSix = rows(nav.filter(link => link !== analysen));
   analysen.style.display = '';
 
-  // Widths. "ch" is the zero of the paragraph's own font.
+  // Widths. tests/text_pages_browser_check.js counts how many characters the measure holds.
   for (const item of parts('prose')) {
     const probe = document.createElement('span');
-    probe.style.cssText = 'position:absolute;width:68ch';
+    probe.style.cssText = 'position:absolute;width:var(--measure)';
     item.append(probe);
     const limit = probe.getBoundingClientRect().width;
     probe.remove();
-    if (item.getBoundingClientRect().width > limit + 0.6) fail('running text is wider than 68ch');
+    if (item.getBoundingClientRect().width > limit + 0.6) fail('running text is wider than the measure');
   }
   const main = document.querySelector('main'), box = style(main);
   result.contentWidth = main.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);

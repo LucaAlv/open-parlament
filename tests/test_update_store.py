@@ -138,6 +138,18 @@ class RunTests(UpdateStoreTestCase):
         self.assertIn("21/110, 21/111", self.tools.notices[0])
         self.assertIn("21/112", self.report())
 
+    # Value: protects=the release rehearsal meets the receipt of this run's own gate, and an export the build dates as the
+    #   gate did: past a month's end another date completes a month, rewrites the facts and with them the store the
+    #   receipt names; fails_when=every nightly report says --publish would refuse for want of a receipt, or on the first
+    #   of a month because the store differs; why_new=--publish needs the receipt; seam=main with the commands recorded;
+    #   no_claim=what the release script checks (test_publish_release)
+    def test_the_rehearsal_gets_the_gates_receipt_and_date(self) -> None:
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        gate, export, release = ([command for command in self.tools.commands if command[0] == step][0] for step in ("gate", "export", "release"))
+        self.assertEqual(release[release.index("--gate-receipt") + 1], gate[gate.index("--receipt") + 1])
+        self.assertEqual(export[export.index("--today") + 1], gate[gate.index("--today") + 1])
+
     # Value: protects=the person records of every Wahlperiode in the store are fresh before the fetch, and the list of MdBs with them; fails_when=the build drops the cached records older than 30 days and the gate cannot rebuild the list of persons, so every update is held; why_new=two checks failed so in the trial on 2026-12-17; seam=main with the commands recorded; no_claim=what the refresh fetches
     def test_the_persons_are_refreshed_before_the_fetch(self) -> None:
         self.main("run")

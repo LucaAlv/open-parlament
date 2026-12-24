@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
+import os
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -1123,6 +1126,7 @@ class GateVerdictTest(unittest.TestCase):
         self.assertFalse(written["checks"]["replay_exit_0"])
         self.assertFalse(written["checks"]["all_passed"])
         self.assertNotIn("integrity", written)
+        self.assertIsNone(written["store_sha256"])
 
     # Value: protects=a gate run on an input store the current code cannot read writes its receipt, with
     #   replay_keeps_input_grouping_and_pages false, the snapshot recorded as unavailable and the cause as the
@@ -1130,8 +1134,6 @@ class GateVerdictTest(unittest.TestCase):
     #   with no receipt; why_new=TODOS "Registry fix review" (c); seam=replay patched to swap in a current store;
     #   no_claim=the order-independence clones and the publication check (patched)
     def test_an_unreadable_input_store_fails_the_replay_comparison_with_a_reason(self) -> None:
-        import shutil
-
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             current = ReplayVsInputTest.build(self, root / "current")
@@ -1156,6 +1158,105 @@ class GateVerdictTest(unittest.TestCase):
         self.assertIn("snippet", written["input_snapshot_unavailable"])
         self.assertIn("the input store's snapshot is unavailable", written["replay_vs_input"]["reason"])
         self.assertFalse(written["checks"]["all_passed"])
+
+    def run_passing_gate(self, *, revisions: tuple[str | None, str | None] = ("0123456789ab", "0123456789ab"), replay=None, last_step=None) -> dict:
+        """``run_gate`` with every step patched to pass, on a real store and a code directory of its own. ``replay`` and
+        ``last_step`` run inside the replays and the publication check, with the code directory and the store."""
+        commit = "0123456789ab" + "c" * 28
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "built").mkdir()
+        store = root / "site" / gate.STORE_RELATIVE
+        store.parent.mkdir(parents=True)
+        shutil.copy(ReplayVsInputTest.build(self, root / "built"), store)
+        code = root / "scripts"
+        (code / "features").mkdir(parents=True)
+        for name in ("persist_store.py", "features/votes.py"):
+            (code / name).write_text("the committed rule\n", encoding="utf-8")
+            os.utime(code / name, (1, 1))  # a file system with a coarse clock would not tell two writes apart
+
+        def step(action, result: dict):
+            def run(*_args) -> dict:
+                if action:
+                    action(code, store)
+                return dict(result)
+            return run
+
+        with mock.patch.object(gate, "SCRIPTS", code), \
+                mock.patch.object(gate, "replay", side_effect=step(replay, {"exit_code": 0, "store_kept": True})), \
+                mock.patch.object(gate, "order_independence", return_value={"equal": True, "fresh": {"grouping": {}}}), \
+                mock.patch.object(gate, "replay_vs_fresh", return_value={"equal": True, "roster": {"equal": True}}), \
+                mock.patch.object(gate, "dip_typed_check_passes", return_value=True), \
+                mock.patch.object(gate, "cut_protocol_check", return_value={"problems": []}), \
+                mock.patch.object(gate, "withheld_would_be_check", return_value={"problems": []}), \
+                mock.patch.object(gate, "audit_links", return_value={"broken": []}), \
+                mock.patch.object(gate, "check_export", return_value={"problems": []}), \
+                mock.patch.object(gate, "_run", side_effect=step(last_step, {"exit_code": 0})), \
+                mock.patch.object(gate.build_revision, "resolve_commit", side_effect=revisions), \
+                mock.patch.object(gate.build_revision, "full_commit",
+                                  side_effect=lambda _root, revision: commit if revision == "0123456789ab" else None):
+            receipt = gate.run_gate(root / "site", root / "scratch", "2026-12-23")
+        self.assertEqual(receipt["store_sha256"], hashlib.sha256(store.read_bytes()).hexdigest())
+        return receipt
+
+    # Value: protects=the receipt names the store the gate left and the code that ran, at its top level, in the form the
+    #   release script compares (publish_release.gate_receipt_problem): the store's SHA-256, the full commit of a clean
+    #   checkout, the marked revision of a changed one, and both ends of a run the checkout moved in; fails_when=it holds
+    #   a short commit, or a commit whose code did not run; why_new=the 2026-12-14 receipt held a short commit and the
+    #   hash only inside unchanged_replay; seam=run_gate with every step and the git answers patched
+    def test_the_receipt_names_the_final_store_and_the_full_commit(self) -> None:
+        commit = "0123456789ab" + "c" * 28
+        cases = {
+            "clean": (("0123456789ab", "0123456789ab"), commit),
+            "changed files": (("0123456789ab-dirty-00000000",) * 2, "0123456789ab-dirty-00000000"),
+            "moved during the run": (("0123456789ab", "0123456789ab-dirty-00000000"), f"{commit}..0123456789ab-dirty-00000000"),
+            "no git": ((None, None), None),
+        }
+        for label, (revisions, expected) in cases.items():
+            with self.subTest(label):
+                receipt = self.run_passing_gate(revisions=revisions)
+                self.assertEqual(receipt["commit"], expected)
+                self.assertEqual([name for name, passed in receipt["checks"].items() if passed is not True], [])
+
+    # Value: protects=a store a second program writes in the gate's last steps (link audit, export, publication check) is
+    #   not named as checked; fails_when=the receipt takes the hash at the end and compares it with nothing, so a release
+    #   goes out with text no check read; why_new=review finding 6.3, 92 of 92 Reden of the fixture; seam=as above
+    def test_a_store_written_after_the_last_replay_fails_the_gate(self) -> None:
+        receipt = self.run_passing_gate(last_step=lambda _code, store: store.write_bytes(store.read_bytes() + b"written late"))
+        self.assertNotEqual(receipt["store_sha256"], receipt["unchanged_replay"]["store_after"]["sha256"])
+        self.assertEqual([name for name, passed in receipt["checks"].items() if not passed],
+                         ["store_unchanged_since_last_replay", "all_passed"])
+
+    # Value: protects=the receipt's commit is the code every replay ran, also where the checkout is back as it was at the
+    #   end: each replay loads scripts/ from the disk at its own start; fails_when=only the revision at both ends is
+    #   compared, so another branch's store passes under this commit; why_new=review finding 6.2, 92 of 92 Reden of the
+    #   fixture carried the other branch's text; seam=as above; no_claim=a file put back with its old time and size
+    def test_code_that_changed_during_the_run_and_came_back_fails_the_gate(self) -> None:
+        def moved(name: str):
+            def replay(code: Path, _store: Path) -> None:
+                (code / name).write_text("another rule\n", encoding="utf-8")
+                (code / name).write_text("the committed rule\n", encoding="utf-8")
+            return replay
+
+        def appeared(code: Path, _store: Path) -> None:
+            (code / "new_module.py").write_text("", encoding="utf-8")
+
+        def left_alone(code: Path, _store: Path) -> None:
+            (code / "__pycache__").mkdir(exist_ok=True)
+            (code / "__pycache__" / "persist_store.cpython-313.pyc").write_bytes(b"compiled")
+            (code / ".DS_Store").write_bytes(b"finder")
+
+        cases = {"a module": (moved("persist_store.py"), ["persist_store.py"]),
+                 "a module of a package": (moved("features/votes.py"), ["features/votes.py"]),
+                 "a new module": (appeared, ["new_module.py"]),
+                 "what Python and the Finder write": (left_alone, [])}
+        for label, (replay, changed) in cases.items():
+            with self.subTest(label):
+                receipt = self.run_passing_gate(replay=replay)
+                self.assertEqual(receipt["commit"], "0123456789ab" + "c" * 28)
+                self.assertEqual(receipt["code_files_changed"], changed)
+                self.assertEqual([name for name, passed in receipt["checks"].items() if not passed],
+                                 ["code_unchanged_during_run", "all_passed"] if changed else [])
 
 
 if __name__ == "__main__":
