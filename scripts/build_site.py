@@ -13071,7 +13071,7 @@ def render_sources_page(
           <li><strong>Redner und Fraktionen</strong><span>Aus den Redner-Knoten im XML-Protokoll gelesen. Regierungsrollen werden angezeigt, wenn das XML eine Rolle statt einer Fraktion liefert.</span></li>
           <li><strong>Abgeordnetenprofile</strong><span>Jeder Name verlinkt das passende Profil auf abgeordnetenwatch.de. Zugeordnet wird über die Bundestags-Redner-ID, ersatzweise über Name und Fraktion; nur eindeutige Treffer werden verlinkt, mehrdeutige bleiben ohne Link.</span></li>
           <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die im Protokoll unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
-          <li><strong>Abstimmungspanels</strong><span>Werden nur angezeigt, wenn eine namentliche Abstimmung am selben Datum über überlappende Drucksachennummern einem Tagesordnungspunkt zugeordnet werden kann.</span></li>
+          <li><strong>Abstimmungspanels</strong><span>Werden angezeigt, wenn eine namentliche Abstimmung derselben Sitzung dem Tagesordnungspunkt zugeordnet ist: meist über eine gemeinsame Drucksachennummer, sonst über ihren Titel oder den Aufruf der Sitzungsleitung.</span></li>
           <li id="ki-zusammenfassungen"><strong>KI-Zusammenfassungen</strong><span>Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.</span></li>
           {database_method_item}
           {licence_method_item}
