@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -72,6 +73,32 @@ class MissingMetadataTests(unittest.TestCase):
         conn, stderr = self.rebuilt()
         self.assertEqual(self.documents(conn)["20/7"], (None, None, None))
         self.assertRegex(stderr, r"warning: .*dip-bulk.*prefetch_dip_bulk\.py")
+
+    # Value: protects=a rebuild where the staged lists are gone keeps the type, date and title the previous store holds, and says so, while a Drucksache no store knew stays empty; fails_when=the fresh store replaces the filled one with empty cells and the run still succeeds; why_new=every rebuild starts from an empty store; seam=rebuild_database_from_entries; no_claim=a list DIP changed
+    def test_a_rebuild_without_the_lists_keeps_what_the_previous_store_knew(self) -> None:
+        self.stage(20, listed("20/7", "Antrag A"), listed("20/8", "Frage 1", "Fragen"), listed("20/8", "Frage 2", "Fragen"))
+        filled = self.documents(self.rebuilt()[0])
+        shutil.rmtree(self.output / "data" / "dip-bulk")
+        self.report["agenda_items"][0]["xml_drucksachen"].append({"dokumentnummer": "20/10", "url": None})
+        for _rebuild in range(2):
+            conn, stderr = self.rebuilt()
+            self.assertEqual(self.documents(conn), {**filled, "20/10": (None, None, None)})
+            self.assertRegex(stderr, r"warning: .*\b2 Drucksachen keep .*previous store.*prefetch_dip_bulk\.py")
+        self.assertEqual(filled["20/7"], ("Antrag", "2024-05-02", "Antrag A"))
+
+    # Value: protects=the previous store fills only where a Wahlperiode has no staged list: with the list there, a value DIP no longer agrees on goes, so a store does not depend on the ones before it; fails_when=every known value is carried over, or a missing wp folder beside a staged one empties its Drucksachen; why_new=the lists are staged per Wahlperiode; seam=rebuild_database_from_entries
+    def test_the_previous_store_fills_only_a_wahlperiode_without_lists(self) -> None:
+        self.report["agenda_items"][0]["xml_drucksachen"].append({"dokumentnummer": "19/5", "url": None})
+        self.stage(20, listed("20/7", "Antrag A"))
+        self.stage(19, listed("19/5", "Antrag B"))
+        self.rebuilt()
+        shutil.rmtree(self.output / "data" / "dip-bulk" / "wp19")
+        self.stage(20, listed("20/7", "Antrag A, neu gefasst"))
+        conn, stderr = self.rebuilt()
+        documents = self.documents(conn)
+        self.assertEqual(documents["19/5"], ("Antrag", "2024-05-02", "Antrag B"))
+        self.assertEqual(documents["20/7"], ("Antrag", "2024-05-02", None))
+        self.assertRegex(stderr, r"\b1 Drucksachen keep ")
 
     # Value: protects=a Vorgang only a roll call or a linked Drucksache names gets its Vorgangstyp and title from the Vorgang cache, and a Vorgang a Tagesordnungspunkt lists keeps its own; fails_when=the type stays NULL (423 Vorgänge, 251 of them Entschließungsanträge), or the cache overwrites what the position said; why_new=the vote path left the type empty, the linked Drucksache (363 Vorgänge) the title too; seam=rebuild_database_from_entries to SQL
     def test_a_vorgang_without_a_type_gets_it_from_the_cache(self) -> None:

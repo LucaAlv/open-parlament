@@ -2013,7 +2013,8 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     cached file.
 
     ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
-    title of a Drucksache (``persist_store.fill_missing_metadata``).
+    title of a Drucksache; for a Wahlperiode without lists the previous store's
+    values stay (``persist_store.fill_missing_metadata``).
 
     ``stamp`` is the store ``entries`` were read beside: another one in its place
     raises StoreReplacedError before anything is staged."""
@@ -2285,6 +2286,7 @@ def _rebuild_database_from_entries(
     try:
         pulse_store.initialize(store)
         registry.begin_build(store)
+        known_documents: list[tuple[Any, ...]] = []
         if database_path.exists():
             previous = facts.open_readonly(database_path)
             try:
@@ -2299,6 +2301,7 @@ def _rebuild_database_from_entries(
                 if missing:
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
+                known_documents = [tuple(row) for row in previous.execute("SELECT id, document_number, document_type, date, title FROM documents")]
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
@@ -2376,7 +2379,7 @@ def _rebuild_database_from_entries(
         log_unmatched_voters(registry.reconcile(store))
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
-        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir)
+        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
