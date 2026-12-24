@@ -42,6 +42,7 @@ import protocol_cut
 import protocol_text
 import speech_kinds
 import vote_links
+from dip_decisions import DipDecision, decisions_on_vote, listed_votes, vote_copies, vote_decisions
 from stable_ids import source_index
 
 
@@ -636,13 +637,6 @@ def post_json(
 
 def clean_text(value: str | None) -> str:
     return "" if not value else protocol_text.collapse_whitespace(value)
-
-
-def clamp_text(value: str, limit: int) -> str:
-    value = clean_text(value)
-    if len(value) <= limit:
-        return value
-    return value[: limit - 1].rstrip() + "…"
 
 
 def strip_tags(value: str | None) -> str:
@@ -4305,6 +4299,23 @@ def compact_position(position: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The raw Gesetzgebung positions DIP records for the sitting that ``report``
+    assigns to none of its Tagesordnungspunkte, in DIP's order. A position a later
+    run assigns leaves this list and stands on its item."""
+    assigned = {
+        str(position.get("id"))
+        for item in report.get("agenda_items") or []
+        for position in (item.get("api") or {}).get("positions") or []
+    }
+    return [
+        position
+        for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
+        if isinstance(position, dict) and derive.is_gesetzgebung(position)
+        and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+    ]
+
+
 def compact_activity(activity: dict[str, Any]) -> dict[str, Any]:
     fundstelle = activity.get("fundstelle") or {}
     return {
@@ -4446,13 +4457,6 @@ _RECOMMENDATION_DOCUMENT_RE = re.compile(
     r"Beschlussempfehlung(?:(?!Antr|Gesetzentwurf|Entwurf|Ablehnung|Annahme|empfiehl|Drucksache).){0,120}?"
     r"\bauf\s+(?:der\s+|den\s+)?Drucksachen?\s+((?:[0-9]{1,2}/[0-9]{1,6}(?:\s*\(neu\))?(?:,|\s+und)?\s*)+)"
 )
-# DIP's note on a decision gives the tally, at its start or after the part voted on
-# ("Artikel 125c GG (483:66:54)"). Four figures in a row are an election's and no
-# ballot's tally. Bounded digits: int() refuses a run of more than 4,300. ASCII
-# digits only: int() also reads "٥٧٤", which \d matches.
-_DIP_TALLY_RE = re.compile(
-    r"(?<![0-9/])(?<![0-9]:)(?<![0-9]: )(?<![0-9] :)([0-9]{1,4})\s*:\s*([0-9]{1,4})\s*:\s*([0-9]{1,4})\b(?!\s*:\s*[0-9])"
-)
 _DIP_REJECTING_RECOMMENDATION_RE = re.compile(r"Beschlussempfehlung\s+auf\s+Ablehnung", re.I)
 # DIP's Beschlusstenor says what became of the Vorlage.
 _DIP_TENOR_RE = re.compile(r"\s*(Annahme|Zustimmung|Ablehnung|Zurückweisung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
@@ -4472,7 +4476,7 @@ def _protocol_sentences(text: str) -> list[str]:
 
 
 def _document_numbers_in(text: str) -> list[str]:
-    return list(dict.fromkeys(_DOCUMENT_NUMBER_RE.findall(text)))
+    return list(dict.fromkeys(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)))
 
 
 def _copy_element(elem: ET.Element) -> ET.Element:
@@ -4582,7 +4586,7 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
                     "direction": direction,
                     "antrag_numbers": _document_numbers_in(clause[antrag.start():]),
                     "recommendation_numbers": recommendation_numbers,
-                    "excerpt": clamp_text(clause, 300),
+                    "excerpt": derive.clamp_text(clause, 300),
                 })
     return records
 
@@ -4627,83 +4631,6 @@ def protocol_recommendation_evidence(
     if directions != {"reject"} and directions != {"accept"}:
         return "conflict", None
     return directions.pop(), matching[0]
-
-
-class DipDecision(NamedTuple):
-    """One decision DIP records with a tally in a Vorgang position."""
-    tally: tuple[int, int, int]  # (yes, no, abstain)
-    numbers: frozenset[str]  # its Drucksachen
-    note: str  # abstimm_ergebnis_bemerkung, clamped
-    tenor: str  # beschlusstenor: what became of the Vorlage
-    majority: str  # mehrheit, where DIP names a special one, else ""
-    vorgang: str  # titel and vorgangstyp of the Vorgang it stands under, else ""
-
-
-def dip_vote_decisions(
-    agenda_items: list[dict[str, Any]], sitting_positions: list[dict[str, Any]] | None = None
-) -> list[DipDecision]:
-    """Every decision DIP records with a tally, in the sitting's Vorgang positions:
-    ``abstimm_ergebnis_bemerkung`` reads "546:79:0 (Annahme der Beschlussempfehlung
-    auf Ablehnung)". Read from the positions of every TOP and from
-    ``sitting_positions``, the sitting's whole list: a Protokoll file that stops
-    early (docs/source-errors.md E16) has no TOP for its last votes. The same
-    decision read several times counts once. A malformed record (a position that is no object, a beschlussfassung that is no list, a
-    decision without a tally) adds nothing, and neither does a note with several
-    tallies, whose one Beschlusstenor could speak of any of them."""
-    def text(value: Any) -> str:
-        return value.strip() if isinstance(value, str) else ""
-
-    decisions = {}
-    position_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in agenda_items]
-    for positions in [*position_lists, sitting_positions]:
-        for position in positions or []:
-            recorded = position.get("beschlussfassung") if isinstance(position, dict) else None
-            for decision in recorded if isinstance(recorded, list) else []:
-                note = decision.get("abstimm_ergebnis_bemerkung") if isinstance(decision, dict) else None
-                tallies = _DIP_TALLY_RE.findall(note) if isinstance(note, str) else []
-                if len(tallies) == 1:
-                    numbers = _DOCUMENT_NUMBER_RE.findall(str(decision.get("dokumentnummer") or ""))
-                    title = text(position.get("titel"))
-                    entry = DipDecision(
-                        tuple(map(int, tallies[0])), frozenset(numbers), clamp_text(note, 300), text(decision.get("beschlusstenor")),
-                        text(decision.get("mehrheit")), f"{title} {text(position.get('vorgangstyp'))}".strip() if title else "",
-                    )
-                    decisions[entry] = None
-    return list(decisions)
-
-
-def dip_decisions_on_vote(
-    vote: dict[str, Any],
-    decisions: list[DipDecision],
-    sitting_votes: list[dict[str, Any]],
-) -> tuple[list[DipDecision], bool]:
-    """The decisions DIP records on this ballot, and whether they may say what it was
-    on. Its exact tally and a shared Drucksache prove which vote a decision speaks of.
-    Without a shared one the tally alone must do, so it must occur once among the
-    sitting's decisions and once among its votes. That is enough for a vote with no
-    document numbers (638, 863). Where the vote names other Drucksachen than the
-    decision (469 lists the bill, DIP the Änderungsantrag), it gives the outcome but
-    not the subject, and nothing where the decision's Drucksache is another vote's (300).
-    A count the vote does not give is unknown: it equals no decision's count, and a
-    rival vote missing a count may still be the one the decision speaks of."""
-    def tally_of(candidate: dict[str, Any]) -> tuple[int | None, ...]:
-        counts = candidate.get("total") or {}
-        return tuple(None if counts.get(key) in (None, "") else int(counts[key]) for key in ("yes", "no", "abstain"))
-
-    def could_be(other: tuple[int | None, ...]) -> bool:
-        return all(count is None or count == mine for count, mine in zip(other, tally))
-
-    tally = tally_of(vote)
-    numbers = set(vote.get("document_numbers") or [])
-    fitting = [decision for decision in decisions if decision.tally == tally and any(tally)]
-    shared = [decision for decision in fitting if decision.numbers & numbers]
-    if shared:
-        return shared, True
-    if len(fitting) != 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
-        return [], False
-    if numbers and any(fitting[0].numbers & set(other.get("document_numbers") or []) for other in sitting_votes):
-        return [], False
-    return fitting, not numbers
 
 
 def dip_decision_evidence(decisions: list[DipDecision]) -> str | None:
@@ -4778,7 +4705,7 @@ def _text_recommendation_inversion(
             continue
         text = str(doc.get("titel") or "")
         # A recommendation naming another document cannot establish this vote.
-        named = set(_DOCUMENT_NUMBER_RE.findall(text))
+        named = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
         if named - numbers:
             continue
         evidence.append(("bundestag-dip", text))
@@ -4910,11 +4837,10 @@ def interpret_sitting_votes(
     ``agenda_items`` need ``api.linked_drucksachen``, ``api.raw.positions`` and
     ``votes``; ``sitting_votes`` are the votes no TOP claimed.
     ``sitting_positions`` are all the sitting's DIP Vorgang positions; only DIP's
-    recorded decisions are read from them (see ``dip_vote_decisions``), each with
-    the Vorgang it stands under. A vote can appear
-    several times (under several TOPs, among the matched votes), as separate
-    dictionaries after a JSON reload: the evidence is gathered once per vote id
-    from what all copies hold, and every copy is interpreted from it alike.
+    recorded decisions are read from them (see ``dip_decisions.vote_decisions``), each with
+    the Vorgang it stands under. The evidence is gathered once per vote id from what
+    all copies of a vote hold (``dip_decisions.vote_copies``), and every copy is
+    interpreted from it alike.
 
     With ``recommendations`` None (no protocol XML at hand) a protocol-sourced
     inversion already on a vote is kept rather than cleared. A present XML is
@@ -4922,7 +4848,7 @@ def interpret_sitting_votes(
     vote: the plan's "missing source evidence must not silently clear" means
     a missing XML (docs/plans/fix-vote-interpretation.md, step 4)."""
     documents = [doc for item in agenda_items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
-    decisions = dip_vote_decisions(agenda_items, sitting_positions)
+    decisions = vote_decisions(agenda_items, sitting_positions)
     numbers_by_vorgang: dict[str, set[str]] = {}
     for doc in documents:
         if doc.get("vorgang_id") and doc.get("dokumentnummer"):
@@ -4935,22 +4861,9 @@ def interpret_sitting_votes(
                                 *((position.get("vorgang_id"), position) for position in positions)]
     }
 
-    occurrences: dict[str, list[dict[str, Any]]] = {}
-    for vote in [*(vote for item in agenda_items for vote in item.get("votes") or []), *sitting_votes]:
-        if vote.get("id") is not None:
-            occurrences.setdefault(str(vote["id"]), []).append(vote)
-    representatives = []
-    for copies in occurrences.values():
-        first = next((copy for copy in copies if derive.abstimmungsgegenstand(copy) is not None), copies[0])
-        representative = dict(first)
-        representative["document_numbers"] = list(dict.fromkeys(
-            number for copy in copies for number in copy.get("document_numbers") or []
-        ))
-        for field in ("title", "description", "vote_heading"):
-            representative[field] = "\n".join(dict.fromkeys(str(copy.get(field) or "") for copy in [first, *copies])).strip()
-        representative["total"] = next((copy["total"] for copy in copies if copy.get("total")), {})
-        representatives.append(representative)
-    for copies, representative in zip(occurrences.values(), representatives):
+    copied = vote_copies(agenda_items, sitting_votes)
+    representatives = [representative for _, representative in copied]
+    for copies, representative in copied:
         # An absent legacy key contributes no evidence; explicit null is a fresh
         # refusal. Conflicting copies lose the link rather than picking an order.
         debate_urls = {publication.vote_debate_url(copy.get("debate_url")) for copy in copies if "debate_url" in copy}
@@ -4976,7 +4889,7 @@ def interpret_sitting_votes(
             representative["official_result"] = official
             representative["result_scope"] = scope or "proposition"
         holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
-        own_decisions, name_the_subject = dip_decisions_on_vote(representative, decisions, representatives)
+        own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
         dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
         interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
                        dip_decision=dip_decision, dip_decisions=own_decisions,
@@ -4991,13 +4904,10 @@ def interpret_sitting_votes(
 
 def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[str, Any]] | None) -> None:
     """``interpret_sitting_votes`` on a stored report: its TOP votes and every
-    other copy of a vote it holds (sitting-level votes, the matched list in
-    ``api_records``). Restore sitting-level votes older reports kept only there."""
+    other copy of a vote it holds (``dip_decisions.listed_votes``). Restore sitting-level votes older reports kept only there."""
     records = report.get("api_records") or {}
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
-    others = [*(report.get("sitting_votes") or []), *(records.get("sitting_votes") or []),
-              *(records.get("matched_roll_call_votes") or [])]
-    interpret_sitting_votes(report.get("agenda_items") or [], others, recommendations,
+    interpret_sitting_votes(report.get("agenda_items") or [], listed_votes(report), recommendations,
                             records.get("vorgangspositionen"))
 
 
@@ -5009,15 +4919,6 @@ _VOTE_OUTCOME_WORD_RE = re.compile(r"\b(angenommen|abgelehnt)\b")
 _VOTE_NEGATION_RE = re.compile(r"\bnicht\b", re.I)
 # Where the next vote's narration starts: its "Gesamt" or its own tally.
 _NEXT_TALLY_RE = re.compile(r"Gesamt|Ja:\s*\d")
-# A Drucksache number's shape on the vote pages and in the chair's
-# announcements, e.g. "21/6561". Shared with parse_roll_call_list_page, which
-# populates the document_numbers this function cross-checks against. Unlike
-# derive.DOCUMENT_NUMBER_RE (Plenarprotokoll headings of every Wahlperiode) the
-# Wahlperiode has two digits: bundestag.de lists namentliche Abstimmungen from
-# WP 17 and structured XML starts at WP 18, so "2/3-Mehrheit" or "3/4" is never
-# a Drucksache here and must neither join a vote's documents nor read as the
-# "different document" that refuses an official outcome.
-_DOCUMENT_NUMBER_RE = re.compile(r"\b[1-9][0-9]/[0-9]{1,6}\b")
 
 
 def _beschluss_paragraphs(section_html: str) -> list[list[str]]:
@@ -5095,8 +4996,8 @@ def _trailing_outcome(lines: list[str], announcement: str) -> str:
         if line:
             upcoming.append(line)
     text = " ".join(upcoming)
-    named = set(_DOCUMENT_NUMBER_RE.findall(text))
-    if named and named <= set(_DOCUMENT_NUMBER_RE.findall(announcement)) and not _NEXT_TALLY_RE.search(text):
+    named = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
+    if named and named <= set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(announcement)) and not _NEXT_TALLY_RE.search(text):
         return text
     return ""
 
@@ -5149,7 +5050,7 @@ def _official_vote_text(
             tally for tally in tallies
             if not (
                 _ROLL_CALL_START_RE.search(tally.announcement)
-                and (announced := set(_DOCUMENT_NUMBER_RE.findall(tally.announcement)))
+                and (announced := set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(tally.announcement)))
                 and not announced & own
             )
         ]
@@ -5158,7 +5059,7 @@ def _official_vote_text(
         # recommendation, name the same documents in several blocks: not unique.
         identified = [
             tally for tally in tallies
-            if (named := set(_DOCUMENT_NUMBER_RE.findall(f"{tally.announcement} {tally.outcome_text}"))) and named <= own
+            if (named := set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(f"{tally.announcement} {tally.outcome_text}"))) and named <= own
         ]
         if len(identified) == 1:
             (tally,) = identified
@@ -5191,7 +5092,7 @@ def official_vote_result(
     # Refuse only on a proven mismatch (the text names a specific OTHER
     # document): a genuine outcome sentence often names no number at all, so
     # absence of our own number is not itself suspicious.
-    named_numbers = set(_DOCUMENT_NUMBER_RE.findall(text))
+    named_numbers = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
     if document_numbers and named_numbers and not named_numbers & set(document_numbers):
         return None, "proposition"
     outcome = "accepted" if words == {"angenommen"} else "rejected"
@@ -5367,7 +5268,7 @@ def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
         heading = strip_tags(heading_matches[-1]) if heading_matches else ""
         if topic and heading.startswith(topic):
             heading = clean_text(heading[len(topic) :])
-        document_numbers = sorted(set(_DOCUMENT_NUMBER_RE.findall(strip_tags(block))))
+        document_numbers = sorted(set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(strip_tags(block))))
         vote_id = vote_id_match.group(1)
         entries.append(
             {
@@ -5672,7 +5573,7 @@ def summary_source_chunks(top: dict[str, Any]) -> list[dict[str, Any]]:
     chunks: list[dict[str, Any]] = []
     for speech in speeches:
         text = speech.get("text") or " ".join(speech.get("paragraphs") or [])
-        text = clamp_text(text, SUMMARY_CHUNK_CHARS)
+        text = derive.clamp_text(text, SUMMARY_CHUNK_CHARS)
         if not text:
             continue
         speaker = speech.get("speaker") or {}

@@ -1457,6 +1457,97 @@ def persist_agenda_documents(
             )
 
 
+def persist_position(
+    conn: sqlite3.Connection,
+    position: Mapping[str, Any],
+    now: str,
+    vorgang_cache: dict[str, Any] | None = None,
+    *,
+    on_item: bool,
+) -> str | None:
+    """Write one position (``compact_position``'s shape) and its Vorgang; returns
+    the position's id, None when it has none. DIP can word a law's title
+    differently from reading to reading: one on no Tagesordnungspunkt
+    (``on_item`` False) only fills an empty title."""
+    title = "excluded.title, proceedings.title" if on_item else "proceedings.title, excluded.title"
+    proceeding_id = clean(position.get("vorgang_id"))
+    position_id = clean(position.get("id"))
+    if proceeding_id:
+        # The raw DIP labels of this position's own Vorgang, the main input of the
+        # Politikfelder (a twin or a Vorgang found through a Drucksache number is not
+        # stored here). NULL when the Vorgang is not in the cache (offline build, failed fetch).
+        record = ((vorgang_cache or {}).get("vorgaenge") or {}).get(proceeding_id)
+        sachgebiet = None if record is None else dumps(record.get("sachgebiet") or [])
+        conn.execute(
+            f"""
+            INSERT INTO proceedings(id, title, proceeding_type, sachgebiet, abstract, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              title = COALESCE({title}),
+              proceeding_type = COALESCE(excluded.proceeding_type, proceedings.proceeding_type),
+              sachgebiet = COALESCE(excluded.sachgebiet, proceedings.sachgebiet),
+              abstract = COALESCE(excluded.abstract, proceedings.abstract),
+              updated_at = excluded.updated_at
+            """,
+            (
+                proceeding_id,
+                clean(position.get("titel")),
+                clean(position.get("vorgangstyp")),
+                sachgebiet,
+                _abstract(record),
+                now,
+                now,
+            ),
+        )
+    if not position_id:
+        return None
+    source = position.get("source") or {}
+    conn.execute(
+        """
+        INSERT INTO proceeding_positions(
+          id, proceeding_id, position_type, proceeding_type,
+          title, document_kind, activity_count, document_number, page, page_start,
+          page_end, pdf_url, xml_url, mitberaten_json, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          proceeding_id = excluded.proceeding_id,
+          position_type = excluded.position_type,
+          proceeding_type = excluded.proceeding_type,
+          title = excluded.title,
+          document_kind = excluded.document_kind,
+          activity_count = excluded.activity_count,
+          document_number = excluded.document_number,
+          page = excluded.page,
+          page_start = excluded.page_start,
+          page_end = excluded.page_end,
+          pdf_url = excluded.pdf_url,
+          xml_url = excluded.xml_url,
+          mitberaten_json = excluded.mitberaten_json,
+          updated_at = excluded.updated_at
+        """,
+        (
+            position_id,
+            proceeding_id,
+            clean(position.get("vorgangsposition")),
+            clean(position.get("vorgangstyp")),
+            clean(position.get("titel")),
+            clean(position.get("dokumentart")),
+            position.get("aktivitaet_anzahl"),
+            clean(source.get("dokumentnummer")),
+            clean(source.get("seite")),
+            clean(source.get("anfangsseite")),
+            clean(source.get("endseite")),
+            clean(source.get("pdf_url")),
+            clean(source.get("xml_url")),
+            dumps(position.get("mitberaten") or []),
+            now,
+            now,
+        ),
+    )
+    return position_id
+
+
 def persist_positions(
     conn: sqlite3.Connection,
     positions: Iterable[Mapping[str, Any]],
@@ -1464,88 +1555,14 @@ def persist_positions(
     now: str,
     vorgang_cache: dict[str, Any] | None = None,
 ) -> None:
-    cached_vorgaenge = (vorgang_cache or {}).get("vorgaenge") or {}
     for rank, position in enumerate(positions, 1):
-        proceeding_id = clean(position.get("vorgang_id"))
-        position_id = clean(position.get("id"))
-        if proceeding_id:
-            # The raw DIP labels of this position's own Vorgang, the main input of the
-            # Politikfelder (a twin or a Vorgang found through a Drucksache number is not
-            # stored here). NULL when the Vorgang is not in the cache (offline build, failed fetch).
-            record = cached_vorgaenge.get(proceeding_id)
-            sachgebiet = None if record is None else dumps(record.get("sachgebiet") or [])
+        position_id = persist_position(conn, position, now, vorgang_cache, on_item=True)
+        if position_id:
             conn.execute(
-                """
-                INSERT INTO proceedings(id, title, proceeding_type, sachgebiet, abstract, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                  title = COALESCE(excluded.title, proceedings.title),
-                  proceeding_type = COALESCE(excluded.proceeding_type, proceedings.proceeding_type),
-                  sachgebiet = COALESCE(excluded.sachgebiet, proceedings.sachgebiet),
-                  abstract = COALESCE(excluded.abstract, proceedings.abstract),
-                  updated_at = excluded.updated_at
-                """,
-                (
-                    proceeding_id,
-                    clean(position.get("titel")),
-                    clean(position.get("vorgangstyp")),
-                    sachgebiet,
-                    _abstract(record),
-                    now,
-                    now,
-                ),
+                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
+                "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
+                (agenda_item_id, position_id, rank),
             )
-        if not position_id:
-            continue
-        source = position.get("source") or {}
-        conn.execute(
-            """
-            INSERT INTO proceeding_positions(
-              id, proceeding_id, position_type, proceeding_type,
-              title, document_kind, activity_count, document_number, page, page_start,
-              page_end, pdf_url, xml_url, mitberaten_json, created_at, updated_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-              proceeding_id = excluded.proceeding_id,
-              position_type = excluded.position_type,
-              proceeding_type = excluded.proceeding_type,
-              title = excluded.title,
-              document_kind = excluded.document_kind,
-              activity_count = excluded.activity_count,
-              document_number = excluded.document_number,
-              page = excluded.page,
-              page_start = excluded.page_start,
-              page_end = excluded.page_end,
-              pdf_url = excluded.pdf_url,
-              xml_url = excluded.xml_url,
-              mitberaten_json = excluded.mitberaten_json,
-              updated_at = excluded.updated_at
-            """,
-            (
-                position_id,
-                proceeding_id,
-                clean(position.get("vorgangsposition")),
-                clean(position.get("vorgangstyp")),
-                clean(position.get("titel")),
-                clean(position.get("dokumentart")),
-                position.get("aktivitaet_anzahl"),
-                clean(source.get("dokumentnummer")),
-                clean(source.get("seite")),
-                clean(source.get("anfangsseite")),
-                clean(source.get("endseite")),
-                clean(source.get("pdf_url")),
-                clean(source.get("xml_url")),
-                dumps(position.get("mitberaten") or []),
-                now,
-                now,
-            ),
-        )
-        conn.execute(
-            "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
-            "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
-            (agenda_item_id, position_id, rank),
-        )
 
 
 def resolve_speaker(
@@ -2373,6 +2390,9 @@ def persist_report(
             conn.execute("DELETE FROM votes WHERE id = ?", (old_vote_id,))
         agenda_ids: dict[int, str] = {}
         items = report.get("agenda_items") or []
+        # A Gesetz DIP records for the sitting is stored also when no item lists it.
+        for position in validate_dip_protocol.law_positions_without_item(report):
+            persist_position(conn, validate_dip_protocol.compact_position(position), now, vorgang_cache, on_item=False)
         for item, agenda_key, positions in zip(items, agenda_keys(items), vote_links.item_positions(items)):
             agenda_item_id = persist_agenda_item(conn, protocol_id, item, agenda_key, now)
             agenda_ids[source_index(item.get("index"))] = agenda_item_id

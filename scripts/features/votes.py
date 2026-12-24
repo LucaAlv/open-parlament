@@ -831,6 +831,42 @@ def stored_votes(conn: Any) -> list[StoredVote]:
     return result
 
 
+@dataclass(frozen=True)
+class LinkedVotes:
+    """What the pages of a Vorgang read of the stored votes. ``votes``: vote id ->
+    the fields a list row and ``render_result_badge`` need, with the sitting's
+    ``protocol_number``. ``of_vorgang``: Vorgang id -> the votes
+    ``vote_proceedings`` gives it. ``of_item``: (protocol id, ``item_index``) ->
+    the votes linked to that TOP."""
+
+    votes: Mapping[str, dict[str, Any]] = field(default_factory=dict)
+    of_vorgang: Mapping[str, list[str]] = field(default_factory=dict)
+    of_item: Mapping[tuple[str, int], list[str]] = field(default_factory=dict)
+
+
+def linked_votes(conn: Any) -> LinkedVotes:
+    votes = {}
+    for row in conn.execute(
+        "SELECT v.id, v.date, v.title, v.description, v.result_source, v.result_scope, v.procedure_type, v.inverted, "
+        "v.application_result, p.document_number FROM votes v LEFT JOIN protocols p ON p.id = v.protocol_id"
+    ):
+        votes[row["id"]] = {
+            **{key: row[key] for key in ("id", "date", "title", "description", "result_source", "result_scope",
+                                         "procedure_type", "application_result")},
+            "inverted": None if row["inverted"] is None else bool(row["inverted"]),
+            "protocol_number": row["document_number"],
+        }
+    of_vorgang: dict[str, list[str]] = {}
+    for vote_id, vorgang_id in conn.execute("SELECT vote_id, proceeding_id FROM vote_proceedings"):
+        of_vorgang.setdefault(vorgang_id, []).append(vote_id)
+    of_item: dict[tuple[str, int], list[str]] = {}
+    for vote_id, protocol_id, item_index in conn.execute(
+        "SELECT aiv.vote_id, ai.protocol_id, ai.item_index FROM agenda_item_votes aiv JOIN agenda_items ai ON ai.id = aiv.agenda_item_id"
+    ):
+        of_item.setdefault((protocol_id, item_index), []).append(vote_id)
+    return LinkedVotes(votes, of_vorgang, of_item)
+
+
 class VotesComponent(BaseComponent):
     def dossier_sections(self, report: dict[str, Any], ctx: dict[str, Any]) -> list[str]:
         acquisition = (report.get("acquisition") or {}).get("votes") or {}

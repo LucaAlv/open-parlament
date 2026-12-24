@@ -273,7 +273,7 @@ class ValidateDipProtocolHelperTests(unittest.TestCase):
         self.assertEqual(dip.iso_date("15.05.2024"), "2024-05-15")
         self.assertEqual(dip.iso_date("2024-05-15"), "2024-05-15")
         self.assertIsNone(dip.iso_date("15/05/2024"))
-        self.assertEqual(dip.clamp_text("  eins   zwei drei  ", 9), "eins zwe" + "\u2026")
+        self.assertEqual(derive.clamp_text("  eins   zwei drei  ", 9), "eins zwe" + "\u2026")
 
     def test_title_and_position_matching_helpers(self) -> None:
         self.assertEqual(vote_links.norm_title("Test: Gesetz 20/123!"), "test gesetz 20 123")

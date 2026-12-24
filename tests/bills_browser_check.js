@@ -97,8 +97,9 @@
     assert(document.querySelectorAll('.bill-event-date').length === 1 &&
       document.querySelectorAll('.bill-events li a:not([data-bill-help])').length === 2,
       'same-date grouping must preserve both source links');
-    assert(document.querySelector('.bill-votes a').href.startsWith('https://www.bundestag.de/'),
-      'roll-call vote must keep its official source link');
+    const voteLists = [...document.querySelectorAll('#abstimmungen .bill-votes')];
+    assert(voteLists.length === 2 && voteLists.every(list => list.querySelector('a').hash.startsWith('#vote-')),
+      'both vote lists must link to the vote panel in the Dossier');
     assert(document.documentElement.scrollWidth <= innerWidth, 'detail overflows the viewport');
     const timeline = document.querySelector('#verlauf').getBoundingClientRect();
     const documents = document.querySelector('#dokumente').getBoundingClientRect();
