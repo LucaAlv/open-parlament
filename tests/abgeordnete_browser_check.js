@@ -1,5 +1,5 @@
 // Value: protects=the Abgeordnete list's inline search finds a name through accents and ß on both sides ("Dagdelen" finds "Dağdelen", "Drossmann" and "DROẞMANN" find "Droßmann", "Kiessling" opens the former-MdB table), ignores a pasted combining mark (a mark and a space before a name still finds it, a mark alone clears the filter), hides every row for a query nobody matches and restores the first view when the query and the Fraktion chip are cleared; the three tables fit a phone: at 320px, 375px, 760px, 761px and 1440px the page does not scroll sideways, each current and former MdB row shows name, Fraktion (once: under the name up to 760px, in its column from 761px) and the Reden number inside the width, and no name or header breaks inside a word; fails_when=the fold keeps ß or trims before folding, the script throws so the search does nothing, a table is wider than the page again, the Reden column sits past the edge, the Fraktion is lost or shown twice, or a name wraps in the middle of a word; why_new=a string test only looked for three strings in the script and a filter that hid every row would pass it, and the phone overflow (TODOS.md, found at 375px in the /ship browser check of 0.41.0.0) was never measured; seam=none; no_claim=browser engines other than Chrome/Chromium, the dark theme, and fonts other than the runner's
-// Rows (tests/abgeordnete_browser_fixture.py): 5 current MdBs, 2 former MdBs (their table is opened by the layout check), 1 Redner outside the roster.
+// Rows (tests/abgeordnete_browser_fixture.py): 5 current MdBs, 2 former MdBs (their table is opened by the layout check), 1 Redner outside both lists.
 // Called by tests/run_bills_browser_check.mjs on a freshly loaded page: { list: true } returns the search case names, { case: name } runs one
 // search case, { width } runs the layout check at the width the runner emulates (innerWidth is not used: under mobile emulation an overflowing
 // page widens it). Failures are collected and thrown once, each naming the width or case, the table, the row and the measured value.
@@ -40,6 +40,8 @@
     'a combining mark alone is an empty query': { query: '́', expect: everything },
     'Schwarzelühr finds the Redner row': { query: 'Schwarzelühr', expect: only('redner', NAMES.schwarzeluehr) },
     'chip SPD with the query Dagdelen shows no MdB': { query: 'Dagdelen', chip: 'SPD', expect: { ...NONE, formerOpen: false } },
+    'chip CDU/CSU shows its current and its former MdBs': { query: '', chip: 'CDU/CSU', expect: {
+      current: [NAMES.babendererde], former: [NAMES.kiessling], redner: ALL.redner, formerOpen: true } },
     'clearing the query and the chip restores the first view': { steps: [
       { query: 'Kiessling' }, { query: '' }, { query: 'Dagdelen', chip: 'SPD' }, { query: '', chip: 'SPD' },
     ], expect: everything },

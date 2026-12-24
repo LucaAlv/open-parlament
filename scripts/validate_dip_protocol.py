@@ -681,12 +681,18 @@ def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
     return paragraphs
 
 
+def heading_classes(paragraphs: list[dict[str, str]]) -> frozenset[str]:
+    """The classes of a TOP's ``heading_paragraphs`` that make its ``heading``. Some
+    sittings put the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph
+    (20/143, 20/159) and no T_NaS/T_fett one: it is the heading then."""
+    classes = frozenset({"T_NaS", "T_fett", "T_ohne_NaS"})
+    return classes if any(p["klasse"] in classes for p in paragraphs) else frozenset({"T_ZP_NaS"})
+
+
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:
-    """The one-line ``heading`` of a TOP's ``heading_paragraphs``. Some sittings put
-    the heading of a Befragung or Fragestunde in a T_ZP_NaS paragraph (20/143, 20/159)
-    and no T_NaS/T_fett one: it is the heading then."""
-    lines = [p["text"] for p in paragraphs if p["klasse"] in {"T_NaS", "T_fett", "T_ohne_NaS"}]
-    return clean_text(" ".join(lines or [p["text"] for p in paragraphs if p["klasse"] == "T_ZP_NaS"]))
+    """The one-line ``heading`` of a TOP's ``heading_paragraphs``."""
+    classes = heading_classes(paragraphs)
+    return clean_text(" ".join(p["text"] for p in paragraphs if p["klasse"] in classes))
 
 
 def child_text(elem: ET.Element, path: str) -> str:

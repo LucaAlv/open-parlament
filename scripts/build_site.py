@@ -37,7 +37,9 @@
 #   puls.html            ``render_front_page``       "Wochenübersicht": week radar + Wochenvergleich
 #   overview.html        ``render_overview``         dossier cards
 #   sources.html         ``render_sources_page``     sources and method transparency
-#   bundestag.html       ``render_bundestag_page``   how the Bundestag works (GG, GOBT)
+#   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
+#   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
+#   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
 #   protocols/*.html     ``render_html``   per-sitting dossier (own module)
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
@@ -143,7 +145,8 @@ from features import votes as votes_feature
 from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
-from render.pages import votes_archive
+from render.markup import href as render_href
+from render.pages import bundestag, datenschutz, impressum, votes_archive
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -2364,7 +2367,7 @@ def _rebuild_database_from_entries(
             pulse_store.require_current_speech_rules(store)
         except RuntimeError as exc:
             raise DatabaseRebuildError(str(exc)) from exc
-        registry.reconcile(store)
+        log_unmatched_voters(registry.reconcile(store))
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         store.commit()
@@ -4252,16 +4255,16 @@ SYNTHETIC_REDE_ID_RE = re.compile(r"^[0-9]+:[0-9]+:[0-9]+$")
 # All exported primary keys identify stable source rows or issued registry keys.
 # The manifest derives their declared order directly from the table schema.
 
-# The row whose name and party r1 and r3 show for a person, chosen once per
-# person: a roster row first, then a speaker row, then by identity_key, a source
-# key (mps.id is a hash). collect_abgeordnete orders a person's rows the same
-# way, so the label is the row the Personenseite takes its heading from. Where
+# The row whose name r1 and r3 show for a person, chosen once per person: a
+# roster row first, then a speaker row, then by identity_key, a source key
+# (mps.id is a hash). collect_abgeordnete orders a person's rows the same way,
+# so the name is the one the Personenseite takes its heading from. Where
 # another printing of the person only adds accents to that row's name, both show
 # it: the export writes it to mp_canonical.accented_name (_write_accented_names).
 REPRESENTATIVE_SQL = (
     "WITH representative AS (\n"
-    "  SELECT person_id, COALESCE(accented_name, display_name) AS display_name, display_name AS sort_name, party_id FROM (\n"
-    "    SELECT m.person_id, m.display_name, c.accented_name, m.party_id,\n"
+    "  SELECT person_id, COALESCE(accented_name, display_name) AS display_name, display_name AS sort_name FROM (\n"
+    "    SELECT m.person_id, m.display_name, c.accented_name,\n"
     "           ROW_NUMBER() OVER (PARTITION BY m.person_id\n"
     "                              ORDER BY m.is_mdb DESC, m.xml_redner_id IS NULL, m.identity_key) AS rank\n"
     "    FROM mps m JOIN mp_canonical c ON c.mp_id = m.id\n"
@@ -4289,7 +4292,8 @@ _MP_ID_MEANING = "Konsolidierte Personenkennung (persons.id), im HTML nur Linksc
 _DISPLAY_NAME_MEANING = (
     "Anzeigename der repräsentativen Quellaufzeichnung: MdB-Kader vor XML-Redner, dann identity_key. Druckt eine "
     "Aufzeichnung der Person denselben Namen mit zusätzlichen Akzenten, auch als „Nachname, Vorname“, steht er in "
-    "dieser Schreibweise (mp_canonical.accented_name)."
+    "dieser Schreibweise (mp_canonical.accented_name). Ein Zusatz wie „, MdB, SPD“ gehört zu diesem Namen und muss "
+    "nicht die Fraktion der Zeile sein."
 )
 
 # Parties are keyed by name across Wahlperioden (per-WP Fraktion identity is its
@@ -4321,7 +4325,7 @@ _WP_VOTE_MEANING = (
     "Wahlperiode der Sitzung der Abstimmung: Präfix der Protokollnummer der ersten Sitzung (nach Wahlperiode, dann "
     "Sitzungsnummer als Zahl), deren TOP sie zugeordnet ist, ersatzweise von votes.protocol_id, als Zahl."
 )
-# The group r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
+# The group r1, r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
 # the time of the Rede, else the party of the speaker's record.
 _SPEECH_GROUP_SQL = (
     "CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
@@ -4353,8 +4357,9 @@ _WP_LIMIT_METHOD = (
 # rendered next to their SQL (design doc appendix, amended per the eng
 # addendum: R1/R3 join mp_canonical). R1 groups by the canonical id and
 # Wahlperiode, so its counts equal the pooled counts on the MP profile pages
-# within one Wahlperiode; R3 groups by the canonical id, Wahlperiode and
-# Fraktion, so a member who switched Fraktion has one row per Fraktion.
+# within one Wahlperiode, and its label names every group those Reden count for;
+# R3 groups by the canonical id, Wahlperiode and Fraktion, so a member who
+# switched Fraktion has one row per Fraktion.
 #
 # A "hidden" column is selected but never rendered as its own cell: a link key,
 # or a figure only the CSV carries (r7). The "link" on a visible column says
@@ -4368,39 +4373,62 @@ RECIPES: tuple[dict[str, Any], ...] = (
     {
         "id": "r1-meiste-reden",
         "title": "Wer hielt die meisten Reden?",
+        # The window orders the names inside the label; a plain group_concat
+        # joins them in any order.
         "sql": (
-            REPRESENTATIVE_SQL
-            + "SELECT mc.canonical_id AS mp_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "       m.display_name, pa.name AS fraktion,\n"
-            "       COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
-            "FROM speeches s\n"
-            "JOIN protocols p ON p.id = s.protocol_id\n"
-            "JOIN mp_canonical mc ON mc.mp_id = s.mp_id\n"
-            "JOIN representative m ON m.person_id = mc.canonical_id\n"
-            "LEFT JOIN parties pa ON pa.id = m.party_id\n"
-            "GROUP BY mc.canonical_id, wahlperiode\n"
-            "ORDER BY wahlperiode DESC, reden DESC, zeichen DESC, mc.canonical_id\n"
+            REPRESENTATIVE_SQL.rstrip() + ",\n"
+            "gruppe AS (\n"
+            "  SELECT mc.canonical_id AS mp_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
+            "  FROM speeches s\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN mp_canonical mc ON mc.mp_id = s.mp_id\n"
+            "  GROUP BY 1, 2, 3\n"
+            "),\n"
+            "zeile AS (\n"
+            "  SELECT mp_id, wahlperiode, reden, zeichen,\n"
+            "         group_concat(fraktion, ', ') OVER (PARTITION BY mp_id, wahlperiode ORDER BY reden DESC, zeichen DESC, fraktion\n"
+            "                                            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS fraktion\n"
+            "  FROM gruppe\n"
+            ")\n"
+            "SELECT z.mp_id, z.wahlperiode, r.display_name, z.fraktion,\n"
+            "       SUM(z.reden) AS reden, SUM(z.zeichen) AS zeichen\n"
+            "FROM zeile z\n"
+            "JOIN representative r ON r.person_id = z.mp_id\n"
+            "GROUP BY z.mp_id, z.wahlperiode, r.display_name, z.fraktion\n"
+            "ORDER BY z.wahlperiode DESC, SUM(z.reden) DESC, SUM(z.zeichen) DESC, z.mp_id\n"
             "LIMIT 5;"
         ),
         "columns": (
             {"name": "mp_id", "meaning": _MP_ID_MEANING, "align": "text", "hidden": True},
             {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
             {"name": "display_name", "meaning": _DISPLAY_NAME_MEANING, "align": "text", "link": "mp"},
-            {"name": "fraktion", "meaning": "Partei/Fraktion der repräsentativen Quellaufzeichnung (parties.name über mps.party_id), in jeder Wahlperiode dieselbe; leer ohne Zuordnung, etwa für Sprechrollen.", "align": "text"},
-            {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Person in dieser Wahlperiode über alle ihre Quellaufzeichnungen.", "align": "num"},
+            {"name": "fraktion", "meaning": (
+                "Alle Gruppen, für die diese Reden zählen, durch Komma und Leerzeichen getrennt: die mit den meisten Reden "
+                "zuerst, dann nach Zeichen absteigend, dann nach Name. " + _SPEECH_GROUP_MEANING + " Leer, wenn keine der "
+                "Reden eine Gruppe hat; hat nur ein Teil keine, zählt er mit und fehlt im Label."
+            ), "align": "text"},
+            {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Person in dieser Wahlperiode über alle ihre Quellaufzeichnungen und alle genannten Gruppen.", "align": "num"},
             {"name": "zeichen", "meaning": "Summe von speeches.char_count der erfassten Reden dieser Person in dieser Wahlperiode; Zeichen, keine Zeit.", "align": "num"},
         ),
         "depends_on": None,
         "caveat": (
-            "Je Wahlperiode gezählt, die jüngste zuerst. Reden in einer Sprechrolle (Bundesregierung, Bundesrat, weitere) "
-            "zählen für die Person; das Fraktionslabel kommt aus der repräsentativen Aufzeichnung und fehlt nur, wenn "
-            "diese keine Zugehörigkeit trägt."
+            "Je Wahlperiode gezählt, die jüngste zuerst. Die Spalte fraktion nennt, wofür die Reden zählen: Bundesregierung, "
+            "Bundesrat oder weitere Sprechrolle, wenn die Person in dieser Rolle sprach, sonst die Fraktion oder Gruppe der "
+            "Rede oder „fraktionslos“. Trifft in einer Wahlperiode mehreres zu, etwa nach einem Fraktionswechsel oder dem "
+            "Eintritt in die Bundesregierung, nennt die Zeile alles, das mit den meisten Reden zuerst, und zählt alle Reden "
+            "zusammen."
         ),
         "method": (
             "Gezählt wird je konsolidierter Person (mp_canonical) und Wahlperiode der Sitzung; Reden, deren "
-            "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Das Fraktionslabel stammt aus der repräsentativen "
-            "Aufzeichnung, nicht aus den einzelnen Reden, und ist für alle Wahlperioden einer Person dasselbe: für eine "
-            "zugleich als MdB erfasste Person kann es deren Fraktion zeigen, auch für Reden in einer Sprechrolle. "
+            "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Je Person und Wahlperiode steht eine Zeile, auch "
+            "wenn ihre Reden für mehrere Gruppen zählen. Die Gruppe wird für jede Rede einzeln bestimmt, nach derselben "
+            "Regel wie in r2-textanteil-fraktion, nicht aus der repräsentativen Aufzeichnung der Person: Eine Rede in "
+            "einer Sprechrolle zählt für die Rolle, auch wenn das Protokoll eine Fraktion nennt. Bei mehreren Gruppen "
+            "zeigt die Zeile nicht, wie viele Reden auf jede entfallen. "
             "Reihenfolge: Wahlperiode absteigend, dann Reden, dann Zeichen absteigend, dann Kennung. " + _WP_LIMIT_METHOD
         ),
     },
@@ -5530,7 +5558,7 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
         f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
         f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
-        "Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt eine Ebene darüber und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
+        f"Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt {'eine Ebene darüber' if manifest['tag'] == 'local' else 'im Release neben ihnen'} und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
         "| Datei | Art | Zeilen | Bytes | SHA-256 |", "| --- | --- | ---: | ---: | --- |",
     ]
@@ -5751,6 +5779,12 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
     return lines
 
 
+def export_citation(manifest: dict[str, Any]) -> str:
+    """How DATA.md, and the text of the release that carries it, cite an export."""
+    return (f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, "
+            f"letzte gespeicherte Sitzung {_latest_sitting(manifest)}")
+
+
 def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
@@ -5771,7 +5805,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
             "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten liegt keine ausdrückliche Erlaubnis des Bundestages vor (ADR 0003).", "",
             *confidential_requests.SECTION, "",
             "## Diesen Export zitieren", "",
-            f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
+            f"{export_citation(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
             *_citation_reference(manifest, citation), ""]
 
 
@@ -10486,12 +10520,11 @@ def ingest_mdb_roster(
 ) -> dict[str, int]:
     """Fetch the MdBs of each legislative period in ``wahlperioden`` from DIP
     /person and upsert one is_mdb=1 row per person, optionally enriched with
-    abgeordnetenwatch biographical data. Makes the Abgeordnete list complete
-    rather than limited to speakers seen in ingested protocols.
+    abgeordnetenwatch biographical data. It gives each MdB a biography and a
+    page; who sits today is read from the roll calls (_current_members).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
-    JSON list of them, so a WP 18 leaver keeps a roster row and a page while the
-    index of the newest period lists only its members (collect_abgeordnete).
+    JSON list of them, so a WP 18 leaver keeps a roster row and a page.
     ``is_mdb`` stays the roster-source flag (biography authority, ever_mdb); it
     does not mean "member now"."""
     stats = {"fetched": 0, "mdb": 0, "enriched": 0, "skipped_no_id": 0, "superseded": 0}
@@ -10619,9 +10652,9 @@ def _parse_listish(value: Any) -> list[Any]:
 
 
 def has_abgeordnete_page(mp: dict[str, Any]) -> bool:
-    """An MdB, a person the registry gives a page, or anyone who spoke or
-    contributed in a sitting (so cross-links from protocol and bill speaker
-    lists never dangle, even for ministers)."""
+    """A current or former MdB and a person the registry gives a page (both in
+    ``has_page``), or anyone who spoke or contributed in a sitting (so cross-links
+    from protocol and bill speaker lists never dangle, even for ministers)."""
     return bool(
         mp.get("is_mdb")
         or mp.get("has_page")
@@ -10641,9 +10674,25 @@ def alias_superseded_dip_keys(lookup: dict[str, str]) -> None:
             lookup[f"dip:{superseded}{key[len(plain):]}"] = lookup[key]
 
 
-#: How many unmatched MdB ids the build log names. A full build leaves about 25; a
-#: build of a few sittings leaves most of the Bundestag.
+#: How many unmatched MdB ids or roll-call names the build log names. A full build
+#: leaves 10 ids and 3 names; a build of a few sittings leaves most of the Bundestag's ids.
 UNMATCHED_MANDATES_LISTED = 40
+
+
+def _named(names: list[str]) -> str:
+    """The first ``UNMATCHED_MANDATES_LISTED`` names, and how many more there are."""
+    more = len(names) - UNMATCHED_MANDATES_LISTED
+    return ", ".join(names[:UNMATCHED_MANDATES_LISTED]) + (f" and {more} more" if more > 0 else "")
+
+
+def log_unmatched_voters(totals: Mapping[str, Any]) -> None:
+    """Name the roll-call names that fit no single MdB of the MdB-Stammdaten
+    (``person_registry.match_rows``, pass 4): an MdB who entered after the Stand, a
+    namesake, or a surname changed since the first day of a ``mdb_zugehoerigkeiten``
+    row, which keeps that day's name. Without a file there are none."""
+    names = totals["voters_unmatched"]
+    if names:
+        print(f"roll-call names: {len(names)} fit no single MdB of the MdB-Stammdaten: {_named(names)}", file=sys.stderr)
 
 
 def _collect_mandates(
@@ -10674,16 +10723,74 @@ def _collect_mandates(
     owners = registry.mandate_owners(rows, person_of, names)
     if names:
         unmatched = [f"{mdb_id} {spellings[-1]}" for mdb_id, spellings in names.items() if mdb_id not in owners]
-        more = len(unmatched) - UNMATCHED_MANDATES_LISTED
-        listed = ", ".join(unmatched[:UNMATCHED_MANDATES_LISTED]) + (f" and {more} more" if more > 0 else "")
         print(f"mandates: {len(owners)} of {len(names)} MdB ids matched to a person"
-              + (f"; {len(unmatched)} unmatched: {listed}" if unmatched else ""), file=sys.stderr)
+              + (f"; {len(unmatched)} unmatched: {_named(unmatched)}" if unmatched else ""), file=sys.stderr)
     by_person: dict[str, list[dict[str, Any]]] = {}
     for mdb_id, person_id in owners.items():
         by_person.setdefault(person_id, []).extend(mandates[mdb_id])
     for held in by_person.values():
         held.sort(key=lambda mandate: (mandate["wahlperiode"], mandate["valid_from"]), reverse=True)
     return by_person, stand[0] if stand else None
+
+
+def _roll_call_members(conn: sqlite3.Connection, wahlperiode: int, person_of: Mapping[str, str]) -> tuple[set[str], str | None]:
+    """The persons on the newest namentliche Abstimmung of ``wahlperiode``, and its
+    day; nobody and None before the first one. Its list names every MdB of that day,
+    those who cast no vote too. A list that is shorter than the totals the page
+    states is passed over: it would make the missing MdBs former ones."""
+    for vote_id, day, number, stated in conn.execute(
+        "SELECT v.id, v.date, p.document_number, v.yes_count + v.no_count + v.abstain_count + v.absent_count "
+        "FROM votes v JOIN protocols p ON p.id = v.protocol_id "
+        "WHERE v.date IS NOT NULL ORDER BY v.date DESC, LENGTH(v.id) DESC, v.id DESC"
+    ):
+        if _protocol_wahlperiode(number) != str(wahlperiode):
+            continue
+        listed = [person_of[row[0]] for row in conn.execute("SELECT mp_id FROM vote_members WHERE vote_id = ?", (vote_id,))]
+        if listed and len(listed) == stated:
+            return set(listed), day
+    return set(), None
+
+
+def _current_members(
+    conn: sqlite3.Connection, person_of: Mapping[str, str], mandates: Mapping[str, list[dict[str, Any]]],
+    stand: str | None, roster: Mapping[str, set[int]],
+) -> tuple[set[str], dict[str, Any] | None]:
+    """Who sits in the Bundestag today, and what says so: the one definition of a
+    current MdB. It is the list of the newest namentliche Abstimmung of the newest
+    Wahlperiode. Before the first one: the open Mandate of the MdB-Stammdaten, and
+    whom DIP lists as MdB without an entry there; without an open Mandat, whom DIP
+    lists. ``mandates`` and ``roster`` (DIP's Wahlperioden as MdB) are by person."""
+    periods = {int(period) for (number,) in conn.execute("SELECT document_number FROM protocols")
+               if (period := _protocol_wahlperiode(number)).isdigit()}
+    periods.update(mandate["wahlperiode"] for held in mandates.values() for mandate in held)
+    periods.update(number for numbers in roster.values() for number in numbers)
+    if not periods:
+        return set(), None
+    newest = max(periods)
+    voters, day = _roll_call_members(conn, newest, person_of)
+    if voters:
+        return voters, {"source": "roll_call", "wahlperiode": newest, "date": day}
+    seated = {person for person, held in mandates.items()
+              if any(mandate["wahlperiode"] == newest and mandate["valid_until"] is None for mandate in held)}
+    listed = {person for person, numbers in roster.items() if newest in numbers}
+    if seated and stand:
+        return seated | (listed - mandates.keys()), {"source": "stammdaten", "wahlperiode": newest, "date": stand[:10]}
+    return listed, {"source": "dip", "wahlperiode": newest, "date": None} if listed else None
+
+
+def _latest_zugehoerigkeit(
+    mandates: list[dict[str, Any]], stand: str | None, last_vote: tuple[str, str, str] | None,
+) -> str | None:
+    """The Fraktion or Gruppe a person belonged to last, or "fraktionslos": that of
+    the last day the MdB-Stammdaten prove (the end of the last Mandat, the Stand
+    while it is open), or of ``last_vote`` (day, vote id, party) when that is later.
+    None without either."""
+    if mandates and stand:
+        last = mandates[0]["zugehoerigkeiten"][-1]
+        # An end is the first day the file no longer covers.
+        if not last_vote or (last_vote[0] < last["valid_until"] if last["valid_until"] else last_vote[0] <= stand[:10]):
+            return last["party"]
+    return last_vote[2] if last_vote else None
 
 
 def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]], dict[str, str]]:
@@ -10782,13 +10889,16 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
 
     # All roll-call votes cast by an MP, newest first. Feeds the "Namentliche
     # Abstimmungen" list and the participation tally.
+    # The newest one that gives a Fraktion is a sign of the latest Zugehörigkeit.
     votes_by_mp: dict[str, list[dict[str, Any]]] = {}
+    last_vote_by_mp: dict[str, tuple[str, str, str]] = {}
     for row in conn.execute(
         """
         SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url,
-               p.document_number
+               p.document_number, pa.name AS party
         FROM vote_members vm
         JOIN votes v ON vm.vote_id = v.id
+        LEFT JOIN parties pa ON pa.id = vm.party_id
         LEFT JOIN protocols p ON p.id = v.protocol_id
         WHERE vm.mp_id IS NOT NULL
         ORDER BY v.date DESC
@@ -10805,9 +10915,19 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "document_number": row["document_number"],
             }
         )
+        if row["date"] and row["party"] not in (None, "Unbekannt"):
+            vote = (row["date"], row["vote_id"], row["party"])
+            last_vote_by_mp[row["mp_id"]] = max(vote, last_vote_by_mp.get(row["mp_id"], vote))
 
     assignments = {row["id"]: row["person_id"] for row in conn.execute("SELECT id, person_id FROM mps")}
     mandates_by_person, mandates_stand = _collect_mandates(conn, rows, assignments)
+    # The DIP roster's periods of each person as an MdB.
+    roster_by_person: dict[str, set[int]] = {}
+    for row in rows:
+        if row["is_mdb"]:
+            roster_by_person.setdefault(assignments[row["id"]], set()).update(
+                int(number) for number in _parse_listish(row["wahlperiode"]) if str(number).isdigit())
+    members_today, membership_basis = _current_members(conn, assignments, mandates_by_person, mandates_stand, roster_by_person)
     current_person_ids = set(assignments.values())
     page_eligible = set()
     for namespace in ("speech", "contribution"):
@@ -10888,12 +11008,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             for r in members
             for unit in (*speeches_by_mp.get(r["id"], []), *contribution_links_by_mp.get(r["id"], []))
         ]
-        # The DIP roster's periods of this person as an MdB; who is a member now
-        # is derived from them below.
-        roster_wahlperioden = sorted({
-            int(number) for r in members if r["is_mdb"]
-            for number in _parse_listish(r["wahlperiode"]) if str(number).isdigit()
-        })
+        roster_wahlperioden = sorted(roster_by_person.get(cid, ()))
         # A profile page with unprinted rows also names the open cut sittings of
         # the Wahlperioden the person belongs to, and calls its count a floor.
         unprinted_rows = [unit for r in members for unit in unprinted_by_mp.get(r["id"], [])]
@@ -10914,25 +11029,48 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "unindexed": sorted(number for number, _day, unindexed in open_here if unindexed),
             }
         sprechrollen = Counter(unit["sprechrolle"] for unit, _ in spoken if unit.get("sprechrolle"))
-        counted_for = {
-            None if unit.get("sprechrolle") else (unit.get("fraktion") or r.get("party"))
-            for unit, r in spoken
-        }
+        spoken_as_mdb = [
+            unit for unit, r in spoken
+            if not unit.get("sprechrolle") and (unit.get("fraktion") or r.get("party")) not in (None, "Unbekannt")
+        ]
         # The accents another printing adds to the heading, read like the
         # recipes' label: from mps rows, and from stale evidence only when the
         # person has no row.
         shown = first("display_name")
+        if any(r["id"] in votes_by_mp and r["display_name"] == shown for r in members):
+            shown = registry.given_name_first(shown)  # a roll call prints "surname, given name"
         printings = [name for r in ([r for r in members if r["id"] in mps_row_ids] or members)
                      for name in registry.printed_names(r)]
         is_mdb = any(r["is_mdb"] for r in members)
-        mandat_in_protocols = bool(merged_votes) or bool(counted_for - {None, "Unbekannt"})
+        mandat_in_protocols = bool(merged_votes or spoken_as_mdb)
+        # The Wahlperioden of a proven Mandat. The MdB-Stammdaten name every MdB, so
+        # DIP's list, which counts some offices too, stands in only without them.
+        held = mandates_by_person.get(cid) or []
+        mandate_wahlperioden = {mandate["wahlperiode"] for mandate in held}
+        mandate_wahlperioden.update(
+            int(period) for vote in merged_votes if (period := _protocol_wahlperiode(vote["document_number"])).isdigit())
+        if mandates_stand is None:
+            mandate_wahlperioden.update(roster_wahlperioden)
+        membership = None
+        if cid in members_today:
+            membership = "current"
+        elif membership_basis and mandate_wahlperioden:
+            # Whoever may sit in the Bundestag by now is no former MdB: someone with a
+            # sign of a Mandat after the day of the basis, and where DIP alone is the
+            # basis, someone it does not list (it leaves out MdBs in some offices).
+            since = membership_basis["date"]
+            days = [mandate["valid_from"] for mandate in held] + [unit["date"] or "" for unit in spoken_as_mdb]
+            if (bool(roster_wahlperioden) if since is None else all(day <= since for day in days)):
+                membership = "former"
         mp = {
             "id": cid,
-            "has_page": cid in page_eligible,
+            "has_page": cid in page_eligible or membership is not None,  # a row of the list links to a page
             "sprechrollen": [derive.SPRECHROLLE_LABELS.get(side, side) for side, _ in sprechrollen.most_common()],
             "mandat_in_protocols": mandat_in_protocols,
             "name": registry.clean_mp_name(registry.accented_label(shown, printings) or shown),
-            "party": first("party"),
+            "party": _latest_zugehoerigkeit(
+                held, mandates_stand, max((last_vote_by_mp[r["id"]] for r in members if r["id"] in last_vote_by_mp), default=None),
+            ) or first("party"),
             "title": first("title"),
             "function": _parse_listish(first("function")),
             "wahlperioden": _parse_listish(first("wahlperiode")),
@@ -10946,9 +11084,14 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             "aw_politician_id": first("aw_politician_id"),
             "is_mdb": is_mdb,
             "roster_wahlperioden": roster_wahlperioden,
+            # "current", "former", or null: no Mandat since WP 18 is proven, or it is
+            # unknown whether it lasts. The basis is what says who sits today.
+            "membership": membership,
+            "membership_basis": membership_basis,
+            "mandate_wahlperioden": sorted(mandate_wahlperioden),
             # null: a Mandat is known, but no MdB-Stammdaten entry is matched (or no
             # file is loaded); []: nothing here says the person ever held one.
-            "mandates": mandates_by_person.get(cid) or (None if is_mdb or mandat_in_protocols else []),
+            "mandates": held or (None if is_mdb or mandat_in_protocols else []),
             "mandates_stand": mandates_stand,
             "speech_count": len(merged_speeches),
             "total_chars": sum(s["char_count"] for s in merged_speeches),
@@ -10966,12 +11109,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             for r in members:
                 for key in registry.mp_keys(r):
                     lookup[key] = cid
-
-    # "Current MdB" is membership in the newest period the roster lists, not
-    # is_mdb, which every roster row of WP 18 onward carries.
-    newest = max((number for mp in mps for number in mp["roster_wahlperioden"]), default=None)
-    for mp in mps:
-        mp["current_mdb"] = newest is not None and newest in mp["roster_wahlperioden"]
 
     key_owners = {}
     for row in rows:
@@ -11276,6 +11413,22 @@ def _mp_domain_notice(domain: str, state: str) -> str:
     return f'<p class="mp-notice">{pulse_html.esc(copy)}</p>' if copy else ""
 
 
+def _membership_sentence(basis: dict[str, Any] | None) -> str:
+    """Who the list of current MdBs holds, by what says so (``_current_members``)
+    and from which day."""
+    if basis is None:
+        return ""
+    day, wahlperiode = pulse_html.format_date(basis["date"]), f'{basis["wahlperiode"]}. Wahlperiode'
+    return {
+        "roll_call": f"Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom {day} stehen. "
+                     "Spätere Ein- und Austritte sind noch nicht berücksichtigt.",
+        "stammdaten": f"Die Mitglieder des Bundestages laut den MdB-Stammdaten (Stand {day}) und, wo diese keinen Eintrag haben, laut DIP. "
+                      f"Für die {wahlperiode} liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.",
+        "dip": f"Die Mitglieder des Bundestages der {wahlperiode} laut DIP, einschließlich ausgeschiedener. "
+               "Mitglieder mit einem Regierungsamt können fehlen, weil DIP bei ihnen nur das Amt nennt.",
+    }[basis["source"]] + " "
+
+
 def render_abgeordnete_index(
     mps: list[dict[str, Any]],
     features: Selection | None = None,
@@ -11283,13 +11436,12 @@ def render_abgeordnete_index(
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
-    # Only members of the newest roster period are listed; earlier members of
-    # WP 18 onward follow in their own table. People who merely appear as
-    # speakers (ministers, Bundesrat guests) still get a profile page - see
-    # write_abgeordnete_pages - they just do not clutter the roster.
-    listed = [mp for mp in mps if mp.get("current_mdb")]
+    # Three groups: who sits today, former MdBs since WP 18, and everyone else who
+    # spoke (``membership``, collect_abgeordnete).
+    basis = next((mp["membership_basis"] for mp in mps if mp.get("membership_basis")), None)
+    listed = [mp for mp in mps if mp.get("membership") == "current"]
     former = sorted(
-        (mp for mp in mps if mp.get("is_mdb") and not mp.get("current_mdb")),
+        (mp for mp in mps if mp.get("membership") == "former"),
         key=lambda mp: (str(mp.get("name") or "").casefold(), mp["id"]),
     )
     former_rows = "".join(
@@ -11297,7 +11449,7 @@ def render_abgeordnete_index(
             <tr data-former-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
               <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
               <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('roster_wahlperioden') or []))}</td>
+              <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('mandate_wahlperioden') or []))}</td>
               <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
             </tr>
             """
@@ -11312,12 +11464,15 @@ def render_abgeordnete_index(
         else ""
     )
     former_pointer = (
-        f"Wer nur in einer früheren Wahlperiode seit der {V1_FIRST_WAHLPERIODE}. im Bundestag saß, steht unter "
+        f"Personen, denen ein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
         '<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>. '
+        "Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen. "
         if former
         else ""
     )
     parties = sorted({mp["party"] for mp in listed if mp.get("party")})
+    fraktionen = [party for party in parties
+                  if party not in derive.NO_ZUSAMMENSCHLUSS and party not in (derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW)]
     party_chips = "".join(
         f'<button class="party-chip" type="button" data-party-filter="{pulse_html.esc(party)}">{pulse_html.esc(party)}</button>'
         for party in parties
@@ -11335,12 +11490,12 @@ def render_abgeordnete_index(
             """
         )
 
-    # Persons who spoke but are no MdB of the roster's Wahlperiode: members of
-    # the Bundesregierung or the Bundesrat without a Mandat, earlier MdBs. Listed
-    # apart so their pages are reachable without calling them Abgeordnete. A page
-    # kept only by registry evidence (no Rede, no Beitrag) is not listed.
+    # Everyone else who spoke: for the Bundesregierung or the Bundesrat, an MdB of whom
+    # nothing says whether the Mandat lasts, or an MdB's second Personenseite. Listed apart so their pages
+    # are reachable without calling them Abgeordnete. A page kept only by registry
+    # evidence (no Rede, no Beitrag) is not listed.
     redner = sorted(
-        (mp for mp in mps if not mp.get("is_mdb") and has_spoken(mp)),
+        (mp for mp in mps if not mp.get("membership") and has_spoken(mp)),
         key=lambda mp: (-(mp.get("speech_count") or 0), str(mp.get("name") or "").casefold()),
     )
     redner_rows = []
@@ -11359,9 +11514,10 @@ def render_abgeordnete_index(
     redner_section = (
         '<section class="redner-group" id="weitere-redner">'
         "<h2>Weitere Rednerinnen und Redner</h2>"
-        "<p>Personen, die im Plenum gesprochen haben und in keiner der Listen oben stehen: etwa für die Bundesregierung "
-        f"oder den Bundesrat, oder als Mitglied des Bundestages vor der {V1_FIRST_WAHLPERIODE}. Wahlperiode. Mitglieder des Bundestages, "
-        "die ein Regierungsamt haben, führt DIP ohne die Funktion MdB; sie stehen bis auf Weiteres hier.</p>"
+        "<p>Hier stehen die übrigen Seiten von Personen, die im Plenum gesprochen haben, etwa von Vertreterinnen und Vertretern der "
+        "Bundesregierung oder des Bundesrates. Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht, "
+        "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Das Plenarprotokoll führt einige "
+        "Personen unter mehreren Redner-IDs. Dann kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.</p>"
         '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
         + "".join(redner_rows)
         + "</tbody></table>"
@@ -11373,12 +11529,21 @@ def render_abgeordnete_index(
     with_speeches = sum(1 for mp in listed if (mp.get("speech_count") or 0) > 0)
     total_speeches = sum(mp.get("speech_count") or 0 for mp in listed)
     domains = publication_domains or {}
+    # A list read from a roll call is complete without the roster.
+    by_roll_call = basis is not None and basis["source"] == "roll_call"
     notices = "".join(
         (
-            _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
+            "" if by_roll_call else _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
             _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
         )
     )
+    membership_sources = " und ".join(
+        source for source, used in (
+            ("den namentlichen Abstimmungen auf bundestag.de", any(mp.get("votes") for mp in mps)),
+            ("den MdB-Stammdaten des Deutschen Bundestages", any(mp.get("mandates") for mp in mps)),
+        ) if used
+    )
+    membership_origin = f"Mitgliedschaft und Fraktion aus {membership_sources}; " if membership_sources else ""
     coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
     coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_sentence)}</p>\n    ' if coverage_sentence else ""
     return f"""<!doctype html>
@@ -11396,7 +11561,7 @@ def render_abgeordnete_index(
     <header class="page-header">
       <div>
         <h1>Abgeordnete</h1>
-        <p>Die Mitglieder des Bundestages der laufenden Wahlperiode laut DIP-Personendaten, einschließlich ausgeschiedener, ergänzt um abgeordnetenwatch.de-Profile. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
+        <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
       </div>
       <div class="follow-summary">
         <span class="eyebrow">Angezeigt</span>
@@ -11405,7 +11570,7 @@ def render_abgeordnete_index(
     </header>
     <section class="summary-grid">
       <div class="metric"><span>Abgeordnete</span><strong>{pulse_html.esc(len(listed))}</strong></div>
-      <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(parties))}</strong></div>
+      <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(fraktionen))}</strong></div>
       <div class="metric"><span>Mit Reden</span><strong>{pulse_html.esc(with_speeches)}</strong></div>
       <div class="metric"><span>Reden gesamt</span><strong>{pulse_html.esc(total_speeches)}</strong></div>
     </section>
@@ -11417,7 +11582,7 @@ def render_abgeordnete_index(
     {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahlkreis / Bundes&shy;land</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
     {former_section}
     {redner_section}
-    <footer>Personenstammdaten aus der DIP-API; Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>Personenstammdaten aus der DIP-API; {membership_origin}Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {render_abgeordnete_script()}
   {pulse_html.page_scripts(features)}
@@ -11432,13 +11597,12 @@ def has_spoken(mp: dict[str, Any]) -> bool:
 
 
 def redner_details(mp: dict[str, Any]) -> list[str]:
-    """What the protocols say about a Person outside the roster: the
-    Sprechrollen they spoke in, and "Mitglied des Bundestages laut
-    Plenarprotokoll" when a Rede, Beitrag or namentliche Abstimmung records a
-    Mandat. Not "früheres": an MdB in a government office is not in the roster
-    yet (TODOS.md), and without a roster nobody is. The registry's ever_mdb
-    evidence is not used: it was set for Bundesrat members before the exact
-    MdB rule."""
+    """What the protocols say about a Person who is no proven current or former
+    MdB (``membership``): the Sprechrollen they spoke in, and "Mitglied des
+    Bundestages laut Plenarprotokoll" when a Rede, Beitrag or namentliche
+    Abstimmung records a Mandat. Not "früheres": the Mandat can still last. The
+    registry's ever_mdb evidence is not used: it was set for Bundesrat members
+    before the exact MdB rule."""
     details = list(mp.get("sprechrollen") or [])
     if mp.get("mandat_in_protocols"):
         details.append("Mitglied des Bundestages laut Plenarprotokoll")
@@ -11446,7 +11610,7 @@ def redner_details(mp: dict[str, Any]) -> list[str]:
 
 
 def redner_label(mp: dict[str, Any]) -> str:
-    """The eyebrow of a Personenseite outside the roster. A page kept only by
+    """The eyebrow of a Personenseite outside both lists of MdBs. A page kept only by
     registry evidence (no Rede, no Beitrag) does not call its Person a Redner."""
     parts = (["Redner"] if has_spoken(mp) else []) + redner_details(mp)
     return " · ".join(parts) or "Keine Reden erfasst"
@@ -11662,26 +11826,27 @@ def render_abgeordnete_detail(
 
     tally = mp.get("vote_tally") or {}
     participation = tally.get("yes", 0) + tally.get("no", 0) + tally.get("abstain", 0)
-    # Only an MdB is shown as one (CONTEXT.md, Personenseite); everyone else is a
-    # Redner with the Sprechrolle they spoke in.
-    if mp.get("is_mdb"):
-        eyebrow = mp.get("party") or "Fraktion unbekannt"
+    # An MdB is shown as one and a former MdB as a former one (CONTEXT.md,
+    # Personenseite); everyone else is a Redner with the Sprechrolle they spoke in.
+    membership, party = mp.get("membership"), mp.get("party")
+    index_link = '<a href="index.html">Alle Abgeordnete</a>'
+    if membership:
         role_metrics = (
-            f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(mp.get("party") or "—")}</strong></div>'
+            f'<div class="metric"><span>{"Fraktion" if membership == "current" else "Fraktion zuletzt"}</span><strong>{pulse_html.esc(party or "—")}</strong></div>'
             f'<div class="metric"><span>Wahlkreis</span><strong>{pulse_html.esc(mp.get("wahlkreis") or "—")}</strong></div>'
         )
-        back_links = '<a href="index.html">Alle Abgeordnete</a>'
+        if membership == "current":
+            eyebrow, back_links = party or "Fraktion unbekannt", index_link
+        else:
+            eyebrow = "Früheres Mitglied des Bundestages" + (f" · zuletzt {party}" if party else "")
+            back_links = f'<a href="index.html#fruehere-abgeordnete">Frühere Abgeordnete</a>{index_link}'
     else:
         eyebrow = redner_label(mp)
-        role_metrics = ""
-        # The Fraktion the protocols record, so a build without the roster still shows it.
-        if mp.get("mandat_in_protocols") and mp.get("party"):
-            role_metrics += f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(mp["party"])}</strong></div>'
-        if mp.get("sprechrollen"):
-            role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
-        back_links = (
-            '<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else ""
-        ) + '<a href="index.html">Alle Abgeordnete</a>'
+        # The Fraktion the protocols record, where nothing says who sits today.
+        role_metrics = f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(party)}</strong></div>' if mp.get("mandat_in_protocols") and party else ""
+        back_links = ('<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else "") + index_link
+    if mp.get("sprechrollen"):
+        role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
     unprinted = mp.get("unprinted")
     unprinted_note = (
         '<p class="cut-note">' + pulse_html.esc(pulse_html.cut_gap_sentence(
@@ -11801,7 +11966,7 @@ def write_abgeordnete_pages(
     _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains, coverage))
     data_path = output_dir / "data" / "abgeordnete.json"
     data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    listed = sum(1 for mp in mps if mp.get("current_mdb"))
+    listed = sum(1 for mp in mps if mp.get("membership") == "current")
     return {"count": listed, "detail_count": len(detail_mps), "index_path": abg_dir / "index.html"}
 
 
@@ -12296,347 +12461,6 @@ def render_overview(
 </body>
 </html>
     """
-
-
-# ---------------------------------------------------------------------------
-# PAGE: bundestag.html - "So arbeitet der Bundestag"
-#
-# Static prose: who brings in Vorlagen, when the Bundestag sits, how it votes,
-# the freies Mandat and the way from Gesetzentwurf to Gesetz. Every statement
-# cites the Grundgesetz or the Geschäftsordnung (GOBT), checked against the
-# official texts on 2026-10-30; nothing here is derived from the data.
-# ---------------------------------------------------------------------------
-
-GOBT_URL = "https://www.bundestag.de/parlament/aufgaben/rechtsgrundlagen/go_btg"
-
-
-def _gg(article: str, label: str) -> str:
-    """A link to one Grundgesetz article on gesetze-im-internet.de."""
-    href = pulse_html.source_url(f"https://www.gesetze-im-internet.de/gg/art_{article}.html", "gesetze-im-internet")
-    return f'<a href="{pulse_html.esc(href)}">{pulse_html.esc(label)}</a>'
-
-
-def _gobt(label: str) -> str:
-    """A link to the Geschäftsordnung des Deutschen Bundestages on bundestag.de."""
-    href = pulse_html.source_url(GOBT_URL, "bundestag-dip")
-    return f'<a href="{pulse_html.esc(href)}">{pulse_html.esc(label)}</a>'
-
-
-def render_bundestag_page(features: Selection | None = None) -> str:
-    features = features or publication_selection()
-    sections = (
-        (
-            "vorlagen",
-            "Wer Vorlagen einbringt",
-            "<p>Gesetzentwürfe bringen die Bundesregierung, der Bundesrat oder Abgeordnete „aus der Mitte des "
-            "Bundestages“ ein. Vorlagen der Bundesregierung gehen zuerst an den Bundesrat, der dazu Stellung "
-            "nehmen kann.</p>"
-            "<p>Eine Vorlage aus der Mitte des Bundestages, etwa ein Gesetzentwurf oder ein Antrag, muss von "
-            "einer Fraktion oder von fünf Prozent der Mitglieder des Bundestages unterzeichnet sein. Welche "
-            "Vorlagen auf die Tagesordnung kommen können, zählt die Geschäftsordnung auf: unter anderem "
-            "Gesetzentwürfe, Anträge, Unterrichtungen und Große Anfragen. Was die Vorgangstypen im DIP "
-            f'bedeuten, erklärt das <a href="sources.html#{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}">Glossar der '
-            "Vorgangstypen</a>.</p>",
-            f'{_gg("76", "Art. 76 Abs. 1 und 2 GG")} · {_gobt("§§ 75, 76 Abs. 1 GOBT")}',
-        ),
-        (
-            "sitzungen",
-            "Wann der Bundestag tagt",
-            "<p>Der Bundestag bestimmt selbst, wann seine Sitzungen schließen und wieder beginnen. In welchen "
-            "Wochen er sitzt, legt der Sitzungskalender fest; über diesen Arbeitsplan verständigen sich die "
-            "Fraktionen im Ältestenrat, und dort werden auch Termin und Tagesordnung jeder Sitzung "
-            "vereinbart.</p>"
-            "<p>Verlangen ein Drittel der Mitglieder, der Bundespräsident oder der Bundeskanzler eine Sitzung, "
-            "muss die Präsidentin oder der Präsident des Bundestages sie einberufen. Eine solche Sondersitzung "
-            "kann außerhalb jeder Sitzungswoche liegen.</p>",
-            f'{_gg("39", "Art. 39 Abs. 3 GG")} · {_gobt("§ 6 Abs. 2, §§ 20, 21 Abs. 2 GOBT")}',
-        ),
-        (
-            "abstimmen",
-            "Wie abgestimmt wird",
-            "<p>Abgestimmt wird durch Handzeichen oder durch Aufstehen oder Sitzenbleiben, die "
-            "Schlussabstimmung über einen Gesetzentwurf immer durch Aufstehen oder Sitzenbleiben. Ist sich der "
-            "Sitzungsvorstand über das Ergebnis auch nach der Gegenprobe nicht einig, werden die Stimmen "
-            "gezählt, auf seine Anordnung im sogenannten Hammelsprung: Alle verlassen den Saal und kommen "
-            "durch die Tür „Ja“, „Nein“ oder „Enthaltung“ zurück.</p>"
-            "<p>Eine namentliche Abstimmung findet statt, wenn eine Fraktion oder fünf Prozent der anwesenden "
-            "Mitglieder sie bis zum Beginn der Sitzung verlangen. Jedes Mitglied gibt dann eine "
-            "Abstimmungskarte mit seinem Namen ab. Nur bei ihr ist festgehalten, wie jedes einzelne Mitglied "
-            "gestimmt hat; open-parlament zeigt Einzelstimmen deshalb nur für "
-            '<a href="votes/index.html">namentliche Abstimmungen</a>.</p>'
-            "<p>Beschlossen ist, wofür die Mehrheit der abgegebenen Stimmen stimmt, soweit das Grundgesetz "
-            "nichts anderes bestimmt. Stimmengleichheit verneint die Frage, Enthaltungen zählen für die "
-            "Mehrheit nicht mit. Manche Beschlüsse brauchen mehr: Eine Änderung des Grundgesetzes etwa "
-            "braucht zwei Drittel der Mitglieder des Bundestages und zwei Drittel der Stimmen des "
-            "Bundesrates.</p>",
-            f'{_gg("42", "Art. 42 Abs. 2 GG")} · {_gg("79", "Art. 79 Abs. 2 GG")} · '
-            f'{_gobt("§§ 48, 51, 52 GOBT")}',
-        ),
-        (
-            "mandat",
-            "Freies Mandat",
-            "<p>Die Abgeordneten sind „Vertreter des ganzen Volkes, an Aufträge und Weisungen nicht gebunden "
-            "und nur ihrem Gewissen unterworfen“. Eine Stimme gegen das Mehrheitsvotum des eigenen "
-            "Zusammenschlusses verstößt gegen keine Regel. open-parlament nennt sie Abweichung und zählt sie, "
-            "ohne sie zu bewerten.</p>",
-            _gg("38", "Art. 38 Abs. 1 Satz 2 GG"),
-        ),
-        (
-            "gesetzgebung",
-            "Vom Gesetzentwurf zum Gesetz",
-            "<p>Gesetzentwürfe berät der Bundestag in drei Beratungen, die meisten anderen Vorlagen in einer. "
-            "Nach der ersten Beratung wird ein Gesetzentwurf in der Regel an einen Ausschuss überwiesen; "
-            "dessen Beschlussempfehlung und Bericht sind die Grundlage der zweiten Beratung. Nach der dritten "
-            "Beratung folgt die Schlussabstimmung.</p>"
-            "<p>Den Gesetzesbeschluss leitet die Präsidentin oder der Präsident des Bundestages dem Bundesrat "
-            "zu. Der Bundesrat kann den Vermittlungsausschuss anrufen. Braucht das Gesetz seine Zustimmung, "
-            "muss er zustimmen; sonst kann er Einspruch einlegen, den der Bundestag zurückweisen kann. Ein "
-            "zustande gekommenes Gesetz fertigt der Bundespräsident nach Gegenzeichnung aus und verkündet es "
-            "im Bundesgesetzblatt.</p>",
-            f'{_gobt("§§ 78, 80, 81, 84, 86 GOBT")} · {_gg("77", "Art. 77 GG")} · {_gg("78", "Art. 78 GG")} · '
-            f'{_gg("82", "Art. 82 Abs. 1 GG")}',
-        ),
-    )
-    toc = "".join(f'<li><a href="#{key}">{pulse_html.esc(title)}</a></li>' for key, title, _, _ in sections)
-    body = "".join(
-        f'<section class="panel explainer-section" id="{key}"><h2>{pulse_html.esc(title)}</h2>{prose}'
-        f'<p class="explainer-cite">Rechtsgrundlage: {cite}</p></section>'
-        for key, title, prose, cite in sections
-    )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · So arbeitet der Bundestag</title>
-  {pulse_html.page_head(features)}
-  <style>{bill_styles()}
-    .explainer {{ display:grid; gap:16px; max-width:860px; margin-top:18px; }}
-    .explainer-section p {{ line-height:1.6; }}
-    .explainer-cite {{ color:var(--muted); font-size:14px; }}
-    .explainer-toc {{ display:flex; flex-wrap:wrap; gap:6px 18px; padding:0; margin:12px 0 0; list-style:none; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="bundestag")}
-    <header class="page-header">
-      <div>
-        <h1>So arbeitet der Bundestag</h1>
-        <p>Die Regeln hinter den Sitzungen, Reden und Abstimmungen auf dieser Website, aus dem Grundgesetz und der Geschäftsordnung des Deutschen Bundestages (GOBT). Jeder Abschnitt nennt seine Rechtsgrundlage.</p>
-        <ul class="explainer-toc">{toc}</ul>
-      </div>
-    </header>
-    <main class="explainer">{body}</main>
-    <footer>Grundgesetz nach gesetze-im-internet.de, Geschäftsordnung nach bundestag.de, beide abgerufen am 30.10.2026. <a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-# ---------------------------------------------------------------------------
-# PAGES: impressum.html and datenschutz.html (ADR 0003 D4)
-#
-# The operator's name, address, e-mail and hosting come from a local file
-# outside git (--operator-file, load_operator), never from the repository.
-# A value the file does not give renders as a marked placeholder, so a build
-# without it is visible: no generated page may carry data-operator-missing
-# once the site goes public.
-# ---------------------------------------------------------------------------
-
-# The sessionStorage keys page_scripts() writes, each on a click only, with what
-# it holds (ADR 0003 question 8: one session, DSK Orientierungshilfe Rn. 80). tests/test_demo_site.py checks this against the scripts.
-DATENSCHUTZ_STORAGE_KEYS = (
-    ("open-parlament-theme", "ob Sie das helle oder das dunkle Design gewählt haben, sobald Sie den Schalter „Dunkel“/„Hell“ betätigen"),
-    ("open-parlament-ai-summaries-v1", "ob die KI-Zusammenfassungen ein- oder ausgeklappt sind, sobald Sie den Schalter dafür betätigen"),
-)
-# Hosts the pages load anything from (scripts, styles, fonts, images): none.
-DATENSCHUTZ_LOADED_HOSTS: tuple[str, ...] = ()
-
-
-def _operator_value(operator: dict[str, Any] | None, field: str) -> str:
-    value = (operator or {}).get(field)
-    if value is None:
-        return f'<span data-operator-missing="{pulse_html.esc(field)}">Angabe folgt.</span>'
-    return pulse_html.esc(value)
-
-
-def _operator_link(operator: dict[str, Any] | None, field: str, *, label: str | None = None, mailto: bool = False) -> str:
-    value = (operator or {}).get(field)
-    if value is None:
-        return _operator_value(operator, field)
-    href = f"mailto:{value}" if mailto else value
-    return f'<a href="{pulse_html.esc(href)}">{pulse_html.esc(label or value)}</a>'
-
-
-def _operator_address(operator: dict[str, Any] | None) -> str:
-    return (
-        f"{_operator_value(operator, 'name')}<br>{_operator_value(operator, 'street')}<br>"
-        f"{_operator_value(operator, 'postal_code')} {_operator_value(operator, 'city')}"
-    )
-
-
-# The supervisory authority as one link when both values are given,
-# otherwise each value or its placeholder.
-def _operator_authority(operator: dict[str, Any] | None) -> str:
-    name = (operator or {}).get("supervisory_authority.name")
-    if name and (operator or {}).get("supervisory_authority.url"):
-        return _operator_link(operator, "supervisory_authority.url", label=name)
-    return f"{_operator_value(operator, 'supervisory_authority.name')} ({_operator_link(operator, 'supervisory_authority.url')})"
-
-
-def _legal_page(title: str, lead: str, body: str, features: Selection | None) -> str:
-    features = features or publication_selection()
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · {pulse_html.esc(title)}</title>
-  {pulse_html.page_head(features)}
-  <style>{bill_styles()}
-    .legal {{ display:grid; gap:16px; max-width:860px; margin-top:18px; }}
-    .legal p, .legal li {{ line-height:1.6; overflow-wrap:anywhere; }}
-    .legal ul {{ padding-left:20px; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header()}
-    <header class="page-header">
-      <div>
-        <h1>{pulse_html.esc(title)}</h1>
-        <p>{lead}</p>
-      </div>
-    </header>
-    <main class="legal">{body}</main>
-    <footer><a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def render_impressum_page(operator: dict[str, Any] | None, features: Selection | None = None) -> str:
-    sections = (
-        # A no-break space after each "§" keeps the sign on the line of its number.
-        ("Angaben gemäß §\u00a05 DDG und §\u00a018 Abs. 1 MStV",
-         f"<p>{_operator_address(operator)}</p>"
-         f"<p>E-Mail: {_operator_link(operator, 'email', mailto=True)}</p>"),
-        ("Verantwortlich für den Inhalt nach §\u00a018 Abs. 2 MStV",
-         f"<p>{_operator_value(operator, 'name')}, Anschrift wie oben.</p>"),
-        ("Fehler melden und Kontakt",
-         "<p>Fehler in den Daten und auf der Website werden öffentlich über GitHub Issues gemeldet. "
-         "Die E-Mail-Adresse oben ist nur für Anliegen gedacht, die nicht öffentlich sein sollen: "
-         "Datenschutzanfragen, Berichtigungs- oder Löschwünsche betroffener Personen, Presseanfragen "
-         "und Sicherheitshinweise.</p>"),
-        ("Quellen",
-         "<p>Die Daten stammen aus öffentlichen Quellen des Deutschen Bundestages, vor allem aus dem "
-         "Dokumentations- und Informationssystem für Parlamentsmaterialien (Quelle: „Deutscher "
-         "Bundestag/Bundesrat – DIP“). Welche Bedingungen für welche Daten gelten, steht unter "
-         '<a href="sources.html#lizenz">Quellen und Methode</a>.</p>'),
-    )
-    body = "".join(f'<section class="panel"><h2>{pulse_html.esc(heading)}</h2>{content}</section>' for heading, content in sections)
-    return _legal_page("Impressum", "Anbieterkennzeichnung dieser Website.", body, features)
-
-
-def render_datenschutz_page(
-    operator: dict[str, Any] | None, *, data_base_url: str | None = None, features: Selection | None = None
-) -> str:
-    storage_items = "".join(
-        f"<li><code>{pulse_html.esc(key)}</code>: {pulse_html.esc(meaning)}.</li>" for key, meaning in DATENSCHUTZ_STORAGE_KEYS
-    )
-    # Absolute and protocol-relative ("//host/") bases leave the site; a site
-    # path has no host, and None means the build offers no downloads.
-    # resolve_data_base_url refused unparseable hosts.
-    try:
-        download_host = urllib.parse.urlsplit(data_base_url).hostname if data_base_url else None
-    except ValueError:
-        download_host = None
-    download_sentence = (
-        f" Die Datendownloads der Seite „Daten“ liegen auf {pulse_html.esc(download_host)}; erst wenn Sie eine "
-        "Datei herunterladen, ruft Ihr Browser diesen Server auf."
-        if download_host else ""
-    )
-    sections = (
-        ("Verantwortlicher",
-         f"<p>{_operator_address(operator)}<br>E-Mail: {_operator_link(operator, 'email', mailto=True)}</p>"),
-        # What the access log holds and for how long is how Uberspace works (decided
-        # 2026-12-19, TODOS "Site hosting plan"); another host needs another text here.
-        # What is kept of it: scripts/visit_totals.py.
-        ("Hosting und Server-Logs",
-         f"<p>Die Website liegt bei {_operator_value(operator, 'hosting.provider')}, "
-         f"{_operator_value(operator, 'hosting.address')}. Wenn Sie eine Seite aufrufen, erhält dessen Server "
-         "technisch bedingt Ihre IP-Adresse, den Zeitpunkt, die aufgerufene Adresse und die Angaben, die Ihr "
-         "Browser mitsendet.</p>"
-         "<p>Aus diesen Angaben entsteht ein Zugriffsprotokoll. Es enthält nur eine gekürzte IP-Adresse: von einer "
-         "IPv4-Adresse die ersten beiden ihrer vier Zahlen, von einer IPv6-Adresse die ersten 32 ihrer 128 Bit. "
-         "Das Protokoll wird nach sieben Tagen gelöscht.</p>"
-         "<p>Aus dem Zugriffsprotokoll bilden wir Tagessummen: wie oft jede Seite aufgerufen wurde, welche Adressen es nicht gab "
-         "und wie viele Aufrufe von erkennbaren Programmen wie Suchmaschinen kamen. Die Tagessummen bewahren wir "
-         "dauerhaft auf; sie enthalten weder die IP-Adressen der Besucher noch Browserangaben. Eine Adresse, die es nicht gab, "
-         "kann darin so, wie sie eingegeben wurde, stehen bleiben, wenn sie wie eine Seite dieser Website aufgebaut ist.</p>"
-         "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, die Website sicher und "
-         "fehlerfrei zu betreiben und zu wissen, welche Seiten gelesen werden.</p>"
-         f"<p>Wie lange der Hoster darüber hinaus eigene Server-Logs speichert: {_operator_value(operator, 'hosting.log_retention')}. "
-         f"Datenschutzhinweise des Hosters: {_operator_link(operator, 'hosting.privacy_url')}.</p>"),
-        ("Keine Cookies, kein Tracking, keine fremden Inhalte",
-         "<p>Die Seiten dieser Website setzen keine Cookies und enthalten keine Analyse- oder Tracking-Werkzeuge. Seiten, "
-         "Skripte, Stile und Bilder kommen vom selben Server; Schriften, Skripte oder andere Inhalte von "
-         f"fremden Servern werden nicht geladen.{download_sentence}</p>"),
-        ("Speicherung in Ihrem Browser",
-         "<p>Diese Einstellungen speichert die Website im Sitzungsspeicher Ihres Browsers (sessionStorage), "
-         "jeweils erst, wenn Sie den zugehörigen Schalter betätigen:</p>"
-         f"<ul>{storage_items}</ul>"
-         "<p>Die Werte bleiben in Ihrem Browser, werden nicht übertragen und gelten nur in dem Tab, in dem Sie "
-         "den Schalter betätigt haben, oder in einer Kopie dieses Tabs, jeweils solange der Tab geöffnet ist; stellt Ihr Browser geschlossene Tabs oder die "
-         "letzte Sitzung wieder her, stellt er sie mit wieder her. Rechtsgrundlage ist §\u00a025 Abs. 2 Nr. 2 TDDDG: Die Speicherung ist "
-         "unbedingt erforderlich, um die von Ihnen gewählte Einstellung bereitzustellen.</p>"),
-        ("Links auf andere Websites",
-         "<p>Die Seiten verlinken auf andere Websites, etwa bundestag.de, dip.bundestag.de, "
-         "abgeordnetenwatch.de und gesetze-im-internet.de. Erst wenn Sie einen solchen Link anklicken, ruft "
-         "Ihr Browser die andere Website auf; dort gelten deren Datenschutzbestimmungen.</p>"),
-        ("Kontakt",
-         f"<p>Wenn Sie per E-Mail schreiben ({_operator_link(operator, 'email', mailto=True)}), werden Ihre "
-         "Adresse und Ihre Nachricht verarbeitet, um Ihr Anliegen zu beantworten. Das Postfach liegt bei unserem "
-         "Hoster Uberspace. Fehlermeldungen über GitHub "
-         "Issues sind öffentlich; für sie gelten die Datenschutzbestimmungen von GitHub.</p>"),
-        ("Personen in den Daten",
-         "<p>Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "
-         "Bundestages sowie Angaben wie Geburtsjahr, Beruf und Wahlkreis. Sie stammen aus öffentlichen "
-         "Quellen: den Plenarprotokollen und dem DIP des Deutschen Bundestages, den Ergebnissen namentlicher "
-         "Abstimmungen auf bundestag.de, den MdB-Stammdaten des Bundestages sowie Wahlkreis, Bundesland, "
-         "Geburtsjahr, Beruf und Geschlecht von "
-         "abgeordnetenwatch.de. Zweck ist, die Arbeit des Bundestages "
-         "nachvollziehbar zu machen.</p>"
-         "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, das öffentliche "
-         "Handeln der Abgeordneten aus dem amtlichen Protokoll nachvollziehbar und überprüfbar zu machen. "
-         "Soweit Abstimmungen, Fraktionszugehörigkeit und Reden politische Meinungen erkennen lassen, gilt "
-         "zusätzlich Art. 9 Abs. 2 lit. e DSGVO: Die Abgeordneten haben sie im Plenum offensichtlich öffentlich "
-         "gemacht. Die Reden geben den Wortlaut des amtlichen Protokolls wieder; Personen, die darin genannt "
-         "werden, erscheinen so, wie das Protokoll sie nennt. Für diese Veröffentlichung des amtlichen "
-         "Protokolls stützen wir uns außerdem auf Art. 85 DSGVO in Verbindung mit §\u00a023 MStV.</p>"
-         "<p>Empfänger sind alle, die die Website oder die Datendownloads abrufen. Die Datenstände werden "
-         "auf GitHub und, für geprüfte Versionen, bei Zenodo veröffentlicht und als versioniertes Archiv "
-         "dauerhaft aufbewahrt, damit Zitate nachprüfbar bleiben. Eine veröffentlichte Version wird nicht "
-         "nachträglich geändert; eine Berichtigung erscheint in der nächsten Version. Einen Widerspruch nach "
-         "Art. 21 DSGVO prüfen wir; gibt er Anlass zu einer Änderung, erscheint sie in der nächsten Version.</p>"
-         "<p>Geben wir einem Lösch- oder Widerspruchsverlangen statt, entfernen wir den Text der betroffenen Rede "
-         "oder des betroffenen Beitrags ab der nächsten Version aus dem veröffentlichten Datensatz und von den "
-         "Seiten dieser Website; Redner, Seite und Umfang bleiben stehen, damit Zählungen nachprüfbar bleiben. "
-         "Veröffentlichte Versionen bleiben unverändert. Das Plenarprotokoll des Deutschen Bundestages selbst "
-         "bleibt bei der Quelle öffentlich.</p>"),
-        ("Ihre Rechte",
-         "<p>Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), "
-         "Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). "
-         "Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), etwa bei "
-         f"{_operator_authority(operator)}.</p>"),
-    )
-    body = "".join(f'<section class="panel"><h2>{pulse_html.esc(heading)}</h2>{content}</section>' for heading, content in sections)
-    return _legal_page("Datenschutz", "Welche Daten beim Besuch dieser Website verarbeitet werden.", body, features)
 
 
 # ---------------------------------------------------------------------------
@@ -13608,7 +13432,7 @@ def render_site(
         ),
         encoding="utf-8",
     )
-    bundestag_path.write_text(render_bundestag_page(features=features), encoding="utf-8")
+    bundestag_path.write_text(bundestag.page(), encoding="utf-8")
     sources_path.write_text(
         render_sources_page(
             entries,
@@ -13637,11 +13461,11 @@ def render_site(
             render_database_unavailable_page(features, reason=data_export_error),
             encoding="utf-8",
         )
-    (output_dir / "impressum.html").write_text(render_impressum_page(operator, features=features), encoding="utf-8")
+    (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
     # Without a manifest the Daten page offers no downloads (no store, a failed
     # export), so the privacy page names no download host either.
     (output_dir / "datenschutz.html").write_text(
-        render_datenschutz_page(operator, data_base_url=data_base_url if manifest is not None else None, features=features),
+        datenschutz.page(operator, data_base_url=data_base_url if manifest is not None else None),
         encoding="utf-8",
     )
     if include_dev_view:
@@ -14449,7 +14273,8 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Legislative period whose full MdB roster is fetched from DIP /person for the Abgeordnete pages "
             f"(repeatable; default every period from {V1_FIRST_WAHLPERIODE} to the catalog's newest). "
-            "The Abgeordnete index lists the members of the newest one."
+            "The Abgeordnete index reads who sits today from the newest roll call, and from the newest "
+            "period of this roster only while there is none."
         ),
     )
     parser.add_argument(
@@ -14608,6 +14433,7 @@ def _operator_url(value: str) -> bool:
     try:
         parsed = urllib.parse.urlsplit(value)
         host = parsed.hostname
+        render_href(value)  # what the page refuses to link, the file may not hold
     except ValueError:  # "https://[::1" and other malformed hosts
         return False
     return (
