@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.49.38.0] - 2026-12-24
 
-The start page and the pages of single members now say when their counts leave out sittings. The archive holds 244 of the 245 sittings of the 18th Wahlperiode and 116 of the 119 of the 21st, but these pages gave their numbers without saying so. 1,195 of 1,598 member pages now carry a line such as "Ausgewertet sind 116 von 119 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)". The release also corrects wrong labels, unreadable text in dark mode and print. No figure moves.
+The start page and the pages of single members now say when their counts leave out sittings. The archive holds 244 of the 245 sittings of the 18th Wahlperiode and 116 of the 119 of the 21st, but these pages gave their numbers without saying so. 1,204 of 1,606 member pages now carry a line such as "Ausgewertet sind 116 von 119 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)". The release also corrects wrong labels, unreadable text in dark mode and print. No figure moves.
 
 ### Changed
 
@@ -18,7 +18,7 @@ The start page and the pages of single members now say when their counts leave o
 - **Dark mode is readable in three more places:** the "Öffnen" button and the count of warnings on the Sitzungen page, and the source cards on the Quellen page. On the Quellen page, long terms no longer run into the text beside them.
 - **Two things were lost or cut off on paper.** The result of a vote ("Angenommen", "Abgelehnt") now prints as an outlined label, and long code on the Daten page wraps instead of being cut off. The Sitzungen page, the Abgeordnete list and the member pages now print the same from dark mode as from light mode.
 - **The folded table of relationships on the Daten page has column headers.**
-- **The Quellen page says how a vote finds its agenda item.** It named only shared Drucksache numbers. Of the 706 votes with an agenda item, 12 are matched by their title or by the number the chair reads out.
+- **The Quellen page says how a vote finds its agenda item.** It named only shared Drucksache numbers. Of the 706 votes with an agenda item, 31 are matched another way: 19 by the Einzelplan (budget section) they name, and 12 by their title or by the number the chair reads out.
 - **Outdated sentences in the README and the project documentation are corrected,** among them how to record why a sitting is left out.
 
 ## [0.49.35.0] - 2026-12-24
