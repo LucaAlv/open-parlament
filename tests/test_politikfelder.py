@@ -822,8 +822,11 @@ class ResolveNumberTests(unittest.TestCase):
             "own": [("Drucksache", "BT", "18/180"), ("Plenarprotokoll", "BT", "18/5")],
             "debated in the sitting": [("Drucksache", "BT", "18/8800"), ("Plenarprotokoll", "BT", "18/180")],
             "of the Bundesrat": [("Drucksache", "BR", "18/180")],
+            "own, high": [("Drucksache", "BT", "17/253")],
+            "debated in the last sitting": [("Plenarprotokoll", "BT", "17/253")],
         })
         self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "18/180")], ["own"])
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "17/253")], ["own, high"])
 
     # Value: protects=a new Drucksache, numbered above any sitting, costs one request, so an update stays inside what DIP answers; fails_when=every number is looked up through its positions; why_new=the positions request is new; seam=dip.resolve_dokumentnummer
     def test_only_a_number_a_sitting_can_have_costs_a_second_request(self) -> None:
@@ -833,6 +836,8 @@ class ResolveNumberTests(unittest.TestCase):
         self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "21/9")], ["b"])
         self.assertEqual(client.calls, ["/vorgang", "/vorgangsposition", "/vorgang"])
         self.assertEqual(dip.resolve_dokumentnummer(client, "21/10"), [])
+        # Without a position there is no id to ask for, and an empty f.id would ask for every Vorgang.
+        self.assertEqual(client.calls[3:], ["/vorgangsposition"])
 
     # Value: protects=a positions answer cut off or without a usable vorgang_id leaves the number to be asked again, and no position is cached as a Vorgang; fails_when=the error hands the positions on as documents, which the caller caches by id; why_new=the positions request is new; seam=dip.resolve_dokumentnummer
     def test_an_unusable_positions_answer_hands_on_no_documents(self) -> None:
