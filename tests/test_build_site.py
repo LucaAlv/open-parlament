@@ -5573,7 +5573,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
                 markup = build_site.render_landing_page(entries, today=today, coverage=coverage_of(week, missing, today))
                 self.assertIn(f'<p class="home-meta">KW 50/2026 · {expected}</p>', markup)
 
-    # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, the roster or a Mandat is left out, or the gap of a foreign Wahlperiode is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
+    # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme or a Mandat is left out, or the gap of a foreign Wahlperiode (one DIP lists for an office) is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_person_page_names_the_missing_sitzungen_of_its_wahlperioden(self) -> None:
         def notes(mp: dict[str, Any], **kwargs: Any) -> list[str]:
             markup = build_site.render_abgeordnete_detail({"name": "Ada Example", **mp}, default_selection(), **kwargs)
@@ -5587,9 +5587,11 @@ class SittingCoveragePagesTests(unittest.TestCase):
             ("Rede", {"speeches": rede}, [wp18]),
             ("Beitrag", {"contribution_links": [{"document_number": "21/115", "id": "c1", "kind": "zwischenfrage"}]}, [wp21]),
             ("Stimme", {"votes": [{"document_number": "21/116", "vote": "yes"}]}, [wp21]),
-            ("roster", {"roster_wahlperioden": [17, 21]}, [wp21]),
+            ("Wahlperiode of a Mandat without a row", {"mandate_wahlperioden": [17, 21]}, [wp21]),
+            ("DIP lists an office without a Mandat", {"speeches": [{"document_number": "20/1"}],
+             "roster_wahlperioden": [18, 20], "mandate_wahlperioden": [20]}, []),
             ("Mandat", {"mandates": [mandate], "mandates_stand": "2026-12-01"}, [wp21]),
-            ("two", {"speeches": rede, "roster_wahlperioden": [21]}, [f"{wp21} {wp18}"]),
+            ("two", {"speeches": rede, "mandate_wahlperioden": [21]}, [f"{wp21} {wp18}"]),
             ("complete Wahlperiode", {"speeches": [{"document_number": "20/1"}]}, []),
             ("no Wahlperiode", {}, ["Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier)."]),
         ):
