@@ -10648,7 +10648,8 @@ def _named(names: list[str]) -> str:
 def log_unmatched_voters(totals: Mapping[str, Any]) -> None:
     """Name the roll-call names that fit no single MdB of the MdB-Stammdaten
     (``person_registry.match_rows``, pass 4): an MdB who entered after the Stand, a
-    changed name the file does not list, or a namesake. Without a file there are none."""
+    namesake, or a surname changed since the first day of a ``mdb_zugehoerigkeiten``
+    row, which keeps that day's name. Without a file there are none."""
     names = totals["voters_unmatched"]
     if names:
         print(f"roll-call names: {len(names)} fit no single MdB of the MdB-Stammdaten: {_named(names)}", file=sys.stderr)

@@ -15,6 +15,7 @@ import unittest
 from unittest import mock
 import _support  # noqa: F401
 from _registry_fixture import RegistryFixture
+import derive
 import person_registry as registry
 from stable_ids import roster_occurrence_id, speech_occurrence_id
 
@@ -766,16 +767,27 @@ class StammdatenNameTests(unittest.TestCase):
         later = self.mandates(("11000001", "Karl Otto Müller", "2021-10-26", None), ("11000002", "Karl Emil Müller", "2025-03-25", None))
         self.assertEqual(self.groups(rows, later), ["av", "b"])
 
-    # Value: protects=a member who changed the surname keeps the Stimmen under every name the Stammdaten list, and one under
-    #   a name they do not list stays apart and is named; fails_when=only the newest name counts, or a shared given name is
-    #   enough; why_new=Obermeier/Bartz and Krampe/Köstering changed theirs; seam=match_rows
-    def test_a_changed_surname_joins_only_under_a_name_the_stammdaten_list(self):
+    # Value: protects=a member who changed the surname keeps the Stimmen under every name mdb_zugehoerigkeiten holds, and one
+    #   under a name it does not hold stays apart and is named, also when the MdB-Stammdaten file lists both names
+    #   (docs/stable-ids.md); fails_when=only the newest name counts, or a shared given name is enough; why_new=the table
+    #   takes the name of a Zugehörigkeit's first day, so Obermeier/Bartz fits under Bartz only; seam=match_rows over
+    #   derive.mdb_zugehoerigkeiten
+    def test_a_changed_surname_joins_only_under_a_name_the_table_holds(self):
         rows = [self.record("s", "Julia Bartz", xml_redner_id="11000001"),
                 self.record("v", "Obermeier, Dr. h.c. Julia", party="CDU/CSU", votes={"1": "2016-05-19"})]
-        renamed = self.mandates(("11000001", "Julia Bartz", "2013-10-22", "2015-01-01"), ("11000001", "Julia Obermeier", "2015-01-01", "2017-10-24"))
-        self.assertEqual(self.groups(rows, renamed), ["sv"])
-        self.assertEqual(self.groups(rows, self.mandates(("11000001", "Julia Bartz", "2013-10-22", "2017-10-24"))), ["s", "v"])
+        def period(number, first, last):
+            membership = {"INSART_LANG": derive.STAMMDATEN_FRAKTION_ART, "MDBINS_VON": first, "MDBINS_BIS": last,
+                          "INS_LANG": "Fraktion der Christlich Demokratischen Union/Christlich - Sozialen Union"}
+            return {"WP": number, "MDBWP_VON": first, "MDBWP_BIS": last, "INSTITUTIONEN": [membership]}
+        def table(*periods):
+            names = [{"VORNAME": "Julia", "NACHNAME": "Bartz", "HISTORIE_VON": "22.10.2013"},
+                     {"VORNAME": "Julia", "NACHNAME": "Obermeier", "HISTORIE_VON": "23.01.2015"}]
+            mdb = {"ID": "11000001", "NAMEN": names, "WAHLPERIODEN": list(periods)}
+            return registry.read_mandates(derive.mdb_zugehoerigkeiten([mdb], since_wahlperiode=18), self.STAND)
+        renamed_inside, reelected = period("18", "22.10.2013", "24.10.2017"), period("19", "24.10.2017", "26.10.2021")
+        self.assertEqual(self.groups(rows, table(renamed_inside)), ["s", "v"])
         self.assertEqual(self.unmatched, ("Dr. h.c. Julia Obermeier",))
+        self.assertEqual(self.groups(rows, table(renamed_inside, reelected)), ["sv"])
 
     # Value: protects=two records in one roll call are never one MdB, and records whose official ids contradict stay apart,
     #   whichever of them fits the name; fails_when=the pass skips the guards of pass 3, or joins the first of two
