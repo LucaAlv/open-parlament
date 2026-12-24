@@ -208,12 +208,14 @@ class HeadingStaleTests(unittest.TestCase):
     def test_a_report_without_the_current_version_is_stale_for_heading(self):
         self.assertEqual(build.stale_causes(self.report()), ())
         # 1: the list before it held <top-titel> and the opening lines of the first <rede>.
+        # pregate-literal: HEADING_PARAGRAPHS_VERSION=1 the old version a report was written with, the input under test
         for version in (None, 1, dip.HEADING_PARAGRAPHS_VERSION + 1):
             with self.subTest(version=version):
                 old = self.report(heading_paragraphs_version=version)
                 self.assertEqual(build.stale_causes(old), ("heading",))
                 with self.assertRaises(build.CachedReportError) as caught:
                     build.require_parsed_reports([{"report": old}])
+                # pregate-literal: HEADING_PARAGRAPHS_VERSION=1 the 1 is a count of reports; the version comes from the constant
                 self.assertIn(f"1 predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION}) (21/7)",
                               str(caught.exception))  # pregate-literal: VERSION=21 the Wahlperiode of 21/7, not the speech rule
 
