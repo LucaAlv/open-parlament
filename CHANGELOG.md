@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.36.0] - 2026-12-24
+
+A release of the data can now go out only if its data passed the full check, with exactly the code that is released. Until now nothing asked for that check, so data built before a correction could have been published under a version that claims to hold it. The checksums that come with a release now also fit the files a reader downloads. In the trial run of 14 December, 43 of 46 lines named a file under a path the download does not have. No figure moves, and nothing has been published yet.
+
+### Added
+
+- **A release explains its own files.** The release page has a section „Dateien dieser Version“ that says where to start, what each file is for, how to check the files and how to cite the version.
+- **The full check names the data and the code it was run on.** It fails when a script changes while it runs, or when something else changes the database before it ends. The release step refuses a check that is missing, failed, or belongs to other data or other code.
+
+### Fixed
+
+- **All files of a release lie side by side,** as they do on the download page. The `DATA.md` of a release points to `datenstand.json` beside it and no longer to a folder above.
+
 ## [0.49.35.0] - 2026-12-24
 
 The list of members of the Bundestag now shows who sits there today. It names the 630 members of the newest roll call, held on 11 December 2026, and gives that date. Until now it listed 588 people, taken from the Bundestag's information system DIP. DIP gives only a person's current office, so Friedrich Merz, Lars Klingbeil, Alexander Dobrindt, Johann Wadephul and Boris Pistorius were missing, and it gives no end date, so Robert Habeck and Annalena Baerbock still stood among the current members. No Reden, Beiträge or votes change.

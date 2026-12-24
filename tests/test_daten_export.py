@@ -697,6 +697,17 @@ class ExportDistributionDataTests(unittest.TestCase):
         for overstated in ("Unveränderliche Referenz", "wird nicht nachträglich geändert", "veröffentlicht die Dateien"):
             self.assertNotIn(overstated, block)
 
+    # Value: protects=DATA.md says where its reader finds datenstand.json: beside it in a release, whose files lie in one
+    #   folder, and one level up in a local export; fails_when=a release's DATA.md sends the reader to a folder the
+    #   release does not have; why_new=the sentence said "eine Ebene darüber" for both; seam=none; no_claim=the wording
+    def test_datamd_says_where_the_manifest_lies(self) -> None:
+        for tag, place in (("2026.11.01", "liegt im Release neben ihnen"), ("local", "liegt eine Ebene darüber")):
+            with self.subTest(tag):
+                manifest = self.export(tag=tag, commit="abc123def456")
+                codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
+                (line,) = [line for line in codebook.splitlines() if line.startswith("Alle folgenden Dateien gehören zu dieser Generation.")]
+                self.assertIn(f"`datenstand.json` {place} und", line)
+
     # Value: protects=a local export still says it carries no immutable reference and points at no repository release; fails_when=the release sentence leaks into a local export, which has no tag to cite; why_new=the release branch is new; seam=none; no_claim=wording beyond these anchors
     def test_local_export_keeps_the_no_reference_sentence(self) -> None:
         manifest = self.export()
