@@ -195,7 +195,7 @@ Then: one table keyed by sitting, who had the floor, who reacted and Art; a seco
 
 ## 6. Reproduce
 
-From the repository root, with `STORE` a data directory that holds `open-parlament.sqlite` and `xml/` (about 50 seconds of computing time):
+From the repository root, with `STORE` a data directory that holds `open-parlament.sqlite` and `xml/` (about 50 seconds of computing time). The first column names the table of section 2:
 
 ```python
 import collections, sqlite3, sys
@@ -209,16 +209,21 @@ withheld = collections.defaultdict(list)
 for number, rede_id in db.execute(
         "select p.document_number, w.rede_id from withheld_units w join protocols p on p.id = w.protocol_id"):
     withheld[number].append(rede_id)
-notes, reactions = collections.Counter(), collections.Counter()
+counts = collections.Counter()
 for path in (store / "xml").glob("plenarprotokoll-*.xml"):
     wahlperiode, number = path.stem.split("-")[1:]
     sitting = zwischenrufe.count_sitting(path.read_text(encoding="utf-8"), withheld=withheld[f"{wahlperiode}/{number}"])
-    for (_, art), count in sitting.notes.items():
-        notes[wahlperiode, art] += count
-    for (_, reacting, art), count in sitting.reactions.items():
-        reactions[wahlperiode, reacting, art] += count
+    counts["census", wahlperiode, "sittings"] += 1
+    counts["census", wahlperiode, "comments"] += sitting.comments
+    counts["census", wahlperiode, "notes found"] += sitting.found
     for reason, count in sitting.set_apart.items():
-        notes[wahlperiode, reason] += count
-for key, count in sorted((notes + reactions).items()):
+        counts["census", wahlperiode, f"set apart, {reason}"] += count
+    for (floor, art), count in sitting.notes.items():
+        counts["census", wahlperiode, "notes counted"] += count
+        counts["census", wahlperiode, art] += count
+        counts["who had the floor", wahlperiode, floor] += count
+    for (_, reacting, art), count in sitting.reactions.items():
+        counts["who reacted", wahlperiode, reacting, art] += count
+for key, count in sorted(counts.items()):
     print(*key, count, sep="\t")
 ```
