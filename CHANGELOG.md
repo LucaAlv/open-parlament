@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.37.0] - 2026-12-24
+
+Every roll-call vote now says how it ended. 25 of the 742 votes read "Ergebnis nicht verfügbar", among them votes on the Grundgesetz, because the Bundestag's website gives no outcome for them that can be used and a plain count of Ja and Nein does not settle a vote that needs a special majority. The Bundestag's own information system DIP records a decision on all 25, and the site now shows it. The outcome of the other 717 votes stays the same.
+
+### Changed
+
+- **DIP's record comes before our own calculation.** 459 votes now take their outcome from DIP, 275 from the Bundestag's website as before, and 8 are still computed from Ja and Nein (442 before). A note on the page says "Laut DIP" where that is the source.
+- **The totals by outcome move with the 25 votes.** Of the proposals voted on, 403 were accepted and 339 rejected; before it was 390 and 327.
+
+### Fixed
+
+- **Eight votes are no longer marked as amendments of the Grundgesetz.** They were debated beside one, were decided together with one, or only cite the Grundgesetz. The count goes from 32 to 24.
+- **An update without fetching votes keeps the outcomes of the votes it already has.** It now reads them again from the newly fetched records.
+
 ## [0.49.36.0] - 2026-12-24
 
 A release of the data can now go out only if its data passed the full check, with exactly the code that is released. Until now nothing asked for that check, so data built before a correction could have been published under a version that claims to hold it. The checksums that come with a release now also fit the files a reader downloads. In the trial run of 14 December, 43 of 46 lines named a file under a path the download does not have. No figure moves, and nothing has been published yet.
