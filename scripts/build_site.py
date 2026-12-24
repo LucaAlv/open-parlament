@@ -11424,8 +11424,9 @@ def render_abgeordnete_index(
         else ""
     )
     former_pointer = (
-        f"Wer seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode ein Mandat hatte und nicht mehr im Bundestag sitzt, steht unter "
+        f"Personen, denen ein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
         '<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>. '
+        "Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen. "
         if former
         else ""
     )
@@ -11449,8 +11450,8 @@ def render_abgeordnete_index(
             """
         )
 
-    # Persons who spoke and have no proven Mandat since WP 18: for the Bundesregierung
-    # or the Bundesrat, or an MdB's second Personenseite. Listed apart so their pages
+    # Everyone else who spoke: for the Bundesregierung or the Bundesrat, an MdB of whom
+    # nothing says whether the Mandat lasts, or an MdB's second Personenseite. Listed apart so their pages
     # are reachable without calling them Abgeordnete. A page kept only by registry
     # evidence (no Rede, no Beitrag) is not listed.
     redner = sorted(
@@ -11473,8 +11474,9 @@ def render_abgeordnete_index(
     redner_section = (
         '<section class="redner-group" id="weitere-redner">'
         "<h2>Weitere Rednerinnen und Redner</h2>"
-        f"<p>Hier stehen Seiten von Personen, die im Plenum gesprochen haben und denen kein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode "
-        "zugeordnet ist, etwa von Vertreterinnen und Vertretern der Bundesregierung oder des Bundesrates. Das Plenarprotokoll führt einige "
+        "<p>Hier stehen die übrigen Seiten von Personen, die im Plenum gesprochen haben, etwa von Vertreterinnen und Vertretern der "
+        "Bundesregierung oder des Bundesrates. Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht, "
+        "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Das Plenarprotokoll führt einige "
         "Personen unter mehreren Redner-IDs. Dann kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.</p>"
         '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
         + "".join(redner_rows)
@@ -14571,7 +14573,8 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Legislative period whose full MdB roster is fetched from DIP /person for the Abgeordnete pages "
             f"(repeatable; default every period from {V1_FIRST_WAHLPERIODE} to the catalog's newest). "
-            "The Abgeordnete index lists the members of the newest one."
+            "The Abgeordnete index reads who sits today from the newest roll call, and from the newest "
+            "period of this roster only while there is none."
         ),
     )
     parser.add_argument(

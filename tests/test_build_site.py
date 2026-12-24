@@ -1379,7 +1379,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn('id="weitere-redner"', empty)
         self.assertIn("sprach niemand außerhalb der Liste", empty)
 
-    # Value: protects=the list says what it was read from and from which day, and each sentence holds for the rows it covers: the roll call's day, the Stand and DIP before the first one, DIP alone; the number of Fraktionen leaves out "fraktionslos" and a Gruppe; the note on a missing roster stays off a list that did not need it; fails_when=the page names a source it did not use, calls a list current without its day, or a second Personenseite of a listed MdB stands under "in keiner der Listen oben"; why_new=the page said "laut DIP-Personendaten" over a list without Merz, and 16 rows of the third table belong to somebody listed above; seam=none
+    # Value: protects=the list says what it was read from and from which day, and each sentence holds for the rows it covers: the roll call's day, the Stand and DIP before the first one, DIP alone; the number of Fraktionen leaves out "fraktionslos" and a Gruppe; the note on a missing roster stays off a list that did not need it; fails_when=the page names a source it did not use, calls a list current without its day, or a second Personenseite of a listed MdB stands under "in keiner der Listen oben", the third table denies a Mandat to a person whose row says "Mitglied des Bundestages", or the page claims every former MdB is listed; why_new=the page said "laut DIP-Personendaten" over a list without Merz, 16 rows of the third table belong to somebody listed above, and Thomas Jepsen, an MdB of 2017 who never spoke or voted, is in no list; seam=none
     def test_the_abgeordnete_list_names_its_source_and_day(self) -> None:
         def index(basis: dict[str, Any] | None, *parties: str, **fields: Any) -> str:
             mps = [{"id": f"p{number}", "name": f"Ada {number}", "party": party, "speech_count": 1, "membership": "current",
@@ -1396,6 +1396,17 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertNotIn("Abgeordnetenkader", listed)
         self.assertNotIn("bis auf Weiteres", listed)
         self.assertIn("Das Plenarprotokoll führt einige Personen unter mehreren Redner-IDs.", listed)
+
+        # Where nothing says whether a Mandat lasts, the row reads "Mitglied des Bundestages" and the text above it must allow for that.
+        unsure = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership=None, mandat_in_protocols=True)
+        third = unsure[unsure.index("Weitere Rednerinnen und Redner"):]
+        self.assertIn("Mitglied des Bundestages laut Plenarprotokoll", third)
+        self.assertNotIn("kein Mandat", third)
+        self.assertIn("Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht", third)
+
+        former = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership="former", mandate_wahlperioden=[20])
+        self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
+                      "Frühere Abgeordnete . Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen.", former)
 
         before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{}])
         self.assertIn("laut den MdB-Stammdaten (Stand 29.04.2029) und, wo diese keinen Eintrag haben, laut DIP. "
