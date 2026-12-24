@@ -1760,8 +1760,9 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 9. **No test covers a `page` entry beside an `erase` entry.** Tried on all twelve entries that are no Rede: the parser takes both, and page and counts stay while the text goes.
 10. **The source text of `withheld_contributions.page`** (`scripts/data_dictionary.json`) names only the XML. It becomes false once a Beitrag with a `page` entry is erased. None is today.
 11. **`LICENSE-DATA.md` and its German version do not name the PDF.** The row for the tag `dip` says speeches are extracted from the DIP API and the Plenarprotokoll XML. 468 places now come from the Plenarprotokoll PDF, the same official document on the same server. Legal text, so the owner decides the wording. Before the first data release.
+12. **18/237 `ID1823725400` has its page without the quadrant** (found 2026-12-24 by the bot review of PR 340). The Inhaltsverzeichnis prints Sebastian Hartmann's name and Redner-ID beside Michael Hartmann's written Rede, with the right id and place (24306 A; `docs/source-errors.md` E20). `release_misfiled_entries` takes the id off that entry, so the page comes from the page marker in the annex, which has no quadrant. Only the cached report shows it: `contributions.page` is 24306 before and after, the table has no quadrant, and no page or export prints one. It is the only one of all places in the 814 cached reports that loses anything. No general rule finds it, since Sebastian Hartmann speaks in the same sitting too. The fix is a `page` entry in `scripts/reviewed_units.json`, for which `written_contributions` has to read these entries first; it would be a thirteenth entry that is no Rede, and the owner has allowed twelve and decided on 2026-12-24 to merge without this fix.
 
-**Effort:** S for the 22 to 33 and the review's ten; M for the 373; S plus a run online for the DIP links
+**Effort:** S for the 22 to 33 and the review's points; M for the 373; S plus a run online for the DIP links
 **Priority:** P3
 **Depends on:** None
 
