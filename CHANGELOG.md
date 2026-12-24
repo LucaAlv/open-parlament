@@ -8,7 +8,7 @@ Every speech now has a page, so every one can be cited. 440 of the 61,786 speech
 
 ### Fixed
 
-- **Speeches without a page have one.** The site reads more of the table of contents of each Protokoll. Where that gives no sure page, or a wrong one, 468 entries read from the official PDF supply it, 456 of them for speeches. Each has DIP's page beside it for comparison, and DIP agrees with 463 of them.
+- **Speeches without a page have one.** The site reads more of the table of contents of each Protokoll. Where that gives no sure page, or a wrong one, 468 entries read from the official PDF supply it, 456 of them for speeches. DIP's page stands beside 467 of them for comparison, and DIP agrees with 463.
 - **A speech no longer takes the page of another person's speech.** In seven sittings, entries of the table of contents carried the number of somebody else's speech, and speeches split off another one took over its page.
 - **80 agenda items have a corrected page range,** and three facts cite another page.
 - **Kay Gottschalk's speech in sitting 21/30 stands under agenda item 5,** where the PDF prints it. The Bundestag's XML files it under item 6.
