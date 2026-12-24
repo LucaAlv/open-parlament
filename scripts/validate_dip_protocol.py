@@ -680,7 +680,8 @@ HEADING_CLASSES = (
 )
 _DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
 _WAHL_LINE = re.compile(r"\s*Wahl\b")
-_BERATUNG_LINE = re.compile(r"\s*(?:(?:Erste|Zweite|Dritte|Zweite und dritte) )?Beratung\b")
+#: How a heading in class O opens (``_heading_in_spoken_class``).
+_HEADING_OPENER = re.compile(r"(?:(?:Erste|Zweite|Dritte|Zweite und dritte) )?Beratung\b|Vereinbarte Debatte\b")
 
 
 def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
@@ -702,10 +703,11 @@ def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
 
 
 def _heading_in_spoken_class(elements: list[ET.Element], index: int) -> bool:
-    """Whether the element is a <p> of class O, a class of the spoken text, that opens a heading: with "Beratung" or
-    a reading, and directly before a ``T_`` <p> (18/130 TOP 19, 19/46 Zusatzpunkt 2)."""
+    """Whether the element is a <p> of class O, a class of the spoken text, that opens a heading: with "Beratung",
+    a reading or "Vereinbarte Debatte", and directly before a ``T_`` <p>. All 21 such lines of the 813 files on
+    2026-12-24 are headings (18/130 TOP 19, 19/46 Zusatzpunkt 2, 19/25 Zusatzpunkt 1)."""
     element = elements[index]
-    if element.tag != "p" or element.get("klasse") != "O" or not _BERATUNG_LINE.match(elem_text(element)):
+    if element.tag != "p" or element.get("klasse") != "O" or not _HEADING_OPENER.match(elem_text(element)):
         return False
     following = next((e for e in elements[index + 1:] if e.tag != "a"), None)  # <a> marks a page
     return following is not None and following.tag == "p" and (following.get("klasse") or "").startswith("T_")

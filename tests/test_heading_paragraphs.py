@@ -139,13 +139,15 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual(item["heading"], "Zweite und dritte Beratung des Entwurfs eines Gesetzes")
 
     def test_such_an_opening_line_stands_before_a_bold_title_and_before_a_later_reading(self):
-        # 19/46 Zusatzpunkt 2 and 18/130 TOP 22, where a page starts between the line and its Drucksache.
+        # 19/39 Zusatzpunkt 7, 19/25 Zusatzpunkt 1, and 18/130 TOP 22 with a page mark added after the line.
         page = '<a id="S1" typ="druckseitennummer"><seite>12</seite><seitenbereich>A</seitenbereich></a>'
-        title, reading = fields(
+        title, debate, reading = fields(
             p("O", "Beratung des Antrags der Fraktion der SPD") + p("T_fett", "Schienenlärm mindern") + p("T_Drs", "Drucksache 19/1"),
+            p("O", "Vereinbarte Debatte") + p("T_fett", "zur aktuellen Lage in Syrien"),
             p("O", "Zweite Beratung und Schlussabstimmung des Entwurfs eines Gesetzes") + page + p("T_Drs", "Drucksache 18/5579")
             + p("J", "Wir kommen zur Abstimmung.") + p("T_fett", "Zweite Beratung") + p("O", "und Schlussabstimmung."))
         self.assertEqual(title["heading"], "Beratung des Antrags der Fraktion der SPD Schienenlärm mindern")
+        self.assertEqual(debate["heading"], "Vereinbarte Debatte zur aktuellen Lage in Syrien")
         self.assertEqual(reading["heading"], "Zweite Beratung und Schlussabstimmung des Entwurfs eines Gesetzes Zweite Beratung")
 
     def test_what_the_chair_says_in_that_class_is_no_heading(self):
