@@ -4246,16 +4246,16 @@ SYNTHETIC_REDE_ID_RE = re.compile(r"^[0-9]+:[0-9]+:[0-9]+$")
 # All exported primary keys identify stable source rows or issued registry keys.
 # The manifest derives their declared order directly from the table schema.
 
-# The row whose name and party r1 and r3 show for a person, chosen once per
-# person: a roster row first, then a speaker row, then by identity_key, a source
-# key (mps.id is a hash). collect_abgeordnete orders a person's rows the same
-# way, so the label is the row the Personenseite takes its heading from. Where
+# The row whose name r1 and r3 show for a person, chosen once per person: a
+# roster row first, then a speaker row, then by identity_key, a source key
+# (mps.id is a hash). collect_abgeordnete orders a person's rows the same way,
+# so the name is the one the Personenseite takes its heading from. Where
 # another printing of the person only adds accents to that row's name, both show
 # it: the export writes it to mp_canonical.accented_name (_write_accented_names).
 REPRESENTATIVE_SQL = (
     "WITH representative AS (\n"
-    "  SELECT person_id, COALESCE(accented_name, display_name) AS display_name, display_name AS sort_name, party_id FROM (\n"
-    "    SELECT m.person_id, m.display_name, c.accented_name, m.party_id,\n"
+    "  SELECT person_id, COALESCE(accented_name, display_name) AS display_name, display_name AS sort_name FROM (\n"
+    "    SELECT m.person_id, m.display_name, c.accented_name,\n"
     "           ROW_NUMBER() OVER (PARTITION BY m.person_id\n"
     "                              ORDER BY m.is_mdb DESC, m.xml_redner_id IS NULL, m.identity_key) AS rank\n"
     "    FROM mps m JOIN mp_canonical c ON c.mp_id = m.id\n"
@@ -4283,7 +4283,8 @@ _MP_ID_MEANING = "Konsolidierte Personenkennung (persons.id), im HTML nur Linksc
 _DISPLAY_NAME_MEANING = (
     "Anzeigename der repräsentativen Quellaufzeichnung: MdB-Kader vor XML-Redner, dann identity_key. Druckt eine "
     "Aufzeichnung der Person denselben Namen mit zusätzlichen Akzenten, auch als „Nachname, Vorname“, steht er in "
-    "dieser Schreibweise (mp_canonical.accented_name)."
+    "dieser Schreibweise (mp_canonical.accented_name). Ein Zusatz wie „, MdB, SPD“ gehört zu diesem Namen und muss "
+    "nicht die Fraktion der Zeile sein."
 )
 
 # Parties are keyed by name across Wahlperioden (per-WP Fraktion identity is its
@@ -4315,7 +4316,7 @@ _WP_VOTE_MEANING = (
     "Wahlperiode der Sitzung der Abstimmung: Präfix der Protokollnummer der ersten Sitzung (nach Wahlperiode, dann "
     "Sitzungsnummer als Zahl), deren TOP sie zugeordnet ist, ersatzweise von votes.protocol_id, als Zahl."
 )
-# The group r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
+# The group r1, r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
 # the time of the Rede, else the party of the speaker's record.
 _SPEECH_GROUP_SQL = (
     "CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
@@ -4347,8 +4348,9 @@ _WP_LIMIT_METHOD = (
 # rendered next to their SQL (design doc appendix, amended per the eng
 # addendum: R1/R3 join mp_canonical). R1 groups by the canonical id and
 # Wahlperiode, so its counts equal the pooled counts on the MP profile pages
-# within one Wahlperiode; R3 groups by the canonical id, Wahlperiode and
-# Fraktion, so a member who switched Fraktion has one row per Fraktion.
+# within one Wahlperiode, and its label names every group those Reden count for;
+# R3 groups by the canonical id, Wahlperiode and Fraktion, so a member who
+# switched Fraktion has one row per Fraktion.
 #
 # A "hidden" column is selected but never rendered as its own cell: a link key,
 # or a figure only the CSV carries (r7). The "link" on a visible column says
@@ -4362,39 +4364,62 @@ RECIPES: tuple[dict[str, Any], ...] = (
     {
         "id": "r1-meiste-reden",
         "title": "Wer hielt die meisten Reden?",
+        # The window orders the names inside the label; a plain group_concat
+        # joins them in any order.
         "sql": (
-            REPRESENTATIVE_SQL
-            + "SELECT mc.canonical_id AS mp_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "       m.display_name, pa.name AS fraktion,\n"
-            "       COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
-            "FROM speeches s\n"
-            "JOIN protocols p ON p.id = s.protocol_id\n"
-            "JOIN mp_canonical mc ON mc.mp_id = s.mp_id\n"
-            "JOIN representative m ON m.person_id = mc.canonical_id\n"
-            "LEFT JOIN parties pa ON pa.id = m.party_id\n"
-            "GROUP BY mc.canonical_id, wahlperiode\n"
-            "ORDER BY wahlperiode DESC, reden DESC, zeichen DESC, mc.canonical_id\n"
+            REPRESENTATIVE_SQL.rstrip() + ",\n"
+            "gruppe AS (\n"
+            "  SELECT mc.canonical_id AS mp_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
+            "  FROM speeches s\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN mp_canonical mc ON mc.mp_id = s.mp_id\n"
+            "  GROUP BY 1, 2, 3\n"
+            "),\n"
+            "zeile AS (\n"
+            "  SELECT mp_id, wahlperiode, reden, zeichen,\n"
+            "         group_concat(fraktion, ', ') OVER (PARTITION BY mp_id, wahlperiode ORDER BY reden DESC, zeichen DESC, fraktion\n"
+            "                                            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS fraktion\n"
+            "  FROM gruppe\n"
+            ")\n"
+            "SELECT z.mp_id, z.wahlperiode, r.display_name, z.fraktion,\n"
+            "       SUM(z.reden) AS reden, SUM(z.zeichen) AS zeichen\n"
+            "FROM zeile z\n"
+            "JOIN representative r ON r.person_id = z.mp_id\n"
+            "GROUP BY z.mp_id, z.wahlperiode, r.display_name, z.fraktion\n"
+            "ORDER BY z.wahlperiode DESC, SUM(z.reden) DESC, SUM(z.zeichen) DESC, z.mp_id\n"
             "LIMIT 5;"
         ),
         "columns": (
             {"name": "mp_id", "meaning": _MP_ID_MEANING, "align": "text", "hidden": True},
             {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
             {"name": "display_name", "meaning": _DISPLAY_NAME_MEANING, "align": "text", "link": "mp"},
-            {"name": "fraktion", "meaning": "Partei/Fraktion der repräsentativen Quellaufzeichnung (parties.name über mps.party_id), in jeder Wahlperiode dieselbe; leer ohne Zuordnung, etwa für Sprechrollen.", "align": "text"},
-            {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Person in dieser Wahlperiode über alle ihre Quellaufzeichnungen.", "align": "num"},
+            {"name": "fraktion", "meaning": (
+                "Alle Gruppen, für die diese Reden zählen, durch Komma und Leerzeichen getrennt: die mit den meisten Reden "
+                "zuerst, dann nach Zeichen absteigend, dann nach Name. " + _SPEECH_GROUP_MEANING + " Leer, wenn keine der "
+                "Reden eine Gruppe hat; hat nur ein Teil keine, zählt er mit und fehlt im Label."
+            ), "align": "text"},
+            {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Person in dieser Wahlperiode über alle ihre Quellaufzeichnungen und alle genannten Gruppen.", "align": "num"},
             {"name": "zeichen", "meaning": "Summe von speeches.char_count der erfassten Reden dieser Person in dieser Wahlperiode; Zeichen, keine Zeit.", "align": "num"},
         ),
         "depends_on": None,
         "caveat": (
-            "Je Wahlperiode gezählt, die jüngste zuerst. Reden in einer Sprechrolle (Bundesregierung, Bundesrat, weitere) "
-            "zählen für die Person; das Fraktionslabel kommt aus der repräsentativen Aufzeichnung und fehlt nur, wenn "
-            "diese keine Zugehörigkeit trägt."
+            "Je Wahlperiode gezählt, die jüngste zuerst. Die Spalte fraktion nennt, wofür die Reden zählen: Bundesregierung, "
+            "Bundesrat oder weitere Sprechrolle, wenn die Person in dieser Rolle sprach, sonst die Fraktion oder Gruppe der "
+            "Rede oder „fraktionslos“. Trifft in einer Wahlperiode mehreres zu, etwa nach einem Fraktionswechsel oder dem "
+            "Eintritt in die Bundesregierung, nennt die Zeile alles, das mit den meisten Reden zuerst, und zählt alle Reden "
+            "zusammen."
         ),
         "method": (
             "Gezählt wird je konsolidierter Person (mp_canonical) und Wahlperiode der Sitzung; Reden, deren "
-            "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Das Fraktionslabel stammt aus der repräsentativen "
-            "Aufzeichnung, nicht aus den einzelnen Reden, und ist für alle Wahlperioden einer Person dasselbe: für eine "
-            "zugleich als MdB erfasste Person kann es deren Fraktion zeigen, auch für Reden in einer Sprechrolle. "
+            "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Je Person und Wahlperiode steht eine Zeile, auch "
+            "wenn ihre Reden für mehrere Gruppen zählen. Die Gruppe wird für jede Rede einzeln bestimmt, nach derselben "
+            "Regel wie in r2-textanteil-fraktion, nicht aus der repräsentativen Aufzeichnung der Person: Eine Rede in "
+            "einer Sprechrolle zählt für die Rolle, auch wenn das Protokoll eine Fraktion nennt. Bei mehreren Gruppen "
+            "zeigt die Zeile nicht, wie viele Reden auf jede entfallen. "
             "Reihenfolge: Wahlperiode absteigend, dann Reden, dann Zeichen absteigend, dann Kennung. " + _WP_LIMIT_METHOD
         ),
     },
