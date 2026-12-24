@@ -37,7 +37,9 @@
 #   puls.html            ``render_front_page``       "Wochenübersicht": week radar + Wochenvergleich
 #   overview.html        ``render_overview``         dossier cards
 #   sources.html         ``render_sources_page``     sources and method transparency
-#   bundestag.html       ``render_bundestag_page``   how the Bundestag works (GG, GOBT)
+#   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
+#   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
+#   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
 #   protocols/*.html     ``render_html``   per-sitting dossier (own module)
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
@@ -143,7 +145,8 @@ from features import votes as votes_feature
 from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
-from render.pages import votes_archive
+from render.markup import href as render_href
+from render.pages import bundestag, datenschutz, impressum, votes_archive
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -12293,347 +12296,6 @@ def render_overview(
 
 
 # ---------------------------------------------------------------------------
-# PAGE: bundestag.html - "So arbeitet der Bundestag"
-#
-# Static prose: who brings in Vorlagen, when the Bundestag sits, how it votes,
-# the freies Mandat and the way from Gesetzentwurf to Gesetz. Every statement
-# cites the Grundgesetz or the Geschäftsordnung (GOBT), checked against the
-# official texts on 2026-10-30; nothing here is derived from the data.
-# ---------------------------------------------------------------------------
-
-GOBT_URL = "https://www.bundestag.de/parlament/aufgaben/rechtsgrundlagen/go_btg"
-
-
-def _gg(article: str, label: str) -> str:
-    """A link to one Grundgesetz article on gesetze-im-internet.de."""
-    href = pulse_html.source_url(f"https://www.gesetze-im-internet.de/gg/art_{article}.html", "gesetze-im-internet")
-    return f'<a href="{pulse_html.esc(href)}">{pulse_html.esc(label)}</a>'
-
-
-def _gobt(label: str) -> str:
-    """A link to the Geschäftsordnung des Deutschen Bundestages on bundestag.de."""
-    href = pulse_html.source_url(GOBT_URL, "bundestag-dip")
-    return f'<a href="{pulse_html.esc(href)}">{pulse_html.esc(label)}</a>'
-
-
-def render_bundestag_page(features: Selection | None = None) -> str:
-    features = features or publication_selection()
-    sections = (
-        (
-            "vorlagen",
-            "Wer Vorlagen einbringt",
-            "<p>Gesetzentwürfe bringen die Bundesregierung, der Bundesrat oder Abgeordnete „aus der Mitte des "
-            "Bundestages“ ein. Vorlagen der Bundesregierung gehen zuerst an den Bundesrat, der dazu Stellung "
-            "nehmen kann.</p>"
-            "<p>Eine Vorlage aus der Mitte des Bundestages, etwa ein Gesetzentwurf oder ein Antrag, muss von "
-            "einer Fraktion oder von fünf Prozent der Mitglieder des Bundestages unterzeichnet sein. Welche "
-            "Vorlagen auf die Tagesordnung kommen können, zählt die Geschäftsordnung auf: unter anderem "
-            "Gesetzentwürfe, Anträge, Unterrichtungen und Große Anfragen. Was die Vorgangstypen im DIP "
-            f'bedeuten, erklärt das <a href="sources.html#{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}">Glossar der '
-            "Vorgangstypen</a>.</p>",
-            f'{_gg("76", "Art. 76 Abs. 1 und 2 GG")} · {_gobt("§§ 75, 76 Abs. 1 GOBT")}',
-        ),
-        (
-            "sitzungen",
-            "Wann der Bundestag tagt",
-            "<p>Der Bundestag bestimmt selbst, wann seine Sitzungen schließen und wieder beginnen. In welchen "
-            "Wochen er sitzt, legt der Sitzungskalender fest; über diesen Arbeitsplan verständigen sich die "
-            "Fraktionen im Ältestenrat, und dort werden auch Termin und Tagesordnung jeder Sitzung "
-            "vereinbart.</p>"
-            "<p>Verlangen ein Drittel der Mitglieder, der Bundespräsident oder der Bundeskanzler eine Sitzung, "
-            "muss die Präsidentin oder der Präsident des Bundestages sie einberufen. Eine solche Sondersitzung "
-            "kann außerhalb jeder Sitzungswoche liegen.</p>",
-            f'{_gg("39", "Art. 39 Abs. 3 GG")} · {_gobt("§ 6 Abs. 2, §§ 20, 21 Abs. 2 GOBT")}',
-        ),
-        (
-            "abstimmen",
-            "Wie abgestimmt wird",
-            "<p>Abgestimmt wird durch Handzeichen oder durch Aufstehen oder Sitzenbleiben, die "
-            "Schlussabstimmung über einen Gesetzentwurf immer durch Aufstehen oder Sitzenbleiben. Ist sich der "
-            "Sitzungsvorstand über das Ergebnis auch nach der Gegenprobe nicht einig, werden die Stimmen "
-            "gezählt, auf seine Anordnung im sogenannten Hammelsprung: Alle verlassen den Saal und kommen "
-            "durch die Tür „Ja“, „Nein“ oder „Enthaltung“ zurück.</p>"
-            "<p>Eine namentliche Abstimmung findet statt, wenn eine Fraktion oder fünf Prozent der anwesenden "
-            "Mitglieder sie bis zum Beginn der Sitzung verlangen. Jedes Mitglied gibt dann eine "
-            "Abstimmungskarte mit seinem Namen ab. Nur bei ihr ist festgehalten, wie jedes einzelne Mitglied "
-            "gestimmt hat; open-parlament zeigt Einzelstimmen deshalb nur für "
-            '<a href="votes/index.html">namentliche Abstimmungen</a>.</p>'
-            "<p>Beschlossen ist, wofür die Mehrheit der abgegebenen Stimmen stimmt, soweit das Grundgesetz "
-            "nichts anderes bestimmt. Stimmengleichheit verneint die Frage, Enthaltungen zählen für die "
-            "Mehrheit nicht mit. Manche Beschlüsse brauchen mehr: Eine Änderung des Grundgesetzes etwa "
-            "braucht zwei Drittel der Mitglieder des Bundestages und zwei Drittel der Stimmen des "
-            "Bundesrates.</p>",
-            f'{_gg("42", "Art. 42 Abs. 2 GG")} · {_gg("79", "Art. 79 Abs. 2 GG")} · '
-            f'{_gobt("§§ 48, 51, 52 GOBT")}',
-        ),
-        (
-            "mandat",
-            "Freies Mandat",
-            "<p>Die Abgeordneten sind „Vertreter des ganzen Volkes, an Aufträge und Weisungen nicht gebunden "
-            "und nur ihrem Gewissen unterworfen“. Eine Stimme gegen das Mehrheitsvotum des eigenen "
-            "Zusammenschlusses verstößt gegen keine Regel. open-parlament nennt sie Abweichung und zählt sie, "
-            "ohne sie zu bewerten.</p>",
-            _gg("38", "Art. 38 Abs. 1 Satz 2 GG"),
-        ),
-        (
-            "gesetzgebung",
-            "Vom Gesetzentwurf zum Gesetz",
-            "<p>Gesetzentwürfe berät der Bundestag in drei Beratungen, die meisten anderen Vorlagen in einer. "
-            "Nach der ersten Beratung wird ein Gesetzentwurf in der Regel an einen Ausschuss überwiesen; "
-            "dessen Beschlussempfehlung und Bericht sind die Grundlage der zweiten Beratung. Nach der dritten "
-            "Beratung folgt die Schlussabstimmung.</p>"
-            "<p>Den Gesetzesbeschluss leitet die Präsidentin oder der Präsident des Bundestages dem Bundesrat "
-            "zu. Der Bundesrat kann den Vermittlungsausschuss anrufen. Braucht das Gesetz seine Zustimmung, "
-            "muss er zustimmen; sonst kann er Einspruch einlegen, den der Bundestag zurückweisen kann. Ein "
-            "zustande gekommenes Gesetz fertigt der Bundespräsident nach Gegenzeichnung aus und verkündet es "
-            "im Bundesgesetzblatt.</p>",
-            f'{_gobt("§§ 78, 80, 81, 84, 86 GOBT")} · {_gg("77", "Art. 77 GG")} · {_gg("78", "Art. 78 GG")} · '
-            f'{_gg("82", "Art. 82 Abs. 1 GG")}',
-        ),
-    )
-    toc = "".join(f'<li><a href="#{key}">{pulse_html.esc(title)}</a></li>' for key, title, _, _ in sections)
-    body = "".join(
-        f'<section class="panel explainer-section" id="{key}"><h2>{pulse_html.esc(title)}</h2>{prose}'
-        f'<p class="explainer-cite">Rechtsgrundlage: {cite}</p></section>'
-        for key, title, prose, cite in sections
-    )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · So arbeitet der Bundestag</title>
-  {pulse_html.page_head(features)}
-  <style>{bill_styles()}
-    .explainer {{ display:grid; gap:16px; max-width:860px; margin-top:18px; }}
-    .explainer-section p {{ line-height:1.6; }}
-    .explainer-cite {{ color:var(--muted); font-size:14px; }}
-    .explainer-toc {{ display:flex; flex-wrap:wrap; gap:6px 18px; padding:0; margin:12px 0 0; list-style:none; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="bundestag")}
-    <header class="page-header">
-      <div>
-        <h1>So arbeitet der Bundestag</h1>
-        <p>Die Regeln hinter den Sitzungen, Reden und Abstimmungen auf dieser Website, aus dem Grundgesetz und der Geschäftsordnung des Deutschen Bundestages (GOBT). Jeder Abschnitt nennt seine Rechtsgrundlage.</p>
-        <ul class="explainer-toc">{toc}</ul>
-      </div>
-    </header>
-    <main class="explainer">{body}</main>
-    <footer>Grundgesetz nach gesetze-im-internet.de, Geschäftsordnung nach bundestag.de, beide abgerufen am 30.10.2026. <a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-# ---------------------------------------------------------------------------
-# PAGES: impressum.html and datenschutz.html (ADR 0003 D4)
-#
-# The operator's name, address, e-mail and hosting come from a local file
-# outside git (--operator-file, load_operator), never from the repository.
-# A value the file does not give renders as a marked placeholder, so a build
-# without it is visible: no generated page may carry data-operator-missing
-# once the site goes public.
-# ---------------------------------------------------------------------------
-
-# The sessionStorage keys page_scripts() writes, each on a click only, with what
-# it holds (ADR 0003 question 8: one session, DSK Orientierungshilfe Rn. 80). tests/test_demo_site.py checks this against the scripts.
-DATENSCHUTZ_STORAGE_KEYS = (
-    ("open-parlament-theme", "ob Sie das helle oder das dunkle Design gewählt haben, sobald Sie den Schalter „Dunkel“/„Hell“ betätigen"),
-    ("open-parlament-ai-summaries-v1", "ob die KI-Zusammenfassungen ein- oder ausgeklappt sind, sobald Sie den Schalter dafür betätigen"),
-)
-# Hosts the pages load anything from (scripts, styles, fonts, images): none.
-DATENSCHUTZ_LOADED_HOSTS: tuple[str, ...] = ()
-
-
-def _operator_value(operator: dict[str, Any] | None, field: str) -> str:
-    value = (operator or {}).get(field)
-    if value is None:
-        return f'<span data-operator-missing="{pulse_html.esc(field)}">Angabe folgt.</span>'
-    return pulse_html.esc(value)
-
-
-def _operator_link(operator: dict[str, Any] | None, field: str, *, label: str | None = None, mailto: bool = False) -> str:
-    value = (operator or {}).get(field)
-    if value is None:
-        return _operator_value(operator, field)
-    href = f"mailto:{value}" if mailto else value
-    return f'<a href="{pulse_html.esc(href)}">{pulse_html.esc(label or value)}</a>'
-
-
-def _operator_address(operator: dict[str, Any] | None) -> str:
-    return (
-        f"{_operator_value(operator, 'name')}<br>{_operator_value(operator, 'street')}<br>"
-        f"{_operator_value(operator, 'postal_code')} {_operator_value(operator, 'city')}"
-    )
-
-
-# The supervisory authority as one link when both values are given,
-# otherwise each value or its placeholder.
-def _operator_authority(operator: dict[str, Any] | None) -> str:
-    name = (operator or {}).get("supervisory_authority.name")
-    if name and (operator or {}).get("supervisory_authority.url"):
-        return _operator_link(operator, "supervisory_authority.url", label=name)
-    return f"{_operator_value(operator, 'supervisory_authority.name')} ({_operator_link(operator, 'supervisory_authority.url')})"
-
-
-def _legal_page(title: str, lead: str, body: str, features: Selection | None) -> str:
-    features = features or publication_selection()
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · {pulse_html.esc(title)}</title>
-  {pulse_html.page_head(features)}
-  <style>{bill_styles()}
-    .legal {{ display:grid; gap:16px; max-width:860px; margin-top:18px; }}
-    .legal p, .legal li {{ line-height:1.6; overflow-wrap:anywhere; }}
-    .legal ul {{ padding-left:20px; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header()}
-    <header class="page-header">
-      <div>
-        <h1>{pulse_html.esc(title)}</h1>
-        <p>{lead}</p>
-      </div>
-    </header>
-    <main class="legal">{body}</main>
-    <footer><a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def render_impressum_page(operator: dict[str, Any] | None, features: Selection | None = None) -> str:
-    sections = (
-        # A no-break space after each "§" keeps the sign on the line of its number.
-        ("Angaben gemäß §\u00a05 DDG und §\u00a018 Abs. 1 MStV",
-         f"<p>{_operator_address(operator)}</p>"
-         f"<p>E-Mail: {_operator_link(operator, 'email', mailto=True)}</p>"),
-        ("Verantwortlich für den Inhalt nach §\u00a018 Abs. 2 MStV",
-         f"<p>{_operator_value(operator, 'name')}, Anschrift wie oben.</p>"),
-        ("Fehler melden und Kontakt",
-         "<p>Fehler in den Daten und auf der Website werden öffentlich über GitHub Issues gemeldet. "
-         "Die E-Mail-Adresse oben ist nur für Anliegen gedacht, die nicht öffentlich sein sollen: "
-         "Datenschutzanfragen, Berichtigungs- oder Löschwünsche betroffener Personen, Presseanfragen "
-         "und Sicherheitshinweise.</p>"),
-        ("Quellen",
-         "<p>Die Daten stammen aus öffentlichen Quellen des Deutschen Bundestages, vor allem aus dem "
-         "Dokumentations- und Informationssystem für Parlamentsmaterialien (Quelle: „Deutscher "
-         "Bundestag/Bundesrat – DIP“). Welche Bedingungen für welche Daten gelten, steht unter "
-         '<a href="sources.html#lizenz">Quellen und Methode</a>.</p>'),
-    )
-    body = "".join(f'<section class="panel"><h2>{pulse_html.esc(heading)}</h2>{content}</section>' for heading, content in sections)
-    return _legal_page("Impressum", "Anbieterkennzeichnung dieser Website.", body, features)
-
-
-def render_datenschutz_page(
-    operator: dict[str, Any] | None, *, data_base_url: str | None = None, features: Selection | None = None
-) -> str:
-    storage_items = "".join(
-        f"<li><code>{pulse_html.esc(key)}</code>: {pulse_html.esc(meaning)}.</li>" for key, meaning in DATENSCHUTZ_STORAGE_KEYS
-    )
-    # Absolute and protocol-relative ("//host/") bases leave the site; a site
-    # path has no host, and None means the build offers no downloads.
-    # resolve_data_base_url refused unparseable hosts.
-    try:
-        download_host = urllib.parse.urlsplit(data_base_url).hostname if data_base_url else None
-    except ValueError:
-        download_host = None
-    download_sentence = (
-        f" Die Datendownloads der Seite „Daten“ liegen auf {pulse_html.esc(download_host)}; erst wenn Sie eine "
-        "Datei herunterladen, ruft Ihr Browser diesen Server auf."
-        if download_host else ""
-    )
-    sections = (
-        ("Verantwortlicher",
-         f"<p>{_operator_address(operator)}<br>E-Mail: {_operator_link(operator, 'email', mailto=True)}</p>"),
-        # What the access log holds and for how long is how Uberspace works (decided
-        # 2026-12-19, TODOS "Site hosting plan"); another host needs another text here.
-        # What is kept of it: scripts/visit_totals.py.
-        ("Hosting und Server-Logs",
-         f"<p>Die Website liegt bei {_operator_value(operator, 'hosting.provider')}, "
-         f"{_operator_value(operator, 'hosting.address')}. Wenn Sie eine Seite aufrufen, erhält dessen Server "
-         "technisch bedingt Ihre IP-Adresse, den Zeitpunkt, die aufgerufene Adresse und die Angaben, die Ihr "
-         "Browser mitsendet.</p>"
-         "<p>Aus diesen Angaben entsteht ein Zugriffsprotokoll. Es enthält nur eine gekürzte IP-Adresse: von einer "
-         "IPv4-Adresse die ersten beiden ihrer vier Zahlen, von einer IPv6-Adresse die ersten 32 ihrer 128 Bit. "
-         "Das Protokoll wird nach sieben Tagen gelöscht.</p>"
-         "<p>Aus dem Zugriffsprotokoll bilden wir Tagessummen: wie oft jede Seite aufgerufen wurde, welche Adressen es nicht gab "
-         "und wie viele Aufrufe von erkennbaren Programmen wie Suchmaschinen kamen. Die Tagessummen bewahren wir "
-         "dauerhaft auf; sie enthalten weder die IP-Adressen der Besucher noch Browserangaben. Eine Adresse, die es nicht gab, "
-         "kann darin so, wie sie eingegeben wurde, stehen bleiben, wenn sie wie eine Seite dieser Website aufgebaut ist.</p>"
-         "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, die Website sicher und "
-         "fehlerfrei zu betreiben und zu wissen, welche Seiten gelesen werden.</p>"
-         f"<p>Wie lange der Hoster darüber hinaus eigene Server-Logs speichert: {_operator_value(operator, 'hosting.log_retention')}. "
-         f"Datenschutzhinweise des Hosters: {_operator_link(operator, 'hosting.privacy_url')}.</p>"),
-        ("Keine Cookies, kein Tracking, keine fremden Inhalte",
-         "<p>Die Seiten dieser Website setzen keine Cookies und enthalten keine Analyse- oder Tracking-Werkzeuge. Seiten, "
-         "Skripte, Stile und Bilder kommen vom selben Server; Schriften, Skripte oder andere Inhalte von "
-         f"fremden Servern werden nicht geladen.{download_sentence}</p>"),
-        ("Speicherung in Ihrem Browser",
-         "<p>Diese Einstellungen speichert die Website im Sitzungsspeicher Ihres Browsers (sessionStorage), "
-         "jeweils erst, wenn Sie den zugehörigen Schalter betätigen:</p>"
-         f"<ul>{storage_items}</ul>"
-         "<p>Die Werte bleiben in Ihrem Browser, werden nicht übertragen und gelten nur in dem Tab, in dem Sie "
-         "den Schalter betätigt haben, oder in einer Kopie dieses Tabs, jeweils solange der Tab geöffnet ist; stellt Ihr Browser geschlossene Tabs oder die "
-         "letzte Sitzung wieder her, stellt er sie mit wieder her. Rechtsgrundlage ist §\u00a025 Abs. 2 Nr. 2 TDDDG: Die Speicherung ist "
-         "unbedingt erforderlich, um die von Ihnen gewählte Einstellung bereitzustellen.</p>"),
-        ("Links auf andere Websites",
-         "<p>Die Seiten verlinken auf andere Websites, etwa bundestag.de, dip.bundestag.de, "
-         "abgeordnetenwatch.de und gesetze-im-internet.de. Erst wenn Sie einen solchen Link anklicken, ruft "
-         "Ihr Browser die andere Website auf; dort gelten deren Datenschutzbestimmungen.</p>"),
-        ("Kontakt",
-         f"<p>Wenn Sie per E-Mail schreiben ({_operator_link(operator, 'email', mailto=True)}), werden Ihre "
-         "Adresse und Ihre Nachricht verarbeitet, um Ihr Anliegen zu beantworten. Das Postfach liegt bei unserem "
-         "Hoster Uberspace. Fehlermeldungen über GitHub "
-         "Issues sind öffentlich; für sie gelten die Datenschutzbestimmungen von GitHub.</p>"),
-        ("Personen in den Daten",
-         "<p>Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "
-         "Bundestages sowie Angaben wie Geburtsjahr, Beruf und Wahlkreis. Sie stammen aus öffentlichen "
-         "Quellen: den Plenarprotokollen und dem DIP des Deutschen Bundestages, den Ergebnissen namentlicher "
-         "Abstimmungen auf bundestag.de, den MdB-Stammdaten des Bundestages sowie Wahlkreis, Bundesland, "
-         "Geburtsjahr, Beruf und Geschlecht von "
-         "abgeordnetenwatch.de. Zweck ist, die Arbeit des Bundestages "
-         "nachvollziehbar zu machen.</p>"
-         "<p>Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, das öffentliche "
-         "Handeln der Abgeordneten aus dem amtlichen Protokoll nachvollziehbar und überprüfbar zu machen. "
-         "Soweit Abstimmungen, Fraktionszugehörigkeit und Reden politische Meinungen erkennen lassen, gilt "
-         "zusätzlich Art. 9 Abs. 2 lit. e DSGVO: Die Abgeordneten haben sie im Plenum offensichtlich öffentlich "
-         "gemacht. Die Reden geben den Wortlaut des amtlichen Protokolls wieder; Personen, die darin genannt "
-         "werden, erscheinen so, wie das Protokoll sie nennt. Für diese Veröffentlichung des amtlichen "
-         "Protokolls stützen wir uns außerdem auf Art. 85 DSGVO in Verbindung mit §\u00a023 MStV.</p>"
-         "<p>Empfänger sind alle, die die Website oder die Datendownloads abrufen. Die Datenstände werden "
-         "auf GitHub und, für geprüfte Versionen, bei Zenodo veröffentlicht und als versioniertes Archiv "
-         "dauerhaft aufbewahrt, damit Zitate nachprüfbar bleiben. Eine veröffentlichte Version wird nicht "
-         "nachträglich geändert; eine Berichtigung erscheint in der nächsten Version. Einen Widerspruch nach "
-         "Art. 21 DSGVO prüfen wir; gibt er Anlass zu einer Änderung, erscheint sie in der nächsten Version.</p>"
-         "<p>Geben wir einem Lösch- oder Widerspruchsverlangen statt, entfernen wir den Text der betroffenen Rede "
-         "oder des betroffenen Beitrags ab der nächsten Version aus dem veröffentlichten Datensatz und von den "
-         "Seiten dieser Website; Redner, Seite und Umfang bleiben stehen, damit Zählungen nachprüfbar bleiben. "
-         "Veröffentlichte Versionen bleiben unverändert. Das Plenarprotokoll des Deutschen Bundestages selbst "
-         "bleibt bei der Quelle öffentlich.</p>"),
-        ("Ihre Rechte",
-         "<p>Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), "
-         "Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). "
-         "Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), etwa bei "
-         f"{_operator_authority(operator)}.</p>"),
-    )
-    body = "".join(f'<section class="panel"><h2>{pulse_html.esc(heading)}</h2>{content}</section>' for heading, content in sections)
-    return _legal_page("Datenschutz", "Welche Daten beim Besuch dieser Website verarbeitet werden.", body, features)
-
-
-# ---------------------------------------------------------------------------
 # PAGE: sources.html - "Quellen und Methode"
 #
 # The transparency page: which official sources are used, how each visible
@@ -13601,7 +13263,7 @@ def render_site(
         ),
         encoding="utf-8",
     )
-    bundestag_path.write_text(render_bundestag_page(features=features), encoding="utf-8")
+    bundestag_path.write_text(bundestag.page(), encoding="utf-8")
     sources_path.write_text(
         render_sources_page(
             entries,
@@ -13630,11 +13292,11 @@ def render_site(
             render_database_unavailable_page(features, reason=data_export_error),
             encoding="utf-8",
         )
-    (output_dir / "impressum.html").write_text(render_impressum_page(operator, features=features), encoding="utf-8")
+    (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
     # Without a manifest the Daten page offers no downloads (no store, a failed
     # export), so the privacy page names no download host either.
     (output_dir / "datenschutz.html").write_text(
-        render_datenschutz_page(operator, data_base_url=data_base_url if manifest is not None else None, features=features),
+        datenschutz.page(operator, data_base_url=data_base_url if manifest is not None else None),
         encoding="utf-8",
     )
     if include_dev_view:
@@ -14601,6 +14263,7 @@ def _operator_url(value: str) -> bool:
     try:
         parsed = urllib.parse.urlsplit(value)
         host = parsed.hostname
+        render_href(value)  # what the page refuses to link, the file may not hold
     except ValueError:  # "https://[::1" and other malformed hosts
         return False
     return (
