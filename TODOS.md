@@ -1494,7 +1494,7 @@ From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figu
 
 ### Give the agenda items of 18/49 and 18/44 adopted from the Inhaltsverzeichnis their DIP links
 
-**What:** Offline replay gives the adopted items an empty `api`, because the cached report holds no match for them. A fresh online acquisition alone fixes only "Tagesordnungspunkt 1" of 18/49, the one adopted item with a heading (the T_ paragraphs it takes from `<sitzungsbeginn>`). `enrich_with_api` matches positions through `position_matches_top`, which with no Drucksache in the XML falls back to `title_matches(top["heading"], titel)`, and that is False for an empty heading. "Zur Geschäftsordnung" (18/44), "Allgemeine Finanzdebatte" and "Einzelplan 06" (18/49) have heading "" [measured on the fixtures, 2026-11-09], so they would get activities by page range but no position. DIP's positions are there: 18/49 "1. Beratung" 4459–4544 and "1. Beratung (Einzelpläne)" 4459–4485 and 4485–4507; 18/44 "Geschäftsordnungsantrag auf Absetzung von der TO" 3927–3931.
+**What:** Offline replay gives the adopted items an empty `api`, because the cached report holds no match for them. A fresh online acquisition alone fixes only "Tagesordnungspunkt 1" of 18/49, until v0.49.46.0 the one adopted item with a heading (the T_ paragraphs it takes from `<sitzungsbeginn>`). `enrich_with_api` matches positions through `position_matches_top`, which with no Drucksache in the XML falls back to `title_matches(top["heading"], titel)`, and that is False for an empty heading. "Zur Geschäftsordnung" (18/44), "Allgemeine Finanzdebatte" and "Einzelplan 06" (18/49) have heading "" [measured on the fixtures, 2026-11-09], so they would get activities by page range but no position. DIP's positions are there: 18/49 "1. Beratung" 4459–4544 and "1. Beratung (Einzelpläne)" 4459–4485 and 4485–4507; 18/44 "Geschäftsordnungsantrag auf Absetzung von der TO" 3927–3931.
 
 18/89 "Zusatztagesordnungspunkt 4" has a heading and its Drucksachen 18/4079 and 18/4093 since v0.49.46.0, but no position either. A fresh acquisition should match it like "Tagesordnungspunkt 1" of 18/49; not tried.
 
@@ -1622,7 +1622,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 ### Drucksachen printed inside a Rede under a TOP are not read
 
-**What:** `validate_dip_protocol.top_drucksachen` reads the lines "Drucksache(n) <number>" that stand directly under a TOP. The same line inside a `<rede>` is left out, because a Rede can also quote a Drucksache of another item. 39 TOPs of the 813 held sittings print such a line only inside a Rede [measured 2026-12-23]. Three votes stay without a TOP for it: 298 (18/47), 450 (18/212) and 490 (19/4), where the XML puts the heading of the vote's own TOP inside another TOP's last Rede. Fix: tell a heading the chair calls inside a Rede from a quotation (the paragraph follows a chair marker and has a `T` class), then measure which TOPs and votes move. The heading belongs to a TOP the XML does not open, so the TOP may have to be split first.
+**What:** `validate_dip_protocol.top_drucksachen` reads the lines "Drucksache(n) <number>" that stand directly under a TOP. The same line inside a `<rede>` is left out, because a Rede can also quote a Drucksache of another item. 39 TOPs of the 813 held sittings print such a line only inside a Rede [measured 2026-12-23]. Three votes stay without a TOP for it: 298 (18/47), 450 (18/212) and 490 (19/4), where the XML puts the heading of the vote's own TOP inside another TOP's last Rede. Fix: tell a heading the chair calls inside a Rede from a quotation (the paragraph follows a chair marker and has a `T` class), then measure which TOPs and votes move. In 19/4 the section of that TOP exists and only its heading is misplaced ("Read headings printed in another section"). For the other two, the heading may belong to a TOP the XML does not open, so the TOP may have to be split first.
 
 **Why:** Three votes have a plain TOP and no link, and 39 TOPs lack their Drucksachen.
 
@@ -2384,6 +2384,23 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 **Priority:** P2
 **Depends on:** None
 
+### Read headings printed in another section
+
+**What:** Give five Tagesordnungspunkte the heading the Protokoll prints for them outside their own section, and seven more their opening line.
+
+**Why:** The five have no heading, no Drucksache and no Politikfeld, so their 55 Reden count as `untagged`. Roll-call vote 490 ("Bundeswehreinsatz im Irak", 19/4) stands under no Tagesordnungspunkt.
+
+**Context:** Found 2026-12-24 by the review of `claude/unread-headings`, which compared all 813 files with their Inhaltsverzeichnis; older than that branch (`docs/source-errors.md`, E23).
+- **In `<sitzungsbeginn>`, the first section:** 18/15 item 1 (Zusatztagesordnungspunkt 7, 9 Reden). It prints three lines of the class `T_ZP_NaS`: ZP 7 (Abgeordnetengesetz), ZP 8 (Abgeordnetenbestechung) and ZP 9 (UN convention against corruption), Drucksachen 18/477, 18/476 and 18/478. The chair calls "die Zusatzpunkte 7 bis 9", and the section holds only `<rede>` elements. `adopt_reden_outside_tops` does not look here, because no Rede stands outside a TOP.
+- **In `<sitzungsbeginn>`, a later section:** the last round of a budget debate, 18/122 item 2 (11 Reden), 19/34 item 3 (15) and 19/50 item 3 (14), each "Tagesordnungspunkt 1". `<sitzungsbeginn>` prints the budget bill and the Finanzplan.
+- **At the end of a Rede in the section before:** 19/4 item 3 (Tagesordnungspunkt 3, 6 Reden), in `ID19401600`: "Beratung der Beschlussempfehlung und des Berichts des Hauptausschusses …", "Fortsetzung der Beteiligung bewaffneter deutscher Streitkräfte zur Ausbildungsunterstützung …", Drucksachen 19/25 and 19/178.
+- **Only the opening line, at the end of a Rede in the section before:** 18/33 TOP 24 and TOP 12, 18/46 TOP 32, 18/76 Zusatztagesordnungspunkt 2, 18/82 Zusatztagesordnungspunkt 4, 18/85 Zusatztagesordnungspunkt 2, 18/104 Zusatztagesordnungspunkt 5.
+- **Care:** the last `<rede>` before a section often ends with nothing but the chair's call in a `T_` class ("Ich rufe den Tagesordnungspunkt 11 auf:"), which is no heading. Decide whether the three budget items take the heading of the whole budget debate and which Politikfeld that gives. `HEADING_PARAGRAPHS_VERSION` goes up, and the demo fixture and the vote-link fixture are made again.
+
+**Effort:** M
+**Priority:** P2, before the first data release
+**Depends on:** None
+
 ### Heading lines printed in other classes are missing
 
 **What:** Some Tagesordnungspunkte have a heading in the store, but one or more of its lines are missing, because the Protokoll prints them in a paragraph class the parser does not read as a heading.
@@ -2393,7 +2410,7 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 **Context:** Found 2026-12-24 while the headings in class `O` were read (`docs/source-errors.md`, E23). None of these items is without a heading.
 - **Titles in class `O`, 3:** 18/215 Zusatzpunkt 1 ("Klare CO₂-Reduktionen im Flugverkehr schaffen"), the title of Zusatzpunkt 8 in 19/40 TOP 21 with the two lines above it, and that of Zusatzpunkt 5 in 19/59 TOP 30. All three hold a subscript ("CO₂", "NO₂"). Nothing in how they open tells them from what the chair says; each stands directly before a `T_Drs` line.
 - **Other lines in class `O`:** "auf Verlangen der Fraktion …" of 12 Aktuelle Stunden, "Beschlussempfehlung und Bericht des …" of 15 TOPs (elsewhere in the class `T_Drs`, where it is no part of the heading), "Wahlvorschlag der Fraktion der AfD" (19/101 Zusatzpunkte 4 and 5) and "(Berichtszeitraum …)" (18/210 TOP 28).
-- **Lines in other classes,** a first list that may not be complete: `J` in 18/146 Zusatzpunkt 5, 18/158 TOP 3, 9 and 25, 18/159 TOP 19, 18/161 TOP 5 and 18/216 TOP 32; `J_1` in 18/239 TOP 3; `Standard` in 19/33 TOP 2, 19/61 TOP 23 and 19/78 TOP 18; no class in 19/166 TOP 36, 19/212 Zusatzpunkt 15, 19/217 TOP 5 and 7, 19/236 TOP 26 and 20/60 TOP 11; `T_Drs` in 20/173 TOP 7.
+- **Lines in other classes,** a first list that may not be complete: `J` in 18/146 Zusatzpunkt 5, 18/158 TOP 3, 9 and 25, 18/159 TOP 19, 18/161 TOP 5 and 18/216 TOP 32; `J_1` in 18/239 TOP 3; `Standard` in 19/33 TOP 2, 19/61 TOP 23 and 19/78 TOP 18; no class in 19/166 TOP 36, 19/212 Zusatzpunkt 15, 19/217 TOP 5 and 7, 19/236 TOP 26 and 20/60 TOP 11; `T_Drs` in 20/173 TOP 7; `T` in 18/193 TOP 8.
 - **What it takes:** a rule for each class or a reviewed list. `HEADING_PARAGRAPHS_VERSION` goes up, so every stored sitting is read again. Compare all headings before and after.
 
 **Effort:** M
@@ -2403,7 +2420,7 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 ### TOP headings: small points the fix of 2026-12-23 leaves open
 
 **What:**
-1. **Headings that are none.** Two Tagesordnungspunkte have only a reading the chair calls as their heading ("Dritte Beratung"): 19/68 TOP 25 c and 19/105 Zusatzpunkt 16a. Two have only "Berichtigung": 19/113 TOP 1 and 21/28 item 13 (Einzelplan 30). Find out what the item is.
+1. **Headings that are none.** Two Tagesordnungspunkte have only a reading the chair calls as their heading ("Dritte Beratung"): 19/68 TOP 25 c and 19/105 Zusatzpunkt 16a. Two have only "Berichtigung": 19/113 TOP 1 and 21/28 item 13 (Einzelplan 30). Find out what the item is. Many other headings end with such a reading, 18/130 TOP 19 to 22 and 18/225 Zusatzpunkt 2 among them, and eight of Wahlperiode 18 with the chair's call of the next item, for example 18/79 item 14.
 2. **A closing line in a heading.** Six headings of Wahlperiode 18 end with the line "(Schluss: … Uhr)", which is printed there as `T_NaS`: 18/224 TOP 2, 18/225 TOP 27, 18/227 TOP 2, 18/228 TOP 33, 18/230 TOP 2, 18/231 TOP 36.
 3. **Lines inside a `<rede>` stored as spoken text.** 35 `T_` lines are stored so. 27 are list items of written speeches and belong there. Eight are not words of the speaker: the two heading lines of 19/9 (`ID19900100`, 47 of 4,482 characters, so the Dossier shows them in the heading and in the Ansprache), five interjections counted in Reden (18/122 `ID1812201600`, 18/124 `ID1812400200`, 18/127 `ID1812705400` twice, 18/233 `ID1823307900`) and the closing line of 18/245 in `ID1824502300`. A rule for them moves the characters of four Reden.
 4. **18/228 TOP 10 prints a line of its heading as `T_Ueberweisung`:** "Beschlussempfehlung und Bericht …". The class otherwise holds transfers. Its subject stands two lines above in class `O` and is read.

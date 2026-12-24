@@ -150,6 +150,12 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual(debate["heading"], "Vereinbarte Debatte zur aktuellen Lage in Syrien")
         self.assertEqual(reading["heading"], "Zweite Beratung und Schlussabstimmung des Entwurfs eines Gesetzes Zweite Beratung")
 
+    def test_every_reading_opens_such_a_line(self):
+        for opener in ("Beratung", "Erste Beratung", "Zweite Beratung", "Dritte Beratung", "Zweite und dritte Beratung"):
+            with self.subTest(opener=opener):
+                item, = fields(p("O", f"{opener} des Entwurfs eines Gesetzes") + p("T_Drs", "Drucksache 19/1686"))
+                self.assertEqual(item["heading"], f"{opener} des Entwurfs eines Gesetzes")
+
     def test_such_an_opening_line_joins_a_title_printed_in_a_deeper_class(self):
         item, = fields(p("O", "Beratung des Antrags der Fraktion der SPD") + p("T_E_fett", "Schienenlärm mindern")
                        + p("T_E_fett", "Drucksache 19/1"))
