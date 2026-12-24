@@ -921,6 +921,19 @@ class PageTests(unittest.TestCase):
                 with self.subTest(numbers=numbers, speakers=len(speakers), expected=expected):
                     self.assertEqual(lines(numbers, speakers, **kwargs), expected)
 
+    def test_a_law_without_an_agenda_item_names_the_missing_sitzungen_too(self) -> None:
+        # Its readings come from the sittings with a Dossier alone, so the page must say when one is missing.
+        from test_build_site import coverage_of
+        dossiers = {"21/115": "2026-12-10", "21/116": "2026-12-11"}
+        bill = {**browser_fixture_bills()[0], "without_item": True, "speakers": [], "protocol_refs": [{"protocol_number": "21/115"}]}
+
+        def section(coverage) -> str:
+            return build.render_bill_detail(bill, {}, coverage=coverage).split('id="redner"')[1].split("</section>")[0]
+
+        self.assertIn("<p>Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier).</p>",
+                      section(coverage_of(dossiers, {"21/117": "2026-12-16"})))
+        self.assertNotIn("Ausgewertet sind", section(coverage_of(dossiers, {})))
+
     def test_plenary_labels_count_and_link_every_reference_including_without_speeches(self) -> None:
         refs = [
             {"protocol_number": "21/1", "href": "../protocols/plenarprotokoll-21-1.html#top-1", "speech_count": 0},

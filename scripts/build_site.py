@@ -10562,7 +10562,7 @@ def render_bill_detail(
         where = " Die Seiten der Sitzungen sind unter „Beratungen im Plenum“ verlinkt." if debates else ""
         speaker_html = (
             "<p>Diesem Vorhaben ist in den erfassten Daten kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt; "
-            f"das heißt nicht, dass keine gehalten wurden.{where}</p>"
+            f"das heißt nicht, dass keine gehalten wurden.{where}</p>{coverage_note}"
         )
     sections = (("verlauf", "Verlauf"), ("plenarstellen", "Beratungen im Plenum"), ("redner", "Rednerinnen und Redner"),
                 ("abstimmungen", "Abstimmungen"), ("dokumente", "Dokumente"), ("quellen", "Quellen und Daten"))
