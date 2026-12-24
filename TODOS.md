@@ -236,6 +236,16 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Effort:** S
 **Priority:** P4
 
+### The project documentation names store schema 14 as the current one
+
+**What:** `docs/project-documentation.md`, in the paragraph on the offline render, says "A store from before the current schema (14) [...] is refused". `scripts/persist_store.py` has `SCHEMA_VERSION = 20`. Drop the number, or name the constant, so that it cannot go stale again.
+
+**Why:** A contributor who reads it takes a store of schema 14 to 19 for a current one. Found by the documentation audit of v0.49.31.0; it predates that release.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ### Withheld reasons are licensed as mixed source data
 
 **What:** in `scripts/data_dictionary.json`, `withheld_units.reason` and `withheld_contributions.reason` carry the licence layer `eigene-auswertung-uebernommene-quelldaten`, though they hold only the project's codes (`speech_kinds.WITHHELD_REASONS`, `ERASED`); `eigene-auswertung` fits. `withheld_contributions.kind` (the parser's Kind) is probably derived, as `unprinted_contributions.kind` is, yet `build_site.column_source` tags it `dip`. The manifest tags of both `reason` columns moved to `derived` on 2026-12-07; `_check_license_layers` accepts either tag under the mixed layer, so nothing fails today.
@@ -1237,7 +1247,7 @@ Measured on the A3 store, 2026-11-07: 590 links, 556 votes, 0 across protocols. 
 **Deferred from the C1 ship (v0.46.38.0, 2026-11-21: Codex and the coverage audit; the red team found nothing), none a wrong link or figure on the 806-sitting store:**
 32. **Contested links the sheet never shows.** `vote_link_review.py` draws S1–S4 only (`:318-323`), so a vote placed by `einzelplan` or `drucksache_call` that is the only vote under its TOP, or a `narrowed` link the random draw misses, never reaches the sheet, while the release gate refuses it until an entry exists. The gate fails safe; the sheet-to-entries workflow cannot clear such a vote. Vote 1047 (21/111, Einzelplan 04) was the first, on 2026-12-17: its row in `docs/plans/vote-links-review-2026-12.tsv` was added by hand. Add every contested link to the sheet as its own stratum, independent of the sample (Codex P2). Codex's P1 on the same file (a sheet row bound by occurrence alone, `:433-439`) is item 23; its headingless-entry P2 (`reviewed_vote_links.py:299-303`) is item 20.
 33. **The title fallback still reads procedural motions' `mitberaten` titles.** Step B removes the Drucksachen of a Vorgang a Geschäftsordnungsantrag only names, but `vote_links._position_titles` still offers that Vorgang's title to the title match (`:150-156`), so a vote whose only number match was such a Vorgang can come back on the same TOP as a `title` link, which is not contested. Apply the step-B exclusion to the titles too (Codex P2). No stored vote takes this path: the replay equals `expected-links.tsv`.
-34. **Test gaps in new error branches** (coverage audit): `build_demo_site`'s `votes` stale reason has no test; ~~`publish_release.vote_link_review_refusals` has none for a commit without (or with a broken) `scripts/reviewed_vote_links.json`, for missing or damaged vote-link CSV tables, or for an `agenda_item_votes` row naming an unknown item~~ (done 2026-12-19, `VoteLinkExportReadTests`; a damaged table only as a file that is not gzip, see item 54); `vote_link_review_paragraph`'s branches (`ruled` below `wrong`, no added links) and `_methods_with_vote_link_review`'s marker-count refusal are untested; its sentence on restored headings (source "source-errors E20", 2026-12-23) is tested only with entries that are right, so a fixed "0 falsch" fails no test (make one of the two in `test_the_paragraph_names_the_links_of_restored_headings_apart` wrong); nothing asserts that `enrich_with_api` runs the rule once.
+34. **Test gaps in new error branches** (coverage audit): `build_demo_site`'s `votes` stale reason has no test; ~~`publish_release.vote_link_review_refusals` has none for a commit without (or with a broken) `scripts/reviewed_vote_links.json`, for missing or damaged vote-link CSV tables, or for an `agenda_item_votes` row naming an unknown item~~ (done 2026-12-19, `VoteLinkExportReadTests`; a damaged table only as a file that is not gzip, see item 54); `vote_link_review_paragraph`'s branches (`ruled` below `wrong`, no added links) and `_methods_with_vote_link_review`'s marker-count refusal are untested; its sentence on restored headings (source "source-errors E23", 2026-12-23) is tested only with entries that are right, so a fixed "0 falsch" fails no test (make one of the two in `test_the_paragraph_names_the_links_of_restored_headings_apart` wrong); nothing asserts that `enrich_with_api` runs the rule once.
 
 **Deferred from the second C1 ship run (2026-11-21: Codex and the native adversarial pass; the red team, the batched specialists and the gate reader found nothing), none a wrong link or figure on the 806-sitting store.** Codex's second finding, the interrupted replay, is item 28; Codex reproduced it on 18/237, where the stale JSON puts votes 476 and 477 under TOP 47 instead of Zusatzpunkte 10 and 11.
 35. **Step 6 ignores an explicit second reading.** `vote_links.top_links` step 6 (`:293`) keeps the "Dritte Beratung" TOP for any vote left on two or more TOPs, also for an Änderungsantrag that says "zweiten Beratung" and names two Einzelpläne (so step 3 does not fire): Codex reproduced it on synthetic TOPs sharing the Haushaltsgesetz Drucksache. Measured 2026-11-21 over all 806 cached reports: step 6 decides only votes 319 (18/71) and 781 (20/42), both third-reading Haushaltsgesetz votes, neither says "zweiten Beratung". Such a vote is `narrowed`, so the release gate refuses it without a `right` entry. Fix: skip step 6 when the vote's text says "zweiten Beratung" and not "dritten Beratung" (the step 3 test), then replay to show no link moves.
@@ -1563,25 +1573,104 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 ### Vote links: the Vorgang-level side of patterns B and C
 
-**What:** PR C1 fixes patterns B (procedural motions) and C (a one-page boundary overlap) for the vote rule only. `agenda_item_documents` still gives Zusatzpunkt 12 of 19/105 49 Drucksachen, ZP 5 of 19/37 7 and ZP 14 of 20/109 10 through the `mitberaten` lists of Geschäftsordnungsanträge, and 32 TOP–Vorgang assignments in 17 sittings rest on a DIP position that touches the TOP on one page while covering another on more [measured offline on the 806 cached reports, 2026-11-21, docs/plans/vote-pr-c.md section 8]. Fixing them means making the DIP position assignment replayable (it runs online only; a replay keeps every DIP field) and moves documents, bill pages and Politikfelder.
+**What:** PR C1 fixes patterns B (procedural motions) and C (a one-page boundary overlap) for the vote rule only. `agenda_item_documents` still gives Zusatzpunkt 12 of 19/105 49 Drucksachen, ZP 5 of 19/37 7 and ZP 14 of 20/109 10 through the `mitberaten` lists of Geschäftsordnungsanträge, and 32 TOP–Vorgang assignments in 17 sittings rest on a DIP position that touches the TOP on one page while covering another on more [measured offline on the 806 cached reports, 2026-11-21, docs/plans/vote-pr-c.md section 8]. Fixing them means making the DIP position assignment replayable (it runs online only; a replay keeps every DIP field) and moves documents, bill pages and Politikfelder. The numbers a TOP prints as plain text do not take part in that assignment either (`position_matches_top` counts only linked ones): letting them would add about 1,400 positions at 620 TOPs [measured 2026-12-23], a change of its own because a replay would not make it.
 
 **Why:** A TOP that only voted on putting an item on the agenda is shown as dealing with its Drucksachen, and Politikfelder follow them.
 
 **Effort:** M
 **Priority:** P2
-**Depends on:** vote PR C; best with "Printed Drucksachen are read only from links", which also moves `agenda_item_documents`
+**Depends on:** vote PR C
 
-### Printed Drucksachen are read only from links
+### Drucksachen printed inside a Rede under a TOP are not read
 
-**What:** `validate_dip_protocol.extract_drucksachen` reads a TOP's Drucksachen only from `<a>` elements. All 481 WP 18/19 files and 119 of the 214 WP 20 files (20/1 to 20/116, plus 20/139, 20/201 and 20/212) print them as plain text in `T_Drs` paragraphs: 20/11 prints 10 under its TOPs. So these sittings have `xml_drucksache_count` 0 and no `agenda_item_documents` row with `source = xml`, and their vote links rest on DIP Vorgang positions and titles alone (all 174 `basis = drucksache_xml` links are in WP 20 from 20/120 on, 82, and in WP 21, 92). Read the numbers from `T_Drs` text as well, behind the host filter, then count how many TOP Drucksachen and vote links it adds and check them. A rule change moves `agenda_item_documents` and possibly `agenda_item_votes`, so it goes with or after vote PR C and its review.
+**What:** `validate_dip_protocol.top_drucksachen` reads the lines "Drucksache(n) <number>" that stand directly under a TOP. The same line inside a `<rede>` is left out, because a Rede can also quote a Drucksache of another item. 39 TOPs of the 813 held sittings print such a line only inside a Rede [measured 2026-12-23]. Three votes stay without a TOP for it: 298 (18/47), 450 (18/212) and 490 (19/4), where the XML puts the heading of the vote's own TOP inside another TOP's last Rede. Fix: tell a heading the chair calls inside a Rede from a quotation (the paragraph follows a chair marker and has a `T` class), then measure which TOPs and votes move. The heading belongs to a TOP the XML does not open, so the TOP may have to be split first.
 
-**Why:** The XML holds the TOP-to-Drucksache link the store leaves out for 600 sittings. DIP covers much of it (2,918 of the 5,010 WP 18 and 19 TOPs, 58%, have a Vorgang link), but not where DIP assigns no position. Found by T4 step 2 (2026-11-18). It predates T4 and hits kept and restored sittings alike.
+**Why:** Three votes have a plain TOP and no link, and 39 TOPs lack their Drucksachen.
 
-**Votes with an obvious TOP and none linked (vote PR C, 2026-11-21).** The plan's second reviewer found about 25 of the 60 votes still without a TOP after PR C1 that have one plainly, from the chair's call: 346–351 (18/115, TOP 13 and TOP 18), 417 and 418 (18/190), 282 (18/42, TOP IV), 298 (18/47), 630 and 631 (19/126), 648 and 650 (19/137), 490 (19/4), 767–770 (20/28), 780 (20/42), 800 (20/54), 840 (20/97), 814 (20/66). None is a wrong link; each is a missing one, mostly where WP 18/19 print Drucksachen as plain text. Reading `T_Drs` text should link most; each new link needs its own review rows (`scripts/vote_link_review.py`, then `--entries`). Also a known gap of step 2: when two headingless sections name a vote's Drucksache, it does not fire and the vote stays on the joint debate TOP as a plain `match` the release gate does not see (none on the store).
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
 
-**Effort:** M (human ~1 day / CC ~1 h, plus the re-measure)
+### Printed Drucksachen of a TOP that shares another TOP's XML element
+
+**What:** Where the XML puts several TOPs into one `<tagesordnungspunkt>` element, `validate_dip_protocol.top_drucksachen` gives every printed number to that element's TOP, as the Reden already are. In 19/143, TOP 12 with its 8 Reden and its Drucksachen sits in the element of TOP 27. In WP 18 to 20, outside the Einzelplan sections, 239 printed numbers (188 lines, 48 TOPs) follow a chair call of another TOP [measured 2026-12-23]. For one of them the called TOP has an element of its own: 19/9273 in 19/98 (called as Zusatzpunkt 9, printed under TOP 29). docs/data-methods.md states the limit. Fix: split such an element at the chair's call, which would move the Reden as well, so measure Reden, Drucksachen and vote links together.
+
+**Why:** The Dossier shows Drucksachen and Reden of one TOP under another.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
+
+### A Drucksache cited only in part gives the Politikfeld while the other numbers are not fetched
+
+**What:** `politikfelder._vorgaenge_of_numbers` lets a number cited in part ("18/11472 Nr. 1.3") bring in Vorgänge of its own only when no other number names any (`... or ranked` in the last tier). It does not tell "names none" from "not known": when the TOP's other numbers are not in the DIP cache yet, or one of them names more than `MAX_NUMBER_FANOUT` (10) Vorgänge, the paper cited in part gives the Politikfeld with source `drucksache`. The TOP then does not say `not_fetched`, and docs/data-methods.md's rule does not hold for it.
+
+**Context:** With the full cache this happens nowhere: of 484 TOPs with a number cited in part, none takes its field this way [replay of 813 sittings, 2026-12-23]. With a cache that lacks the new numbers it happens at 18/176 TOP 33 and 18/46 TOP 33, and it corrects itself once the numbers are fetched. Fix: use the fallback only when every number cited whole is resolved and names no Vorgang; otherwise return no ids. Test to add: `test_a_paper_cited_in_part_waits_for_an_unfetched_whole_number`.
+
+**Why:** Between a parser update and the next fetch, a TOP can show a Politikfeld of a bill that is not on it.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### DIP's number lookup also returns the Vorgänge of the Plenarprotokoll with that number
+
+**What:** `validate_dip_protocol.resolve_dokumentnummer` asks `/vorgang?f.dokumentnummer=<number>` without `f.dokumentart`. DIP then matches the Plenarprotokoll of that number too, so Drucksache 18/180 also gets the Vorgänge of sitting 18/180. The Politikfelder and "Worum es geht" read those answers from `data/dip-vorgang-cache.json`.
+
+**Evidence [measured 2026-12-23, offline]:** The staged bulk positions (`data/dip-bulk/wp18` to `wp21`, read with `prefetch_dip_bulk.staged_positions`; keep `herausgeber = BT`, group `vorgang_id` by `dokumentnummer`) name each number's Vorgänge independently.
+- Every number above its Wahlperiode's highest sitting number that is staged (4,143) equals DIP's answer. Every one that is also a sitting number gets extra Vorgänge from DIP.
+- The reference store's cache holds 37 such numbers with 2,230 extra Vorgänge; 2,216 of them are named in the report of the sitting with that number. The numbers: 18/7, 18/71, 18/72, 18/180, 19/12, 19/19, 19/20, 19/21, 19/22, 19/24, 19/25, 19/41, 19/93, 19/103, 19/174, 19/175, 19/176, 19/178, 19/182, 19/193, 19/206, 19/236, 20/15, 20/32, 20/78, 20/84, 20/89, 20/93, 20/127, 20/128, 20/188, 20/197, 20/199, 21/2, 21/6, 21/16, 21/100.
+- Without the extras, on the store before the printed Drucksachen: the Politikfelder change for votes 490 (19/4), 495 (19/5), 746 (19/234) and 759 (20/7), and for 21/1 TOP 5 and 21/108 TOP 32. Seven more votes keep their Politikfelder and take them from their own Drucksache instead of the TOP (247, 248, 487, 491, 494, 756, 757). 15 votes gain a "Worum es geht" (`votes.context_state` none → resolved): 247, 248, 487, 490, 491, 492, 493, 494, 495, 501, 581, 746, 756, 757, 759. Vote 251 gains a second Vorgang.
+
+**Fix:** Ask for Drucksachen only. Whether `/vorgang` takes `f.dokumentart` is not checked against DIP; otherwise drop the Vorgänge whose only document of that number is a Plenarprotokoll. Repair the 37 cached answers as well: a number already resolved is never asked again.
+
+**Why:** Four votes and two TOPs show a wrong or no Politikfeld, and 15 votes lack a description DIP has.
+
+**Effort:** S
 **Priority:** P2
-**Depends on:** vote PR C ("Check that vote links are right")
+**Depends on:** None
+
+### A heading line that holds only a Drucksache number is not read
+
+**What:** 19/23, Tagesordnungspunkt 9, prints "– 19/1196 –" in two `T_NaS` lines without the word "Drucksache". `validate_dip_protocol.top_drucksachen` reads only lines that start with it (`_PRINTED_LINE_RE`), so 19/1196 has no row with `source = xml` there. Found 2026-12-23 by the ship review; no other sitting was searched for the form.
+
+**Why:** The TOP misses a Drucksache the Protokoll prints.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Three Protokoll links name two Drucksachen and open one
+
+**What:** The XML puts two numbers into one link: 21/24 ("21/1064 und 21/1061", opens 21/1064), 21/25 ("21/1012 21/1060", opens 21/1012) and 20/176 ("20/9522 20/11710", opens 20/9522). `validate_dip_protocol.extract_drucksachen` stores both numbers with that one address, so 21/1061, 21/1060 and 20/11710 also carry the address of the other paper. Found 2026-12-23 while the printed Drucksachen were read; it predates that change. Fix: keep an address only for the number it names, and drop it for the other.
+
+Not checked for misprints: seven numbers of WP 17, which the bulk files do not hold: 17/4307, 17/4308, 17/9000, 17/12050, 17/12665, 17/13674 and 17/14325.
+
+**Why:** A reader who follows such a link can land on another paper.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### A Tagesordnungspunkt with hundreds of Drucksachen shows them all at once
+
+**What:** The Dossier prints every Drucksache of a TOP as a chip. The longest list, in 19/236, has 265 and is about 4,400 px tall at 375 px; it does not overflow sideways [measured 2026-12-23, after the printed Drucksachen were read]. Fold a long list behind a line that gives its count.
+
+**Why:** On a phone the reader scrolls five screens to get past it.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None; fits with step 6 (Dossiers) of `docs/plans/render-layer-and-order.md`
+
+### A page link for Drucksachen the protocol prints without one
+
+**What:** A Drucksache read from plain text is stored with `url` empty, so a Dossier shows its number as text unless DIP gives the document. The address follows from the number: `https://dserver.bundestag.de/btd/<WP>/<first three digits of the five-digit number>/<WP><five-digit number>.pdf`. That pattern matched all 142,208 addresses DIP gives, 149 of them with a page anchor added [measured 2026-12-23]. Decide whether a derived address may be stored, and how a reader tells it from one a source printed; a misprinted number would link the wrong file (docs/source-errors.md E19).
+
+**Why:** Most TOPs of WP 18 and 19 now name their Drucksachen, and the reader cannot open the ones DIP does not hold there.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** Owner decision on derived addresses
 
 ### A debate marker paragraph's own words are dropped for the Redner
 
@@ -2163,7 +2252,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Context:**
 - **18/30 item 11:** the heading, the Politikfelder of the EUFOR RCA debate (Außenpolitik, Verteidigung) and roll-call vote 261 go to the part that ends with `ID1803004900`. The Geschäftsbereich Arbeit und Soziales begins with `ID1803005000`, the next one with `ID1803005900`. Do not fetch 18/30 again before the split: the DIP positions its heading then matches would file all 33 Reden under Außenpolitik and Verteidigung.
 - **Others:** a search for sections in which the chair goes on to another item before a later `<rede>` finds 39 (2026-12-23). Among them are 18/29 item 2 (Tagesordnungspunkt 4, then Einzelplan 14), 18/26 item 15 (Tagesordnungspunkt 13, then 14) and the budget weeks that print a whole day in one section (18/42 item 3, 60 `<rede>`). Some of the 39 are no case: in 20/42, 20/120, 20/24, 21/23, 21/93 and 21/113 a Redner names the Einzelplan in a Rede. Each needs reading.
-- **18/60 Tagesordnungspunkt 15, the reverse case:** its two parts stand in two sections. Item 20 (top-id "Tagesordnungspunkt 15") prints only part a) and has no Rede. Part b) (18/1620, "Lkw-Maut nachhaltig und ökologisch ausrichten") and the debate, 5 Reden from `ID1806009700`, stand in item 3 under the top-id "Tagesordnungspunkt 5". The Inhaltsverzeichnis lists both parts under 15. Join the two, and add the misfiling to E20 in `docs/source-errors.md`.
+- **18/60 Tagesordnungspunkt 15, the reverse case:** its two parts stand in two sections. Item 20 (top-id "Tagesordnungspunkt 15") prints only part a) and has no Rede. Part b) (18/1620, "Lkw-Maut nachhaltig und ökologisch ausrichten") and the debate, 5 Reden from `ID1806009700`, stand in item 3 under the top-id "Tagesordnungspunkt 5". The Inhaltsverzeichnis lists both parts under 15. Join the two, and add the misfiling to E23 in `docs/source-errors.md`.
 - `adopt_opening_debate` and `adopt_reden_outside_tops` in `scripts/validate_dip_protocol.py` already make Tagesordnungspunkte the XML lacks, marked `top_source`. A split moves `item_index` for the items after it, so check `replay_top_map` and the reviewed vote links of the sitting.
 
 **Effort:** L
@@ -2222,7 +2311,7 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 10. **Conditions without a test.** Each can go without a failing test, and none changes a heading of the 813 files: `klasse` "T" for the call and the check for the speaker marker in `_opening_lines`; `T_Drs` and the start of the line for a Wahl in `heading_lines`; `T_` instead of `T` in `_printed_lines` (this one would put the chair's calls of 2,074 Tagesordnungspunkte into `heading_paragraphs`); `.match` for `_BERATUNG_RE` in `scripts/politikfelder.py`.
 11. **"Readable Tagesordnungspunkt titles on the Dossier" describes version 1.** Its first two context points say that `heading_paragraphs` holds only `T_` paragraphs that stand directly in the TOP and that `heading` leaves out the deeper classes. Since version 2 the list also holds `<top-titel>` (18/1, 18/2) and the opening lines of the first `<rede>` (19/1, 19/9, 19/19), and 16 headings come from the deeper classes or a `T_Drs` line. `claude/top-titles-page` edits the same lines, so correct them once it is merged (`docs/project-documentation.md` has the current text).
 
-**Why:** Found while the lost headings were read (docs/source-errors.md, E20). Point 3 moves stored characters, and 8 and 9 can give a wrong Politikfeld or heading on a sitting not yet seen; the others are wording, missing context, tests or unused code.
+**Why:** Found while the lost headings were read (docs/source-errors.md, E23). Point 3 moves stored characters, and 8 and 9 can give a wrong Politikfeld or heading on a sitting not yet seen; the others are wording, missing context, tests or unused code.
 
 **Effort:** S each
 **Priority:** P3
@@ -3361,6 +3450,8 @@ Done when the chart and the recipe give the same numbers on the same release, an
 
 **Coverage to measure again:** on that store, tagged TOPs hold 91.8, 95.5, 94.5 and 95.2 % of the Reden characters of WP 18 to 21. **Measure this and the figures above again once the two changes to the Politikfeld tags that were in progress on 2026-12-23 are merged: one adds tags to TOPs without one, the other removes some.** No code or published text holds these numbers.
 
+**Measured with the first of the two (2026-12-23):** with the tags of the printed Drucksachen ("Printed Drucksachen are read only from links", see Completed) tagged TOPs hold 96.1, 97.4, 96.3 and 95.4 %. Wirtschaft & Finanzen from 20/2024 to 20/2025 goes from 34.5 to 41.3 % counted fully and from 23.9 to 20.2 % split. The median distance (0.4), both 90th percentiles (2.3 and 1.0) and the up to 12 points stay; the largest distance without the three is 4.9 (still Gruppe Die Linke, 20/2024). Open: the same after the second change.
+
 **Left by the ship of recipe r7 (2026-12-23), P3, S:**
 1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
 2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
@@ -3606,6 +3697,16 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 
 **Effort:** M
 **Priority:** P3
+**Depends on:** None
+
+### A stale report without its XML can stop a replay with the wrong message
+
+**What:** In `build_site.reparse_cached_xml`, the branch for a report whose XML is not cached calls `place_cached_votes`, which skips a reviewed vote link that no longer fits, and then `dip.restate_unmatched_votes`, which does not skip it. A report from before the last parser change, with no cached XML, a listed vote whose details were never fetched and a reviewed drop on that vote would stop the replay with `ReviewedVoteLinksError` instead of the sentence that the XML is missing. Found 2026-12-23 by the coverage audit of the ship run; main was strict there before too, and no held report reaches it. Fix: pass the same "skip what does not fit" choice to `restate_unmatched_votes`, with a test in `tests/test_vote_links.py`.
+
+**Why:** The message would send the operator to the review list although a missing file is the cause.
+
+**Effort:** S
+**Priority:** P4
 **Depends on:** None
 
 ## Architektur
@@ -4098,7 +4199,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
-- A TOP heading printed only in other paragraph classes is empty: 2026-12-23, branch `claude/lost-headings`. 27 Tagesordnungspunkte get the heading the Protokoll prints and three that showed only their Zusatzpunkt get their own (`docs/source-errors.md`, E20). Vote 261 gains its Tagesordnungspunkt, and 18/30 item 11 goes from Gesundheit to `untagged`. Two results move with it and belong in the PR: recipe r7 for 2014 in Wahlperiode 18 (whole Plenum: Gesundheit 4.8 to 3.9 %, shared 3.8 to 2.8 %, `untagged` 11.9 to 12.8 %; 14 rows) and the fact `laengste-debatte` of 2018-W04, withheld as `below_floor` instead of `no_topic` and shown neither before nor after. Corrections to the entry: 18/1 TOP 6 is "Wahl der Stellvertreter des Präsidenten", not "Nationalhymne", and 18/2 Zusatzpunkte 1 and 2 have headings. What it leaves open: "Split a section that holds several debates", "Fetch nine sittings again, whose new headings match DIP positions", "Join the openers that filled TOP headings leave out" and "TOP headings: small points the fix of 2026-12-23 leaves open".
+- A TOP heading printed only in other paragraph classes is empty: 2026-12-23, branch `claude/lost-headings`. 27 Tagesordnungspunkte get the heading the Protokoll prints and three that showed only their Zusatzpunkt get their own (`docs/source-errors.md`, E23). Vote 261 gains its Tagesordnungspunkt, and 18/30 item 11 goes from Gesundheit to `untagged`. Two results move with it and belong in the PR: recipe r7 for 2014 in Wahlperiode 18 (whole Plenum: Gesundheit 4.8 to 3.9 %, shared 3.8 to 2.8 %, `untagged` 11.9 to 12.8 %; 14 rows) and the fact `laengste-debatte` of 2018-W04, withheld as `below_floor` instead of `no_topic` and shown neither before nor after. Corrections to the entry: 18/1 TOP 6 is "Wahl der Stellvertreter des Präsidenten", not "Nationalhymne", and 18/2 Zusatzpunkte 1 and 2 have headings. What it leaves open: "Split a section that holds several debates", "Fetch nine sittings again, whose new headings match DIP positions", "Join the openers that filled TOP headings leave out" and "TOP headings: small points the fix of 2026-12-23 leaves open".
+- Printed Drucksachen are read only from links: v0.49.31.0, 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - "What the ship review of the Puls radar cut notes left (2026-12-18)", items 1 and 3: v0.49.21.0, 2026-12-23, branch `claude/radar-after-cut-dd03c9`. A DIP call after a cut is left out of the radar's trace only where a later printed Tagesordnungspunkt prints its whole title, or a like title and a Drucksache of its decision (`render_html._prints_position`). The reference store's result stays: 604 calls kept, 1 left out (19/55). What the rule still gets wrong is under (7) and (8) of that entry.
 - Check the totals job, the processing record and the host's own logs against the real Uberspace account: v0.49.20.0, 2026-12-22, branch `claude/pensive-sammet-3a162e`. What is left before the first upload is under "Site hosting plan".
 - A `turns` edit escapes the release cap and the data changelog: v0.49.16.0 (PR #314), 2026-12-19, branch `claude/release-readings-595eba`. The manifest lists each nested Rede that counts (`withheld_nested_reden`, export format 40), and the run summary, `CHANGES.md` and `changes.json` name each that newly or no longer counts. Owner decision: listed, not capped (ADR 0005, "Releases").

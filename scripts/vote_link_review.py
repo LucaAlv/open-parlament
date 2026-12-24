@@ -44,7 +44,7 @@ a sheet: every row's five verdict columns become one entry, with the TOP's
 heading start and first page read from the store, merged into the file by key.
 It refuses a row without a verdict and a row whose key the file holds with
 another verdict, so no verdict is overwritten silently. ``SOURCE`` is
-``sheet YYYY-MM-DD``, ``plan vote-pr-c`` or ``source-errors E20``; the option repeats.
+``sheet YYYY-MM-DD``, ``plan vote-pr-c`` or ``source-errors E23``; the option repeats.
 
     python3 scripts/vote_link_review.py --output-dir .context/site \
         --entries docs/plans/vote-links-review.tsv "sheet 2026-11-21"
@@ -317,6 +317,8 @@ def _strata_counts(rows: Iterable[Mapping[str, str]]) -> dict[str, int]:
 VERDICT_COLUMNS = {"verdict": "verdict", "pattern": "pattern", "action": "action", "evidence": "evidence", "reviewer": "reviewer"}
 #: The columns ``--entries`` reads from a filled sheet.
 ENTRY_COLUMNS = ("protocol", "vote_id", "top_id", "top_occurrence", *VERDICT_COLUMNS)
+#: A column a filled sheet may add: the note of a ``drop`` or ``flag``, which the vote page shows and neither goes without.
+NOTE_COLUMN = "note"
 
 
 def build_sheet(output_dir: Path, seed: int, sample_vorgang: int, sample_xml: int,
@@ -409,14 +411,15 @@ def _verdict_cells(entry: reviewed.Entry | None) -> dict[str, str]:
 
 def read_filled_sheet(path: Path) -> list[dict[str, str]]:
     """The rows of a filled sheet (``#`` lines skipped), each with the
-    ``ENTRY_COLUMNS``, whitespace collapsed."""
+    ``ENTRY_COLUMNS`` and its note ("" without that column), whitespace collapsed."""
     try:
         with path.open(encoding="utf-8", newline="") as handle:
             reader = csv.DictReader((line for line in handle if not line.startswith("#")), delimiter="\t")
             missing = [column for column in ENTRY_COLUMNS if column not in (reader.fieldnames or [])]
             if missing:
                 raise ReviewInputError(f"{path} lacks the column(s) {', '.join(missing)}")
-            return [{column: _cell(row[column]) for column in ENTRY_COLUMNS} for row in reader]
+            return [{**{column: _cell(row[column]) for column in ENTRY_COLUMNS}, NOTE_COLUMN: _cell(row.get(NOTE_COLUMN))}
+                    for row in reader]
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
         raise ReviewInputError(f"the sheet {path} cannot be read: {exc}") from exc
 
@@ -441,7 +444,7 @@ def sheet_entries(rows: Iterable[Mapping[str, str]], source: str, sittings: Mapp
         raw.append({"protocol": row["protocol"], "vote_id": row["vote_id"], "top_id": row["top_id"],
                     "top_occurrence": int(row["top_occurrence"]), "heading_starts": reviewed.heading_start(heading),
                     "page_start": page, "verdict": row["verdict"], "pattern": row["pattern"], "action": row["action"],
-                    "note": "", "evidence": row["evidence"], "reviewer": row["reviewer"], "source": source})
+                    "note": row[NOTE_COLUMN], "evidence": row["evidence"], "reviewer": row["reviewer"], "source": source})
     try:
         return reviewed.check({"entries": raw}, where)
     except reviewed.ReviewedVoteLinksError as exc:
@@ -569,7 +572,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, help="the TSV to write (not with --entries)")
     parser.add_argument("--entries", nargs=2, action="append", default=[], metavar=("SHEET", "SOURCE"),
                         help="merge a filled sheet's verdicts into the entries file instead of writing a sheet; "
-                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c' or 'source-errors E20' (repeatable)")
+                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c' or 'source-errors E23' (repeatable)")
     parser.add_argument("--fixture", type=Path, metavar="OUT",
                         help="write the oracle fixture of every sitting the entries file names to OUT instead of a sheet")
     parser.add_argument("--entries-file", type=Path, default=reviewed.PATH,
