@@ -2427,6 +2427,11 @@ class SittingWeekComparisonTests(unittest.TestCase):
         )
         self.assertNotIn("Aufmerksamkeitsranking", markup)
 
+    # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=render_sources_page
+    def test_sources_page_says_twice_that_printed_drucksachen_count(self) -> None:
+        markup = build_site.render_sources_page([], features=default_selection())
+        self.assertEqual(markup.count("unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind"), 2)
+
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
         sources = build_site.render_sources_page([], features=default_selection())
