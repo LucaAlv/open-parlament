@@ -32,7 +32,7 @@ import protocol_cut
 import vote_links
 import validate_dip_protocol as dip
 from _page import Page
-from _support import FIXTURES
+from _support import FIXTURES, ROOT
 from _votes_fixture import vote_summary
 
 LEGEND = "Ja = Antrag ablehnen · Nein = Antrag annehmen"
@@ -42,7 +42,7 @@ EXCERPT_906 = (
 )
 PROTOCOL_XML = (FIXTURES / "vote_interpretation_protocol.xml").read_text(encoding="utf-8")
 VOTES = json.loads((FIXTURES / "vote_interpretation_votes.json").read_text(encoding="utf-8"))
-DIP_OUTCOMES = json.loads((FIXTURES / "dip_vote_outcomes.json").read_text(encoding="utf-8"))
+DIP_OUTCOMES = json.loads((ROOT / "tests/fixtures/dip_vote_outcomes.json").read_text(encoding="utf-8"))
 INTERPRETATION_KEYS = (
     "inverted", "inversion_source", "inversion_excerpt", "procedure_type",
     "result_raw", "result_source", "result_scope",
