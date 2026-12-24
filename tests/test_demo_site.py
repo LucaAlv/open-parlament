@@ -23,6 +23,7 @@ import reviewed_units
 import render_html as pulse_html
 import speech_kinds
 from features import EnrichmentSelection
+from render.pages import datenschutz
 
 
 # A complete operator file's values, flattened as load_operator returns them.
@@ -175,7 +176,7 @@ class LegalPagesTests(unittest.TestCase):
         self.assertIn('id="lizenz"', pages["sources.html"])
         self.assertIn("BT-PlPr.", pages["sources.html"])
 
-    # Value: protects=a half-filled supervisory authority renders the given value and the marked placeholder for the missing half, and a complete one renders one link; fails_when=a missing name or url renders blank, unmarked or as a dead link; why_new=the half-filled branch of _operator_authority had no row; seam=_operator_authority and render_datenschutz_page; no_claim=page wording around it
+    # Value: protects=a half-filled supervisory authority renders the given value and the marked placeholder for the missing half, and a complete one renders one link; fails_when=a missing name or url renders blank, unmarked or as a dead link; why_new=the half-filled branch had no row; seam=datenschutz.page; no_claim=page wording around it
     def test_a_half_filled_supervisory_authority_marks_the_missing_half(self) -> None:
         name, url = "supervisory_authority.name", "supervisory_authority.url"
         marker = '<span data-operator-missing="%s">Angabe folgt.</span>'
@@ -186,20 +187,19 @@ class LegalPagesTests(unittest.TestCase):
         )
         for label, operator, expected in rows:
             with self.subTest(label):
-                self.assertEqual(site._operator_authority(operator), expected)
-                self.assertIn(f"{expected}.", site.render_datenschutz_page(operator, data_base_url=None))
+                self.assertIn(f"{expected}.", datenschutz.page(operator, data_base_url=None))
 
-    # Value: protects=the Datenschutz page names the download host for an absolute and a protocol-relative --data-base-url, and none for a site path; fails_when=a "//host/" base, whose downloads leave the site, is treated as same-server; why_new=red-team review of this branch; seam=render_datenschutz_page; no_claim=the Daten page links
+    # Value: protects=the Datenschutz page names the download host for an absolute and a protocol-relative --data-base-url, and none for a site path; fails_when=a "//host/" base, whose downloads leave the site, is treated as same-server; why_new=red-team review of this branch; seam=datenschutz.page; no_claim=the Daten page links
     def test_datenschutz_names_the_download_host_of_a_remote_base(self) -> None:
         for base, host in (("https://cdn.example.net/x/", "cdn.example.net"), ("//cdn.example.net/x/", "cdn.example.net"), ("data/exports/", None)):
             with self.subTest(base=base):
-                page = site.render_datenschutz_page(None, data_base_url=base)
+                page = datenschutz.page(None, data_base_url=base)
                 if host:
                     self.assertIn(f"Die Datendownloads der Seite „Daten“ liegen auf {host};", page)
                 else:
                     self.assertNotIn("Die Datendownloads der Seite", page)
 
-    # Value: protects=the legal pages attribute personal data to the source that supplies it, state the legal bases, recipients, Art. 21 route and sessionStorage/TDDDG basis (the settings hold in the tab and in a copy of it), and do not promise the licence file inside every single download; fails_when=roll-call results are credited to abgeordnetenwatch.de again, a legal-basis, recipient, Art. 21 or TDDDG sentence is dropped, the page says localStorage again, or sources.html says LICENSE-DATA.md comes with each download; why_new=red-team review of this branch, owner decisions D1 A and D2 A; seam=render_datenschutz_page, render_sources_page; no_claim=legal sufficiency
+    # Value: protects=the legal pages attribute personal data to the source that supplies it, state the legal bases, recipients, Art. 21 route and sessionStorage/TDDDG basis (the settings hold in the tab and in a copy of it), and do not promise the licence file inside every single download; fails_when=roll-call results are credited to abgeordnetenwatch.de again, a legal-basis, recipient, Art. 21 or TDDDG sentence is dropped, the page says localStorage again, or sources.html says LICENSE-DATA.md comes with each download; why_new=red-team review of this branch, owner decisions D1 A and D2 A; seam=datenschutz.page, render_sources_page; no_claim=legal sufficiency
     def test_legal_pages_name_sources_and_the_licence_file_accurately(self) -> None:
         persons = self.pages["datenschutz.html"].split("<h2>Personen in den Daten</h2>")[1].split("</section>")[0]
         self.assertIn("namentlicher Abstimmungen auf bundestag.de", persons)
@@ -221,9 +221,9 @@ class LegalPagesTests(unittest.TestCase):
         self.assertIn("in dem Sie den Schalter betätigt haben, oder in einer Kopie dieses Tabs, jeweils solange der Tab geöffnet ist", storage)
         self.assertNotIn("localStorage", self.pages["datenschutz.html"])
 
-    # Value: protects=the Datenschutz page tells visitors what the access log holds, when it is deleted and what is kept of it; fails_when=the log, the seven days, the shortened address, the daily totals or the legal basis goes unsaid, or the host's own logs are passed off as this one; why_new=the access log is switched on at the host (decision 2026-12-19) and scripts/visit_totals.py counts from it; seam=render_datenschutz_page; no_claim=legal sufficiency, or that the host works as its manual says
+    # Value: protects=the Datenschutz page tells visitors what the access log holds, when it is deleted and what is kept of it; fails_when=the log, the seven days, the shortened address, the daily totals or the legal basis goes unsaid, or the host's own logs are passed off as this one; why_new=the access log is switched on at the host (decision 2026-12-19) and scripts/visit_totals.py counts from it; seam=datenschutz.page; no_claim=legal sufficiency, or that the host works as its manual says
     def test_datenschutz_describes_the_access_log_and_its_totals(self) -> None:
-        page = site.render_datenschutz_page({**COMPLETE_OPERATOR, "hosting.log_retention": "14 Tage"}, data_base_url=None)
+        page = datenschutz.page({**COMPLETE_OPERATOR, "hosting.log_retention": "14 Tage"}, data_base_url=None)
         logs = page.split("<h2>Hosting und Server-Logs</h2>")[1].split("</section>")[0]
         for needle in ("Zugriffsprotokoll", "gekürzte IP-Adresse", "nach sieben Tagen gelöscht", "Tagessummen", "wie oft jede Seite aufgerufen wurde",
                        "weder die IP-Adressen der Besucher noch Browserangaben", "so, wie sie eingegeben wurde", "Art. 6 Abs. 1 lit. f DSGVO", "eigene Server-Logs speichert: 14 Tage."):
@@ -256,7 +256,7 @@ class LegalPagesTests(unittest.TestCase):
         # A key passed as a literal to the storage API, outside the shared "const key" form.
         used |= set(re.findall(r"(?:getItem|setItem|removeItem)\(\s*[\"']([^\"']+)[\"']", scripts))
         self.assertEqual(scripts.count("sessionStorage"), scripts.count("window.sessionStorage"))
-        named = {key for key, _ in site.DATENSCHUTZ_STORAGE_KEYS}
+        named = {key for key, _ in datenschutz.STORAGE_KEYS}
         self.assertEqual(used, named)
         for key in named:
             self.assertIn(f"<code>{key}</code>", self.pages["datenschutz.html"])
@@ -282,7 +282,7 @@ class LegalPagesTests(unittest.TestCase):
                 self.assertNotIn(word, source)
             if path.suffix == ".js":
                 self.assertLessEqual(storage_keys(source), named)
-        self.assertEqual(loaded, set(site.DATENSCHUTZ_LOADED_HOSTS))
+        self.assertEqual(loaded, set(datenschutz.LOADED_HOSTS))
 
     def test_a_storage_key_that_cannot_be_read_fails(self) -> None:
         self.assertEqual(
