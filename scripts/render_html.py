@@ -554,6 +554,12 @@ VOTE_RESULT_BADGE_CSS = """
     /* .member-votes summary is a fixed light-mode blue, about 2.2:1 on the dark panel. */
     :root[data-theme="dark"] .member-votes summary { color:var(--blue); }
     }
+    /* Browsers print no backgrounds by default: the filled pills print as outlines. */
+    @media print {
+    .vote-result { background:transparent; border:1px solid currentColor; padding:1px 7px; }
+    .vote-result-accepted { color:#0f766e; }
+    .vote-result-rejected { color:#b91c1c; }
+    }
 """
 
 
@@ -2449,6 +2455,15 @@ def strip_heading_boilerplate(heading: Any) -> str:
     return text
 
 
+def listed_label_and_title(item: dict[str, Any]) -> tuple[str, str]:
+    """The label and the title of an agenda item in a list. An item without a
+    heading (such as "Zur Geschäftsordnung") is titled by its label, which then
+    does not stand beside the title ("")."""
+    label = str(item.get("top_id") or "").strip()
+    heading = " ".join(str(item.get("heading") or "").split())
+    return (label, heading) if heading else ("", label or "Tagesordnungspunkt ohne Bezeichnung")
+
+
 def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | None:
     """What an agenda item is about, in reader's words, or None.
 
@@ -2786,6 +2801,7 @@ def week_topic_rows(
                         "href": f"{dossier_href}#top-{source_index(item.get('index'))}",
                         "datum": protocol.get("datum"),
                         "index": source_index(item.get("index")),
+                        "top_id": item.get("top_id"),
                     }
                 )
                 continue
@@ -2878,7 +2894,7 @@ def render_delta(value: float | None, unit: str = "%", digits: int = 1) -> str:
 
 
 #: The sparkline's accessible name, pointing to the table render_sparkline_table() builds.
-SPARKLINE_LABEL = ("Reden je Woche mit Sitzung als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
+SPARKLINE_LABEL = ("Reden je Woche mit Dossier als Säulen; die Werte stehen in der Tabelle „Verlauf als Tabelle“ "
                    "unter dem Diagramm.")
 
 
@@ -2934,10 +2950,10 @@ def render_sparkline_table(points: list[dict[str, Any]]) -> str:
             cells += (f'<td class="num">{esc(_sparkline_missing_cell(point))}</td>'
                       f'<td>{esc(", ".join(point["cut_sittings"]) or "–")}</td>')
         rows.append(f"<tr>{cells}</tr>")
-    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Sitzung", "Wochen mit Sitzung")})'
+    summary = f'Verlauf als Tabelle ({format_count(len(points), "Woche mit Dossier", "Wochen mit Dossier")})'
     return (f'<details class="spark-table"><summary>{esc(summary)}</summary>'
             '<div class="spark-table-scroll" tabindex="0" role="region" aria-label="Verlauf als Tabelle">'
-            f'<table aria-label="Reden je Woche mit Sitzung"><thead><tr>{head}</tr></thead>'
+            f'<table aria-label="Reden je Woche mit Dossier"><thead><tr>{head}</tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></details>')
 
 
@@ -3537,12 +3553,12 @@ def render_session_llm_summary(
     for item in visible_items:
         stats = stats_by_index[item["index"]]
         summary = item.get("llm_summary") or {}
+        label, title = listed_label_and_title(item)
+        jump = f'<a class="top-jump" href="#top-{esc(source_index(item.get("index")))}">{esc(label or title)}</a>'
+        head = f"{jump}<h3>{esc(short(title, 120))}</h3>" if label else f"<h3>{jump}</h3>"
         rows.append(
             '<article class="session-summary-item">'
-            '<div class="session-summary-item-head">'
-            f'<a class="top-jump" href="#top-{esc(source_index(item.get("index")))}">{esc(item.get("top_id"))}</a>'
-            f"<h3>{esc(short(item.get('heading'), 120))}</h3>"
-            "</div>"
+            f'<div class="session-summary-item-head">{head}</div>'
             f"<p>{esc(summary.get('text'))}</p>"
             f'<div class="session-summary-sources">{render_receipts(item, stats, summary, pdf_url=pdf_url)}</div>'
             "</article>"
@@ -3718,19 +3734,21 @@ def render_html(
         speech_share = percent(stats["speech_count"], total_speeches)
         text_share = percent(stats["total_chars"], total_chars)
         normalized_heading = " ".join(str(item.get("heading") or "").split())
-        heading_topic = strip_heading_boilerplate(normalized_heading)
+        label, title = listed_label_and_title(item)
+        if normalized_heading:  # the row's tooltip has the whole heading, but no label
+            title = short(strip_heading_boilerplate(normalized_heading), 78)
         heading_title = f' title="{esc(normalized_heading)}"' if normalized_heading else ""
         attention_rows.append(
             '<a class="attention-row" href="#top-{index}"{heading_title}>'
-            '<span class="row-top">{top}</span>'
+            '{top}'
             '<span class="row-title">{title}</span>'
             '<span class="mini-bars" title="Türkis: Anteil an allen Reden dieser Sitzung. Ocker: Anteil am extrahierten Redetext."><i style="width:{speech_share:.2f}%"></i><b style="width:{text_share:.2f}%"></b></span>'
             '<span class="row-metric">{speeches} Reden · {speech_share_label} der Sitzung</span>'
             "</a>".format(
                 index=esc(source_index(item["index"])),
                 heading_title=heading_title,
-                top=esc(item.get("top_id")),
-                title=esc(short(heading_topic, 78)),
+                top=f'<span class="row-top">{esc(label)}</span>' if label else "",
+                title=esc(title),
                 speech_share=speech_share,
                 text_share=text_share,
                 speech_share_label=format_percent(speech_share),

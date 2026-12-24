@@ -237,16 +237,6 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Effort:** S
 **Priority:** P4
 
-### The project documentation names store schema 14 as the current one
-
-**What:** `docs/project-documentation.md`, in the paragraph on the offline render, says "A store from before the current schema (14) [...] is refused". `scripts/persist_store.py` has `SCHEMA_VERSION = 20`. Drop the number, or name the constant, so that it cannot go stale again.
-
-**Why:** A contributor who reads it takes a store of schema 14 to 19 for a current one. Found by the documentation audit of v0.49.31.0; it predates that release.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** None
-
 ### The export format stays the same when a column gets a new code
 
 **What:** `docs/project-documentation.md` says `export_format` is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all under `EXPORT_FORMAT = 41`. Formats 18 and 22 were bumped for a new code. Decide on one rule before the first release: bump for these changes too, or say in the document which changes need no bump.
@@ -255,6 +245,26 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 **Effort:** S
 **Priority:** P3
+**Depends on:** None
+
+### An online build does not notice a changed rule for vote outcomes
+
+**What:** `stale_causes` in `scripts/build_site.py` has no cause for the rule that decides a vote's outcome and `procedure_type`. An online build on an existing store therefore interprets only the votes of sittings it fetches or re-reads for another cause, and the others keep the outcome of the older rule. Give the rule a version in `validation_summary` and a cause of its own, as `HEADING_PARAGRAPHS_VERSION` has.
+
+**Why:** After v0.49.37.0, a store from before it can export the 25 votes without an outcome until it is replayed. `update_store.py` and `validate_store_gate.py` replay every report, so neither the daily update nor a release is affected; an online build by hand without `--offline --repersist` is. Found by Greptile on [PR 338](https://github.com/LucaAlv/open-parlament/pull/338); the rule had no version before that either.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### The Quellen page says Drucksache numbers come only from links
+
+**What:** the card "Drucksachen und PDFs" in `render_sources_page` (`scripts/build_site.py`) says "Dokumentnummern werden aus Protokoll-Links extrahiert und mit DIP-Positionen abgeglichen." Since v0.49.31.0 the numbers printed in an item's heading lines count as well, as the entry "Verknüpfte Dokumente" on the same page says. Write "Dokumentnummern werden aus den Links und den Überschriftszeilen des Protokolls gelesen und mit DIP-Positionen abgeglichen."
+
+**Why:** 19,219 of the 24,880 links between agenda items and Drucksachen that come from the protocol have no link in it (rebuild of 2026-12-24), so the card describes the smaller part. Found by the review of `claude/display-correctness`; the sentence predates that branch.
+
+**Effort:** S
+**Priority:** P2
 **Depends on:** None
 
 ### Withheld reasons are licensed as mixed source data
@@ -1531,7 +1541,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 1. ~~**Three changes have no test that fails without them.**~~ **Done 2026-12-17:** `top_source` (`ReplayTests`), `B` in `reviewed_units.XML_REDE_ID_RE` (`test_erase.py`) and `B` in `MADE_UP_REDE_ID_RE` (`test_listed_units.py`) each have one.
 2. **Wrong advice for a marker no rule reads.** `loose_marker_keys` raises a plain `ValueError`, so an offline repersist calls the file "not the Plenarprotokoll XML" and advises fetching it again, which returns the same XML. Give it an error class and fix text like `UnlistedLooseMarkerError`. No held sitting reaches it.
 3. ~~**Seven entry reasons name the wrong subject.**~~ **Done 2026-12-17:** the reasons say only "zur Geschäftsordnung" now.
-4. **The week radar prints an item's index as its TOP number** (`build_site.py`, "Tagesordnungspunkt {row['index']}" and "TOP {item['index']}"). It predates this change, which shifts the index in 19 more sittings. The radar shows only the newest week, and none of the 19 is in it. Print `top_id` instead.
+4. ~~**The week radar prints an item's index as its TOP number.**~~ **Done 2026-12-23** (branch `claude/display-correctness`): it prints `top_id`, the label of the linked card. All five ranked rows of that week named another number.
 5. **Orphan `person_bindings`.** An incremental repersist keeps the bindings of ids that no longer exist: the 360 shifted Fragestunde ids leave 360. No Beitrag changed its person in the replay.
 6. **Reviewed remarks leave no diagnostic.** `loose_remark` and `name_remark` turns (18/2, 19/177, 18/181, three in 19/114) are named only in `scripts/reviewed_units.json` and ADR 0004, while a `procedural` turn is kept in the report's diagnostics. A "remark" diagnostic for all of them would show a reader why Brinkhaus stands in the Inhaltsverzeichnis of 19/177 (22254A) and not in the data.
 7. **A second `<sitzungsverlauf>` is not checked.** `loose_marker_keys` reads only the first, so a speaker marker in a second one is neither read nor refused (Codex, with a made-up file). All 806 held sittings have one.
@@ -2266,7 +2276,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - **Non-ASCII digits.** `_document_number_order` and `period_sort_key` test `str.isdigit()`, which accepts digits such as "²", and then call `int()`, which fails on them. A record entry like "18/²0" would stop the render. `facts.wahlperiode` raises ValueError rather than FactsError on "²/1". No real number has such a digit.
 - **Print while filtered.** A page printed with one Wahlperiode chosen prints only that group, and only the count line („214 von 806 Sitzungen mit Dossier“) says so on paper. The print rule hides the buttons but keeps the filter's hiding rules. Decide whether print shows every group or names the chosen Wahlperiode (ship review of 2026-12-18).
 - **Demo builder and a malformed record.** `render_site` now loads the exclusion record itself. `scripts/build_demo_site.py` calls it without `coverage_exclusions_readable`, and `CoverageExclusionsError` is not in `PIPELINE_ERRORS`, so a malformed `data/coverage-exclusions.json` in a demo output directory ends in a traceback rather than the named error. The demo output holds no record today. Load the record once in the caller and pass it in, or catch the error in the demo builder (ship review of 2026-12-18).
-- **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white, and `.warn` keeps its light-mode `#8a4a00`.
+- **Dark mode on the cards.** The hairlines between agenda rows (`.top-preview li`, `#eef1f5`) stay near-white. ~~`.warn` keeps its light-mode `#8a4a00`.~~ Done 2026-12-23, with the „Öffnen“ button.
 - **Test hygiene.** `test_without_exclusions_the_page_is_silent_about_them` only bans two words. Two CSS tests match the stylesheet with regexes, and the browser check's print step covers what they miss. `PeriodOrderTests._protocol` is no longer used.
 - **Wording.** In `docs/project-documentation.md`, the `overview.html` row says the filter appears with "more than one" Wahlperiode. One Wahlperiode plus "unbekannt" also gets it.
 - **Outline contrast.** The light-mode button outline (#85878C) is 3.38:1 on `--paper` #f7f8fa. DESIGN.md gives slip-edge 3.59:1, on its own paper colour.
@@ -2280,17 +2290,22 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 ### Print, titles and Daten: what the display fixes of 2026-12-19 leave open
 
 **What:** Problems found while building and landing branch `claude/display-fixes-1e7847` (Daten's scroll regions, dark-theme printing, empty agenda headings, the cut list on paper). All predate it and none moves a figure.
-1. An agenda item with a label but no heading still has an empty title outside its card: the „Meiste Reden“ rows (`render_html.py`, `<span class="row-title">`, 419 rows on 181 sitting pages, with the label beside it), the session summary's `<h3>` (`top-jump` block; no page shows one today) and the Sitzungen cards' `<strong>` (`build_site.py`, `top_preview`). The item card's fallback (heading, else label) fits all three.
-2. Page-local dark rules still reach print on two pages (the votes archive left with the pilot, 2026-12-22): `.filter-bar input` and `.party-chip` on Abgeordnete, `.metrics div` on Sitzungen (`build_site.py`). The text is dark on white, but chip, tile and border colours differ from the light theme's print. The Personenseiten share `abgeordnete_styles()`, so its rule for `.field, .local-nav a, .source-link` reaches print there too, where it only makes the fill transparent. Wrap them all in `@media screen`, as `global_header_styles` does.
-3. The filled Angenommen/Abgelehnt pills (`render_html.VOTE_RESULT_BADGE_CSS`) are white text on a fill in both themes, so they vanish where the browser prints no backgrounds. A print rule could give them the outlined look of `.vote-result-derived`.
-4. Daten's code blocks (`.loslegen pre`) are cut off at the paper's edge; `white-space:pre-wrap` in its print block would wrap them.
-5. Daten's collapsed relationships table has no column headers, unlike the table above it (`build_site.render_daten_schema`).
+
+**Done (v0.49.38.0, 2026-12-24):** items 1 to 5. An agenda item without a heading is titled by its label in „Meiste Reden“, the session summary and the Sitzungen cards (`render_html.listed_label_and_title`); the page-local dark rules are for screens only; the Angenommen/Abgelehnt pills print as outlines; Daten's code blocks wrap in print, and its collapsed relationships table has column headers. Item 9 was already gone: `.period-filter` is hidden in print since v0.49.7.0, so its pressed button never reaches paper.
+
 6. Daten's `<summary>` elements show no disclosure marker, because `_daten_page_styles` sets `display:flex` on them.
 7. The Wochenradar's last fallback title „Tagesordnungspunkt <index>“ (`render_html.py`, `lead_title`) prints the item's position in the file, which reads like the Bundestag's own number.
 8. 11 agenda cards are titled „Geschaeftsordnung“, the spelling stored in the label. It stood in the eyebrow before and is now the `<h2>`. Check the source's spelling before changing the label or its display.
-9. The pressed Wahlperiode button on Sitzungen („Alle (N)“, `.period-filter button[aria-pressed="true"]` in `build_site.py`) is paper-coloured text on an ink fill, so it vanishes on paper like the pills in item 3, in either theme. It was the only text under 4.5:1 on white in the dark-theme print check of the votes archive, Abgeordnete and Sitzungen. An outlined look in print would fix it.
 10. Browsers without `::details-content` still print three closed lists as their summary line alone: the dossier's `.cut-list` (`render_html.py`), the Puls `.spark-table` and the Sitzungen page's `.excluded-sittings` (`build_site.py`). The comments there accept this as progressive enhancement; decide whether it stays so or a `beforeprint` handler should open them.
-11. Two vote pills on the sitting pages have too little contrast in the light theme, on screen and in print: white on the fill is 4.24:1 for „enthalten“ (`.vote-abstain`) and 3.69:1 for „nicht abgegeben“ (`.vote-absent`), under the 4.5:1 that text this size needs (`render_html.py`).
+11. Two vote pills on the sitting pages have too little contrast in the light theme, on screen and in print: white on the fill is 4.24:1 for „enthalten“ (`.vote-abstain`) and 3.69:1 for „nicht abgegeben“ (`.vote-absent`), under the 4.5:1 that text this size needs (`render_html.py`). In print this holds only when backgrounds are printed; without them see item 13.
+
+Found by the review of `claude/display-correctness` (2026-12-23). None prints a false figure or sentence; 12 to 14 predate that branch.
+
+12. A Rede under an agenda item without a heading is titled only „Tagesordnungspunkt“ on the Personenseiten: 4,439 rows on 1,043 pages, e.g. the Reden under „Einzelplan 10“ on 21/93. `render_abgeordnete_detail` (`build_site.py`) falls back to that word instead of the label, as `listed_label_and_title` does elsewhere. The query in `collect_abgeordnete` does not select `ai.top_id`; adding it also adds a field to `data/abgeordnete.json`.
+13. The four vote counts beside the result pill (`.vote-pill`: ja, nein, enthalten, nicht abgegeben, `render_html.py`) print pale grey, 2.3:1, where the browser prints no backgrounds, e.g. TOP 13 of 21/37. The print rule in `VOTE_RESULT_BADGE_CSS` covers only `.vote-result`; the counts could get the same outline.
+14. The badge „Aus Plenarprotokollen“ on puls.html is 1.55:1 in dark mode. The shared dark rule sets the text colour of `.feature-state` (`render_html.py`), but its light fill (`build_site.py`) has no dark rule.
+15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`build_site.py`).
+16. No test reads the label beside a heading in „Meiste Reden“ (`<span class="row-top">`, `render_html.py`). With it always empty, 7,877 of 8,296 rows would lose their label and 1,098 rendering tests still pass. One assertion on an item with a label and a heading would do, next to the row without a heading in `tests/test_render_html.py`.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
@@ -2304,14 +2319,14 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **Part 2 completed:** v0.49.27.0 (2026-12-23). The Abgeordnete list, the Gesetz pages, puls.html (header, Wochenvergleich, sparkline) and the Methodik say when Sitzungen without a Dossier are missing (`scripts/sitting_coverage.py`). The Fakten pages no longer exist.
 
-**What is left:** the start page ("KW 50/2026 · 3 Sitzungen erfasst") and the person pages ("21. Wahlperiode · 54 Reden") have the same gap and do not say so. Use the wording of `scripts/sitting_coverage.py`: the week's figures on the start page, the Wahlperiode's on a person page.
+**Part 3 completed:** v0.49.38.0 (2026-12-24). The start page's week line and the Personenseiten (a line below the tiles, for the Wahlperioden of the person) name the missing Sitzungen too. A week chosen with `--week` is called "Ausgewählte Woche: vor N Wochen" while a newer one has a Dossier. The sparkline says "Wochen mit Dossier" throughout, and the Wochenvergleich no longer speaks of "alle Sitzungstage" or of "kein gemeinsamer Sitzungstag" without "mit Dossier".
 
-**Found by /land on part 2, not fixed.** No default build of the reference store prints a wrong figure or a false sentence because of these:
-1. **`--week` on an older week, predates part 2.** `week_header_facts` never learns whether the shown week is the newest, so `--week 2026-24 --today 2026-12-22` prints "Nicht aktuell: letzte Woche mit Dossier vor 28 Wochen" although KW 50 has three Dossiers. The same sentence is printed for a week two to four weeks old.
-2. **"mit Sitzung" beside "mit Dossier" on the sparkline.** The note reads "Reden je Woche mit Sitzung, letzte 12 Wochen mit Dossier", and the table below it "Verlauf als Tabelle (12 Wochen mit Sitzung)" (`render_html.py`: `SPARKLINE_LABEL`, `render_sparkline_table`; `spark_note` in `render_week_comparison_section`). The approved wording changed only the second half of the note. The label becomes false once a week inside the plotted range has no Dossier at all, which the store does not have today. `tests/test_cut_protocols.py` pins the old text.
-3. **"Kein gemeinsamer Sitzungstag" and "Verlauf aller Sitzungstage"** can be false when a Sitzung of a compared week has no Dossier. "Gezählt sind nur Sitzungen mit Dossier." stands directly before the first.
-4. **Pinned or old inputs.** With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
-5. **Three test gaps.** Dropping `coverage` in `scripts/features/bills.py` or in `write_bill_pages` fails no test, and every Gesetz page would then print the short note. In the Wochenpuls note without a comparison week, `coverage.since(18)` in place of `coverage.week(current_week)` fails no test either: add a case with a gap outside the shown week. The Methodik's "no catalogue" case uses the empty `UNKNOWN`; no test has Dossiers without a catalogue, the state of a real build (checked by hand, the text is right).
+**What is left: pinned or old inputs** (found by /land on part 2). No default build of the reference store prints a wrong figure or a false sentence because of these. With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
+
+**Also seen on 2026-12-23, not fixed:** with an older `--week`, the head of puls.html still links that week's last Protokoll as "Neuestes Protokoll" (`build_site.py`). "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
+
+**Found by the review of `claude/display-correctness` (2026-12-23), not fixed.** No printed figure or sentence on the site is false because of these:
+1. **One sparkline note has no test.** When both compared weeks have the same Sitzungstage, the last `spark_note` in `render_week_comparison_section` (`build_site.py`) can go back to "Reden je Woche mit Sitzung" and no rendering test fails. Add the case to `test_wochenvergleich_claims_only_sitzungen_mit_dossier`.
 
 **Why:** CONTEXT.md "Sitzung mit Dossier": every count covers only Sitzungen mit Dossier, because the store is rebuilt only from Dossier entries (`rebuild_database_from_entries`).
 
@@ -2615,16 +2630,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Depends on:** A3 merged
 
 ## Design
-
-### Methodik page: unreadable source cards in dark mode, a label over its text
-
-Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on main too, measured in the demo build at 1280px.
-- In dark mode the `.source-card` boxes on `sources.html` print rgb(230, 237, 243) text on rgb(251, 252, 253).
-- In the list "Wie die Seite sie nutzt" the label "Tagesordnungspunkte" ends 12px inside its text column (`.method-list`).
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
 
 ### Fold `tests/_render_page.py` into `tests/_page.py`
 
@@ -3002,7 +3007,7 @@ Found while checking `claude/dossier-coverage-ec36d5` (2026-12-23); both are on 
     - G6: `validate_store_gate.persist_only` without `stamp=`, or with one taken after the roster is read;
     - G7: two sittings that fail since different days: an alert names only the one that is due, and each once (`tests/test_update_store.py`);
     - the 21 days before that alert may become 20;
-  - `test_listed_units.test_a_surname_group_of_a_thousand_units` has a limit of one second and failed once while the machine was busy.
+  - ~~`test_listed_units.test_a_surname_group_of_a_thousand_units` has a limit of one second and failed once while the machine was busy.~~ **Done 2026-12-23:** it measures CPU time.
 
 **Why:** The design doc's own constraint is "must stay current automatically"; a manual `scripts/publish_release.sh` is upkeep a solo maintainer will eventually miss. The user's explicit decision at the Final Gate keeps PR2 manual for now; this is the follow-up once that has been exercised a few times.
 
@@ -3433,8 +3438,7 @@ Done when the chart and the recipe give the same numbers on the same release, an
 **Left by the ship of recipe r7 (2026-12-23), P3, S:**
 1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
 2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
-3. *`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23. It passes alone and in the full run. Not caused by r7.
-4. *Two false statements in the docs, both older than r7* (found by the docs audit). `docs/project-documentation.md`, the paragraph "An offline render always reads the store", calls 14 the current store schema; it is 20 (`SCHEMA_VERSION` in `scripts/persist_store.py`). `README.md`, the paragraph "Every online build ends with a `[summary]`", says an excluded sitting is recorded with the reason `excluded`; the record needs one of the four codes in `EXCLUSION_REASONS` (`scripts/build_site.py`), as the README's description of `--exclusion-reason` says.
+3. ~~*`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23.~~ **Done 2026-12-23:** it measures CPU time, 0.3 s at a load of 50 where the wall time reached 1.4 s.
 
 **What:** Using the Politikfeld tags, show per Zusammenschluss and per period the share of its Reden (and of its speaking time by characters) that falls under each Politikfeld, and how the share of each Politikfeld in the whole plenary changes over time. Ship as a recipe first, then as a page next to the term series. The page declares a minimum coverage (decision N9, 2026-11-09) and marks a period below it as thin, not drawn as complete. The owner sets the number once the coverage gate has measured the withheld share by words.
 
@@ -4177,6 +4181,10 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- "Say when a count covers only Sitzungen mit Dossier", part 3, and items 1 to 5 of "Print, titles and Daten: what the display fixes of 2026-12-19 leave open": v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. What is left stands in the two entries.
+- Methodik page: unreadable source cards in dark mode, a label over its text: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. What it does to the licence table is item 15 of "Print, titles and Daten".
+- The project documentation names store schema 14 as the current one: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. It names the constant `SCHEMA_VERSION` instead.
+- The week radar prints an item's index as its TOP number: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. It prints the printed label.
 - Recipe r1 shows the Fraktion of the person's record, not of the Reden (R1 in "Take the Fraktion of the date in R1, R3 and the head of a Personenseite"): v0.49.34.0, 2026-12-24, branch `claude/one-person-one-page`. One row per person and Wahlperiode stays, and `fraktion` names every group its Reden count for by the rule of r2 and r7, the one with the most Reden first. Against main 07aee57 (813 sittings, r1 without its LIMIT), 449 of 2,896 labels change: 239 rows of Reden in a Sprechrolle only (115 were empty, 124 showed a Fraktion), 112 with a Sprechrolle beside a Fraktion, 52 with a Fraktion that none of the Reden was given for, 46 that left out a second Fraktion, Gruppe or "fraktionslos". 158 rows name more than one. Rows, order, Reden (61,786) and Zeichen are unchanged, and so are the five published rows. R3 needed nothing: it groups by the group each Stimme counts for (`vote_members.party_id`).
 - "Readable Tagesordnungspunkt titles on the Dossier", the layout of the page: v0.49.33.0, 2026-12-23, branch `claude/top-titles-page`. A long heading stands in the parts the Protokoll prints, titled by its label. The openers `heading` leaves out and the deferred findings stay under that entry.
 - Printed Drucksachen are read only from links: v0.49.31.0, 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).

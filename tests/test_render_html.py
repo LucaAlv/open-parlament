@@ -382,7 +382,17 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn('title="Ein unerkannter Tagesordnungspunkt"', rows[0])
         self.assertNotIn(" title=", rows[1].split(">", 1)[0])
         self.assertIn('class="row-title">Ein unerkannter Tagesordnungspunkt</span>', rows[0])
-        self.assertIn('class="row-title"></span>', rows[1])
+        self.assertIn('class="row-title">TOP 2</span>', rows[1])
+
+    # Value: protects=every „Meiste Reden“ row has a title, and a label that serves as the title stands there once; fails_when=a blank heading leaves the title empty, repeats the label above it, or strips the label like a heading; why_new=419 rows on 181 sitting pages had no title; seam=render_html; no_claim=the item card
+    def test_a_row_without_a_heading_is_titled_by_its_label(self) -> None:
+        long = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"  # 20/76
+        for heading in (None, "", " \n "):
+            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt\xa0&lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
+                with self.subTest(heading=heading, label=label):
+                    item = {**self._item(1, 1), "heading": heading, "top_id": label}
+                    row = re.search(r'<a class="attention-row"[^>]*>(.*?)</a>', self._aside(self._render([item])), re.S).group(1)
+                    self.assertTrue(row.startswith(f'<span class="row-title">{title}</span>'), row)
 
     def test_collapse_is_rendered_server_side_above_the_preview_size(self) -> None:
         preview = pulse_html.ATTENTION_PREVIEW_ROWS
@@ -467,7 +477,9 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertEqual(css.count("aside { position:static; max-height:none; }"), 1)
         for block in ("@media (max-width: 1120px)", "@media (max-width: 720px)", "@media print"):
             self.assertNotIn("max-height:none", self._css_block(css, block), block)
-        print_block = self._css_block(css, "@media print")
+        # The page's own print block is the last one; the vote pills bring theirs.
+        print_block = self._css_block(css[css.rindex("@media print {"):], "@media print")
+        self.assertNotIn("max-height:none", print_block)
         self.assertIn(".attention-toggle, .back-to-rank, .ai-summary-toggle", print_block)
         self.assertIn("[data-ai-summary-body][hidden] { display:block !important; }", print_block)
 
@@ -1585,6 +1597,14 @@ class SessionSummaryReceiptTests(unittest.TestCase):
         markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])])
         self.assertIn("<p>Zusammenfassung &amp; &lt;Test&gt;</p>", markup)
         self.assertIn("<h3>Erste Beratung &lt;b&gt;x&lt;/b&gt;</h3>", markup)
+
+    # Value: protects=a summary of an item without a heading has a named heading that still links the item, and shows the label once; fails_when=a blank heading renders <h3></h3>, or the label stands beside itself; why_new=the block printed an empty <h3>; seam=render_session_llm_summary
+    def test_a_summary_without_a_heading_is_titled_by_its_label(self) -> None:
+        for heading in (None, " "):
+            with self.subTest(heading=heading):
+                item = {**self._item(1, [{"id": "C1", "rede_id": "r-1"}]), "heading": heading, "top_id": "Aktuelle <Stunde>"}
+                head = re.search(r'<div class="session-summary-item-head">(.*?)</div>', self._render([item]), re.S).group(1)
+                self.assertEqual(head, '<h3><a class="top-jump" href="#top-1">Aktuelle &lt;Stunde&gt;</a></h3>')
 
     def test_section_shape_is_stable(self) -> None:
         markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}]), self._item(2, [])])

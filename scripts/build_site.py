@@ -6929,15 +6929,16 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
         """
     visible_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[:8])
     hidden_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[8:])
+    head = '<thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>'
     relationships_block = f"""
       <div class="table-scroll" tabindex="0" role="region" aria-label="Fremdschlüssel">
         <table>
           <caption class="visually-hidden">Fremdschlüssel</caption>
-          <thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>
+          {head}
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table>{head}<tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
@@ -7109,6 +7110,8 @@ def _daten_page_styles() -> str:
     footer { padding-top:24px; margin-top:24px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
     @media print {
       .site-header, .download-panel, .recipe-copy { display:none; }
+      /* On screen these blocks scroll; paper would cut them off. */
+      .loslegen pre { white-space:pre-wrap; overflow-wrap:anywhere; }
     }
     @media screen and (max-width: 1024px) {
       .recipe { grid-template-columns:minmax(0,1fr); }
@@ -7291,6 +7294,7 @@ def render_landing_page(
     features: Selection | None = None,
     today: date | datetime | None = None,
     week: tuple[int, int] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     """Homepage periods use the same generated entries and selection as puls.html."""
     features = features or publication_selection()
@@ -7319,8 +7323,13 @@ def render_landing_page(
         monday = date.fromisocalendar(*selected_week, 1)
         sunday = monday + timedelta(days=6)
         period = " – ".join(time_html(d.isoformat(), pulse_html.format_date(d.isoformat())) for d in (monday, sunday))
-        count = pulse_html.format_count(len(week_entries), "Sitzung", "Sitzungen")
-        coverage = "bisher erfasst" if monday <= today <= sunday else "erfasst"
+        share = coverage.week(selected_week)
+        running = monday <= today <= sunday
+        count = share.sittings(len(week_entries))
+        if share.complete:
+            count += " bisher erfasst" if running else " erfasst"
+        elif running:
+            count += ", Woche läuft"
         earlier = [key for key in weeks if key < selected_week]
         comparison = bool(earlier and pulse_html.week_span(max(earlier), selected_week) <= pulse_html.MAX_WEEK_GAP)
         description = "Themen und Redeanteile der ausgewählten Woche" if week is not None else "Themen und Redeanteile der zuletzt erfassten Woche"
@@ -7330,7 +7339,7 @@ def render_landing_page(
         undated = len(entries) - sum(len(bucket) for bucket in weeks.values())
         missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
         weekly = f"""
-          <p class="home-meta">{esc(pulse_html.week_label(selected_week))} · {esc(count)} {coverage}</p>
+          <p class="home-meta">{esc(pulse_html.week_label(selected_week))} · {esc(count)}</p>
           <p>{period}</p>
           <p>{esc(description)}.</p>
           {missing}
@@ -7815,17 +7824,17 @@ def render_week_comparison_section(
             "Anteil an allen Reden der verglichenen Sitzungstage, Ver&auml;nderung in Prozentpunkten "
             f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
         )
-        spark_note = "Verlauf aller Sitzungstage: Reden je Woche mit Sitzung"
+        spark_note = "Verlauf über alle Wochentage: Reden je Woche"
     elif basis is None:
-        sittings_note += " Kein gemeinsamer Sitzungstag; kein Wochenpuls- oder Redeanteil-Vergleich."
-        share_note = "Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag f&uuml;r einen Vergleich."
-        spark_note = "Reden je Woche mit Sitzung"
+        sittings_note += " Kein gemeinsamer Sitzungstag mit Dossier; kein Wochenpuls- oder Redeanteil-Vergleich."
+        share_note = "Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag mit Dossier f&uuml;r einen Vergleich."
+        spark_note = "Reden je Woche"
     else:
         share_note = (
             "Anteil an allen Reden der Woche, Ver&auml;nderung in Prozentpunkten "
             f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
         )
-        spark_note = "Reden je Woche mit Sitzung"
+        spark_note = "Reden je Woche"
     share_note += _speakers_note(compared_current)
 
     # A cut file shifts every figure and delta of its week, so each side names the
@@ -8093,6 +8102,8 @@ def week_header_facts(
     week: tuple[int, int],
     today: date,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    *,
+    is_newest: bool = True,
 ) -> dict[str, Any]:
     """Eyebrow, h1 and the facts sentence of the page header.
 
@@ -8102,7 +8113,9 @@ def week_header_facts(
     is always "Auswertung vom". A past week within one ISO week of today reads
     "Stand: ..."; anything older leads with its age ("Letzte Woche mit
     Dossier: vor N Wochen"), and past STALE_AFTER_WEEKS the age moves to a
-    "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None). Returns
+    "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None).
+    ``is_newest`` is False for a week chosen while a newer one has a Dossier: both
+    phrases would be false for it, so its age reads "Ausgewählte Woche". Returns
     {"eyebrow", "h1", "facts", "running", "warning", "stale"}; `facts` is HTML
     with every date in a <time> element. Its count of Sitzungen names those
     ``coverage`` misses.
@@ -8156,7 +8169,7 @@ def week_header_facts(
             "warning": warning,
             "stale": None,
         }
-    if age > STALE_AFTER_WEEKS:
+    if age > STALE_AFTER_WEEKS and is_newest:
         # The flag beside the h1 carries the age; the facts line does not repeat it.
         return {
             "eyebrow": "Wochenübersicht",
@@ -8169,7 +8182,7 @@ def week_header_facts(
     return {
         "eyebrow": "Wochenübersicht",
         "h1": f"Was der Bundestag in {label} verhandelt hat",
-        "facts": f"Letzte Woche mit Dossier: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
+        "facts": f"{'Letzte Woche mit Dossier' if is_newest else 'Ausgewählte Woche'}: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
         "running": False,
         "warning": warning,
         "stale": None,
@@ -8283,7 +8296,7 @@ def render_radar_row(
     if row["has_votes"]:
         badge_html = '<a class="badge radar-badge" href="bundestag.html#abstimmen">namentlich abgestimmt</a>'
 
-    foot_parts = [pulse_html.format_sitting_date(row["datum"]), f"Tagesordnungspunkt {row['index']}", "Debatte im Protokoll öffnen"]
+    foot_parts = [pulse_html.format_sitting_date(row["datum"]), derive.clean_text(row["top_id"]), "Debatte im Protokoll öffnen"]
     foot_html = f'<p class="radar-open"><a href="{href}">{" · ".join(esc(part) for part in foot_parts if part)}</a></p>'
 
     width = row["speech_count"] / peak * 100 if peak else 0.0
@@ -8382,7 +8395,8 @@ def render_radar_also(radar: dict[str, Any]) -> str:
     esc = pulse_html.esc
     formats = []
     for item in radar["formats"]:
-        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), f"TOP {item['index']}") if p)
+        label = re.sub(r"^Tagesordnungspunkt(?= )", "TOP", derive.clean_text(item["top_id"]))
+        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), label) if p)
         counts = pulse_html.format_question_counts(item["speech_count"], item["contribution_counts"])
         share = f" · {pulse_html.format_percent(item['share'])}" if item["speech_count"] else ""
         formats.append(
@@ -8645,7 +8659,7 @@ def render_front_page(
     if earlier and pulse_html.week_span(earlier[-1], selected_week) <= pulse_html.MAX_WEEK_GAP:
         comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier[-1], weeks[earlier[-1]]))
 
-    header = week_header_facts(stats, week_entries, selected_week, today, coverage)
+    header = week_header_facts(stats, week_entries, selected_week, today, coverage, is_newest=selected_week == max(weeks))
     if header["warning"]:
         print(header["warning"], file=sys.stderr)
     if not stats["speech_count"]:
@@ -11189,10 +11203,12 @@ def abgeordnete_styles() -> str:
       cursor:pointer;
     }
     .party-chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
+    @media screen {
     :root[data-theme="dark"] :is(.filter-bar input[type="search"], .party-chip) { background:var(--surface-2); color:var(--ink); }
     :root[data-theme="dark"] .party-chip.is-active { background:var(--blue-soft); color:var(--blue); }
     /* bill_styles paints these white; the bill pages and the votes archive keep that. */
     :root[data-theme="dark"] :is(.field, .local-nav a, .source-link) { background:var(--surface-2); }
+    }
     .mp-table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
     .redner-group { margin-top:32px; }
     .redner-group h2 { margin:0 0 6px; font-size:20px; }
@@ -11269,7 +11285,9 @@ def abgeordnete_styles() -> str:
     .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
     .mandate-table tbody tr:last-child > * { border-bottom:0; }
     /* The shared dark rules mute every th. */
+    @media screen {
     :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
+    }
     .mandate-table time { white-space:nowrap; }
     .mandate-table td > div { padding-left:12px; text-indent:-12px; }
     .mandate-narrow { display:none; }
@@ -11744,10 +11762,29 @@ def _vote_group_count(votes: list[dict[str, Any]]) -> str:
     return f"{cast} abgegeben{absent}"
 
 
+def person_coverage_text(mp: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
+    """What a Personenseite's counts leave out: one sentence per Wahlperiode of
+    the person with a Sitzung without a Dossier, newest first. Their Wahlperioden
+    are those the page shows: of a Rede, Beitrag, Stimme or Mandat, and the ones
+    the Überblick lists. A page with none speaks of the whole covered range."""
+    units = [unit for key in ("speeches", "contribution_links", "votes") for unit in mp.get(key) or []]
+    periods = {_protocol_wahlperiode(unit.get("document_number")) for unit in units}
+    periods.update(str(number) for number in mp.get("wahlperioden") or [])
+    periods.update(str(mandate["wahlperiode"]) for mandate in mp.get("mandates") or [])
+    sentences = [
+        share.sentence(f"der {number}. Wahlperiode")
+        for number, share in reversed(coverage.per_wahlperiode(V1_FIRST_WAHLPERIODE))
+        if str(number) in periods
+    ] or [coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")]
+    # Without a catalogue every Wahlperiode gives the same short sentence.
+    return " ".join(dict.fromkeys(filter(None, sentences)))
+
+
 def render_abgeordnete_detail(
     mp: dict[str, Any],
     features: Selection | None = None,
     publication_domains: dict[str, Any] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
     # Joined roll-call records may supply a Bundestag profile when no
@@ -11854,6 +11891,8 @@ def render_abgeordnete_detail(
             floor=unprinted["floor"], unindexed=unprinted["unindexed"])) + "</p>"
         if unprinted else ""
     )
+    coverage_text = person_coverage_text(mp, coverage)
+    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_text)}</p>\n    ' if coverage_text else ""
     domains = publication_domains or {}
     notices = "".join(
         (
@@ -11889,7 +11928,7 @@ def render_abgeordnete_detail(
       <div class="metric"><span>Reden</span><strong>{pulse_html.esc(mp.get('speech_count') or 0)}</strong></div>
       <div class="metric"><span>Namentliche Abstimmungen</span><strong>{pulse_html.esc(participation)}</strong></div>
     </section>
-    {notices}
+    {coverage_note}{notices}
     <div class="content-grid">
       <main>
         {overview}
@@ -11958,7 +11997,7 @@ def write_abgeordnete_pages(
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
             stale_page.unlink()
     for mp in detail_mps:
-        _write_person_page(abg_dir, mp["id"], render_abgeordnete_detail(mp, features, publication_domains))
+        _write_person_page(abg_dir, mp["id"], render_abgeordnete_detail(mp, features, publication_domains, coverage))
     for mp in detail_mps:
         for alias in mp.get("aliases", []):
             target = pulse_html.esc(f"{mp['id']}.html")
@@ -12086,10 +12125,11 @@ def render_overview(
         items = report.get("agenda_items") or []
         top_preview = []
         for item in sorted(items, key=lambda i: int(i.get("xml_speech_count") or 0), reverse=True)[:4]:
+            label, title = pulse_html.listed_label_and_title(item)
             top_preview.append(
                 "<li>"
-                f"<span>{pulse_html.esc(item.get('top_id'))}</span>"
-                f"<strong>{pulse_html.esc(pulse_html.short(item.get('heading'), 110))}</strong>"
+                f"<span>{pulse_html.esc(label)}</span>"
+                f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong>"
                 f"<em>{pulse_html.esc(item.get('xml_speech_count'))} Reden</em>"
                 "</li>"
             )
@@ -12342,7 +12382,9 @@ def render_overview(
       padding:9px 10px;
       background:#fbfcfd;
     }}
+    @media screen {{
     :root[data-theme="dark"] .metrics div {{ background:var(--surface-2); border-color:var(--line); }}
+    }}
     .metrics strong {{ display:block; margin-top:3px; font-size:21px; }}
     .top-preview {{
       list-style:none;
@@ -12382,6 +12424,10 @@ def render_overview(
       font-weight:650;
     }}
     .warn {{ color:#8a4a00; }}
+    @media screen {{
+      :root[data-theme="dark"] .open-button {{ background:var(--panel); border-color:var(--line); }}
+      :root[data-theme="dark"] .warn {{ color:var(--amber); }}
+    }}
     .section-head {{
       margin-top:26px;
       padding-top:20px;
@@ -12684,6 +12730,9 @@ def render_sources_page(
       padding:14px;
       background:#fbfcfd;
     }}
+    @media screen {{
+    :root[data-theme="dark"] .source-card {{ background:var(--surface-2); border-color:var(--line); }}
+    }}
     .source-card p {{ font-size:14px; }}
     .source-card a {{
       display:inline-flex;
@@ -12700,26 +12749,24 @@ def render_sources_page(
     }}
     .method-list li {{
       display:grid;
-      grid-template-columns:150px minmax(0,1fr);
+      grid-template-columns:190px minmax(0,1fr);
       gap:12px;
       padding-bottom:10px;
       border-bottom:1px solid #eef1f5;
       line-height:1.45;
     }}
     .method-list li:last-child {{ border-bottom:0; padding-bottom:0; }}
-    .method-list strong {{ color:#273142; }}
+    /* The labels are long compound nouns, so their column is wide and they may
+       hyphenate instead of running into the text beside them. */
+    .method-list strong {{ color:#273142; hyphens:auto; overflow-wrap:anywhere; }}
     .method-list span, .method-list .licence-layers {{ color:var(--muted); }}
     .licence-layers p {{ margin:0 0 10px; }}
     .licence-layers table {{ width:100%; margin:0 0 10px; border-collapse:collapse; font-size:14px; }}
     .licence-layers th, .licence-layers td {{ padding:6px 8px 6px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; overflow-wrap:anywhere; }}
     .licence-layers tbody th {{ font-weight:600; color:var(--ink); }}
-    /* Glossary entries are link targets from the Debattenprofil on puls.html.
-       Their terms are long compound nouns, so the term column is wider and may
-       hyphenate instead of running into the explanation. */
+    /* Glossary entries are link targets from the Debattenprofil on puls.html. */
     .method-list li {{ scroll-margin-top:16px; }}
     .method-list.glossary {{ margin-top:14px; }}
-    .method-list.glossary li {{ grid-template-columns:190px minmax(0,1fr); }}
-    .method-list.glossary strong {{ hyphens:auto; overflow-wrap:anywhere; }}
     .method-list li:target {{
       background:#eef4ff;
       border-radius:6px;
@@ -12780,7 +12827,7 @@ def render_sources_page(
       .shell {{ padding:18px 14px; }}
       .page-header, .source-grid {{ grid-template-columns:1fr; }}
       h1 {{ font-size:29px; }}
-      .method-list li, .method-list.glossary li {{ grid-template-columns:1fr; gap:3px; }}
+      .method-list li {{ grid-template-columns:1fr; gap:3px; }}
       .status-row {{ grid-template-columns:1fr; }}
       table, thead, tbody, tr, th, td {{ display:block; }}
       thead {{ display:none; }}
@@ -12834,7 +12881,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Namentliche Abstimmungen</span>
             <h3>Namentliche Abstimmungen</h3>
-            <p>Abstimmungssummen, Fraktionssummen und einzelne Stimmen kommen von den Bundestag-Seiten zu namentlichen Abstimmungen und werden über Sitzungsdatum und Drucksachennummern zugeordnet. Führt eine Seite ein Mitglied unter einem Zusammenschluss, dem es laut den geladenen MdB-Stammdaten an diesem Tag nicht angehörte, zählt seine Stimme für den Zusammenschluss aus den Stammdaten; das Dossier nennt jede solche Abstimmung.</p>
+            <p>Abstimmungssummen, Fraktionssummen und einzelne Stimmen kommen von den Bundestag-Seiten zu namentlichen Abstimmungen und werden der Sitzung über das Datum zugeordnet. Wie eine Abstimmung ihren Tagesordnungspunkt findet, steht unten unter „Abstimmungspanels“. Führt eine Seite ein Mitglied unter einem Zusammenschluss, dem es laut den geladenen MdB-Stammdaten an diesem Tag nicht angehörte, zählt seine Stimme für den Zusammenschluss aus den Stammdaten; das Dossier nennt jede solche Abstimmung.</p>
             <a href="https://www.bundestag.de/parlament/plenum/abstimmung">Bundestag namentliche Abstimmungen</a>
           </article>
           <article class="source-card">
@@ -12855,7 +12902,7 @@ def render_sources_page(
           <li><strong>Redner und Fraktionen</strong><span>Aus den Redner-Knoten im XML-Protokoll gelesen. Regierungsrollen werden angezeigt, wenn das XML eine Rolle statt einer Fraktion liefert.</span></li>
           <li><strong>Abgeordnetenprofile</strong><span>Jeder Name verlinkt das passende Profil auf abgeordnetenwatch.de. Zugeordnet wird über die Bundestags-Redner-ID, ersatzweise über Name und Fraktion; nur eindeutige Treffer werden verlinkt, mehrdeutige bleiben ohne Link.</span></li>
           <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die im Protokoll unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
-          <li><strong>Abstimmungspanels</strong><span>Werden nur angezeigt, wenn eine namentliche Abstimmung am selben Datum über überlappende Drucksachennummern einem Tagesordnungspunkt zugeordnet werden kann.</span></li>
+          <li><strong>Abstimmungspanels</strong><span>Werden angezeigt, wenn eine namentliche Abstimmung derselben Sitzung dem Tagesordnungspunkt zugeordnet ist: meist über eine gemeinsame Drucksachennummer, sonst über den Einzelplan, den sie nennt, über ihren Titel oder den Aufruf der Sitzungsleitung.</span></li>
           <li id="ki-zusammenfassungen"><strong>KI-Zusammenfassungen</strong><span>Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.</span></li>
           {database_method_item}
           {licence_method_item}
@@ -13406,6 +13453,7 @@ def render_site(
             features=features,
             today=today,
             week=week,
+            coverage=coverage,
         ),
         encoding="utf-8",
     )
