@@ -189,7 +189,7 @@ Decisions first:
 2. **Whether to show it in the first release.** The roadmap has it in stage 3.
 3. **Whether `zuruf_an_andere` stays apart** from the other calls, and whether a call addressed to the speaker belongs in it. Added into the calls, it would raise them by 1.7% to 2.9%, depending on the Wahlperiode.
 
-The review also left four small points for that step in TODOS.md ("Zwischenrufe: parse `<kommentar>`"): what an error may print, withheld units outside a `<rede>`, the office of a minister printed without it, and tests for three rules about who chairs.
+The review also left six small points for that step in TODOS.md ("Zwischenrufe: parse `<kommentar>`"): what an error may print, withheld units outside a `<rede>`, the office of a minister printed without it, tests for three rules about who chairs, and two misreadings no cached sitting shows (a gesture after several groups, and "Buh-Rufe" with a hyphen).
 
 Then: one table keyed by sitting, who had the floor, who reacted and Art; a second one, or a marked row, for notes without the double count, because the first adds up to more than the notes; the notes set apart and left over per sitting; and one recipe with notes per Zusammenschluss and Wahlperiode, absolute, per seat and per 10,000 words. Seats change within a Wahlperiode (`party_seats`). The text beside it must say that notes are not people and that the way of noting may have changed.
 
