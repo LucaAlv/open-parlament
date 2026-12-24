@@ -1372,6 +1372,16 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 (g) `CHANGELOG.md` on main (before this PR): the `## [0.47.1.0] - 2026-11-29` heading is missing, so the 0.48.0.0 entry also carries 0.47.1.0's paragraph ("A data release that brings an erased Rede's words back …") and its own second `### Changed` list. Restore the heading above that paragraph. Found by the /ship run of PR B.
 (f) The attribution's author part („Adrian Luca Veh“) is a literal in `render_sources_page`, `LICENSE-DATA.md`, `scripts/data_dictionary.json` and the test; `AttributionTests` keeps them equal, so a named constant would only save a place to forget.
 
+### A page-compare test fails when other test modules leave SQLite connections open
+
+**What:** `test_compare_page_content.DemoBuildTests.test_the_same_pages_with_other_whitespace_report_no_difference_after_parsing` expects an empty stderr. Run in one process after certain modules (found 2026-12-24 with every fourth module of the suite), it receives their "ResourceWarning: unclosed database" lines and fails. Alone and in the full run it passes.
+
+**Fix:** Close the connections in the modules that leave them open, or compare stderr without ResourceWarnings.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Reference-store tests bound to one laptop path
 
 **What:** `tests/test_annex_texts.py:639`, `tests/test_name_speakers.py:397` and `tests/test_presidium_kinds.py:776` read the reference store's XML at the fixed path `/Users/luca/Projects/poliwatch/.context/site/data/xml` (`.context/dip-pulse-site` before the rename's PR A) and skip with "reference store XML not present" elsewhere. Derive the path from one place (an environment variable, or the main checkout of the repository) so these checks run wherever the store exists.
@@ -1612,23 +1622,6 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** None
-
-### DIP's number lookup also returns the Vorgänge of the Plenarprotokoll with that number
-
-**What:** `validate_dip_protocol.resolve_dokumentnummer` asks `/vorgang?f.dokumentnummer=<number>` without `f.dokumentart`. DIP then matches the Plenarprotokoll of that number too, so Drucksache 18/180 also gets the Vorgänge of sitting 18/180. The Politikfelder and "Worum es geht" read those answers from `data/dip-vorgang-cache.json`.
-
-**Evidence [measured 2026-12-23, offline]:** The staged bulk positions (`data/dip-bulk/wp18` to `wp21`, read with `prefetch_dip_bulk.staged_positions`; keep `herausgeber = BT`, group `vorgang_id` by `dokumentnummer`) name each number's Vorgänge independently.
-- Every number above its Wahlperiode's highest sitting number that is staged (4,143) equals DIP's answer. Every one that is also a sitting number gets extra Vorgänge from DIP.
-- The reference store's cache holds 37 such numbers with 2,230 extra Vorgänge; 2,216 of them are named in the report of the sitting with that number. The numbers: 18/7, 18/71, 18/72, 18/180, 19/12, 19/19, 19/20, 19/21, 19/22, 19/24, 19/25, 19/41, 19/93, 19/103, 19/174, 19/175, 19/176, 19/178, 19/182, 19/193, 19/206, 19/236, 20/15, 20/32, 20/78, 20/84, 20/89, 20/93, 20/127, 20/128, 20/188, 20/197, 20/199, 21/2, 21/6, 21/16, 21/100.
-- Without the extras, on the store before the printed Drucksachen: the Politikfelder change for votes 490 (19/4), 495 (19/5), 746 (19/234) and 759 (20/7), and for 21/1 TOP 5 and 21/108 TOP 32. Seven more votes keep their Politikfelder and take them from their own Drucksache instead of the TOP (247, 248, 487, 491, 494, 756, 757). 15 votes gain a "Worum es geht" (`votes.context_state` none → resolved): 247, 248, 487, 490, 491, 492, 493, 494, 495, 501, 581, 746, 756, 757, 759. Vote 251 gains a second Vorgang.
-
-**Fix:** Ask for Drucksachen only. Whether `/vorgang` takes `f.dokumentart` is not checked against DIP; otherwise drop the Vorgänge whose only document of that number is a Plenarprotokoll. Repair the 37 cached answers as well: a number already resolved is never asked again.
-
-**Why:** Four votes and two TOPs show a wrong or no Politikfeld, and 15 votes lack a description DIP has.
-
-**Effort:** S
-**Priority:** P2
 **Depends on:** None
 
 ### A heading line that holds only a Drucksache number is not read
@@ -2000,7 +1993,7 @@ Done when each has a fix or a decision.
 Found while fixing how vote pages state the outcome of a Beschlussempfehlung to reject (votes 990, 638, 695, 774, 777, 801). None of these is a false statement: a vote without an established direction reads "Beschlussempfehlung: Angenommen" and "Die Beschlussempfehlung wurde angenommen".
 
 1. ~~**Vote 883 is a rejection the replay cannot establish.**~~ Done 2026-12-23, see Completed: 20/141 is the right sitting, but its Protokoll XML stops before the vote (`docs/source-errors.md` E16), so DIP's decision on it stood under no TOP and was not read.
-2. ~~**Votes whose documents their own report's XML never names.**~~ Done 2026-12-23, see Completed: all 11 (883, 944, 945, 943, 948, 956, 969, 978, 977, 1008, 1034) are filed under the right sitting with the right `votes.protocol_id`; their XML files stop mid-sitting. 746 (19/234, a whole file) meets the same test because the listing misprints "Drucksache 19/19/30398", which is read as 19/19; not fixed here.
+2. ~~**Votes whose documents their own report's XML never names.**~~ Done 2026-12-23, see Completed: all 11 (883, 944, 945, 943, 948, 956, 969, 978, 977, 1008, 1034) are filed under the right sitting with the right `votes.protocol_id`; their XML files stop mid-sitting. 746 (19/234, a whole file) meets the same test because the listing misprints "Drucksache 19/19/30398", which is read as 19/19; not fixed here. **It shows a wrong text since the number lookup was fixed (2026-12-24, P2):** 19/19 is the Bundeswehr mission in Darfur of 2017, and with the Vorgänge of sitting 19/19 gone the vote takes its Politikfelder (Außenpolitik, Verteidigung) and its "Worum es geht" from it. The right paper is 19/30398, which 19/234 prints under Tagesordnungspunkt 19. It is the only one of the 742 votes with a number of that form. A fix has to reach the list page parser (`parse_roll_call_list_page`) and the votes already cached in the report, needs the Vorgang of 19/30398 in the Vorgang cache before a replay, and links the vote to TOP 19, a new link for the person's check.
 3. **The page's "(Antrag X ablehnen)" is not cached.** It states the direction outright on 990, 774, 777 and 883, and not on 638 and 695; 801 reads "(Entschl 20/2347)" with no direction. `fetch_roll_call_vote_detail` could keep it as evidence, but a replay gains nothing until each sitting is fetched again.
 4. **The chair parser misses two shapes DIP now covers.** `_ANTRAG_WORD_RE` does not match "Entschließungsantrag" (777), and `fits` refuses a clause naming no Antrag number (774). A sitting cached before DIP records its decision would miss these until it is fetched again. How long DIP takes to record a decision was not measured. If it matters, take the Antrag number from the TOP's earlier sentence and diff all records and conflicts over the 619 votes.
 5. **No state for a direction never established.** `inverted` is 1 or NULL, so the store cannot tell an established recommendation to accept from an unknown one. A state on the page needs a stored value: `inverted = 0` is free, and DIP's recorded acceptance ("Annahme …" or "Zustimmung …") on 108 Beschlussempfehlung votes is the evidence it would use, beside the chair's "anzunehmen". Since 2026-12-23 the rule reads the sitting's whole list of Vorgangspositionen, where DIP's Beschlusstenor also records an acceptance with the exact tally and a shared Drucksache for 11 of the votes listed here before (374, 435, 531, 556, 705, 778, 943, 944, 945, 1008, 1034). `DipDecision` does not keep the Beschlusstenor. No decision binds to 261, 611 and 948 (for 948 DIP counts 585 Ja, bundestag.de 584). The 108 was counted on the TOPs' positions only; count it again on the whole list. Owner decision on the wording.
@@ -3410,6 +3403,8 @@ Done when the chart and the recipe give the same numbers on the same release, an
 
 **Measured with the first of the two (2026-12-23):** with the tags of the printed Drucksachen ("Printed Drucksachen are read only from links", see Completed) tagged TOPs hold 96.1, 97.4, 96.3 and 95.4 %. Wirtschaft & Finanzen from 20/2024 to 20/2025 goes from 34.5 to 41.3 % counted fully and from 23.9 to 20.2 % split. The median distance (0.4), both 90th percentiles (2.3 and 1.0) and the up to 12 points stay; the largest distance without the three is 4.9 (still Gruppe Die Linke, 20/2024). Open: the same after the second change.
 
+**Measured after the number lookup fix (2026-12-24, on a repaired clone):** no figure moves. The four TOPs whose Politikfelder change (18/6, 19/5, 21/1 and 21/108) hold no Rede.
+
 **Left by the ship of recipe r7 (2026-12-23), P3, S:**
 1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
 2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
@@ -4157,6 +4152,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- DIP's number lookup also returns the Vorgänge of the Plenarprotokoll with that number: v0.49.34.0, 2026-12-24, branch `claude/trusting-dewdney-cbc68b`. A number up to 400 is looked up through its Vorgangspositionen, because `f.dokumentart` on `/vorgang` does not tie the type to the number (18/180: 72 Vorgänge, 71 with it, 2 right); Bundesrat Drucksachen with the same number and year are left out too. Measured on a clone with the 37 cached numbers repaired (2,230 Vorgänge dropped): votes 490, 495, 746 and 759 and the TOPs 18/6, 19/5, 21/1 and 21/108 change their Politikfelder, seven votes take theirs from their own Drucksache, 15 votes gain a "Worum es geht", and `vote_proceedings` goes from 839 to 858. **The reference store still needs the repair and a replay.** The Antrag texts of votes 251 and 757 are missing (`passage_state` = `not_fetched`) until the next online update. Vote 746 now shows a wrong text because of a misprint: "Vote direction: what the 2026-11-07 fix left open", item 2.
 - "Readable Tagesordnungspunkt titles on the Dossier", the layout of the page: v0.49.33.0, 2026-12-23, branch `claude/top-titles-page`. A long heading stands in the parts the Protokoll prints, titled by its label. The openers `heading` leaves out and the deferred findings stay under that entry.
 - Printed Drucksachen are read only from links: v0.49.31.0, 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).
 - "What the ship review of the Puls radar cut notes left (2026-12-18)", items 1 and 3: v0.49.21.0, 2026-12-23, branch `claude/radar-after-cut-dd03c9`. A DIP call after a cut is left out of the radar's trace only where a later printed Tagesordnungspunkt prints its whole title, or a like title and a Drucksache of its decision (`render_html._prints_position`). The reference store's result stays: 604 calls kept, 1 left out (19/55). What the rule still gets wrong is under (7) and (8) of that entry.
