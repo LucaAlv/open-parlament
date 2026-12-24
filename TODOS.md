@@ -237,16 +237,6 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Effort:** S
 **Priority:** P4
 
-### The project documentation names store schema 14 as the current one
-
-**What:** `docs/project-documentation.md`, in the paragraph on the offline render, says "A store from before the current schema (14) [...] is refused". `scripts/persist_store.py` has `SCHEMA_VERSION = 20`. Drop the number, or name the constant, so that it cannot go stale again.
-
-**Why:** A contributor who reads it takes a store of schema 14 to 19 for a current one. Found by the documentation audit of v0.49.31.0; it predates that release.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** None
-
 ### Withheld reasons are licensed as mixed source data
 
 **What:** in `scripts/data_dictionary.json`, `withheld_units.reason` and `withheld_contributions.reason` carry the licence layer `eigene-auswertung-uebernommene-quelldaten`, though they hold only the project's codes (`speech_kinds.WITHHELD_REASONS`, `ERASED`); `eigene-auswertung` fits. `withheld_contributions.kind` (the parser's Kind) is probably derived, as `unprinted_contributions.kind` is, yet `build_site.column_source` tags it `dip`. The manifest tags of both `reason` columns moved to `derived` on 2026-12-07; `_check_license_layers` accepts either tag under the mixed layer, so nothing fails today.
@@ -2270,7 +2260,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **What:** Problems found while building and landing branch `claude/display-fixes-1e7847` (Daten's scroll regions, dark-theme printing, empty agenda headings, the cut list on paper). All predate it and none moves a figure.
 
-**Done (2026-12-23, branch `claude/display-correctness`):** items 1 to 5. An agenda item without a heading is titled by its label in „Meiste Reden“, the session summary and the Sitzungen cards (`render_html.listed_label_and_title`); the page-local dark rules are for screens only; the Angenommen/Abgelehnt pills print as outlines; Daten's code blocks wrap in print, and its collapsed relationships table has column headers. Item 9 was already gone: `.period-filter` is hidden in print since v0.49.7.0, so its pressed button never reaches paper.
+**Done (v0.49.38.0, 2026-12-24):** items 1 to 5. An agenda item without a heading is titled by its label in „Meiste Reden“, the session summary and the Sitzungen cards (`render_html.listed_label_and_title`); the page-local dark rules are for screens only; the Angenommen/Abgelehnt pills print as outlines; Daten's code blocks wrap in print, and its collapsed relationships table has column headers. Item 9 was already gone: `.period-filter` is hidden in print since v0.49.7.0, so its pressed button never reaches paper.
 
 6. Daten's `<summary>` elements show no disclosure marker, because `_daten_page_styles` sets `display:flex` on them.
 7. The Wochenradar's last fallback title „Tagesordnungspunkt <index>“ (`render_html.py`, `lead_title`) prints the item's position in the file, which reads like the Bundestag's own number.
@@ -2298,7 +2288,7 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 
 **Part 2 completed:** v0.49.27.0 (2026-12-23). The Abgeordnete list, the Gesetz pages, puls.html (header, Wochenvergleich, sparkline) and the Methodik say when Sitzungen without a Dossier are missing (`scripts/sitting_coverage.py`). The Fakten pages no longer exist.
 
-**Part 3 completed:** 2026-12-23 (branch `claude/display-correctness`). The start page's week line and the Personenseiten (a line below the tiles, for the Wahlperioden of the person) name the missing Sitzungen too. A week chosen with `--week` is called "Ausgewählte Woche: vor N Wochen" while a newer one has a Dossier. The sparkline says "Wochen mit Dossier" throughout, and the Wochenvergleich no longer speaks of "alle Sitzungstage" or of "kein gemeinsamer Sitzungstag" without "mit Dossier".
+**Part 3 completed:** v0.49.38.0 (2026-12-24). The start page's week line and the Personenseiten (a line below the tiles, for the Wahlperioden of the person) name the missing Sitzungen too. A week chosen with `--week` is called "Ausgewählte Woche: vor N Wochen" while a newer one has a Dossier. The sparkline says "Wochen mit Dossier" throughout, and the Wochenvergleich no longer speaks of "alle Sitzungstage" or of "kein gemeinsamer Sitzungstag" without "mit Dossier".
 
 **What is left: pinned or old inputs** (found by /land on part 2). No default build of the reference store prints a wrong figure or a false sentence because of these. With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
 
@@ -2612,10 +2602,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Depends on:** A3 merged
 
 ## Design
-
-### ~~Methodik page: unreadable source cards in dark mode, a label over its text~~
-
-**Done (2026-12-23, branch `claude/display-correctness`):** the `.source-card` boxes take the dark theme's second surface, and the label column of `.method-list` is 190px wide, as the two glossaries on the page already had it. What that does to the licence table: "Print, titles and Daten", item 15.
 
 ### Fold `tests/_render_page.py` into `tests/_page.py`
 
@@ -4165,6 +4151,10 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries up to the 2026-11-02 cleanup are in git history (`git show c932255:TODOS.md`).
 
+- "Say when a count covers only Sitzungen mit Dossier", part 3, and items 1 to 5 of "Print, titles and Daten: what the display fixes of 2026-12-19 leave open": v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. What is left stands in the two entries.
+- Methodik page: unreadable source cards in dark mode, a label over its text: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. What it does to the licence table is item 15 of "Print, titles and Daten".
+- The project documentation names store schema 14 as the current one: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. It names the constant `SCHEMA_VERSION` instead.
+- The week radar prints an item's index as its TOP number: v0.49.38.0, 2026-12-24, branch `claude/display-correctness`. It prints the printed label.
 - Recipe r1 shows the Fraktion of the person's record, not of the Reden (R1 in "Take the Fraktion of the date in R1, R3 and the head of a Personenseite"): v0.49.34.0, 2026-12-24, branch `claude/one-person-one-page`. One row per person and Wahlperiode stays, and `fraktion` names every group its Reden count for by the rule of r2 and r7, the one with the most Reden first. Against main 07aee57 (813 sittings, r1 without its LIMIT), 449 of 2,896 labels change: 239 rows of Reden in a Sprechrolle only (115 were empty, 124 showed a Fraktion), 112 with a Sprechrolle beside a Fraktion, 52 with a Fraktion that none of the Reden was given for, 46 that left out a second Fraktion, Gruppe or "fraktionslos". 158 rows name more than one. Rows, order, Reden (61,786) and Zeichen are unchanged, and so are the five published rows.
 - "Readable Tagesordnungspunkt titles on the Dossier", the layout of the page: v0.49.33.0, 2026-12-23, branch `claude/top-titles-page`. A long heading stands in the parts the Protokoll prints, titled by its label. The openers `heading` leaves out and the deferred findings stay under that entry.
 - Printed Drucksachen are read only from links: v0.49.31.0, 2026-12-23, branch `claude/printed-drucksachen-96d00d`. A TOP's own "Drucksache <number>" lines count as well: `agenda_item_documents` rows with `source = xml` 5,662 → 24,880 (TOPs with one 1,673 → 6,931), vote-TOP links 682 → 706 with none lost (708 by the rule, two dropped by the review: votes 282 and 666), votes without a TOP 60 → 36, TOPs without a Politikfeld 2,081 → 1,052. A paper a TOP cites only in part ("18/11472 Nr. 1.3", "19/10033 Buchstabe a") adds no Vorgang of its own, which changes the Politikfelder of 42 TOPs, two of them (21/59 and 21/108, TOP 32) wrong before the printed numbers too; seven misprints are corrected (`docs/source-errors.md`, E19). An online build no longer asks DIP again for the Vorgänge of a number that names more than 10 (172 → 33 batches per update with the printed numbers, 65 before them). What it leaves open has entries of its own: lines inside a Rede, a page link, and the DIP positions (patterns B and C).

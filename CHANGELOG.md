@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.38.0] - 2026-12-24
+
+The start page and the pages of single members now say when their counts leave out sittings. The archive holds 244 of the 245 sittings of the 18th Wahlperiode and 116 of the 119 of the 21st, but these pages gave their numbers without saying so. 1,195 of 1,598 member pages now carry a line such as "Ausgewertet sind 116 von 119 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)". The release also corrects wrong labels, unreadable text in dark mode and print. No figure moves.
+
+### Changed
+
+- **The start page names missing sittings of its week.** Where a sitting of the week has no Dossier yet, the line says how many of how many are there. A complete week still reads "3 Sitzungen erfasst".
+- **The Wochenradar says "Woche mit Dossier" where it counts such weeks,** in the chart of Reden per week and in its table. A week chosen by hand is called "Ausgewählte Woche" while a newer one exists, and no longer "Letzte Woche mit Dossier".
+
+### Fixed
+
+- **The Wochenradar names each agenda item by its printed label.** It printed the item's place in the file instead. In the newest week all five ranked items had a wrong number: "Tagesordnungspunkt 1" led to item 22.
+- **Agenda items without a heading are no longer listed with an empty title.** 221 entries on the Sitzungen page and 419 under "Meiste Reden" on 181 Dossier pages now show the label, for example "Einzelplan 11".
+- **Dark mode is readable in three more places:** the "Öffnen" button and the count of warnings on the Sitzungen page, and the source cards on the Quellen page. On the Quellen page, long terms no longer run into the text beside them.
+- **Two things were lost or cut off on paper.** The result of a vote ("Angenommen", "Abgelehnt") now prints as an outlined label, and long code on the Daten page wraps instead of being cut off. The Sitzungen page, the Abgeordnete list and the member pages now print the same from dark mode as from light mode.
+- **The folded table of relationships on the Daten page has column headers.**
+- **The Quellen page says how a vote finds its agenda item.** It named only shared Drucksache numbers. Of the 706 votes with an agenda item, 12 are matched by their title or by the number the chair reads out.
+- **Outdated sentences in the README and the project documentation are corrected,** among them how to record why a sitting is left out.
+
 ## [0.49.34.0] - 2026-12-24
 
 29 members of the Bundestag now have all their roll-call votes on one page. The Bundestag's voting lists carry no id for a person and write some names differently from the protocols ("Merkel, Dr. Angela Dorothea" and "Dr. Angela Merkel"), so some or all votes of these members stood under a second person. Angela Merkel's page now shows all 455 of her roll calls instead of 210. Heiko Maas, Ursula von der Leyen, Michael Kaufmann, Norbert Lammert, Melis Sekmen, Volker Wissing and Boris Pistorius showed none before. The number of people goes from 1,868 to 1,833 and the number of their pages from 1,605 to 1,598, because duplicates are joined. The 61,786 Reden, 46,742 Beiträge and 506,477 single votes stay the same.
