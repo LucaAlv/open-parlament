@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.41.0] - 2026-12-24
+
+Every speech now has a page, so every one can be cited. 440 of the 61,786 speeches had none before, and 198 had a wrong page or a wrong quarter of the page. Links from the site into the official PDF now open the printed page they name. About 26,700 of them opened another one: "S. 11593" in sitting 20/97 opened page 11585.
+
+### Fixed
+
+- **Speeches without a page have one.** The site reads more of the table of contents of each Protokoll. Where that gives no sure page, or a wrong one, 468 entries read from the official PDF supply it, 456 of them for speeches. DIP's page stands beside 467 of them for comparison, and DIP agrees with 463.
+- **A speech no longer takes the page of another person's speech.** In seven sittings, entries of the table of contents carried the number of somebody else's speech, and speeches split off another one took over its page.
+- **80 agenda items have a corrected page range,** and three facts cite another page.
+- **Kay Gottschalk's speech in sitting 21/30 stands under agenda item 5,** where the PDF prints it. The Bundestag's XML files it under item 6.
+- **Links into the PDF use the page anchors DIP uses.** Where a PDF has no such anchor, it opens at its start.
+
+### Changed
+
+- **`DATA.md` says where each page comes from and which are known to be wrong.** At least 22 speeches still carry a place the table of contents misprints. In six sittings of the 18th Wahlperiode, 222 speeches stand under the wrong agenda item, an error in the source files.
+
+A store built before this version has to be rebuilt from its stored files with `--offline --repersist`.
+
 ## [0.49.40.0] - 2026-12-24
 
 The Daten page now answers three questions about how the parties in the Bundestag vote, for all 742 roll-call votes since 2013. Until now a reader had to write the query alone. Each table comes with its SQL and a CSV file with every row. No existing figure moves.

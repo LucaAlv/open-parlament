@@ -23,6 +23,7 @@ import shlex
 import socket
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -899,6 +900,248 @@ def parse_toc(root: ET.Element) -> list[dict[str, Any]]:
             "rid_pages": rid_pages,
         })
     return toc
+
+
+#: The page and quadrant a page anchor of the Inhaltsverzeichnis prints: "2043 A", and
+#: "BMWi . . . 2697 C" where the role before it ran into the anchor (18/33).
+LISTED_PLACE_RE = re.compile(r"(?<!\d)(\d{1,5}) ([A-D])$")
+#: A speaker alone, as the Inhaltsverzeichnis prints one: "Volker Beck (Köln) (SPD)", with
+#: the Fraktion last, or "Manuela Schwesig, Bundesministerin BMFSFJ", with the role.
+LISTED_SPEAKER_RE = re.compile(r"(?P<name>[^(),]+?)(?: \([^()]+\))?(?: \((?P<fraktion>[^()]+)\)|, (?P<role>.+))")
+
+
+class ListedSpeaker(NamedTuple):
+    """An Inhaltsverzeichnis entry that names no ``<rede>`` of the file."""
+    redner_id: str | None
+    name: str
+    fraktion: str | None
+    role: str | None
+    page: dict[str, Any] | None
+
+
+def listed_text(entry: ET.Element) -> tuple[ET.Element | None, str]:
+    """The ``<redner>`` of an ``<ivz-eintrag>`` and the words printed beside it."""
+    content = entry.find("ivz-eintrag-inhalt")
+    if content is None:
+        return None, ""
+    redner = content.find("redner")
+    return redner, clean_text((content.text or "") + "".join(
+        ("" if child is redner else elem_text(child)) + (child.tail or "") for child in content))
+
+
+#: Words of a printed name that are no name of their own.
+NAME_PARTICLES = frozenset({"von", "van", "der", "den", "vom", "zum", "zur", "und", "graf", "freiherr"})
+
+
+def shares_a_name(one: str, other: str) -> bool:
+    """Whether two printed names have a word in common, read without diacritics and
+    spaces ("AydanÖzoguz", "Aydan Özoğuz"); True where either prints none, which
+    proves nothing."""
+    def words(name: str) -> list[str]:
+        plain = unicodedata.normalize("NFKD", re.sub(r"\([^()]*\)?", " ", name).split(",")[0].casefold())
+        return re.findall(r"[^\W\d_]+", "".join(char for char in plain if not unicodedata.combining(char)))
+
+    pair = [words(one), words(other)]
+    names = [[word for word in found if len(word) > 2 and word not in NAME_PARTICLES] for found in pair]
+    return not all(names) or any(word in "".join(pair[1 - side]) for side in (0, 1) for word in names[side])
+
+
+def tagged_name(redner: ET.Element | None) -> str:
+    """The first and last name inside a ``<redner>``."""
+    name = redner.find("name") if redner is not None else None
+    return f"{child_text(name, 'vorname')} {child_text(name, 'nachname')}" if name is not None else ""
+
+
+def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
+    """The speaker an ``<ivz-eintrag>`` prints, with the page, or None where it prints
+    anything else than one speaker: a Drucksache, an Erklärung, several names, or one
+    person's name beside another's ``<redner>`` (21/6, 21/30)."""
+    redner, printed = listed_text(entry)
+    match = LISTED_SPEAKER_RE.fullmatch(printed)
+    if match is None or not shares_a_name(printed, tagged_name(redner)):
+        return None
+    places = [LISTED_PLACE_RE.search(clean_text("".join(anchor.itertext())))
+              for anchor in entry.iter("a") if protocol_text.is_page_anchor(anchor)]
+    place = places[0] if len(places) == 1 else None
+    return ListedSpeaker(redner_key(redner), match["name"], match["fraktion"], match["role"],
+                         {"page": int(place[1]), "quadrant": place[2]} if place else None)
+
+
+def is_listed_speaker(listed: ListedSpeaker, speaker: dict[str, Any]) -> bool:
+    """Whether an entry names this speaker: by the Redner-ID where the entry has one,
+    else by the full name and the Fraktion, or the first word of the role, which the
+    Inhaltsverzeichnis prints short ("Bundesministerin BMFSFJ")."""
+    if listed.redner_id is not None:
+        return listed.redner_id == derive.first_redner_id(speaker.get("xml_redner_id"))
+    if listed.name != speaker["display_name"]:
+        return False
+    if listed.fraktion is not None:
+        group = derive.zusammenschluss(listed.fraktion)
+        return group is not None and group == derive.zusammenschluss(speaker.get("fraktion"))
+    return (listed.role or "").split()[:1] == (speaker.get("role") or "").split()[:1]
+
+
+def names_somebody_else(entry: ET.Element, redner: ET.Element | None) -> bool:
+    """Whether an entry names another person than the speaker of this ``<redner>``:
+    another name altogether, whatever the ids say; else another Redner-ID, unless the
+    full name and the Fraktion or role are the speaker's (19/1 prints Marco Buschmann
+    under two); else, where either has no id, another full name, Fraktion or role."""
+    if redner is None:
+        return False
+    tag, printed = listed_text(entry)
+    if not shares_a_name(printed, f"{tagged_name(redner)} {redner.tail or ''}"):
+        return True
+    ids = [set((element.get("id") or "").split()) if element is not None else set() for element in (tag, redner)]
+    if ids[0] & ids[1]:
+        return False
+    listed = listed_speaker(entry)
+    if listed is None:
+        return all(ids)
+    return not is_listed_speaker(listed._replace(redner_id=None), parse_redner(redner))
+
+
+def release_misfiled_entries(root: ET.Element) -> None:
+    """Take the ``rid`` off each Inhaltsverzeichnis entry that names somebody else than
+    the speaker of the ``<rede>`` it points to (docs/source-errors.md E20): 19/33 and
+    19/162 print a run of ids shifted by one. Its page is not that Rede's; the entry
+    then counts as one with no id (``listed_pages``)."""
+    speakers: dict[str | None, list[ET.Element | None]] = {}
+    for rede in root.iter("rede"):
+        speakers.setdefault(rede.get("id"), []).append(rede.find(f"{SPEAKER_MARKER}/redner"))
+    for entry in root.iterfind("./vorspann/inhaltsverzeichnis/ivz-block//ivz-eintrag"):
+        for xref in entry.iter("xref"):
+            found = speakers.get(xref.get("rid"))
+            if found and all(names_somebody_else(entry, redner) for redner in found):
+                del xref.attrib["rid"]
+
+
+def last_page_marker(root: ET.Element, rede: ET.Element) -> int | None:
+    """The page of the last page marker the Sitzungsverlauf prints before a ``<rede>``."""
+    page = None
+    for node in root.find("sitzungsverlauf").iter():
+        if node is rede:
+            break
+        if protocol_text.is_page_anchor(node):
+            page = page_number(node.get("id"))
+    return page
+
+
+def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[str, Any]],
+                 source_ids: Collection[str], joined: Collection[str]) -> dict[str, dict[str, Any]]:
+    """The pages the Inhaltsverzeichnis prints for those Reden of one TOP, as it stands
+    after ``join_own_words``, that ``rid_pages`` holds no page for. WP 18 and 19 print
+    entries with no ``<xref>`` (18/115 "Kerstin Kassner (DIE LINKE) 11097 A") or with a
+    ``rid`` that is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``;
+    ``source_ids`` holds those that are). Only such an entry counts: one with the id of a
+    ``<rede>`` belongs to that Rede (19/33 lists Kerstin Radomski under another's).
+
+    Read are the blocks that list a ``<rede>`` of the TOP, or where none does those with
+    its title. An entry gives a page only one to one: it is the person's only one there,
+    and the Rede their only turn in the TOPs of those blocks, but for Reden listed by
+    their own id. An entry with no id can stand for a Zwischenfrage as well, and the
+    order of several proves nothing. A Rede joined from two ``<rede>`` (``joined``) takes
+    none: its entry can print where the second begins (18/98). A page more than one from
+    the last page marker before the Rede is refused; one page off, the marker is what is
+    misplaced (18/26 and 18/115, checked in the PDF)."""
+    unlisted = [rede for rede in top.findall("rede")
+                if rede.get("id") not in rid_pages and rede.get("id") not in joined]
+    if not unlisted:
+        return {}
+    blocks = root.findall("./vorspann/inhaltsverzeichnis/ivz-block")
+
+    def own_blocks(item: ET.Element) -> list[ET.Element]:
+        ids = {raw_rede_id(rede.get("id") or "") for rede in item.findall("rede")}
+        title = clean_text(item.get("top-id"))
+        return ([block for block in blocks if any(xref.get("rid") in ids for xref in block.iter("xref"))]
+                or [block for block in blocks if title and toc_block_label(block) == title])
+
+    own = own_blocks(top)
+    entries = [listed for block in own for entry in block.iter("ivz-eintrag")
+               if not any(xref.get("rid") in source_ids for xref in entry.iter("xref"))
+               and (listed := listed_speaker(entry)) is not None]
+    if not entries:
+        return {}
+    turns: list[tuple[ET.Element | None, dict[str, Any]]] = []  # each speaker marker: its <rede>, its speaker
+    for item in root.findall("./sitzungsverlauf/tagesordnungspunkt"):
+        if item is not top and not any(block in own for block in own_blocks(item)):
+            continue
+        for rede in [None, *item.findall("rede")]:
+            markers = item.findall(SPEAKER_MARKER) if rede is None else rede.iter("p")
+            turns += [(rede, speaker) for marker in markers if marker.get("klasse") == protocol_text.KLASSE_REDNER
+                      and (speaker := parse_redner(marker.find("redner"))) is not None]
+    pages: dict[str, dict[str, Any]] = {}
+    for rede in unlisted:
+        speaker = parse_redner(rede.find(f"{SPEAKER_MARKER}/redner"))
+        if speaker is None:
+            continue
+        named = [listed for listed in entries if is_listed_speaker(listed, speaker)]
+        if len(named) != 1 or named[0].page is None:
+            continue
+        person = derive.first_redner_id(speaker.get("xml_redner_id"))
+
+        def same(other: dict[str, Any] | None) -> bool:
+            return other is not None and (other["display_name"] == speaker["display_name"] or (
+                person is not None and derive.first_redner_id(other.get("xml_redner_id")) == person))
+
+        # Any other turn of the person, but in a <rede> of theirs that the Inhaltsverzeichnis lists by its id.
+        if any(same(turn) for host, turn in turns if host is not rede and not (
+                host is not None and host.get("id") in source_ids and host.get("id") in rid_pages
+                and same(parse_redner(host.find(f"{SPEAKER_MARKER}/redner"))))):
+            continue
+        marker = last_page_marker(root, rede)
+        if marker is None or abs(marker - named[0].page["page"]) <= 1:
+            pages[rede.get("id")] = named[0].page
+    return pages
+
+
+def move_misfiled_reden(root: ET.Element, entries: Collection[dict[str, str]], sitting: str) -> None:
+    """Put each ``<rede>`` whose ``page`` entry names the ``item`` the PDF prints it under
+    behind the last Rede of that item: the XML of 21/30 files the last Rede on
+    Tagesordnungspunkt 5 in the middle of Tagesordnungspunkt 6 (docs/source-errors.md
+    E21). Runs after every mark that counts elements in document order. A Rede or item
+    the sitting does not hold once, or a Rede that is there already, stops the run."""
+    tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
+    for entry in entries:
+        if "item" not in entry:
+            continue
+        found = [(top, rede) for top in tops for rede in top.findall("rede") if rede.get("id") == entry["rede_id"]]
+        targets = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"] and top.find("rede") is not None]
+        if len(found) != 1 or len(targets) != 1 or found[0][0] is targets[0]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']}): the entry moves it to {entry['item']}, "
+                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items with a Rede, or the Rede is there "
+                "already; the entry is stale or misapplied")
+        (source, rede), target = found[0], targets[0]
+        source.remove(rede)
+        target.insert(list(target).index(target.findall("rede")[-1]) + 1, rede)
+
+
+def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
+                         entry_pages: dict[str, dict[str, Any]], matched: set[str], sitting: str) -> None:
+    """Give each Rede of one TOP that one of ``entries`` (the sitting's ``page`` entries
+    by id) lists the page it was read at, in ``entry_pages``. An entry whose speaker is
+    another, or whose ``printed`` is not what the Inhaltsverzeichnis gives the Rede
+    (``rid_pages`` by id, ``entry_pages`` by person), is stale and stops the run."""
+    for rede in redes:
+        rid = rede.get("id") or ""
+        entry = entries.get(rid)
+        if entry is None:
+            continue
+        matched.add(rid)
+        where = f"scripts/reviewed_units.json: {sitting} {rid} ({entry['kind']})"
+        redner = rede.find(f"{SPEAKER_MARKER}/redner")
+        owner = redner_key(redner)
+        if owner != entry["redner_id"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the Rede is owned by Redner-ID {owner}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
+        listed = rid_pages.get(rid) or entry_pages.get(rid)
+        printed = f"{listed['page']}{listed['quadrant'] or ''}" if listed else ""
+        if printed != entry["printed"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"{where}: the Inhaltsverzeichnis gives {printed or 'nothing'}, the entry says {entry['printed'] or 'nothing'}; "
+                "read the place in the PDF again, and drop the entry if the Inhaltsverzeichnis is right")
+        page = reviewed_units.PAGE_RE.fullmatch(entry["page"])
+        entry_pages[rid] = {"page": int(page.group(1)), "quadrant": page.group(2)}
 
 
 def redner_key(redner: ET.Element | None) -> str | None:
@@ -3460,6 +3703,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     loose_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.LOOSE_KINDS}
     unit_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] in reviewed_units.UNIT_KINDS}
     own_words_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.OWN_WORDS}
+    page_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.PAGE}
     erase_entries = {entry["rede_id"]: entry for entry in sitting_entries if entry["kind"] == reviewed_units.ERASE}
     # A list handed here skips reviewed_units._check, which refuses an erase and a withhold entry for one unit.
     both = sorted(reviewed_entries.keys() & erase_entries.keys())
@@ -3473,10 +3717,12 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     matched_erase: set[str] = set()
     matched_loose: set[str] = set()
     matched_entries: set[str] = set()
+    matched_pages: set[str] = set()
     inventory = raw_rede_inventory(root)
     statuses: dict[str, str] = {}
     split_parts: set[str] = set()
     exclude_annex_reden_in_verlauf(root, statuses)
+    release_misfiled_entries(root)
     adopt_reden_outside_tops(root)
     toc = parse_toc(root)
     rid_pages: dict[str, dict[str, Any]] = {}
@@ -3499,6 +3745,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     except ValueError as exc:
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
+    move_misfiled_reden(root, page_entries.values(), sitting)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
         printed_heading = heading_paragraphs(top)
         heading = joined_heading(printed_heading)
@@ -3516,10 +3763,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         if joined:
             name_diagnostics.setdefault(id(top), []).extend(joined)
         redes = top.findall("rede")
-        for rede in redes:
-            outer = raw_rede_id(rede.get("id") or "")
-            if outer != rede.get("id") and outer in rid_pages:
-                rid_pages.setdefault(rede.get("id"), rid_pages[outer])
+        entry_pages = listed_pages(root, top, rid_pages, inventory, [entry["target_rede_id"] for entry in joined])
+        apply_reviewed_pages(redes, page_entries, rid_pages, entry_pages, matched_pages, sitting)
         mark_listed_units(redes, unit_entries, top_format.formats, matched_entries, sitting)
         mark_read_units(redes, read_entries, top_format.formats, sitting)
         try:
@@ -3681,7 +3926,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             grant_epoch = 0
             open_exchange = None
             text, paragraphs, unattributed_chars = own_text
-            page_ref = rid_pages.get(rid or "")
+            page_ref = entry_pages.get(rid or "") or rid_pages.get(rid or "")
             if page_ref:
                 pages.append(page_ref)
             unit = {
@@ -3900,7 +4145,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             }
         )
 
-    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries)
+    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries
+                       | set(page_entries) - matched_pages)
     if unmatched:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "

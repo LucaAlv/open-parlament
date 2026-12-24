@@ -2061,15 +2061,13 @@ def positions_after_cut(report: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def pdf_page_href(protocol: dict[str, Any], page: Any) -> str | None:
-    """The protocol's PDF at a printed page (the file's page, counted from the
-    XML head's start page), else the PDF itself, else None."""
+    """The protocol's PDF at a printed page, else the PDF itself, else None. The
+    target is the anchor the Bundestag sets per printed page (``#P.11593``), the one
+    DIP links to: the file's own page number counts the Inhaltsverzeichnis in front
+    of the first printed page, whose length the XML does not give."""
     pdf = safe_href(protocol.get("pdf_url"))
-    start_page = (protocol.get("xml_header") or {}).get("start_page")
-    try:
-        physical_page = int(page) - int(start_page) + 1 if page and start_page else None
-    except (TypeError, ValueError):
-        physical_page = None
-    return pdf + f"#page={physical_page}" if pdf and physical_page and physical_page > 0 else pdf
+    printed = str(page or "")
+    return f"{pdf}#P.{printed}" if pdf and printed.isdecimal() else pdf
 
 
 def render_cut_gap(report: dict[str, Any]) -> str:
@@ -2101,8 +2099,8 @@ def render_cut_gap(report: dict[str, Any]) -> str:
             missing += (f" {format_count(cut['unplaced_reden'], 'weitere Rede', 'weitere Reden')} nennt DIP an der Stelle "
                         "des Abbruchs, ohne dass sich sagen lässt, ob sie davor oder danach liegen.")
     href = pdf_page_href(protocol, page)
-    # "ab Seite" only where the link opens there: without a readable start page the href is the bare PDF.
-    link = (f'<p><a href="{esc(href)}">Im PDF ab Seite {esc(page)} ↗</a></p>' if href and "#page=" in href else
+    # "ab Seite" only where the link opens there: without a page the href is the bare PDF.
+    link = (f'<p><a href="{esc(href)}">Im PDF ab Seite {esc(page)} ↗</a></p>' if href and "#P." in href else
             f'<p><a href="{esc(href)}">Vollständiges Protokoll als PDF ↗</a></p>' if href else "")
     rows = []
     for entry in cut.get("entries") or []:
