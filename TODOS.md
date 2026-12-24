@@ -3328,6 +3328,8 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 - **A withheld unit outside any `<rede>`** (`N<n>`, `M<n>`, `B<n>`; 91 stored Reden have such an id) makes `count_sitting` refuse the whole sitting, since no `<rede>` has that id. None of the 99 withheld units has one. Before the wiring, set the notes under that label or marker apart instead.
 - **A minister printed without the office** after a word of the chair (20/165 `ID2016506800`, 21/55 `ID215500600`, the other way round 21/58 `ID215802800`; 3 notes): the floor follows the print, the store has the other side. Carrying the office over for one Redner-ID inside one `<rede>` would settle it.
 - **Three rules about who chairs have no test here.** The module's tests stay green without `dip.mark_roleless_chairs` (decides floors in 18/36, 18/95 and 21/17), `dip.mark_presidium_markers_outside_reden` or the reviewed presidium kinds in `_comments`. One small test each.
+- **A gesture after several groups swallows them.** "Beifall bei der SPD, der CDU/CSU und der FDP, lang anhaltend" reads as the SPD alone, since `_GESTURE` is tried at every comma and runs over further commas, groups and Arten. In the 813 sittings the reader skips a gesture five times in a reaction, each time rightly. Let the gesture hold no comma, group or Art, else read on or count the note as `unlesbar`.
+- **"Buh-Rufe" is `zuruf_ohne_worte`, "Buhrufe" is `sonstige`.** `_kind` searches without a word start, so the tail "Rufe" matches first. No file prints the form with a hyphen. Anchor the search at a word start.
 
 **Effort:** L
 **Priority:** P2 (raised 2026-09-30: long-term angle, PRODUCT.md)
