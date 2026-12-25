@@ -1,10 +1,10 @@
-// Value: protects=the Sitzungen page's Wahlperiode filter agrees with itself in a real browser (button number, live count, cards the reader sees, URL), its list of excluded sittings stays visible and prints, and its figures are readable in light and dark; fails_when=the inline script throws, a hiding rule misses a group, a hand-typed ?wahlperiode= breaks the page, or a colour drops below 4.5:1; why_new=Python tests assert the markup but cannot run the script or compute a style; seam=none; no_claim=browser engines other than Chrome/Chromium
+// Value: protects=the Sitzungen page's Wahlperiode filter and its search agree with themselves in a real browser (button number, live count, rows the reader sees, URL), its list of excluded sittings stays visible and prints, and its text is readable in light and dark; fails_when=site.js throws, a group without a row keeps its heading, a hand-typed ?wahlperiode= breaks the page, or a colour drops below 4.5:1; why_new=Python tests assert the markup but cannot run the script or compute a style; seam=none; no_claim=browser engines other than Chrome/Chromium
 // Page: tests/sittings_browser_fixture.py. One call checks one state of the loaded page; run_bills_browser_check.mjs
 // drives page loads, key presses, scripting and emulated media. Options: width, theme, mode (for the messages),
-// step ('state' | 'initial' | 'clicks' | 'focus' | 'print' | 'noscript'), press (a button value to click first),
+// step ('state' | 'initial' | 'clicks' | 'search' | 'focus' | 'print' | 'noscript'), press (a button value to click first),
 // active (the value that must be in force, '' for "Alle") and search/hash (the expected URL parts, when given).
 (function (opts) {
-  const CARDS = { '': 6, 21: 3, 20: 2, unbekannt: 1 };
+  const ROWS = { '': 6, 21: 3, 20: 2, unbekannt: 1 };
   const where = `${opts.width}px ${opts.theme} ${opts.mode} ${location.href}`;
   const equal = (actual, expected, what) => {
     const a = JSON.stringify(actual), e = JSON.stringify(expected);
@@ -16,30 +16,34 @@
   const root = document.documentElement;
   const buttons = [...document.querySelectorAll('[data-wahlperiode-button]')];
   const groups = [...document.querySelectorAll('[data-wahlperiode]')];
-  const cards = [...document.querySelectorAll('[data-wahlperiode] article')];
-  const count = document.querySelector('[data-session-count]');
+  const rows = [...document.querySelectorAll('[data-sitting]')];
+  const count = document.querySelector('[data-sitting-count]');
+  const search = document.querySelector('[data-sitting-search]');
+  const none = document.querySelector('[data-no-results]');
+  const filters = search.closest('.filters');
   const excluded = [...document.querySelectorAll('[data-excluded-sitting]')];
   const details = excluded[0]?.closest('details');
   const button = (value) => buttons.find((candidate) => candidate.dataset.wahlperiodeButton === value);
   const text = (element) => element.textContent.replace(/\s+/g, ' ').trim();
   equal(buttons.map((b) => b.dataset.wahlperiodeButton), ['', '21', '20', 'unbekannt'], 'the filter buttons');
   equal(groups.map((g) => g.dataset.wahlperiode), ['21', '20', 'unbekannt'], 'the groups');
-  equal(cards.length, CARDS[''], 'cards on the page');
+  equal(rows.length, ROWS[''], 'rows on the page');
   equal(excluded.map((row) => row.dataset.excludedSitting), ['19/7', '18/20'], 'the excluded sittings');
 
-  // A card in a hidden group still computes to display:block, so ask for what is rendered.
-  const visibleCards = () => cards.filter((card) => card.checkVisibility());
+  // A row in a hidden group still computes to display:grid, so ask for what is rendered.
+  const visibleRows = () => rows.filter((row) => row.checkVisibility());
   const state = (active) => {
-    const seen = visibleCards();
+    const seen = visibleRows();
     const name = active || 'Alle';
-    equal(seen.length, CARDS[active], `cards the reader sees under "${name}"`);
-    equal([...new Set(seen.map((card) => card.closest('[data-wahlperiode]').dataset.wahlperiode))],
-      active ? [active] : ['21', '20', 'unbekannt'], `Wahlperioden of the cards under "${name}"`);
-    equal(groups.filter((g) => g.querySelector('h3').checkVisibility()).length, active ? 1 : 3, `headings under "${name}"`);
+    equal(seen.length, ROWS[active], `rows the reader sees under "${name}"`);
+    equal([...new Set(seen.map((row) => row.closest('[data-wahlperiode]').dataset.wahlperiode))],
+      active ? [active] : ['21', '20', 'unbekannt'], `Wahlperioden of the rows under "${name}"`);
+    equal(groups.filter((g) => g.querySelector('h2').checkVisibility()).length, active ? 1 : 3, `headings under "${name}"`);
     equal(/\((\d+)\)$/.exec(text(button(active)))?.[1], String(seen.length), `the number on the button "${name}"`);
-    equal(text(count), active ? `${seen.length} von ${CARDS['']} Sitzungen mit Dossier` : `${seen.length} Sitzungen mit Dossier`,
+    equal(text(count), active ? `${seen.length} von ${ROWS['']} Sitzungen mit Dossier` : `${seen.length} Sitzungen mit Dossier`,
       `the count line under "${name}"`);
     equal(buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.wahlperiodeButton), [active], 'the pressed button');
+    equal(none.checkVisibility(), false, `the gap "Keine Treffer" under "${name}"`);
     equal(details.checkVisibility() && details.querySelector('summary').checkVisibility(), true, `excluded list visible under "${name}"`);
   };
 
@@ -74,16 +78,15 @@
   if (opts.press !== undefined) button(opts.press).click();
 
   if (opts.step === 'noscript') {
-    equal(visibleCards().length, CARDS[''], 'cards without JavaScript');
-    equal(getComputedStyle(buttons[0].closest('section')).display, 'none', 'display of the filter section without JavaScript');
-    equal(root.hasAttribute('data-wahlperiode-filter'), false, 'a filter is in force without JavaScript');
-    return { cards: cards.length };
+    equal(visibleRows().length, ROWS[''], 'rows without JavaScript');
+    equal(filters.checkVisibility(), false, 'the controls are visible without JavaScript');
+    return { rows: rows.length };
   }
   if (opts.step === 'print') {
     equal(details.open, false, 'the excluded list is open');
     equal(excluded.map((row) => row.checkVisibility() && row.getBoundingClientRect().height > 0), [true, true], 'excluded rows printed while closed');
-    equal(getComputedStyle(buttons[0].closest('section')).display, 'none', 'display of the filter section in print');
-    equal(visibleCards().length, CARDS[opts.active], 'cards in print');
+    equal(filters.checkVisibility(), false, 'the controls are printed');
+    equal(visibleRows().length, ROWS[opts.active], 'rows in print');
     return { excluded: excluded.length };
   }
 
@@ -111,6 +114,27 @@
     equal(location.search, '', 'the URL after "Alle"');
     return { clicked: 3 };
   }
+  if (opts.step === 'search') {
+    const type = (value) => { search.value = value; search.dispatchEvent(new Event('input', { bubbles: true })); };
+    const numbers = () => visibleRows().map((row) => /^\d+\/\d+|^ohne Nummer/.exec(row.dataset.sitting)[0]);
+    for (const [query, expected] of [
+      ['21/1', ['21/12', '21/11', '21/10']], [' 20/9 ', ['20/9']], ['12.06.2026', ['21/12']], ['2.6.2026', ['21/12', '21/10']],
+      ['02.06.', ['21/10']], ['2024', ['20/9', '20/8']], ['OHNE', ['ohne Nummer']], ['99/1', []],
+    ]) {
+      type(query);
+      equal(numbers(), expected, `the sittings found by "${query}"`);
+      equal(text(count), `${expected.length} von 6 Sitzungen mit Dossier`, `the count line for "${query}"`);
+      equal(none.checkVisibility(), expected.length === 0, `the gap "Keine Treffer" for "${query}"`);
+      equal(groups.filter((g) => g.querySelector('h2').checkVisibility()).length, new Set(expected.map((n) => n.split('/')[0])).size, `headings for "${query}"`);
+      equal(location.search, '', `the URL for "${query}"`);
+    }
+    type('2024'); button('21').click();
+    equal(numbers(), [], 'the search and a Wahlperiode without a match');
+    button('20').click();
+    equal(numbers(), ['20/9', '20/8'], 'the search and its Wahlperiode');
+    button('').click(); type(''); state('');
+    return { searched: true };
+  }
   if (opts.step === 'initial') {
     equal(root.dataset.theme, opts.theme, 'the theme');
     // The helper on known pairs: #767676 on white is 4.54:1, through a transparent parent.
@@ -122,25 +146,30 @@
     equal(known, 4.54, 'the contrast helper on #767676 over white');
 
     details.open = true;
-    const tile = cards[0].querySelector('.metrics div');
+    const [facts, topic, label, reference] = ['.note', '.topics li', '.origin .lab', '.origin a'].map((part) => rows[0].querySelector(part));
     const result = {
-      figure: textContrast(tile.querySelector('strong'), 'a tile figure'),
-      label: textContrast(tile.querySelector('span'), 'a tile label'),
+      facts: textContrast(facts, 'the facts of a row'),
+      topic: textContrast(topic, 'a Tagesordnungspunkt of a row'),
+      source: Math.min(textContrast(label, 'the protocol of a row'), textContrast(reference, 'a link to the protocol')),
+      title: textContrast(rows[0].querySelector('h3 a'), 'a row title'),
       pressed: textContrast(button(''), 'the pressed button'),
       unpressed: textContrast(button('21'), 'an unpressed button'),
       outline: contrast(getComputedStyle(button('21')).borderTopColor, button('21').parentElement),
-      filterLabel: textContrast(document.getElementById(button('').parentElement.getAttribute('aria-labelledby')), 'the filter label'),
+      filterLabel: textContrast(filters.querySelector('legend'), 'the filter label'),
+      searchLabel: textContrast(filters.querySelector('.field span'), 'the search label'),
       count: textContrast(count, 'the count line'),
-      headingCount: textContrast(groups[0].querySelector('h3 span'), 'the count in a heading'),
+      heading: textContrast(groups[0].querySelector('h2'), 'a heading'),
       excluded: Math.min(...[details.querySelector('summary'), details.querySelector('p'), ...excluded.flatMap((row) => [...row.children])]
         .map((part) => textContrast(part, `"${text(part).slice(0, 30)}" in the excluded list`))),
     };
     atLeast(result.outline, 3, 'contrast of the button outline');
     buttons.forEach((b) => atLeast(b.getBoundingClientRect().height, 44, `height of the button "${text(b)}"`));
+    atLeast(search.getBoundingClientRect().height, 44, 'height of the search field');
+    rows[0].querySelectorAll('a').forEach((link) => atLeast(link.getBoundingClientRect().height, 44, `height of the link "${text(link)}"`));
     atLeast(details.querySelector('summary').getBoundingClientRect().height, 44, 'height of the excluded list\'s summary');
     atLeast(opts.width, root.scrollWidth, 'page width (a smaller value is horizontal overflow)');
     details.open = false;
     return result;
   }
-  return { active: opts.active, cards: CARDS[opts.active] };
+  return { active: opts.active, rows: ROWS[opts.active] };
 })

@@ -136,4 +136,54 @@
     }));
     apply();
   }
+
+  /* Wahlperiode buttons and search over overview.html. ?wahlperiode=20 presses a
+     button on load, and a press writes it, so a narrowed list can be linked. */
+  const sittings = document.querySelector("[data-sittings]");
+  const sittingSearch = document.querySelector("[data-sitting-search]");
+  if (sittings && sittingSearch) {
+    const groups = [...sittings.querySelectorAll("[data-wahlperiode]")].map((group) => ({
+      group, period: group.dataset.wahlperiode, rows: [...group.querySelectorAll("[data-sitting]")],
+    }));
+    const buttons = [...document.querySelectorAll("[data-wahlperiode-button]")];
+    const none = sittings.querySelector("[data-no-results]");
+    const count = document.querySelector("[data-sitting-count]");
+    const all = count.textContent;
+    let period = "";
+    const apply = () => {
+      const query = sittingSearch.value.trim().toLowerCase();
+      let shown = 0;
+      groups.forEach(({ group, period: own, rows }) => {
+        let left = 0;
+        rows.forEach((row) => {
+          row.hidden = !((!period || own === period) && row.dataset.sitting.toLowerCase().includes(query));
+          if (!row.hidden) left += 1;
+        });
+        group.hidden = !left;
+        shown += left;
+      });
+      none.hidden = shown > 0;
+      buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.wahlperiodeButton === period)));
+      count.textContent = query || period ? `${shown.toLocaleString("de-DE")} von ${all}` : all;
+    };
+    const choose = (value) => {
+      period = value;
+      apply();
+      try {
+        const url = new URL(window.location.href);
+        if (value) url.searchParams.set("wahlperiode", value);
+        else url.searchParams.delete("wahlperiode");
+        window.history.replaceState(window.history.state, "", url);
+      } catch (_) { /* a page opened from disk may refuse the new URL */ }
+    };
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      const value = button.dataset.wahlperiodeButton;
+      choose(value === period ? "" : value);
+    }));
+    sittingSearch.addEventListener("input", apply);
+    // Only the first value counts. One that no button carries leaves the list whole and the URL without it.
+    const asked = new URLSearchParams(window.location.search).get("wahlperiode");
+    if (asked !== null) choose(buttons.some((button) => button.dataset.wahlperiodeButton === asked) ? asked : "");
+    else if (sittingSearch.value) apply();
+  }
 })();

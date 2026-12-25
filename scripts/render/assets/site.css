@@ -438,6 +438,12 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .official.long { max-width: var(--measure); font: var(--t-body); letter-spacing: var(--ls-body); }
 .official.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .period { margin-block: var(--s7) var(--s3); }
+/* The busiest Tagesordnungspunkte of a Sitzung, one per line. */
+.topics { display: grid; gap: var(--s1); padding: 0; list-style: none; }
+.topics li { overflow-wrap: anywhere; hyphens: auto; }
+.row-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s5); }
+.row-facts + .note { margin-top: var(--s2); }
+.result-count + .fold { margin-top: var(--s5); }
 
 .frak { font: var(--t-name); letter-spacing: var(--ls-name); }
 .frak-large { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
@@ -575,6 +581,8 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .filters { display: grid; gap: var(--s5); margin-block: var(--s6); }
 .filter { display: grid; gap: var(--s3); }
 .filter .note { max-width: var(--measure); }
+/* Without the script a filter does nothing. The script in the page's head sets the mark. */
+:root:not([data-js]) .filters { display: none; }
 
 /* Markup of features.votes, which the dossier and puls.html also call and style
    themselves. It goes when the last of them moves here: the result (the word
@@ -615,6 +623,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 /* On paper nothing can be opened, so every group is. */
 @media print {
   .fold::details-content { content-visibility: visible; block-size: auto; }
+  .filters { display: none; }
   /* It counts what the screen shows, without the closed group. */
   [data-mp-count] { display: none; }
 }

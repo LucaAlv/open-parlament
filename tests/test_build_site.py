@@ -812,7 +812,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
 class CitationLabelTests(unittest.TestCase):
     def test_overview_and_mp_history_keep_protocol_links(self) -> None:
-        archive = overview([sitting("21/84")])
+        archive = overview([sitting("21/84", pdf_url="https://dserver.bundestag.de/btp/21/21084.pdf")])
         self.assertIn("BT-PlPr. 21/84", archive)
         self.assertIn('href="protocols/plenarprotokoll-21-84.html"', archive)
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
@@ -1485,199 +1485,189 @@ class PeriodOrderTests(unittest.TestCase):
 
 
 class OverviewPageTests(unittest.TestCase):
-    """overview.html: the dossier cards by Wahlperiode, the filter and the excluded sittings."""
-
-    GROUP_RE = re.compile(r'<div class="session-period" data-wahlperiode="([^"]+)">\s*<h3>(.*?)</h3>(.*?)(?=<div class="session-period"|<footer>)', re.DOTALL)
+    """overview.html: the Sitzungen by Wahlperiode, the filter, the search and the excluded sittings."""
 
     @staticmethod
-    def _page(numbers: list[str], *, catalogue_only: tuple[str, ...] = (), excluded: Any = ()) -> str:
-        """overview.html with one dossier per number, in the given order."""
-        sittings = [sitting(number) for number in numbers]
-        return overview(sittings, listed=listed(sittings, extra=len(catalogue_only)), exclusions=excluded)
+    def _page(numbers: list[str], *, excluded: Any = ()) -> Page:
+        """overview.html with one Sitzung per number, in the given order."""
+        return Page(overview([sitting(number) for number in numbers], exclusions=excluded))
 
     @staticmethod
-    def _cards(markup: str) -> list[str]:
-        return re.findall(r'<span class="eyebrow">BT-PlPr\. ([^<]*)</span>', markup)
+    def _groups(page: Page) -> list[tuple[str, str, list[str]]]:
+        """(Wahlperiode, heading, row titles) of every group, in page order."""
+        return [(group.attrs["data-wahlperiode"], group.select("h2")[0].text(), [title.text() for title in group.select("h3")])
+                for group in page.select("section[data-wahlperiode]")]
 
-    # Value: protects=a reader finds every dossier once, under its own Wahlperiode, newest period first; fails_when=periods sort as text (9 above 21), a number without a Wahlperiode loses its card or leads the page, or grouping reorders the cards; why_new=TODOS.md "Split or filter overview.html by Wahlperiode"; seam=none
-    def test_cards_stand_once_each_under_their_wahlperiode_newest_first(self) -> None:
-        markup = self._page(["9/3", "21/84", "ohne Nummer", "21/83", "9/4", "21/85"])
-
-        groups = [(value, " ".join(re.sub(r"<[^>]+>", "", heading).split()), self._cards(body)) for value, heading, body in self.GROUP_RE.findall(markup)]
-        self.assertEqual(groups, [
-            ("21", "21. Wahlperiode 3 Sitzungen mit Dossier", ["21/84", "21/83", "21/85"]),
-            ("9", "9. Wahlperiode 2 Sitzungen mit Dossier", ["9/3", "9/4"]),
-            ("unbekannt", "Wahlperiode unbekannt 1 Sitzung mit Dossier", ["ohne Nummer"]),
+    # Value: protects=a reader finds every Sitzung once, under its own Wahlperiode, newest period first; fails_when=periods sort as text (9 above 21), a number without a Wahlperiode loses its row or leads the page, or grouping reorders the rows; why_new=TODOS.md "Split or filter overview.html by Wahlperiode"; seam=none
+    def test_sittings_stand_once_each_under_their_wahlperiode_newest_first(self) -> None:
+        page = self._page(["9/3", "21/84", "ohne Nummer", "21/83", "9/4", "21/85"])
+        self.assertEqual(self._groups(page), [
+            ("21", "21. Wahlperiode", ["Sitzung 21/84", "Sitzung 21/83", "Sitzung 21/85"]),
+            ("9", "9. Wahlperiode", ["Sitzung 9/3", "Sitzung 9/4"]),
+            ("unbekannt", "Wahlperiode unbekannt", ["Sitzung ohne Nummer"]),
         ])
-        self.assertEqual(len(self._cards(markup)), 6)
-        self.assertEqual(markup.count("<h4>"), 6)
+        self.assertEqual(len(page.select("li[data-sitting]")), 6)
 
     # Value: protects=a row says when the sitting was, what it holds and which items had the most Reden, in German; fails_when=an ISO
     #   date, "1 Reden" or an item without a Rede among the busiest is printed; why_new=170 items without a Rede stood there; seam=page
     def test_a_sitting_says_what_it_holds_in_german(self) -> None:
-        text = Page(overview([sitting(
+        row = Page(overview([sitting(
             "21/84", items=[("TOP 1", "Haushalt", 3), ("TOP 2", "Rente", 1), ("TOP 3", "Ohne Aussprache", 0)],
-            document_count=1200, distributed="2026-06-15")], warnings={"21/84": 1})).select("article")[0].text()
-        for part in ("12.06.2026", "Sitzung 21/84", "3 Tagesordnungspunkte", "4 Reden", "1.200 Drucksachen", "verteilt am 15.06.2026",
-                     "Haushalt 3 Reden", "Rente 1 Rede", "1 Warnung"):
-            self.assertIn(part, text)
-        self.assertNotIn("Ohne Aussprache", text)
-        self.assertNotIn("2026-06", text)
+            document_count=1200, distributed="2026-06-15")], warnings={"21/84": 1})).select("li[data-sitting]")[0]
+        self.assertEqual(row.text(), (
+            "12.06.2026 Sitzung 21/84 3 Tagesordnungspunkte · 4 Reden · 1.200 Drucksachen · Protokoll verteilt am 15.06.2026 · "
+            "1 Warnung bei der Auswertung Meiste Reden: Haushalt (3) Rente (1)"))
+        self.assertNotIn("Ohne Aussprache", row.text())
+        self.assertEqual(row.links(), ["protocols/plenarprotokoll-21-84.html"])
+
+    # Value: protects=a sitting without a date or without a Rede reads as such; fails_when=an empty <time> or a "Meiste Reden:" with
+    #   nothing behind it is printed; why_new=four of the 813 sittings hold no Rede; seam=page
+    def test_a_sitting_without_a_date_or_a_rede_says_so(self) -> None:
+        row = Page(overview([sitting("21/84", None, items=[("TOP 1", "Eid", 0)])])).select("li[data-sitting]")[0]
+        self.assertEqual(row.text(), "ohne Datum Sitzung 21/84 1 Tagesordnungspunkt · 0 Reden · 0 Drucksachen")
+        self.assertEqual(row.attrs["data-sitting"], "21/84")
 
     # Value: protects=the page says how many Sitzungen it covers and what DIP lists, each only where it is known; fails_when=a build
     #   without DIP's list calls the Dossiers "DIP's list"; why_new=the tiles gave the list's size either way; seam=page
     def test_the_page_says_what_it_covers(self) -> None:
         rows = [sitting("21/84")]
         gap = coverage_of({"21/84": "2026-06-12"}, {"21/83": "2026-06-11"})
-        known = Page(overview(rows, listed=Listed(4741, "21/85", "2026-06-17"), coverage=gap)).select("body")[0].text()
+        known = Page(overview(rows, listed=Listed(4741, "21/85", "2026-06-17"), coverage=gap)).select("main")[0].text()
         self.assertIn("Ausgewertet ist 1 von 2 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).", known)
         self.assertIn("Der DIP-Katalog führt 4.741 Sitzungen, die neueste ist 21/85 vom 17.06.2026.", known)
-        unknown = Page(overview(rows, listed=None)).select("body")[0].text()
+        unknown = Page(overview(rows, listed=None)).select("main")[0].text()
         self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", unknown)
         self.assertNotIn("DIP-Katalog", unknown)
 
-    # Value: protects=every agenda item in a Sitzungen card's preview has a title, and a label that serves as the title stands there once; fails_when=a blank heading renders an empty <strong> or repeats the label beside it, or the row loses the cell that keeps the titles in line; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
-    def test_a_preview_row_without_a_heading_is_titled_by_its_label(self) -> None:
-        markup = overview([sitting("21/84", items=[("TOP\xa01", "Erste  Beratung", 3), ("Eid <1>", None, 2), (None, " ", 1)])])
-        rows = re.search(r'<ul class="top-preview">(.*?)</ul>', markup, re.S).group(1)
-        self.assertEqual(re.findall(r"<li><span>(.*?)</span> <strong>(.*?)</strong>", rows), [
-            ("TOP\xa01", "Erste Beratung"), ("", "Eid &lt;1&gt;"), ("", "Tagesordnungspunkt ohne Bezeichnung"),
-        ])
+    # Value: protects=every agenda item a row names has a title, once and escaped; fails_when=a blank heading prints nothing, or a label that serves as the title stands there twice; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
+    def test_an_agenda_item_without_a_heading_is_named_by_its_label(self) -> None:
+        page = Page(overview([sitting("21/84", items=[("TOP\xa01", "Erste  Beratung", 3), ("Eid <1>", None, 2), (None, " ", 1)])]))
+        self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], [
+            "Erste Beratung (3)", "Eid <1> (2)", "Tagesordnungspunkt ohne Bezeichnung (1)"])
+
+    # Value: protects=a row names what an item is about; fails_when=the line ends before the subject, after "Beratung des Antrags der
+    #   Abgeordneten …"; why_new=a cut heading named a procedure and three signatories; seam=page
+    def test_a_row_names_the_subject_of_its_three_busiest_items(self) -> None:
+        page = Page(overview([sitting("21/84", items=[
+            ("TOP 4", "Vierter", 1), ("TOP 3", "Dritter", 2), ("TOP 2", "Zweiter", 4),
+            ("TOP 1", "a) Beratung des Antrags der Abgeordneten Karl Muster, Eva Beispiel, weiterer Abgeordneter und der Fraktion der AfD "
+                      "Windkraft im Wald b) Beratung des Antrags der Fraktion der SPD Anderes", 9)])]))
+        self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], ["Windkraft im Wald (9)", "Zweiter (4)", "Dritter (2)"])
+
+    # Value: protects=the search finds a sitting by its number and by its date, typed with or without leading zeros; fails_when=a row
+    #   carries only one spelling; why_new=new search; seam=none; no_claim=what typing does, see tests/sittings_browser_check.js
+    def test_a_row_carries_its_number_and_both_spellings_of_its_date(self) -> None:
+        self.assertEqual(Page(overview([sitting("21/84", "2026-06-02")])).data("data-sitting"), ["21/84 02.06.2026 2.6.2026"])
 
     @staticmethod
-    def _buttons(markup: str) -> list[tuple[str, str, str, str]]:
-        """(value, aria-pressed, data-count, label) of every filter button, in page order."""
-        return re.findall(
-            r'<button type="button" data-wahlperiode-button="([^"]*)" aria-pressed="([^"]*)" data-count="([^"]*)">([^<]*)</button>', markup)
+    def _buttons(page: Page) -> list[tuple[str, str, str]]:
+        """(value, aria-pressed, label) of every filter button, in page order."""
+        return [(button.attrs["data-wahlperiode-button"], button.attrs["aria-pressed"], button.text())
+                for button in page.select("button[data-wahlperiode-button]")]
 
-    @staticmethod
-    def _count_line(markup: str) -> str:
-        found = re.findall(r'<p class="session-count" data-session-count aria-live="polite">(.*?)</p>', markup)
-        return re.sub(r"<[^>]+>", "", found[0]) if found else ""
-
-    # Value: protects=a filter button's number is the number of cards it leaves, not DIP's catalogue; fails_when=the counts come from the catalogue again, or a Wahlperiode without a Dossier gets a button; why_new=TODOS.md "Split or filter overview.html by Wahlperiode", the old badges counted the catalogue; seam=none; no_claim=what a click does, see tests/sittings_browser_check.js
-    def test_filter_buttons_count_the_dossiers_shown_not_the_catalogue(self) -> None:
-        markup = self._page(["21/2", "21/1", "20/7", "x"], catalogue_only=("21/3", "20/8", "17/1", "17/2"))
-
-        self.assertEqual(self._buttons(markup), [
-            ("", "true", "4", "Alle (4)"),
-            ("21", "false", "2", "WP 21 (2)"),
-            ("20", "false", "1", "WP 20 (1)"),
-            ("unbekannt", "false", "1", "Unbekannt (1)"),
+    # Value: protects=a filter button's number is the number of rows it leaves, not DIP's catalogue; fails_when=the counts come from the catalogue again, or a Wahlperiode without a Dossier gets a button; why_new=TODOS.md "Split or filter overview.html by Wahlperiode", the old badges counted the catalogue; seam=none; no_claim=what a click does, see tests/sittings_browser_check.js
+    def test_filter_buttons_count_the_sittings_shown_not_the_catalogue(self) -> None:
+        rows = [sitting(number) for number in ("21/2", "21/1", "20/7", "x")]
+        page = Page(overview(rows, listed=listed(rows, extra=4)))
+        self.assertEqual(self._buttons(page), [
+            ("", "true", "Alle (4)"),
+            ("21", "false", "21. Wahlperiode (2)"),
+            ("20", "false", "20. Wahlperiode (1)"),
+            ("unbekannt", "false", "Unbekannt (1)"),
         ])
-        cards = {value: str(len(self._cards(body))) for value, _, body in self.GROUP_RE.findall(markup)}
-        self.assertEqual(cards, {value: count for value, _, count, _ in self._buttons(markup) if value})
-        self.assertEqual(self._count_line(markup), "4 Sitzungen mit Dossier")
-        self.assertRegex(markup, r'<section class="period-filter" role="group" aria-labelledby="([^"]+)">\s*<span [^>]*id="\1"[^>]*>Nach Wahlperiode</span>')
-        self.assertNotIn('class="badge"', markup)
+        self.assertEqual(page.select("fieldset")[0].select("legend")[0].text(), "Nach Wahlperiode")
+        self.assertEqual([count.text() for count in page.select("p[data-sitting-count]")], ["4 Sitzungen mit Dossier"])
 
-    # Value: protects=counts over 999 read "1.001" on the button, in the count line and in the data the script writes back; fails_when=one of them prints the bare number; why_new=the script copies data-count; seam=none
+    # Value: protects=counts over 999 read "1.001" on the button and in the count line; fails_when=one of them prints the bare number; why_new=the reference store holds 813; seam=none
     def test_counts_over_999_carry_the_german_thousands_separator(self) -> None:
-        markup = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
-        self.assertEqual([row[2:] for row in self._buttons(markup)], [("1.002", "Alle (1.002)"), ("1.001", "WP 21 (1.001)"), ("1", "WP 20 (1)")])
-        self.assertEqual(self._count_line(markup), "1.002 Sitzungen mit Dossier")
+        page = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
+        self.assertEqual([label for _, _, label in self._buttons(page)], ["Alle (1.002)", "21. Wahlperiode (1.001)", "20. Wahlperiode (1)"])
+        (count,) = page.select("p[data-sitting-count]")
+        self.assertEqual((count.text(), count.attrs["data-total"]), ("1.002 Sitzungen mit Dossier", "1002"))
 
-    # Value: protects=a page with one Wahlperiode keeps its heading and count but offers no filter that cannot filter; fails_when=a lone button, its script or its hiding rules are written; why_new=demo and small local builds hold one Wahlperiode; seam=none
-    def test_one_wahlperiode_gets_a_heading_and_a_count_but_no_filter(self) -> None:
-        markup = self._page(["21/84"])
-        self.assertEqual([value for value, _, _ in self.GROUP_RE.findall(markup)], ["21"])
-        self.assertEqual(self._count_line(markup), "1 Sitzung mit Dossier")
-        for part in ("data-wahlperiode-button", "wahlperiodeFilter", "data-wahlperiode-filter", "<noscript"):
-            self.assertNotIn(part, markup)
-        self.assertNotIn("period-filter", markup.split("<body>")[1])
+    # Value: protects=a page offers no control that cannot narrow it; fails_when=one Wahlperiode gets a lone button, or one Sitzung a search; why_new=demo and small local builds hold one Wahlperiode; seam=none
+    def test_a_control_stands_only_where_it_can_narrow_the_list(self) -> None:
+        for numbers, buttons, searches in ((["21/84"], 0, 0), (["21/84", "21/83"], 0, 1), (["21/84", "20/1"], 3, 1)):
+            with self.subTest(numbers=numbers):
+                page = self._page(numbers)
+                self.assertEqual(len(self._buttons(page)), buttons)
+                self.assertEqual(len(page.select("input[data-sitting-search]")), searches)
+                self.assertEqual(len(page.select("div.filters")), 1 if searches else 0)
+        self.assertEqual(self._page(["21/84"]).select("p[data-sitting-count]")[0].text(), "1 Sitzung mit Dossier")
 
     # Value: protects=a build without Dossiers says so once and shows no filter and no zero count; fails_when=it offers "Alle (0)" or "0 Sitzungen mit Dossier"; why_new=the count line is new; seam=none
-    def test_no_dossiers_keep_the_empty_text_without_filter_or_count(self) -> None:
-        markup = self._page([], catalogue_only=("21/84",))
-        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", markup)
-        self.assertEqual((self._buttons(markup), self._count_line(markup), self.GROUP_RE.findall(markup)), ([], "", []))
-        self.assertNotIn("0 Sitzungen", markup)
+    def test_no_dossiers_leave_a_gap_without_filter_or_count(self) -> None:
+        page = Page(overview([], listed=listed([sitting("21/84")])))
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", page.text())
+        self.assertEqual((self._buttons(page), page.select("p[data-sitting-count]"), self._groups(page)), ([], [], []))
+        self.assertNotIn("0 Sitzungen", page.text())
 
-    # Value: protects=without JavaScript every card shows and no dead filter does, and paper gets no buttons; fails_when=a card or group is written hidden, or the noscript or print rule misses the filter section; why_new=the filter needs a script; seam=none; no_claim=the rendered result, see tests/sittings_browser_check.js
-    def test_nothing_is_hidden_in_the_markup_and_the_filter_goes_without_scripts_and_in_print(self) -> None:
-        markup = self._page(["21/84", "20/1"])
-        head, body = markup.split("<body>")
-        self.assertNotRegex(body, r"<[^>]*\s(hidden|style=)[^>]*>")
-        self.assertNotRegex(head, r"<html[^>]*data-wahlperiode-filter")
-        self.assertRegex(head, r"<noscript><style>\s*\.period-filter \{ display:none; \}\s*</style></noscript>")
-        self.assertRegex(head, r"@media print \{\s*\.period-filter \{ display:none; \}")
-
-    # Value: protects=a link with ?wahlperiode= never flashes the other cards, because the script runs before the first group is parsed; fails_when=the script moves below the groups or is deferred; why_new=800 cards take visible time to parse; seam=none
-    def test_the_filter_script_is_inline_between_the_count_line_and_the_first_group(self) -> None:
-        markup = self._page(["21/84", "20/1"])
-        script = re.search(r"<script([^>]*)>(?:(?!</script>).)*wahlperiodeFilter.*?</script>", markup, re.DOTALL)
-        self.assertIsNotNone(script)
-        self.assertEqual(script.group(1), "")
-        order = [markup.rindex("data-wahlperiode-button="), markup.index("data-session-count"), script.start(), markup.index('class="session-period"')]
-        self.assertEqual(order, sorted(order))
+    # Value: protects=without JavaScript every sitting shows; fails_when=a row or group is written hidden; why_new=the filter needs a script; seam=none; no_claim=the rendered result, see tests/sittings_browser_check.js
+    def test_no_sitting_is_hidden_in_the_markup(self) -> None:
+        page = self._page(["21/84", "20/1"], excluded=[self._exclusion("18/20")])
+        self.assertEqual([element.text() for element in page.select("[hidden]")], [
+            "Keine Treffer Keine Sitzung mit Dossier passt zu dieser Auswahl. Auswahl aufheben"])
 
     @staticmethod
     def _exclusion(number: str, **values: Any) -> dict[str, Any]:
         return {"document_number": number, "date": "2014-03-13", "reason": "source_defect", "reason_detail": f"Grund zu {number}.", **values}
 
     @staticmethod
-    def _excluded(markup: str) -> tuple[str, str, list[str]]:
+    def _excluded(page: Page) -> tuple[str, str, list[str]]:
         """(summary, text before the rows, one text per row) of the excluded list."""
-        def text(part: str) -> str:
-            return " ".join(re.sub(r"<[^>]+>", " ", part).split())
+        (details,) = page.select("details[data-excluded-sittings]")
+        return details.select("summary")[0].text(), details.select("p")[0].text(), [row.text() for row in details.select("li")]
 
-        (inner,) = re.findall(r'<details class="excluded-sittings">(.*?)</details>', markup, re.DOTALL)
-        summary, rest = inner.split("</summary>")
-        intro, rows = rest.split("<ul", 1)
-        return text(summary), text(intro), [text(row) for row in re.findall(r"<li[^>]*>(.*?)</li>", rows, re.DOTALL)]
-
-    # Value: protects=a reader of the archive sees which sittings the record leaves out, when they were and why, as escaped text; fails_when=an entry, its reason or its detail is missing, or markup in a hand-edited record reaches the page; why_new=TODOS.md "Sitzungen lists its left-out sittings without the <details> DESIGN.md prescribes"; seam=none
+    # Value: protects=a reader sees which sittings the record leaves out, when they were and why, as escaped text; fails_when=an entry, its reason or its detail is missing, or markup in a hand-edited record reaches the page; why_new=TODOS.md "Sitzungen lists its left-out sittings without the <details> DESIGN.md prescribes"; seam=none
     def test_every_excluded_sitting_is_listed_with_number_date_and_reason_newest_first(self) -> None:
-        markup = self._page(["21/84"], excluded=[
+        page = self._page(["21/84"], excluded=[
             self._exclusion("9/20", date="1981-02-03"),
             self._exclusion("18/3", reason="awaiting_rule"),
             self._exclusion("18/20", reason_detail="Kein <XML> & kein PDF."),
         ])
-        self.assertEqual(self._excluded(markup), (
-            "3 ausgeschlossene Sitzungen (alle Wahlperioden): Nummer, Datum und Grund",
+        self.assertEqual(self._excluded(page), (
+            "3 ausgeschlossene Sitzungen (alle Wahlperioden)",
             "Diese Sitzungen stehen nicht im Datenbestand. Andere Sitzungen ohne Dossier, etwa aus früheren Wahlperioden oder noch nicht "
             "abgerufene, sind hier nicht aufgeführt.",
             [
-                "13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Kein &lt;XML&gt; &amp; kein PDF.",
+                "13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Kein <XML> & kein PDF.",
                 "13.03.2014 Sitzung 18/3 Wartet auf eine vom Eigentümer bestätigte Parserregel Grund zu 18/3.",
                 "03.02.1981 Sitzung 9/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 9/20.",
             ],
         ))
-        self.assertIn('<time datetime="2014-03-13">13.03.2014</time>', markup)
 
     # Value: protects=the singular reads as German; fails_when=one entry reads "1 ausgeschlossene Sitzungen" or "Diese Sitzungen stehen"; why_new=the reference store holds exactly one; seam=none
     def test_one_excluded_sitting_reads_in_the_singular(self) -> None:
         summary, intro, rows = self._excluded(self._page(["21/84"], excluded=[self._exclusion("18/20")]))
-        self.assertEqual(summary, "1 ausgeschlossene Sitzung (alle Wahlperioden): Nummer, Datum und Grund")
+        self.assertEqual(summary, "1 ausgeschlossene Sitzung (alle Wahlperioden)")
         self.assertTrue(intro.startswith("Diese Sitzung steht nicht im Datenbestand. Andere Sitzungen ohne Dossier"), intro)
         self.assertEqual(len(rows), 1)
 
     # Value: protects=an excluded sitting without a usable date (the store holds NULL) says so; fails_when=an empty <time> or
     #   "None" is printed; why_new=the record's date is hand-edited; seam=sitzungen.page
     def test_an_excluded_sitting_without_a_date_says_so(self) -> None:
-        markup = self._page(["21/84"], excluded=[self._exclusion("18/20", date=None)])
-        (row,) = self._excluded(markup)[2]
-        self.assertTrue(row.startswith("Datum nicht angegeben Sitzung 18/20 "), row)
-        self.assertEqual(Page(markup).select("details.excluded-sittings")[0].select("time"), [])
+        page = self._page(["21/84"], excluded=[self._exclusion("18/20", date=None)])
+        (row,) = self._excluded(page)[2]
+        self.assertTrue(row.startswith("ohne Datum Sitzung 18/20 "), row)
 
     # Value: protects=a page without exclusions claims nothing about completeness; fails_when=an empty list, its summary or a "nothing is missing" sentence is written; why_new=DIP sittings without a Dossier exist all the same; seam=none
     def test_without_exclusions_the_page_is_silent_about_them(self) -> None:
-        body = self._page(["21/84"]).split("<body>")[1]
-        self.assertNotIn("excluded-sittings", body)
-        self.assertNotIn("ausgeschlossen", body)
-        self.assertNotIn("Datenbestand", body)
+        page = self._page(["21/84"])
+        self.assertEqual(page.select("details"), [])
+        self.assertNotIn("ausgeschlossen", page.text())
+        self.assertNotIn("Datenbestand", page.text())
 
-    # Value: protects=the gaps are listed even where no Dossier is, and above the cards where there are some; fails_when=the list hangs on the cards or moves below 800 of them; why_new=new list; seam=none
+    # Value: protects=the gaps are listed even where no Dossier is, and above the rows where there are some; fails_when=the list hangs on the rows or moves below 800 of them; why_new=new list; seam=none
     def test_the_excluded_list_stands_above_the_groups_and_without_dossiers_too(self) -> None:
-        markup = self._page(["21/84", "20/1"], excluded=[self._exclusion("18/20")])
-        details = markup.index('<details class="excluded-sittings"')
-        self.assertLess(markup.index("wahlperiodeFilter = value"), details)
-        self.assertLess(details, markup.index('class="session-period"'))
-        empty = self._page([], excluded=[self._exclusion("18/20")])
+        exclusion = [self._exclusion("18/20")]
+        markup = overview([sitting("21/84"), sitting("20/1")], exclusions=exclusion)
+        order = [markup.index(part) for part in ("data-wahlperiode-button=", "data-sitting-count", "data-excluded-sittings", "data-wahlperiode=")]
+        self.assertEqual(order, sorted(order))
+        empty = self._page([], excluded=exclusion)
         self.assertEqual(len(self._excluded(empty)[2]), 1)
-        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty)
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty.text())
 
-    # Value: protects=the published page lists the exclusions the store holds, and nothing when it holds none; fails_when=render_site stops handing the record to the page; why_new=render_overview alone cannot show the wiring; seam=none
+    # Value: protects=the published page lists the exclusions the store holds, and nothing when it holds none; fails_when=render_site stops handing the record to the page; why_new=sitzungen.page alone cannot show the wiring; seam=none
     def test_render_site_lists_the_exclusions_of_the_store(self) -> None:
         protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
         for record, expected in (([self._exclusion("18/20")], ["13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 18/20."]), (None, None)):
@@ -1695,18 +1685,11 @@ class OverviewPageTests(unittest.TestCase):
                     mp_lookup={},
                     today=date(2026, 9, 15),
                 )
-                markup = (output_dir / "overview.html").read_text(encoding="utf-8")
+                page = Page((output_dir / "overview.html").read_text(encoding="utf-8"))
                 if expected is None:
-                    self.assertNotIn("<details class=\"excluded-sittings\"", markup)
+                    self.assertEqual(page.select("details"), [])
                 else:
-                    self.assertEqual(self._excluded(markup)[2], expected)
-
-    # Value: protects=the list prints although its <details> is closed; fails_when=the print rule is missing or applies only with a filter on the page; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=none; no_claim=the printed result, see tests/sittings_browser_check.js
-    def test_the_excluded_list_opts_into_printing_open(self) -> None:
-        self.assertRegex(
-            self._page(["21/84"], excluded=[self._exclusion("18/20")]),
-            r"@media print \{[^@]*\.excluded-sittings::details-content \{ content-visibility:visible; display:block; \}",
-        )
+                    self.assertEqual(self._excluded(page)[2], expected)
 
 
 class FeatureArgumentCompatibilityTests(unittest.TestCase):
@@ -4876,7 +4859,7 @@ class StoreCoverageGapTests(unittest.TestCase):
 
 
 class SourceLinkGuardTests(unittest.TestCase):
-    """The overview cards only link to allowlisted https sources."""
+    """The rows of overview.html only link to allowlisted https sources."""
 
     def _pages(self, xml_url: str, pdf_url: str) -> tuple[str, str]:
         protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
@@ -4895,16 +4878,15 @@ class SourceLinkGuardTests(unittest.TestCase):
     # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, render_sources_page; no_claim=the page header and footer
     def test_a_sitting_links_to_nothing_in_data(self) -> None:
         archive, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        links = re.search(r'<div class="session-links">(.*?)</div>', archive, re.S).group(1)
-        self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', links), [
-            ("https://dserver.bundestag.de/btp/21/21084.xml", "XML"), ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF")])
+        (row,) = Page(archive).select("li[data-sitting]")
+        self.assertEqual([(link.attrs["href"], link.text()) for link in row.select("a")], [
+            ("protocols/plenarprotokoll-21-84.html", "Sitzung 21/84"),
+            ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF"), ("https://dserver.bundestag.de/btp/21/21084.xml", "XML")])
         self.assertNotIn('href="data/', archive)
         self.assertNotIn("Zwischenbericht", sources)
 
-    def test_http_protocol_urls_keep_their_links(self) -> None:
-        archive, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.xml">XML</a>', archive)
-        self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.pdf">PDF</a>', archive)
+    def test_the_sources_page_lists_no_sitting(self) -> None:
+        _, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
         # The sources page lists no sitting since Stage 2 step 0.
         self.assertNotIn("21084", sources)
 

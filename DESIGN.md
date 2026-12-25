@@ -393,7 +393,7 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Controls.** 44px minimum height at every width, 1px `slip-edge` outline (3.59:1), no fill, no colour, pressed state inverted. Every control has hover, focus-visible, pressed and disabled states; disabled uses the muted colour with a dashed outline and is never low-contrast text carrying needed information. One primary form exists, filled ink, for the single main action of a page such as a download.
 - **Targets.** A link alone on its line is a 44px target at phone width: nav links, source lists, list actions, a row's title, a reference on a slip, any link that is the only thing in its paragraph. Where the row must not grow, the link takes 11px of padding and the same negative margin. A link inside a sentence is not a target.
-- **Filters.** Up to six options are a row of buttons, seven or more a native `<select>`, at every width, so 23 buttons never stack above a list. One exception: Abstimmungen keeps its 14 Politikfelder and 9 Fraktionen as buttons, because a reader combines several of them there and a select offers one. Every field has a visible label, never a placeholder alone. A field is a control, not a slip, so it has no white fill.
+- **Filters.** Up to six options are a row of buttons, seven or more a native `<select>`, at every width, so 23 buttons never stack above a list. One exception: Abstimmungen keeps its 14 Politikfelder and 9 Fraktionen as buttons, because a reader combines several of them there and a select offers one. Every field has a visible label, never a placeholder alone. Without JavaScript and in print the filters are gone, since they do nothing there. A field is a control, not a slip, so it has no white fill.
 
 **Code and downloads.** SQL sits on the ground between hairlines, in mono at note size, and scrolls inside a focusable region. A checksum is mono and wraps anywhere. A file's size and format stand beside its link.
 
@@ -485,7 +485,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Lead figure | `.huge`, `.figs .big` | ground | `figure-lead`, `figure-row` | **Not built yet.** Label on the same line up to 760px |
 | Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; the age comes from script, the overdue state is not built yet |
 | Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | **Not built yet.** Under the Stand line; on a vote's page under the slip. The page shell has the slot |
-| Sitzung row | `.srow` | ground | mono `figure`, `--target`, `--hair` | **Not built yet.** Date on its own line up to 760px |
+| Sitzung row | `.vrow` with `.row-facts`, `.topics` | ground | mono `figure`, `note`, `--target`, `--hair` | The list row: its counts and the protocol's PDF and XML on one line, then the three Tagesordnungspunkte with the most Reden, named by subject. Date on its own line up to 760px |
 | Release | `.releases`, `.release`, `.rel-id`, `.rel-kind`, `.why` | ground | `heading-2`, mono, `--target` | **Not built yet.** Stable first and primary |
 | CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | **Not built yet.** Keeps a marker; opens the file list |
 | Citation | `.code.cite-text` | ground | mono `note`, `--hair` | **Not built yet.** Wraps, never scrolls |

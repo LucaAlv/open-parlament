@@ -50,10 +50,11 @@ def _reference(reference: Reference) -> Html:
     return _LINKED.render(target=reference.target, text=reference.text)
 
 
-def origin_line(reference: Reference, *, label: str = "Quelle") -> Html:
+def origin_line(reference: Reference, *forms: Reference, label: str = "Quelle") -> Html:
     """The first line inside a slip. It names the source the rows were actually
-    read from, never a default."""
-    return _ORIGIN.render(label=label, reference=_reference(reference))
+    read from, never a default. ``forms`` are further forms of the same source,
+    such as a protocol's XML beside its PDF."""
+    return _ORIGIN.render(label=label, reference=join((_reference(item) for item in (reference, *forms)), " "))
 
 
 def slip(*parts: Part) -> Html:

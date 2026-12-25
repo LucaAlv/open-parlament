@@ -17,9 +17,11 @@ from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path, as every tests/_*_fixture.py does
 from _sittings import listed, overview, sitting
+from render import static
 
 #: WP 21: 3, WP 20: 2, unknown: 1. The check repeats these counts as literals.
-DOSSIERS = ("21/12", "21/11", "21/10", "20/9", "20/8", "ohne Nummer")
+DOSSIERS = {"21/12": "2026-06-12", "21/11": "2026-06-11", "21/10": "2026-06-02", "20/9": "2024-01-31", "20/8": "2024-01-30",
+            "ohne Nummer": None}
 
 #: In sitting order, as the store gives them.
 EXCLUDED: list[dict[str, Any]] = [
@@ -32,10 +34,12 @@ EXCLUDED: list[dict[str, Any]] = [
 
 def write_sittings_fixture(output: Path) -> None:
     items = [(f"TOP {top}", f"Beratung des Antrags {top}", 10 - top) for top in range(1, 4)]
-    sittings = [sitting(number, items=items) for number in DOSSIERS]
+    links = {f"{kind}_url": f"https://dserver.bundestag.de/btp/21/21012.{kind}" for kind in ("pdf", "xml")}
+    sittings = [sitting(number, day, items=items, **links) for number, day in DOSSIERS.items()]
     output.mkdir(parents=True, exist_ok=True)
     (output / "index.html").write_text(
         overview(sittings, listed=listed(sittings, extra=1), exclusions=EXCLUDED), encoding="utf-8")
+    static.write(output)
 
 
 if __name__ == "__main__":

@@ -12458,7 +12458,7 @@ def render_site(
         sitzungen.page(
             rows.sittings,
             rows.listed,
-            features=features,
+            newest=rows.newest,
             coverage=rows.coverage,
             exclusions=rows.exclusions,
             warnings={str(entry_protocol(entry).get("id")): len(entry["report"].get("warnings") or []) for entry in entries},

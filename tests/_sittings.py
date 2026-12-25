@@ -33,4 +33,4 @@ def landing(sittings: Iterable[StoredSitting], today: date = date(2026, 6, 20), 
 def overview(sittings: Iterable[StoredSitting], **kwargs: Any) -> str:
     """overview.html over ``sittings``; DIP lists exactly these unless told otherwise."""
     rows = list(sittings)
-    return sitzungen.page(rows, kwargs.pop("listed", listed(rows)), **{"features": default_selection(), **kwargs})
+    return sitzungen.page(rows, kwargs.pop("listed", listed(rows)), **kwargs)

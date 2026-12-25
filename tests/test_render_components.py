@@ -445,7 +445,7 @@ def examples() -> dict[str, Html]:
     full, counts = [group("SPD", 2, 1, 1, 1), group("Gruppe BSW", 0, 0, 0, 0, printed=Counts(1, 0, 0, 0))], Counts(2, 1, 1, 1)
     return {
         "slip": provenance.slip(Part(PAGE, lists.prose(["x"]))), "reference slip": provenance.reference_slip(PAGE),
-        "origin": provenance.origin_line(PAGE), "source line": provenance.source_line(provenance.reference_slip(PAGE)),
+        "origin": provenance.origin_line(PAGE), "origin in two forms": provenance.origin_line(PAGE, PAGE), "source line": provenance.source_line(provenance.reference_slip(PAGE)),
         "beleg": provenance.beleg("x", provenance.reference_slip(PAGE)), "gap": MISSING,
         "gap with a way back": provenance.gap("x", "y", way_back=("z", href("?"))), "thin gap": provenance.gap("x", "y", thin=True),
         "strip": votes.strip(counts, direction="inverted"), "totals": votes.totals(counts), "key": votes.key("inverted"),

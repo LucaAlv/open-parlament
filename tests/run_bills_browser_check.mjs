@@ -110,6 +110,7 @@ async function checkSittings(page) {
       await open();
       const contrast = await check('on load', { step: 'initial', active: '', search: '' });
       await check('by click', { step: 'clicks', active: '' });
+      await check('by search', { step: 'search', active: '' });
 
       await ws.evaluate(`document.querySelector('[data-wahlperiode-button=""]').focus()`);
       await press('Tab');
@@ -151,7 +152,7 @@ async function checkSittings(page) {
       await open('?wahlperiode=20');
       await ws.call('Emulation.setEmulatedMedia', { media: 'print', features });
       await check('print', { step: 'print', active: '20' });
-      console.log(`PASS ${width}px ${theme} Sitzungen filter and excluded list: ${JSON.stringify({ ...contrast, ring: focus.ring })}`);
+      console.log(`PASS ${width}px ${theme} Sitzungen filter, search and excluded list: ${JSON.stringify({ ...contrast, ring: focus.ring })}`);
     } finally {
       if (injected) await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: injected });
       await ws.call('Emulation.setScriptExecutionDisabled', { value: false });

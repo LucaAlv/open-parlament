@@ -1024,15 +1024,15 @@ class DemoBuildTests(unittest.TestCase):
 
     def test_one_edited_figure_is_exactly_one_difference(self) -> None:
         edited = self.copy("edited")
-        page = edited / "overview.html"
+        page = edited / "abgeordnete" / "index.html"
         markup = page.read_text(encoding="utf-8")
         match = re.search(r"<strong>(\d+)</strong>", markup) or re.search(r">(\d+)<", markup)
-        self.assertIsNotNone(match, "the demo overview holds no figure to edit")
+        self.assertIsNotNone(match, "the page holds no figure to edit")
         page.write_text(markup[:match.start(1)] + str(int(match[1]) + 1) + markup[match.end(1):], encoding="utf-8")
         code, out, _ = run_cli(self.build, edited)
         self.assertEqual(code, 1)
         self.assertEqual(len(differences(out)), 1, out)
-        self.assertIn("overview.html", out)
+        self.assertIn("abgeordnete/index.html", out)
         self.assertIn(f'"{match[1]}" -> "{int(match[1]) + 1}"', out)
 
 
