@@ -46,8 +46,9 @@ def majority_vote(counts: Mapping[str, Any] | None) -> str | None:
 
 
 # v1 coverage starts with the first Wahlperiode that has structured
-# Plenarprotokoll XML (PRODUCT.md, "v1 coverage"). Only the backfill selection
-# judges from it (D3): the facts periods keep judging from the earliest stored
+# Plenarprotokoll XML (PRODUCT.md, "v1 coverage"). The backfill (D3), the
+# coverage sentences, the seats from the MdB-Stammdaten and the release check
+# start from it. The facts periods do not: they judge from the earliest stored
 # sitting, so a build's completeness does not depend on how it was invoked.
 V1_FIRST_WAHLPERIODE = 18
 

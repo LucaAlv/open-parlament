@@ -688,6 +688,11 @@ class StateTests(unittest.TestCase):
         self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="vote-no">Ja</span>'), ["state"])
         self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="badge vote-badge yes">Ja</span>'), [])
         self.assertEqual(kinds('<span class="badge vote-badge yes">Ja</span>', '<span class="badge vote-badge no">Ja</span>'), ["state"])
+        # The new design's one Stimme (render.components.votes.cast).
+        for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
+            badge = f'<span class="badge vote-badge {old}">X</span>'
+            self.assertEqual(kinds(badge, f'<p class="cast {new}"><i class="swatch {new}" aria-hidden="true"></i>X</p>'), [])
+        self.assertEqual(kinds('<span class="badge vote-badge yes">X</span>', '<p class="cast v-nein">X</p>'), ["state"])
 
     def test_muted_is_gained_and_lost(self) -> None:
         self.assertEqual(kinds("<p>a</p>", '<p class="muted">a</p>'), ["state"])
@@ -979,6 +984,7 @@ class DirectoryTests(unittest.TestCase):
 class MeaningClassTests(unittest.TestCase):
     def test_every_meaning_class_has_a_css_rule_in_the_scripts(self) -> None:
         css = "\n".join(path.read_text(encoding="utf-8") for path in sorted(_support.SCRIPTS.rglob("*.py")) if path.name != "compare_page_content.py")
+        css += (_support.SCRIPTS / "render" / "assets" / "site.css").read_text(encoding="utf-8")
         missing = [selector for selector in compare.MEANING_SELECTORS if f".{selector}" not in css]
         self.assertEqual(missing, [], "a class the compare reads as a meaning, with no rule in any renderer: renamed or removed?")
 

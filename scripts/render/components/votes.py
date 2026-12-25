@@ -36,6 +36,17 @@ KINDS = {
 DIRECTIONS = ("direct", "inverted")
 
 
+_CAST = Template("state mark label", '<p {state} data-component="cast"><i {mark} aria-hidden="true"></i>{label}</p>')
+
+
+def cast(kind: str) -> Html:
+    """What one person cast in one vote: the card's mark and its word."""
+    if kind not in KINDS:
+        raise ValueError(f"{kind!r} is no Stimme")
+    mark, word, _ = KINDS[kind]
+    return _CAST.render(state=attrs({"class": f"cast {mark}"}), mark=attrs({"class": f"swatch {mark}"}), label=word)
+
+
 class Counts(NamedTuple):
     yes: int | None
     no: int | None

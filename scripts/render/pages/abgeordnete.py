@@ -758,7 +758,7 @@ def render_abgeordnete_detail(
     votes = []
     for vote in mp.get("votes") or []:
         direction = (vote.get("vote") or "").lower()
-        label = {"yes": "Ja", "no": "Nein", "abstain": "Enthalten", "absent": "nicht abgegeben"}.get(direction, vote.get("vote") or "—")
+        label = {"yes": "Ja", "no": "Nein", "abstain": "Enthaltung", "absent": "nicht abgegeben"}.get(direction, vote.get("vote") or "—")
         title = pulse_html.esc(vote.get("title") or vote.get("topic") or "Namentliche Abstimmung")
         if vote.get("detail_url"):
             title = (

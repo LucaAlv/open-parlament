@@ -251,6 +251,18 @@ class WallTests(unittest.TestCase):
             votes.wall_text([Group("SPD", Counts(2, 0, 0, 0), [Member("A", "yes")])])
 
 
+class CastVoteTests(unittest.TestCase):
+    def test_one_stimme_is_a_mark_and_its_word(self) -> None:
+        for kind, mark, word in (("yes", "v-ja", "Ja"), ("no", "v-nein", "Nein"), ("abstain", "v-enth", "Enthaltung"), ("absent", "v-abs", "nicht abgegeben")):
+            with self.subTest(kind):
+                cast = parse(votes.cast(kind)).one(data_component="cast")
+                self.assertEqual(cast.text(hidden=False), word)
+                self.assertEqual(cast.one("i")["aria-hidden"], "true")
+                self.assertLessEqual({mark}, cast.one("i").classes)
+        with self.assertRaises(ValueError):
+            votes.cast("ja")
+
+
 class ListTests(unittest.TestCase):
     def test_a_row_starts_with_its_date(self) -> None:
         root = parse(lists.rows([
@@ -277,6 +289,19 @@ class ListTests(unittest.TestCase):
     def test_a_list_says_that_it_is_one(self) -> None:
         # Safari drops a list whose bullets are hidden, unless its role is named.
         self.assertEqual(parse(lists.rows([lists.Row(None, "Titel")])).one("ul")["role"], "list")
+
+    def test_figures_name_what_they_count(self) -> None:
+        root = parse(lists.figures([("Reden", 1234, href("#reden")), ("Fraktionen", 5, None)])).one("dl")
+        self.assertEqual([(item.one("dt").text(), item.one("dd").text()) for item in root.all("div")], [("Reden", "1.234"), ("Fraktionen", "5")])
+        self.assertEqual([link["href"] for link in root.all("a")], ["#reden"])
+
+    def test_a_folded_group_says_what_it_holds_and_opens_only_on_request(self) -> None:
+        for is_open in (True, False):
+            group = parse(lists.folded_group("20. Wahlperiode · 3 Reden", lists.lead("Inhalt"), is_open=is_open)).one("details")
+            self.assertEqual(group.one("summary").one("h3").text(), "20. Wahlperiode · 3 Reden")
+            self.assertEqual("open" in group.attributes, is_open)
+        section = parse(lists.folded_group("Frühere", lists.lead("x"), level=2, data={"id": "fruehere"})).one("details")
+        self.assertEqual((section["id"], section.one("h2").text()), ("fruehere", "Frühere"))
 
     def test_a_long_official_title_is_set_smaller_and_clamps_in_lists_only(self) -> None:
         for length, long in ((140, False), (141, True)):
@@ -363,6 +388,14 @@ class TableTests(unittest.TestCase):
         self.assertTrue(all("num" in cell.classes for cell in table.all("td")))
         self.assertEqual(root.all(role="region"), [])
 
+    def test_a_column_a_phone_can_spare_moves_under_the_name_of_its_row(self) -> None:
+        columns = [tables.Column("Name"), tables.Column("Fraktion", spare=True), tables.Column("Reden", numeric=True)]
+        table = parse(tables.data_table("Liste", columns, [tables.TableRow(("Ada", "SPD", 3), {"data-party": "SPD"})])).one("table")
+        self.assertIn("spare", table.all("th", scope="col")[1].classes)
+        self.assertEqual([cell.text() for cell in table.all("td", class_="spare")], ["SPD"])
+        self.assertEqual([part.text() for part in table.one("th", scope="row").all(class_="spare-line")], ["SPD"])
+        self.assertEqual(table.one("tr", data_party="SPD").one("th").text(), "Ada SPD")
+
     def test_a_wide_table_scrolls_in_a_named_focusable_region(self) -> None:
         region = parse(tables.data_table("Reden", self.COLUMNS, [("SPD", 1)], wide=True)).one(role="region")
         self.assertEqual((region["aria-label"], region["tabindex"]), ("Reden", "0"))
@@ -375,6 +408,12 @@ class TableTests(unittest.TestCase):
 
 
 class ControlTests(unittest.TestCase):
+    def test_a_search_field_has_a_visible_name(self) -> None:
+        field = parse(controls.search_field("Nach Name suchen", "name", data={"data-mp-search": True})).one("label")
+        self.assertEqual(field.text(), "Nach Name suchen")
+        self.assertEqual((field.one("input")["type"], field.one("input")["name"]), ("search", "name"))
+        self.assertIn("data-mp-search", field.one("input").attributes)
+
     def test_button_states(self) -> None:
         plain = parse(controls.button("Alle")).one("button")
         self.assertEqual((plain["type"], plain.get("aria-pressed"), plain.get("disabled")), ("button", None, None))

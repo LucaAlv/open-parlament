@@ -54,7 +54,8 @@ class Row(NamedTuple):
     data: Mapping[str, object] | None = None
 
 
-def _day(value: str) -> Html:
+def day(value: str) -> Html:
+    """An ISO date as the site writes it."""
     iso = date.fromisoformat(value).isoformat()
     return _DAY.render(iso=iso, day=format_date(iso))
 
@@ -63,7 +64,7 @@ def _row(row: Row, level: int) -> Html:
     title = official_title(row.title, clamp=True)
     return _ROW.render(
         state=attrs({"class": "vrow", **(row.data or {})}),
-        day=_NO_DAY.render() if row.date is None else _day(row.date),
+        day=_NO_DAY.render() if row.date is None else day(row.date),
         title=_ROW_TITLES[level].render(title=title if row.target is None else _ROW_LINK.render(target=row.target, title=title)),
         details="" if row.details is None else _DETAILS.render(details=row.details),
     )
@@ -78,6 +79,17 @@ def rows(items: Iterable[Row], *, level: int = 3) -> Html:
 
 def period_heading(text: str, *, data: Mapping[str, object] | None = None) -> Html:
     return _PERIOD.render(state=attrs({"class": "period", **(data or {})}), text=text)
+
+
+_FOLDED = Template("state title body", '<details {state} data-component="folded-group"><summary>{title}</summary>{body}</details>')
+_FOLDED_TITLES = {2: Template("title", "<h2>{title}</h2>"), 3: Template("title", "<h3>{title}</h3>")}
+
+
+def folded_group(title: str, body: Html, *, level: int = 3, is_open: bool = False, data: Mapping[str, object] | None = None) -> Html:
+    """One group of a long list, such as a Wahlperiode, that the reader opens.
+    ``title`` says what it holds and how much, since that is all a closed one shows."""
+    return _FOLDED.render(
+        state=attrs({"class": "fold", "open": is_open, **(data or {})}), title=_FOLDED_TITLES[level].render(title=title), body=body)
 
 
 # ---------------------------------------------------------------------------
@@ -144,6 +156,9 @@ _TAGS = Template("label tags", '<p class="tags" data-component="tags">{label}: {
 _RESULTS = Template("state text", '<p {state} data-component="result-count" aria-live="polite">{text}</p>')
 _FACTS = Template("items", '<dl class="facts" data-component="facts">{items}</dl>')
 _FACT = Template("term value", "<div><dt>{term}</dt><dd>{value}</dd></div>")
+_FIGURES = Template("items", '<dl class="figures" data-component="figures">{items}</dl>')
+_FIGURE = Template("label value", "<div><dt>{label}</dt> <dd>{value}</dd></div>")
+_FIGURE_LINK = Template("target label", '<a href="{target}">{label}</a>')
 _PROSE = Template("paragraphs", '<div class="prose" data-component="prose">{paragraphs}</div>')
 _PARAGRAPH = Template("text", "<p>{text}</p>")
 _BULLETS = Template("items", "<ul>{items}</ul>")
@@ -180,6 +195,15 @@ def result_count(count: int, singular: str, plural: str, *, data: Mapping[str, o
 
 def fact_list(facts: Iterable[tuple[str, str | int | Html]]) -> Html:
     return _FACTS.render(items=join(_FACT.render(term=term, value=value) for term, value in facts))
+
+
+def figures(items: Iterable[tuple[str, int, Url | None]]) -> Html:
+    """The few counts that open a page, worked out by this site: (what is
+    counted, count, the section that lists it)."""
+    return _FIGURES.render(items=join(
+        _FIGURE.render(label=label if target is None else _FIGURE_LINK.render(target=target, label=label), value=format_int(value))
+        for label, value, target in items
+    ))
 
 
 def prose(paragraphs: Iterable[str | Html | Bullets]) -> Html:
