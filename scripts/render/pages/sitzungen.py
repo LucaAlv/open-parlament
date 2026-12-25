@@ -2,7 +2,6 @@
 data leaves out. ``build_site.read_sitting_rows`` reads the rows."""
 from __future__ import annotations
 
-from datetime import date
 from typing import Any, Mapping, Sequence
 
 import derive
@@ -134,19 +133,20 @@ def _filters(counts: Mapping[str, int]) -> Html:
 def _row(sitting: StoredSitting, warnings: int) -> Row:
     return Row(
         date=sitting.date,
-        title=f"Sitzung {sitting.number}",
+        title=_title(sitting),
         target=href(dossier_path(sitting.number)),
         details=_DETAILS.render(facts=sitting_facts(sitting, warnings), topics=_topics(sitting), source=_source(sitting)),
         data={"data-sitting": _search_text(sitting)},
     )
 
 
+def _title(sitting: StoredSitting) -> str:
+    return f"Sitzung {sitting.number}"
+
+
 def _search_text(sitting: StoredSitting) -> str:
-    """What the search reads: the number, and the date with and without leading zeros."""
-    if not sitting.date:
-        return sitting.number
-    day = date.fromisoformat(sitting.date)
-    return f"{sitting.number} {format_date(sitting.date)} {day.day}.{day.month}.{day.year}"
+    """What the search reads: the title and the date, as the row prints them."""
+    return f"{_title(sitting)} {format_date(sitting.date)}" if sitting.date else _title(sitting)
 
 
 def sitting_facts(sitting: StoredSitting, warnings: int) -> str:

@@ -175,21 +175,25 @@
     const count = document.querySelector("[data-sitting-count]");
     const all = count.textContent;
     const printChoice = chosenLine(count);
-    // "2.6.2026" is not a hit in "12.6.2026": a number is found from its first digit on.
-    const holds = (text, query) => {
-      for (let at = text.indexOf(query); at >= 0; at = text.indexOf(query, at + 1)) {
-        if (!/^\d/.test(query) || !/\d/.test(text.charAt(at - 1))) return true;
-      }
-      return false;
+    // A row says "Sitzung 21/84 02.06.2026". A number is found from its first digit on, so "2.6.2026" is no hit
+    // in "12.06.2026", and with or without leading zeros; one typed with a zero is complete ("02" is not "20").
+    const finder = (query) => {
+      const parts = query.split(/(\d+)/).map((part, index) => {
+        if (index % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+        const bare = part.replace(/^0+(?=\d)/, "");
+        return `0*${bare}${bare === part ? "" : "(?!\\d)"}`;
+      });
+      return new RegExp((/^\d/.test(query) ? "(?:^|\\D)" : "") + parts.join(""), "i");
     };
     let period = "";
     const apply = () => {
-      const query = sittingSearch.value.trim().toLowerCase();
+      const query = sittingSearch.value.trim();
+      const found = finder(query);
       let shown = 0;
       groups.forEach(({ group, period: own, rows }) => {
         let left = 0;
         rows.forEach((row) => {
-          row.hidden = !((!period || own === period) && holds(row.dataset.sitting.toLowerCase(), query));
+          row.hidden = !((!period || own === period) && found.test(row.dataset.sitting));
           if (!row.hidden) left += 1;
         });
         group.hidden = !left;

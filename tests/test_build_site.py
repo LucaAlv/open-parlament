@@ -1525,7 +1525,7 @@ class OverviewPageTests(unittest.TestCase):
     def test_a_sitting_without_a_date_or_a_rede_says_so(self) -> None:
         row = Page(overview([sitting("21/84", None, items=[("TOP 1", "Eid", 0)])])).select("li[data-sitting]")[0]
         self.assertEqual(row.text(), "ohne Datum Sitzung 21/84 1 Tagesordnungspunkt · 0 Reden · 0 Drucksachen")
-        self.assertEqual(row.attrs["data-sitting"], "21/84")
+        self.assertEqual(row.attrs["data-sitting"], "Sitzung 21/84")
 
     # Value: protects=the page says how many Sitzungen it covers and what DIP lists, each only where it is known; fails_when=a build
     #   without DIP's list calls the Dossiers "DIP's list"; why_new=the tiles gave the list's size either way; seam=page
@@ -1561,10 +1561,10 @@ class OverviewPageTests(unittest.TestCase):
         page = Page(overview([sitting("21/28", items=[("Einzelplan 30", "Berichtigung", 19)])]))
         self.assertEqual(page.select("ul.topics")[0].select("li")[0].text(), "Einzelplan 30 (19)")
 
-    # Value: protects=the search finds a sitting by its number and by its date, typed with or without leading zeros; fails_when=a row
-    #   carries only one spelling; why_new=new search; seam=none; no_claim=what typing does, see tests/sittings_browser_check.js
-    def test_a_row_carries_its_number_and_both_spellings_of_its_date(self) -> None:
-        self.assertEqual(Page(overview([sitting("21/84", "2026-06-02")])).data("data-sitting"), ["21/84 02.06.2026 2.6.2026"])
+    # Value: protects=the search finds a sitting by the title and the date its row prints; fails_when=a row carries less than it
+    #   shows; why_new="Sitzung 21/84" found nothing; seam=page; no_claim=what typing does, see tests/sittings_browser_check.js
+    def test_a_row_carries_its_title_and_date_for_the_search(self) -> None:
+        self.assertEqual(Page(overview([sitting("21/84", "2026-06-02")])).data("data-sitting"), ["Sitzung 21/84 02.06.2026"])
 
     @staticmethod
     def _buttons(page: Page) -> list[tuple[str, str, str]]:

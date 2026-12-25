@@ -122,10 +122,12 @@
   }
   if (opts.step === 'search') {
     const type = (value) => { search.value = value; search.dispatchEvent(new Event('input', { bubbles: true })); };
-    const numbers = () => visibleRows().map((row) => /^\d+\/\d+|^ohne Nummer/.exec(row.dataset.sitting)[0]);
+    const numbers = () => visibleRows().map((row) => /\d+\/\d+|ohne Nummer/.exec(row.dataset.sitting)[0]);
     for (const [query, expected] of [
       ['21/1', ['21/12', '21/11', '21/10']], [' 20/9 ', ['20/9']], ['12.06.2026', ['21/12']], ['2.6.2026', ['21/10']], ['06.2026', ['21/12', '21/11', '21/10']],
       ['02.06.', ['21/10']], ['2024', ['20/9', '20/8']], ['OHNE', ['ohne Nummer']], ['99/1', []],
+      ['Sitzung 21/12', ['21/12']], ['sitzung  20/', ['20/9', '20/8']], ['2.06.2026', ['21/10']], ['02.6.2026', ['21/10']], ['12.6.2026', ['21/12']],
+      ['0', ['21/12', '21/11', '21/10', '20/9', '20/8']], ['12.0', ['21/12']], ['02', ['21/10']], ['1/12', []], ['21.12', []],
     ]) {
       type(query);
       equal(numbers(), expected, `the sittings found by "${query}"`);
