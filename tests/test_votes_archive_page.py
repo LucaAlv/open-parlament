@@ -83,7 +83,7 @@ class RowTests(unittest.TestCase):
         hostile = row(title=evil, procedure_type=evil, document_numbers=[evil], politikfelder=[evil], fraction_positions={evil: "yes"})
         page = render(hostile)
         self.assertEqual([script.text() for script in page.select("script") if "alert" in script.text()], [])
-        self.assertEqual(page.select("a.vrow-title")[0].text(), evil)
+        self.assertEqual(page.select("h3.vrow-title")[0].select("a")[0].text(), evil)
         self.assertEqual(json.loads(page.data("data-fraktion-positions")[0]), {evil: "yes"})
         self.assertEqual(page.data("data-fraktion-chip"), [evil])
         self.assertEqual(page.select("[data-row]")[0].text().count(evil), 4)

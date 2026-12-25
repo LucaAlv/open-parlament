@@ -36,7 +36,7 @@
   const ground = getComputedStyle(document.body).backgroundColor;
   if (options.ground) assert(ground === options.ground, `the ground is ${ground}, not ${options.ground}`);
   // A control, a row's title and a link alone on its line are 44px targets; the Drucksachen stand in a sentence.
-  const small = [...document.querySelectorAll('button, .vrow-title, nav a')].filter((item) => item.getClientRects().length && item.getBoundingClientRect().height < 43.95);
+  const small = [...document.querySelectorAll('button, .vrow-title a, nav a')].filter((item) => item.getClientRects().length && item.getBoundingClientRect().height < 43.95);
   assert(!small.length, `targets under 44px: ${small.map((item) => item.textContent).join(', ')}`);
 
   // The fact after a wrapped list of Drucksachen goes on in the list's last line, not on a line of its own.

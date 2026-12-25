@@ -20,13 +20,18 @@ LONG_TITLE = 140
 # ---------------------------------------------------------------------------
 
 _TITLE = Template("state text", '<span {state} data-component="title">{text}</span>')
-_ROWS = Template("items", '<ul class="rows" data-component="rows">{items}</ul>')
+# Safari drops a list whose bullets are hidden, unless its role is named.
+_ROWS = Template("items", '<ul class="rows" role="list" data-component="rows">{items}</ul>')
 _ROW = Template("state day title details", '<li {state}>{day}<div class="vrow-body">{title}{details}</div></li>')
 _DAY = Template("iso day", '<time datetime="{iso}">{day}</time>')
 _NO_DAY = Template("", "<span>ohne Datum</span>")
 _DETAILS = Template("details", "<div>{details}</div>")
-_ROW_LINK = Template("target title", '<a class="vrow-title" href="{target}">{title}</a>')
-_ROW_TITLE = Template("title", '<p class="vrow-title">{title}</p>')
+#: Heading level of a row's title -> its template.
+_ROW_TITLES = {
+    3: Template("title", '<h3 class="vrow-title">{title}</h3>'),
+    4: Template("title", '<h4 class="vrow-title">{title}</h4>'),
+}
+_ROW_LINK = Template("target title", '<a href="{target}">{title}</a>')
 _PERIOD = Template("state text", '<h2 {state} data-component="period">{text}</h2>')
 
 
@@ -54,20 +59,21 @@ def _day(value: str) -> Html:
     return _DAY.render(iso=iso, day=format_date(iso))
 
 
-def _row(row: Row) -> Html:
+def _row(row: Row, level: int) -> Html:
     title = official_title(row.title, clamp=True)
     return _ROW.render(
         state=attrs({"class": "vrow", **(row.data or {})}),
         day=_NO_DAY.render() if row.date is None else _day(row.date),
-        title=_ROW_TITLE.render(title=title) if row.target is None else _ROW_LINK.render(target=row.target, title=title),
+        title=_ROW_TITLES[level].render(title=title if row.target is None else _ROW_LINK.render(target=row.target, title=title)),
         details="" if row.details is None else _DETAILS.render(details=row.details),
     )
 
 
-def rows(items: Iterable[Row]) -> Html:
+def rows(items: Iterable[Row], *, level: int = 3) -> Html:
     """A list in the order given, newest first by convention, date first. Over
-    about 50 rows, call it once per period under a ``period_heading``."""
-    return _ROWS.render(items=join(_row(item) for item in items))
+    about 50 rows, call it once per period under a ``period_heading``. Each title
+    is a heading of ``level``, one below the heading the list stands under."""
+    return _ROWS.render(items=join(_row(item, level) for item in items))
 
 
 def period_heading(text: str, *, data: Mapping[str, object] | None = None) -> Html:

@@ -265,6 +265,19 @@ class ListTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lists.rows([lists.Row("13.11.2026", "Titel")])
 
+    def test_a_row_title_is_a_heading_below_the_heading_of_its_group(self) -> None:
+        items = [lists.Row("2026-06-12", "Mit Ziel", href("a.html")), lists.Row(None, "Ohne Ziel")]
+        for level, tag in ((3, "h3"), (4, "h4")):
+            with self.subTest(level):
+                titles = parse(lists.rows(items, level=level)).all(tag)
+                self.assertEqual([title.text() for title in titles], ["Mit Ziel", "Ohne Ziel"])
+                self.assertEqual([link["href"] for link in titles[0].all("a")], ["a.html"])
+        self.assertEqual(len(parse(lists.rows(items)).all("h3")), 2)
+
+    def test_a_list_says_that_it_is_one(self) -> None:
+        # Safari drops a list whose bullets are hidden, unless its role is named.
+        self.assertEqual(parse(lists.rows([lists.Row(None, "Titel")])).one("ul")["role"], "list")
+
     def test_a_long_official_title_is_set_smaller_and_clamps_in_lists_only(self) -> None:
         for length, long in ((140, False), (141, True)):
             for clamp in (False, True):

@@ -200,9 +200,9 @@ body {
   letter-spacing: var(--ls-body);
   overflow-wrap: break-word;
 }
-h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
-h1, h2, h3 { text-wrap: balance; }
+h1, h2, h3, h4 { text-wrap: balance; }
 h1 { font: var(--t-heading-1); letter-spacing: var(--ls-heading-1); }
 h2 { font: var(--t-heading-2); letter-spacing: var(--ls-heading-2); }
 h3 { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
@@ -433,7 +433,7 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .vrow-body { display: grid; gap: var(--s3); }
 .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--s6); }
 .vrow-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
-a.vrow-title { padding-block: 12px; margin-block: -12px; }
+.vrow-title > a { display: block; padding-block: 12px; margin-block: -12px; }
 .official { display: block; overflow-wrap: anywhere; hyphens: auto; }
 .official.long { max-width: var(--measure); font: var(--t-body); letter-spacing: var(--ls-body); }
 .official.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }

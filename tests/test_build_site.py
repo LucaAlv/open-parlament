@@ -3720,7 +3720,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertIn('>Angenommen <span class="vote-result-note">(berechnet)</span></span>', markup)
         self.assertIn('href="https://dserver.bundestag.de/btd/21/065/2106561.pdf"', markup)
         # votes/index.html sits one level down, so the dossier link climbs out.
-        self.assertEqual([(link.text(), link.attrs["href"]) for link in Page(markup).select("a.vrow-title")],
+        self.assertEqual([(link.text(), link.attrs["href"]) for title in Page(markup).select("h3.vrow-title") for link in title.select("a")],
                          [("T", "../protocols/plenarprotokoll-21-82.html#vote-v1")])
 
     def test_render_index_chips_expose_pressed_state_and_months_are_filterable(self) -> None:
@@ -3850,8 +3850,8 @@ class VotesArchiveTests(unittest.TestCase):
         # A vote whose protocol row is gone (votes.protocol_id is ON DELETE SET NULL) has no dossier to link.
         rows[0]["href"] = None
         page = Page(_site_store_fixture.archive_page(rows))
-        self.assertEqual(page.select("a.vrow-title"), [])
-        self.assertEqual([title.text() for title in page.select("p.vrow-title")], ["Ohne Link"])
+        titles = page.select("h3.vrow-title")
+        self.assertEqual([(title.text(), title.select("a")) for title in titles], [("Ohne Link", [])])
 
 
 class BuildClockAndWeekTests(unittest.TestCase):
