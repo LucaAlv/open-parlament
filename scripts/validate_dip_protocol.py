@@ -1211,7 +1211,7 @@ def move_misfiled_reden(root: ET.Element, entries: Collection[dict[str, str]], s
 
 def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
                          entry_pages: dict[str, dict[str, Any]], matched: set[str], sitting: str) -> None:
-    """Give each Rede of one TOP that one of ``entries`` (the sitting's ``page`` entries
+    """Give each Rede of one TOP, or of an annex, that one of ``entries`` (the sitting's ``page`` entries
     by id) lists the page it was read at, in ``entry_pages``. An entry whose speaker is
     another, or whose ``printed`` is not what the Inhaltsverzeichnis gives the Rede
     (``rid_pages`` by id, ``entry_pages`` by person), is stale and stops the run."""
@@ -3294,12 +3294,15 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
 
 def written_contributions(root: ET.Element, agenda_items: list[dict[str, Any]],
                          rid_pages: dict[str, dict[str, Any]],
-                         statuses: dict[str, str] | None = None) -> list[dict[str, Any]]:
+                         statuses: dict[str, str] | None = None, *,
+                         page_entries: dict[str, dict[str, str]] | None = None,
+                         matched_pages: set[str] | None = None, sitting: str = "") -> list[dict[str, Any]]:
     """Only explicitly typed written submissions; an uncertain TOP stays null.
 
     ``statuses``, when given, records ``zu_protokoll`` for each annex Rede read and
     ``excluded_annex:<rule>`` for each Rede of a block an ``ANNEX_EXCLUSIONS`` rule
-    keeps out (``reconcile_reden``)."""
+    keeps out (``reconcile_reden``). ``page_entries`` are the sitting's ``page`` entries,
+    ``matched_pages`` receives the ids of those applied (``apply_reviewed_pages``)."""
     unassigned = []
     tops_by_id: dict[str, list[dict[str, Any]]] = {}
     for top in agenda_items:
@@ -3355,9 +3358,12 @@ def written_contributions(root: ET.Element, agenda_items: list[dict[str, Any]],
             if statuses is not None:
                 record_status(statuses, rid, speech_kinds.REDE_STATUS[speech_kinds.ZU_PROTOKOLL])
             own, _nested = speech_segments(child, inline=True)
+            reviewed_page: dict[str, dict[str, Any]] = {}
+            apply_reviewed_pages([child], page_entries or {}, rid_pages, reviewed_page,
+                                 set() if matched_pages is None else matched_pages, sitting)
             unit = contribution_unit(speech_kinds.ZU_PROTOKOLL, rid, None, sequence,
                                      parse_redner(child.find("./p[@klasse='redner']/redner")),
-                                     own.paragraphs, rid_pages.get(rid) or annex_pages.get(rid))
+                                     own.paragraphs, reviewed_page.get(rid) or rid_pages.get(rid) or annex_pages.get(rid))
             unit["annex_type"] = annex_type
             unit["top_association_evidence"] = association_evidence
             if target is not None:
@@ -4325,8 +4331,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         )
 
     bracket_split_remainders(agenda_items)
-    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries
-                       | set(page_entries) - matched_pages)
+    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries)
     if unmatched:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "
@@ -4341,7 +4346,13 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             f"scripts/reviewed_units.json: {sitting}: a name_procedural entry outside any TOP; it has nowhere to be recorded")
     mark_annex_texts(root, [entry for entry in sitting_entries if entry["kind"] in reviewed_units.ANNEX_KINDS], split_parts,
                      set(inventory))
-    sitting_contributions = written_contributions(root, agenda_items, rid_pages, statuses)
+    sitting_contributions = written_contributions(root, agenda_items, rid_pages, statuses, page_entries=page_entries,
+                                                  matched_pages=matched_pages, sitting=sitting)
+    stale_pages = sorted(set(page_entries) - matched_pages)
+    if stale_pages:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} gives {', '.join(stale_pages)} a page, which names no Rede of a TOP and no "
+            "Rede zu Protokoll in this sitting's XML; the entry is stale or misapplied")
     for ansprache in name_ansprachen:
         ansprache["sequence"] = len(sitting_contributions) + 1
         sitting_contributions.append(ansprache)

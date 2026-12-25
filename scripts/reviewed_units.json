@@ -4071,7 +4071,7 @@
       "rede_id": "ID193303300",
       "redner_id": "11004680",
       "kind": "procedural",
-      "reason": "a bare Geschäftsordnung motion printed as its own <rede>, no argument (p. 3125D; read twice, 2026-11-23, readers agree; owner decision of that day): One-sentence request to read out the Einspruch; chair 'das Wort zur Geschäftsordnung'"
+      "reason": "a bare Geschäftsordnung motion printed as its own <rede>, no argument (p. 3125C; read twice, 2026-11-23, readers agree; owner decision of that day): One-sentence request to read out the Einspruch; chair 'das Wort zur Geschäftsordnung'"
     },
     {
       "sitting": "19/40",
@@ -8104,7 +8104,18 @@
       "printed": "",
       "source": "pdf",
       "dip": "55B, 68D",
-      "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists no place for it"
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists it only as \"Thomas Oppermann (SPD) (zur Geschäftsordnung)\", without a Redner-ID or Rede-ID, which the parser does not match; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202200",
+      "redner_id": "11003715",
+      "kind": "page",
+      "page": "63A",
+      "printed": "63B",
+      "source": "pdf",
+      "dip": "63A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (63B); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
     },
     {
       "sitting": "18/7",
@@ -8129,6 +8140,17 @@
       "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
     },
     {
+      "sitting": "18/10",
+      "rede_id": "ID1801001300",
+      "redner_id": "11004167",
+      "kind": "page",
+      "page": "598C",
+      "printed": "598D",
+      "source": "pdf",
+      "dip": "598C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (598D); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
+    },
+    {
       "sitting": "18/11",
       "rede_id": "ID1801102900:5",
       "redner_id": "11003050",
@@ -8151,6 +8173,17 @@
       "reason": "split off another person's <rede>; the Inhaltsverzeichnis misprints the place (1319D); the PDF prints the speaker's label there and lists the same misprint"
     },
     {
+      "sitting": "18/17",
+      "rede_id": "ID1801702200",
+      "redner_id": "11003830",
+      "kind": "page",
+      "page": "1231C",
+      "printed": "1231D",
+      "source": "pdf",
+      "dip": "1231C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (1231D); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
       "sitting": "18/21",
       "rede_id": "ID1802100500:3",
       "redner_id": "11004361",
@@ -8160,6 +8193,17 @@
       "source": "pdf",
       "dip": "1629D",
       "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "18/22",
+      "rede_id": "ID1802201500",
+      "redner_id": "11004354",
+      "kind": "page",
+      "page": "1723C",
+      "printed": "1723D",
+      "source": "pdf",
+      "dip": "1723C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (1723D); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
     },
     {
       "sitting": "18/25",
@@ -8193,6 +8237,39 @@
       "source": "pdf",
       "dip": "2127B",
       "reason": "the Inhaltsverzeichnis has no entry that is surely this one's; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802601700",
+      "redner_id": "11002003",
+      "kind": "page",
+      "page": "2023A",
+      "printed": "2023B",
+      "source": "pdf",
+      "dip": "2023B",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (2023B); the PDF prints the speaker's label there and lists the same misprint; DIP gives the misprinted place too"
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802602000",
+      "redner_id": "11002680",
+      "kind": "page",
+      "page": "2028A",
+      "printed": "2028B",
+      "source": "pdf",
+      "dip": "2028A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (2028B); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/27",
+      "rede_id": "ID1802704100",
+      "redner_id": "11004400",
+      "kind": "page",
+      "page": "2216C",
+      "printed": "2216D",
+      "source": "pdf",
+      "dip": "2216C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (2216D); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
     },
     {
       "sitting": "18/29",
@@ -8305,6 +8382,39 @@
       "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
     },
     {
+      "sitting": "18/39",
+      "rede_id": "ID1803909000",
+      "redner_id": "11004350",
+      "kind": "page",
+      "page": "3434A",
+      "printed": "3434C",
+      "source": "pdf",
+      "dip": "3434A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (3434C); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/39",
+      "rede_id": "ID1803909300",
+      "redner_id": "11004104",
+      "kind": "page",
+      "page": "3437B",
+      "printed": "3437D",
+      "source": "pdf",
+      "dip": "3437B",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (3437D); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/43",
+      "rede_id": "ID1804303300",
+      "redner_id": "999990001",
+      "kind": "page",
+      "page": "3891A",
+      "printed": "3891B",
+      "source": "pdf",
+      "dip": "3891A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (3891B); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
       "sitting": "18/44",
       "rede_id": "ID1804403900:2",
       "redner_id": "11004043",
@@ -8336,6 +8446,50 @@
       "source": "pdf",
       "dip": "4190D",
       "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "18/57",
+      "rede_id": "ID1805701700",
+      "redner_id": "11002672",
+      "kind": "page",
+      "page": "5247C",
+      "printed": "5247D",
+      "source": "pdf",
+      "dip": "5247C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (5247D); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/63",
+      "rede_id": "ID1806306800",
+      "redner_id": "11004254",
+      "kind": "page",
+      "page": "5888C",
+      "printed": "5888D",
+      "source": "pdf",
+      "dip": "5888C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (5888D); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
+    },
+    {
+      "sitting": "18/66",
+      "rede_id": "ID1806602800",
+      "redner_id": "11003756",
+      "kind": "page",
+      "page": "6143A",
+      "printed": "6143B",
+      "source": "pdf",
+      "dip": "6143A, 6227D, 6255B",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (6143B); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/66",
+      "rede_id": "ID1806610800",
+      "redner_id": "999990003",
+      "kind": "page",
+      "page": "6250A",
+      "printed": "6250S",
+      "source": "pdf",
+      "dip": "6223A, 6250A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (6250S); the PDF prints the speaker's label there and lists the same misprint"
     },
     {
       "sitting": "18/68",
@@ -8393,6 +8547,17 @@
       "reason": "the Inhaltsverzeichnis has no entry that is surely this one's; the PDF prints the speaker's label there and lists the same place"
     },
     {
+      "sitting": "18/83",
+      "rede_id": "ID1808300500",
+      "redner_id": "11003821",
+      "kind": "page",
+      "page": "7902C",
+      "printed": "7802C",
+      "source": "pdf",
+      "dip": "7902C",
+      "reason": "the Inhaltsverzeichnis misprints the page (7802C); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
       "sitting": "18/91",
       "rede_id": "N147",
       "redner_id": "11004613",
@@ -8402,6 +8567,17 @@
       "source": "pdf",
       "dip": "8714A",
       "reason": "the Inhaltsverzeichnis has no entry that is surely this one's; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "18/91",
+      "rede_id": "ID1809109000",
+      "redner_id": "11004012",
+      "kind": "page",
+      "page": "8692C",
+      "printed": "8692D",
+      "source": "pdf",
+      "dip": "8692C",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (8692D); the PDF prints the speaker's label there and lists the same misprint"
     },
     {
       "sitting": "18/94",
@@ -8415,6 +8591,28 @@
       "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
     },
     {
+      "sitting": "18/94",
+      "rede_id": "ID1809403500",
+      "redner_id": "11004080",
+      "kind": "page",
+      "page": "8934D",
+      "printed": "8934C",
+      "source": "pdf",
+      "dip": "8934D",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (8934C); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/94",
+      "rede_id": "ID1809406900",
+      "redner_id": "11004255",
+      "kind": "page",
+      "page": "8977A",
+      "printed": "8977B",
+      "source": "pdf",
+      "dip": "8977A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (8977B); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
       "sitting": "18/106",
       "rede_id": "N93",
       "redner_id": "11004613",
@@ -8424,6 +8622,28 @@
       "source": "pdf",
       "dip": "10141D",
       "reason": "the Inhaltsverzeichnis has no entry that is surely this one's; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "18/121",
+      "rede_id": "ID1812106000",
+      "redner_id": "11004026",
+      "kind": "page",
+      "page": "11799D",
+      "printed": "11735C",
+      "source": "pdf",
+      "dip": "11799D",
+      "reason": "the Inhaltsverzeichnis misprints the page (11735C); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/133",
+      "rede_id": "ID1813313700",
+      "redner_id": "11004436",
+      "kind": "page",
+      "page": "13057D",
+      "printed": "13058A",
+      "source": "pdf",
+      "dip": "13057D",
+      "reason": "a Beitrag (Rede zu Protokoll); the Inhaltsverzeichnis misprints the page (13058A); the PDF prints the speaker's label there and lists the same misprint"
     },
     {
       "sitting": "19/18",
@@ -8446,6 +8666,17 @@
       "source": "pdf",
       "dip": "1545D",
       "reason": "the Inhaltsverzeichnis has no entry that is surely this one's; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "19/18",
+      "rede_id": "ID191803200",
+      "redner_id": "11004613",
+      "kind": "page",
+      "page": "1548A",
+      "printed": "1548FFF",
+      "source": "pdf",
+      "dip": "1548A",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (1548FFF); the PDF prints the speaker's label there and lists the same place"
     },
     {
       "sitting": "19/33",
@@ -9854,6 +10085,28 @@
       "source": "pdf",
       "dip": "10212C",
       "reason": "the Inhaltsverzeichnis has no entry that is surely this one's; the PDF prints the speaker's label there and lists no place for it"
+    },
+    {
+      "sitting": "20/85",
+      "rede_id": "ID208507900",
+      "redner_id": "11003613",
+      "kind": "page",
+      "page": "10136D",
+      "printed": "10136C",
+      "source": "pdf",
+      "dip": "10136D",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (10136C); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
+    },
+    {
+      "sitting": "20/85",
+      "rede_id": "ID208510000",
+      "redner_id": "11005117",
+      "kind": "page",
+      "page": "10159D",
+      "printed": "10159C",
+      "source": "pdf",
+      "dip": "10159D",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (10159C); the PDF prints the speaker's label there, near the line that parts the quadrants, where DIP has it too, and lists the same misprint"
     },
     {
       "sitting": "20/97",
@@ -13232,6 +13485,17 @@
       "source": "pdf",
       "dip": "3190B",
       "reason": "the Inhaltsverzeichnis entry with this Rede-ID prints another person's name beside this speaker's Redner-ID; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "21/30",
+      "rede_id": "ID213017200",
+      "redner_id": "11004678",
+      "kind": "page",
+      "page": "3192D",
+      "printed": "3192C",
+      "source": "pdf",
+      "dip": "3192D",
+      "reason": "the Inhaltsverzeichnis misprints the quadrant (3192C); the PDF prints the speaker's label there and lists the same place"
     },
     {
       "sitting": "21/106",

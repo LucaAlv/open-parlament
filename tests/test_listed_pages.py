@@ -43,11 +43,15 @@ def top(top_id, *body):
 
 
 def parse(blocks, tops, entries=()):
+    return parse_source(
+        '<dbtplenarprotokoll wahlperiode="18" sitzung-nr="26"><vorspann><inhaltsverzeichnis>' + ''.join(blocks)
+        + '</inhaltsverzeichnis></vorspann><sitzungsverlauf>' + ''.join(tops) + '</sitzungsverlauf></dbtplenarprotokoll>', entries)
+
+
+def parse_source(source, entries=()):
     reviewed_units.use(list(entries))
     try:
-        return dip.parse_protocol_xml(
-            '<dbtplenarprotokoll wahlperiode="18" sitzung-nr="26"><vorspann><inhaltsverzeichnis>' + ''.join(blocks)
-            + '</inhaltsverzeichnis></vorspann><sitzungsverlauf>' + ''.join(tops) + '</sitzungsverlauf></dbtplenarprotokoll>')
+        return dip.parse_protocol_xml(source)
     finally:
         reviewed_units.use(_support.DEMO_ENTRIES)
 
@@ -301,6 +305,22 @@ class ReviewedPageTests(unittest.TestCase):
                 parsed = parse([block(T5, printed, REST_LISTED)], self.TWO, [reviewed_page('ID1', HEIN_ID, '2043B', '2043D')])
                 self.assertEqual(pages(parsed)['ID1'], {'page': 2043, 'quadrant': 'B'})
 
+    # Value: protects=a Rede zu Protokoll in an annex has the place the PDF prints (18/133 Wagner, 13057 D, listed 13058 A), and a
+    #   stale entry for one stops the run; fails_when=only the Reden of a TOP are corrected; why_new=such an entry stopped the
+    #   sitting; seam=reviewed
+    def test_an_entry_corrects_a_rede_zu_protokoll(self):
+        source = ('<dbtplenarprotokoll wahlperiode="18" sitzung-nr="26"><vorspann><inhaltsverzeichnis>'
+                  + block(T5, listed('Rosemarie Hein (DIE LINKE)', '2050 A', rid='ID1')) + '</inhaltsverzeichnis></vorspann><sitzungsverlauf>'
+                  + top(T5, REST) + '</sitzungsverlauf><anlagen><anlage><anlagen-text anlagen-typ="Zu Protokoll gegebene Reden">'
+                  + rede('ID1', HEIN, SPEECH) + '</anlagen-text></anlage></anlagen></dbtplenarprotokoll>')
+        for case, entries, want in (('listed', [], {'page': 2050, 'quadrant': 'A'}),
+                                    ('corrected', [reviewed_page('ID1', HEIN_ID, '2049D', '2050A')], {'page': 2049, 'quadrant': 'D'})):
+            with self.subTest(case):
+                unit, = parse_source(source, entries)['sitting_contributions']
+                self.assertEqual((unit['kind'], unit['source_page']), ('zu_protokoll', want))
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'gives 2050A, the entry says 2050B'):
+            parse_source(source, [reviewed_page('ID1', HEIN_ID, '2049D', '2050B')])
+
     # Value: protects=an entry that no longer fits stops the run: another speaker, no such Rede, or the Inhaltsverzeichnis now
     #   prints a place the entry does not know of; fails_when=it is passed over or applied; why_new=new kind; seam=reviewed
     def test_an_entry_that_no_longer_fits_stops_the_run(self):
@@ -337,6 +357,37 @@ class ReviewedPageTests(unittest.TestCase):
     def test_the_label_and_dip_outvote_the_list_of_the_pdf(self):
         stegner, = [e for e in reviewed_units.load()['20/97'] if e['rede_id'] == 'ID209713400']
         self.assertEqual((stegner['page'], stegner['dip']), ('11733D', '11733D'))
+
+    # Value: protects=the places of 24 units whose Inhaltsverzeichnis entry is wrong, as read in the PDFs of 17 sittings on
+    #   2026-12-25 (18/83 Otte: page 7902, listed 7802); fails_when=an entry is dropped, or one of the two places changes;
+    #   why_new=wrong pages in the store; seam=reviewed list
+    def test_the_places_the_pdf_disproves_are_corrected(self):
+        listed_and_printed = {
+            ('18/2', 'ID1800202200'): '63B 63A', ('18/10', 'ID1801001300'): '598D 598C', ('18/17', 'ID1801702200'): '1231D 1231C',
+            ('18/22', 'ID1802201500'): '1723D 1723C', ('18/26', 'ID1802601700'): '2023B 2023A', ('18/26', 'ID1802602000'): '2028B 2028A',
+            ('18/27', 'ID1802704100'): '2216D 2216C', ('18/39', 'ID1803909000'): '3434C 3434A', ('18/39', 'ID1803909300'): '3437D 3437B',
+            ('18/43', 'ID1804303300'): '3891B 3891A', ('18/57', 'ID1805701700'): '5247D 5247C', ('18/63', 'ID1806306800'): '5888D 5888C',
+            ('18/66', 'ID1806602800'): '6143B 6143A', ('18/66', 'ID1806610800'): '6250S 6250A', ('18/83', 'ID1808300500'): '7802C 7902C',
+            ('18/91', 'ID1809109000'): '8692D 8692C', ('18/94', 'ID1809403500'): '8934C 8934D', ('18/94', 'ID1809406900'): '8977B 8977A',
+            ('18/121', 'ID1812106000'): '11735C 11799D', ('18/133', 'ID1813313700'): '13058A 13057D', ('19/18', 'ID191803200'): '1548FFF 1548A',
+            ('20/85', 'ID208507900'): '10136C 10136D', ('20/85', 'ID208510000'): '10159C 10159D', ('21/30', 'ID213017200'): '3192C 3192D'}
+        stored = {(sitting, e['rede_id']): f"{e['printed']} {e['page']}" for sitting, entries in reviewed_units.load().items()
+                  for e in entries if e['kind'] == 'page'}
+        self.assertEqual({unit: stored.get(unit) for unit in listed_and_printed}, listed_and_printed)
+
+    # Value: protects=two entries of one unit do not name two places, and Oppermann's in 18/2 says what the PDF lists;
+    #   fails_when=a reason keeps the place its page entry disproves (19/33: 3125D against 3125C); why_new=two wrong reasons;
+    #   seam=reviewed list
+    def test_the_reasons_agree_with_the_places(self):
+        for sitting, entries in reviewed_units.load().items():
+            page = {e['rede_id']: e['page'] for e in entries if e['kind'] == 'page'}
+            for e in entries:
+                cited = re.search(r'\(p\. (\d+[A-D])\b', e['reason'])
+                if cited and e['rede_id'] in page:
+                    with self.subTest(sitting, rede_id=e['rede_id'], kind=e['kind']):
+                        self.assertEqual(cited[1], page[e['rede_id']])
+        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:4']
+        self.assertIn('lists the same place', oppermann['reason'])
 
     # Value: protects=a malformed entry stops before any sitting is read, and one Rede can have a page beside another entry;
     #   fails_when=a typo is stored or the second entry counts as a double; why_new=new kind; seam=reviewed
