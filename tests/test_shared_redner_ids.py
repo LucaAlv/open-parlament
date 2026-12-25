@@ -646,7 +646,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         pages = [mp["name"] for mp in build.collect_abgeordnete(replayed)[0] if mp["has_page"]]
         self.assertEqual(pages, ["Gabriele Lösekrug-Möller"])
 
-    # Value: protects=a Personenseite lists DIP's Wahlperioden only for an MdB; fails_when=the list of an office record, which counts offices, reads as Christian Pegel's Mandate; why_new=joining the office records brought the field to 13 more pages; seam=none
+    # Value: protects=a Personenseite lists DIP's Wahlperioden only for an MdB, one DIP no longer lists included; fails_when=the list of an office record, which counts offices, reads as Christian Pegel's Mandate, or a former MdB's page loses theirs because their record is stale; why_new=joining the office records brought the field to 13 more pages; seam=none
     def test_the_wahlperioden_of_an_office_record_are_not_a_persons(self):
         conn = self.open_store("offices.sqlite")
         registry.begin_build(conn)
@@ -656,6 +656,10 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         self.up(conn, "roster:1", "dip:1", "Erika Beispiel, MdB, SPD", dip="1", mdb=True, party="SPD", wahlperiode="[19, 20]")
         registry.reconcile(conn)
         self.assertEqual({mp["name"]: mp["wahlperioden"] for mp in build.collect_abgeordnete(conn)[0]},
+                         {"Christian Pegel": [], "Erika Beispiel": [19, 20]})
+        replayed = self.next_build(conn)  # DIP lists neither any more
+        registry.reconcile(replayed)
+        self.assertEqual({mp["name"]: mp["wahlperioden"] for mp in build.collect_abgeordnete(replayed)[0]},
                          {"Christian Pegel": [], "Erika Beispiel": [19, 20]})
 
     # Value: protects=grouping does not depend on which occurrence is persisted first; fails_when=the result reads "the name already bound to an id" as the first one seen; why_new=the guard and the partitions are new order-sensitive surfaces; seam=none

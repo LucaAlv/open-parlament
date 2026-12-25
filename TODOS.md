@@ -2266,6 +2266,20 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3
 **Depends on:** None
 
+### Overview tables: what the coverage audit of 2026-12-25 leaves open
+
+**What:** No current input reaches any of these.
+1. `_write_person_overview` (`scripts/build_site.py`) writes several MdB ids of one person into `mdb_id` with a space between them, and `_write_speech_overview` compares that text with a single `mdb_id`. A person with two MdB ids would lose `zugehoerigkeit` on every Rede, without an error. 0 of 1,583 rows have two.
+2. No test fails when an empty heading stays empty in `speech_overview` instead of becoming NULL. The store has no empty heading.
+3. No test fails when `vote_member_overview` sorts the votes of one day as text (1000 before 999). One real day mixes three- and four-digit ids, and the export orders them correctly.
+4. No test fails when the holder of a shared Redner-ID (`on_shared_id` in `scripts/person_registry.py`) loses the page once DIP no longer lists them.
+
+**Why:** Item 1 would drop a column's values silently. The others would let a later change break behaviour that is correct today.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Roster duplicates: what the build and its code review leave open
 
 **What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24. No current input reaches items 1, 2 and 5.
