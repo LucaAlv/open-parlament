@@ -1025,19 +1025,20 @@ def write_coverage_exclusions(
     output_dir: Path, planned: list[dict[str, Any]], *, recorded: list[dict[str, Any]],
 ) -> str | None:
     """Write what the run changed in the exclusion record: ``planned`` against
-    ``recorded``, the record as it stood before the store was rebuilt. An edit
-    saved during the rebuild is kept, and the return value then says that the
-    store lacks it. A record that can no longer be read is left as it is, and the
-    return value names what the run did not write. Otherwise None. No change
-    writes no file."""
+    ``recorded``, the record as the run read it at its start. An edit saved since
+    then is kept, and the return value then says that the store lacks it; only an
+    entry the run took back goes, edited or not. A record that can no longer be
+    read is left as it is, and the return value names what to put right in it.
+    Otherwise None. No change writes no file."""
     before, after = ({entry["document_number"]: entry for entry in entries} for entries in (recorded, planned))
     try:
         held = load_coverage_exclusions(output_dir)
     except CoverageExclusionsError as exc:
-        changed = sorted(before.keys() ^ after.keys(), key=document_sort_key)
-        return (f"{exc}. It was changed while the store was rebuilt and is left as it is"
-                + (f"; this run's change to {', '.join(changed)} is not in it" if changed else "")
-                + ". Fix: correct the record, then run --offline --repersist.")
+        # Without these the repersist would undo what the run did.
+        missing = [f"add {json.dumps(entry, ensure_ascii=False)}" for number, entry in after.items() if number not in before]
+        missing += [f"take {number} out" for number in before if number not in after]
+        return (f"{exc}. It was changed during this run and is left as it is. "
+                f"Fix: {', '.join(['correct the record', *missing])}, then run --offline --repersist.")
     entries = {entry["document_number"]: entry for entry in held if entry["document_number"] in after or entry["document_number"] not in before}
     entries.update({number: entry for number, entry in after.items() if number not in before and number not in entries})
     ordered = _in_record_order(entries.values())
@@ -14222,9 +14223,10 @@ def _build() -> int:
         # run takes back. A listed sitting is skipped before acquisition, whatever
         # the parser would say: no fetch, no report, no store row.
         included = {normalized_document_number(n) for n in getattr(args, "include_document_number", [])}
-        listed = {
-            normalized_document_number(entry.get("document_number")) for entry in load_coverage_exclusions(output_dir)
-        } | {normalized_document_number(n) for n in getattr(args, "exclude_document_number", [])}
+        # Read once: what someone saves in the record from here on is an edit, which
+        # write_coverage_exclusions keeps.
+        recorded = load_coverage_exclusions(output_dir)
+        listed = {entry["document_number"] for entry in recorded} | {normalized_document_number(n) for n in getattr(args, "exclude_document_number", [])}
         listed -= included
         if getattr(args, "backfill_incomplete", False):
             kept = [p for p in protocols if normalized_document_number(p.get("dokumentnummer")) not in listed]
@@ -14409,9 +14411,8 @@ def _build() -> int:
                     file=sys.stderr,
                 )
 
-            recorded_before = load_coverage_exclusions(output_dir)
             planned_exclusions = planned_coverage_exclusions(
-                recorded_before, excluded_protocols, [*existing_entries, *generated_entries], included=included,
+                recorded, excluded_protocols, [*existing_entries, *generated_entries], included=included,
                 reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
             )
             try:
@@ -14443,7 +14444,7 @@ def _build() -> int:
             # excluded sitting beside counts that include it. The pages and the Daten
             # export read the store's copy, which the rebuild wrote.
             with stamp.locked():
-                edited_meanwhile = write_coverage_exclusions(output_dir, planned_exclusions, recorded=recorded_before)
+                edited_meanwhile = write_coverage_exclusions(output_dir, planned_exclusions, recorded=recorded)
                 if edited_meanwhile:
                     print(f"warning: {edited_meanwhile} This run's pages show the record without the edit.", file=sys.stderr)
                 # Read only: the published store is written by a staged rebuild alone.
