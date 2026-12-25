@@ -3298,12 +3298,6 @@ def distinct_document_count(document_lists: Any) -> int:
     return len({key for documents in document_lists for key, _label, _href in documents})
 
 
-def sitting_document_count(items: list[dict[str, Any]]) -> int:
-    """The distinct Drucksachen the sitting's TOP sections list. The dossier
-    header and the overview card show it."""
-    return distinct_document_count(top_documents(item) for item in items)
-
-
 def render_top_documents(item: dict[str, Any], documents: list[tuple[tuple[str, str], str, str | None]] | None = None) -> str:
     if documents is None:
         documents = top_documents(item)

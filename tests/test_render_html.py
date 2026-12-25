@@ -199,7 +199,7 @@ class DossierLayoutTests(unittest.TestCase):
 
     def test_footer_links_to_the_daten_page_between_abgeordnete_and_quellen(self) -> None:
         # Same relative-path depth as its neighbours (dossiers live one level
-        # down, under protocols/) and the same position render_overview uses
+        # down, under protocols/) and the same position overview.html uses
         # for this link: right before Quellen.
         markup = pulse_html.render_html(self.report, database_page_href="../database.html")
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)

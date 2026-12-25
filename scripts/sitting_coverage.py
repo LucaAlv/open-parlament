@@ -129,3 +129,14 @@ class SittingCoverage:
 #: A build without a catalogue, and the default wherever a page takes a coverage:
 #: a caller that forgets to pass one prints the short note, never "complete".
 UNKNOWN = SittingCoverage()
+
+#: Why a sitting stays out whole (gate step 4, ADR 0005), with the German text
+#: DATA.md and the Daten page give. Under the bar only a source defect or a
+#: defect that cannot be narrowed to single Reden keeps a sitting out for good;
+#: the two awaiting codes name sittings on their way back.
+EXCLUSION_REASONS: dict[str, str] = {
+    "source_defect": "Fehler der Quelle, der die ganze Sitzung betrifft",
+    "not_narrowable": "Ein Fehler, der sich nicht auf einzelne Reden eingrenzen lässt",
+    "awaiting_rule": "Wartet auf eine vom Eigentümer bestätigte Parserregel",
+    "awaiting_acquisition": "Wartet auf den Abruf ihrer DIP-Daten (Abstimmungen, Tagesordnungspunkte, Verknüpfungen)",
+}

@@ -4,8 +4,8 @@ resolve_data_export_options() (CLI > env > default precedence),
 resolve_commit(), load_remote_manifest(), the new parse_args() validation
 branches, run_data_pipeline() (the function both the offline and the online
 path in main() call after their respective --week checks), and the
-renamed "Daten" label wired into the page-specific links of render_overview,
-render_sources_page and the render_landing_page area
+renamed "Daten" label wired into the page-specific links of overview.html,
+sources.html and the area of index.html, the
 card (the ship-audit REGRESSION RULE: nav label rename + render_site's
 manifest=None branch).
 """

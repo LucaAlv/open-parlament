@@ -31,7 +31,7 @@ import render_html as pulse_html
 import weekly
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
-from render.pages import abgeordnete
+from render.pages import abgeordnete, sitzungen
 import protocol_cut
 import vote_links
 from sitting_coverage import SittingCoverage
@@ -1478,7 +1478,7 @@ class PeriodOrderTests(unittest.TestCase):
     def test_period_sort_key_puts_the_newest_period_first_and_the_fallback_last(self) -> None:
         periods = ["9", "21", "1", "unbekannt", "10", "2"]
         self.assertEqual(
-            sorted(periods, key=build_site.period_sort_key),
+            sorted(periods, key=sitzungen.period_sort_key),
             ["21", "10", "9", "2", "1", "unbekannt"],
         )
 
@@ -1636,7 +1636,7 @@ class OverviewPageTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
 
     # Value: protects=an excluded sitting without a usable date (the store holds NULL) says so; fails_when=an empty <time> or
-    #   "None" is printed; why_new=the record's date is hand-edited; seam=render_overview
+    #   "None" is printed; why_new=the record's date is hand-edited; seam=sitzungen.page
     def test_an_excluded_sitting_without_a_date_says_so(self) -> None:
         markup = self._page(["21/84"], excluded=[self._exclusion("18/20", date=None)])
         (row,) = self._excluded(markup)[2]

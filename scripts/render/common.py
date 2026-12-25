@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
+from render_html import format_date
 from stable_ids import parse_wahlperiode
 
 from .markup import Html, Template, href
@@ -80,3 +81,13 @@ def protocol_wahlperiode(document_number: Any) -> str:
     """"21/94" -> "21"; "unbekannt" for a number that names no Wahlperiode."""
     wahlperiode = parse_wahlperiode(document_number)
     return "unbekannt" if wahlperiode is None else str(wahlperiode)
+
+
+def day_html(day: str) -> str:
+    """An ISO day as a German date in its <time>."""
+    return f'<time datetime="{day}">{format_date(day)}</time>'
+
+
+def dossier_path(number: str) -> str:
+    """The Dossier of a Sitzung, seen from a page at the root of the site."""
+    return f"protocols/plenarprotokoll-{slugify_document_number(number)}.html"
