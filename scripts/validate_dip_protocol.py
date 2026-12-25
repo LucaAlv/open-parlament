@@ -5487,17 +5487,24 @@ def roll_call_vote_url(vote_id: str) -> str:
 
 #: A number the list prints with its Wahlperiode twice: vote 746 has "Drucksache 19/19/30398" (docs/source-errors.md, E24).
 _WAHLPERIODE_TWICE_RE = re.compile(r"\b([1-9][0-9])/(?=\1/[0-9])")
+#: Numbers the list misprints, checked against the Protokoll and DIP: (vote id, as printed) -> the Drucksache meant (E24).
+LISTED_MISPRINTS = {
+    ("532", "19/1077"): "19/1700",
+}
 
 
-def _listed_numbers(text: str) -> set[str]:
-    """The Drucksache numbers a vote's text on the list page names; "19/19/30398" is 19/30398, not 19/19."""
-    return set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text)))
+def _listed_numbers(text: str, vote_id: str) -> set[str]:
+    """The Drucksache numbers the text of a vote on the list page means: "19/19/30398" is 19/30398, not 19/19,
+    and a listed misprint (``LISTED_MISPRINTS``) is the number meant."""
+    return {LISTED_MISPRINTS.get((vote_id, number), number)
+            for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text))}
 
 
 def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[str]]]:
     """(vote, the numbers it should have) for every copy of a vote that ``report``
-    holds with "19/19/30398" read as 19/19. Only the numbers in its topic, title
-    and description are judged; any other it was given stays."""
+    holds with "19/19/30398" read as 19/19, or with a number of ``LISTED_MISPRINTS``.
+    Only the numbers in its topic, title and description are judged; any other it was
+    given stays."""
     records = report.get("api_records") or {}
     for vote in [
         *(vote for item in report.get("agenda_items") or [] for vote in derive.item_votes(item)),
@@ -5506,11 +5513,12 @@ def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], lis
           for vote in records.get(key) or []),
     ]:
         text = " ".join(str(vote.get(key) or "") for key in ("topic", "title", "description"))
-        if not _WAHLPERIODE_TWICE_RE.search(text):
+        printed = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
+        meant = _listed_numbers(text, str(vote.get("id")))
+        if meant == printed:
             continue
-        meant = _listed_numbers(text)
         held = vote.get("document_numbers") or []
-        numbers = sorted(set(held) - (set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)) - meant) | meant)
+        numbers = sorted(set(held) - (printed - meant) | meant)
         if numbers != held:
             yield vote, numbers
 
@@ -5544,8 +5552,8 @@ def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
         heading = strip_tags(heading_matches[-1]) if heading_matches else ""
         if topic and heading.startswith(topic):
             heading = clean_text(heading[len(topic) :])
-        document_numbers = sorted(_listed_numbers(strip_tags(block)))
         vote_id = vote_id_match.group(1)
+        document_numbers = sorted(_listed_numbers(strip_tags(block), vote_id))
         entries.append(
             {
                 "id": vote_id,
