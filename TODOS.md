@@ -2039,7 +2039,7 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 ### Sitzungen filter and excluded list: what the landing review of 2026-12-17 leaves open
 
 **What:** Follow-ups from the branch `claude/sitzungen-filter-left-out-16357b`, which added the Wahlperiode filter and the list of excluded sittings to `overview.html`. None changes a figure today.
-- ~~**Page weight.** The filter only hides cards; the page was 1,603,030 bytes for 806 of them.~~ **Done 2026-12-25** (step 5): compact rows, 813 sittings in 813,922 bytes, and a search by number or date.
+- ~~**Page weight.** The filter only hides cards; the page was 1,603,030 bytes for 806 of them.~~ **Done 2026-12-25** (step 5): compact rows, 813 sittings in 846,092 bytes, and a search by number or date.
 - **Seven options.** DESIGN.md (Controls, Filters) asks for a native `<select>` from seven options on. `render/pages/sitzungen.py` renders buttons, five today, with only a code comment and no guard. Dossiers in six Wahlperioden would need the switch.
 - ~~**Duplicate entries.** `load_coverage_exclusions` accepts the same sitting twice in the hand-editable record (`"18/20"` and `" 18/20 "`).~~ **Done 2026-12-25:** `load_coverage_exclusions` refuses it by name before any command starts.
 - **Non-ASCII digits.** `_document_number_order` and `sitzungen.period_sort_key` test `str.isdigit()`, which accepts digits such as "²", and then call `int()`, which fails on them. A record entry like "18/²0" would stop the render. `facts.wahlperiode` raises ValueError rather than FactsError on "²/1". No real number has such a digit.

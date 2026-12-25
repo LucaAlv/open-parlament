@@ -82,9 +82,9 @@ Options:
 | 0 | Surface cuts | one | none | Delete `api-sitzungen.html`, `settings.html` and the Fakt der Woche pages, their nav entries, and the 333 KB sitting list on `sources.html` (Q5, Q7). Also the Fakt references: `features/__init__.py:43`, the landing row B:5736, `test_features.py:21`, the Fakt page tests in `test_facts.py`. This removes `render_catalog_page` (361 lines, linked only from the overview button), `render_settings_page` and the three Fakt renderers before anyone ports or restyles them, and takes the catalog page out of slice 2. Oracle: the cut pages are gone, and elsewhere only the nav and the removed links differ, recorded |
 | 1 | Shared layer (the layer itself v0.49.0.0; `compare_page_content.py` v0.49.8.0) | one | none | L2, plus the common-helpers module and `compare_page_content.py` (L5). No existing page changes. Oracle: normalised full-site diff empty apart from new files under `assets/` and the dev view |
 | 2 | **Pilot:** `votes/index.html` (built 2026-12-22, gate results under L2) | restyle | 1; Stage 1 "Check that vote links are right" | Already on the store (slice 1). L2 limits what the pilot changes |
-| 3 | Abgeordnete (index, detail) | move, restyle | 1; Stage 1 registry items | Reads the store, except `publication_domains`, which comes from the JSON-derived manifest. That input moves in slice 9, so the restyle keeps it as it is |
+| 3 | Abgeordnete (index, detail) (built 2026-12-25, results under L2) | move, restyle | 1; Stage 1 registry items | Reads the store, except `publication_domains`, which comes from the JSON-derived manifest. That input moves in slice 9, so the restyle keeps it as it is |
 | 4 | Static pages: `bundestag.html`, Impressum, Datenschutz (built 2026-12-23, results under L2) | restyle | 1 | No figures. They exercise the shell at depth 0 |
-| 5 | Sitzungen (`overview.html`) and the store half of `index.html` | move and port (slice 2), restyle `overview.html` | Stage 1 done in B; the vote outcome decision (L4) | Slice 2 builds `weekly.py` for the landing page (L4). The landing restyle waits for step 12 |
+| 5 | Sitzungen (`overview.html`) and the store half of `index.html` (built 2026-12-25, results under L2) | move and port (slice 2), restyle `overview.html` | Stage 1 done in B; the vote outcome decision (L4) | Slice 2 builds `weekly.py` for the landing page (L4). The landing restyle waits for step 12 |
 | 6 | Dossiers | move, then slices 3, 4 (vote panels), 5, then restyle | "One module that counts Reden and Beiträge" before slice 5 | The speech component needs the paragraphs slice 5 persists (DESIGN.md Speech). Slice 5 also adds position order and position-to-item links (L4) |
 | 6a | New per-vote pages | new | slice 4; DESIGN TODO states (a) to (g) settled with the owner | DESIGN.md has a vote's page (verdict, wall, Zitieren line) that does not exist today. A new page is built on the layer from the store, with no oracle. The dossier panel and the vote lead then link to it |
 | 7 | Aktuell (`puls.html`), with the puls votes card that slice 4 lists | move, then slice 6 and the slice 4 votes card, then restyle | 4, 5 | Return mode and the vote lead. Adopts `weekly.py` |
@@ -206,6 +206,18 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **Size.** 247 MB became 319 MB, and writing the pages takes 9 s instead of 4 s.
 - **Page compare.** `vote-badge` is no longer a class of any page, so `scripts/compare_page_content.py` reads the Stimme from `cast v-ja` and so on. A comparison against pages rendered before this step needs the script of the commit before.
 - **Browser check.** The list: 13 searches and 5 widths. A Personenseite: 1280, 375 and 320px, light, dark and print.
+
+**Step 5, move and port, measured 2026-12-25.** `index.html` and `overview.html` read the store (`site_store`). Their renderers are `scripts/render/pages/home.py` and `sitzungen.py`, the week helpers are in `scripts/weekly.py`.
+- **Store.** Schema 22 and export format 44 add `sittings` (DIP's whole list, 4,696 rows), `sitting_catalog_stand` and `coverage_exclusions`. A repersisted store holds the same rows as before in all 37 older tables.
+- **Check.** 11,320 files, 4 differ: three carry build stamps or the input hash, the fourth is `overview.html`. There the 813 "Personen" tiles are gone (the store holds no such count), and 61 titles differ in whitespace or a soft hyphen.
+- **What the review found.** DIP's list also holds 18 Sonderdrucke ("SDr 1998/01"), which are no numbered Sitzung: the page now counts 4,678 Sitzungen instead of 4,696, the export still counts 4,696 protocols. Without the list the export repeated the number of Dossiers as the size of the catalogue; it is null now. A protocol DIP lists twice would have ended an online build.
+
+**Step 5, restyle, measured 2026-12-25.** All 813 Sitzungen, in three versions: ported, new wording on the old look, restyle.
+- **What changed.** One row per Sitzung under its Wahlperiode, built from the list row (`.vrow`) instead of the `.srow` DESIGN.md had drawn. The four tiles are one sentence. A row names its three busiest items by subject. New: a search by number or date.
+- **Shared parts.** Without JavaScript and in print the filters are gone on all three converted lists. A line that only print shows says what a list was narrowed by.
+- **What the review found.** Two rows read "Meiste Reden: Berichtigung", a correction note the parser takes for a heading; they show the item's label now. "2.6.2026" also found 12.6.2026. The archive's note on where a Politikfeld comes from had gone with the filters.
+- **Size.** 1,429,329 bytes became 846,092.
+- **Browser check.** 1280 and 375px, light, dark, print and without JavaScript, for the filter, the search and the excluded list.
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 
