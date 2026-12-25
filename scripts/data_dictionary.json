@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer abgeteilten Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -128,7 +128,7 @@
           "license": "bundestag-abstimmungen"
         },
         "basis": {
-          "meaning": "Worauf die Verknüpfung beruht: drucksache_xml, wenn eine Drucksache der Abstimmung im Plenarprotokoll unter dem Tagesordnungspunkt gedruckt ist; drucksache_vorgang, wenn sie nur über einen DIP-Vorgang verbunden ist, dessen Vorgangsposition dem Tagesordnungspunkt zugeordnet ist (mitberatene Vorgänge eingeschlossen, außer denen eines Geschäftsordnungsantrags); title, wenn die Abstimmung mit keinem Tagesordnungspunkt der Sitzung eine Drucksache teilt und ihr Titel genau einen Tagesordnungspunkt trifft (Überschrift oder Titel seiner DIP-Vorgangspositionen); drucksache_call, wenn die Sitzungsleitung eine Drucksache der Abstimmung in einem Abschnitt ohne Überschrift und ohne Rede nennt, in dem sie die Abstimmung aufruft; einzelplan, wenn die Abstimmung genau einen Einzelplan des Haushalts nennt und genau eine Überschrift der Sitzung diesen Einzelplan.",
+          "meaning": "Worauf die Verknüpfung beruht: drucksache_xml, wenn eine Drucksache der Abstimmung im Plenarprotokoll unter dem Tagesordnungspunkt gedruckt ist; drucksache_vorgang, wenn sie nur über einen DIP-Vorgang verbunden ist, dessen Vorgangsposition dem Tagesordnungspunkt zugeordnet ist (mitberatene Vorgänge eingeschlossen, außer denen eines Geschäftsordnungsantrags; nicht die Positionen, die eine Haushaltsdebatte über ihren Einzelplan erhält); title, wenn die Abstimmung mit keinem Tagesordnungspunkt der Sitzung eine Drucksache teilt und ihr Titel genau einen Tagesordnungspunkt trifft (Überschrift oder Titel seiner DIP-Vorgangspositionen); drucksache_call, wenn die Sitzungsleitung eine Drucksache der Abstimmung in einem Abschnitt ohne Überschrift und ohne Rede nennt, in dem sie die Abstimmung aufruft; einzelplan, wenn die Abstimmung genau einen Einzelplan des Haushalts nennt und genau eine Überschrift der Sitzung diesen Einzelplan.",
           "unit": "Textcode drucksache_xml, drucksache_vorgang, title, drucksache_call oder einzelplan; nie leer.",
           "source": "Projektregel (scripts/vote_links.py, top_links): gemeinsame Drucksachennummer der Abstimmung (Abstimmungsliste auf bundestag.de) und des Tagesordnungspunkts (im Plenarprotokoll gedruckt oder über DIP-Vorgänge des Punkts), sonst ein eindeutiger Titelabgleich in derselben Sitzung; danach der Abschnitt, in dem die Sitzungsleitung die Abstimmung aufruft, der Einzelplan der Abstimmung, und das Ausscheiden umfassender, nur angrenzender oder nicht dritter Beratungen.",
           "license": "eigene-auswertung"

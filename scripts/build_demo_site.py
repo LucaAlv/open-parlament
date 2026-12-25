@@ -116,6 +116,7 @@ def build_demo_store(
             "numbers": "holds a vote's Drucksache number misread (docs/source-errors.md, E24)",
             "cut": f"was parsed before the current rule for cut Protokoll files ({site.protocol_cut.CUT_RULE_VERSION})",
             "heading": f"was parsed before the current heading paragraphs ({site.dip.HEADING_PARAGRAPHS_VERSION})",
+            "budget": "lacks the DIP position of a budget debate (docs/plans/budget-debates.md)",
         }
         raise DemoFixtureError(
             f"the fixture {' and '.join(reasons[cause] for cause in site.stale_causes(report))}. "
