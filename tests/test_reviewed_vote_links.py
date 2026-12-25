@@ -124,11 +124,11 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 470)
+        self.assertEqual(len(entries), 471)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 414, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+                         {("right", "-"): 415, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
         self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
-                                                                    "source-errors E23": 2})
+                                                                    "source-errors E23": 2, "source-errors E24": 1})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -464,6 +464,17 @@ class ReviewParagraphTests(unittest.TestCase):
         two = b.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E23")]}))
         self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
         self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
+    # Value: protects=DATA.md says that the link a corrected Drucksache number made (19/234, vote 746) was reviewed, and why it is new; fails_when=its source is refused, counted as a restored heading or a later sheet, or left out; why_new=docs/source-errors.md E24; seam=none
+    def test_the_paragraph_names_the_link_of_a_corrected_number_apart(self) -> None:
+        import build_site as b
+
+        text = b.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("Als die Drucksachennummer einer Abstimmung berichtigt war, die bundestag.de mit doppelter Wahlperiode "
+                      "druckt, wurde 1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertIn("wurden 2 neue Verknüpfungen geprüft", text)
+        self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen", text)
+        self.assertNotIn("doppelter Wahlperiode", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:

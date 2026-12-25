@@ -44,7 +44,8 @@ a sheet: every row's five verdict columns become one entry, with the TOP's
 heading start and first page read from the store, merged into the file by key.
 It refuses a row without a verdict and a row whose key the file holds with
 another verdict, so no verdict is overwritten silently. ``SOURCE`` is
-``sheet YYYY-MM-DD``, ``plan vote-pr-c`` or ``source-errors E23``; the option repeats.
+``sheet YYYY-MM-DD``, ``plan vote-pr-c``, ``source-errors E23`` or ``source-errors E24``; the option
+repeats.
 
     python3 scripts/vote_link_review.py --output-dir .context/site \
         --entries docs/plans/vote-links-review.tsv "sheet 2026-11-21"
@@ -572,7 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, help="the TSV to write (not with --entries)")
     parser.add_argument("--entries", nargs=2, action="append", default=[], metavar=("SHEET", "SOURCE"),
                         help="merge a filled sheet's verdicts into the entries file instead of writing a sheet; "
-                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c' or 'source-errors E23' (repeatable)")
+                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c', 'source-errors E23' or 'source-errors E24' (repeatable)")
     parser.add_argument("--fixture", type=Path, metavar="OUT",
                         help="write the oracle fixture of every sitting the entries file names to OUT instead of a sheet")
     parser.add_argument("--entries-file", type=Path, default=reviewed.PATH,

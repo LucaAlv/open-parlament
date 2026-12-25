@@ -2562,7 +2562,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     sitting (R3), or has no reviewed_digest at all (P3b: every parse since rule 8
     records one, so its absence proves nothing about the list), "votes" when it
     was parsed before the vote-link rule read what it reads now from the XML
-    (``vote_links.INPUTS_VERSION``), "cut" when it was read before the rule
+    (``vote_links.INPUTS_VERSION``), "numbers" when it holds a vote's Drucksache
+    number as misread (``dip.correct_listed_numbers``, E24), "cut" when it was read before the rule
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``).
@@ -2577,6 +2578,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("reviewed")
     if vote_links.predates_inputs(report):
         causes.append("votes")
+    if dip.holds_misread_numbers(report):
+        causes.append("numbers")
     if summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
         causes.append("cut")
     if summary.get("heading_paragraphs_version") != dip.HEADING_PARAGRAPHS_VERSION:
@@ -2610,6 +2613,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("rule", f"predate the current speech-counting rule ({speech_kinds.VERSION})"),
         ("reviewed", "were parsed under other entries of scripts/reviewed_units.json than it holds now"),
         ("votes", f"predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION})"),
+        ("numbers", "hold a vote's Drucksache number misread (docs/source-errors.md, E24)"),
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
     ):
@@ -2661,7 +2665,8 @@ def reparse_cached_xml(
 ) -> int:
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
-    carry or that ``profiles_from`` (default: ``entries``) holds for them, place
+    carry or that ``profiles_from`` (default: ``entries``) holds for them, correct
+    the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
     hang on none (``dip.restate_unmatched_votes``), and interpret them again
@@ -2674,6 +2679,7 @@ def reparse_cached_xml(
     reparsed = 0
     for entry in entries:
         report = entry["report"]
+        dip.correct_listed_numbers(report)  # before the votes are placed by their numbers
         document_number = normalized_document_number((report.get("protocol") or {}).get("dokumentnummer"))
         path = xml_cache_path(output_dir, document_number)
         if not document_number or not path.exists():
@@ -6122,13 +6128,19 @@ VOTE_LINK_SAMPLE_SOURCE = "sheet 2026-11-21"
 #: The source of the links reviewed when the rule began to read the Drucksachen a
 #: Plenarprotokoll only prints: links of old sittings, not of sittings added since.
 VOTE_LINK_PRINTED_SOURCE = "sheet 2026-12-23"
+#: The sources of the links a corrected source error made in old sittings
+#: (docs/source-errors.md), each with the reason DATA.md gives for them.
+VOTE_LINK_CORRECTED_SOURCES = {
+    "source-errors E23": "Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken",
+    "source-errors E24": "Als die Drucksachennummer einer Abstimmung berichtigt war, die bundestag.de mit doppelter Wahlperiode druckt",
+}
 
 
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
-    links the rule change added, those a heading the parser had missed added
-    (docs/source-errors.md, E23), those reviewed for sittings added later and
+    links the rule change added, those a corrected source error added
+    (``VOTE_LINK_CORRECTED_SOURCES``), those reviewed for sittings added later and
     those reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
     printed = [entry for entry in entries if entry.source == VOTE_LINK_PRINTED_SOURCE]
@@ -6138,7 +6150,6 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
     added = sum(1 for entry in entries if entry.source == "plan vote-pr-c")
-    restored = [entry for entry in entries if entry.source == "source-errors E23"]
     ruled = sum(by_pattern.values())
     patterns = ", ".join(f"{pattern} {count}" for pattern, count in sorted(by_pattern.items()))
     text = (f"Vor der Veröffentlichung wurden {len(sheet)} Verknüpfungen einer Stichprobe einzeln gegen Protokoll und DIP "
@@ -6151,11 +6162,13 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     if added:
         text += (f" Die Regeländerung band {added} Verknüpfungen neu, die nicht als Zeile in der Stichprobe standen; "
                  "jede wurde im Protokoll gelesen und ist als richtig geprüft.")
-    if restored:
-        restored_right = sum(1 for entry in restored if entry.verdict == "right")
-        links = "wurde 1 neue Verknüpfung" if len(restored) == 1 else f"wurden {len(restored)} neue Verknüpfungen"
-        text += (f" Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, {links} geprüft, "
-                 f"gelesen von einem KI-Agenten (Claude Opus): {restored_right} richtig, {len(restored) - restored_right} falsch.")
+    for source, reason in VOTE_LINK_CORRECTED_SOURCES.items():
+        corrected = [entry for entry in entries if entry.source == source]
+        if corrected:
+            corrected_right = sum(1 for entry in corrected if entry.verdict == "right")
+            links = "wurde 1 neue Verknüpfung" if len(corrected) == 1 else f"wurden {len(corrected)} neue Verknüpfungen"
+            text += (f" {reason}, {links} geprüft, gelesen von einem KI-Agenten (Claude Opus): "
+                     f"{corrected_right} richtig, {len(corrected) - corrected_right} falsch.")
     if later:
         later_right = sum(1 for entry in later if entry.verdict == "right")
         text += (f" Für später hinzugekommene Sitzungen wurden {len(later)} Verknüpfungen ebenso geprüft, gelesen von einem "

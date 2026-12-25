@@ -446,6 +446,43 @@ class PathsTests(unittest.TestCase):
         self.assertEqual([v["id"] for v in stale["agenda_items"][0]["votes"]], ["12345"])
         self.assertEqual(stale["agenda_items"][1]["votes"], [])
 
+    # Value: protects=a vote cached with the misread number of "20/20/123" gets the Drucksache meant in every copy, and with it its TOP, by a replay alone; fails_when=only the list page parser is corrected, or the votes are placed before the correction; why_new=no replay corrected a vote's numbers; seam=none
+    def test_a_replay_corrects_a_number_cached_with_its_wahlperiode_twice(self) -> None:
+        report = fixture_report()
+        [cached] = report["agenda_items"][0]["votes"]
+        cached.update(document_numbers=["20/20", "20/999"], description="Antrag (Drucksache 20/20/123)")
+        report["agenda_items"][0]["votes"] = []
+        report["sitting_votes"] = [cached]
+        records = report.setdefault("api_records", {})
+        for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"):
+            records[key] = [json.loads(json.dumps(cached))]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            self.assertIn("numbers", build.stale_causes(report))
+            build.reparse_cached_xml(Path(tmp), [{"report": report}])
+        self.assertNotIn("numbers", build.stale_causes(report))  # the misprint itself stays in the description
+        [placed] = report["agenda_items"][0]["votes"]
+        self.assertEqual(report["sitting_votes"], [])
+        for copy_ in [placed, *(records[key][0] for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"))]:
+            self.assertEqual(copy_["document_numbers"], ["20/123", "20/999"])
+
+    # Value: protects=a misread number is corrected in a vote that already hangs on a TOP, the copy the vote links and the store read first; fails_when=_misread_votes walks only sitting_votes and api_records; why_new=the other E24 tests hold the vote in sitting_votes; seam=none
+    def test_a_replay_corrects_a_misread_number_of_a_vote_under_its_top(self) -> None:
+        report = fixture_report()
+        [cached] = report["agenda_items"][0]["votes"]
+        cached.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        self.assertIn("numbers", build.stale_causes(report))
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            build.reparse_cached_xml(Path(tmp), [{"report": report}])
+        self.assertEqual([v["document_numbers"] for v in report["agenda_items"][0]["votes"]], [["20/123"]])
+
+    # Value: protects=the offline warning names the misread vote number and its sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "numbers" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
+    def test_a_misread_number_is_named_in_the_stale_warning(self) -> None:
+        report = fixture_report()
+        report["agenda_items"][0]["votes"][0].update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            build.warn_unparsed_reports([{"report": report}])
+        self.assertIn(f"1 hold a vote's Drucksache number misread (docs/source-errors.md, E24) ({report['protocol']['dokumentnummer']})", stderr.getvalue())
+
     # Value: protects=a re-parse that adds a TOP places a vote under it when the rule links it there (step 2 reads the parse field of the added TOP); fails_when=reparse_cached_xml attributes before the re-parse adds the TOP, or the added TOP lacks called_drucksachen; why_new=TODOS "Check that vote links are right" item 8; seam=none
     def test_a_reparse_that_adds_a_top_places_the_vote_under_it(self) -> None:
         import test_reden_outside_tops as outside
@@ -516,6 +553,22 @@ class OnlineReplayParityTests(unittest.TestCase):
             path.write_text(self.XML, encoding="utf-8")
             self.assertEqual(build.reparse_cached_xml(Path(tmp), [{"report": cached}]), 1)
         return cached
+
+    # Value: protects=a replay that has the sitting's cached XML corrects a misread vote number before it places the vote (vote 746 has its XML); fails_when=correct_listed_numbers runs only in the no-XML branch, or after attribute_votes; why_new=both E24 replay tests run without cached XML; seam=none
+    def test_a_replay_with_xml_corrects_a_misread_number_before_placing_the_vote(self) -> None:
+        cached = json.loads(json.dumps(self.online("20/777")))
+        records = cached["api_records"]
+        copies = [*(v for top in cached["agenda_items"] for v in top["votes"]), *cached["sitting_votes"],
+                  *records["roll_call_vote_candidates"], *records["matched_roll_call_votes"], *(records.get("sitting_votes") or [])]
+        for copy_ in copies:
+            copy_.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/777)")
+        vote_links.attribute_votes(cached)
+        self.assertEqual([v["id"] for v in cached["sitting_votes"]], ["1"])
+        self.replay(cached)
+        [placed] = cached["agenda_items"][-1]["votes"]
+        self.assertEqual((placed["id"], placed["document_numbers"]), ("1", ["20/777"]))
+        self.assertEqual(cached["sitting_votes"], [])
+        self.assertNotIn("numbers", build.stale_causes(cached))
 
     def stated(self, sitting: dict[str, Any]) -> dict[str, Any]:
         summary = sitting["validation_summary"]
