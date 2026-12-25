@@ -439,7 +439,7 @@ class StatedSourceTests(unittest.TestCase):
     # Value: protects=DATA.md and the methods page give the same number of pages from the PDF, and it is the number of `page` entries that correct one; fails_when=entries are added and one of the texts keeps the old count; why_new=the dictionary still said 456 and five after 24 more entries; seam=reviewed list
     def test_the_data_dictionary_gives_the_number_of_pages_from_the_pdf(self) -> None:
         methods = (_support.SCRIPTS.parent / 'docs' / 'data-methods.md').read_text(encoding='utf-8')
-        reden = re.search(r'Seither stammen (\d+) Stellen von Reden aus der amtlichen PDF', methods)[1]
+        reden = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
         beitraege, withheld, turns = re.search(r'gelten für (\w+) Beiträge, (\w+) zurückgehaltene Einheiten und (\w+) Wortmeldungen', methods).groups()
         number = {'zwei': 2, 'drei': 3, 'vier': 4, 'fünf': 5, 'sechs': 6, 'sieben': 7, 'acht': 8, 'neun': 9}
         corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['page'] != e['printed']]

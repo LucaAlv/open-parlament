@@ -627,5 +627,15 @@ class PanelTests(unittest.TestCase):
         self.assertNotIn("Antragstext nicht abgerufen", markup)
 
 
+class DescriptionTests(unittest.TestCase):
+    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld (votes 1015 and 1039); fails_when=the text of no_passage in the description of documents or votes names only the missing passage; why_new=WITHHELD_QUOTES gave no_passage a second reason; seam=none
+    def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
+        for table in ("documents", "votes"):
+            with self.subTest(table):
+                _chips, rows, _ = build.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
+                before, _, _ = rows.partition("(no_passage)")
+                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht")
+
+
 if __name__ == "__main__":
     unittest.main()
