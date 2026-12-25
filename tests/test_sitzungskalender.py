@@ -23,6 +23,7 @@ from unittest import mock
 import _support  # noqa: F401
 import build_demo_site as demo
 import build_site
+from render.pages import puls as puls_page
 import sitzungskalender as cal
 import test_build_site as page_tests
 import validate_dip_protocol as dip
@@ -448,7 +449,7 @@ class FrontPageTests(unittest.TestCase):
     def render(self, **kwargs) -> str:
         today = kwargs.pop("today", self.TODAY)
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_site.render_front_page(
+            return puls_page.page(
                 self.entries, database_href=None, features=page_tests.all_selection(), today=today, **kwargs
             )
 
@@ -594,7 +595,7 @@ def write_next_sitting_browser_fixture(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     entries = page_tests.WeekRadarPageTests("test_header_running_week")._week()
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-        markup = build_site.render_front_page(
+        markup = puls_page.page(
             entries, database_href=None, features=page_tests.default_selection(), today=date(2026, 9, 15),
             sitzungskalender_cache=synthetic_cache(),
         )

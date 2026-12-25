@@ -1387,6 +1387,7 @@ class GateTests(unittest.TestCase):
 
 import render_html as pulse_html  # noqa: E402
 from render.pages import abgeordnete  # noqa: E402
+from render.pages import puls as puls_page  # noqa: E402
 from render.pages import dossier as dossier_page  # noqa: E402
 
 
@@ -1554,17 +1555,17 @@ class PulsWeekSentenceTests(unittest.TestCase):
         entries[0]["report"]["validation_summary"]["protocol_cut"] = copy.deepcopy(CUT)
         entries[0]["report"]["api_records"] = {"aktivitaeten": [{"id": "z"}]}
         with mock.patch("sys.stderr", new_callable=io.StringIO):
-            html = site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+            html = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt in den Zahlen und "
                       "in der Rangfolge dieser Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, "
                       "sind nicht mitgezählt.", html)
         entries[0]["report"]["validation_summary"]["protocol_cut"]["unplaced_reden"] = 1
         with mock.patch("sys.stderr", new_callable=io.StringIO):
-            html = site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+            html = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; mindestens 1 Rede laut DIP fehlt", html)
         entries[0]["report"]["validation_summary"]["protocol_cut"] = None
         with mock.patch("sys.stderr", new_callable=io.StringIO):
-            html = site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+            html = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertNotIn("Protokolldatei", html)
 
     # Value: protects=with no comparison week the Wochenpuls card still says its Reden and Tagesordnungspunkte stop
@@ -1609,7 +1610,7 @@ def dip_position(vorgang_id, vorgangsposition, page, quadrant="A", titel=None, t
 
 def front_page(entries, week):
     with mock.patch("sys.stderr", new_callable=io.StringIO):
-        return site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=week)
+        return puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=week)
 
 
 class PulsWeekFloorTests(unittest.TestCase):

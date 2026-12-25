@@ -3,7 +3,10 @@
 (docs/plans/render-layer-and-order.md L1)."""
 from __future__ import annotations
 
+import os
 import re
+from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any, Mapping
 
 from render_html import format_date
@@ -91,3 +94,28 @@ def day_html(day: str) -> str:
 def dossier_path(number: str) -> str:
     """The Dossier of a Sitzung, seen from a page at the root of the site."""
     return f"protocols/plenarprotokoll-{slugify_document_number(number)}.html"
+
+
+def resolve_today(value: date | datetime | None = None, *, environ: dict[str, str] | None = None) -> date:
+    """The build date: an explicit value, else SOURCE_DATE_EPOCH (UTC), else today."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    env = os.environ if environ is None else environ
+    epoch = env.get("SOURCE_DATE_EPOCH")
+    if epoch:
+        try:
+            return datetime.fromtimestamp(int(epoch), tz=timezone.utc).date()
+        except (ValueError, OverflowError, OSError) as exc:
+            raise ValueError(f"SOURCE_DATE_EPOCH must be an integer Unix timestamp, got {epoch!r}") from exc
+    return date.today()
+
+
+def entry_protocol(entry: dict[str, Any]) -> dict[str, Any]:
+    """The DIP protocol record inside a built dossier entry, or {}."""
+    return ((entry.get("report") or {}).get("protocol")) or {}
+
+
+def dossier_href(entry: dict[str, Any]) -> str:
+    return f"protocols/{Path(entry['page_path']).name}"

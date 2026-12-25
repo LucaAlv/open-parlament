@@ -40,7 +40,7 @@ FEEDS_DIR = "feeds"
 JSON_NAME = "week-radar.json"
 RSS_NAME = "week-radar.xml"
 SITE_URL_ENV = "OPEN_PARLAMENT_SITE_URL"
-#: The same words as puls.html's <title> (build_site.render_front_page); a rename changes both.
+#: The same words as puls.html's <title> (render/pages/puls.py); a rename changes both.
 CHANNEL_TITLE = "open-parlament · Wochenübersicht"
 CHANNEL_DESCRIPTION = "Die Tagesordnungspunkte mit den meisten Reden je Woche mit Sitzung des Deutschen Bundestages."
 WEEKS_BACK = 12

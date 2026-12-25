@@ -32,6 +32,7 @@ import weekly
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
 from render.pages import abgeordnete, sitzungen
+from render.pages import puls as puls_page
 from render.pages import dossier as dossier_page
 import protocol_cut
 import vote_links
@@ -2285,7 +2286,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
     # -- rendered markup ---------------------------------------------------
 
     def _render(self, entries: list[dict[str, Any]]) -> str:
-        return build_site.render_front_page(entries, features=default_selection())
+        return puls_page.page(entries, features=default_selection())
 
     def test_front_page_renders_the_week_comparison(self) -> None:
         entries = [
@@ -3900,7 +3901,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 self.assertEqual('Wochenübersicht und Vergleich öffnen' in weekly, eligible)
                 if not eligible:
                     self.assertIn('Wochenübersicht öffnen', weekly)
-                pulse = build_site.render_front_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+                pulse = puls_page.page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
                 self.assertIn('id="wochenvergleich"', pulse)
                 self.assertEqual('Noch keine Vergleichswoche' not in pulse, eligible)
 
@@ -3993,27 +3994,27 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])]),
             self._entry("", "21/85", [self._item(1, [("SPD", 100)])]),
         ]
-        selected, weeks = build_site.select_pulse_week(entries)
+        selected, weeks = puls_page.select_pulse_week(entries)
         self.assertEqual(selected, (2026, 24))
         self.assertEqual(sorted(weeks), [(2026, 21), (2026, 24)])
-        self.assertEqual(build_site.select_pulse_week(entries, (2026, 21))[0], (2026, 21))
+        self.assertEqual(puls_page.select_pulse_week(entries, (2026, 21))[0], (2026, 21))
         with self.assertRaises(ValueError) as caught:
-            build_site.select_pulse_week(entries, (2026, 30))
+            puls_page.select_pulse_week(entries, (2026, 30))
         self.assertIn("2026-21, 2026-24", str(caught.exception))
-        self.assertEqual(build_site.select_pulse_week([])[0], None)
+        self.assertEqual(puls_page.select_pulse_week([])[0], None)
 
     def test_render_front_page_accepts_the_clock_and_week_keywords(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
         for entry in entries:
             entry["report"]["validation_summary"] = {"xml_top_count": 1, "xml_speech_count": 1}
-        markup = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        markup = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("open-parlament", markup)
         # The footer describes the SQLite file only when there is one to download.
         self.assertNotIn("Die SQLite-Datei enthält", markup)
-        with_download = build_site.render_front_page(entries, database_href="https://example.org/a.sqlite.gz", today=date(2026, 9, 15), week=(2026, 24))
+        with_download = puls_page.page(entries, database_href="https://example.org/a.sqlite.gz", today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("Die SQLite-Datei enthält", with_download)
         with self.assertRaises(ValueError):
-            build_site.render_front_page(entries, database_href=None, week=(2025, 1))
+            puls_page.page(entries, database_href=None, week=(2025, 1))
 
     def test_cli_parses_the_new_flags(self) -> None:
         with mock.patch.object(sys, "argv", ["build", "--offline", "--today", "2026-09-15", "--week", "2026-24"]):
@@ -4054,16 +4055,16 @@ class BuildClockAndWeekTests(unittest.TestCase):
         older = self._entry("2026-05-20", "21/70", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
         newest = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)] * 3), self._item(2, [("AfD", 100)])])
         entries = [newest, older]
-        pinned = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
-        again = build_site.render_front_page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
+        pinned = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        again = puls_page.page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
         self.assertEqual(pinned, again)
         self.assertIn("Wochenvergleich", pinned)
         # 1789453800 is 2026-09-15 06:30 UTC.
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1789453800"}):
-            via_epoch = build_site.render_front_page(entries, database_href=None, week=(2026, 24))
+            via_epoch = puls_page.page(entries, database_href=None, week=(2026, 24))
         self.assertEqual(pinned, via_epoch)
-        other_day = build_site.render_front_page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-        other_week = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
+        other_day = puls_page.page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        other_week = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
         self.assertNotEqual(pinned, other_day)
         self.assertIn("Stand: 1 Sitzung", other_day)
         self.assertIn("KW 21/2026 verhandelt hat", other_week)
@@ -4071,13 +4072,13 @@ class BuildClockAndWeekTests(unittest.TestCase):
     def test_render_front_page_fails_on_a_bad_epoch_and_on_an_unknown_week_even_for_an_empty_archive(self) -> None:
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
             with self.assertRaises(ValueError) as caught:
-                build_site.render_front_page([], database_href=None)
+                puls_page.page([], database_href=None)
         self.assertIn("SOURCE_DATE_EPOCH", str(caught.exception))
         with mock.patch.dict(os.environ, {}, clear=True):
-            empty = build_site.render_front_page([], database_href=None)
+            empty = puls_page.page([], database_href=None)
         self.assertIn("Es wurden noch keine Sitzungen erzeugt.", empty)
         with self.assertRaises(ValueError) as caught:
-            build_site.render_front_page([], database_href=None, week=(2026, 1))
+            puls_page.page([], database_href=None, week=(2026, 1))
         self.assertIn("vorhanden: keine", str(caught.exception))
 
     def test_resolve_today_edge_cases_for_the_epoch_convention(self) -> None:
@@ -4136,7 +4137,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 mp_lookup={},
             )
             with (
-                mock.patch.object(build_site, "render_front_page", return_value="<html></html>") as front,
+                mock.patch.object(puls_page, "page", return_value="<html></html>") as front,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
             ):
                 build_site.render_site(**kwargs, today=date(2026, 9, 15), week=(2026, 24))
@@ -4964,7 +4965,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
     def _render(self, entries=None, *, today=None, features=None, week=None) -> str:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_site.render_front_page(
+            return puls_page.page(
                 entries if entries is not None else self._week(),
                 database_href=None,
                 features=features or all_selection(),
@@ -5019,7 +5020,7 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertNotIn("stale-flag", header)
         # A build dated before the week renders as a past week and warns.
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            early = build_site.render_front_page(
+            early = puls_page.page(
                 self._week(), database_href=None, today=date(2026, 6, 1), coverage=complete_coverage(self._week()))
         self.assertIn("Stand: 3 Sitzungen", early)
         self.assertIn("warning: [puls] Auswertung liegt vor der ausgewählten Woche", stderr.getvalue())
@@ -5066,7 +5067,7 @@ class WeekRadarPageTests(unittest.TestCase):
         entries.append(self._entry("", "21/90", [self._item(1, [("SPD", 100)])]))
         entries.append(self._entry("kein Datum", "21/91", [self._item(1, [("SPD", 100)])]))
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         self.assertIn('<p class="week-note">2 neuere Sitzungen ohne Datum nicht ber&uuml;cksichtigt</p>', markup)
         self.assertIn("warning: [puls] 2 Sitzungen ohne Datum ausgeschlossen (21/90, 21/91)", stderr.getvalue())
         self.assertRegex(stderr.getvalue(), r"\[puls\] KW 24/2026: 3 Sitzungen, 5 Themen, 1 Frageformat, 2 weitere, today=2026-09-15, 2 Sitzungen ohne gültiges Datum")
@@ -5074,7 +5075,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_only_undated_sittings_render_the_shell_sentence(self) -> None:
         entries = [self._entry("", "21/90", [self._item(1, [("SPD", 100)])])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         self.assertIn("Die erzeugten Sitzungen tragen kein Datum, ein Wochenradar ist nicht möglich.", markup)
         self.assertNotIn("Es wurden noch keine Sitzungen erzeugt.", markup)
         self.assertNotIn('<li class="radar-row"', markup)
@@ -5085,7 +5086,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_zero_speech_week_keeps_the_heading_and_one_note(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, []), xml_speech_count=0), dict(self._item(2, []), xml_speech_count=0)])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         radar = self._section(markup, "radar")
         self.assertIn("<h2 id=\"radar-h2\">Wor&uuml;ber am meisten gesprochen wurde</h2>", radar)
         self.assertIn('<p class="week-note">In dieser Woche wurden keine Reden extrahiert.</p>', radar)
@@ -5108,7 +5109,7 @@ class WeekRadarPageTests(unittest.TestCase):
         )
         entries = [self._entry("2026-06-12", "21/84", [item])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         radar = self._section(markup, "radar")
         self.assertIn("In dieser Woche wurden keine Reden extrahiert, nur Fragen und Antworten aus Frageformaten.", radar)
         self.assertIn("Fragestunde</a> · 2 Fragen, 3 Antworten", radar)
@@ -5675,7 +5676,7 @@ class PulsCoverageTests(unittest.TestCase):
         item = SittingWeekComparisonTests._item(1, [("SPD", 100)])
         entries = [SittingWeekComparisonTests._entry(day, number, [item]) for number, day in dossiers.items()]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_site.render_front_page(
+            return puls_page.page(
                 entries, features=default_selection(), today=today, week=week, coverage=coverage_of(dossiers, missing, today)
             )
 
@@ -5821,7 +5822,7 @@ def write_week_comparison_browser_fixture(output: Path) -> None:
     ]
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
         for name, entries in (("current-only", current), ("comparison", comparison)):
-            markup = build_site.render_front_page(
+            markup = puls_page.page(
                 entries, features=default_selection(), today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
             )
             (output / f"{name}.html").write_text(markup, encoding="utf-8")
@@ -5836,7 +5837,7 @@ def write_week_comparison_browser_fixture(output: Path) -> None:
                           indexed=False),
                week_entry("2026-11-12", "21/107", protocol_cut=CUT),
                week_entry("2026-11-13", "21/108", protocol_cut=CUT)]
-        markup = build_site.render_front_page(cut, features=default_selection(), today=date(2026, 11, 16),  # pregate-literal: EXPORT_FORMAT=16 a day of the month, not the constant
+        markup = puls_page.page(cut, features=default_selection(), today=date(2026, 11, 16),  # pregate-literal: EXPORT_FORMAT=16 a day of the month, not the constant
                                               week=(2026, 46))
         (output / "cut.html").write_text(markup, encoding="utf-8")
 
