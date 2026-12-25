@@ -10032,6 +10032,30 @@
       "reason": "the Inhaltsverzeichnis entry of this Rede prints no page; the PDF prints the speaker's label there and lists the same place"
     },
     {
+      "sitting": "20/54",
+      "rede_id": "ID205410500",
+      "redner_id": "11004675",
+      "kind": "page",
+      "page": "5887B",
+      "printed": "5887B",
+      "source": "pdf",
+      "dip": "5887B",
+      "item": "Tagesordnungspunkt 11",
+      "reason": "the XML files the Rede under Tagesordnungspunkt 16, whose debate the chair interrupts for the results of the elections under the Tagesordnungspunkte 11 b, 12 and 13, called together; the Rede is on the election under 11 b, to which DIP links it, and the Inhaltsverzeichnis lists it under 13; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
+      "sitting": "20/54",
+      "rede_id": "ID205410600",
+      "redner_id": "11003858",
+      "kind": "page",
+      "page": "5887D",
+      "printed": "5887D",
+      "source": "pdf",
+      "dip": "5887D",
+      "item": "Tagesordnungspunkt 11",
+      "reason": "the XML files the Rede under Tagesordnungspunkt 16, whose debate the chair interrupts for the results of the elections under the Tagesordnungspunkte 11 b, 12 and 13, called together; the Rede is on the election under 11 b, to which DIP links it, and the Inhaltsverzeichnis lists it under 13; the PDF prints the speaker's label there and lists the same place"
+    },
+    {
       "sitting": "20/85",
       "rede_id": "ID208515100",
       "redner_id": "11003068",

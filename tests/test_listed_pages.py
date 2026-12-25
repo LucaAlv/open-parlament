@@ -351,6 +351,28 @@ class ReviewedPageTests(unittest.TestCase):
             with self.subTest(case), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, f'18/26 {rede_id} .*{item}'):
                 parse(blocks, tops, [reviewed_page(rede_id, HEIN_ID, '2045A', item=item)])
 
+    # Value: protects=Reden on an item that was called, without a debate, before the one the XML files them in stand there, in
+    #   order, and keep the page both print (20/54 Boehringer and Ulrich on the elections of Tagesordnungspunkt 11);
+    #   fails_when=only an item with a Rede can take one, or a right page counts as a misprint; why_new=two misfiled Reden;
+    #   seam=reviewed
+    def test_an_entry_moves_reden_to_an_item_that_had_none(self):
+        blocks = [block('Tagesordnungspunkt 6', listed('Volker Beck (BÜNDNIS 90/DIE GRÜNEN)', '2047 C', rid='ID3'),
+                        listed('Rosemarie Hein (DIE LINKE)', '2045 A', rid='ID1'), REST_LISTED)]
+        tops = [top(T5, '<p klasse="J">Wir kommen zu den Wahlen.</p>'),
+                top('Tagesordnungspunkt 6', rede('ID1', HEIN, SPEECH), REST, rede('ID3', BECK, SPEECH))]
+        entries = [reviewed_page('ID1', HEIN_ID, '2045A', '2045A', item=T5), reviewed_page('ID2', '11000003', '2044B', '2044B', item=T5)]
+        parsed = parse(blocks, tops, entries)
+        self.assertEqual([[speech['rede_id'] for speech in item['speeches']] for item in parsed['agenda_items']], [['ID1', 'ID2'], ['ID3']])
+        self.assertEqual(pages(parsed)['ID1'], {'page': 2045, 'quadrant': 'A'})
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, '2 such items'):
+            parse(blocks, [tops[0], *tops], entries)
+
+    # Value: protects=the two Reden of 20/54 on the elections of the Tagesordnungspunkte 11 to 13 do not count for the
+    #   Steuergesetz of Tagesordnungspunkt 16; fails_when=an entry is dropped; why_new=two misfiled Reden; seam=reviewed list
+    def test_the_two_reden_of_20_54_go_to_the_elections(self):
+        moved = {e['rede_id']: (e['item'], e['page']) for e in reviewed_units.load()['20/54'] if e['kind'] == 'page'}
+        self.assertEqual(moved, {'ID205410500': ('Tagesordnungspunkt 11', '5887B'), 'ID205410600': ('Tagesordnungspunkt 11', '5887D')})
+
     # Value: protects=the rule of docs/data-methods.md for a name on the line between two quadrants, two of three (label, PDF
     #   list, DIP); fails_when=the PDF's list wins alone, as for 20/97 Stegner (label and DIP 11733 D, list 11733 C);
     #   why_new=a wrong quadrant; seam=reviewed list

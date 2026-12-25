@@ -352,6 +352,14 @@ A list of places where an official source file says something wrong or files con
 - **Effect on open-parlament until 2026-12-25:** 1,228 Reden stood under another Tagesordnungspunkt, most of them with the heading, the Drucksachen and the Politikfelder of another debate or of the whole budget. 1,033 of them stood under another number or name, or under none; the others are debates of a second budget reading, which share "Tagesordnungspunkt II" or "I". Roll-call vote 261 (EUFOR RCA) stood under an item that also held the Einzelpläne 11 and 16; 282 (18/42), 298 (18/47), 450 (18/212) and 490 (19/4) stood under none.
 - **Our side:** each border and each wrong `top-id` has an entry of the kind `section` in `scripts/reviewed_units.json`, which `validate_dip_protocol.split_sections` applies. How the borders were read, and which sections are not split: `docs/plans/split-sections.md`.
 
+### E26. 20/54: two Reden on an election stand inside the debate the chair interrupted for it
+
+- **Status:** verified 2026-12-25 on the XML, the PDF and the DIP records of the sitting.
+- **Source:** `https://dserver.bundestag.de/btp/20/20054.xml`, `<rede>` `ID205410500` (Peter Boehringer) and `ID205410600` (Alexander Ulrich), in `<tagesordnungspunkt top-id="Tagesordnungspunkt 16">`.
+- **What is wrong:** the chair interrupts the debate on Tagesordnungspunkt 16, a tax law, to read out the results of the elections under the Tagesordnungspunkte 11 b, 12 and 13. He then gives both the floor, closes "dieser Vorgang" and goes on with "Wir kommen zurück zu Tagesordnungspunkt 16". The section never ends in between, so both Reden count for the tax law.
+- **What it should be:** the item of the elections. The Inhaltsverzeichnis, in the XML and in the PDF, lists both under Tagesordnungspunkt 13. They speak on the election under 11 b (the Gremium of the Bundeswehrfinanzierungs- und sondervermögensgesetz), and DIP links both to that Vorgang (291487).
+- **Our side:** each has a `page` entry with `item` "Tagesordnungspunkt 11" in `scripts/reviewed_units.json`. The chair calls the items 11 to 13 together, and the XML has one section for them under that label. A pair of `section` entries would have cut the debate on 16 in two and left its last five Reden without heading, papers and Politikfeld.
+
 ## Candidates
 
 ### C1. Whole speeches and replies filed inside the previous speaker's `<rede>` (WP 18/19)

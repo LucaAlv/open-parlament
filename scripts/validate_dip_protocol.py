@@ -1189,24 +1189,27 @@ def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[st
 
 def move_misfiled_reden(root: ET.Element, entries: Collection[dict[str, str]], sitting: str) -> None:
     """Put each ``<rede>`` whose ``page`` entry names the ``item`` the PDF prints it under
-    behind the last Rede of that item: the XML of 21/30 files the last Rede on
-    Tagesordnungspunkt 5 in the middle of Tagesordnungspunkt 6 (docs/source-errors.md
-    E21). Runs after every mark that counts elements in document order. A Rede or item
+    behind the last Rede of that item, or at the end of one that has none (20/54, E26):
+    the XML of 21/30 files the last Rede on Tagesordnungspunkt 5 in the middle of
+    Tagesordnungspunkt 6 (docs/source-errors.md E21). Runs after every mark that counts elements in document order. A Rede or item
     the sitting does not hold once, or a Rede that is there already, stops the run."""
     tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
     for entry in entries:
         if "item" not in entry:
             continue
         found = [(top, rede) for top in tops for rede in top.findall("rede") if rede.get("id") == entry["rede_id"]]
-        targets = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"] and top.find("rede") is not None]
+        named = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"]]
+        # The XML can cut one item in two sections of the same label; the debate is the one with Reden.
+        targets = [top for top in named if top.find("rede") is not None] or named
         if len(found) != 1 or len(targets) != 1 or found[0][0] is targets[0]:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']}): the entry moves it to {entry['item']}, "
-                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items with a Rede, or the Rede is there "
+                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items, or the Rede is there "
                 "already; the entry is stale or misapplied")
         (source, rede), target = found[0], targets[0]
         source.remove(rede)
-        target.insert(list(target).index(target.findall("rede")[-1]) + 1, rede)
+        last = target.findall("rede")[-1:]
+        target.insert(list(target).index(last[0]) + 1 if last else len(target), rede)
 
 
 def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
