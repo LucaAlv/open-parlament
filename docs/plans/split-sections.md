@@ -51,14 +51,14 @@ So each border was read, and an entry quotes the words the new debate begins wit
 
 ## Figures that move
 
-Both sides are offline rebuilds of the same copy of the store on 2026-12-25 (813 sittings); old is v0.49.46.0. The cache of the new side holds the twelve answers DIP gave on 2026-12-25 for papers and Vorgänge the debates now apart name; the reference store needs them first (TODOS.md, "Misfiled debates", item 1). Unchanged: Reden (61,786), Beiträge (46,742), votes (742) with every member and total, characters (292,111,768) and withheld units.
+Both sides are offline rebuilds of the same copy of the store on 2026-12-25 (813 sittings); old is v0.49.47.0. The cache of the new side holds the twelve answers DIP gave on 2026-12-25 for papers and Vorgänge the debates now apart name; the reference store needs them first (TODOS.md, "Misfiled debates", item 1). Unchanged: Reden (61,786), Beiträge (46,742), votes (742) with every member and total, characters (292,111,768) and withheld units.
 
 | Figure | Old | New | Reason |
 |---|---|---|---|
 | `agenda_items` | 8,309 | 8,395 | 87 borders; in 19/4 the part joins an item that exists |
 | – without a heading | 389 | 435 | debates of a first budget reading, for which the XML prints none |
 | – second or later of their `top_id` | 171 | 189 | debates of a second budget reading keep "Tagesordnungspunkt II" |
-| `agenda_item_votes` | 708 | 712 | 282 (18/42), 298 (18/47), 450 (18/212) and 490 (19/4) find their item; 261 moves from "Einzelplan 15" to Tagesordnungspunkt 6 of 18/30 |
+| `agenda_item_votes` | 709 | 713 | 282 (18/42), 298 (18/47), 450 (18/212) and 490 (19/4) find their item; 261 moves from "Einzelplan 15" to Tagesordnungspunkt 6 of 18/30 |
 | `vote_link_reviews` | 2 | 1 | the link of 282 to a wrong item no longer arises, so none is dropped |
 | `agenda_item_positions` | 11,687 | 11,882 | none lost. Split budget debates get the position of their Einzelplan and those of the budget bill and the Finanzplan for the day (`budget_debate_positions`); 12 items without a Rede before a split get the 51 positions that stand there (`between_pages`); the other new ones match by the pages, heading or Drucksachen of their own debate |
 | `agenda_item_documents` | 58,193 | 60,643 | 2,388 more from DIP, most of them the papers of the budget bill on each of its debates, and 65 printed Drucksachen that stand under two debates of a section. Three links go: 18/42 Tagesordnungspunkt IV listed the papers of the mission debated before it (MINUSMA), which keep their own item |
@@ -80,7 +80,7 @@ Reden on the pages of the budget bills (`agenda_item_positions`):
 
 They still list too few: 343 budget debates have no link to the position of their Einzelplan, and 341 of them none to the budget bill (TODOS.md, "Budget debates in general").
 
-Share of the plenum per Politikfeld (recipe r7, `plenum_zeichen_prozent`; 91 of 238 values move). The largest until 2020, all from debates split off or renamed:
+Share of the plenum per Politikfeld (recipe r7, `plenum_zeichen_prozent`; 91 of 238 values move). Until 2020, those of at least one point and the largest of 2016, all from debates split off or renamed:
 
 | Year | Politikfeld | Old | New | Reason |
 |---|---|---|---|---|
@@ -94,8 +94,11 @@ Share of the plenum per Politikfeld (recipe r7, `plenum_zeichen_prozent`; 91 of 
 | 2014 | Migration | 4.5 | 5.7 | the same debates |
 | 2015 | Wirtschaft & Finanzen | 33.5 | 30.1 | budget 2016, as for 2014 |
 | 2015 | without a field | 3.9 | 1.8 | 18/119 and 18/122 stood under "Geschaeftsordnung" |
+| 2015 | Soziales | 23.1 | 24.2 | Einzelpläne 11, 16 and 17 in 18/121 and 18/122 |
+| 2015 | Energie & Klima | 13.1 | 14.1 | Einzelplan 09 in 18/121 and Einzelplan 16 in 18/122 |
 | 2016 | Wirtschaft & Finanzen | 27.1 | 26.2 | budget 2017 (18/185) |
 | 2017 (WP 19) | Außenpolitik | 48.4 | 49.9 | the first Rede of 19/4 Tagesordnungspunkt 3 and its heading |
+| 2017 (WP 19) | Verteidigung | 34.0 | 35.4 | the same |
 | 2017 (WP 19) | without a field | 3.0 | 1.6 | the same |
 
 From 2022 on the shares move because of the order of the rules. A debate on one Einzelplan, mostly of a second reading and already an item of its own, had the field of the budget bill, Wirtschaft & Finanzen, wherever DIP links the bill to it; now it has the fields of its Einzelplan, as in every other sitting: 14 items with 305 Reden in WP 20 (20/42, 20/149 to 20/151) and 46 with 889 in WP 21 (21/23, 21/24, 21/42 to 21/44, 21/91, 21/110 to 21/113). "Einzelplan 09" in 21/29 and "Einzelplan 05" in 21/92 had no number and so no field.
