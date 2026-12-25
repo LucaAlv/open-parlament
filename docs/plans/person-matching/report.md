@@ -1,4 +1,4 @@
-# One person, one page: roll-call names joined, office records measured, 21 joins proposed
+# One person, one page: roll-call names joined, office records measured, 21 persons joined
 
 Built 2026-12-23 on `claude/one-person-one-page` (cut from main 8f7623d).
 
@@ -6,7 +6,7 @@ Built 2026-12-23 on `claude/one-person-one-page` (cut from main 8f7623d).
 |---|---|
 | (a) Roll-call names joined through the MdB-Stammdaten | built |
 | (b) DIP records of people without a Rede, Stimme or page | measured only: TODOS.md, "Government-office DIP records", leaves it to the owner |
-| (c) Government members, Bundesrat members and guests under two or three Redner-IDs | evidence and entries written, **awaiting the owner's decision, not applied** |
+| (c) Government members, Bundesrat members and guests under two or three Redner-IDs | applied 2026-12-25 on the owner's decision, after a second reading |
 
 **What the figures were measured on.** A clone of the 813-sitting reference store, replayed by main, on which this branch's `reconcile` ran once more. `reconcile` is the step that groups records into persons. That is not a replay: the XML and the reports were not read again, and recipes r1 and r3, the export and a full build from nothing were not run. Both ran on 2026-12-24, together with six other branches: the replay shows what "What a replay should show" lists, and a build from nothing gives the same 1,833 persons.
 
@@ -113,9 +113,15 @@ Persons would go from 1,833 to 1,641. No Rede or Stimme would move and no page w
 
 There is stronger proof than a name: DIP's activity records in the cached reports give the DIP person of each Rede (`api_records.aktivitaeten[].person_id`). In (c) they settled every name.
 
-## (c) 21 persons under two or three Redner-IDs: awaiting the owner's decision, not applied
+## (c) 21 persons under two or three Redner-IDs: applied
 
-`scripts/person_corrections.json` is unchanged. `proposed-joins.json` beside this file holds the entries.
+Applied to `scripts/person_corrections.json` on 2026-12-25. The text below is the proposal as it stood; the second reading and the measured result follow here.
+
+**Second reading, 2026-12-25.** All 813 XML files, DIP's activity records and the MdB-Stammdaten were read again, without the first reading's notes. It confirms every entry. Two names needed a closer look. Svenja Schulze: seven sittings of 2025 print both ids in one attribute (`"11005217 999990074"`), so the source itself joins them. Michael Müller: the Stammdaten hold two MdBs of that name, not one; the other (11001561, born 1948) sat until 2009 and is never printed in these files.
+
+**Measured on a replay of all 813 sittings.** Persons with a current record went from 1,833 to 1,797, as predicted, and no Rede, Beitrag or Stimme was lost. Scholz has 90 Reden on one page (74, 15 and 1 before), Maas 120 (73 and 47), Pistorius 51 (26, 23 and 2). Personenseiten went from 1,606 to 1,583 and `person_aliases` from 20 to 55. The Fakt `erste-reden` counts fewer debuts in the weeks in which a second id had counted as a new speaker: 48 of 1,964 stored values move, the winners of 9 weeks change, and 239 weeks can be published instead of 238.
+
+The replay showed two things the proposal had not. The emptied record of `999990109` kept a page headed "Gabriele Lösekrug-Möller" without a Rede; the record of a shared id gets no page now. And DIP's "Wahlperioden", which the 13 DIP records would have brought to pages of people without a Mandat, are shown for records of MdBs only.
 
 **The decision.** TODOS.md, "Placeholder Redner ids put one speaker on two Personenseiten", asks whether the split of government members is deliberate. What speaks for joining: `CONTEXT.md` defines a Person as one human being "the same across Wahlperioden, offices and data sources". The comment in `scripts/derive.py` that raised the doubt (`999990013`) explains a role text and says nothing about pages. What speaks for waiting: a join leaves aliases, so undoing one needs a new store.
 
