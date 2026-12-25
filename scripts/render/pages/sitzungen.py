@@ -6,8 +6,10 @@ from typing import Any, Mapping, Sequence
 
 import derive
 import render_html as pulse_html
+import sitting_coverage
+from derive import V1_FIRST_WAHLPERIODE
 from features import Selection
-from site_store import Listed, StoredSitting
+from site_store import AgendaItem, Listed, StoredSitting
 from sitting_coverage import EXCLUSION_REASONS
 
 from ..common import day_html, dossier_path, protocol_wahlperiode
@@ -92,43 +94,71 @@ def render_overview_script() -> str:
   </script>"""
 
 
+LEAD = (
+    "Jede Sitzung mit einem Dossier, nach Wahlperiode, neueste zuerst. Ein Dossier zeigt Tagesordnung, Reden, "
+    "Drucksachen und namentliche Abstimmungen einer Sitzung."
+)
+DATA_NOTE = "Maßgeblich ist das Plenarprotokoll des Bundestages; Daten des DIP ergänzen jede Sitzung."
+NO_DOSSIERS = "In diesem Build gibt es noch keine Sitzung mit Dossier."
+
+
+def coverage_notes(listed: Listed | None, coverage: sitting_coverage.SittingCoverage) -> list[str]:
+    """What the page leaves out, and how many Sitzungen DIP lists."""
+    notes = [coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")]
+    if listed is not None and listed.number:
+        newest = f"{listed.number} vom {pulse_html.format_date(listed.date)}" if listed.date else listed.number
+        notes.append(
+            f"Der DIP-Katalog führt {pulse_html.format_count(listed.count, 'Sitzung', 'Sitzungen')}, die neueste ist {newest}.")
+    return [note for note in notes if note]
+
+
+def busiest_items(sitting: StoredSitting) -> list[AgendaItem]:
+    """The items with the most Reden, without those that had none."""
+    return [item for item in derive.busiest_items(sitting.items) if item.speech_count]
+
+
+def sitting_facts(sitting: StoredSitting, warnings: int) -> str:
+    facts = [
+        pulse_html.format_count(sitting.item_count, "Tagesordnungspunkt", "Tagesordnungspunkte"),
+        pulse_html.format_count(sitting.speech_count, "Rede", "Reden"),
+        pulse_html.format_count(sitting.document_count, "Drucksache", "Drucksachen"),
+    ]
+    if sitting.distributed:
+        facts.append(f"Protokoll verteilt am {pulse_html.format_date(sitting.distributed)}")
+    if warnings:
+        facts.append(pulse_html.format_count(warnings, "Warnung", "Warnungen") + " bei der Auswertung")
+    return " · ".join(facts)
+
+
 def page(
     sittings: Sequence[StoredSitting],
-    listed: Listed,
+    listed: Listed | None,
     *,
     features: Selection,
-    bill_count: int = 0,
-    database_page_href: str | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
     exclusions: Sequence[Mapping[str, Any]] = (),
     warnings: Mapping[str, int] | None = None,
 ) -> str:
     """``sittings`` newest first, ``exclusions`` in sitting order, as
-    ``site_store`` gives them. ``warnings`` counts the parser's warnings per
+    ``site_store`` gives them. ``listed`` is DIP's list, None for a build
+    without the whole of it. ``warnings`` counts the parser's warnings per
     protocol id; the store does not hold them yet (A4 slice 3)."""
     # One card per Sitzung, grouped by Wahlperiode: title linking to the Dossier,
-    # its three figures, a preview of the four busiest agenda items, and the
+    # its figures, a preview of the four busiest agenda items, and the
     # source links (XML/PDF) plus a warning count when extraction flagged something.
     cards_by_period: dict[str, list[str]] = {}
-    database_page_link = (
-        f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
-    )
-    database_footer_link = f" · {database_page_link}" if database_page_link else ""
     for sitting in sittings:
         top_preview = []
-        for item in derive.busiest_items(sitting.items):
+        for item in busiest_items(sitting):
             label, title = pulse_html.listed_label_and_title({"top_id": item.top_id, "heading": item.heading})
             top_preview.append(
                 "<li>"
-                f"<span>{pulse_html.esc(label)}</span>"
-                f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong>"
-                f"<em>{item.speech_count} Reden</em>"
+                f"<span>{pulse_html.esc(label)}</span> "
+                f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong> "
+                f"<em>{pulse_html.format_count(item.speech_count, 'Rede', 'Reden')}</em>"
                 "</li>"
             )
-        warning_count = (warnings or {}).get(sitting.id)
-        warning_html = ""
-        if warning_count:
-            warning_label = "Warnung" if warning_count == 1 else "Warnungen"
-            warning_html = f'<span class="warn">{warning_count} {warning_label}</span>'
+        warning_count = (warnings or {}).get(sitting.id, 0)
         source_links = []
         for label, url in (("XML", sitting.xml_url), ("PDF", sitting.pdf_url)):
             safe_url = pulse_html.safe_href(url)
@@ -142,20 +172,15 @@ def page(
               <div class="session-main">
                 <div>
                   <span class="eyebrow">BT-PlPr. {pulse_html.esc(sitting.number)}</span>
-                  <h4><a href="{href}">{pulse_html.esc(sitting.title)}</a></h4>
-                  <p>{pulse_html.esc(sitting.date)}{pulse_html.distributed_phrase({"verteildatum": sitting.distributed})}</p>
+                  <h4><a href="{href}">Sitzung {pulse_html.esc(sitting.number)}</a></h4>
+                  <p>{day_html(sitting.date) if sitting.date else "ohne Datum"}</p>
                 </div>
                 <a class="open-button" href="{href}">Öffnen</a>
               </div>
-              <div class="metrics">
-                <div><span>TOPs</span><strong>{sitting.item_count}</strong></div>
-                <div><span>Reden</span><strong>{sitting.speech_count}</strong></div>
-                <div><span>Drucksachen</span><strong>{sitting.document_count}</strong></div>
-              </div>
+              <p>{pulse_html.esc(sitting_facts(sitting, warning_count))}</p>
               <ul class="top-preview">{''.join(top_preview)}</ul>
               <div class="session-links">
                 {''.join(source_links)}
-                {warning_html}
               </div>
             </article>
             """
@@ -172,7 +197,7 @@ def page(
       <div class="sessions">{"".join(cards_by_period[period])}</div>
     </div>""")
     session_groups = "".join(group_parts) or (
-        '<section class="sessions"><p class="muted">In diesem Build wurden keine Detaildossiers erzeugt.</p></section>'
+        f'<section class="sessions"><p class="muted">{NO_DOSSIERS}</p></section>'
     )
 
     # The numbers on the buttons are the cards each one leaves, so they count the
@@ -210,7 +235,7 @@ def page(
             for period in periods
         )
         filter_noscript = "<noscript><style>.period-filter { display:none; }</style></noscript>"
-    newest_number, newest_date = (sittings[0].number, sittings[0].date) if sittings else (None, None)
+    notes = "".join(f'<p class="muted">{pulse_html.esc(note)}</p>' for note in coverage_notes(listed, coverage))
     return f"""<!doctype html>
 <html lang="de">
 <head>
@@ -458,38 +483,20 @@ def page(
     {pulse_html.render_global_header(active="overview")}
     <header class="page-header">
       <div>
-        <h1>open-parlament</h1>
-        <p class="subtitle">Dossiers zu den Plenarsitzungen dieses Builds, aus dem XML-Protokoll und der DIP-API.</p>
-      </div>
-      <div>
-        <div class="latest">
-          <span>Neueste API-Sitzung</span>
-          <strong>{pulse_html.esc(listed.number)}</strong>
-          <em>{pulse_html.esc(listed.date)}</em>
-        </div>
+        <h1>Sitzungen</h1>
+        <p class="subtitle">{LEAD}</p>
+        {notes}
       </div>
     </header>
-    <section class="summary-band">
-      <div><span>API-Sitzungen</span><strong>{listed.count}</strong></div>
-      <div><span>Erzeugte Dossiers</span><strong>{len(sittings)}</strong></div>
-      <div><span>Verfolgte Gesetzesvorhaben</span><strong>{pulse_html.esc(bill_count)}</strong></div>
-      <div><span>Zuletzt erzeugt</span>
-        <strong>{pulse_html.esc(newest_number)}</strong>
-        <em>{pulse_html.esc(newest_date)}</em>
-      </div>
-    </section>
-    <p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
-    <div class="section-head">
-      <h2>Erzeugte Dossiers</h2>
-      <p>Diese Seiten enthalten die XML-Protokollauswertung, die Aufmerksamkeit je Tagesordnungspunkt, Rednerinnen und Redner, Reden, zugeordnete DIP-Positionen und -Aktivitäten, verknüpfte Drucksachen, namentliche Abstimmungen, Personendatensätze und die Roh-API-Nutzdaten.</p>
-    </div>
+    <main>
     {period_filter}
     {count_line}
     {filter_script}
     {_excluded_sittings_list(exclusions)}
     {session_groups}
+    </main>
     <footer>
-      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. <a href="puls.html">Wochenübersicht</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a>{database_footer_link} · <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
+      {DATA_NOTE} <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
     </footer>
   </div>
   {pulse_html.page_scripts(features)}

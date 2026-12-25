@@ -12239,7 +12239,8 @@ class SittingRows:
     """What the pages about Sitzungen show, read from the store once."""
 
     sittings: tuple[site_store.StoredSitting, ...] = ()
-    listed: site_store.Listed = site_store.Listed(0, None, None)
+    #: DIP's list, None for a store without the whole of it.
+    listed: site_store.Listed | None = None
     exclusions: tuple[dict[str, Any], ...] = ()
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
 
@@ -12255,9 +12256,10 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         return SittingRows()
     with contextlib.closing(facts.open_readonly(database_path)) as conn:
         sittings = tuple(site_store.sittings(conn))
+        catalog = facts.stored_sitting_catalog(conn)
         return SittingRows(
-            sittings, site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
-            build_sitting_coverage(sittings, facts.stored_sitting_catalog(conn), today))
+            sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
+            build_sitting_coverage(sittings, catalog, today))
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -12457,8 +12459,7 @@ def render_site(
             rows.sittings,
             rows.listed,
             features=features,
-            bill_count=int(bill_output["count"]),
-            database_page_href=database_page_href,
+            coverage=rows.coverage,
             exclusions=rows.exclusions,
             warnings={str(entry_protocol(entry).get("id")): len(entry["report"].get("warnings") or []) for entry in entries},
         ),

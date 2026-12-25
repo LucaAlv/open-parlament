@@ -34,6 +34,7 @@ from features import COMPONENTS, EnrichmentSelection, all_selection, default_sel
 from render.pages import abgeordnete, sitzungen
 import protocol_cut
 import vote_links
+from site_store import Listed
 from sitting_coverage import SittingCoverage
 
 
@@ -1511,11 +1512,35 @@ class OverviewPageTests(unittest.TestCase):
         self.assertEqual(len(self._cards(markup)), 6)
         self.assertEqual(markup.count("<h4>"), 6)
 
+    # Value: protects=a row says when the sitting was, what it holds and which items had the most Reden, in German; fails_when=an ISO
+    #   date, "1 Reden" or an item without a Rede among the busiest is printed; why_new=170 items without a Rede stood there; seam=page
+    def test_a_sitting_says_what_it_holds_in_german(self) -> None:
+        text = Page(overview([sitting(
+            "21/84", items=[("TOP 1", "Haushalt", 3), ("TOP 2", "Rente", 1), ("TOP 3", "Ohne Aussprache", 0)],
+            document_count=1200, distributed="2026-06-15")], warnings={"21/84": 1})).select("article")[0].text()
+        for part in ("12.06.2026", "Sitzung 21/84", "3 Tagesordnungspunkte", "4 Reden", "1.200 Drucksachen", "verteilt am 15.06.2026",
+                     "Haushalt 3 Reden", "Rente 1 Rede", "1 Warnung"):
+            self.assertIn(part, text)
+        self.assertNotIn("Ohne Aussprache", text)
+        self.assertNotIn("2026-06", text)
+
+    # Value: protects=the page says how many Sitzungen it covers and what DIP lists, each only where it is known; fails_when=a build
+    #   without DIP's list calls the Dossiers "DIP's list"; why_new=the tiles gave the list's size either way; seam=page
+    def test_the_page_says_what_it_covers(self) -> None:
+        rows = [sitting("21/84")]
+        gap = coverage_of({"21/84": "2026-06-12"}, {"21/83": "2026-06-11"})
+        known = Page(overview(rows, listed=Listed(4741, "21/85", "2026-06-17"), coverage=gap)).select("body")[0].text()
+        self.assertIn("Ausgewertet ist 1 von 2 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).", known)
+        self.assertIn("Der DIP-Katalog führt 4.741 Sitzungen, die neueste ist 21/85 vom 17.06.2026.", known)
+        unknown = Page(overview(rows, listed=None)).select("body")[0].text()
+        self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", unknown)
+        self.assertNotIn("DIP-Katalog", unknown)
+
     # Value: protects=every agenda item in a Sitzungen card's preview has a title, and a label that serves as the title stands there once; fails_when=a blank heading renders an empty <strong> or repeats the label beside it, or the row loses the cell that keeps the titles in line; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
     def test_a_preview_row_without_a_heading_is_titled_by_its_label(self) -> None:
         markup = overview([sitting("21/84", items=[("TOP\xa01", "Erste  Beratung", 3), ("Eid <1>", None, 2), (None, " ", 1)])])
         rows = re.search(r'<ul class="top-preview">(.*?)</ul>', markup, re.S).group(1)
-        self.assertEqual(re.findall(r"<li><span>(.*?)</span><strong>(.*?)</strong>", rows), [
+        self.assertEqual(re.findall(r"<li><span>(.*?)</span> <strong>(.*?)</strong>", rows), [
             ("TOP\xa01", "Erste Beratung"), ("", "Eid &lt;1&gt;"), ("", "Tagesordnungspunkt ohne Bezeichnung"),
         ])
 
@@ -1564,17 +1589,9 @@ class OverviewPageTests(unittest.TestCase):
     # Value: protects=a build without Dossiers says so once and shows no filter and no zero count; fails_when=it offers "Alle (0)" or "0 Sitzungen mit Dossier"; why_new=the count line is new; seam=none
     def test_no_dossiers_keep_the_empty_text_without_filter_or_count(self) -> None:
         markup = self._page([], catalogue_only=("21/84",))
-        self.assertIn("In diesem Build wurden keine Detaildossiers erzeugt.", markup)
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", markup)
         self.assertEqual((self._buttons(markup), self._count_line(markup), self.GROUP_RE.findall(markup)), ([], "", []))
         self.assertNotIn("0 Sitzungen", markup)
-
-    # Value: protects=the note names the two figures that count the whole DIP catalogue, and no longer the badges that are gone; fails_when=it names a mark the page does not show; why_new=the filter replaced the badges; seam=none
-    def test_the_note_names_the_two_catalogue_figures(self) -> None:
-        self.assertIn(
-            '<p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog '
-            "dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>",
-            self._page(["21/84"]),
-        )
 
     # Value: protects=without JavaScript every card shows and no dead filter does, and paper gets no buttons; fails_when=a card or group is written hidden, or the noscript or print rule misses the filter section; why_new=the filter needs a script; seam=none; no_claim=the rendered result, see tests/sittings_browser_check.js
     def test_nothing_is_hidden_in_the_markup_and_the_filter_goes_without_scripts_and_in_print(self) -> None:
@@ -1641,7 +1658,7 @@ class OverviewPageTests(unittest.TestCase):
         markup = self._page(["21/84"], excluded=[self._exclusion("18/20", date=None)])
         (row,) = self._excluded(markup)[2]
         self.assertTrue(row.startswith("Datum nicht angegeben Sitzung 18/20 "), row)
-        self.assertNotIn("<time", markup)
+        self.assertEqual(Page(markup).select("details.excluded-sittings")[0].select("time"), [])
 
     # Value: protects=a page without exclusions claims nothing about completeness; fails_when=an empty list, its summary or a "nothing is missing" sentence is written; why_new=DIP sittings without a Dossier exist all the same; seam=none
     def test_without_exclusions_the_page_is_silent_about_them(self) -> None:
@@ -1658,7 +1675,7 @@ class OverviewPageTests(unittest.TestCase):
         self.assertLess(details, markup.index('class="session-period"'))
         empty = self._page([], excluded=[self._exclusion("18/20")])
         self.assertEqual(len(self._excluded(empty)[2]), 1)
-        self.assertIn("In diesem Build wurden keine Detaildossiers erzeugt.", empty)
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty)
 
     # Value: protects=the published page lists the exclusions the store holds, and nothing when it holds none; fails_when=render_site stops handing the record to the page; why_new=render_overview alone cannot show the wiring; seam=none
     def test_render_site_lists_the_exclusions_of_the_store(self) -> None:
@@ -2443,7 +2460,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         sources = build_site.render_sources_page([], features=default_selection())
         archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
-        self.assertIn("<h2>Erzeugte Dossiers</h2>", archive)
+        self.assertIn("<h1>Sitzungen</h1>", archive)
         for markup in (sources, archive):
             for avoided in ("Sitzungsseite", "Sitzungsdossier", "Protokoll-Dossier"):
                 self.assertNotIn(avoided, markup)

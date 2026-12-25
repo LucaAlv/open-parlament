@@ -774,7 +774,7 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
 
     def test_overview_and_sources_pages_use_the_new_label(self) -> None:
         cases = (
-            (overview, dict(sittings=[], database_page_href="database.html")),
+            (overview, dict(sittings=[])),
             (b.render_sources_page, dict(entries=[], database_page_href="database.html")),
         )
         for renderer, kwargs in cases:

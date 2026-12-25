@@ -114,9 +114,10 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
-    # Value: protects=the overview says what its two API-Sitzung figures cover (the DIP catalog of the build) and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
+    # Value: protects=the overview of a build without DIP's whole list says that only Sitzungen mit Dossier are counted and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
     def test_the_overview_names_what_its_counts_cover_and_the_footer_says_des_dip(self) -> None:
-        self.assertIn("alle Sitzungen, die der DIP-Katalog dieses Builds führt", self.pages["overview.html"])
+        self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", self.pages["overview.html"])
+        self.assertNotIn("DIP-Katalog", self.pages["overview.html"])
         self.assertIn("nicht jede Sitzung des DIP", self.pages["votes/index.html"])
         self.assertNotIn("Sitzung der DIP", self.pages["votes/index.html"])
 
