@@ -979,7 +979,11 @@ def exclusion_rows(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
 def exclusion_record_gap(store: sqlite3.Connection, entries: Collection[dict[str, Any]]) -> str | None:
     """None when the store holds the exclusion record as the file has it now;
     otherwise the refusal. The pages and the export read the store's copy."""
-    recorded, stored = exclusion_rows(entries), site_store.coverage_exclusions(store)
+    return exclusion_rows_gap(exclusion_rows(entries), site_store.coverage_exclusions(store))
+
+
+def exclusion_rows_gap(recorded: list[dict[str, Any]], stored: list[dict[str, Any]]) -> str | None:
+    """What ``exclusion_record_gap`` says, for rows of ``exclusion_rows``."""
     if recorded == stored:
         return None
     changed = sorted({row["document_number"] for row in [*recorded, *stored] if row not in recorded or row not in stored},
@@ -989,13 +993,13 @@ def exclusion_record_gap(store: sqlite3.Connection, entries: Collection[dict[str
 
 
 def planned_coverage_exclusions(
-    output_dir: Path, excluded: list[dict[str, Any]], stored: list[dict[str, Any]], *, included: set[str] = frozenset(),
+    recorded: list[dict[str, Any]], excluded: list[dict[str, Any]], stored: list[dict[str, Any]], *, included: set[str] = frozenset(),
     reason: str | None = None, reason_detail: str | None = None,
 ) -> list[dict[str, Any]]:
-    """The exclusion record after this run: each sitting the run excluded (D2) is
+    """The exclusion record ``recorded`` after this run: each sitting the run excluded (D2) is
     in it, and a sitting the run took back with --include-document-number or the
     store now holds is out of it."""
-    entries = {entry["document_number"]: entry for entry in load_coverage_exclusions(output_dir)}
+    entries = {entry["document_number"]: entry for entry in recorded}
     for number in included:
         entries.pop(number, None)
     for entry in stored:
@@ -1014,19 +1018,38 @@ def planned_coverage_exclusions(
                 "reason_detail": reason_detail.strip(),
                 "recorded_at": dip.utc_now(),
             }
-    # A hand-written entry may lack its date.
-    return sorted(entries.values(), key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
+    return _in_record_order(entries.values())
 
 
-def write_coverage_exclusions(output_dir: Path, ordered: list[dict[str, Any]]) -> None:
-    """Write the record ``planned_coverage_exclusions`` gave. Untouched when it
-    holds the same entries, so a build without exclusions writes no file."""
-    before = {entry["document_number"]: entry for entry in load_coverage_exclusions(output_dir)}
-    if {entry["document_number"]: entry for entry in ordered} == before:
-        return
-    path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
-    dip.write_text_atomic(path, json.dumps({"exclusions": ordered}, ensure_ascii=False, indent=2) + "\n")
+def write_coverage_exclusions(
+    output_dir: Path, planned: list[dict[str, Any]], *, recorded: list[dict[str, Any]],
+) -> str | None:
+    """Write what the run changed in the exclusion record: ``planned`` against
+    ``recorded``, the record as it stood before the store was rebuilt. An edit
+    saved during the rebuild is kept, and the return value then says that the
+    store lacks it. A record that can no longer be read is left as it is, and the
+    return value names what the run did not write. Otherwise None. No change
+    writes no file."""
+    before, after = ({entry["document_number"]: entry for entry in entries} for entries in (recorded, planned))
+    try:
+        held = load_coverage_exclusions(output_dir)
+    except CoverageExclusionsError as exc:
+        changed = sorted(before.keys() ^ after.keys(), key=document_sort_key)
+        return (f"{exc}. It was changed while the store was rebuilt and is left as it is"
+                + (f"; this run's change to {', '.join(changed)} is not in it" if changed else "")
+                + ". Fix: correct the record, then run --offline --repersist.")
+    entries = {entry["document_number"]: entry for entry in held if entry["document_number"] in after or entry["document_number"] not in before}
+    entries.update({number: entry for number, entry in after.items() if number not in before and number not in entries})
+    ordered = _in_record_order(entries.values())
+    if ordered != _in_record_order(held):
+        path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
+        dip.write_text_atomic(path, json.dumps({"exclusions": ordered}, ensure_ascii=False, indent=2) + "\n")
+    return exclusion_rows_gap(exclusion_rows(ordered), exclusion_rows(planned))
 
+
+def _in_record_order(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Oldest first. A hand-written entry may lack its date."""
+    return sorted(entries, key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
 
 def acquisition_summary_lines(
     protocols: list[dict[str, Any]], *, dip_stopped: str | None = None
@@ -14386,8 +14409,9 @@ def _build() -> int:
                     file=sys.stderr,
                 )
 
+            recorded_before = load_coverage_exclusions(output_dir)
             planned_exclusions = planned_coverage_exclusions(
-                output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
+                recorded_before, excluded_protocols, [*existing_entries, *generated_entries], included=included,
                 reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
             )
             try:
@@ -14419,7 +14443,9 @@ def _build() -> int:
             # excluded sitting beside counts that include it. The pages and the Daten
             # export read the store's copy, which the rebuild wrote.
             with stamp.locked():
-                write_coverage_exclusions(output_dir, planned_exclusions)
+                edited_meanwhile = write_coverage_exclusions(output_dir, planned_exclusions, recorded=recorded_before)
+                if edited_meanwhile:
+                    print(f"warning: {edited_meanwhile} This run's pages show the record without the edit.", file=sys.stderr)
                 # Read only: the published store is written by a staged rebuild alone.
                 store = open_checked_store(database_path)
                 try:

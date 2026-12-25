@@ -169,9 +169,10 @@ class SittingsStoreTests(unittest.TestCase):
         path = self.output / "data" / build.COVERAGE_EXCLUSIONS_FILENAME
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({"exclusions": [EXCLUSION]}), encoding="utf-8")
-        planned = build.planned_coverage_exclusions(self.output, [{"dokumentnummer": "21/1", "datum": "2025-03-25"}], [])
+        recorded = build.load_coverage_exclusions(self.output)
+        planned = build.planned_coverage_exclusions(recorded, [{"dokumentnummer": "21/1", "datum": "2025-03-25"}], [])
         self.assertEqual([entry["document_number"] for entry in planned], ["21/1"])
-        self.assertEqual(build.planned_coverage_exclusions(self.output, [], [], included={"21/1"}), [])
+        self.assertEqual(build.planned_coverage_exclusions(recorded, [], [], included={"21/1"}), [])
 
     # Value: protects=a page never shows an exclusion the record no longer holds, or misses an edited one; fails_when=an offline render
     #   takes the store's older copy without a word; seam=exclusion_record_gap

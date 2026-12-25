@@ -939,10 +939,11 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual([e["document_number"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]],
                              ["21/3"], stderr)
 
-    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, rendered=None):
+    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, rendered=None, during_rebuild=None):
         """main() with the store rebuild mocked; returns the exit code, stderr and what the
         rebuild saw of the record at the moment it ran (None when the record did not exist).
-        ``rendered``, when given, collects what the record held each time render_site ran."""
+        ``rendered``, when given, collects what the record held each time render_site ran.
+        ``during_rebuild``, when given, is the text someone saves as the record meanwhile."""
         record = output_dir / "data" / "coverage-exclusions.json"
         seen: list[object] = []
 
@@ -955,6 +956,8 @@ class BackfillSelectionTests(unittest.TestCase):
             seen.append(json.loads(record.read_text(encoding="utf-8")) if record.exists() else None)
             if rebuild_effect is not None:
                 raise rebuild_effect
+            if during_rebuild is not None:
+                record.write_text(during_rebuild, encoding="utf-8")
             return SimpleNamespace(facts_report=None)
 
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir),
@@ -1029,6 +1032,43 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual(seen, [before])  # still listed while the rebuild ran
             self.assertEqual(rendered, [{"exclusions": []}])  # gone when the site rendered
             self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"exclusions": []})
+
+    # Value: protects=an edit of the exclusion record saved while the store is rebuilt is kept, beside what the run itself
+    # changed, and the run says that the store lacks it; fails_when=the run writes the record it planned before the rebuild
+    # over the edit; seam=main (argv), rebuild mocked.
+    def test_an_edit_of_the_exclusion_record_during_the_rebuild_is_kept(self) -> None:
+        def entry(number: str, detail: str = "test fixture") -> dict:
+            return {"document_number": number, "date": "2026-06-01", "reason": "source_defect", "reason_detail": detail, "recorded_at": STAMP}
+
+        cases = {
+            "an entry added": ([entry("21/7")], [entry("21/7"), entry("21/9")], [("21/2", None), ("21/7", "test fixture"), ("21/9", "test fixture")]),
+            "an entry removed": ([entry("21/7")], [], [("21/2", None)]),
+            "a reason changed": ([entry("21/7")], [entry("21/7", "by hand")], [("21/2", None), ("21/7", "by hand")]),
+        }
+        for name, (before, edited, kept) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                output_dir, catalog = self.exclusion_site(tmp)
+                record = output_dir / "data" / "coverage-exclusions.json"
+                record.write_text(json.dumps({"exclusions": before}), encoding="utf-8")
+                code, stderr, _, _ = self.run_exclusion_main(
+                    output_dir, catalog, "--exclude-document-number", "21/2", during_rebuild=json.dumps({"exclusions": edited}))
+                self.assertEqual(code, 0, stderr)
+                held = {e["document_number"]: e["reason_detail"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]}
+                self.assertEqual(set(held), {number for number, _ in kept})
+                self.assertEqual([held[number] for number, detail in kept if detail], [detail for _, detail in kept if detail])
+                self.assertRegex(stderr, r"warning: coverage-exclusions\.json was changed .*21/[79].*--offline --repersist")
+
+    # Value: protects=a record saved half-typed during the rebuild is left as it is and named, and the run still writes its
+    # reports and pages; fails_when=the run ends in a traceback after the store was replaced; seam=main (argv), rebuild mocked.
+    def test_a_record_broken_during_the_rebuild_is_left_and_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir, catalog = self.exclusion_site(tmp)
+            record = output_dir / "data" / "coverage-exclusions.json"
+            code, stderr, _, _ = self.run_exclusion_main(
+                output_dir, catalog, "--exclude-document-number", "21/2", during_rebuild='{"exclusions": [')
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(record.read_text(encoding="utf-8"), '{"exclusions": [')
+            self.assertRegex(stderr, r"warning: .*coverage-exclusions\.json cannot be read.*21/2")
 
     # Value (gate-edges ship review, CRITICAL): protects=an online run judges a second cached
     # report of a sitting by its own exclusion list, not the record on disk: a sitting the run
