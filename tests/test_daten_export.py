@@ -1117,7 +1117,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)
                 self.assertEqual(list(b.export_work_dir(self.exports_dir).iterdir()), [])
 
-    # Value: protects=a sitting whose protocol number names no Wahlperiode is counted under unbekannt, listed after the numbered WPs (numeric order), and no record is lost or double counted; fails_when=_protocol_wahlperiode stops catching FactsError, the sort turns textual, or unknown rows drop out; why_new=the fixture has only WP 20/21 and the empty store has no rows; seam=none; no_claim=wording of the cells
+    # Value: protects=a sitting whose protocol number names no Wahlperiode is counted under unbekannt, listed after the numbered WPs (numeric order), and no record is lost or double counted; fails_when=protocol_wahlperiode returns no "unbekannt", the sort turns textual, or unknown rows drop out; why_new=the fixture has only WP 20/21 and the empty store has no rows; seam=none; no_claim=wording of the cells
     def test_snapshot_coverage_lists_unknown_wahlperiode_last_and_loses_no_record(self) -> None:
         now = "2024-06-01T00:00:00+00:00"
         with sqlite3.connect(self.db_path) as conn:

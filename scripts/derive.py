@@ -45,6 +45,13 @@ def majority_vote(counts: Mapping[str, Any] | None) -> str | None:
     return leaders[0] if len(leaders) == 1 else None
 
 
+# v1 coverage starts with the first Wahlperiode that has structured
+# Plenarprotokoll XML (PRODUCT.md, "v1 coverage"). Only the backfill selection
+# judges from it (D3): the facts periods keep judging from the earliest stored
+# sitting, so a build's completeness does not depend on how it was invoked.
+V1_FIRST_WAHLPERIODE = 18
+
+
 # --- Zusammenschluss ---------------------------------------------------------
 
 GRUPPE_DIE_LINKE = "Gruppe Die Linke"

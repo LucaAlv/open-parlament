@@ -22,6 +22,7 @@ import _support  # noqa: F401
 import build_site as build
 import persist_store as store
 import person_registry as registry
+from render.pages import abgeordnete
 from _registry_fixture import RegistryFixture
 from stable_ids import roster_occurrence_id, stable_key
 import protocol_cut
@@ -503,7 +504,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             with sqlite3.connect(self.db) as conn:
                 conn.row_factory = sqlite3.Row
                 mps, _lookup = build.collect_abgeordnete(conn)
-            return {mp["name"]: mp for mp in mps}, build.render_abgeordnete_index(mps)
+            return {mp["name"]: mp for mp in mps}, abgeordnete.render_abgeordnete_index(mps)
 
         self.rebuild([report()], preserve_roster=False,
                      roster_ingest=lambda staged: build.ingest_mdb_roster(client, staged, wahlperioden=[21]))

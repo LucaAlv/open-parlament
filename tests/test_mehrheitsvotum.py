@@ -19,6 +19,7 @@ import derive
 import persist_store as pulse_store
 from _support import FIXTURES
 from _votes_fixture import fractions_of, vote_summary
+from render.pages import abgeordnete
 
 
 class MajorityVoteTests(unittest.TestCase):
@@ -330,7 +331,7 @@ class LabelTests(unittest.TestCase):
         import render_html as html
 
         self.assertEqual(html.VOTE_LABELS["absent"], "nicht abgegeben")
-        page = build.render_abgeordnete_detail(
+        page = abgeordnete.render_abgeordnete_detail(
             {
                 "id": 1, "name": "Ada", "party": "SPD", "profile_url": "https://www.abgeordnetenwatch.de/profile/ada",
                 "wahlperioden": [], "function": [], "person_roles": [], "speeches": [], "speech_count": 0,

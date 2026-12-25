@@ -44,16 +44,16 @@
 #   protocols/*.html     ``render_html``   per-sitting dossier (own module)
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
-#   abgeordnete/index.html   ``render_abgeordnete_index``   MP roster with filters
-#   abgeordnete/<id>.html    ``render_abgeordnete_detail``  one MP profile
+#   abgeordnete/index.html   ``render/pages/abgeordnete.py``   MP roster with filters
+#   abgeordnete/<id>.html    ``render/pages/abgeordnete.py``   one MP profile
 #   data/*.json          raw reports, catalog, bills.json, abgeordnete.json,
 #                        features.json
 #   data/exports/        distribution SQLite + CSVs + datenstand.json manifest
 #
-# Every page is emitted as one big f-string containing its own ``<style>`` block,
-# so a ``render_*`` function is self-contained: its Python code computes the
-# numbers, and the f-string right below it is the literal page markup. Shared
-# chrome (header, theme switch, AI disclosure runtime) comes from
+# A page outside ``render/pages/`` is emitted as one big f-string containing its
+# own ``<style>`` block, so a ``render_*`` function is self-contained: its Python
+# code computes the numbers, and the f-string right below it is the literal page
+# markup. Shared chrome (header, theme switch, AI disclosure runtime) comes from
 # ``render_html`` and is imported as ``pulse_html``.
 #
 # The site copy is German because the audience is German; code and comments are
@@ -87,7 +87,6 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from urllib.parse import urlparse
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -127,6 +126,7 @@ import release_version
 import sitting_coverage
 import sitzungskalender
 import week_radar_feed
+from derive import V1_FIRST_WAHLPERIODE
 from stable_ids import (
     KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
     roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
@@ -146,7 +146,8 @@ from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
 from render.markup import href as render_href
-from render.pages import bundestag, datenschutz, impressum, votes_archive
+from render.common import protocol_wahlperiode, slugify_document_number
+from render.pages import abgeordnete, bundestag, datenschutz, impressum, votes_archive
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -199,13 +200,6 @@ DATABASE_TABLE_DESCRIPTIONS = {
 # It is the primary human identifier for a sitting and gets turned into the
 # file names used under data/ and protocols/.
 # ---------------------------------------------------------------------------
-
-
-# Turn "21/84" into "21-84" so it can be used inside a file name.
-def slugify_document_number(document_number: str) -> str:
-    value = document_number.strip().replace("/", "-")
-    value = re.sub(r"[^a-zA-Z0-9_.-]+", "-", value)
-    return value.strip("-").lower()
 
 
 # Defensive string coercion: DIP sometimes yields None or padded values, and
@@ -538,13 +532,6 @@ BACKFILL_SLEEP_SECONDS = 2.0
 # new votes. A smaller budget never marks a sitting structural for good:
 # _structural_gap retries it once the budget is larger than the one used.
 BACKFILL_VOTE_SCAN_PAGES = 200
-
-
-# v1 coverage starts with the first Wahlperiode that has structured
-# Plenarprotokoll XML (PRODUCT.md, "v1 coverage"). Only the backfill selection
-# judges from it (D3): the facts periods keep judging from the earliest stored
-# sitting, so a build's completeness does not depend on how it was invoked.
-V1_FIRST_WAHLPERIODE = 18
 
 
 def wahlperiode_of(protocol: dict[str, Any]) -> int | None:
@@ -5575,14 +5562,6 @@ def _write_recipe_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]
     return sum(_surrogate_count(cell) for row in cells for cell in row)
 
 
-# Wahlperiode from the protocol number, the rule facts.wahlperiode applies.
-def _protocol_wahlperiode(document_number: Any) -> str:
-    try:
-        return str(facts.wahlperiode(document_number))
-    except facts.FactsError:
-        return "unbekannt"
-
-
 # Per Wahlperiode: sittings, date range and the COVERAGE_COUNT_TABLES counts,
 # numbered periods first and unbekannt last.
 def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -5591,7 +5570,7 @@ def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     for document_number, sittings, date_from, date_to in conn.execute(
         "SELECT document_number, COUNT(*), MIN(NULLIF(date, '')), MAX(NULLIF(date, '')) FROM protocols GROUP BY document_number"
     ):
-        wp = _protocol_wahlperiode(document_number)
+        wp = protocol_wahlperiode(document_number)
         row = coverage.setdefault(wp, {"wp": wp, "sittings": 0, "date_from": None, "date_to": None})
         row["sittings"] += sittings
         if date_from is not None and (row["date_from"] is None or date_from < row["date_from"]):
@@ -5600,7 +5579,7 @@ def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             row["date_to"] = date_to
     for name in COVERAGE_COUNT_TABLES:
         for document_number, n in conn.execute(f"SELECT p.document_number, COUNT(*) FROM {_COVERAGE_SOURCES[name]} GROUP BY 1"):
-            wp = _protocol_wahlperiode(document_number)
+            wp = protocol_wahlperiode(document_number)
             row = coverage.setdefault(wp, {"wp": wp, "sittings": 0, "date_from": None, "date_to": None})
             row[name] = row.get(name, 0) + n
     return [
@@ -5796,7 +5775,7 @@ def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         key=lambda row: _document_number_order(row["document_number"]))
     by_wp: dict[str, dict[str, Any]] = {}
     for row in by_sitting:
-        wp = _protocol_wahlperiode(row["document_number"])
+        wp = protocol_wahlperiode(row["document_number"])
         cell = by_wp.setdefault(wp, {"wp": wp, "sittings": 0, "unindexed": 0, "reden": 0, "zu_protokoll": 0,
                                      "unplaced_reden": 0})
         cell["sittings"] += 1
@@ -10361,173 +10340,9 @@ def render_bill_help_script() -> str:
 """
 
 
-# Base sheet shared by the bill, Abgeordnete and vote pages (abgeordnete_styles
-# and the vote archive extend it). Bill-only rules belong in bill_page_styles().
-def bill_styles() -> str:
-    return """
-    :root {
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --green:#0f766e;
-      --amber:#9a5a00;
-    }
-    * { box-sizing:border-box; }
-    body {
-      margin:0;
-      font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-      letter-spacing:0;
-    }
-    a { color:var(--blue); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    .shell { max-width:1280px; margin:0 auto; padding:26px 22px; }
-    """ + pulse_html.global_header_styles() + """
-    .page-header {
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:22px;
-      align-items:end;
-      padding-bottom:20px;
-      border-bottom:1px solid var(--line);
-    }
-    .local-nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
-    .local-nav a, .source-link {
-      display:inline-flex;
-      align-items:center;
-      min-height:30px;
-      padding:4px 9px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:#fff;
-      font-size:13px;
-      font-weight:650;
-    }
-    h1 { margin:0; font-size:34px; line-height:1.1; }
-    h2 { margin:0; font-size:21px; line-height:1.25; }
-    h3 { margin:0; font-size:14px; line-height:1.25; }
-    p { margin:7px 0 0; color:var(--muted); line-height:1.45; }
-    .eyebrow, .metric span, .field span {
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }
-    .follow-summary {
-      display:grid;
-      gap:3px;
-      min-width:190px;
-      padding:12px 14px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:#fff;
-    }
-    .follow-summary strong { font-size:24px; }
-    .summary-grid {
-      display:grid;
-      grid-template-columns:repeat(4, minmax(0,1fr));
-      gap:10px;
-      margin-top:16px;
-    }
-    .metric, .field {
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:#fff;
-      padding:11px 12px;
-    }
-    .metric strong, .field strong { display:block; margin-top:4px; font-size:21px; overflow-wrap:anywhere; }
-    .content-grid, .speaker-list, .doc-list {
-      display:grid;
-      gap:12px;
-      margin-top:18px;
-    }
-    .panel {
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-      padding:16px;
-    }
-    .bill-meta {
-      display:flex;
-      flex-wrap:wrap;
-      gap:8px;
-      margin-top:10px;
-    }
-    .badge {
-      display:inline-flex;
-      align-items:center;
-      min-height:24px;
-      padding:3px 8px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:#fbfcfd;
-      color:#333a45;
-      font-size:12px;
-      white-space:nowrap;
-    }
-    .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
-    .open-button {
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height:34px;
-      padding:5px 12px;
-      border:1px solid #bdd0ea;
-      border-radius:6px;
-      background:#eef5ff;
-      color:var(--blue);
-      font:inherit;
-      font-size:13px;
-      font-weight:750;
-      cursor:pointer;
-    }
-    .content-grid {
-      grid-template-columns:minmax(0,1fr) 360px;
-      align-items:start;
-    }
-    .field-grid {
-      display:grid;
-      grid-template-columns:repeat(2, minmax(0,1fr));
-      gap:10px;
-      margin-top:14px;
-    }
-    .speaker-row, .doc-row {
-      display:grid;
-      grid-template-columns:120px minmax(0,1fr) minmax(120px,.45fr);
-      gap:10px;
-      padding-bottom:10px;
-      border-bottom:1px solid #eef1f5;
-      font-size:13px;
-    }
-    .speaker-row:last-child, .doc-row:last-child { border-bottom:0; padding-bottom:0; }
-    .speaker-row em, .doc-row em {
-      color:var(--muted);
-      font-style:normal;
-      overflow-wrap:anywhere;
-    }
-    footer { padding-top:24px; color:var(--muted); font-size:12px; }
-    @media (max-width: 900px) {
-      .page-header, .content-grid { grid-template-columns:1fr; }
-      .actions { justify-content:flex-start; }
-      .summary-grid, .field-grid { grid-template-columns:1fr 1fr; }
-      .speaker-row, .doc-row { grid-template-columns:1fr; gap:4px; }
-    }
-    @media (max-width: 640px) {
-      .shell { padding:18px 14px; }
-      h1 { font-size:28px; }
-      .summary-grid, .field-grid { grid-template-columns:1fr; }
-    }
-"""
-
-
-
 def bill_page_styles() -> str:
     """Bill-only refinements; the shared MP/vote base sheet stays independent."""
-    return bill_styles() + """
+    return pulse_html.bill_styles() + """
     .bill-page main { min-width:0; }
     .bill-page .page-header { grid-template-columns:minmax(0,1fr); }
     .bill-page p { max-width:72ch; font-size:16px; line-height:1.5; }
@@ -11048,7 +10863,8 @@ def write_bill_pages(
 #                               rather than limited to people seen in sittings
 #   2. collect_abgeordnete()  - read the store back and pool the records of each
 #                               person (mps.person_id) into one profile
-#   3. render/write functions - emit the roster page and one profile per person
+#   3. write_abgeordnete_pages() - write the roster page and one profile per
+#                               person (render/pages/abgeordnete.py)
 #
 # MP pages are public; only full-roster acquisition is operator-controlled.
 # ---------------------------------------------------------------------------
@@ -11316,7 +11132,7 @@ def _roll_call_members(conn: sqlite3.Connection, wahlperiode: int, person_of: Ma
         "FROM votes v JOIN protocols p ON p.id = v.protocol_id "
         "WHERE v.date IS NOT NULL ORDER BY v.date DESC, LENGTH(v.id) DESC, v.id DESC"
     ):
-        if _protocol_wahlperiode(number) != str(wahlperiode):
+        if protocol_wahlperiode(number) != str(wahlperiode):
             continue
         listed = [person_of[row[0]] for row in conn.execute("SELECT mp_id FROM vote_members WHERE vote_id = ?", (vote_id,))]
         if listed and len(listed) == stated:
@@ -11334,7 +11150,7 @@ def _current_members(
     whom DIP lists as MdB without an entry there; without an open Mandat, whom DIP
     lists. ``mandates`` and ``roster`` (DIP's Wahlperioden as MdB) are by person."""
     periods = {int(period) for (number,) in conn.execute("SELECT document_number FROM protocols")
-               if (period := _protocol_wahlperiode(number)).isdigit()}
+               if (period := protocol_wahlperiode(number)).isdigit()}
     periods.update(mandate["wahlperiode"] for held in mandates.values() for mandate in held)
     periods.update(number for numbers in roster.values() for number in numbers)
     if not periods:
@@ -11588,11 +11404,11 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         unprinted = None
         if unprinted_rows:
             dated = {number: day for _kind, number, day in unprinted_rows}
-            periods = {_protocol_wahlperiode(number) for number in dated}
-            periods.update(_protocol_wahlperiode(unit["document_number"]) for unit, _ in spoken)
-            periods.update(_protocol_wahlperiode(vote["document_number"]) for vote in merged_votes if vote["document_number"])
+            periods = {protocol_wahlperiode(number) for number in dated}
+            periods.update(protocol_wahlperiode(unit["document_number"]) for unit, _ in spoken)
+            periods.update(protocol_wahlperiode(vote["document_number"]) for vote in merged_votes if vote["document_number"])
             periods.update(map(str, roster_wahlperioden))
-            open_here = [cut for cut in open_cuts if _protocol_wahlperiode(cut[0]) in periods]
+            open_here = [cut for cut in open_cuts if protocol_wahlperiode(cut[0]) in periods]
             dated.update((number, day) for number, day, _unindexed in open_here)
             unprinted = {
                 "rede": sum(1 for kind, _n, _d in unprinted_rows if kind == "rede"),
@@ -11621,7 +11437,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         held = mandates_by_person.get(cid) or []
         mandate_wahlperioden = {mandate["wahlperiode"] for mandate in held}
         mandate_wahlperioden.update(
-            int(period) for vote in merged_votes if (period := _protocol_wahlperiode(vote["document_number"])).isdigit())
+            int(period) for vote in merged_votes if (period := protocol_wahlperiode(vote["document_number"])).isdigit())
         if mandates_stand is None:
             mandate_wahlperioden.update(roster_wahlperioden)
         membership = None
@@ -11726,794 +11542,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     return mps, lookup
 
 
-# The MP pages reuse the bill stylesheet and add the roster table, the party
-# filter chips and the vote/speech row layouts on top of it.
-def abgeordnete_styles() -> str:
-    return bill_styles() + """
-    .coverage-note { margin:12px 0 0; color:var(--muted); font-size:14px; }
-    .filter-bar {
-      display:flex;
-      flex-wrap:wrap;
-      gap:10px;
-      align-items:center;
-      margin-top:18px;
-    }
-    .filter-bar input[type="search"] {
-      flex:1 1 260px;
-      min-height:38px;
-      padding:8px 12px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:#fff;
-      color:var(--ink);
-      font:inherit;
-    }
-    .party-filters { display:flex; flex-wrap:wrap; gap:6px; }
-    .party-chip {
-      min-height:30px;
-      padding:4px 11px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:#fff;
-      color:#333a45;
-      font:inherit;
-      font-size:13px;
-      font-weight:650;
-      cursor:pointer;
-    }
-    .party-chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
-    @media screen {
-    :root[data-theme="dark"] :is(.filter-bar input[type="search"], .party-chip) { background:var(--surface-2); color:var(--ink); }
-    :root[data-theme="dark"] .party-chip.is-active { background:var(--blue-soft); color:var(--blue); }
-    /* bill_styles paints these white; the bill pages and the votes archive keep that. */
-    :root[data-theme="dark"] :is(.field, .local-nav a, .source-link) { background:var(--surface-2); }
-    }
-    .mp-table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
-    .redner-group { margin-top:32px; }
-    .redner-group h2 { margin:0 0 6px; font-size:20px; }
-    .redner-group p { margin:0; color:var(--muted); }
-    /* What DIP lists in cut Protokoll files (E16): a gap said in words, above the list. */
-    .cut-note { margin:0 0 12px; font-size:14px; line-height:1.5; max-width:72ch; }
-    .mp-table th, .mp-table td {
-      text-align:left;
-      padding:9px 10px;
-      border-bottom:1px solid #eef1f5;
-      vertical-align:top;
-    }
-    .mp-table th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-    .mp-table :is(th, td).num { text-align:right; }
-    .mp-table td.num { font-variant-numeric:tabular-nums; }
-    .mp-party { display:none; }
-    /* Below 760px (DESIGN.md: a table moves a column it can spare under the row's
-       name) the Fraktion leaves its column and stands under the name, so the
-       Reden count stays on screen. Middle data cells may break inside a word,
-       with a hyphen where the browser knows one; names and headers never do:
-       overflow-wrap:anywhere would also let a long Wahlkreis squeeze a name
-       down to a single character. The A4 print of the list is about 680px wide
-       and takes the same layout, which loses nothing. */
-    @media (max-width: 760px) {
-      .mp-party-col { display:none; }
-      .mp-party { display:block; margin-top:2px; color:var(--muted); font-size:13px; }
-      .mp-table th, .mp-table td { padding:9px 6px; }
-      .mp-table td:not(:first-child):not(.num) { hyphens:auto; overflow-wrap:anywhere; }
-    }
-    .mp-table tr[hidden] { display:none; }
-    .mp-empty { margin-top:16px; }
-    .mp-notice {
-      margin:16px 0 0;
-      padding:11px 13px;
-      border-left:3px solid #c49024;
-      background:#fbf6e7;
-      color:#654b13;
-      line-height:1.5;
-    }
-    /* Date and verdict on one line, the title across the full width below: in the
-       360px aside of a Personenseite a title beside the date got a column about
-       60px wide and broke inside words. */
-    .vote-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding-bottom:10px; border-bottom:1px solid #eef1f5; font-size:13px; }
-    .vote-row:last-child { border-bottom:0; padding-bottom:0; }
-    /* A one-word Gesetz title ("Asylverfahrensbeschleunigungsgesetz") would
-       otherwise push the vote column past the viewport. No hyphens:auto here:
-       it split words that fit their line ("An-trag"). */
-    .vote-row > span:not(.badge) { grid-column:1 / -1; grid-row:2; overflow-wrap:anywhere; }
-    .vote-row time { color:var(--muted); }
-    .vote-badge.yes { border-color:#89c5ba; background:#e7f6f3; color:#0f5f59; }
-    .vote-badge.no { border-color:#e0a3a3; background:#fbecec; color:#8a2b2b; }
-    .vote-badge.abstain { border-color:#d9c48a; background:#fbf6e7; color:#7a5a10; }
-    .vote-badge.absent { color:var(--muted); }
-    .speech-row { display:grid; grid-template-columns:130px minmax(0,1fr); gap:10px; padding-bottom:10px; border-bottom:1px solid #eef1f5; font-size:13px; }
-    .speech-row:last-child { border-bottom:0; padding-bottom:0; }
-    .speech-row .meta { color:var(--muted); }
-    @media (max-width: 640px) {
-      .speech-row { grid-template-columns:1fr; gap:4px; }
-    }
-    .content-grid > main { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
-    /* Reden and votes of a Personenseite, one group per Wahlperiode. */
-    .wp-group { border-top:1px solid var(--line); }
-    :not(.wp-group) + .wp-group { margin-top:10px; border-top:0; }
-    /* The marker stands inside with a hanging indent: outside, it leaves the panel. */
-    .wp-group > summary { min-height:44px; padding:11px 0 11px 18px; list-style-position:inside; text-indent:-18px; color:var(--ink); cursor:pointer; }
-    .wp-group > summary::marker { color:var(--muted); }
-    .wp-group > summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-    .wp-group h3 { display:inline; font-size:15px; line-height:22px; }
-    .wp-group > .doc-list { margin:4px 0 18px; padding-left:18px; }
-    /* Mandate and Zugehörigkeiten. Not .mp-table: that one breaks data cells inside a
-       word below 760px, where this table moves the Mandat under the Wahlperiode. */
-    .mandate-table { width:100%; border-collapse:collapse; margin-top:14px; font-size:14px; line-height:1.5; }
-    .mandate-table :is(th, td) { padding:9px 14px 9px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
-    .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
-    .mandate-table tbody tr:last-child > * { border-bottom:0; }
-    /* The shared dark rules mute every th. */
-    @media screen {
-    :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
-    }
-    .mandate-table time { white-space:nowrap; }
-    .mandate-table td > div { padding-left:12px; text-indent:-12px; }
-    .mandate-narrow { display:none; }
-    /* A gap in DESIGN.md's sense: a dashed box with a short title and the reason. */
-    .mandate-gap { padding:16px; border:1px dashed var(--muted); border-radius:8px; }
-    @media (max-width: 760px) {
-      .mandate-wide { display:none; }
-      .mandate-narrow { display:block; color:var(--muted); font-size:13px; font-weight:400; }
-    }
-    /* A printed page holds every row, as the page did before it had groups. Browsers
-       without ::details-content print a closed group closed. */
-    @media print {
-      .wp-group::details-content { content-visibility:visible; display:block; }
-    }
-"""
-
-
-# Inline script for abgeordnete/index.html: free-text search over name /
-# constituency / state plus a party chip filter, applied by toggling row
-# visibility. Purely client-side over the rows already in the HTML.
-def render_abgeordnete_script() -> str:
-    return """
-  <script>
-    (() => {
-      const search = document.querySelector("[data-mp-search]");
-      const rows = Array.from(document.querySelectorAll("[data-mp-row]"));
-      const formerRows = Array.from(document.querySelectorAll("[data-former-mp-row]"));
-      const formerSection = document.querySelector("[data-former-mps]");
-      const rednerRows = Array.from(document.querySelectorAll("[data-redner-row]"));
-      const rednerEmpty = document.querySelector("[data-redner-empty]");
-      const partyButtons = Array.from(document.querySelectorAll("[data-party-filter]"));
-      const counter = document.querySelector("[data-mp-count]");
-      let activeParty = "";
-      let visible = 0;
-      let formerVisible = 0;
-      let rednerVisible = 0;
-      // Set while the former-MdB section is open only because a filter found
-      // matches in it, so clearing the filter closes it again.
-      let formerAutoOpened = false;
-      // Accents and ß are not needed to find a name ("Dagdelen" finds "Dağdelen",
-      // "Muller" "Müller", "Drossmann" "Droßmann"). The steps and their order are
-      // those of the bill search (lower case, ß to ss, decompose, drop the marks);
-      // unlike it, this search keeps the query as one piece and does not split it
-      // into words. Both the query and the row's text go through it.
-      const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\\p{M}/gu, "");
-      const filterRows = (list, q, byParty) => {
-        let shown = 0;
-        list.forEach((row) => {
-          const matchesText = !q || fold(row.dataset.search).includes(q);
-          const matchesParty = !byParty || !activeParty || row.dataset.party === activeParty;
-          const show = matchesText && matchesParty;
-          row.hidden = !show;
-          if (show) shown += 1;
-        });
-        return shown;
-      };
-      // "Angezeigt" counts the rows on screen: rows of the former-MdB section
-      // count only while it is open.
-      const updateCount = () => {
-        const formerShown = formerSection && formerSection.open ? formerVisible : 0;
-        if (counter) counter.textContent = String(visible + formerShown + rednerVisible);
-      };
-      const apply = () => {
-        // Trim after folding: a pasted combining mark in front of a space is
-        // gone only once folded, and a mark alone must read as an empty query.
-        const q = fold(search ? search.value : "").trim();
-        // The Fraktion filter narrows the Abgeordnete lists (current and former)
-        // only: Redner outside them are listed without one, so the search alone
-        // filters them.
-        visible = filterRows(rows, q, true);
-        formerVisible = filterRows(formerRows, q, true);
-        rednerVisible = filterRows(rednerRows, q, false);
-        if (formerSection) {
-          const filtering = Boolean(q || activeParty);
-          if (filtering && formerVisible > 0) {
-            if (!formerSection.open) {
-              formerSection.open = true;
-              formerAutoOpened = true;
-            }
-          } else if (formerAutoOpened) {
-            formerSection.open = false;
-            formerAutoOpened = false;
-          }
-        }
-        if (rednerEmpty && rednerRows.length) rednerEmpty.hidden = rednerVisible > 0;
-        updateCount();
-      };
-      if (formerSection) {
-        formerSection.addEventListener("toggle", () => {
-          // A section the reader closed or opened by hand is theirs to keep.
-          if (!formerSection.open) formerAutoOpened = false;
-          updateCount();
-        });
-      }
-      if (search) search.addEventListener("input", apply);
-      partyButtons.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          activeParty = activeParty === btn.dataset.partyFilter ? "" : btn.dataset.partyFilter;
-          partyButtons.forEach((b) => b.classList.toggle("is-active", b.dataset.partyFilter === activeParty));
-          apply();
-        });
-      });
-      apply();
-    })();
-  </script>
-"""
-
-
-# Lower-cased search text of a roster row (current or former MdB): name,
-# Fraktion, Wahlkreis and Bundesland, as the search box placeholder promises.
-def _mp_search_key(mp: dict[str, Any]) -> str:
-    return " ".join(
-        str(value).lower()
-        for value in (mp.get("name"), mp.get("party"), mp.get("wahlkreis"), mp.get("bundesland"))
-        if value
-    )
-
-
-# The Fraktion under the name in a roster row: shown only on a phone, where the
-# Fraktion column is hidden (abgeordnete_styles), in the words of the Personenseite.
-def _mp_party_line(mp: dict[str, Any]) -> str:
-    return f'<span class="mp-party">{pulse_html.esc(mp.get("party") or "Fraktion unbekannt")}</span>'
-
-
-# "Wahlkreis · Bundesland" for the roster table, or an em dash when unknown.
-def _location_label(mp: dict[str, Any]) -> str:
-    parts = [mp.get("wahlkreis"), mp.get("bundesland")]
-    return " · ".join(p for p in parts if p) or "—"
-
-
-# PAGE: abgeordnete/index.html - the filterable MP roster.
-def _mp_domain_notice(domain: str, state: str) -> str:
-    copy = {
-        ("roster", "not_requested"): "Hinweis: Der vollständige Abgeordnetenkader wurde nicht abgerufen.",
-        ("roster", "partial"): "Teilweise verfügbar: Der Abgeordnetenkader ist unvollständig.",
-        ("roster", "failed"): "Nicht verfügbar: Der Abgeordnetenkader konnte nicht abgerufen werden.",
-        ("profiles", "not_requested"): "Hinweis: Profilverknüpfungen wurden nicht abgerufen.",
-        ("profiles", "partial"): "Teilweise verfügbar: Einige Profilverknüpfungen fehlen.",
-        ("profiles", "failed"): "Nicht verfügbar: Profilverknüpfungen konnten nicht abgerufen werden.",
-    }.get((domain, state))
-    return f'<p class="mp-notice">{pulse_html.esc(copy)}</p>' if copy else ""
-
-
-def _membership_sentence(basis: dict[str, Any] | None) -> str:
-    """Who the list of current MdBs holds, by what says so (``_current_members``)
-    and from which day."""
-    if basis is None:
-        return ""
-    day, wahlperiode = pulse_html.format_date(basis["date"]), f'{basis["wahlperiode"]}. Wahlperiode'
-    return {
-        "roll_call": f"Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom {day} stehen. "
-                     "Spätere Ein- und Austritte sind noch nicht berücksichtigt.",
-        "stammdaten": f"Die Mitglieder des Bundestages laut den MdB-Stammdaten (Stand {day}) und, wo diese keinen Eintrag haben, laut DIP. "
-                      f"Für die {wahlperiode} liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.",
-        "dip": f"Die Mitglieder des Bundestages der {wahlperiode} laut DIP, einschließlich ausgeschiedener. "
-               "Mitglieder mit einem Regierungsamt können fehlen, weil DIP bei ihnen nur das Amt nennt.",
-    }[basis["source"]] + " "
-
-
-def render_abgeordnete_index(
-    mps: list[dict[str, Any]],
-    features: Selection | None = None,
-    publication_domains: dict[str, Any] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    features = features or publication_selection()
-    # Three groups: who sits today, former MdBs since WP 18, and everyone else who
-    # spoke (``membership``, collect_abgeordnete).
-    basis = next((mp["membership_basis"] for mp in mps if mp.get("membership_basis")), None)
-    listed = [mp for mp in mps if mp.get("membership") == "current"]
-    former = sorted(
-        (mp for mp in mps if mp.get("membership") == "former"),
-        key=lambda mp: (str(mp.get("name") or "").casefold(), mp["id"]),
-    )
-    former_rows = "".join(
-        f"""
-            <tr data-former-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
-              <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('mandate_wahlperioden') or []))}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
-            </tr>
-            """
-        for mp in former
-    )
-    former_section = (
-        f'<details class="former-mps" id="fruehere-abgeordnete" data-former-mps><summary>Frühere Abgeordnete seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode '
-        f"({pulse_html.format_int(len(former))})</summary>"
-        '<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahl&shy;perioden</th>'
-        f'<th class="num">Reden</th></tr></thead><tbody>{former_rows}</tbody></table></details>'
-        if former
-        else ""
-    )
-    former_pointer = (
-        f"Personen, denen ein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
-        '<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>. '
-        "Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen. "
-        if former
-        else ""
-    )
-    parties = sorted({mp["party"] for mp in listed if mp.get("party")})
-    fraktionen = [party for party in parties
-                  if party not in derive.NO_ZUSAMMENSCHLUSS and party not in (derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW)]
-    party_chips = "".join(
-        f'<button class="party-chip" type="button" data-party-filter="{pulse_html.esc(party)}">{pulse_html.esc(party)}</button>'
-        for party in parties
-    )
-    rows = []
-    for mp in listed:
-        rows.append(
-            f"""
-            <tr data-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
-              <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(_location_label(mp))}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
-            </tr>
-            """
-        )
-
-    # Everyone else who spoke: for the Bundesregierung or the Bundesrat, an MdB of whom
-    # nothing says whether the Mandat lasts, or an MdB's second Personenseite. Listed apart so their pages
-    # are reachable without calling them Abgeordnete. A page kept only by registry
-    # evidence (no Rede, no Beitrag) is not listed.
-    redner = sorted(
-        (mp for mp in mps if not mp.get("membership") and has_spoken(mp)),
-        key=lambda mp: (-(mp.get("speech_count") or 0), str(mp.get("name") or "").casefold()),
-    )
-    redner_rows = []
-    for mp in redner:
-        label = " · ".join(redner_details(mp)) or "—"
-        search_key = " ".join(str(value).lower() for value in (mp.get("name"), label) if value)
-        redner_rows.append(
-            f"""
-            <tr data-redner-row data-party="" data-search="{pulse_html.esc(search_key)}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a></td>
-              <td>{pulse_html.esc(label)}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
-            </tr>
-            """
-        )
-    redner_section = (
-        '<section class="redner-group" id="weitere-redner">'
-        "<h2>Weitere Rednerinnen und Redner</h2>"
-        "<p>Hier stehen die übrigen Seiten von Personen, die im Plenum gesprochen haben, etwa von Vertreterinnen und Vertretern der "
-        "Bundesregierung oder des Bundesrates. Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht, "
-        "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Das Plenarprotokoll führt einige "
-        "Personen unter mehreren Redner-IDs. Dann kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.</p>"
-        '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
-        + "".join(redner_rows)
-        + "</tbody></table>"
-        + f'<p class="mp-empty" data-redner-empty{"" if not redner_rows else " hidden"}>'
-        + ("Keine Treffer." if redner_rows else "In den erfassten Plenarprotokollen sprach niemand außerhalb der Liste.")
-        + "</p></section>"
-    )
-
-    with_speeches = sum(1 for mp in listed if (mp.get("speech_count") or 0) > 0)
-    total_speeches = sum(mp.get("speech_count") or 0 for mp in listed)
-    domains = publication_domains or {}
-    # A list read from a roll call is complete without the roster.
-    by_roll_call = basis is not None and basis["source"] == "roll_call"
-    notices = "".join(
-        (
-            "" if by_roll_call else _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
-            _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
-        )
-    )
-    membership_sources = " und ".join(
-        source for source, used in (
-            ("den namentlichen Abstimmungen auf bundestag.de", any(mp.get("votes") for mp in mps)),
-            ("den MdB-Stammdaten des Deutschen Bundestages", any(mp.get("mandates") for mp in mps)),
-        ) if used
-    )
-    membership_origin = f"Mitgliedschaft und Fraktion aus {membership_sources}; " if membership_sources else ""
-    coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
-    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_sentence)}</p>\n    ' if coverage_sentence else ""
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Abgeordnete</title>
-  {pulse_html.page_head(features)}
-  <style>{abgeordnete_styles()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="abgeordnete")}
-    <header class="page-header">
-      <div>
-        <h1>Abgeordnete</h1>
-        <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
-      </div>
-      <div class="follow-summary">
-        <span class="eyebrow">Angezeigt</span>
-        <strong data-mp-count>{pulse_html.esc(len(listed) + len(redner))}</strong>
-      </div>
-    </header>
-    <section class="summary-grid">
-      <div class="metric"><span>Abgeordnete</span><strong>{pulse_html.esc(len(listed))}</strong></div>
-      <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(fraktionen))}</strong></div>
-      <div class="metric"><span>Mit Reden</span><strong>{pulse_html.esc(with_speeches)}</strong></div>
-      <div class="metric"><span>Reden gesamt</span><strong>{pulse_html.esc(total_speeches)}</strong></div>
-    </section>
-    {coverage_note}{notices}
-    <div class="filter-bar">
-      <input type="search" data-mp-search placeholder="Nach Name, Wahlkreis oder Bundesland suchen…" aria-label="Abgeordnete suchen">
-      <div class="party-filters" role="group" aria-label="Nach Fraktion filtern">{party_chips}</div>
-    </div>
-    {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahlkreis / Bundes&shy;land</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
-    {former_section}
-    {redner_section}
-    <footer>Personenstammdaten aus der DIP-API; {membership_origin}Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {render_abgeordnete_script()}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def has_spoken(mp: dict[str, Any]) -> bool:
-    """A Redner (CONTEXT.md): at least one Rede or Beitrag."""
-    return bool((mp.get("speech_count") or 0) or (mp.get("contribution_count") or 0))
-
-
-def redner_details(mp: dict[str, Any]) -> list[str]:
-    """What the protocols say about a Person who is no proven current or former
-    MdB (``membership``): the Sprechrollen they spoke in, and "Mitglied des
-    Bundestages laut Plenarprotokoll" when a Rede, Beitrag or namentliche
-    Abstimmung records a Mandat. Not "früheres": the Mandat can still last. The
-    registry's ever_mdb evidence is not used: it was set for Bundesrat members
-    before the exact MdB rule."""
-    details = list(mp.get("sprechrollen") or [])
-    if mp.get("mandat_in_protocols"):
-        details.append("Mitglied des Bundestages laut Plenarprotokoll")
-    return details
-
-
-def redner_label(mp: dict[str, Any]) -> str:
-    """The eyebrow of a Personenseite outside both lists of MdBs. A page kept only by
-    registry evidence (no Rede, no Beitrag) does not call its Person a Redner."""
-    parts = (["Redner"] if has_spoken(mp) else []) + redner_details(mp)
-    return " · ".join(parts) or "Keine Reden erfasst"
-
-
-# PAGE: abgeordnete/<id>.html - one MP profile.
-#
-# The <id> in the file name is the issued person key from the registry,
-# which is also what mp_lookup maps source occurrences and external ids to,
-# so speaker links from dossier and bill pages resolve here.
-def render_contributions_panel(mp: dict[str, Any]) -> str:
-    """Beiträge that are no Rede, by kind. Never part of "Reden"."""
-    counts = mp.get("contribution_counts") or {}
-    if not counts:
-        return ""
-    for kind in counts:
-        speech_kinds.validate_kind(kind)
-    fields = "".join(
-        f'<div class="field"><span>{pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[kind][1]))}</span>'
-        f"<strong>{pulse_html.esc(counts[kind])}</strong></div>"
-        for kind in speech_kinds.CONTRIBUTION_KINDS
-        if counts.get(kind)
-    )
-    links = "".join(
-        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#{pulse_html.esc(c["id"])}">'
-        f'BT-PlPr. {pulse_html.esc(c["document_number"])} · {pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0]))}</a></li>'
-        for c in mp.get("contribution_links") or []
-    )
-    return (
-        '<section class="panel">'
-        "<h2>Weitere Beiträge (keine Reden)</h2>"
-        "<p>Zwischenfragen, schriftliche Beiträge, Kurzinterventionen, Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.</p>"
-        f'<div class="field-grid">{fields}</div><ul>{links}</ul>'
-        "</section>"
-    )
-
-
-def _mandate_span(valid_from: str | None, valid_until: str | None, *, open_from: str) -> str:
-    """The days of a Mandat or Zugehörigkeit in words. ``valid_until`` is the
-    first day after it, as stored; the page names the last day."""
-    def day(value: date) -> str:
-        return f'<time datetime="{value.isoformat()}">{pulse_html.format_date(value)}</time>'
-
-    start = day(date.fromisoformat(valid_from)) if valid_from else ""
-    if valid_until is None:
-        return f"{open_from} {start}"
-    return f"{start} bis {day(date.fromisoformat(valid_until) - timedelta(days=1))}".strip()
-
-
-def _zugehoerigkeit_lines(stretches: list[dict[str, Any]]) -> str:
-    """One line per Zugehörigkeit of a Mandat. The Mandat column gives the first
-    and the last day, so a line names only the days of a change."""
-    lines = []
-    for index, stretch in enumerate(stretches):
-        valid_from = stretch["valid_from"] if index else None
-        valid_until = stretch["valid_until"] if index < len(stretches) - 1 else None
-        days = f" {_mandate_span(valid_from, valid_until, open_from='ab')}" if valid_from or valid_until else ""
-        lines.append(f'<div>{pulse_html.esc(stretch["party"])}{days}</div>')
-    return "".join(lines)
-
-
-def render_mandates_section(mp: dict[str, Any]) -> str:
-    """Mandate and Zugehörigkeiten from the MdB-Stammdaten, newest first; a gap
-    where a Mandat is known but this page has no entry; "" where nothing says the
-    person held one. The gap speaks of the page, not the person: a person can
-    have their entry on a second page of theirs."""
-    heading = "<h2>Mandate und Zugehörigkeit</h2>"
-    stand = pulse_html.esc(pulse_html.format_date(mp.get("mandates_stand")))
-    mandates = mp.get("mandates")
-    if not mandates:
-        if mandates is not None or not (mp.get("is_mdb") or mp.get("mandat_in_protocols")):
-            return ""
-        reason = (
-            f"<strong>Nicht zugeordnet.</strong> Dieser Seite ist kein Eintrag der MdB-Stammdaten (Stand {stand}) zugeordnet."
-            if stand else "<strong>Nicht verfügbar.</strong> Dieser Datenstand enthält keine MdB-Stammdaten."
-        )
-        return f'<section class="mandate-gap">{heading}<p>{reason}</p></section>'
-    rows = []
-    for mandate in mandates:
-        span = _mandate_span(mandate["valid_from"], mandate["valid_until"], open_from="seit")
-        rows.append(
-            f'<tr><th scope="row">{pulse_html.esc(mandate["wahlperiode"])}.<span class="mandate-narrow">{span}</span></th>'
-            f'<td class="mandate-wide">{span}</td><td>{_zugehoerigkeit_lines(mandate["zugehoerigkeiten"])}</td></tr>'
-        )
-    notes = [
-        f"Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand {stand}. Erfasst ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode; "
-        "Änderungen nach diesem Stand fehlen."
-    ]
-    if any(len(mandate["zugehoerigkeiten"]) > 1 for mandate in mandates):
-        notes.append("Am Tag eines Wechsels zählt die neue Zugehörigkeit.")
-    held = {str(mandate["wahlperiode"]) for mandate in mandates}
-    voted = {_protocol_wahlperiode(vote["document_number"]) for vote in mp.get("votes") or [] if vote.get("document_number")}
-    notes += [
-        f"Für die {wahlperiode}. Wahlperiode nennen die MdB-Stammdaten dieses Stands kein Mandat; diese Seite führt aber "
-        "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode."
-        for wahlperiode in sorted(voted - held - {"unbekannt"}, key=int, reverse=True)
-    ]
-    return (
-        f'<section class="panel">{heading}{"".join(f"<p>{note}</p>" for note in notes)}'
-        '<table class="mandate-table"><thead><tr><th scope="col">Wahlperiode<span class="mandate-narrow">Mandat</span></th><th scope="col" class="mandate-wide">Mandat</th>'
-        f'<th scope="col">Zugehörigkeit</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>'
-    )
-
-
-def _wahlperiode_groups(
-    entries: list[tuple[dict[str, Any], str]], count: Callable[[list[dict[str, Any]]], str],
-) -> str:
-    """``entries`` (a Rede or Stimme and its ``<li>``) as one ``<details>`` per
-    Wahlperiode, newest first and that one open, "unbekannt" last; the order
-    within a group is the given one. The Wahlperiode is the sitting's
-    (``_protocol_wahlperiode``), never read off the date: a constituent day lies
-    in two. ``count`` words a group's size for its summary."""
-    groups: dict[str, list[tuple[dict[str, Any], str]]] = {}
-    for entry, row in entries:
-        groups.setdefault(_protocol_wahlperiode(entry.get("document_number")), []).append((entry, row))
-    newest_first = sorted(groups, key=lambda wp: int(wp) if wp.isdigit() else -1, reverse=True)
-    return "".join(
-        f'<details class="wp-group"{" open" if index == 0 else ""}><summary><h3>'
-        f'{f"{wp}. Wahlperiode" if wp.isdigit() else f"Wahlperiode {wp}"} · {count([entry for entry, _ in groups[wp]])}</h3></summary>'
-        f'<ul class="doc-list">{"".join(row for _, row in groups[wp])}</ul></details>'
-        for index, wp in enumerate(newest_first)
-    )
-
-
-def _vote_group_count(votes: list[dict[str, Any]]) -> str:
-    """"182 Stimmen abgegeben, 12 nicht abgegeben"; the first figure counts what
-    the page head's "Namentliche Abstimmungen" counts."""
-    directions = Counter((vote.get("vote") or "").lower() for vote in votes)
-    cast = pulse_html.format_count(sum(directions[side] for side in ("yes", "no", "abstain")), "Stimme", "Stimmen")
-    absent = f", {pulse_html.format_int(directions['absent'])} nicht abgegeben" if directions["absent"] else ""
-    return f"{cast} abgegeben{absent}"
-
-
-def person_coverage_text(mp: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
-    """What a Personenseite's counts leave out: one sentence per Wahlperiode of
-    the person with a Sitzung without a Dossier, newest first. Their Wahlperioden
-    are those the page shows: of a Rede, Beitrag, Stimme or Mandat, and the ones
-    the Überblick lists. A page with none speaks of the whole covered range."""
-    units = [unit for key in ("speeches", "contribution_links", "votes") for unit in mp.get(key) or []]
-    periods = {_protocol_wahlperiode(unit.get("document_number")) for unit in units}
-    periods.update(str(number) for number in mp.get("wahlperioden") or [])
-    periods.update(str(mandate["wahlperiode"]) for mandate in mp.get("mandates") or [])
-    sentences = [
-        share.sentence(f"der {number}. Wahlperiode")
-        for number, share in reversed(coverage.per_wahlperiode(V1_FIRST_WAHLPERIODE))
-        if str(number) in periods
-    ] or [coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")]
-    # Without a catalogue every Wahlperiode gives the same short sentence.
-    return " ".join(dict.fromkeys(filter(None, sentences)))
-
-
-def render_abgeordnete_detail(
-    mp: dict[str, Any],
-    features: Selection | None = None,
-    publication_domains: dict[str, Any] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    features = features or publication_selection()
-    # Joined roll-call records may supply a Bundestag profile when no
-    # abgeordnetenwatch profile exists. Keep the link's source label accurate.
-    profile_link = ""
-    if mp.get("profile_url"):
-        profile_href = pulse_html.source_url(mp["profile_url"], "public-profile")
-        profile_source = "abgeordnetenwatch.de" if (urlparse(profile_href).hostname or "").endswith("abgeordnetenwatch.de") else "Bundestag"
-        profile_link = (
-            f'<a class="source-link" href="{pulse_html.esc(profile_href)}" target="_blank" rel="noopener">'
-            f"{profile_source}-Profil ↗</a>"
-        )
-
-    # "Überblick" grid: only fields that actually exist in the data are shown -
-    # the page never invents a placeholder biography.
-    overview_fields = []
-    if mp.get("birth_year"):
-        overview_fields.append(f'<div class="field"><span>Geburtsjahr</span><strong>{pulse_html.esc(mp["birth_year"])}</strong></div>')
-    if mp.get("profession"):
-        overview_fields.append(f'<div class="field"><span>Beruf</span><strong>{pulse_html.esc(mp["profession"])}</strong></div>')
-    if mp.get("bundesland"):
-        overview_fields.append(f'<div class="field"><span>Bundesland</span><strong>{pulse_html.esc(mp["bundesland"])}</strong></div>')
-    wahlperioden = ", ".join(str(w) for w in (mp.get("wahlperioden") or []))
-    if wahlperioden:
-        overview_fields.append(f'<div class="field"><span>Wahlperioden</span><strong>{pulse_html.esc(wahlperioden)}</strong></div>')
-    # Committees only when DIP carries roles beyond plain "MdB".
-    committees = [r for r in (mp.get("person_roles") or []) if str(r).strip().lower() != "mdb"]
-    if committees:
-        overview_fields.append(f'<div class="field"><span>Funktionen</span><strong>{pulse_html.esc(", ".join(str(c) for c in committees))}</strong></div>')
-    if not overview_fields and not mp.get("mandates"):
-        overview_fields.append('<div class="field"><span>Hinweis</span><strong>Keine weiteren Stammdaten verfügbar.</strong></div>')
-
-    # Without a field the panel says there is nothing more, which the Mandate below would contradict.
-    overview = (
-        f'<section class="panel"><h2>Überblick</h2><div class="field-grid">{"".join(overview_fields)}</div></section>'
-        if overview_fields else ""
-    )
-    sources = "Stammdaten aus der DIP-API und abgeordnetenwatch.de"
-    if mp.get("mandates"):
-        sources += ", Mandate und Zugehörigkeiten aus den MdB-Stammdaten des Deutschen Bundestages"
-    if mp.get("votes"):
-        sources += ", namentliche Abstimmungen von bundestag.de"
-
-    speeches = []
-    for speech in mp.get("speeches") or []:
-        slug = slugify_document_number(speech.get("document_number") or "")
-        href = f"../protocols/plenarprotokoll-{slug}.html"
-        page = f'S. {speech["page"]}' if speech.get("page") else ""
-        heading = pulse_html.esc(speech.get("heading") or "Tagesordnungspunkt")
-        snippet = pulse_html.esc((speech.get("snippet") or "").strip())
-        speeches.append((speech,
-            '<li class="speech-row">'
-            f'<span class="meta"><a href="{pulse_html.esc(href)}">BT-PlPr. {pulse_html.esc(speech.get("document_number"))}</a><br>{pulse_html.esc(speech.get("date") or "")} · {pulse_html.esc(page)}</span>'
-            f'<span><strong>{heading}</strong>{("<br>" + snippet) if snippet else ""}</span>'
-            "</li>"
-        ))
-
-    votes = []
-    for vote in mp.get("votes") or []:
-        direction = (vote.get("vote") or "").lower()
-        label = {"yes": "Ja", "no": "Nein", "abstain": "Enthalten", "absent": "nicht abgegeben"}.get(direction, vote.get("vote") or "—")
-        title = pulse_html.esc(vote.get("title") or vote.get("topic") or "Namentliche Abstimmung")
-        if vote.get("detail_url"):
-            title = (
-                f'<a href="{pulse_html.esc(pulse_html.source_url(vote.get("detail_url"), "bundestag-roll-call"))}">{title}</a>'
-            )
-        votes.append((vote,
-            '<li class="vote-row">'
-            f'<time>{pulse_html.esc(vote.get("date") or "")}</time>'
-            f'<span>{title}</span>'
-            f'<span class="badge vote-badge {pulse_html.esc(direction)}">{pulse_html.esc(label)}</span>'
-            "</li>"
-        ))
-    speech_groups = _wahlperiode_groups(speeches, lambda reden: pulse_html.format_count(len(reden), "Rede", "Reden"))
-    vote_groups = _wahlperiode_groups(votes, _vote_group_count)
-
-    tally = mp.get("vote_tally") or {}
-    participation = tally.get("yes", 0) + tally.get("no", 0) + tally.get("abstain", 0)
-    # An MdB is shown as one and a former MdB as a former one (CONTEXT.md,
-    # Personenseite); everyone else is a Redner with the Sprechrolle they spoke in.
-    membership, party = mp.get("membership"), mp.get("party")
-    index_link = '<a href="index.html">Alle Abgeordnete</a>'
-    if membership:
-        role_metrics = (
-            f'<div class="metric"><span>{"Fraktion" if membership == "current" else "Fraktion zuletzt"}</span><strong>{pulse_html.esc(party or "—")}</strong></div>'
-            f'<div class="metric"><span>Wahlkreis</span><strong>{pulse_html.esc(mp.get("wahlkreis") or "—")}</strong></div>'
-        )
-        if membership == "current":
-            eyebrow, back_links = party or "Fraktion unbekannt", index_link
-        else:
-            eyebrow = "Früheres Mitglied des Bundestages" + (f" · zuletzt {party}" if party else "")
-            back_links = f'<a href="index.html#fruehere-abgeordnete">Frühere Abgeordnete</a>{index_link}'
-    else:
-        eyebrow = redner_label(mp)
-        # The Fraktion the protocols record, where nothing says who sits today.
-        role_metrics = f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(party)}</strong></div>' if mp.get("mandat_in_protocols") and party else ""
-        back_links = ('<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else "") + index_link
-    if mp.get("sprechrollen"):
-        role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
-    unprinted = mp.get("unprinted")
-    unprinted_note = (
-        '<p class="cut-note">' + pulse_html.esc(pulse_html.cut_gap_sentence(
-            unprinted["sittings"], unprinted["rede"], unprinted["zu_protokoll"], "auf dieser Seite",
-            floor=unprinted["floor"], unindexed=unprinted["unindexed"])) + "</p>"
-        if unprinted else ""
-    )
-    coverage_text = person_coverage_text(mp, coverage)
-    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_text)}</p>\n    ' if coverage_text else ""
-    domains = publication_domains or {}
-    notices = "".join(
-        (
-            _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
-            _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
-        )
-    )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{pulse_html.esc(mp.get('name'))} · open-parlament</title>
-  {pulse_html.page_head(features)}
-  <style>{abgeordnete_styles()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="abgeordnete")}
-    <header class="page-header">
-      <div>
-        <nav class="local-nav" aria-label="Abgeordneten-Navigation">
-          {back_links}
-        </nav>
-        <span class="eyebrow">{pulse_html.esc(eyebrow)}</span>
-        <h1>{pulse_html.esc(mp.get('name'))}</h1>
-        <p>{sources} sowie alle in den erfassten Plenarprotokollen erkannten Reden.</p>
-      </div>
-      <div class="actions">{profile_link}</div>
-    </header>
-    <section class="summary-grid">
-      {role_metrics}
-      <div class="metric"><span>Reden</span><strong>{pulse_html.esc(mp.get('speech_count') or 0)}</strong></div>
-      <div class="metric"><span>Namentliche Abstimmungen</span><strong>{pulse_html.esc(participation)}</strong></div>
-    </section>
-    {coverage_note}{notices}
-    <div class="content-grid">
-      <main>
-        {overview}
-        {render_mandates_section(mp)}
-        <section class="panel">
-          <h2>Reden im Bundestag</h2>
-          {unprinted_note}
-          {speech_groups or '<ul class="doc-list"><li>In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.</li></ul>'}
-        </section>
-        {render_contributions_panel(mp)}
-      </main>
-      <aside>
-        <section class="panel">
-          <h2>Namentliche Abstimmungen</h2>
-          {vote_groups or '<ul class="doc-list"><li>Keine namentlichen Abstimmungen erfasst.</li></ul>'}
-        </section>
-      </aside>
-    </div>
-    <footer>Diese Seite zeigt nur Angaben aus den genannten Quellen. <a href="index.html">Alle Abgeordnete</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
 # Write the Abgeordnete area: profile pages, the roster index and
 # data/abgeordnete.json. Called through features/abgeordnete.py.
 def _write_person_page(abg_dir: Path, key: Any, text: str) -> None:
@@ -12556,12 +11584,12 @@ def write_abgeordnete_pages(
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
             stale_page.unlink()
     for mp in detail_mps:
-        _write_person_page(abg_dir, mp["id"], render_abgeordnete_detail(mp, features, publication_domains, coverage))
+        _write_person_page(abg_dir, mp["id"], abgeordnete.render_abgeordnete_detail(mp, features, publication_domains, coverage))
     for mp in detail_mps:
         for alias in mp.get("aliases", []):
             target = pulse_html.esc(f"{mp['id']}.html")
             _write_person_page(abg_dir, alias, f'<!doctype html><html lang="de"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={target}"><link rel="canonical" href="{target}"><title>Person</title><a href="{target}">Zur Person</a></html>')
-    _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains, coverage))
+    _write_new_file(abg_dir / "index.html", abgeordnete.render_abgeordnete_index(mps, features, publication_domains, coverage))
     data_path = output_dir / "data" / "abgeordnete.json"
     data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     listed = sum(1 for mp in mps if mp.get("membership") == "current")
@@ -12704,7 +11732,7 @@ def render_overview(
                 source_links.append(f'<a href="{pulse_html.esc(safe_url)}">{label}</a>')
 
         # The Wahlperiode comes from the number, as in the store, not from DIP's field.
-        cards_by_period.setdefault(_protocol_wahlperiode(protocol.get("dokumentnummer")), []).append(
+        cards_by_period.setdefault(protocol_wahlperiode(protocol.get("dokumentnummer")), []).append(
             f"""
             <article class="session-card">
               <div class="session-main">

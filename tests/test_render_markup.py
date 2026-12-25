@@ -291,7 +291,7 @@ def source_problems(file: str, tree: ast.Module) -> list[str]:
                     problems.append(f"{file}:{node.lineno}: {alias.name} is imported under another name")
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name) and node.value.id in {"Html", "trusted", "Template"}:
             problems.append(f"{file}:{node.lineno}: {node.value.id} is bound to another name")
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and file not in _support.NOT_RESTYLED:
             if re.search(r"(?<![&\w])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b", node.value):
                 problems.append(f"{file}:{node.lineno}: a hex colour belongs in DESIGN.md and site.css")
     return problems
@@ -320,6 +320,11 @@ class SourceRuleTests(unittest.TestCase):
     def test_the_render_package_keeps_the_source_rules(self) -> None:
         problems = [problem for file, tree in render_sources() for problem in source_problems(file, tree)]
         self.assertEqual(problems, [])
+
+    def test_a_page_waiting_for_its_restyle_still_prints_its_own_css(self) -> None:
+        for file in sorted(_support.NOT_RESTYLED):
+            with self.subTest(file):
+                self.assertIn("<style>", (RENDER / file).read_text(encoding="utf-8"), "restyled: remove its line from _support.NOT_RESTYLED")
 
     def test_the_rules_see_what_they_forbid(self) -> None:
         for source in (

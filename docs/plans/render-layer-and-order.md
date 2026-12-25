@@ -194,6 +194,11 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **Browser check.** 1280, 375 and 320 px, light, dark and print. Printing showed that a heading could end a page without its text, and the first version showed that the browser's hyphens put "abgeordneten-watch.de" and "DS-GVO" on the page. Both are settled in `site.css`.
 - **Other pages.** The demo build differs only in the build time and the stylesheet's name. `votes/index.html` from the reference store (742 votes) is identical apart from that name.
 
+**Step 3, move, measured 2026-12-25.** The 19 functions behind the Abgeordnete pages are in `scripts/render/pages/abgeordnete.py`. `write_abgeordnete_pages`, `has_abgeordnete_page` and `collect_abgeordnete` stay in `build_site.py`, as the archive's writer does.
+- **Check.** An AST comparison finds every moved body unchanged except for the renamed `protocol_wahlperiode`. The full site from the reference store (11,317 files, same clock) is identical apart from the build's own stamps: commit, input hash and export time.
+- **Shared helpers moved down.** `slugify_document_number` and `protocol_wahlperiode` to `render/common.py`, `V1_FIRST_WAHLPERIODE` to `derive.py`, `bill_styles` to `render_html.py`. Pages may not import `facts`, so the parse behind `facts.wahlperiode` is now `stable_ids.parse_wahlperiode`, and both call it.
+- **Rules that wait for the restyle.** A moved page still prints its old CSS and wording, which the colour rule and the wording rule of the tests refuse. `tests/_support.py` names such pages in `NOT_RESTYLED`; a test fails when a page listed there no longer prints its own CSS.
+
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 
 ## L3. Templating: stdlib helpers or Jinja2

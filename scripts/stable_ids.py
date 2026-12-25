@@ -177,6 +177,12 @@ DOCUMENT_ISSUERS = ("BT", "BR")
 _BT_NUMBER = re.compile(r"([0-9]{1,2})/([0-9]{1,6})")
 
 
+def parse_wahlperiode(protocol_number: Any) -> int | None:
+    """The Wahlperiode a protocol number names: "21/94" -> 21, None for anything else."""
+    head, sep, tail = str(protocol_number or "").strip().partition("/")
+    return int(head) if sep and head.isdigit() and tail.strip().isdigit() else None
+
+
 def document_issuer(herausgeber: Any = None, url: Any = None) -> str:
     """BT or BR. DIP's ``herausgeber`` decides; reports cached before it was kept
     fall back to the dserver path (``/btd/`` or ``/brd/``), the only place a URL

@@ -3,7 +3,10 @@
 (docs/plans/render-layer-and-order.md L1)."""
 from __future__ import annotations
 
-from typing import Mapping
+import re
+from typing import Any, Mapping
+
+from stable_ids import parse_wahlperiode
 
 from .markup import Html, Template, href
 
@@ -64,3 +67,16 @@ def operator_link(operator: Operator, field: str, *, label: str | None = None, m
 
 def operator_address(operator: Operator) -> Html:
     return _ADDRESS.render(**{field: operator_value(operator, field) for field in ("name", "street", "postal_code", "city")})
+
+
+# Turn "21/84" into "21-84" so it can be used inside a file name.
+def slugify_document_number(document_number: str) -> str:
+    value = document_number.strip().replace("/", "-")
+    value = re.sub(r"[^a-zA-Z0-9_.-]+", "-", value)
+    return value.strip("-").lower()
+
+
+def protocol_wahlperiode(document_number: Any) -> str:
+    """"21/94" -> "21"; "unbekannt" for a number that names no Wahlperiode."""
+    wahlperiode = parse_wahlperiode(document_number)
+    return "unbekannt" if wahlperiode is None else str(wahlperiode)

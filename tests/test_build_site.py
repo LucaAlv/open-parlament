@@ -28,6 +28,7 @@ import person_registry
 import render_html as pulse_html
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
+from render.pages import abgeordnete
 import protocol_cut
 import vote_links
 from sitting_coverage import SittingCoverage
@@ -816,7 +817,7 @@ class CitationLabelTests(unittest.TestCase):
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
         mp["contribution_counts"] = {"zwischenfrage": 1}
         mp["contribution_links"] = [{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage"}]
-        markup = build_site.render_abgeordnete_detail(mp)
+        markup = abgeordnete.render_abgeordnete_detail(mp)
         self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-v1-c1">BT-PlPr. 21/84', markup)
         self.assertNotIn("#contribution-contribution-", markup)
         self.assertIn('href="../protocols/plenarprotokoll-21-84.html">BT-PlPr. 21/84</a>', markup)
@@ -1312,7 +1313,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 self.assertNotIn("settings-toggle", markup, msg=str(page))
 
     def test_mp_pages_render_separate_roster_and_profile_provenance(self) -> None:
-        markup = build_site.render_abgeordnete_index(
+        markup = abgeordnete.render_abgeordnete_index(
             [],
             default_selection(),
             {
@@ -1342,7 +1343,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         answers_only = person("p5", "Emil Antwort", None, None, 0, contribution_count=2, sprechrollen=["Bundesregierung"])
 
         def page(mp: dict[str, Any]) -> str:
-            return build_site.render_abgeordnete_detail(mp, default_selection())
+            return abgeordnete.render_abgeordnete_detail(mp, default_selection())
 
         self.assertIn('<span class="eyebrow">SPD</span>', page(mdb))
         self.assertIn("<span>Fraktion</span><strong>SPD</strong>", page(mdb))
@@ -1365,7 +1366,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertNotIn("Redner", page(orphan))
         self.assertNotIn("<span>Sprechrolle</span>", page(orphan))
 
-        index = build_site.render_abgeordnete_index([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only], default_selection())
+        index = abgeordnete.render_abgeordnete_index([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only], default_selection())
         current, rest = index.split('id="fruehere-abgeordnete"', 1)
         former, redner = rest.split('id="weitere-redner"', 1)
         # Most Reden first, then Beiträge only; a page kept by registry evidence alone gets no row.
@@ -1376,7 +1377,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("<td>20</td>", former)
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
-        empty = build_site.render_abgeordnete_index([mdb], default_selection())
+        empty = abgeordnete.render_abgeordnete_index([mdb], default_selection())
         self.assertIn('id="weitere-redner"', empty)
         self.assertIn("sprach niemand außerhalb der Liste", empty)
 
@@ -1385,7 +1386,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         def index(basis: dict[str, Any] | None, *parties: str, **fields: Any) -> str:
             mps = [{"id": f"p{number}", "name": f"Ada {number}", "party": party, "speech_count": 1, "membership": "current",
                     "membership_basis": basis, **fields} for number, party in enumerate(parties)]
-            page = build_site.render_abgeordnete_index(mps, default_selection(), {"roster": {"acquisition_state": "not_requested"}})
+            page = abgeordnete.render_abgeordnete_index(mps, default_selection(), {"roster": {"acquisition_state": "not_requested"}})
             return " ".join(re.sub(r"<[^>]+>", " ", page.split("<body>", 1)[1]).split())
 
         listed = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", "SPD", "AfD", "fraktionslos", "Gruppe BSW",
@@ -5453,11 +5454,11 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
-        panel = build_site.render_contributions_panel(mp)
+        panel = abgeordnete.render_contributions_panel(mp)
         self.assertIn("Weitere Beiträge (keine Reden)", panel)
         self.assertIn("<span>Kurzinterventionen</span><strong>2</strong>", panel)
         self.assertIn("<span>Fragen in der Befragung der Bundesregierung</span><strong>40</strong>", panel)  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
-        self.assertEqual(build_site.render_contributions_panel({"contribution_counts": {}}), "")
+        self.assertEqual(abgeordnete.render_contributions_panel({"contribution_counts": {}}), "")
 
 class DossierDatenLinkTests(unittest.TestCase):
     """Dossiers are written before the manifest exists, so their footer
@@ -5547,7 +5548,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
     # Value: protects=the Abgeordnete list says which Sitzungen its Reden cover, in figures when the catalogue is known; fails_when=the line is missing on an incomplete build, stands on a complete one, or a call without a coverage passes as complete; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_abgeordnete_index_names_the_missing_sitzungen(self) -> None:
         def after_tiles(**kwargs: Any) -> str:
-            markup = build_site.render_abgeordnete_index([], default_selection(), **kwargs)
+            markup = abgeordnete.render_abgeordnete_index([], default_selection(), **kwargs)
             return markup.split('<section class="summary-grid">')[1].split('<div class="filter-bar">')[0].split("</section>")[1]
 
         self.assertIn(
@@ -5578,7 +5579,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
     # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, a Mandat or the Überblick is left out, or the gap of a Wahlperiode the page does not show is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_person_page_names_the_missing_sitzungen_of_its_wahlperioden(self) -> None:
         def notes(mp: dict[str, Any], **kwargs: Any) -> list[str]:
-            markup = build_site.render_abgeordnete_detail({"name": "Ada Example", **mp}, default_selection(), **kwargs)
+            markup = abgeordnete.render_abgeordnete_detail({"name": "Ada Example", **mp}, default_selection(), **kwargs)
             return re.findall(r'</section>\s*<p class="coverage-note">(.*?)</p>', markup)
 
         wp18 = "Ausgewertet ist 1 von 2 Sitzungen der 18. Wahlperiode (nur Sitzungen mit Dossier)."

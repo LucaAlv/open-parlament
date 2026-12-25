@@ -16,6 +16,7 @@ from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: side-effect import that puts scripts/ on sys.path, as in the other fixtures
 import build_site as build
+from render.pages import abgeordnete
 
 
 #: The basis the build gives every person (``build_site._current_members``).
@@ -78,7 +79,7 @@ PERSONS: list[dict[str, Any]] = [
 
 def write_abgeordnete_fixture(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    (output / "index.html").write_text(build.render_abgeordnete_index(PERSONS), encoding="utf-8")
+    (output / "index.html").write_text(abgeordnete.render_abgeordnete_index(PERSONS), encoding="utf-8")
 
 
 if __name__ == "__main__":

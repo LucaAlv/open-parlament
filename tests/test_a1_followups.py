@@ -15,6 +15,7 @@ import persist_store as store
 import render_html as html
 import speech_kinds as sk
 import validate_dip_protocol as dip
+from render.pages import abgeordnete
 from stable_ids import agenda_keys, contribution_occurrence_id
 from withheld_assert import assert_withheld
 
@@ -639,7 +640,7 @@ class ReplayAndGuardTests(unittest.TestCase):
     def test_a_kind_reads_in_lower_case_inside_a_sentence(self):
         line = html.render_top_contributions({'xml_contributions': [{'kind': 'erklaerung'}, {'kind': 'zu_protokoll'}, {'kind': 'zu_protokoll'}]})
         self.assertIn(': 1 mündliche Erklärung, 2 zu Protokoll gegebene Beiträge.', line)
-        panel = build.render_contributions_panel({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
+        panel = abgeordnete.render_contributions_panel({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
         self.assertIn('<span>Mündliche Erklärungen</span>', panel)
         self.assertIn('<span>Zu Protokoll gegebene Beiträge</span>', panel)
 
@@ -797,7 +798,7 @@ class AcceptanceFailuresTests(unittest.TestCase):
             people, _lookup = build.collect_abgeordnete(conn)
             conn.close()
             self.assertTrue(people[0]['contribution_links'])
-            panel = build.render_contributions_panel(people[0])
+            panel = abgeordnete.render_contributions_panel(people[0])
             self.assertIn('plenarprotokoll-18-100.html#contribution-v1-',panel)
 
     # Value: protects=a Beitrag link on an Abgeordnete page lands on its card on the Dossier page: every stored
@@ -826,6 +827,6 @@ class AcceptanceFailuresTests(unittest.TestCase):
         cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
         self.assertEqual({i for i,_rede in rows}-cards,set())
         links = [link for mp in people
-                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',build.render_contributions_panel(mp))]
+                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',abgeordnete.render_contributions_panel(mp))]
         self.assertTrue(links)
         self.assertEqual(set(links)-cards,set())

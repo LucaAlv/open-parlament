@@ -978,7 +978,7 @@ class DirectoryTests(unittest.TestCase):
 
 class MeaningClassTests(unittest.TestCase):
     def test_every_meaning_class_has_a_css_rule_in_the_scripts(self) -> None:
-        css = "\n".join(path.read_text(encoding="utf-8") for path in sorted(_support.SCRIPTS.glob("*.py")) if path.name != "compare_page_content.py")
+        css = "\n".join(path.read_text(encoding="utf-8") for path in sorted(_support.SCRIPTS.rglob("*.py")) if path.name != "compare_page_content.py")
         missing = [selector for selector in compare.MEANING_SELECTORS if f".{selector}" not in css]
         self.assertEqual(missing, [], "a class the compare reads as a meaning, with no rule in any renderer: renamed or removed?")
 

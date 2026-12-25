@@ -916,6 +916,169 @@ def global_header_styles() -> str:
     """
 
 
+# Base sheet of the bill and Abgeordnete pages (abgeordnete_styles extends it).
+# Bill-only rules belong in build_site.bill_page_styles().
+def bill_styles() -> str:
+    return """
+    :root {
+      --ink:#171a1f;
+      --muted:#606a78;
+      --line:#d9dee6;
+      --paper:#f7f8fa;
+      --panel:#ffffff;
+      --blue:#174ea6;
+      --green:#0f766e;
+      --amber:#9a5a00;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0;
+      font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color:var(--ink);
+      background:var(--paper);
+      letter-spacing:0;
+    }
+    a { color:var(--blue); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .shell { max-width:1280px; margin:0 auto; padding:26px 22px; }
+    """ + global_header_styles() + """
+    .page-header {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto;
+      gap:22px;
+      align-items:end;
+      padding-bottom:20px;
+      border-bottom:1px solid var(--line);
+    }
+    .local-nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+    .local-nav a, .source-link {
+      display:inline-flex;
+      align-items:center;
+      min-height:30px;
+      padding:4px 9px;
+      border:1px solid var(--line);
+      border-radius:6px;
+      background:#fff;
+      font-size:13px;
+      font-weight:650;
+    }
+    h1 { margin:0; font-size:34px; line-height:1.1; }
+    h2 { margin:0; font-size:21px; line-height:1.25; }
+    h3 { margin:0; font-size:14px; line-height:1.25; }
+    p { margin:7px 0 0; color:var(--muted); line-height:1.45; }
+    .eyebrow, .metric span, .field span {
+      color:var(--muted);
+      font-size:12px;
+      text-transform:uppercase;
+      letter-spacing:.04em;
+    }
+    .follow-summary {
+      display:grid;
+      gap:3px;
+      min-width:190px;
+      padding:12px 14px;
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:#fff;
+    }
+    .follow-summary strong { font-size:24px; }
+    .summary-grid {
+      display:grid;
+      grid-template-columns:repeat(4, minmax(0,1fr));
+      gap:10px;
+      margin-top:16px;
+    }
+    .metric, .field {
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:#fff;
+      padding:11px 12px;
+    }
+    .metric strong, .field strong { display:block; margin-top:4px; font-size:21px; overflow-wrap:anywhere; }
+    .content-grid, .speaker-list, .doc-list {
+      display:grid;
+      gap:12px;
+      margin-top:18px;
+    }
+    .panel {
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:var(--panel);
+      padding:16px;
+    }
+    .bill-meta {
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      margin-top:10px;
+    }
+    .badge {
+      display:inline-flex;
+      align-items:center;
+      min-height:24px;
+      padding:3px 8px;
+      border:1px solid var(--line);
+      border-radius:999px;
+      background:#fbfcfd;
+      color:#333a45;
+      font-size:12px;
+      white-space:nowrap;
+    }
+    .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
+    .open-button {
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-height:34px;
+      padding:5px 12px;
+      border:1px solid #bdd0ea;
+      border-radius:6px;
+      background:#eef5ff;
+      color:var(--blue);
+      font:inherit;
+      font-size:13px;
+      font-weight:750;
+      cursor:pointer;
+    }
+    .content-grid {
+      grid-template-columns:minmax(0,1fr) 360px;
+      align-items:start;
+    }
+    .field-grid {
+      display:grid;
+      grid-template-columns:repeat(2, minmax(0,1fr));
+      gap:10px;
+      margin-top:14px;
+    }
+    .speaker-row, .doc-row {
+      display:grid;
+      grid-template-columns:120px minmax(0,1fr) minmax(120px,.45fr);
+      gap:10px;
+      padding-bottom:10px;
+      border-bottom:1px solid #eef1f5;
+      font-size:13px;
+    }
+    .speaker-row:last-child, .doc-row:last-child { border-bottom:0; padding-bottom:0; }
+    .speaker-row em, .doc-row em {
+      color:var(--muted);
+      font-style:normal;
+      overflow-wrap:anywhere;
+    }
+    footer { padding-top:24px; color:var(--muted); font-size:12px; }
+    @media (max-width: 900px) {
+      .page-header, .content-grid { grid-template-columns:1fr; }
+      .actions { justify-content:flex-start; }
+      .summary-grid, .field-grid { grid-template-columns:1fr 1fr; }
+      .speaker-row, .doc-row { grid-template-columns:1fr; gap:4px; }
+    }
+    @media (max-width: 640px) {
+      .shell { padding:18px 14px; }
+      h1 { font-size:28px; }
+      .summary-grid, .field-grid { grid-template-columns:1fr; }
+    }
+"""
+
+
 def theme_bootstrap_script() -> str:
     return """
   <script>

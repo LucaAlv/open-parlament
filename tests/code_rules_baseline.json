@@ -107,18 +107,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "has_spoken",
-        "expression": "mp.get('contribution_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "has_spoken",
-        "expression": "mp.get('speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "keep_cached_dossier_when_votes_failed",
         "expression": "fresh.get('records') or 0",
         "count": 1
@@ -140,18 +128,6 @@
         "function": "reconcile_generated_and_cached_summaries",
         "expression": "raw.get('generated') or 0",
         "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "render_abgeordnete_detail",
-        "expression": "mp.get('speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "render_abgeordnete_index",
-        "expression": "mp.get('speech_count') or 0",
-        "count": 6
       },
       {
         "file": "scripts/build_site.py",
@@ -314,6 +290,30 @@
         "function": "prefetch_drucksachen",
         "expression": "s.get('numFound') or 0",
         "count": 1
+      },
+      {
+        "file": "scripts/render/pages/abgeordnete.py",
+        "function": "has_spoken",
+        "expression": "mp.get('contribution_count') or 0",
+        "count": 1
+      },
+      {
+        "file": "scripts/render/pages/abgeordnete.py",
+        "function": "has_spoken",
+        "expression": "mp.get('speech_count') or 0",
+        "count": 1
+      },
+      {
+        "file": "scripts/render/pages/abgeordnete.py",
+        "function": "render_abgeordnete_detail",
+        "expression": "mp.get('speech_count') or 0",
+        "count": 1
+      },
+      {
+        "file": "scripts/render/pages/abgeordnete.py",
+        "function": "render_abgeordnete_index",
+        "expression": "mp.get('speech_count') or 0",
+        "count": 6
       },
       {
         "file": "scripts/render_html.py",

@@ -25,6 +25,7 @@ import render_html as html
 import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
 from features.votes import LinkedVotes
+from render.pages import abgeordnete
 from stable_ids import speech_occurrence_id, synthetic_rede_id
 
 
@@ -784,7 +785,7 @@ class PageTests(unittest.TestCase):
         }
         pages = (
             ("bill detail", build.render_bill_detail(bill), 1),
-            ("Abgeordneten profile", build.render_abgeordnete_detail(person, None, None), 1),
+            ("Abgeordneten profile", abgeordnete.render_abgeordnete_detail(person, None, None), 1),
             ("empty Puls page", build.render_pulse_shell(build.publication_selection(), "Es wurden noch keine Sitzungen erzeugt."), 0),
         )
         for label, markup, depth in pages:

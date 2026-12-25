@@ -517,6 +517,8 @@ class WordingTests(unittest.TestCase):
     def test_no_printed_string_promises_today(self) -> None:
         """DESIGN.md "Aktuell never promises today"."""
         for path in sorted(RENDER.rglob("*.py")):
+            if path.relative_to(RENDER).as_posix() in _support.NOT_RESTYLED:
+                continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             docstrings = {
                 id(node.body[0].value) for node in ast.walk(tree)

@@ -64,7 +64,7 @@ import protocol_cut
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
-from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, protocol_key, stable_key
+from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
 from render_html import agenda_topic, format_int, iso_week_key, speaker_party
 
@@ -767,11 +767,10 @@ def week_label(key: tuple[int, int]) -> str:
 
 def wahlperiode(document_number: Any) -> int:
     """"21/94" -> 21. Raises FactsError on anything else."""
-    text = str(document_number or "").strip()
-    head, sep, tail = text.partition("/")
-    if not sep or not head.isdigit() or not tail.strip().isdigit():
-        raise FactsError(f"facts: malformed protocol document_number {text!r}")
-    return int(head)
+    wp = parse_wahlperiode(document_number)
+    if wp is None:
+        raise FactsError(f"facts: malformed protocol document_number {str(document_number or '').strip()!r}")
+    return wp
 
 
 def protocol_number(document_number: Any) -> int:

@@ -23,6 +23,7 @@ import speech_kinds
 from stable_ids import roster_occurrence_id, vote_member_occurrence_id
 import build_site as site  # noqa: E402
 import persist_store as store  # noqa: E402
+from render.pages import abgeordnete  # noqa: E402
 import person_registry
 
 
@@ -144,7 +145,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                     self.assertEqual(lookup[old_key], page_id)
                 person = next(mp for mp in mps if mp["id"] == page_id)
                 self.assertEqual({v["vote_id"] for v in person["votes"]}, {"vote-1", "vote-2"})
-                profile_markup = site.render_abgeordnete_detail(person)
+                profile_markup = abgeordnete.render_abgeordnete_detail(person)
                 self.assertIn("Bundestag-Profil ↗</a>", profile_markup)
                 self.assertNotIn("abgeordnetenwatch.de-Profil ↗</a>", profile_markup)
             markup = render.render_html(report, mp_lookup=lookup)

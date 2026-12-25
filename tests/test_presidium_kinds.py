@@ -13,6 +13,7 @@ import derive
 import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
+from render.pages import abgeordnete
 from withheld_assert import assert_withheld
 
 
@@ -668,7 +669,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn('<em>Ansprache · Präsident</em>', page)
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM speeches').fetchone()[0], 1)
         schaeuble = next(p for p in people if (p.get('contribution_counts') or {}).get('ansprache'))
-        panel = build.render_contributions_panel(schaeuble)
+        panel = abgeordnete.render_contributions_panel(schaeuble)
         self.assertIn('<span>Ansprachen</span><strong>1</strong>', panel)
         self.assertIn('Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.', panel)
         # The role printed with the name (18/178) is shown without it.
