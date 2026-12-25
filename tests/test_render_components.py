@@ -457,11 +457,13 @@ def examples() -> dict[str, Html]:
         "share of a Fraktion": lists.share_line("SPD", 1, 2, "x", fraktion=True), "outcome": lists.outcome_word("x"),
         "tags": lists.tag_list("x", ["y"]), "result count": lists.result_count(1, "x", "y"), "facts": lists.fact_list([("x", "y")]),
         "prose": lists.prose(["x"]), "prose with a list": lists.prose(["x", lists.Bullets(["y"])]), "contents": lists.contents([("x", href("#y"))]),
+        "figures": lists.figures([("x", 1, href("#y"))]), "folded group": lists.folded_group("x", lists.lead("y")), "cast": votes.cast("yes"),
         "section": lists.section("x", ["y"], basis=[PAGE], anchor="z"), "lead": lists.lead("x"), "legal basis": provenance.legal_basis([PAGE, PAGE]), "table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)]),
         "wide table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)], wide=True),
         "button": controls.button("x"), "primary button": controls.button("x", primary=True),
         "button row": controls.button_row("x", [controls.button("y", pressed=True)]),
-        "select": controls.select_field("x", "y", [("", "z")]), "text field": controls.text_field("x", "y"),
+        "select": controls.select_field("x", "y", [("", "z")]), "text field": controls.text_field("x", "y"), "search field": controls.search_field("x", "y"),
+        "table with a spare column": tables.data_table("x", [tables.Column("a"), tables.Column("b", spare=True)], [("c", "d")]),
     }
 
 
@@ -553,7 +555,7 @@ class SpecimenPageTests(unittest.TestCase):
         self.assertIn("Ja (hier: gegen den Antrag)", text)
         self.assertIn("Nach den MdB-Stammdaten gezählt.", text)
         # The longest official title, in a list and in a table.
-        for place in (self.root.one(data_component="rows"), self.root.one(data_component="table-region")):
+        for place in (self.root.all(data_component="rows")[0], self.root.one(data_component="table-region")):
             self.assertIn(1114, [len(title.text()) for title in place.all(data_component="title")])
         self.assertTrue(self.root.all("button", disabled=""))
         self.assertTrue(self.root.all("button", aria_pressed="true"))

@@ -80,4 +80,60 @@
     chips.filter((chip) => asked.includes(chip.dataset.politikfeldChip)).forEach((chip) => press(chip, true));
     if (count) apply();
   }
+
+  /* Search and Fraktion filter over the lists of abgeordnete/index.html. */
+  const people = document.querySelector("[data-person-lists]");
+  if (people) {
+    const search = document.querySelector("[data-mp-search]");
+    const parties = [...document.querySelectorAll("[data-party-filter]")];
+    const former = people.querySelector("[data-former-mps]");
+    const none = people.querySelector("[data-no-results]");
+    const count = document.querySelector("[data-mp-count]");
+    // Accents and ß are not needed to find a name: "Dagdelen" finds "Dağdelen", "Drossmann" "Droßmann".
+    const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
+    // Who spoke without being an MdB has no Fraktion here, so only the search narrows that list.
+    const lists = [["[data-mp-row]", true], ["[data-former-mp-row]", true], ["[data-redner-row]", false]].map(([selector, byParty]) => {
+      const rows = [...people.querySelectorAll(selector)].map((row) => ({ row, text: fold(row.dataset.search), party: row.dataset.party }));
+      return { rows, byParty, box: rows[0]?.row.closest("[data-person-lists] > *"), shown: rows.length };
+    });
+    const [, formerList] = lists;
+    let party = "";
+    // Set while the former members' list is open only because a filter found someone in it.
+    let openedHere = false;
+    const recount = () => {
+      const shown = lists.reduce((sum, list) => sum + (list === formerList && !former?.open ? 0 : list.shown), 0);
+      count.textContent = `${shown.toLocaleString("de-DE")} ${shown === 1 ? "Person" : "Personen"} angezeigt`;
+    };
+    const apply = () => {
+      // Trimmed after folding: a pasted combining mark before a space is gone only then.
+      const query = fold(search.value).trim();
+      const filtering = Boolean(query || party);
+      lists.forEach((list) => {
+        list.shown = 0;
+        list.rows.forEach(({ row, text, party: own }) => {
+          row.hidden = !(text.includes(query) && (!list.byParty || !party || own === party));
+          if (!row.hidden) list.shown += 1;
+        });
+        if (list.box) list.box.hidden = !list.shown;
+      });
+      if (former && filtering && formerList.shown && !former.open) {
+        former.open = openedHere = true;
+      } else if (former && openedHere && !(filtering && formerList.shown)) {
+        former.open = openedHere = false;
+      }
+      none.hidden = !filtering || lists.some((list) => list.shown);
+      recount();
+    };
+    former?.addEventListener("toggle", () => {
+      if (!former.open) openedHere = false;
+      recount();
+    });
+    search.addEventListener("input", apply);
+    parties.forEach((button) => button.addEventListener("click", () => {
+      party = party === button.dataset.partyFilter ? "" : button.dataset.partyFilter;
+      parties.forEach((other) => other.setAttribute("aria-pressed", String(other.dataset.partyFilter === party)));
+      apply();
+    }));
+    apply();
+  }
 })();

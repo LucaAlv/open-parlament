@@ -10,14 +10,14 @@ from pathlib import Path
 from typing import Iterable
 
 from . import shell
-from .components.controls import button, button_row, select_field, text_field
+from .components.controls import button, button_row, search_field, select_field, text_field
 from .components.lists import (
-    Bullets, Row, contents, fact_list, fraktion_name, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
+    Bullets, Row, contents, fact_list, figures, folded_group, fraktion_name, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
     tag_list, tally,
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
-from .components.tables import Column, data_table
-from .components.votes import KINDS, Counts, Group, Member, list_key, strip, wall
+from .components.tables import Column, TableRow, data_table
+from .components.votes import KINDS, Counts, Group, Member, cast, list_key, strip, wall
 from .markup import Html, Template, href, join
 
 PATH = Path("dev") / "komponenten.html"
@@ -109,6 +109,12 @@ def _lists() -> Html:
                 Row("2026-11-11", LONG_TITLE, href("#abstimmung"), details=strip(Counts(402, 180, 12, 36), direction="inverted")),
             ]),
         ))),
+        ("Zahlen am Seitenanfang", figures([("Reden", 1234, href("#listen")), ("Fraktionen", 5, None)])),
+        ("Gruppen zum Aufklappen", join(
+            folded_group(f"{number}. Wahlperiode · 2 Stimmen abgegeben", rows([
+                Row("2026-11-13", "Beispielabstimmung", href("#abstimmung"), details=cast(first)), Row("2026-11-12", LONG_TITLE, href("#abstimmung"), details=cast(second)),
+            ], level=4), is_open=number == 99) for number, first, second in ((99, "yes", "no"), (98, "abstain", "absent"))
+        )),
         ("Langer Titel auf der eigenen Seite", official_title(LONG_TITLE[:200], clamp=False)),
         ("Fraktionen", fact_list([("Im Text", fraktion_name("SPD")), ("Groß", fraktion_name("BÜNDNIS 90/DIE GRÜNEN", large=True)), ("Ohne Farbe", fraktion_name("fraktionslos"))])),
         ("Reden, ein Strich je Rede", join(tally(name, count, "Rede", "Reden") for name, count in (
@@ -140,6 +146,9 @@ def _tables() -> Html:
         ("Auf der Seite", data_table("Reden je Fraktion (Beispieldaten)", [Column("Fraktion"), Column("Reden", numeric=True), Column("Beiträge", numeric=True)], [
             (fraktion_name("CDU/CSU"), 1230, 88), (fraktion_name("SPD"), 871, 0), (fraktion_name("fraktionslos"), 4, 1),
         ])),
+        ("Fraktion auf dem Handy unter dem Namen", data_table("Personen (Beispieldaten)", [Column("Name"), Column("Fraktion", spare=True), Column("Reden", numeric=True)], [
+            TableRow(("Beispielperson 1", fraktion_name("SPD"), 12), {"data-party": "SPD"}), ("Beispielperson 2", fraktion_name("fraktionslos"), 3),
+        ])),
         ("Breit, rollt im eigenen Bereich", data_table("Abstimmungen (Beispieldaten)", [
             Column("Titel"), Column("Ergebnis"), Column("Ja", numeric=True), Column("Nein", numeric=True), Column("Enthaltungen", numeric=True), Column("Nicht abgegeben", numeric=True),
         ], [
@@ -157,6 +166,7 @@ def _controls() -> Html:
         ])),
         ("Auswahl aus sieben oder mehr", select_field("Politikfeld", "politikfeld", [("", "Alle"), *((f"feld-{number}", f"Beispielfeld {number}") for number in range(1, 8))])),
         ("Textfeld", text_field("Name", "name")),
+        ("Suche", search_field("Nach Name suchen", "suche")),
         ("Hauptaktion und gesperrt", join((button("Beispieldaten laden", primary=True), button("Nicht verfügbar", disabled=True)), " ")),
     ))
 

@@ -1,4 +1,4 @@
-// Value: protects=the Abgeordnete list's inline search finds a name through accents and ß on both sides ("Dagdelen" finds "Dağdelen", "Drossmann" and "DROẞMANN" find "Droßmann", "Kiessling" opens the former-MdB table), ignores a pasted combining mark (a mark and a space before a name still finds it, a mark alone clears the filter), hides every row for a query nobody matches and restores the first view when the query and the Fraktion chip are cleared; the three tables fit a phone: at 320px, 375px, 760px, 761px and 1440px the page does not scroll sideways, each current and former MdB row shows name, Fraktion (once: under the name up to 760px, in its column from 761px) and the Reden number inside the width, and no name or header breaks inside a word; fails_when=the fold keeps ß or trims before folding, the script throws so the search does nothing, a table is wider than the page again, the Reden column sits past the edge, the Fraktion is lost or shown twice, or a name wraps in the middle of a word; why_new=a string test only looked for three strings in the script and a filter that hid every row would pass it, and the phone overflow (TODOS.md, found at 375px in the /ship browser check of 0.41.0.0) was never measured; seam=none; no_claim=browser engines other than Chrome/Chromium, the dark theme, and fonts other than the runner's
+// Value: protects=the Abgeordnete list's search (site.js) finds a name through accents and ß on both sides ("Dagdelen" finds "Dağdelen", "Drossmann" and "DROẞMANN" find "Droßmann", "Kiessling" opens the former-MdB table), ignores a pasted combining mark (a mark and a space before a name still finds it, a mark alone clears the filter), hides every row for a query nobody matches and restores the first view when the query and the Fraktion chip are cleared; the three tables fit a phone: at 320px, 375px, 760px, 761px and 1440px the page does not scroll sideways, each current and former MdB row shows name, Fraktion (once: under the name up to 760px, in its column from 761px) and the Reden number inside the width, and no name or header breaks inside a word; fails_when=the fold keeps ß or trims before folding, the script throws so the search does nothing, a table is wider than the page again, the Reden column sits past the edge, the Fraktion is lost or shown twice, or a name wraps in the middle of a word; why_new=a string test only looked for three strings in the script and a filter that hid every row would pass it, and the phone overflow (TODOS.md, found at 375px in the /ship browser check of 0.41.0.0) was never measured; seam=none; no_claim=browser engines other than Chrome/Chromium, the dark theme, and fonts other than the runner's
 // Rows (tests/abgeordnete_browser_fixture.py): 5 current MdBs, 2 former MdBs (their table is opened by the layout check), 1 Redner outside both lists.
 // Called by tests/run_bills_browser_check.mjs on a freshly loaded page: { list: true } returns the search case names, { case: name } runs one
 // search case, { width } runs the layout check at the width the runner emulates (innerWidth is not used: under mobile emulation an overflowing
@@ -10,7 +10,7 @@
   const settle = () => new Promise(resolve => setTimeout(resolve, 50));
   const tableSelectors = [['current table', '[data-mp-row]'], ['former table', '[data-former-mp-row]'], ['Redner table', '[data-redner-row]']];
   const rowsOf = selector => [...document.querySelectorAll(selector)];
-  const nameOf = row => row.querySelector('td a').textContent.trim();
+  const nameOf = row => row.querySelector('th a').textContent.trim();
   const isDisplayed = row => getComputedStyle(row).display !== 'none';
   const shownNames = selector => rowsOf(selector).filter(isDisplayed).map(nameOf).sort();
 
@@ -79,6 +79,17 @@
       assert(JSON.stringify(state[key]) === JSON.stringify(expected), `${options.case}: the ${key} rows shown are ${JSON.stringify(state[key])}, expected ${JSON.stringify(expected)}`);
     }
     assert(state.formerOpen === found.expect.formerOpen, `${options.case}: the former table is ${state.formerOpen ? 'open' : 'closed'}, expected ${found.expect.formerOpen ? 'open' : 'closed'}`);
+    // An empty list hides with its header, and only a filter nobody matches shows the gap.
+    for (const [key, [label, selector]] of [['current', tableSelectors[0]], ['former', tableSelectors[1]], ['redner', tableSelectors[2]]]) {
+      const table = rowsOf(selector)[0].closest('table'), shown = table.checkVisibility({ contentVisibilityAuto: true });
+      if (key !== 'former') assert(shown === (state[key].length > 0), `${options.case}: the ${label} is ${shown ? 'shown' : 'hidden'} with ${state[key].length} rows`);
+    }
+    const nobody = !state.current.length && !state.former.length && !state.redner.length;
+    const gap = document.querySelector('[data-no-results]');
+    assert(gap.checkVisibility() === nobody, `${options.case}: the gap "Keine Treffer" is ${nobody ? 'missing' : 'shown'}`);
+    const pressed = [...document.querySelectorAll('[data-party-filter][aria-pressed="true"]')].map(button => button.dataset.partyFilter);
+    const last = (found.steps || [found]).at(-1), chosen = last.chip && !found.steps ? [last.chip] : [];
+    assert(JSON.stringify(pressed) === JSON.stringify(chosen), `${options.case}: pressed are ${JSON.stringify(pressed)}, expected ${JSON.stringify(chosen)}`);
     const expectedCount = found.expect.current.length + (found.expect.formerOpen ? found.expect.former.length : 0) + found.expect.redner.length;
     assert(counter.textContent.trim() === `${expectedCount} ${expectedCount === 1 ? 'Person' : 'Personen'} angezeigt`, `${options.case}: the count reads ${counter.textContent.trim()}, expected ${expectedCount}`);
     if (failures.length) throw new Error(failures.join('\n'));
@@ -116,7 +127,7 @@
     for (const row of rowsOf(selector)) {
       const name = nameOf(row);
       const here = `${where}, "${name}"`;
-      const link = row.querySelector('td a');
+      const link = row.querySelector('th a');
       assert(visible(link), `${here}: the name is not displayed`);
       assert(link.getBoundingClientRect().right <= width, `${here}: name right edge ${Math.round(link.getBoundingClientRect().right)} > ${width}`);
       if (label === 'Redner table') {
@@ -130,21 +141,19 @@
       assert(reden.getBoundingClientRect().right <= width, `${here}: Reden cell right edge ${Math.round(reden.getBoundingClientRect().right)} > ${width}`);
       // The Fraktion is on screen exactly once: under the name up to 760px, in its column from 761px.
       const party = row.dataset.party;
-      const leaves = [...row.querySelectorAll('*')].filter(el => el.children.length === 0 && visible(el));
-      const shownParty = party ? leaves.filter(el => el.textContent.trim() === party) : leaves.filter(el => el.textContent.trim() === PARTY_UNKNOWN);
-      const expectedParty = party ? 1 : (phone ? 1 : 0);
-      assert(shownParty.length === expectedParty, `${here}: the Fraktion ${party ? `"${party}"` : `"${PARTY_UNKNOWN}"`} is displayed ${shownParty.length} times, expected ${expectedParty}`);
-      if (!party && !phone) {
-        const cell = row.children[1];
-        assert(visible(cell) && cell.textContent.trim() === '—', `${here}: the Fraktion column does not show "—" (shows "${cell.textContent.trim()}")`);
-      }
+      // The element whose own text it is: the name stands beside its colour bar.
+      const own = el => [...el.childNodes].filter(node => node.nodeType === 3).map(node => node.data).join('').trim();
+      const shownParty = [...row.querySelectorAll('*')].filter(el => visible(el) && own(el) === (party || PARTY_UNKNOWN));
+      assert(shownParty.length === 1, `${here}: the Fraktion "${party || PARTY_UNKNOWN}" is displayed ${shownParty.length} times, expected once`);
+      assert(!shownParty.length || Boolean(shownParty[0].closest('th')) === phone, `${here}: the Fraktion does not stand ${phone ? 'under the name' : 'in its column'}`);
+      assert(link.getBoundingClientRect().height >= 43.95, `${here}: the name is a target of ${link.getBoundingClientRect().height}px`);
       for (const el of shownParty) {
         const right = el.getBoundingClientRect().right;
         assert(right <= width, `${here}: Fraktion right edge ${Math.round(right)} > ${width}`);
       }
     }
     // No name and no header breaks inside a word. A word ends at a space, after a hyphen and at a soft hyphen.
-    const texts = [...table.querySelectorAll('thead th'), ...rowsOf(selector).map(row => row.querySelector('td a'))].filter(visible);
+    const texts = [...table.querySelectorAll('thead th'), ...rowsOf(selector).map(row => row.querySelector('th a'))].filter(visible);
     for (const el of texts) {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -164,7 +173,7 @@
           const tops = rects.map(rect => rect.top), heights = rects.map(rect => rect.height);
           if (Math.max(...tops) - Math.min(...tops) > Math.min(...heights) / 2) {
             const row = el.closest('tr');
-            const owner = row && row.querySelector('td a') ? nameOf(row) : 'header';
+            const owner = row && row.querySelector('th a') ? nameOf(row) : 'header';
             assert(false, `${where}, ${el.tagName === 'TH' ? 'header' : 'name'} "${owner === 'header' ? el.textContent.trim() : owner}": the word "${text.slice(piece.index, piece.index + piece[0].length).replace('­', '')}" breaks across lines inside the word`);
           }
         }

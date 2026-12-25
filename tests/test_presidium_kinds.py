@@ -669,8 +669,8 @@ class SiteTests(unittest.TestCase):
         self.assertIn('<em>Ansprache · Präsident</em>', page)
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM speeches').fetchone()[0], 1)
         schaeuble = next(p for p in people if (p.get('contribution_counts') or {}).get('ansprache'))
-        panel = abgeordnete.render_contributions_panel(schaeuble)
-        self.assertIn('<span>Ansprachen</span><strong>1</strong>', panel)
+        panel = abgeordnete.contributions_section(schaeuble)
+        self.assertRegex(panel, r'<dt>Ansprachen</dt>\s*<dd>1</dd>')
         self.assertIn('Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.', panel)
         # The role printed with the name (18/178) is shown without it.
         import render_html as html

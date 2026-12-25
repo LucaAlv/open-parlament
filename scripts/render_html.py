@@ -861,7 +861,7 @@ def global_header_styles() -> str:
     ) {
       color:var(--muted) !important;
     }
-    :root[data-theme="dark"] :is(.notice, .mp-notice) {
+    :root[data-theme="dark"] .notice {
       background:var(--warning-bg) !important;
       border-color:var(--warning-line) !important;
       color:var(--warning-ink) !important;
@@ -916,8 +916,7 @@ def global_header_styles() -> str:
     """
 
 
-# Base sheet of the bill and Abgeordnete pages (abgeordnete_styles extends it).
-# Bill-only rules belong in build_site.bill_page_styles().
+# Base sheet of the bill pages; build_site.bill_page_styles() extends it.
 def bill_styles() -> str:
     return """
     :root {

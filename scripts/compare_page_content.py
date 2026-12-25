@@ -250,10 +250,9 @@ BAR_METRICS = {
     ("mini-bars", "b"): "Textumfang",
 }
 BAR_CLASSES = frozenset(bars_class for bars_class, _ in BAR_METRICS)
-#: Classes that carry a meaning only next to a class of their own: ``vote-badge yes``, ``week-delta up``.
-BADGE_STIMMEN = ("yes", "no", "abstain", "absent")
-#: The same four on ``render.components.votes.cast``, where they need the class ``cast``.
+#: The Stimme on ``render.components.votes.cast``: its classes carry the meaning only next to ``cast``.
 CAST_STIMMEN = {"v-ja": "yes", "v-nein": "no", "v-enth": "abstain", "v-abs": "absent"}
+#: Classes that carry a meaning only next to ``week-delta``.
 WEEK_DELTAS = ("up", "down", "flat")
 #: ``status-`` plus each PresentationState value.
 STATUS_CLASSES = tuple(f"status-{state.value}" for state in publication_state.PresentationState)
@@ -287,7 +286,6 @@ NOT_DOTS = VOID_TAGS | SVG_SHAPES | {"svg"}
 #: Every selector the meaning classes above need a CSS rule for (the tests look each one up).
 MEANING_SELECTORS = (
     tuple(MEANING_CLASSES)
-    + tuple(f"vote-badge.{stimme}" for stimme in BADGE_STIMMEN)
     + tuple(CAST_STIMMEN)
     + tuple(f"week-delta.{delta}" for delta in WEEK_DELTAS)
     + ("spark-bar.open",)
@@ -298,7 +296,6 @@ MEANING_SELECTORS = (
 def class_meanings(classes: list[str]) -> list[str]:
     """The meanings the class tokens of one element carry, in a fixed order."""
     found = [MEANING_CLASSES[name] for name in classes if name in MEANING_CLASSES]
-    found += [f"Stimme {name}" for name in BADGE_STIMMEN if "vote-badge" in classes and name in classes]
     found += [f"Stimme {stimme}" for name, stimme in CAST_STIMMEN.items() if "cast" in classes and name in classes]
     found += [f"week-delta {name}" for name in WEEK_DELTAS if "week-delta" in classes and name in classes]
     if "spark-bar" in classes and "open" in classes:

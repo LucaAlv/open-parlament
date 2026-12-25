@@ -34,11 +34,9 @@ class GlobalHeaderTests(unittest.TestCase):
                 self.assertIn('[data-theme="dark"]', "".join(blocks))
                 self.assertNotIn('[data-theme="dark"]', rest)
 
-    # Value: protects=a page read in the dark theme prints in the light theme's colours, its own rules included; fails_when=a [data-theme="dark"] rule in the page's <style> stands outside an @media screen block; why_new=chips, tiles and borders of Abgeordnete and Sitzungen printed in dark-theme colours; seam=none; no_claim=site.css, the shared rules
+    # Value: protects=a page read in the dark theme prints in the light theme's colours, its own rules included; fails_when=a [data-theme="dark"] rule in the page's <style> stands outside an @media screen block; why_new=tiles and borders of Sitzungen printed in dark-theme colours; seam=none; no_claim=site.css, the shared rules
     def test_page_local_dark_rules_are_screen_only(self) -> None:
         for name, markup in (
-            ("Abgeordnete", abgeordnete.render_abgeordnete_index([])),
-            ("Personenseite", abgeordnete.render_abgeordnete_detail({"name": "Ada Example"})),
             ("Sitzungen", build_site.render_overview([], [])),
             ("Quellen", build_site.render_sources_page([])),
             ("Start", build_site.render_landing_page([])),

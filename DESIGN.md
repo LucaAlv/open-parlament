@@ -348,7 +348,7 @@ The public site ships with its first analysis (stage 2); a build before that sho
 **Source line (Beleg).** A 1px `slip-edge` line, 24px long, runs from a figure to a slip containing the reference (for example "Plenarprotokoll 21/84, S. 10276 D", linked) and, where available, the verbatim sentence. On lists it is a `<details>`, which needs no script; its summary keeps a visible marker, because without one it reads as plain text. Link text must name the source. When the source has no page number, name the protocol and say so.
 
 **Origin line.** The first line inside a slip says where the sheet comes from: "Quelle:" in `note` at weight 600, then the named reference in `reference`, in full ink ("Quelle: bundestag.de, Abstimmung 1009"). On white the edge is the sheet's only visual mark, so the words do the work. It is a 44px target like any reference on a slip.
-- **It names what the rows were read from.** A renderer writes the source it actually used, never a default. A person page reads three sources: Funktion and Wahlperioden come from DIP, Geburtsjahr, Beruf, Bundesland and Wahlkreis come from abgeordnetenwatch.de, and Mandate and Zugehörigkeiten come from the MdB-Stammdaten. Each gets its own line under the next rule. A link to a profile that supplied no row stands under the slip on the ground, since it is not the sheet's source.
+- **It names what the rows were read from.** A renderer writes the source it actually used, never a default. The sheet on a person page reads up to three sources: Funktion and Wahlperioden come from DIP, Geburtsjahr, Beruf, Bundesland and Wahlkreis come from abgeordnetenwatch.de, and Mandate and Zugehörigkeiten come from the MdB-Stammdaten. Each gets its own line under the next rule. The lists below the sheet name theirs in one line: the Plenarprotokolle for Reden and Beiträge, bundestag.de for the votes. A link to a profile that supplied no row stands under the slip on the ground, since it is not the sheet's source.
 - **Two sources, two lines.** Each part of a sheet opens with its own line.
 - **Many references.** Where each row carries its own reference, the line names the kind and says so, without a link ("Quelle: Plenarprotokolle des Bundestages, bei jeder Rede genannt").
 - **The exception.** A slip holding only its reference, as in a list's Beleg, is already that line and needs no second one.
@@ -478,6 +478,10 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Tally | `.who`, `.ticks` | ground | 2px by 18px, `--c`, `name`, `figure` | Gap 5px between fives |
 | Share line | `.share-line`, `.share` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
 | List row | `.vrow`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; radar rows set their title at 1.5rem to 1.875rem |
+| One Stimme | `.cast`, `.swatch` | ground | `note`, `--v-*` | One person in one vote: the mark of the totals and its word. On person pages |
+| Folded group | `.fold` | ground | `heading-2` or `heading-3`, `--target`, `--hair` | One Wahlperiode of a long list; the summary says how much it holds; only the newest starts open; print opens all |
+| Page figures | `.figures` | ground | `figure-row`, `note`, `--target` | Figure over label, up to 760px on one line; the label may link to its section |
+| Person line | `.person-line` | ground | `name-large` | Below the page head: what the person is, their Fraktion, their Sprechrolle |
 | Lead figure | `.huge`, `.figs .big` | ground | `figure-lead`, `figure-row` | **Not built yet.** Label on the same line up to 760px |
 | Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; the age comes from script, the overdue state is not built yet |
 | Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | **Not built yet.** Under the Stand line; on a vote's page under the slip. The page shell has the slot |
@@ -489,7 +493,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Gap | `.gap`, `.gap.thin` | ground | 1px dashed `--edge`, `heading-3` | Thin form in the page head |
 | Control | `.ctl`, `.ctl.primary`, `.btn-row` | ground | `--target`, 1px `--edge`, 2px radius | `aria-pressed`, `:disabled` dashed |
 | Field | `.field` | ground | `--target`, 1px `--edge`, `note` label | No fill |
-| Table | `table.data`, `.tablewrap` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour |
+| Table | `table.data`, `.tablewrap`, `.spare` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour. Up to 760px a spare column moves under the row's name |
 | Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
 | Text page | `.lead`, `.contents`, `.text`, `.basis`, `.product` | ground | `body`, `heading-2`, `note`, `reference`, `--target`, `--s3`, `--s5`, the measure | See Long text pages. `.product` keeps the site's name on one line in a sentence |
 | Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, the measure | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |

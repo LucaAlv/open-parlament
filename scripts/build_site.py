@@ -11565,11 +11565,11 @@ def _write_new_file(path: Path, text: str) -> None:
 def write_abgeordnete_pages(
     output_dir: Path,
     mps: list[dict[str, Any]],
-    features: Selection | None = None,
     publication_domains: dict[str, Any] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    newest: render_shell.Sitting | None = None,
 ) -> dict[str, Any]:
-    features = features or publication_selection()
+    """``newest`` is the store's newest Sitzung (``newest_sitting``)."""
     abg_dir = output_dir / "abgeordnete"
     abg_dir.mkdir(parents=True, exist_ok=True)
     # The stale-page sweep and every page write below happen in this directory;
@@ -11584,12 +11584,12 @@ def write_abgeordnete_pages(
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
             stale_page.unlink()
     for mp in detail_mps:
-        _write_person_page(abg_dir, mp["id"], abgeordnete.render_abgeordnete_detail(mp, features, publication_domains, coverage))
+        _write_person_page(abg_dir, mp["id"], abgeordnete.person_page(mp, publication_domains, coverage, newest))
     for mp in detail_mps:
         for alias in mp.get("aliases", []):
             target = pulse_html.esc(f"{mp['id']}.html")
             _write_person_page(abg_dir, alias, f'<!doctype html><html lang="de"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={target}"><link rel="canonical" href="{target}"><title>Person</title><a href="{target}">Zur Person</a></html>')
-    _write_new_file(abg_dir / "index.html", abgeordnete.render_abgeordnete_index(mps, features, publication_domains, coverage))
+    _write_new_file(abg_dir / "index.html", abgeordnete.index_page(mps, publication_domains, coverage, newest))
     data_path = output_dir / "data" / "abgeordnete.json"
     data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     listed = sum(1 for mp in mps if mp.get("membership") == "current")
@@ -12987,6 +12987,7 @@ def render_site(
         "bill_slugs": bill_slugs or set(),
         "vorgang_cache": vorgang_cache,
         "coverage": coverage,
+        "newest_sitting": newest_sitting(database_path),
     }
     # Visitor-facing areas are always present. They render honest empty states
     # when the corresponding enrichment data has not been acquired yet.
@@ -13011,7 +13012,7 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), newest_sitting(database_path))
+    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), component_context["newest_sitting"])
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.

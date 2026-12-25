@@ -640,9 +640,9 @@ class ReplayAndGuardTests(unittest.TestCase):
     def test_a_kind_reads_in_lower_case_inside_a_sentence(self):
         line = html.render_top_contributions({'xml_contributions': [{'kind': 'erklaerung'}, {'kind': 'zu_protokoll'}, {'kind': 'zu_protokoll'}]})
         self.assertIn(': 1 mündliche Erklärung, 2 zu Protokoll gegebene Beiträge.', line)
-        panel = abgeordnete.render_contributions_panel({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
-        self.assertIn('<span>Mündliche Erklärungen</span>', panel)
-        self.assertIn('<span>Zu Protokoll gegebene Beiträge</span>', panel)
+        panel = abgeordnete.contributions_section({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
+        self.assertIn('<dt>Mündliche Erklärungen</dt>', panel)
+        self.assertIn('<dt>Zu Protokoll gegebene Beiträge</dt>', panel)
 
     def test_bad_kind_and_fetch_inputs_fail_with_context(self):
         with self.assertRaisesRegex(ValueError, 'Unknown contribution kind'):
@@ -798,7 +798,7 @@ class AcceptanceFailuresTests(unittest.TestCase):
             people, _lookup = build.collect_abgeordnete(conn)
             conn.close()
             self.assertTrue(people[0]['contribution_links'])
-            panel = abgeordnete.render_contributions_panel(people[0])
+            panel = abgeordnete.contributions_section(people[0])
             self.assertIn('plenarprotokoll-18-100.html#contribution-v1-',panel)
 
     # Value: protects=a Beitrag link on an Abgeordnete page lands on its card on the Dossier page: every stored
@@ -827,6 +827,6 @@ class AcceptanceFailuresTests(unittest.TestCase):
         cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
         self.assertEqual({i for i,_rede in rows}-cards,set())
         links = [link for mp in people
-                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',abgeordnete.render_contributions_panel(mp))]
+                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',abgeordnete.contributions_section(mp))]
         self.assertTrue(links)
         self.assertEqual(set(links)-cards,set())

@@ -684,15 +684,15 @@ class StateTests(unittest.TestCase):
         self.assertEqual(kinds(pill("accepted"), pill("rejected")), ["state"])
         self.assertEqual(kinds(pill("accepted"), pill("accepted")), [])
 
-    def test_stimme_classes_and_their_badge_form_mean_the_same(self) -> None:
+    def test_the_two_forms_of_a_stimme_mean_the_same(self) -> None:
         self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="vote-no">Ja</span>'), ["state"])
-        self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="badge vote-badge yes">Ja</span>'), [])
-        self.assertEqual(kinds('<span class="badge vote-badge yes">Ja</span>', '<span class="badge vote-badge no">Ja</span>'), ["state"])
         # The new design's one Stimme (render.components.votes.cast).
+        def cast(mark: str) -> str:
+            return f'<p class="cast {mark}"><i class="swatch {mark}" aria-hidden="true"></i>X</p>'
+
         for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
-            badge = f'<span class="badge vote-badge {old}">X</span>'
-            self.assertEqual(kinds(badge, f'<p class="cast {new}"><i class="swatch {new}" aria-hidden="true"></i>X</p>'), [])
-        self.assertEqual(kinds('<span class="badge vote-badge yes">X</span>', '<p class="cast v-nein">X</p>'), ["state"])
+            self.assertEqual(kinds(f'<span class="vote-{old}">X</span>', cast(new)), [])
+        self.assertEqual(kinds('<span class="vote-yes">X</span>', cast("v-nein")), ["state"])
 
     def test_muted_is_gained_and_lost(self) -> None:
         self.assertEqual(kinds("<p>a</p>", '<p class="muted">a</p>'), ["state"])

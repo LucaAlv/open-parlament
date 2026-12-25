@@ -145,7 +145,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                     self.assertEqual(lookup[old_key], page_id)
                 person = next(mp for mp in mps if mp["id"] == page_id)
                 self.assertEqual({v["vote_id"] for v in person["votes"]}, {"vote-1", "vote-2"})
-                profile_markup = abgeordnete.render_abgeordnete_detail(person)
+                profile_markup = abgeordnete.person_page(person)
                 self.assertIn(">Profil auf bundestag.de</a>", profile_markup)
                 self.assertNotIn("abgeordnetenwatch.de", profile_markup)
             markup = render.render_html(report, mp_lookup=lookup)

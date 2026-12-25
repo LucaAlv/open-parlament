@@ -463,8 +463,41 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .facts > div { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0 var(--s5); padding-block: var(--s2); }
 .facts > div + div { border-top: 1px solid var(--hair); }
 .facts dt { color: var(--ink-2); font: var(--t-note); letter-spacing: var(--ls-note); }
+.excerpt { max-width: var(--measure); hyphens: auto; }
+.cast { display: flex; align-items: center; gap: var(--s2); font: var(--t-note); letter-spacing: var(--ls-note); }
 .prose { max-width: var(--measure); hyphens: auto; }
 .prose > * + * { margin-top: var(--s3); }
+
+/* The few counts that open a page. Label and figure share a line on a phone. */
+.figures { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s7); }
+.figures > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s1); }
+.figures dt { font: var(--t-note); letter-spacing: var(--ls-note); }
+.figures dt a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+.figures dd { font: var(--t-figure-row); letter-spacing: var(--ls-figure-row); }
+
+/* A group of a long list the reader opens, such as a Wahlperiode. */
+.fold { border-top: 1px solid var(--hair); }
+.fold:last-of-type { border-bottom: 1px solid var(--hair); }
+.fold > summary > :is(h2, h3) { display: inline; }
+.fold > .rows > .vrow:first-child { border-top: 0; }
+.fold > .rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 0; }
+
+/* Person pages (abgeordnete/): who it is, the parts of a section, gaps side by side. */
+.person-line { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
+.person-line .fbar { height: 0.72em; }
+main > .person-line, main > .figures, main > .note, main > .prose, main > .gaps { margin-bottom: var(--s5); }
+main > section > * + *, [data-person-lists] > * + * { margin-top: var(--s4); }
+main > section > .origin + .fold, main > section > .note + .fold { margin-top: var(--s4); }
+[data-person-lists] { margin-top: var(--s4); }
+[data-person-lists] > section { margin-top: var(--section); }
+[data-person-lists] > section > * + * { margin-top: var(--s4); }
+[data-person-lists] > .fold { margin-top: var(--section); }
+.fold + .fold { margin-top: 0; }
+.fold > .data { margin-bottom: var(--s5); }
+.gaps { display: grid; gap: var(--s4); }
+.onward a { display: inline-flex; align-items: center; min-height: var(--target); }
+[data-person-lists] .data tbody th > a { display: inline-block; padding-block: 10px; margin-block: -2px; }
+[data-person-lists] .data td { padding-block: calc(var(--s2) + 8px); }
 
 /* Long text pages: lead, contents list, sections, bullets, legal basis. The words
    are this site's own, so no browser hyphenates them: a hyphen it adds would read as
@@ -496,6 +529,11 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .data tbody th { min-width: 12ch; }
 .data .num { text-align: right; white-space: nowrap; }
 .data td.num { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.spare-line { display: none; }
+@media (max-width: 760px) {
+  .data .spare { display: none; }
+  .spare-line { display: block; font-weight: 400; }
+}
 .tablewrap { overflow-x: auto; }
 .tablewrap .data { width: max-content; min-width: 100%; }
 .tablewrap .official { width: min(44ch, 70vw); }
@@ -519,6 +557,7 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .btn-row legend, .field > span { padding: 0 0 var(--s1); font: var(--t-note); letter-spacing: var(--ls-note); }
 .field { display: inline-grid; max-width: 100%; }
+.field:has([type="search"]) { width: min(100%, 28rem); }
 .field select, .field input {
   min-height: var(--target);
   max-width: 100%;
@@ -558,6 +597,9 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
   .who-count, .who-scale { grid-column: 1; }
   .vrow, .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr); }
   .totals { gap: var(--s2) var(--s5); }
+  .figures { display: grid; gap: var(--s2); }
+  .figures > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--s4); }
+  .figures dt { overflow-wrap: anywhere; }
   .facts > div { grid-template-columns: minmax(0, 1fr); }
   .period { margin-top: var(--s6); }
 }
@@ -569,4 +611,8 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
   .slip { outline: 1px solid CanvasText; }
   .faden { forced-color-adjust: none; background: CanvasText; }
   .ctl[aria-pressed="true"], .ctl.primary { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; color: Canvas; }
+}
+/* On paper nothing can be opened, so every group is. */
+@media print {
+  .fold::details-content { content-visibility: visible; block-size: auto; }
 }

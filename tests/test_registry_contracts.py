@@ -12,6 +12,7 @@ import io
 import itertools
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -504,7 +505,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             with sqlite3.connect(self.db) as conn:
                 conn.row_factory = sqlite3.Row
                 mps, _lookup = build.collect_abgeordnete(conn)
-            return {mp["name"]: mp for mp in mps}, abgeordnete.render_abgeordnete_index(mps)
+            return {mp["name"]: mp for mp in mps}, abgeordnete.index_page(mps)
 
         self.rebuild([report()], preserve_roster=False,
                      roster_ingest=lambda staged: build.ingest_mdb_roster(client, staged, wahlperioden=[21]))
@@ -525,22 +526,22 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.assertEqual(mps["Lea Former"]["membership"], "former")
                 self.assertEqual(mps["Ada Example"]["membership"], "current")
                 self.assertEqual(mps["Lea Former"]["wahlperioden"], [18])
-                current_rows = [line for line in index.splitlines() if "data-mp-row " in line]
-                self.assertEqual(current_rows, [line for line in index_before.splitlines() if "data-mp-row " in line])
+                current_rows = re.findall(r"<tr data-mp-row .*?</tr>", index, re.S)
+                self.assertEqual(current_rows, re.findall(r"<tr data-mp-row .*?</tr>", index_before, re.S))
                 self.assertEqual(len(current_rows), 1)
                 self.assertIn(f'href="{mps["Lea Former"]["id"]}.html"', index)
                 self.assertIn("data-former-mp-row", index)
-                former = index.split('<details class="former-mps" id="fruehere-abgeordnete" data-former-mps>', 1)[1].split("</details>", 1)[0]
-                self.assertRegex(former, r'<th(?: class="mp-party-col")?>Fraktion</th>')
+                former = re.search(r'<details [^>]*id="fruehere-abgeordnete" data-former-mps.*?</details>', index, re.S).group()
+                self.assertRegex(former, r"<th [^>]*>Fraktion</th>")
                 self.assertNotIn("Fraktion (zuletzt)", former)
                 # Former rows are searchable and the script filters them (review 2026-11-01).  # pregate-literal: SCHEMA_VERSION=11 a review date (2026-11-01), not the schema
-                former_row = next(line for line in former.splitlines() if "data-former-mp-row" in line)
+                [former_row] = re.findall(r"<tr data-former-mp-row .*?</tr>", former, re.S)
                 self.assertIn('data-search="lea former', former_row)
                 self.assertIn("data-party=", former_row)
-                self.assertIn('querySelectorAll("[data-former-mp-row]")', index)
+                self.assertIn('"[data-former-mp-row]"', (_support.SCRIPTS / "render" / "assets" / "site.js").read_text(encoding="utf-8"))
                 # pregate-literal: SCHEMA_VERSION=11 an unrelated number (date, count or id), not the constant
                 # The intro sends former MdBs to their own table, not to "Weitere" (review 2026-11-01).
-                intro = index.split('<header class="page-header">', 1)[1].split("</header>", 1)[0]
+                intro = index.split("<h1>", 1)[1].split('<dl class="figures"', 1)[0]
                 self.assertIn('<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>', intro)
 
     # Value: protects=malformed or unresolvable corrections abort the rebuild before replacement; fails_when=a validation guard is dropped so a bad file is applied or partially applied; why_new=only unknown merge persons were tested; seam=none

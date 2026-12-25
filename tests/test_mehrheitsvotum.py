@@ -331,17 +331,15 @@ class LabelTests(unittest.TestCase):
         import render_html as html
 
         self.assertEqual(html.VOTE_LABELS["absent"], "nicht abgegeben")
-        page = abgeordnete.render_abgeordnete_detail(
+        page = abgeordnete.person_page(
             {
                 "id": 1, "name": "Ada", "party": "SPD", "profile_url": "https://www.abgeordnetenwatch.de/profile/ada",
                 "wahlperioden": [], "function": [], "person_roles": [], "speeches": [], "speech_count": 0,
                 "total_chars": 0,
                 "votes": [{"vote": "absent", "title": "T", "date": "2026-01-01"}],
             },
-            None,
-            None,
         )
-        self.assertIn('<span class="badge vote-badge absent">nicht abgegeben</span>', page)
+        self.assertRegex(page, r'<p class="cast v-abs"[^>]*><i [^>]*></i>nicht abgegeben</p>')
         self.assertNotIn("Abwesend", page)
 
 

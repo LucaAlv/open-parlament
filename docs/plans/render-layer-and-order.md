@@ -199,6 +199,13 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **Shared helpers moved down.** `slugify_document_number` and `protocol_wahlperiode` to `render/common.py`, `V1_FIRST_WAHLPERIODE` to `derive.py`, `bill_styles` to `render_html.py`. Pages may not import `facts`, so the parse behind `facts.wahlperiode` is now `stable_ids.parse_wahlperiode`, and both call it.
 - **Rules that wait for the restyle.** A moved page still prints its old CSS and wording, which the colour rule and the wording rule of the tests refuse. `tests/_support.py` names such pages in `NOT_RESTYLED`; a test fails when a page listed there no longer prints its own CSS.
 
+**Step 3, restyle, measured 2026-12-25.** 1,606 person pages and the index, from the reference store, in three versions: old, copy change on the old look, restyle.
+- **Copy change.** No link lost on any page. New are the dates of 46,641 Beiträge and a source line per section. Dates and numbers are in German form, a source is named only where it supplied something, and an excerpt that was cut ends in " …".
+- **Restyle.** Every link into a dossier, to bundestag.de and between persons is kept. All 506,477 Stimmen have the same value, link and day in the same order. The differences are the frame (one back link instead of two buttons, the Stand line, the two figures linking to their sections) and 300 numbers that were the cut last word of an excerpt.
+- **Size.** 247 MB became 319 MB, and writing the pages takes 9 s instead of 4 s.
+- **Page compare.** `vote-badge` is no longer a class of any page, so `scripts/compare_page_content.py` reads the Stimme from `cast v-ja` and so on. A comparison against pages rendered before this step needs the script of the commit before.
+- **Browser check.** The list: 13 searches and 5 widths. A Personenseite: 1280, 375 and 320px, light, dark and print.
+
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 
 ## L3. Templating: stdlib helpers or Jinja2

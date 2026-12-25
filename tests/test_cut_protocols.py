@@ -2494,16 +2494,16 @@ class PersonPageTests(unittest.TestCase):
         self.assertEqual(person["unprinted"], {"rede": 1, "zu_protokoll": 1, "sittings": ["20/999"], "floor": False,
                                                "unindexed": []})
         self.assertIn("In Sitzung 20/999 endet die Protokolldatei vorzeitig; 1 Rede und 1 zu Protokoll gegebene Rede "
-                      "laut DIP fehlen auf dieser Seite.", abgeordnete.render_abgeordnete_detail(person))
+                      "laut DIP fehlen auf dieser Seite.", abgeordnete.person_page(person))
         others = [mp for mp in mps if not mp.get("unprinted")]
         self.assertTrue(others)
-        self.assertNotIn("Protokolldatei", abgeordnete.render_abgeordnete_detail(others[0]))
+        self.assertNotIn("Protokolldatei", abgeordnete.person_page(others[0]))
         # A sitting whose cut leaves DIP Reden unplaced: one of them may be this person's, so the count is a floor.
         conn.execute("UPDATE protocols SET xml_cut_unplaced_reden = 1")
         person = next(mp for mp in site.collect_abgeordnete(conn)[0] if mp.get("unprinted"))
         self.assertTrue(person["unprinted"]["floor"])
         self.assertIn("vorzeitig; mindestens 1 Rede und 1 zu Protokoll gegebene Rede laut DIP fehlen",
-                      abgeordnete.render_abgeordnete_detail(person))
+                      abgeordnete.person_page(person))
 
 
     # Value: protects=a page that names unprinted Reden also names every cut sitting of the person's Wahlperioden whose
@@ -2532,7 +2532,7 @@ class PersonPageTests(unittest.TestCase):
              "unindexed": ["20/1000"]}])
         self.assertIn("In 3 Sitzungen (20/998, 20/999, 20/1000) endet die Protokolldatei vorzeitig; mindestens 1 Rede und "
                       "mindestens 1 zu Protokoll gegebene Rede laut DIP fehlen auf dieser Seite, und 20/1000 hat DIP noch "
-                      "nicht erfasst.", abgeordnete.render_abgeordnete_detail(noted[0]))
+                      "nicht erfasst.", abgeordnete.person_page(noted[0]))
         # A namentliche Abstimmung is a Wahlperiode the person belongs to as well (only MdBs vote).
         voter = conn.execute("SELECT mp_id FROM unprinted_contributions WHERE mp_id IS NOT NULL").fetchone()[0]
         conn.execute("INSERT INTO protocols(id, document_number, date, created_at, updated_at) "

@@ -12,7 +12,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import _support  # puts scripts/ on sys.path
 from _registry_fixture import RegistryFixture
 import build_site as build
 import person_registry as registry
@@ -453,9 +453,9 @@ def section(markup: str, heading: str) -> str | None:
 
 
 class MandateSectionTests(unittest.TestCase):
-    HEADING = "Mandate und Zugehörigkeit"
-    ORIGIN = ("Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand 29.04.2026 "
-              "Mandate sind ab der 18. Wahlperiode erfasst; Änderungen nach diesem Stand fehlen.")
+    CAPTION = "Mandate und Zugehörigkeit"
+    ORIGIN = "Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand 29.04.2026 Mandate und Zugehörigkeit"
+    SINCE = "Mandate sind ab der 18. Wahlperiode erfasst; Änderungen nach dem 29.04.2026 fehlen."
     SWITCH = "Am Tag eines Wechsels zählt die neue Zugehörigkeit."
     BARTSCH = [
         mandate(21, "2025-03-25", None, ("Die Linke", "2025-03-25", None)),
@@ -463,16 +463,16 @@ class MandateSectionTests(unittest.TestCase):
                 ("fraktionslos", "2023-12-06", "2024-02-02"), ("Gruppe Die Linke", "2024-02-02", "2025-03-26")),
     ]
 
-    def shown(self, **fields: Any) -> str | None:
-        body = section(abgeordnete.render_abgeordnete_detail(person(**fields)), self.HEADING)
-        return None if body is None else text_of(body)
+    def shown(self, **fields: Any) -> str:
+        """The words of the section with what the sources say about the person."""
+        return text_of(section(abgeordnete.person_page(person(**fields)), "Überblick"))
 
     # Value: protects=each Mandat and Zugehörigkeit with its last day, not the stored exclusive end; fails_when=an end is
     #   one day late, an open Mandat gets an end, or a stretch is missing; why_new=valid_until is the first day after;
-    #   seam=render_abgeordnete_detail
+    #   seam=person_page
     def test_the_table_shows_last_days_and_every_stretch(self):
-        markup = abgeordnete.render_abgeordnete_detail(person(mandates=self.BARTSCH))
-        table = re.search(r"<tbody>(.*?)</tbody>", section(markup, self.HEADING), re.S).group(1)
+        markup = abgeordnete.person_page(person(mandates=self.BARTSCH))
+        table = re.search(r"<tbody>(.*?)</tbody>", section(markup, "Überblick"), re.S).group(1)
         rows = [[text_of(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)] for row in re.findall(r"<tr>(.*?)</tr>", table, re.S)]
         self.assertEqual(rows, [
             ["seit 25.03.2025", "Die Linke"],
@@ -483,20 +483,23 @@ class MandateSectionTests(unittest.TestCase):
         self.assertIn('<time datetime="2023-12-05">05.12.2023</time>', table)
 
     # Value: protects=the origin line always, the note on days of change only where there is one; fails_when=the Stand is
-    #   missing or a single Zugehörigkeit speaks of a change; why_new=the plan's text table; seam=render_abgeordnete_detail
+    #   missing or a single Zugehörigkeit speaks of a change; why_new=the plan's text table; seam=person_page
     def test_the_origin_line_and_the_note_on_changes(self):
-        self.assertIn(f"{self.ORIGIN} {self.SWITCH}", self.shown(mandates=self.BARTSCH))
+        both = self.shown(mandates=self.BARTSCH)
+        self.assertIn(self.ORIGIN, both)
+        self.assertIn(f"{self.SINCE} {self.SWITCH}", both)
         single = self.shown(mandates=self.BARTSCH[:1])
         self.assertIn(self.ORIGIN, single)
+        self.assertIn(self.SINCE, single)
         self.assertNotIn(self.SWITCH, single)
 
     # Value: protects=a Wahlperiode the page shows votes of but the Stammdaten know no Mandat in is named;
     #   fails_when=a member who entered after the Stand reads as no member; why_new=Breilmann and Zschau in WP 21;
-    #   seam=render_abgeordnete_detail
+    #   seam=person_page
     def test_votes_in_a_wahlperiode_without_a_mandat_are_named(self):
         votes = [{"vote_id": f"v{n}", "vote": "yes", "date": day, "title": "T", "document_number": number}
                  for n, (number, day) in enumerate((("21/90", "2026-06-01"), ("20/10", "2022-01-01"), (None, "2022-01-01")))]
-        note = ("Für die 21. Wahlperiode nennen die MdB-Stammdaten dieses Stands kein Mandat; diese Seite führt aber "
+        note = ("Für die 21. Wahlperiode nennen die MdB-Stammdaten (Stand 29.04.2026) kein Mandat; diese Seite führt aber "
                 "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode.")
         shown = self.shown(mandates=self.BARTSCH[1:], votes=votes)
         self.assertEqual(shown.count("kein Mandat"), 1)
@@ -505,35 +508,35 @@ class MandateSectionTests(unittest.TestCase):
 
     # Value: protects=the three states without a table: not assigned, no file loaded, no sign of a Mandat; fails_when=a
     #   page claims that someone held no Mandat, or shows an empty table; why_new=29 pages have a Mandat and no entry;
-    #   seam=render_abgeordnete_detail
+    #   seam=person_page
     def test_the_states_without_a_table(self):
-        self.assertEqual(self.shown(mandates=None), f"{self.HEADING} Nicht zugeordnet. Dieser Seite ist kein Eintrag der "
-                                                    "MdB-Stammdaten (Stand 29.04.2026) zugeordnet.")
-        self.assertEqual(self.shown(mandates=None, is_mdb=False, mandat_in_protocols=True, mandates_stand=None),
-                         f"{self.HEADING} Nicht verfügbar. Dieser Datenstand enthält keine MdB-Stammdaten.")
-        self.assertIsNone(self.shown(mandates=[], is_mdb=False))
+        self.assertIn("Mandate nicht zugeordnet Dieser Seite ist kein Eintrag der MdB-Stammdaten (Stand 29.04.2026) zugeordnet.",
+                      self.shown(mandates=None))
+        self.assertIn("Mandate nicht verfügbar Dieser Datenstand enthält keine MdB-Stammdaten.",
+                      self.shown(mandates=None, is_mdb=False, mandat_in_protocols=True, mandates_stand=None))
+        self.assertNotIn("Mandat", self.shown(mandates=[], is_mdb=False))
+        for fields in ({"mandates": None}, {"mandates": [], "is_mdb": False}):
+            self.assertNotIn(self.CAPTION, self.shown(**fields))
 
     # Value: protects=the Überblick does not deny Stammdaten the table below it shows, and the page names the
     #   MdB-Stammdaten exactly where their rows stand; fails_when=both statements stand on one page; why_new=140 pages
-    #   have Mandate and no biography; seam=render_abgeordnete_detail
+    #   have Mandate and no biography; seam=person_page
     def test_overview_and_origin_agree_with_the_section(self):
         denial, origin = "Keine weiteren Stammdaten verfügbar.", "Quelle: MdB-Stammdaten"
-        bare = abgeordnete.render_abgeordnete_detail(person(mandates=self.BARTSCH))
-        self.assertIsNone(section(bare, "Überblick"))
+        bare = abgeordnete.person_page(person(mandates=self.BARTSCH))
         self.assertNotIn(denial, bare)
         self.assertIn(origin, text_of(bare))
-        self.assertIsNotNone(section(abgeordnete.render_abgeordnete_detail(person(mandates=self.BARTSCH, birth_year=1958)), "Überblick"))
-        unmatched = abgeordnete.render_abgeordnete_detail(person(mandates=None))
+        unmatched = abgeordnete.person_page(person(mandates=None))
         self.assertIn(denial, section(unmatched, "Überblick"))
         self.assertNotIn(origin, text_of(unmatched))
 
     # Value: protects=the page names a source exactly where it supplied something: DIP, abgeordnetenwatch.de, the
     #   protocols, bundestag.de; fails_when=a source is named by default; why_new=every page named DIP and
     #   abgeordnetenwatch.de, though no page of the store of 2026-12-24 has a field from the second and 239 have none
-    #   from the first; seam=render_abgeordnete_detail
+    #   from the first; seam=person_page
     def test_the_page_names_only_sources_that_supplied_something(self):
         def sources(**fields: Any) -> list[str]:
-            page = text_of(abgeordnete.render_abgeordnete_detail(person(mandates=[], is_mdb=False, **fields)).split("<h1>", 1)[1])
+            page = text_of(abgeordnete.person_page(person(mandates=[], is_mdb=False, **fields)).split("<h1>", 1)[1])
             return re.findall(r"Quelle: (Personendaten des DIP|abgeordnetenwatch\.de|Plenarprotokolle des Bundestages|bundestag\.de)", page)
 
         self.assertEqual(sources(), [])
@@ -544,16 +547,17 @@ class MandateSectionTests(unittest.TestCase):
         self.assertEqual(sources(votes=[vote("21/5", "yes")]), ["bundestag.de"])
 
     # Value: protects=dates as the site writes them and an excerpt that shows where it was cut; fails_when=an ISO date is
-    #   printed, or a cut sentence reads as a whole one; why_new=both stood on 1,600 pages; seam=render_abgeordnete_detail
+    #   printed, or a cut sentence reads as a whole one; why_new=both stood on 1,600 pages; seam=person_page
     def test_rows_print_german_dates_and_mark_a_cut_excerpt(self):
-        speeches = [{**speech("21/5", "Kurz"), "snippet": "Danke."}, {**speech("21/5", "Lang"), "snippet": "x" * 240}]
-        markup = abgeordnete.render_abgeordnete_detail(person(speeches=speeches, votes=[vote("21/5", "yes")]))
+        speeches = [{**speech("21/5", "Kurz"), "snippet": "Danke."}, {**speech("21/5", "Lang"), "snippet": ("x" * 222 + " Meine Damen und Herren")[:240]}]
+        markup = abgeordnete.person_page(person(speeches=speeches, votes=[vote("21/5", "yes")]))
         text = text_of(markup.split("<h1>", 1)[1])
         self.assertEqual(text.count("01.05.2025"), 3)
         self.assertNotIn("2025-05-01", text)
         self.assertIn("Danke. ", text)
         self.assertNotIn("Danke. …", text)
-        self.assertIn("x" * 240 + " …", text)
+        self.assertIn("Meine Damen und …", text)
+        self.assertNotIn("und H", text)
 
     # Value: protects=the sources page says when a shown end is a day early: only for a Mandat of the same Wahlperiode;
     #   fails_when=the sentence also covers the constituent day, where the old Mandat keeps its last day; why_new=1,944
@@ -563,9 +567,9 @@ class MandateSectionTests(unittest.TestCase):
                       "steht dort der Vortag als Ende.", build.render_sources_page([], features=build.publication_selection()))
 
     # Value: protects=source text never becomes markup; fails_when=a party name is written unescaped; why_new=a new
-    #   renderer of store text; seam=render_abgeordnete_detail
+    #   renderer of store text; seam=person_page
     def test_names_are_escaped(self):
-        markup = abgeordnete.render_abgeordnete_detail(person(mandates=[mandate(21, "2025-03-25", None, ("<b>A&B</b>", "2025-03-25", None))]))
+        markup = abgeordnete.person_page(person(mandates=[mandate(21, "2025-03-25", None, ("<b>A&B</b>", "2025-03-25", None))]))
         self.assertIn("&lt;b&gt;A&amp;B&lt;/b&gt;", markup)
         self.assertNotIn("<b>A", markup)
 
@@ -582,13 +586,13 @@ class WahlperiodeGroupTests(MandateFixture, unittest.TestCase):
     def groups(self, markup: str, heading: str) -> list[tuple[str, bool, str]]:
         """(summary text, starts open, body) of each Wahlperiode under a page heading."""
         return [(text_of(summary), "open" in attributes.split(), body) for attributes, summary, body in re.findall(
-            r'<details class="wp-group"([^>]*)><summary>(.*?)</summary>(.*?)</details>', section(markup, heading) or "", re.S)]
+            r'<details class="fold"([^>]*)><summary>(.*?)</summary>(.*?)</details>', section(markup, heading) or "", re.S)]
 
     # Value: protects=both lists in one group per Wahlperiode, newest first and alone open, the unknown one last, rows in
     #   their order; fails_when=a row moves to another group, is dropped or reordered; why_new=a page was one list of up
-    #   to 742 votes; seam=render_abgeordnete_detail
+    #   to 742 votes; seam=person_page
     def test_lists_are_grouped_by_wahlperiode(self):
-        markup = abgeordnete.render_abgeordnete_detail(person(
+        markup = abgeordnete.person_page(person(
             mandates=[], speech_count=5,
             speeches=[speech("21/5", "Rede A"), speech("21/4", "Rede B"), speech(None, "Rede C"), speech("9/9", "Rede D"), speech("20/9", "Rede E")],
             votes=[vote("21/5", "yes", title="Stimme A"), vote("20/9", "absent", title="Stimme B"), vote("20/8", "no", title="Stimme C")],
@@ -620,7 +624,7 @@ class WahlperiodeGroupTests(MandateFixture, unittest.TestCase):
                          "VALUES (?, ?, '2025-03-25', 'T', 'none', '', '')", (f"v{index}", protocol_id))
             conn.execute("INSERT INTO vote_members(vote_id, mp_id, vote) VALUES (?, ?, ?)", (f"v{index}", mp_id, direction))
         people, _ = self.collect(conn)
-        markup = abgeordnete.render_abgeordnete_detail(people["Ada Eins"])
+        markup = abgeordnete.person_page(people["Ada Eins"])
         # 2025-03-25 is the last day of WP 20 and the first of WP 21: the sitting's number decides, not the date.
         self.assertEqual([summary for summary, _, _ in self.groups(markup, "Namentliche Abstimmungen")], [
             "21. Wahlperiode · 1 Stimme abgegeben, 1 nicht abgegeben",
@@ -629,19 +633,19 @@ class WahlperiodeGroupTests(MandateFixture, unittest.TestCase):
         self.assertIn("Stimmen in namentlichen Abstimmungen 4 ", text_of(markup))
 
     # Value: protects=a page without Reden or votes keeps its sentence and gets no empty group; fails_when=grouping
-    #   swallows the empty state; why_new=both lists now go through one helper; seam=render_abgeordnete_detail
+    #   swallows the empty state; why_new=both lists now go through one helper; seam=person_page
     def test_empty_lists_keep_their_sentence(self):
-        markup = abgeordnete.render_abgeordnete_detail(person())
-        self.assertNotIn('class="wp-group"', markup)
+        markup = abgeordnete.person_page(person())
+        self.assertNotIn("<details", markup)
         self.assertIn("In den erfassten Plenarprotokollen wurden keine Reden erkannt.", markup)
         self.assertIn("Keine namentlichen Abstimmungen erfasst.", markup)
 
     # Value: protects=a printed Personenseite holds every row, as it did before the groups; fails_when=the print rule is
-    #   dropped or moved out of @media print; why_new=closed details print closed; seam=abgeordnete_styles;
+    #   dropped or moved out of @media print; why_new=closed details print closed; seam=site.css;
     #   no_claim=the rule's effect in a browser (checked by hand)
     def test_printing_opens_every_group(self):
-        self.assertRegex(abgeordnete.abgeordnete_styles(),
-                         r"@media print \{[^@]*\.wp-group::details-content \{ content-visibility:visible; display:block; \}")
+        css = (_support.SCRIPTS / "render" / "assets" / "site.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"@media print \{[^@]*\.fold::details-content \{ content-visibility: visible; [^}]*\}")
 
 
 class AbgeordneteJsonTests(MandateFixture, unittest.TestCase):
