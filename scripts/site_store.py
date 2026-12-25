@@ -10,7 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from stable_ids import document_sort_key
+from stable_ids import document_sort_key, parse_wahlperiode
 
 
 @dataclass(frozen=True)
@@ -77,12 +77,24 @@ def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
             "SELECT id, document_number, date, title, verteildatum, pdf_url, xml_url FROM protocols"))
 
 
+_LISTED_PROTOCOLS = (
+    "SELECT document_number, date FROM sittings UNION ALL SELECT document_number, date FROM protocols "
+    "WHERE document_number NOT IN (SELECT document_number FROM sittings WHERE document_number IS NOT NULL)")
+
+
+def listed_protocols(conn: sqlite3.Connection) -> int | None:
+    """How many Plenarprotokolle DIP lists, its Sonderdrucke included, plus those
+    with a Dossier the list does not name. None when the build had no whole list."""
+    if conn.execute("SELECT 1 FROM sitting_catalog_stand").fetchone() is None:
+        return None
+    return len(conn.execute(_LISTED_PROTOCOLS).fetchall())
+
+
 def listed_sittings(conn: sqlite3.Connection) -> Listed:
     """The Sitzungen of DIP's list and those with a Dossier the list does not
-    name; without a list, those with a Dossier."""
-    rows = conn.execute(
-        "SELECT document_number, date FROM sittings UNION ALL SELECT document_number, date FROM protocols "
-        "WHERE document_number NOT IN (SELECT document_number FROM sittings WHERE document_number IS NOT NULL)").fetchall()
+    name; without a list, those with a Dossier. A Sonderdruck ("SDr 1998/01"),
+    which DIP lists too, is no numbered Sitzung."""
+    rows = [row for row in conn.execute(_LISTED_PROTOCOLS) if parse_wahlperiode(row[0]) is not None]
     if not rows:
         return Listed(0, None, None)
     number, day = max(rows, key=lambda row: ((row[1] or "")[:10], document_sort_key(row[0] or "")))

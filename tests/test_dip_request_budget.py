@@ -207,6 +207,11 @@ class CatalogReuseTests(unittest.TestCase):
         self.assertEqual(payload["full_fetched_at"], "2026-10-20T00:00:00Z")
         self.assertTrue(payload["authoritative"])
 
+    # Value: protects=the store and the cached list carry one fetch time, so a repersist that changes nothing keeps the store;
+    #   fails_when=the file is stamped when the build writes it, at its end; seam=catalog_payload
+    def test_the_cached_catalog_keeps_the_time_dip_answered(self) -> None:
+        payload = build.catalog_payload([protocol("21/1")], full_fetched_at=None, fetched_at="2026-12-17T10:08:54Z")
+        self.assertEqual((payload["fetched_at"], payload["full_fetched_at"]), ("2026-12-17T10:08:54Z", "2026-12-17T10:08:54Z"))
 
 
 class VorgangDrucksachenCacheTests(unittest.TestCase):

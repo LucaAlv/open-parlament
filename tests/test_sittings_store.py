@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from datetime import date
@@ -113,6 +114,23 @@ class SittingsStoreTests(unittest.TestCase):
         stored = facts.stored_sitting_catalog(conn)
         self.assertEqual((len(stored.sittings), stored.unusable), (3, 2))
 
+    # Value: protects=the pages count Sitzungen and the export counts protocols, since DIP lists Sonderdrucke ("SDr 1998/01") that
+    #   are no numbered Sitzung; fails_when=a Sonderdruck is counted as a Sitzung or as the newest one; seam=site_store.listed_sittings
+    def test_a_sonderdruck_is_a_listed_protocol_but_no_sitting(self) -> None:
+        self.rebuild(catalog=self.catalog([*LISTED, record("77", "SDr 2030/01", "2030-01-01")]))
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(3, "21/3", "2025-05-15"))
+        self.assertEqual(site_store.listed_protocols(conn), 4)
+
+    # Value: protects=an online build outlives a protocol DIP repeats across two pages of its list; fails_when=the raw list meets the
+    #   primary key and every fetched dossier is lost; why_new=dip.holds_all allows for repeats; seam=rebuild_database_from_entries
+    def test_a_protocol_listed_twice_is_stored_once(self) -> None:
+        self.rebuild(catalog=self.catalog([*LISTED, dict(LISTED[0])]))
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute("SELECT COUNT(*), COUNT(DISTINCT id) FROM sittings").fetchone()[:], (3, 3))
+
     # Value: protects=the exclusion record reaches the store with a clean number, in sitting order, and a date that is no real day is
     #   NULL; fails_when=the pages and the release read the hand-edited file again; seam=rebuild_database_from_entries
     def test_a_rebuild_stores_the_exclusion_record(self) -> None:
@@ -133,6 +151,16 @@ class SittingsStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(build.DatabaseRebuildError, "coverage-exclusions.json lists sitting 21/1 twice"):
             self.rebuild(exclusions=[EXCLUSION, {**EXCLUSION, "document_number": "21/1"}])
         self.assertEqual(self.path.read_bytes(), before)
+
+    # Value: protects=every command that reads the record names a sitting listed twice before it starts; fails_when=an offline render
+    #   ends in a traceback, or an online build keeps one of the two rows without a word; seam=coverage_exclusions_readable
+    def test_a_sitting_excluded_twice_is_named_before_the_build_starts(self) -> None:
+        path = self.output / "data" / build.COVERAGE_EXCLUSIONS_FILENAME
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"exclusions": [EXCLUSION, {**EXCLUSION, "document_number": "21/1"}]}), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as printed:
+            self.assertFalse(build.coverage_exclusions_readable(self.output))
+        self.assertIn("lists sitting 21/1 twice", printed.getvalue())
 
     # Value: protects=a page never shows an exclusion the record no longer holds, or misses an edited one; fails_when=an offline render
     #   takes the store's older copy without a word; seam=exclusion_record_gap
@@ -170,6 +198,24 @@ class SittingsStoreTests(unittest.TestCase):
         self.assertEqual([row["document_number"] for row in coverage["excluded"]], ["21/1"])
         rows = {table["name"]: table["rows"] for table in manifest["tables"]}
         self.assertEqual((rows["sittings"], rows["sitting_catalog_stand"], rows["coverage_exclusions"]), (3, 1, 1))
+
+    # Value: protects=an export without DIP's list says so; fails_when=the sittings with a dossier stand in for the list and the Daten
+    #   page reads "813 von 813"; why_new=the count fell back to protocols; seam=export_distribution_data
+    def test_an_export_without_a_catalogue_does_not_claim_a_count(self) -> None:
+        for catalog, count, table, page in (
+            (None, None, "Katalog unbekannt", "Wie viele Protokolle DIP führt, ist für diesen Stand nicht bekannt"),
+            (self.catalog(), 3, "Katalog 3", "1 von 3 Protokollen im Katalog"),
+        ):
+            with self.subTest(catalog=count):
+                self.rebuild(catalog=catalog)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    manifest = build.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
+                self.assertEqual((manifest["coverage"]["catalog_count"], manifest["coverage"]["dossier_count"]), (count, 1))
+                build.validate_manifest(manifest, source="test", recipes=())
+                codebook = next((self.output / "data" / "exports").rglob("DATA.md")).read_text(encoding="utf-8")
+                self.assertIn(table, codebook)
+                self.assertEqual("führt die Tabelle `sittings`" in codebook, count is not None)
+                self.assertIn(page, build.render_daten_datenstand(manifest))
 
     # Value: protects=a store from before the tables is refused until it is built again; fails_when=initialize() adds them empty and
     #   the site says no sitting was left out; seam=require_current_schema

@@ -2071,7 +2071,7 @@
       }
     },
     "sittings": {
-      "meaning": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an. Eine Zeile ohne Gegenstück in protocols ist eine Sitzung, die dieser Datensatz nicht enthält. Leer, wenn der Build die Liste nicht ganz abgerufen hat (dann hat auch sitting_catalog_stand keine Zeile). DIP führt Sitzungen einige Tage im Voraus.",
+      "meaning": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an. Darunter sind Sonderdrucke mit Nummern wie „SDr 1998/01“, meist zu Gedenkstunden; sie zählen zu keiner Wahlperiode und haben nie ein Dossier. Jede andere Zeile ohne Gegenstück in protocols ist eine Sitzung, die dieser Datensatz nicht enthält. Leer, wenn der Build die Liste nicht ganz abgerufen hat (dann hat auch sitting_catalog_stand keine Zeile). DIP führt Sitzungen einige Tage im Voraus.",
       "columns": {
         "id": {
           "meaning": "DIP-Kennung des Plenarprotokolls; bei einer Sitzung mit Dossier gleich protocols.id.",
@@ -2080,8 +2080,8 @@
           "license": "dip"
         },
         "document_number": {
-          "meaning": "Plenarprotokollnummer aus Wahlperiode und Sitzungsnummer, wie DIP sie führt.",
-          "unit": "Protokollnummer als Text, z. B. 21/84 oder 01/1.",
+          "meaning": "Plenarprotokollnummer aus Wahlperiode und Sitzungsnummer, wie DIP sie führt; bei einem Sonderdruck „SDr“ mit Jahr und laufender Nummer.",
+          "unit": "Protokollnummer als Text, z. B. 21/84, 01/1 oder SDr 1998/01.",
           "source": "DIP-Protokolldatensatz, Feld dokumentnummer.",
           "license": "dip"
         },

@@ -1937,16 +1937,18 @@ def persist_seat_counts(
 
 def persist_sitting_catalog(conn: sqlite3.Connection, records: Iterable[Mapping[str, Any]], fetched_at: str | None) -> None:
     """Fill ``sittings`` with DIP's whole list of Plenarprotokolle, as its
-    records give them, and ``sitting_catalog_stand`` with the time of the fetch."""
+    records give them, and ``sitting_catalog_stand`` with the time of the fetch.
+    DIP may repeat a record from one page of its list to the next; it is stored once."""
     if not clean(fetched_at):
         raise ValueError("DIP's list of Plenarprotokolle carries no fetch time")
-    rows = []
+    rows: dict[str | None, tuple[str | None, ...]] = {}
     for record in records:
         if not clean(record.get("id")):
             raise ValueError(f"DIP's list holds a Plenarprotokoll without an id ({record.get('dokumentnummer')!r})")
-        rows.append((clean(record.get("id")), clean(record.get("dokumentnummer")), clean(record.get("datum")),
-                     clean(record.get("titel")), clean((record.get("fundstelle") or {}).get("pdf_url"))))
-    conn.executemany("INSERT INTO sittings(id, document_number, date, title, pdf_url) VALUES (?, ?, ?, ?, ?)", rows)
+        rows[clean(record.get("id"))] = (
+            clean(record.get("id")), clean(record.get("dokumentnummer")), clean(record.get("datum")),
+            clean(record.get("titel")), clean((record.get("fundstelle") or {}).get("pdf_url")))
+    conn.executemany("INSERT INTO sittings(id, document_number, date, title, pdf_url) VALUES (?, ?, ?, ?, ?)", rows.values())
     conn.execute("INSERT INTO sitting_catalog_stand(fetched_at) VALUES (?)", (clean(fetched_at),))
 
 

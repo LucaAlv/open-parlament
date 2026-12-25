@@ -418,11 +418,16 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     return protocols
 
 
-def catalog_payload(protocols: list[dict[str, Any]], *, full_fetched_at: str | None) -> dict[str, Any]:
+def catalog_payload(
+    protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None = None
+) -> dict[str, Any]:
     """The cached catalog file. ``full_fetched_at`` is the last time the whole
-    catalog was fetched; a run that merged cached Wahlperioden keeps it."""
-    now = dip.utc_now()
-    return {"authoritative": True, "fetched_at": now, "full_fetched_at": full_fetched_at or now, "protocols": protocols}
+    catalog was fetched; a run that merged cached Wahlperioden keeps it.
+    ``fetched_at`` is when DIP answered this run, by default now: a build that
+    writes the file at its end hands over the time its store carries."""
+    fetched_at = fetched_at or dip.utc_now()
+    return {"authoritative": True, "fetched_at": fetched_at, "full_fetched_at": full_fetched_at or fetched_at,
+            "protocols": protocols}
 
 
 def fetch_catalog(
@@ -843,7 +848,8 @@ def load_coverage_exclusions(output_dir: Path) -> list[dict[str, Any]]:
     CoverageExclusionsError for a record that is not ``{"exclusions": [...]}``
     with a ``document_number``, a ``reason`` from ``EXCLUSION_REASONS`` and a
     nonblank ``reason_detail`` on every entry (gate step 4: a bare "excluded"
-    says nothing about why a sitting is missing)."""
+    says nothing about why a sitting is missing), or that lists a sitting twice,
+    however it is spelled."""
     path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
     shape = ('it must read {"exclusions": [{"document_number": "21/7", "reason": "<code>", "reason_detail": "<why>", ...}, ...]} '
              f"with reason one of {', '.join(EXCLUSION_REASONS)} (docs/adr/0005-withhold-refused-reden.md)")
@@ -857,10 +863,14 @@ def load_coverage_exclusions(output_dir: Path) -> list[dict[str, Any]]:
     entries = payload.get("exclusions") if isinstance(payload, dict) else None
     if not isinstance(entries, list):
         raise CoverageExclusionsError(f"{path} has no exclusions list; {shape}")
+    seen: set[str] = set()
     for position, entry in enumerate(entries, 1):
         number = entry.get("document_number") if isinstance(entry, dict) else None
         if not isinstance(number, str) or not number.strip():
             raise CoverageExclusionsError(f"{path}: exclusion {position} has no document_number; {shape}")
+        if normalized_document_number(number) in seen:
+            raise CoverageExclusionsError(f"{path} lists sitting {normalized_document_number(number)} twice")
+        seen.add(normalized_document_number(number))
         reason = entry.get("reason")
         if not isinstance(reason, str) or reason not in EXCLUSION_REASONS:
             raise CoverageExclusionsError(f"{path}: exclusion {number} has reason {entry.get('reason')!r}; {shape}")
@@ -5894,8 +5904,13 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
 
 
 def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
+    known = coverage["catalog_count"] is not None
+    expected = (
+        "Wie viele Sitzungen DIP je Wahlperiode nennt, führt die Tabelle `sittings`; Erwerbsvollständigkeit je Wahlperiode: **unbekannt**."
+        if known else "Erwartete Sitzungszahlen und Erwerbsvollständigkeit je Wahlperiode: **unbekannt**."
+    )
     lines = ["", "## Gespeicherte Abdeckung je Wahlperiode", "",
-             "Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. Erwartete Sitzungszahlen und Erwerbsvollständigkeit je Wahlperiode: **unbekannt**. Fehlende Stimmen beweisen keine abstimmungsfreie Sitzung.", ""]
+             f"Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. {expected} Fehlende Stimmen beweisen keine abstimmungsfreie Sitzung.", ""]
     if coverage["wahlperioden"]:
         lines += ["| WP | Sitzungen | Von | Bis | TOPs | Reden | Weitere Beiträge | Abstimmungen | Stimmen |",
                   "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -5904,7 +5919,7 @@ def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
     else:
         lines.append("Leerer Datenbestand: keine gespeicherten Sitzungen oder zuordenbaren Datensätze.")
     bausteine = "; ".join(f"{BAUSTEINE_LABELS[key]} {value}" for key, value in coverage["bausteine"].items()) or "keine"
-    lines += ["", f"Separater Build-Kontext (nicht WP-Abdeckung): Katalog {coverage['catalog_count']}, Dossiers {coverage['dossier_count']}; Bausteine: {_md_cell(bausteine)}.",
+    lines += ["", f"Separater Build-Kontext (nicht WP-Abdeckung): Katalog {coverage['catalog_count'] if known else 'unbekannt'}, Dossiers {coverage['dossier_count']}; Bausteine: {_md_cell(bausteine)}.",
               f"In diesem Snapshot nachgewiesen: {coverage['synthetic_rede_ids']} synthetische Rede-IDs; {coverage['conflicting_votes']} Person/Abstimmung-Paare mit widersprüchlichen Stimmen."]
     return lines + _codebook_withheld(coverage)
 
@@ -6486,7 +6501,7 @@ def _run_export(
         # Counted once, for this table and for the manifest.
         withheld_coverage = _withheld_coverage(dist_conn)
         excluded_coverage = site_store.coverage_exclusions(dist_conn)
-        catalog_count = site_store.listed_sittings(dist_conn).count
+        catalog_count = site_store.listed_protocols(dist_conn)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
@@ -6934,6 +6949,9 @@ def render_daten_datenstand(manifest: dict[str, Any]) -> str:
     coverage_line = (
         f"{pulse_html.format_int(coverage['dossier_count'])} von {pulse_html.format_int(coverage['catalog_count'])} "
         "Protokollen im Katalog als Dossier erfasst"
+    ) if coverage["catalog_count"] is not None else (
+        f"{pulse_html.format_int(coverage['dossier_count'])} als Dossier erfasst. "
+        "Wie viele Protokolle DIP führt, ist für diesen Stand nicht bekannt"
     )
     excluded = coverage.get("excluded") or []
     if excluded:
@@ -12244,6 +12262,7 @@ def render_site(
     bill_slugs: set[str] | None = None,
     authoritative_catalog: bool = False,
     catalog_full_fetched_at: str | None = None,
+    catalog_fetched_at: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
 ) -> Path:
@@ -12311,7 +12330,8 @@ def render_site(
         dip.write_text_atomic(
             catalog_path,
             json.dumps(
-                catalog_payload(protocols, full_fetched_at=catalog_full_fetched_at),
+                catalog_payload(
+                    protocols, full_fetched_at=catalog_full_fetched_at, fetched_at=catalog_fetched_at),
                 ensure_ascii=False,
                 indent=2,
             )
@@ -14166,6 +14186,9 @@ def _build() -> int:
         protocol_wahlperiode = args.protocol_wahlperiode if args.protocol_wahlperiode > 0 else None
         # The whole catalog, whatever narrows the acquisition below.
         protocols, catalog_full_fetched_at = fetch_catalog(client, output_dir)
+        # One time for the store and the cached file: a repersist from the file
+        # then finds the store unchanged.
+        catalog_fetched_at = dip.utc_now()
         dip_request_cache = dip_cache.DipCache.load(
             output_dir, newest_wahlperiode=max(filter(None, map(wahlperiode_of, protocols)), default=None)
         )
@@ -14283,7 +14306,7 @@ def _build() -> int:
         mp_lookup: dict[str, str] = {}
         # One catalog for the staged rebuild's facts and the data pipeline, so the
         # rebuild's facts report is handed over instead of computed twice.
-        catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=dip.utc_now())
+        catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
         try:
             # Step 2: build the selected dossiers. Each one writes its own JSON
@@ -14493,6 +14516,7 @@ def _build() -> int:
         bill_slugs=bill_slugs,
         authoritative_catalog=True,
         catalog_full_fetched_at=catalog_full_fetched_at,
+        catalog_fetched_at=catalog_fetched_at,
         vorgang_cache=vorgang_cache,
         operator=operator,
     )

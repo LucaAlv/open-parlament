@@ -806,7 +806,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(observed[0]["date_from"], "2024-05-15")
         self.assertEqual(observed[1]["date_to"], "2025-05-22")
         self.assertIn("Erwerbsvollständigkeit je Wahlperiode: **unbekannt**", codebook)
-        self.assertIn("Katalog 2, Dossiers 2", codebook)
+        self.assertIn("Katalog unbekannt, Dossiers 2", codebook)
         self.assertIn("Bausteine: Namentliche Abstimmungen erfasst; abgeordnetenwatch-Profile nicht erfasst; MdB-Kader erfasst.", codebook)
         self.assertNotIn("{'", codebook)
         self.assertIn("Aliasauflösung: `canonical_id` verweist auf `persons.id`", codebook)
