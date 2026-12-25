@@ -16,12 +16,19 @@ from ..components.provenance import gap
 from ..markup import Html, Template, href, join, trusted
 
 _BODY = Template(
-    "filters count months no_results",
+    "source filters count months no_results",
     """<p>Jede namentliche Abstimmung der erfassten Sitzungen, neueste zuerst.</p>
-{filters}{count}<div data-archive>{months}{no_results}</div>""",
+{source}{filters}{count}<div data-archive>{months}{no_results}</div>""",
 )
-_FILTERS = Template("filters", '<div class="filters">{filters}</div>')
-_FILTER = Template("buttons note", '<div class="filter">{buttons}<p class="note">{note}</p></div>')
+# Beside the list, not beside the buttons: the rows name Politikfelder without JavaScript and on paper too.
+_SOURCE = Template("", '<p class="note">Das Politikfeld folgt dem DIP-Sachgebiet des Vorgangs, zu dem die Abstimmung gehört.</p>')
+_FILTERS = Template(
+    "filters",
+    """<div class="filters">{filters}</div>
+<noscript><p class="note">Die Filter brauchen JavaScript. Ohne JavaScript stehen hier alle Abstimmungen.</p></noscript>""",
+)
+_FILTER = Template("buttons note", '<div class="filter">{buttons}{note}</div>')
+_NOTE = Template("text", '<p class="note">{text}</p>')
 _NO_RESULTS = Template("gap", "<div data-no-results hidden>{gap}</div>")
 _DETAILS = Template("result facts tags", '<p>{result}</p><p class="note">{facts}</p>{tags}')
 _ABWEICHLER = Template("count", "<b>{count} anders als die Mehrheit der eigenen Fraktion oder Gruppe</b>")
@@ -51,6 +58,7 @@ def page(votes: Sequence[Mapping[str, Any]], newest: shell.Sitting | None) -> Ht
 
 def _body(votes: Sequence[Mapping[str, Any]]) -> Html:
     return _BODY.render(
+        source=_SOURCE.render() if any(tag != politikfelder.UNTAGGED for vote in votes for tag in vote["politikfelder"]) else "",
         filters=_filters(votes),
         count=result_count(len(votes), "Abstimmung", "Abstimmungen", data={"data-archive-count": True, "data-total": len(votes)}),
         months=join(
@@ -78,10 +86,7 @@ def _filters(votes: Sequence[Mapping[str, Any]]) -> Html:
     )
     groups = []
     if felder:
-        groups.append(_filter(
-            "Nach Politikfeld", "data-politikfeld-chip", felder,
-            "Das Politikfeld folgt dem DIP-Sachgebiet des Vorgangs, zu dem die Abstimmung gehört.",
-        ))
+        groups.append(_filter("Nach Politikfeld", "data-politikfeld-chip", felder))
     if fraktionen:
         groups.append(_filter(
             "Nach Fraktion (Ja-Mehrheit)", "data-fraktion-chip", [(name, name) for name in fraktionen],
@@ -91,10 +96,10 @@ def _filters(votes: Sequence[Mapping[str, Any]]) -> Html:
     return _FILTERS.render(filters=join(groups)) if groups else join(())
 
 
-def _filter(label: str, hook: str, options: Sequence[tuple[str, str]], note: str) -> Html:
+def _filter(label: str, hook: str, options: Sequence[tuple[str, str]], note: str = "") -> Html:
     return _FILTER.render(
         buttons=button_row(label, (button(text, pressed=False, data={hook: value}) for value, text in options)),
-        note=note,
+        note=_NOTE.render(text=note) if note else "",
     )
 
 

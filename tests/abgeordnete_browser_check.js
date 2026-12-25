@@ -119,6 +119,14 @@
     former.open = false; await settle();
     assert(rowsOf('[data-former-mp-row]')[0].getClientRects().length > 0, 'print: the closed section prints no rows');
     assert(!counter.checkVisibility(), `print: the count "${counter.textContent.trim()}" is printed`);
+    // The controls stay off the paper, so a line says what the lists were narrowed by.
+    const chosen = document.querySelector('.chosen');
+    assert(!search.checkVisibility(), 'print: the search is printed');
+    assert(!chosen.checkVisibility(), 'print: a choice is printed where nothing is chosen');
+    const party = document.querySelector('[data-party-filter]');
+    party.click(); await query('a');
+    const expected = `Nach Fraktion: ${party.dataset.partyFilter} · Suche: „a“`;
+    assert(chosen.checkVisibility() && chosen.textContent === expected, `print: the choice reads "${chosen.textContent}", expected "${expected}"`);
     if (failures.length) throw new Error(failures.join('\n'));
     return { print: true };
   }

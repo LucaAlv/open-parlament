@@ -1553,6 +1553,13 @@ class OverviewPageTests(unittest.TestCase):
             ("TOP 1", "a) Beratung des Antrags der Abgeordneten Karl Muster, Eva Beispiel, weiterer Abgeordneter und der Fraktion der AfD "
                       "Windkraft im Wald b) Beratung des Antrags der Fraktion der SPD Anderes", 9)])]))
         self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], ["Windkraft im Wald (9)", "Zweiter (4)", "Dritter (2)"])
+        self.assertEqual(page.select("ul.topics")[0].attrs["role"], "list")
+
+    # Value: protects=a row never says that Reden were held on a correction note; fails_when=the note "Berichtigung" the XML prints
+    #   after a sitting, which the parser keeps as the last item's heading, stands as the subject; why_new=21/28 and 19/113; seam=page
+    def test_a_correction_note_is_not_named_as_the_subject(self) -> None:
+        page = Page(overview([sitting("21/28", items=[("Einzelplan 30", "Berichtigung", 19)])]))
+        self.assertEqual(page.select("ul.topics")[0].select("li")[0].text(), "Einzelplan 30 (19)")
 
     # Value: protects=the search finds a sitting by its number and by its date, typed with or without leading zeros; fails_when=a row
     #   carries only one spelling; why_new=new search; seam=none; no_claim=what typing does, see tests/sittings_browser_check.js
@@ -1583,7 +1590,7 @@ class OverviewPageTests(unittest.TestCase):
         page = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
         self.assertEqual([label for _, _, label in self._buttons(page)], ["Alle (1.002)", "21. Wahlperiode (1.001)", "20. Wahlperiode (1)"])
         (count,) = page.select("p[data-sitting-count]")
-        self.assertEqual((count.text(), count.attrs["data-total"]), ("1.002 Sitzungen mit Dossier", "1002"))
+        self.assertEqual(count.text(), "1.002 Sitzungen mit Dossier")
 
     # Value: protects=a page offers no control that cannot narrow it; fails_when=one Wahlperiode gets a lone button, or one Sitzung a search; why_new=demo and small local builds hold one Wahlperiode; seam=none
     def test_a_control_stands_only_where_it_can_narrow_the_list(self) -> None:

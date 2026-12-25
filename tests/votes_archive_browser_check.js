@@ -47,6 +47,26 @@
     assert(start.top < last.bottom, `the fact after the Drucksachen starts ${Math.round(start.top - last.bottom)}px below them`);
   }
 
+  const controls = spd.closest('.filters'), source = [...document.querySelectorAll('main p')].find((item) => item.textContent.includes('DIP-Sachgebiet'));
+  if (options.noscript) {
+    expectRows([true, true, true, true], 'without JavaScript');
+    assert(!controls.checkVisibility(), 'the filters show without JavaScript');
+    assert(source?.checkVisibility(), 'the note on where a Politikfeld comes from is gone without JavaScript');
+    assert([...document.querySelectorAll('noscript p')].some((item) => item.checkVisibility()), 'nothing says that the filters need JavaScript');
+    return { rows: rows.length, noscript: true };
+  }
+  if (options.print) {
+    const chosen = document.querySelector('.chosen');
+    assert(!controls.checkVisibility(), 'the filters are printed');
+    assert(source?.checkVisibility(), 'the note on where a Politikfeld comes from is not printed');
+    assert(!chosen.checkVisibility(), 'a choice is printed where nothing is chosen');
+    spd.click(); verkehr.click();
+    expectRows([true, false, true, false], 'print');
+    const line = chosen.textContent;
+    assert(chosen.checkVisibility() && line.startsWith('Nach Politikfeld: Verkehr · Nach Fraktion (Ja-Mehrheit): SPD. ') && line.includes('Nein-Mehrheit'), `print: the choice reads "${line}"`);
+    return { rows: 2, printed: line.length };
+  }
+
   if (options.preload) {
     // Each known name in the address is pressed on load, an unknown one ignored: Verkehr alone, or Verkehr and Gesundheit.
     const both = options.preload.includes('Gesundheit');

@@ -31,7 +31,7 @@ _FILTERS = Template(
 _GROUP = Template("state heading rows", "<section {state}>{heading}{rows}</section>")
 _NO_RESULTS = Template("gap", "<div data-no-results hidden>{gap}</div>")
 _DETAILS = Template("facts topics source", '<div class="row-facts"><p class="note">{facts}</p>{source}</div>{topics}')
-_TOPICS = Template("topics", '<div class="note"><p>Meiste Reden:</p><ul class="topics">{topics}</ul></div>')
+_TOPICS = Template("topics", '<div class="note"><p>Meiste Reden:</p><ul class="topics" role="list">{topics}</ul></div>')
 _TOPIC = Template("title count", "<li>{title} ({count})</li>")
 _EXCLUDED = Template("reason detail", '<p>{reason}</p><p class="note">{detail}</p>')
 
@@ -78,7 +78,7 @@ def _body(sittings: Sequence[StoredSitting], warnings: Mapping[str, int], lead: 
         filters=_filters({period: len(groups[period]) for period in periods}) if len(sittings) > 1 else "",
         count=result_count(
             len(sittings), "Sitzung mit Dossier", "Sitzungen mit Dossier",
-            data={"data-sitting-count": True, "data-total": len(sittings)}),
+            data={"data-sitting-count": True}),
         excluded=excluded,
         groups=join(
             _GROUP.render(
@@ -176,8 +176,10 @@ def _topics(sitting: StoredSitting) -> Html:
 
 def _topic(item: AgendaItem) -> str:
     """What the item is about: its heading without the procedure it opens with,
-    which the Dossier gives in full."""
-    _, title = listed_label_and_title({"top_id": item.top_id, "heading": item.heading})
+    which the Dossier gives in full. "Berichtigung" is a note the XML prints after
+    the sitting, not a subject."""
+    heading = None if (item.heading or "").strip() == "Berichtigung" else item.heading
+    _, title = listed_label_and_title({"top_id": item.top_id, "heading": heading})
     return short(strip_heading_boilerplate(title), 110)
 
 

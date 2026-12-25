@@ -38,6 +38,21 @@
     time.append(days === 1 ? " (vor 1 Tag)" : ` (vor ${days.toLocaleString("de-DE")} Tagen)`);
   });
 
+  /* The controls stay off the paper, so a line that only print shows says what
+     a list is narrowed by. */
+  const chosenLine = (count) => {
+    const line = document.createElement("p");
+    line.className = "note chosen";
+    line.hidden = true;
+    count.before(line);
+    return (choices) => {
+      line.textContent = choices.join(" · ");
+      line.hidden = !choices.length;
+    };
+  };
+  const choice = (button, value) => `${button.closest("fieldset").querySelector("legend").textContent}: ${value}`;
+  const searched = (field) => (field.value.trim() ? [`Suche: „${field.value.trim()}“`] : []);
+
   /* Vote filters (votes/index.html). A row shows when one of the pressed
      Politikfelder is its own and one of the pressed Fraktionen backed the
      Vorlage: with a Ja majority, or on an inverted vote "für den Antrag".
@@ -54,6 +69,7 @@
     const none = archive.querySelector("[data-no-results]");
     const count = document.querySelector("[data-archive-count]");
     const all = count?.textContent;
+    const printChoice = count && chosenLine(count);
     const pressed = (chip) => chip.getAttribute("aria-pressed") === "true";
     const press = (chip, on) => chip.setAttribute("aria-pressed", String(on));
     const apply = () => {
@@ -74,6 +90,12 @@
       count.textContent = chips.some(pressed)
         ? `${shown.toLocaleString("de-DE")} von ${Number(count.dataset.total).toLocaleString("de-DE")} Abstimmungen`
         : all;
+      printChoice(["politikfeldChip", "fraktionChip"].filter((key) => chosen[key].length).map((key) => {
+        const own = chips.filter((chip) => key in chip.dataset && pressed(chip));
+        // What a Ja-Mehrheit means on an inverted vote stands beside the buttons.
+        const note = own[0].closest(".filter").querySelector(".note");
+        return choice(own[0], own.map((chip) => chip.textContent).join(", ")) + (note ? `. ${note.textContent}` : "");
+      }));
     };
     chips.forEach((chip) => chip.addEventListener("click", () => { press(chip, !pressed(chip)); apply(); }));
     const asked = new URLSearchParams(window.location.search).getAll("politikfeld");
@@ -89,6 +111,7 @@
     const former = people.querySelector("[data-former-mps]");
     const none = people.querySelector("[data-no-results]");
     const count = document.querySelector("[data-mp-count]");
+    const printChoice = chosenLine(count);
     // Accents and ß are not needed to find a name: "Dagdelen" finds "Dağdelen", "Drossmann" "Droßmann".
     const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
     // Who spoke without being an MdB has no Fraktion here, so only the search narrows that list.
@@ -122,6 +145,8 @@
         former.open = openedHere = false;
       }
       none.hidden = !filtering || lists.some((list) => list.shown);
+      const pressed = parties.find((button) => party && button.dataset.partyFilter === party);
+      printChoice([...(pressed ? [choice(pressed, party)] : []), ...searched(search)]);
       recount();
     };
     former?.addEventListener("toggle", () => {
@@ -149,6 +174,14 @@
     const none = sittings.querySelector("[data-no-results]");
     const count = document.querySelector("[data-sitting-count]");
     const all = count.textContent;
+    const printChoice = chosenLine(count);
+    // "2.6.2026" is not a hit in "12.6.2026": a number is found from its first digit on.
+    const holds = (text, query) => {
+      for (let at = text.indexOf(query); at >= 0; at = text.indexOf(query, at + 1)) {
+        if (!/^\d/.test(query) || !/\d/.test(text.charAt(at - 1))) return true;
+      }
+      return false;
+    };
     let period = "";
     const apply = () => {
       const query = sittingSearch.value.trim().toLowerCase();
@@ -156,7 +189,7 @@
       groups.forEach(({ group, period: own, rows }) => {
         let left = 0;
         rows.forEach((row) => {
-          row.hidden = !((!period || own === period) && row.dataset.sitting.toLowerCase().includes(query));
+          row.hidden = !((!period || own === period) && holds(row.dataset.sitting.toLowerCase(), query));
           if (!row.hidden) left += 1;
         });
         group.hidden = !left;
@@ -164,6 +197,8 @@
       });
       none.hidden = shown > 0;
       buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.wahlperiodeButton === period)));
+      const active = buttons.find((button) => period && button.dataset.wahlperiodeButton === period);
+      printChoice([...(active ? [choice(active, active.textContent.replace(/ \(.*\)$/, ""))] : []), ...searched(sittingSearch)]);
       count.textContent = query || period ? `${shown.toLocaleString("de-DE")} von ${all}` : all;
     };
     const choose = (value) => {

@@ -87,6 +87,12 @@
     equal(excluded.map((row) => row.checkVisibility() && row.getBoundingClientRect().height > 0), [true, true], 'excluded rows printed while closed');
     equal(filters.checkVisibility(), false, 'the controls are printed');
     equal(visibleRows().length, ROWS[opts.active], 'rows in print');
+    const chosen = document.querySelector('.chosen');
+    equal([chosen.checkVisibility(), text(chosen)], [true, `Nach Wahlperiode: ${opts.active}. Wahlperiode`], 'the printed choice');
+    search.value = '20/9'; search.dispatchEvent(new Event('input', { bubbles: true }));
+    equal(text(chosen), `Nach Wahlperiode: ${opts.active}. Wahlperiode · Suche: „20/9“`, 'the printed choice with a search');
+    search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); button('').click();
+    equal(chosen.checkVisibility(), false, 'a choice is printed where nothing is chosen');
     return { excluded: excluded.length };
   }
 
@@ -118,7 +124,7 @@
     const type = (value) => { search.value = value; search.dispatchEvent(new Event('input', { bubbles: true })); };
     const numbers = () => visibleRows().map((row) => /^\d+\/\d+|^ohne Nummer/.exec(row.dataset.sitting)[0]);
     for (const [query, expected] of [
-      ['21/1', ['21/12', '21/11', '21/10']], [' 20/9 ', ['20/9']], ['12.06.2026', ['21/12']], ['2.6.2026', ['21/12', '21/10']],
+      ['21/1', ['21/12', '21/11', '21/10']], [' 20/9 ', ['20/9']], ['12.06.2026', ['21/12']], ['2.6.2026', ['21/10']], ['06.2026', ['21/12', '21/11', '21/10']],
       ['02.06.', ['21/10']], ['2024', ['20/9', '20/8']], ['OHNE', ['ohne Nummer']], ['99/1', []],
     ]) {
       type(query);

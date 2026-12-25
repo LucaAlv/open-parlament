@@ -109,7 +109,10 @@ class FilterTests(unittest.TestCase):
         self.assertIn("Jede namentliche Abstimmung der erfassten Sitzungen, neueste zuerst.", page.text())
         feld, fraktion = [group.text() for group in page.select(".filter")]
         self.assertIn("Nach Politikfeld", feld)
-        self.assertIn("DIP-Sachgebiet des Vorgangs", feld)
+        # Outside the filters, which are gone without JavaScript and in print, while the rows keep their Politikfelder.
+        self.assertNotIn("DIP-Sachgebiet", feld)
+        self.assertIn("DIP-Sachgebiet des Vorgangs", page.text())
+        self.assertNotIn("DIP-Sachgebiet", render(row(politikfelder=["untagged"], fraction_positions={"SPD": "yes"})).text())
         self.assertIn("Nach Fraktion (Ja-Mehrheit)", fraktion)
         self.assertIn("Bei Ablehnungsempfehlungen zählt stattdessen die Nein-Mehrheit als Unterstützung des Antrags.", fraktion)
 

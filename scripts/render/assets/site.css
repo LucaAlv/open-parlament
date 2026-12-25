@@ -583,6 +583,8 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .filter .note { max-width: var(--measure); }
 /* Without the script a filter does nothing. The script in the page's head sets the mark. */
 :root:not([data-js]) .filters { display: none; }
+/* What a list is narrowed by, in words. On screen the controls show it. */
+.chosen { display: none; }
 
 /* Markup of features.votes, which the dossier and puls.html also call and style
    themselves. It goes when the last of them moves here: the result (the word
@@ -624,6 +626,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 @media print {
   .fold::details-content { content-visibility: visible; block-size: auto; }
   .filters { display: none; }
+  .chosen:not([hidden]) { display: block; }
   /* It counts what the screen shows, without the closed group. */
   [data-mp-count] { display: none; }
 }

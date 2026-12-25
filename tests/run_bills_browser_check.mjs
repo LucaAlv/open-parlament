@@ -532,6 +532,15 @@ async function main() {
         await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' + query }); await loaded;
         console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${JSON.stringify(options)})`))}`);
       }
+      for (const [name, disabled, media] of [['without JavaScript', true, ''], ['print', false, 'print']]) {
+        await ws.call('Emulation.setScriptExecutionDisabled', { value: disabled });
+        await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        const loaded = ws.waitEvent('Page.loadEventFired');
+        await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' }); await loaded;
+        const step = JSON.stringify(disabled ? { noscript: true } : { print: true });
+        console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${step})`))}`);
+        await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+      }
     }
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
