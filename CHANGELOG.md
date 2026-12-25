@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.48.0] - 2026-12-25
+
+In 55 sittings, 1,228 speeches now stand under the debate they were given in. The official XML puts several debates into one agenda item there, mostly on budget days, or gives a debate the name of another item. Whole days of the budgets for 2014 and 2015 were counted as one debate on the budget bill, and a vote on a mission of the Bundeswehr stood under the health budget. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **Each of these debates has its own agenda item.** 87 debates are cut out of an item that held several, and 22 items get their right name. There are 8,395 agenda items now (8,309 before). 435 of them have no heading (389 before), because the XML prints none for the separate debates of a budget day.
+- **The pages of five budget laws list more speeches:** 168 instead of 14 for 2014, 193 instead of 129 for 2015, 175 instead of 90 for 2016, 75 instead of 64 for 2017 and 94 instead of 79 for 2018. The pages of all budget laws are still incomplete, because 341 other budget debates are not linked to their law yet.
+- **Four more roll-call votes have their agenda item,** 713 of 742 (709 before). The vote of 10 April 2014 on the mission in the Central African Republic stands under that debate and no longer under the health budget.
+- **2,450 more links lead from an agenda item to a Drucksache,** 60,643 instead of 58,193. Most are the papers of a budget bill, which now stand under each debate on it. Twelve items without a speech now also name the bills and motions they were about. A debate of 25 June 2014 no longer lists the three papers of the one before it.
+
+### Changed
+
+- **A debate on the budget of one ministry counts under the policy fields of that ministry.** Where DIP links the budget bill to the debate, it had counted under economy and finance. This moves 60 debates with 1,194 speeches between 2022 and 2026: economy and finance goes from 34.5 to 29.8 percent of the text of all speeches in 2024, from 36.4 to 26.1 in 2025 and from 34.5 to 28.7 in 2026.
+- **Policy fields also move in 2014 and 2015,** the years with the most debates under a wrong item. In 2014, economy and finance goes from 33.6 to 25.7 percent, social policy from 21.9 to 25.1, foreign policy from 29.4 to 24.9 and health from 4.1 to 5.6. In 2015, economy and finance goes from 33.5 to 30.1, and speeches without a policy field from 3.9 to 1.8. The table with the reasons is in `docs/plans/split-sections.md`.
+- **The "longest debate" of five weeks is shorter,** because a whole budget day had been counted as one debate: 192,061 characters instead of 474,087 in the last week of November 2014, for example. The closest vote and the vote with the most dissenters are now given for three weeks that had none.
+
+An offline rebuild of an existing store needs twelve answers from DIP that no earlier version asked for, so run an online update first.
+
 ## [0.49.47.0] - 2026-12-25
 
 The roll-call vote of 11 June 2021 on the epidemic situation now stands under its agenda item, with the right paper. The page of sitting 19/234 listed it at the end before, as a vote without an agenda item. Three agenda items of other sittings get the policy fields they lacked. Speeches, vote results and the pages of members do not change.
