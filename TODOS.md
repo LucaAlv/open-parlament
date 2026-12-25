@@ -2258,16 +2258,12 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Placeholder Redner ids put one speaker on two Personenseiten
 
-**Done 2026-12-25:** the 21 government members, Bundesrat members and guests are joined (`docs/plans/person-matching/report.md`, part (c)). Left: Peter Altmaier's Rede 19/2 `ID19205800`, printed with an empty Redner-ID, is a second person and page. No correction list can name an occurrence without an id. The text below predates this.
+**What:** The 14 and 8 MdBs (2026-11-25 and 2026-12-23) and the 21 government members, Bundesrat members and guests (2026-12-25) are joined; see Completed. Left: Peter Altmaier's Rede 19/2 `ID19205800`, printed with an empty Redner-ID, is a second person with a page of its own. No list in `scripts/person_corrections.json` can name a Rede without an id. A list keyed by sitting and `rede_id` would do it. Three more Reden are printed with an empty id (18/46 `ID1804617400`, 18/76 `ID1807611000`, 18/104 `ID1810402200`).
 
-**What:** (2026-11-25, v0.46.53.0: 14 MdBs, Dahmen among them, are joined by a reviewed `same_person` entry, see `docs/source-errors.md` E15. 2026-12-23: the 8 MdBs with a provisional id that were still open, Träger and Warken among them, are joined too, `docs/plans/split-mdbs/report.md`; the MdB part is done. The government members, Bundesrat members and guests are open and can use one once the owner decides on government roles; the figures below predate both.) (2026-12-23: checked and written down, not applied. All 813 XML files print 21 such persons under two or three Redner-IDs, on 44 pages; Altmaier has a second page from a Rede with an empty id. `docs/plans/person-matching/report.md` has the evidence per name, `proposed-joins.json` beside it the entries to paste. Left to do: the owner's decision, a second reading, then a replay.) (Re-measured 2026-11-12 on the fresh 718-sitting store: 93 placeholder records, 89 with Reden; Dahmen 7/37 and Giffey 34 unchanged. The other per-person figures below predate #141.) 98 `mps` records have an `xml:99999…` key, a placeholder-looking Redner id in the Bundestag XML. 86 of them are a person of their own although the same name also has another person, holding 463 Reden and 1,423 other Beiträge. Examples: Svenja Schulze (48 Reden, 262 Beiträge), Dr. Franziska Giffey (34, 119), Klara Geywitz (27, 157), Dr. Janosch Dahmen (7 Reden under `999990105`, 37 on his main page). Measured 2026-11-05 on e7b06f3: the same in a store-less build and an upgraded store, and E4 does not touch it. Since 2026-11-07 the records `xml:999990108`, `xml:999990124`, `xml:999990127`, `xml:999990134` and `xml:999990141` are gone (`docs/source-errors.md` E7, C8). So for Widmann-Mauz, Kramme and Ferlemann this decision was taken ahead of it: their Staatssekretär units are on their main pages, because no record could stay on an id shared with someone else. Object here if that is wrong for them.
+**Why:** He is the only person with two rows in `person_overview`, and the page of his other Reden lacks this one.
 
-**Why:** A reader sees part of a person's Reden on each page, so a page's Reden count is short. This has not been checked against the intent: a comment in `derive.py` reads one such id (`999990013`) as an explicit government role, so the split may be deliberate for some of them, though not obviously for Dahmen, who held no government post. Decide that first, then report the moved person counts and pages old/new.
-
-**Context:** The name matching behind these counts ignores titles and anything after the first comma. Registry territory: needs a registry reviewer.
-
-**Effort:** M
-**Priority:** P2
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Roster duplicates: what the build and its code review leave open
@@ -3973,6 +3969,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, 2026-12-25 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id stays open.
 - "Owner decisions of 2026-11-23" (seven decisions for the first release): built by 2026-11-30, but for what is named at the end. Kurzinterventionen, Erwiderungen, Erklärungen and Reden zu Protokoll are Beiträge (v0.46.49.0), paragraph breaks and WP 18 block quotes are kept (v0.46.50.0), the `facts` tables left the export (v0.46.60.0). The clinic packet was never sent (ADR 0003, amendment 2026-12-14). Still open in entries of their own: "Keep the raw vote pages and DIP sitting records" (after the release), item 7 of "E4 /gstack-review: deferred findings", and a sentence in `LICENSE-DATA.md` ("Surface cuts").
 - "protocol_text: what the /ship review of 2026-12-09 leaves open": both items, 2026-12-09.
 - "Store gate checks 8 and 10: edges the gate-leftovers review left": all nine items, 2026-12-08 and 2026-12-09.
