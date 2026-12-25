@@ -438,3 +438,11 @@ A list of places where an official source file says something wrong or files con
 - **Source:** DIP's Aktivitäten for Plenarprotokoll 18/54, Dr. Peter Tauber (CDU/CSU): an Erwiderung (Aktivität 376657) at p. 4911B, where the XML prints his Rede `ID1805401600` (4912B), and a Rede (Aktivität 376655) at p. 4915B, where it prints his Erwiderung `ID1805401800`.
 - **What looks wrong:** the two Aktivitäten are typed the other way round. Vizepräsidentin Roth calls him in as „Nächster Redner in der Debatte“, and the turn is a full Rede of 13,213 characters. The later turn of 1,144 characters answers Höhn's Kurzintervention on that Rede, after which the chair calls the next Kurzintervention.
 - **Effect on open-parlament:** none on the figures. The rules already store a Rede and an Erwiderung, and an entry in `scripts/reviewed_units.json` records each one (`rede` for `ID1805401600`, `erwiderung` for `ID1805401800`). The `rede` entry takes the Rede off the guard's list, which had made it a release blocker: check 7 of the store gate (`scripts/validate_store_gate.py`) and a tagged export (`build_site.refuse_release_with_unlisted_dip_typed_reden`) refuse an unlisted row. C9 does not cover it: there DIP types one turn and omits another, here it swaps two.
+
+### C11. 21/9156: DIP's full text was still the advance copy
+
+- **Status:** candidate. The PDF was read on 2026-12-25; the DIP text is the one fetched by the online build after 2026-11-12, and DIP was not asked again.
+- **Source:** DIP `/drucksache-text`, id 292374 (Entschließungsantrag 21/9156, "aktualisiert" 2026-11-12T10:05:51+01:00).
+- **What looks wrong:** the text carries the note "Vorabfassung – wird durch die lektorierte Fassung ersetzt". The PDF at `https://dserver.bundestag.de/btd/21/091/2109156.pdf` is the edited edition and differs in more than twelve places of the demands, for example "Investitionsprogramm Kita" for "Investitionsprogramm-Kita".
+- **To check:** whether DIP has replaced its text since. If so, there is nothing to report.
+- **Effect on open-parlament:** the vote on it (1039) quotes no demands, because the quote would not be the official wording (`antrag_text.WITHHELD_QUOTES`).

@@ -367,6 +367,16 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(answer(cache(texte={})).state, "not_fetched")
         self.assertEqual(answer(cache(texte={"D1": {"text": "Nur Feststellungen."}})).state, "no_passage")
 
+    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
+    def test_a_quote_the_pdf_disproves_is_withheld(self) -> None:
+        for number in ("21/7020", "21/9156"):
+            with self.subTest(number):
+                known = cache(nummern={number: [drucksache(number=number, typ="Entschließungsantrag")]})
+                context = politikfelder.report_vote_vorgaenge(report(), known)["12345"]
+                result = antrag_text.vote_passages({"document_numbers": [number]}, context, known, wahlperiode="21")
+                [passage] = result.by_vorgang["vorgang-1"]
+                self.assertEqual((passage.number, passage.forderung, passage.state, result.state), (number, None, "no_passage", "no_passage"))
+
     # Value: protects=a reprint of one number resolves to its latest record; fails_when=persist order picks the record; why_new=antrag_text is new; seam=none
     def test_a_reprint_resolves_to_the_latest_record(self) -> None:
         records = [drucksache(drucksache_id="D0", datum="2024-01-09"), drucksache()]
