@@ -6131,7 +6131,7 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
     links the rule change added, those a heading the parser had missed added
-    (docs/source-errors.md, E23), those a split section added (E24), those
+    (docs/source-errors.md, E23), those a split section added (E25), those
     reviewed for sittings added later and
     those reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
@@ -6143,7 +6143,7 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
     added = sum(1 for entry in entries if entry.source == "plan vote-pr-c")
     causes = (("source-errors E23", "die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken"),
-              ("source-errors E24", "Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt"))
+              ("source-errors E25", "Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt"))
     ruled = sum(by_pattern.values())
     patterns = ", ".join(f"{pattern} {count}" for pattern, count in sorted(by_pattern.items()))
     text = (f"Vor der Veröffentlichung wurden {len(sheet)} Verknüpfungen einer Stichprobe einzeln gegen Protokoll und DIP "

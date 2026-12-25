@@ -2340,7 +2340,7 @@ CHAIR_CALL = re.compile(r"(?:Liebe Kolleginnen und Kollegen, )?(?:ich rufe|wir k
 
 def split_sections(root: ET.Element, entries: list[dict[str, str]], sitting: str, created: set[str]) -> None:
     """Give each debate of a ``<tagesordnungspunkt>`` that holds several an item of its own
-    (docs/source-errors.md E24), by the sitting's ``section`` entries
+    (docs/source-errors.md E25), by the sitting's ``section`` entries
     (``scripts/reviewed_units.json``): 18/30 files the budget debates of two ministries and
     the EUFOR RCA debate under "Einzelplan 15".
 

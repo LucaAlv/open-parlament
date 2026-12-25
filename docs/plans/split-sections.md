@@ -1,6 +1,6 @@
 # Sections of the XML that hold several debates
 
-Read 2026-12-24 and 2026-12-25 on the 813 XML files of the reference store. The error is E24 in `docs/source-errors.md`; the borders are the `section` entries of `scripts/reviewed_units.json`, and `validate_dip_protocol.split_sections` applies them.
+Read 2026-12-24 and 2026-12-25 on the 813 XML files of the reference store. The error is E25 in `docs/source-errors.md`; the borders are the `section` entries of `scripts/reviewed_units.json`, and `validate_dip_protocol.split_sections` applies them.
 
 ## Why a reviewed list and not a rule
 

@@ -128,7 +128,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
                          {("right", "-"): 418, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
         self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
-                                                                    "source-errors E23": 2, "source-errors E24": 4})
+                                                                    "source-errors E23": 2, "source-errors E25": 4})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -465,11 +465,11 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
         self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
-    # Value: protects=DATA.md gives the links a split section made (18/212, vote 450) their own cause; fails_when=they count as links of restored headings or of later sittings; why_new=docs/source-errors.md E24; seam=none
+    # Value: protects=DATA.md gives the links a split section made (18/212, vote 450) their own cause; fails_when=they count as links of restored headings or of later sittings; why_new=docs/source-errors.md E25; seam=none
     def test_the_paragraph_names_the_links_of_split_sections_apart(self) -> None:
         import build_site as b
 
-        split = [raw(source="source-errors E24", reviewer="Claude Opus 5.6 (one reader, 2026-12-25)")]
+        split = [raw(source="source-errors E25", reviewer="Claude Opus 5.6 (one reader, 2026-12-25)")]
         text = b.vote_link_review_paragraph(reviewed.check({"entries": split}))
         self.assertIn("Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt, wurde "
                       "1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
