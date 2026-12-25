@@ -2536,7 +2536,9 @@ _HEADING_ENUMERATION = re.compile(r"^(?:\d{1,3}\s*[a-z]?\)|\d{1,3}(?=\s)|[a-z]\)
 # against the whole heading lets an unanchored rule (the Gesetzentwurf rule
 # below) skip past the first sub-item and pick up the second one's topic
 # instead, silently dropping the first. Bound matching to what precedes this.
-_HEADING_SUB_ITEM = re.compile(r"\s[a-z]\)\s")
+# A bracket is matched whole first, because the letter in "(Artikel 91 b)"
+# starts no sub-item.
+_HEADING_SUB_ITEM = re.compile(r"\([^()]*\)|(?P<sub_item>\s[a-z]\)\s)")
 
 _HEADING_OPENERS: tuple[re.Pattern[str], ...] = (
     # "Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines
@@ -2581,7 +2583,7 @@ def strip_heading_boilerplate(heading: Any) -> str:
         if shorter == text:
             break
         text = shorter
-    boundary = _HEADING_SUB_ITEM.search(text)
+    boundary = next((match for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]), None)
     first_item = text[: boundary.start()] if boundary else text
     for index, rule in enumerate(_HEADING_OPENERS):
         match = rule.match(first_item)

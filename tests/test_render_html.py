@@ -1959,6 +1959,18 @@ class AgendaTopicTests(unittest.TestCase):
             "Rente mit 63 sofort abschaffen",
         )
 
+    # Value: protects=a title is not cut at a letter inside brackets; fails_when="(Artikel 91 b)" is read as the start of sub-item b), so
+    #   18/58 names an article that does not exist, or a sub-item after "§ 45" is no longer found; why_new=18/58 and 21/96; seam=none
+    def test_a_letter_inside_brackets_starts_no_sub_item(self) -> None:
+        opener = "a) Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines "
+        for heading, expected in (
+            ("… Gesetzes zur Änderung des Grundgesetzes (Artikel 91 b) b) Beratung des Antrags der Fraktion DIE LINKE Anderes",
+             "… Gesetzes zur Änderung des Grundgesetzes (Artikel 91 b)"),
+            ("Gesetzes zur Neufassung des § 45 b) Beratung des Antrags der Fraktion der SPD Anderes", "Gesetz zur Neufassung des § 45"),
+            ("Gesetzes zur Reform (Reformgesetz) b) Beratung des Antrags der Fraktion der SPD Anderes", "Gesetz zur Reform (Reformgesetz)"),
+        ):
+            with self.subTest(heading):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(opener + heading), expected)
 
 
 class PartyColorTests(unittest.TestCase):
