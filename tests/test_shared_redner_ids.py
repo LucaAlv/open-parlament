@@ -136,6 +136,62 @@ SPLIT_MDBS = [
 ]
 
 
+#: Office holders the XML prints under two or three Redner-IDs, a literal of its own
+#: so that a dropped or reordered entry fails: (name, DIP record the entry names or
+#: None, [(Redner-ID, Fraktion, role)...]), as the sources print them. An id of the
+#: MdB-Stammdaten stands first; Schwesig, Wanka, Pegel, Backhaus, Dreyer and
+#: Fritsche have none. Second reading 2026-12-25 (docs/plans/person-matching/report.md).
+VERTEIDIGUNG = "Bundesministerin der Verteidigung"
+OFFICE_HOLDERS = [
+    ("Heiko Maas", None, [("11004809", None, "Bundesminister des Auswärtigen"),
+                          ("999990001", None, "Bundesminister der Justiz und für Verbraucherschutz")]),
+    ("Olaf Scholz", None, [("11003231", None, "Bundeskanzler"), ("999990062", None, "Erster Bürgermeister (Hamburg)"),
+                           ("999990073", None, "Bundesminister der Finanzen")]),
+    ("Dr. Günter Krings", None, [("11003574", "CDU/CSU", None),
+                                 ("999990112", None, "Parl. Staatssekretär beim Bundesminister des Innern")]),
+    ("Julia Klöckner", None, [("11003566", "CDU/CSU", None),
+                              ("999990072", None, "Bundesministerin für Ernährung und Landwirtschaft")]),
+    ("Svenja Schulze", None, [("11005217", "SPD", None),
+                              ("999990074", None, "Bundesministerin für Umwelt, Naturschutz und nukleare Sicherheit")]),
+    ("Boris Pistorius", ("7650", "Bundesmin., Bundesministerium der Verteidigung"),
+     [("11005543", None, "Bundesminister der Verteidigung"), ("999990093", None, "Bundesminister der Verteidigung"),
+      ("999990038", None, "Minister (Niedersachsen)")]),
+    ("Nancy Faeser", None, [("11005452", "SPD", None),
+                            ("999990119", None, "Bundesministerin des Innern und für Heimat")]),
+    ("Manuela Schwesig", ("1959", "MdBR (Ministerpräsidentin), Mecklenburg-Vorpommern"),
+     [("999990099", None, "Ministerpräsidentin (Mecklenburg-Vorpommern)"),
+      ("999990002", None, "Bundesministerin für Familie, Senioren, Frauen und Jugend")]),
+    ("Dr. Johanna Wanka", ("1457", "Bundesmin., Bundesministerium für Bildung und Forschung"),
+     [("999990030", None, "Bundesministerin für Bildung und Forschung"),
+      ("999990003", None, "Bundesministerin für Bildung und Forschung")]),
+    ("Horst Seehofer", ("6988", "Bundesmin., Bundesministerium des Innern, für Bau und Heimat"),
+     [("11002140", None, "Bundesminister des Innern, für Bau und Heimat"),
+      ("999990075", None, "Bundesminister des Innern, für Bau und Heimat")]),
+    ("Dr. Volker Wissing", ("7517", "Bundesmin., Bundesministerium für Digitales und Verkehr"),
+     [("11003702", None, "Bundesminister für Digitales und Verkehr"),
+      ("999990079", None, "Staatsminister (Rheinland-Pfalz)")]),
+    ("Dr. Ralf Brauksiepe", None, [("11003055", "CDU/CSU", None),
+                                   ("999990116", None, "Parl. Staatssekretär bei der " + VERTEIDIGUNG)]),
+    ("Annegret Kramp-Karrenbauer", ("7118", "Bundesmin., Bundesministerium der Verteidigung"),
+     [("11003023", None, VERTEIDIGUNG), ("999990083", None, VERTEIDIGUNG)]),
+    ("Michael Müller", None, [("11005161", "SPD", None), ("999990106", None, "Regierender Bürgermeister (Berlin)")]),
+    ("Dr. Hans-Peter Bartels", ("1882", "Wehrbeauftr. d. Dt. Bundestages"),
+     [("11003031", "SPD", None), ("999990006", None, "Wehrbeauftragter des Deutschen Bundestages")]),
+    ("Bodo Ramelow", ("8174", "Bundestagsvizepräs."),
+     [("11003824", "Die Linke", None), ("999990081", None, "Ministerpräsident (Thüringen)")]),
+    ("Christian Pegel", ("7788", "Stellv. MdBR (Minister für Inneres, Bau und Digitalisierung), Mecklenburg-Vorpommern"),
+     [("999990145", None, "Minister (Mecklenburg-Vorpommern)"), ("999990059", None, "Minister (Mecklenburg-Vorpommern)")]),
+    ("Dr. Till Backhaus", ("7668", "Stellv. MdBR (Minister für Klimaschutz, Landwirtschaft, ländliche Räume und Umwelt), "
+                                   "Mecklenburg-Vorpommern"),
+     [("999990060", None, "Minister (Mecklenburg-Vorpommern)"), ("999990098", None, "Minister (Mecklenburg-Vorpommern)")]),
+    ("Malu Dreyer", ("1451", "MdBR (Ministerpräsidentin), Rheinland-Pfalz"),
+     # As Präsidentin des Bundesrates in 18/223: an Ansprache, which has no Sprechrolle.
+     [("999950000", None, None), ("999990102", None, "Ministerpräsidentin (Rheinland-Pfalz)")]),
+    ("Klaus-Dieter Fritsche", ("1801", "Staatssekr., Bundeskanzleramt"),
+     [("999990013", None, "Staatssekretär im Bundeskanzleramt"), ("999990101", None, "Staatssekretär im Bundeskanzleramt")]),
+]
+
+
 def mandate_owners(conn, names):
     """``registry.mandate_owners`` over the store's current records, for the given
     MdB-Stammdaten ids and names."""
@@ -263,6 +319,33 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(owners, {mdb_id: self.person_of_identity(conn, f"dip:{dip_id}" if dip_id else f"xml:{mdb_id}")
                                   for _, _, dip_id, mdb_id, *_ in SPLIT_MDBS})
 
+    # Value: protects=each office holder is one person across the Redner-IDs of their offices and their DIP record, and every record keeps its printed id; fails_when=a same_person entry is dropped or misses an id; why_new=Scholz and Pistorius stood on three persons, Maas and 17 others on two, so every count per person was split; seam=none
+    def test_the_shipped_entries_give_each_office_holder_one_person(self):
+        roster = [(dip[0], f"{name}, {dip[1]}", None) for name, dip, _ in OFFICE_HOLDERS if dip]
+        speakers = [(redner_id, name, fraktion, role) for name, _, printed in OFFICE_HOLDERS for redner_id, fraktion, role in printed]
+        conn = self.build(speakers=speakers, roster=roster)
+        self.assertEqual(self.grouping(conn), {
+            frozenset({*([f"dip:{dip[0]}"] if dip else []), *(f"xml:{redner_id}" for redner_id, *_ in printed)})
+            for _, dip, printed in OFFICE_HOLDERS})
+        self.assertEqual({row[0] for row in conn.execute("SELECT xml_redner_id FROM mps") if row[0]}, {entry[0] for entry in speakers})
+
+    # Value: protects=Lösekrug-Möller's units under the shared 999990109 join her own Redner-ID and DIP record, apart from Ostermann's; fails_when=the partition is dropped, or either name leads to the other's id; why_new=she stood on two persons, and a same_person entry may not name a shared id; seam=none
+    def test_loesekrug_moellers_units_under_the_shared_id_are_on_her_own_person(self):
+        role = "Parl. Staatssekretärin bei der Bundesministerin für Arbeit und Soziales"
+        conn = self.build(
+            speakers=[("11003482", "Gabriele Lösekrug-Möller", "SPD", None), ("999990109", "Gabriele Lösekrug-Möller", None, role),
+                      ("999990109", "Tim Ostermann", "CDU/CSU", None)],
+            roster=[("1733", "Gabriele Lösekrug-Möller, Parl. Staatssekr., Bundesministerium für Arbeit und Soziales", None)])
+        self.assertEqual(self.grouping(conn), {frozenset({"xml:11003482", "dip:1733"}), frozenset({"xml:11004367"})})
+
+    # Value: protects=Mende's Reden, printed under Föhr's 11005304, sit on the person who holds Mende's Mandat; fails_when=his own id leaves the partition, or Föhr loses his; why_new=his page said "Nicht zugeordnet", because no record of his held the number the MdB-Stammdaten give him; seam=none
+    def test_mende_printed_under_foehrs_id_has_his_own_mandat(self):
+        conn = self.build(speakers=[("11005304", "Alexander Föhr", "CDU/CSU", None), ("11005304", "Dirk-Ulrich Mende", "SPD", None)])
+        foehr, mende = (self.person_of(conn, f"occ-{name}") for name in ("Alexander Föhr-0", "Dirk-Ulrich Mende-1"))
+        self.assertNotEqual(foehr, mende)
+        self.assertEqual(mandate_owners(conn, {"11005303": ["Dirk-Ulrich Mende"], "11005304": ["Alexander Föhr"]}),
+                         {"11005303": mende, "11005304": foehr})
+
     # Value: protects=Friemann-Jennert's Rede under the shared 999990108 sits on the person that holds her Mandat, apart from Kramme; fails_when=her entry is dropped or joins the shared id's other speaker; why_new=her id partition names only her DIP id; seam=none
     def test_friemann_jennerts_rede_under_the_shared_id_is_on_the_person_with_her_mandat(self):
         conn = self.build(speakers=SPEAKERS[:2], roster=ROSTER[:1])
@@ -270,12 +353,15 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         self.assertNotEqual(kramme, jennert)
         self.assertEqual(mandate_owners(conn, {"11004967": ["Maika Friemann-Jennert"]}), {"11004967": jennert})
 
-    # Value: protects=every shipped entry with a Redner-ID starts with an MdB-Stammdaten number, the only id mandate_owners reads; fails_when=an entry lists a placeholder or a DIP id first; why_new=the wrong order gives no Mandat and raises nothing; seam=none
+    # Value: protects=every shipped entry with a Redner-ID starts with an MdB-Stammdaten number, the only id mandate_owners reads, but for the six people who have none; fails_when=an entry lists a placeholder or a DIP id first; why_new=the wrong order gives no Mandat and raises nothing; seam=none
     def test_each_shipped_same_person_entry_starts_with_the_stammdaten_id(self):
         entries = json.loads(registry.CORRECTIONS_PATH.read_text(encoding="utf-8"))["same_person"]
-        for entry in entries:
-            if any(own_id.startswith("xml:") for own_id in entry["ids"]):
-                self.assertRegex(entry["ids"][0], r"^xml:11\d{6}$")
+        without_number = {entry["ids"][0] for entry in entries
+                          if any(own_id.startswith("xml:") for own_id in entry["ids"])
+                          and not re.fullmatch(r"xml:11\d{6}", entry["ids"][0])}
+        # Schwesig, Wanka, Pegel, Backhaus, Dreyer and Fritsche: no MdB-Stammdaten entry, so no number.
+        self.assertEqual(without_number, {"xml:999990099", "xml:999990030", "xml:999990145", "xml:999990060",
+                                          "xml:999950000", "xml:999990013"})
 
     # Value: protects=the unit keeps the Fraktion and Sprechrolle the parser read from the source, which is why per-Fraktion counts hold, and 19/60's "Bremen" is no Fraktion; fails_when=the correction rewrites more than the id, or the parser passes the Land name on; why_new=Fraktion counts are claimed unchanged, and the store held "Bremen" as a Fraktion; seam=validate_dip_protocol.parse_redner
     def test_fraktion_and_sprechrolle_stay_as_printed(self):
@@ -542,6 +628,39 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(self.occurrence_groups(replayed), self.occurrence_groups(fresh))
         self.assertEqual(replayed.execute("SELECT COUNT(*) FROM person_bindings b JOIN person_records r ON r.id=b.record_id WHERE r.identity_key LIKE 'xml:9999%' OR r.identity_key='xml:10000'").fetchone()[0], 0)
         self.assertEqual(replayed.execute("SELECT COUNT(*) FROM mps WHERE identity_key LIKE 'xml:9999%' OR identity_key='xml:10000'").fetchone()[0], 0)
+
+    # Value: protects=the emptied record of a shared Redner-ID gets no Personenseite: it was several people, never one; fails_when=a replay keeps a page headed Gabriele Lösekrug-Möller that says no Rede was recognised, beside her own; why_new=an occurrence id no build issues any more stayed bound to the record of 999990109 and kept its page; seam=none
+    def test_the_emptied_record_of_a_shared_id_gets_no_page(self):
+        def persist(conn, *keys):
+            for key in keys:
+                store.resolve_speaker(conn, speaker("999990109", "Gabriele Lösekrug-Möller", None, STAATSSEKRETAERIN), store.utc_now(),
+                                      "p1", "ID1", stable_ids.stable_key("contribution", "p1", key), PROTOCOL)
+
+        with self.correction_file({}):
+            old = self.open_store("old-pages.sqlite")
+            registry.begin_build(old)
+            persist(old, "still-issued", "retired")
+        replayed = self.next_build(old)
+        persist(replayed, "still-issued")
+        registry.reconcile(replayed)
+        pages = [mp["name"] for mp in build.collect_abgeordnete(replayed)[0] if mp["has_page"]]
+        self.assertEqual(pages, ["Gabriele Lösekrug-Möller"])
+
+    # Value: protects=a Personenseite lists DIP's Wahlperioden only for an MdB, one DIP no longer lists included; fails_when=the list of an office record, which counts offices, reads as Christian Pegel's Mandate, or a former MdB's page loses theirs because their record is stale; why_new=joining the office records brought the field to 13 more pages; seam=none
+    def test_the_wahlperioden_of_an_office_record_are_not_a_persons(self):
+        conn = self.open_store("offices.sqlite")
+        registry.begin_build(conn)
+        store.resolve_speaker(conn, speaker("999990145", "Christian Pegel", None, "Minister (Mecklenburg-Vorpommern)"), store.utc_now(),
+                              "p1", "ID1", stable_ids.stable_key("contribution", "p1", "1"), PROTOCOL)
+        self.up(conn, "roster:7788", "dip:7788", "Christian Pegel, Stellv. MdBR", dip="7788", wahlperiode="[18, 19, 20, 21]")
+        self.up(conn, "roster:1", "dip:1", "Erika Beispiel, MdB, SPD", dip="1", mdb=True, party="SPD", wahlperiode="[19, 20]")
+        registry.reconcile(conn)
+        self.assertEqual({mp["name"]: mp["wahlperioden"] for mp in build.collect_abgeordnete(conn)[0]},
+                         {"Christian Pegel": [], "Erika Beispiel": [19, 20]})
+        replayed = self.next_build(conn)  # DIP lists neither any more
+        registry.reconcile(replayed)
+        self.assertEqual({mp["name"]: mp["wahlperioden"] for mp in build.collect_abgeordnete(replayed)[0]},
+                         {"Christian Pegel": [], "Erika Beispiel": [19, 20]})
 
     # Value: protects=grouping does not depend on which occurrence is persisted first; fails_when=the result reads "the name already bound to an id" as the first one seen; why_new=the guard and the partitions are new order-sensitive surfaces; seam=none
     def test_grouping_does_not_depend_on_persist_order(self):

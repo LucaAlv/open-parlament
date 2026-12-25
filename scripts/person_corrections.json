@@ -35,7 +35,10 @@
           "source_url": "https://dserver.bundestag.de/btp/20/20096.xml"
         }
       },
-      "profile_owner": "foehr"
+      "profile_owner": "foehr",
+      "own_ids": {
+        "mende": "xml:11005303"
+      }
     },
     {
       "xml_redner_id": "999990108",
@@ -152,6 +155,18 @@
       },
       "own_ids": {
         "kreck": "dip:7642"
+      }
+    },
+    {
+      "xml_redner_id": "999990109",
+      "note": "docs/source-errors.md E7. WP 18: Parl. Staatssekretärin (Arbeit und Soziales), MdB. WP 19: MdB, CDU/CSU, in an annex of 19/234.",
+      "labels": {
+        "Gabriele Lösekrug-Möller": "loesekrug-moeller",
+        "Tim Ostermann": "ostermann"
+      },
+      "own_ids": {
+        "loesekrug-moeller": "xml:11003482",
+        "ostermann": "xml:11004367"
       }
     }
   ],
@@ -428,6 +443,188 @@
       ],
       "evidence": "Maika Friemann-Jennert (CDU/CSU, DIP 7189, Wahlperioden [19]). MdB-Stammdaten know one MdB of this name, 11004967, with the same Fraktion and Wahlperioden and a mandate from 2021-04-07 to 2021-10-26. DIP's one activity date, 2021-05-07, lies inside it, as do the 35 Stimmen on the DIP record's person (2021-04-14 to 2021-09-07). The Plenarprotokoll XML never prints 11004967; her one Rede (19/228) stands under the shared 999990108, whose partition gives her dip:7189.",
       "reviewed": "2026-12-23"
+    },
+    {
+      "ids": [
+        "xml:11004809",
+        "xml:999990001"
+      ],
+      "evidence": "Heiko Maas (DIP 1984). The Plenarprotokoll XML prints this name and no other under each id: 11004809 in 19/19 to 20/2 (60 sittings; Bundesminister des Auswärtigen); 999990001 in 18/43 to 18/244 (36 sittings; Bundesminister der Justiz und für Verbraucherschutz, Bundesminister BMJV). No sitting prints two of them. DIP's activity records give what this name said to person 1984, under every id, in 95 of the 96 sittings (they list none in 19/19), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11004809.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003231",
+        "xml:999990062",
+        "xml:999990073"
+      ],
+      "evidence": "Olaf Scholz (DIP 986). The Plenarprotokoll XML prints this name and no other under each id: 11003231 in 19/110 to 20/212 (74 sittings; Bundeskanzler, Bundesminister der Finanzen, SPD); 999990062 in 18/237 (1 sitting; Erster Bürgermeister (Hamburg)); 999990073 in 19/19 to 19/107 (16 sittings; Bundesminister der Finanzen). No sitting prints two of them. DIP's activity records give what this name said to person 986, under every id, in 89 of the 91 sittings (they list none in 19/19, 20/5), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003231.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003574",
+        "xml:999990112"
+      ],
+      "evidence": "Dr. Günter Krings (DIP 387). The Plenarprotokoll XML prints this name and no other under each id: 11003574 in 18/2 to 21/114 (119 sittings; Parl. Staatssekretär beim Bundesminister des Innern, CDU/CSU, Parl. Staatssekretär beim Bundesminister des Innern, für Bau und Heimat, Parl. Staatssekretär BMI, Parl. Staatssekretär im Bundesministerium des Innern); 999990112 in 18/38 to 18/90 (14 sittings; Parl. Staatssekretär beim Bundesminister des Innern). No sitting prints two of them. DIP's activity records give what this name said to person 387, in every one of the 133 sittings, and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003574.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003566",
+        "xml:999990072"
+      ],
+      "evidence": "Julia Klöckner (DIP 224). The Plenarprotokoll XML prints this name and no other under each id: 11003566 in 19/110 to 21/67 (69 sittings; CDU/CSU, Bundesministerin für Ernährung und Landwirtschaft); 999990072 in 19/19 to 19/92 (10 sittings; Bundesministerin für Ernährung und Landwirtschaft). No sitting prints two of them. DIP's activity records give what this name said to person 224, under every id, in 78 of the 79 sittings (they list none in 19/19), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003566.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11005217",
+        "xml:999990074"
+      ],
+      "evidence": "Svenja Schulze (DIP 7413). The Plenarprotokoll XML prints this name and no other under each id: 999990074 in 19/19 to 20/209 (52 sittings; Bundesministerin für wirtschaftliche Zusammenarbeit und Entwicklung, Bundesministerin für Umwelt, Naturschutz und nukleare Sicherheit); both ids in one attribute (\"11005217 999990074\") in 21/18 to 21/46 (7 sittings; SPD). No sitting prints two of them. DIP's activity records give what this name said to person 7413, under every id, in 57 of the 59 sittings (they list none in 19/19, 20/5), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11005217.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11005543",
+        "xml:999990093",
+        "xml:999990038",
+        "dip:7650"
+      ],
+      "evidence": "Boris Pistorius (DIP 7650). The Plenarprotokoll XML prints this name and no other under each id: 11005543 in 20/214 to 21/104 (21 sittings; Bundesminister der Verteidigung); 999990093 in 19/148 to 20/207 (24 sittings; Bundesminister der Verteidigung, Minister (Niedersachsen)); 999990038 in 18/127 to 18/235 (2 sittings; Minister (Niedersachsen)). No sitting prints two of them. DIP's activity records give what this name said to person 7650, under every id, in 45 of the 47 sittings (they list none in 20/79, 21/2), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11005543.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11005452",
+        "xml:999990119"
+      ],
+      "evidence": "Nancy Faeser (DIP 7887). The Plenarprotokoll XML prints this name and no other under each id: 11005452 in 21/7 to 21/114 (10 sittings; SPD); 999990119 in 20/5 to 20/211 (35 sittings; Bundesministerin des Innern und für Heimat). No sitting prints two of them. DIP's activity records give what this name said to person 7887, under every id, in 44 of the 45 sittings (they list none in 20/5), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11005452.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:999990099",
+        "xml:999990002",
+        "dip:1959"
+      ],
+      "evidence": "Manuela Schwesig (DIP 1959). The Plenarprotokoll XML prints this name and no other under each id: 999990099 in 19/177 to 21/62 (4 sittings; Ministerpräsidentin (Mecklenburg-Vorpommern)); 999990002 in 18/38 to 18/237 (32 sittings; Bundesministerin für Familie, Senioren, Frauen und Jugend). No sitting prints two of them. DIP's activity records give what this name said to person 1959, in every one of the 36 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:999990030",
+        "xml:999990003",
+        "dip:1457"
+      ],
+      "evidence": "Dr. Johanna Wanka (DIP 1457). The Plenarprotokoll XML prints this name and no other under each id: 999990030 in 18/121 to 18/244 (22 sittings; Bundesministerin für Bildung und Forschung); 999990003 in 18/43 to 18/108 (10 sittings; Bundesministerin für Bildung und Forschung). No sitting prints two of them. DIP's activity records give what this name said to person 1457, in every one of the 32 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11002140",
+        "xml:999990075",
+        "dip:6988"
+      ],
+      "evidence": "Horst Seehofer (DIP 6988). The Plenarprotokoll XML prints this name and no other under each id: 11002140 in 19/112 to 19/225 (14 sittings; Bundesminister des Innern, für Bau und Heimat); 999990075 in 19/19 to 19/107 (17 sittings; Bundesminister des Innern, für Bau und Heimat). No sitting prints two of them. DIP's activity records give what this name said to person 6988, under every id, in 30 of the 31 sittings (they list none in 19/19), and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003702",
+        "xml:999990079",
+        "dip:7517"
+      ],
+      "evidence": "Dr. Volker Wissing (DIP 7517). The Plenarprotokoll XML prints this name and no other under each id: 11003702 in 19/192 to 20/207 (27 sittings; Bundesminister für Digitales und Verkehr, Staatsminister (Rheinland-Pfalz), Bundesminister für Digitales und Verkehr sowie der Justiz); 999990079 in 19/87 (1 sitting; Staatsminister (Rheinland-Pfalz)). No sitting prints two of them. DIP's activity records give what this name said to person 7517, under every id, in 27 of the 28 sittings (they list none in 20/5), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003702.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003055",
+        "xml:999990116"
+      ],
+      "evidence": "Dr. Ralf Brauksiepe (DIP 213). The Plenarprotokoll XML prints this name and no other under each id: 11003055 in 18/7 to 19/58 (34 sittings; Parl. Staatssekretär bei der Bundesministerin der Verteidigung, CDU/CSU); 999990116 in 18/38 to 18/85 (8 sittings; Parl. Staatssekretär bei der Bundesministerin der Verteidigung). No sitting prints two of them. DIP's activity records give what this name said to person 213, in every one of the 42 sittings, and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003055.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003023",
+        "xml:999990083",
+        "dip:7118"
+      ],
+      "evidence": "Annegret Kramp-Karrenbauer (DIP 7118). The Plenarprotokoll XML prints this name and no other under each id: 11003023 in 19/159 to 19/235 (17 sittings; Bundesministerin der Verteidigung); 999990083 in 19/109 to 19/153 (7 sittings; Bundesministerin der Verteidigung). No sitting prints two of them. DIP's activity records give what this name said to person 7118, in every one of the 24 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11005161",
+        "xml:999990106"
+      ],
+      "evidence": "Michael Müller (DIP 7435). The Plenarprotokoll XML prints this name and no other under each id: 11005161 in 20/15 to 20/211 (13 sittings; SPD); 999990106 in 19/203 (1 sitting; Regierender Bürgermeister (Berlin)). No sitting prints two of them. DIP's activity records give what this name said to person 7435, in every one of the 14 sittings, and hold no other person of the name. The MdB-Stammdaten know two MdBs of this name: 11005161 (born 1964 in Berlin, WP 20) and 11001561 (born 1948, WP 10 to 16, last day 2009-10-27), who sat in no sitting of the store and whose id the XML never prints.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003031",
+        "xml:999990006",
+        "dip:1882"
+      ],
+      "evidence": "Dr. Hans-Peter Bartels (DIP 1882). The Plenarprotokoll XML prints this name and no other under each id: 11003031 in 18/3 to 19/133 (7 sittings; SPD, Wehrbeauftragter des Deutschen Bundestages); 999990006 in 18/143 to 19/96 (7 sittings; Wehrbeauftragter des Deutschen Bundestages). No sitting prints two of them. DIP's activity records give what this name said to person 1882, under every id, in 12 of the 14 sittings (they list none in 18/76, 18/106), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003031.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003824",
+        "xml:999990081",
+        "dip:8174"
+      ],
+      "evidence": "Bodo Ramelow (DIP 8174). The Plenarprotokoll XML prints this name and no other under each id: 11003824 in 20/182 to 21/100 (5 sittings; Die Linke, Ministerpräsident (Thüringen)); 999990081 in 19/99 (1 sitting; Ministerpräsident (Thüringen)). No sitting prints two of them. DIP's activity records give what this name said to person 8174, under every id, in 5 of the 6 sittings (they list none in 21/1), and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003824.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:999990145",
+        "xml:999990059",
+        "dip:7788"
+      ],
+      "evidence": "Christian Pegel (DIP 7788). The Plenarprotokoll XML prints this name and no other under each id: 999990145 in 20/195 to 21/80 (2 sittings; Minister (Mecklenburg-Vorpommern)); 999990059 in 18/207 (1 sitting; Minister (Mecklenburg-Vorpommern)). No sitting prints two of them. DIP's activity records give what this name said to person 7788, in every one of the 3 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:999990060",
+        "xml:999990098",
+        "dip:7668"
+      ],
+      "evidence": "Dr. Till Backhaus (DIP 7668). The Plenarprotokoll XML prints this name and no other under each id: 999990060 in 18/212 (1 sitting; Minister (Mecklenburg-Vorpommern)); 999990098 in 19/176 (1 sitting; Minister (Mecklenburg-Vorpommern)). No sitting prints two of them. DIP's activity records give what this name said to person 7668, in every one of the 2 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:999950000",
+        "xml:999990102",
+        "dip:1451"
+      ],
+      "evidence": "Malu Dreyer (DIP 1451). The Plenarprotokoll XML prints this name and no other under each id: 999950000 in 18/223 (1 sitting; Präsidentin des Bundesrates); 999990102 in 19/186 to 19/238 (2 sittings; Ministerpräsidentin (Rheinland-Pfalz)). No sitting prints two of them. DIP's activity records give what this name said to person 1451, in every one of the 3 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:999990013",
+        "xml:999990101",
+        "dip:1801"
+      ],
+      "evidence": "Klaus-Dieter Fritsche (DIP 1801). The Plenarprotokoll XML prints this name and no other under each id: 999990013 in 18/148 to 19/13 (6 sittings; Staatssekretär im Bundeskanzleramt); 999990101 in 18/56 to 18/59 (2 sittings; Staatssekretär im Bundeskanzleramt). No sitting prints two of them. DIP's activity records give what this name said to person 1801, in every one of the 8 sittings, and hold no other person of the name. The MdB-Stammdaten, read from WP 18 on, know no MdB of this name.",
+      "reviewed": "2026-12-25"
+    },
+    {
+      "ids": [
+        "xml:11003482",
+        "dip:1733"
+      ],
+      "evidence": "Gabriele Lösekrug-Möller (DIP 1733). The Plenarprotokoll XML prints this name under each id: 11003482 in 18/6 to 19/13 (18 sittings; Parl. Staatssekretärin bei der Bundesministerin für Arbeit und Soziales, SPD); 999990109 in 18/39 to 18/93 (10 sittings; Parl. Staatssekretärin bei der Bundesministerin für Arbeit und Soziales). No sitting prints two of them. DIP's activity records give what this name said to person 1733, in every one of the 28 sittings, and hold no other person of the name. The MdB-Stammdaten know one MdB of this name, 11003482.",
+      "reviewed": "2026-12-25"
     }
   ]
 }

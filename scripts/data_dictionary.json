@@ -2069,6 +2069,249 @@
           "license": "eigene-auswertung"
         }
       }
+    },
+    "person_overview": {
+      "meaning": "Eine Zeile je Person mit mindestens einer Rede, einem Beitrag, einer Stimme oder einem Mandat, über alle ihre Personenaufzeichnungen in mps zusammengezählt wie auf der Personenseite, geordnet nach Name. Keine Zeile haben Personen, die nur als Amtsträger in der DIP-Personenliste oder nur in unprinted_contributions stehen, und MdBs der MdB-Stammdaten, zu denen es in mps keine Aufzeichnung gibt.",
+      "columns": {
+        "name": {
+          "meaning": "Name der Person in der Wortfolge Vorname Nachname, mit akademischem Titel, wo die Quelle ihn druckt; gleich der Überschrift der Personenseite.",
+          "unit": "Name als Text.",
+          "source": "DIP-Personenliste, Plenarprotokoll oder Namensliste der Abstimmung, in dieser Reihenfolge.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "zusammenschluss": {
+          "meaning": "Letzter bekannter Zusammenschluss der Person oder „fraktionslos“: der am letzten Tag, den die MdB-Stammdaten oder eine namentliche Abstimmung belegen, sonst der ihrer Personenaufzeichnung. NULL, wenn keine Quelle einen nennt, etwa bei Mitgliedern des Bundesrates. Frühere Zugehörigkeiten stehen in mdb_zugehoerigkeiten.",
+          "unit": "Name des Zusammenschlusses als Text oder NULL.",
+          "source": "MdB-Stammdaten des Bundestages, namentliche Abstimmungen, sonst mps.party_id.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "wahlperioden": {
+          "meaning": "Wahlperioden ab der 18., für die ein Mandat der Person belegt ist; NULL ohne belegtes Mandat. Zeiten in einem Amt ohne Mandat zählen nicht.",
+          "unit": "Nummern der Wahlperioden als Text, durch Leerzeichen getrennt, oder NULL.",
+          "source": "MdB-Stammdaten des Bundestages und Teilnahme an namentlichen Abstimmungen.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "speeches": {
+          "meaning": "Zahl der gespeicherten Reden der Person, auch der in einer Sprechrolle gehaltenen.",
+          "unit": "Anzahl als Ganzzahl.",
+          "source": "Gezählt aus speeches.",
+          "license": "eigene-auswertung"
+        },
+        "speeches_in_sprechrolle": {
+          "meaning": "Davon Reden in einer Sprechrolle, etwa als Bundesministerin oder Mitglied des Bundesrates; sie zählen für keinen Zusammenschluss (ADR 0001).",
+          "unit": "Anzahl als Ganzzahl, höchstens speeches.",
+          "source": "Gezählt aus speeches mit gesetzter Spalte sprechrolle.",
+          "license": "eigene-auswertung"
+        },
+        "contributions": {
+          "meaning": "Zahl der gespeicherten Beiträge der Person, die keine Rede sind, etwa Zwischenfragen, Kurzinterventionen und Antworten.",
+          "unit": "Anzahl als Ganzzahl.",
+          "source": "Gezählt aus contributions.",
+          "license": "eigene-auswertung"
+        },
+        "votes_cast": {
+          "meaning": "Zahl der namentlichen Abstimmungen, in denen die Person mit Ja, Nein oder Enthaltung gestimmt hat.",
+          "unit": "Anzahl als Ganzzahl.",
+          "source": "Gezählt aus vote_members mit vote yes, no oder abstain.",
+          "license": "eigene-auswertung"
+        },
+        "votes_absent": {
+          "meaning": "Zahl der namentlichen Abstimmungen, in denen die Namensliste die Person ohne abgegebene Stimme führt; der Grund steht nicht in der Quelle.",
+          "unit": "Anzahl als Ganzzahl.",
+          "source": "Gezählt aus vote_members mit vote absent.",
+          "license": "eigene-auswertung"
+        },
+        "abweichungen": {
+          "meaning": "Zahl der Stimmen gegen das Mehrheitsvotum des eigenen Zusammenschlusses; Stimmen, bei denen das nicht feststellbar ist (abweichung NULL), sind nicht mitgezählt.",
+          "unit": "Anzahl als Ganzzahl, höchstens votes_cast.",
+          "source": "Gezählt aus vote_members mit abweichung 1.",
+          "license": "eigene-auswertung"
+        },
+        "first_date": {
+          "meaning": "Erster Tag, an dem die Person mit einer Rede, einem Beitrag oder in einer Namensliste gespeichert ist; nicht der Beginn des Mandats.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder NULL.",
+          "source": "Kleinstes Datum der zugehörigen Zeilen in protocols und votes.",
+          "license": "eigene-auswertung"
+        },
+        "last_date": {
+          "meaning": "Letzter Tag, an dem die Person mit einer Rede, einem Beitrag oder in einer Namensliste gespeichert ist; nicht das Ende des Mandats.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder NULL.",
+          "source": "Größtes Datum der zugehörigen Zeilen in protocols und votes.",
+          "license": "eigene-auswertung"
+        },
+        "mdb_id": {
+          "meaning": "MdB-Nummer der Person in den MdB-Stammdaten, der Schlüssel zu mdb_zugehoerigkeiten; NULL ohne zugeordnetes Mandat seit der 18. Wahlperiode.",
+          "unit": "MdB-Nummer als Text oder NULL.",
+          "source": "MdB-Stammdaten des Bundestages, über die Redner-ID und den Namen zugeordnet.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "person_id": {
+          "meaning": "Konsolidierte Personenkennung; verbindet die Zeile mit mps.person_id und mp_canonical.canonical_id.",
+          "unit": "Dauerhafte projektinterne Personenkennung als Text (Verweis auf persons.id).",
+          "source": "Personenregister (scripts/person_registry.py).",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "speech_overview": {
+      "meaning": "Eine Zeile je Rede in speeches, mit Tag, Sitzung, Tagesordnungspunkt, Person und Zusammenschluss, ohne den Wortlaut; in der Reihenfolge der Sitzungen und der Reden darin.",
+      "columns": {
+        "date": {
+          "meaning": "Tag der Sitzung, in der die Rede gehalten wurde; eine Rede nach Mitternacht steht unter dem Tag, an dem die Sitzung begann.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT.",
+          "source": "protocols.date.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "wahlperiode": {
+          "meaning": "Wahlperiode der Sitzung.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl.",
+          "source": "Aus protocols.document_number gelesen.",
+          "license": "eigene-auswertung"
+        },
+        "document_number": {
+          "meaning": "Protokollnummer der Sitzung; mit page die Fundstelle der Rede.",
+          "unit": "Protokollnummer als Text, z. B. 21/84.",
+          "source": "protocols.document_number.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "page": {
+          "meaning": "Seite des Plenarprotokolls, auf der die Rede beginnt.",
+          "unit": "Seitenzahl als Ganzzahl oder NULL.",
+          "source": "speeches.page.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "top_id": {
+          "meaning": "Bezeichnung des Tagesordnungspunkts, wie das Plenarprotokoll sie druckt.",
+          "unit": "Text, z. B. Tagesordnungspunkt 3 oder Einzelplan 12, oder NULL.",
+          "source": "agenda_items.top_id.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "heading": {
+          "meaning": "Anfang der Überschrift des Tagesordnungspunkts, höchstens 300 Zeichen; eine gekürzte endet mit „…“. NULL, wo das Plenarprotokoll keine druckt, etwa bei Einzelplänen.",
+          "unit": "Text oder NULL.",
+          "source": "agenda_items.heading, dort in voller Länge.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "name": {
+          "meaning": "Name der Person, die die Rede gehalten hat, für alle ihre Reden gleich geschrieben; NULL, wenn die Rede keiner Person zugeordnet ist.",
+          "unit": "Name als Text oder NULL.",
+          "source": "person_overview.name.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "zusammenschluss": {
+          "meaning": "Zusammenschluss, für den die Rede zählt (ADR 0001): der im Plenarprotokoll neben dem Namen gedruckte, ohne gedruckten der der Personenaufzeichnung. NULL bei einer Rede in einer Sprechrolle, sie zählt für keinen.",
+          "unit": "Name des Zusammenschlusses als Text oder NULL.",
+          "source": "speeches.fraktion, sonst mps.party_id.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "zugehoerigkeit": {
+          "meaning": "Zusammenschluss, dem die Person am Tag der Sitzung als MdB angehörte, oder „fraktionslos“, auch wenn sie in einer Sprechrolle sprach. Nach dem Stand der MdB-Stammdaten (mdb_stammdaten_stand) gilt der letzte Eintrag weiter; ein späterer Wechsel fehlt. NULL ohne Mandat an diesem Tag, bei später Nachgerückten und ohne zugeordnete MdB-Nummer.",
+          "unit": "Name des Zusammenschlusses als Text oder NULL.",
+          "source": "MdB-Stammdaten des Bundestages (mdb_zugehoerigkeiten).",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "sprechrolle": {
+          "meaning": "Seite, für die in einer Sprechrolle gesprochen wurde: bundesregierung, bundesrat oder weitere; NULL bei einer Rede als MdB.",
+          "unit": "Textcode oder NULL.",
+          "source": "speeches.sprechrolle.",
+          "license": "eigene-auswertung"
+        },
+        "char_count": {
+          "meaning": "Umfang der Rede: Länge des Wortlauts in speeches.text; keine Redezeit.",
+          "unit": "Anzahl Zeichen als Ganzzahl.",
+          "source": "speeches.char_count.",
+          "license": "eigene-auswertung"
+        },
+        "person_id": {
+          "meaning": "Konsolidierte Personenkennung der sprechenden Person, der Schlüssel zu person_overview.",
+          "unit": "Dauerhafte projektinterne Personenkennung als Text oder NULL.",
+          "source": "mps.person_id.",
+          "license": "eigene-auswertung"
+        },
+        "agenda_item_id": {
+          "meaning": "Kennung des Tagesordnungspunkts, der Schlüssel zu agenda_items und agenda_item_politikfelder.",
+          "unit": "Kennung als Text oder NULL.",
+          "source": "speeches.agenda_item_id.",
+          "license": "eigene-auswertung"
+        },
+        "speech_id": {
+          "meaning": "Kennung der Rede; unter ihr steht der Wortlaut in speeches.",
+          "unit": "Kennung als Text (Verweis auf speeches.id).",
+          "source": "speeches.id.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "vote_member_overview": {
+      "meaning": "Eine Zeile je Person und namentlicher Abstimmung: die Zeilen von vote_members mit Tag, Titel, Name und Zusammenschluss, geordnet nach Tag, Abstimmung und Name. Nur namentliche Abstimmungen; die meisten Beschlüsse fasst der Bundestag ohne sie.",
+      "columns": {
+        "date": {
+          "meaning": "Tag der Abstimmung.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT.",
+          "source": "votes.date.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "wahlperiode": {
+          "meaning": "Wahlperiode der Sitzung, in der abgestimmt wurde.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl oder NULL.",
+          "source": "Aus der Protokollnummer der Sitzung gelesen.",
+          "license": "eigene-auswertung"
+        },
+        "topic": {
+          "meaning": "Thema, unter dem der Bundestag die Abstimmung führt.",
+          "unit": "Text oder NULL.",
+          "source": "votes.topic.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "title": {
+          "meaning": "Titel der Abstimmung auf der Seite des Bundestages, dort zum Teil gekürzt („...“).",
+          "unit": "Titel als Text.",
+          "source": "votes.title.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "inverted": {
+          "meaning": "1, wenn über eine Beschlussempfehlung abgestimmt wurde, die den Antrag ablehnt: Ein Ja ist dann eine Stimme gegen den Antrag. NULL, wenn das nicht festgestellt ist; das ist keine Bestätigung des Gegenteils.",
+          "unit": "1 oder NULL.",
+          "source": "votes.inverted; Beleg in votes.inversion_source.",
+          "license": "eigene-auswertung"
+        },
+        "name": {
+          "meaning": "Name der Person, für alle ihre Stimmen gleich geschrieben.",
+          "unit": "Name als Text, Vorname vor Nachname.",
+          "source": "person_overview.name.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "zusammenschluss": {
+          "meaning": "Zusammenschluss, für den die Stimme zählt, oder „fraktionslos“: der an diesem Tag, nicht der heutige.",
+          "unit": "Name des Zusammenschlusses als Text.",
+          "source": "vote_members.party_id; wo die Namensliste einen anderen nennt, steht er in vote_members.listed_party_id.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "vote": {
+          "meaning": "Stimme der Person: yes, no, abstain oder absent (keine Stimme abgegeben; der Grund steht nicht in der Quelle).",
+          "unit": "Textcode yes, no, abstain, absent oder unknown.",
+          "source": "vote_members.vote.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "abweichung": {
+          "meaning": "1, wenn die Person mit Ja oder Nein gegen das Mehrheitsvotum ihres Zusammenschlusses gestimmt hat, sonst 0; NULL, wo das nicht prüfbar ist, etwa bei Fraktionslosen.",
+          "unit": "1, 0 oder NULL.",
+          "source": "vote_members.abweichung.",
+          "license": "eigene-auswertung"
+        },
+        "vote_id": {
+          "meaning": "Kennung der namentlichen Abstimmung, der Schlüssel zu votes mit Ergebnis und Quellenlink.",
+          "unit": "Kennung der Abstimmung als Text (Verweis auf votes.id).",
+          "source": "votes.id.",
+          "license": "eigene-auswertung"
+        },
+        "person_id": {
+          "meaning": "Konsolidierte Personenkennung, der Schlüssel zu person_overview und speech_overview.",
+          "unit": "Dauerhafte projektinterne Personenkennung als Text.",
+          "source": "mps.person_id.",
+          "license": "eigene-auswertung"
+        }
+      }
     }
   }
 }

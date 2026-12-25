@@ -1848,16 +1848,17 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
-    def test_all_thirty_six_csvs_named_and_headered(self) -> None:
+    def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 36)
+        self.assertEqual(len(csv_files), 39)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
-            "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz",
+            "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
+            "vote_member_overview-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -1901,7 +1902,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 43)
+        self.assertEqual(manifest["export_format"], 44)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2485,13 +2486,13 @@ class ExportDistributionDataTests(unittest.TestCase):
             "mdb_stammdaten_stand": ["sha256"], "mdb_zugehoerigkeiten": ["mdb_id", "wahlperiode", "valid_from"],
             "mp_canonical": ["mp_id"], "mps": ["id"], "parties": ["id"],
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
-            "person_bindings": ["id"], "person_records": ["id"], "persons": ["id"],
+            "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
-            "schema_migrations": ["version"], "sitting_coverage": ["document_number"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
+            "schema_migrations": ["version"], "sitting_coverage": ["document_number"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],
             "vote_documents": ["vote_id", "document_id"], "vote_fractions": ["vote_id", "party_id"],
             "vote_link_reviews": ["vote_id", "protocol", "top_id", "top_occurrence"],
-            "vote_members": ["vote_id", "mp_id"], "vote_passages": ["vote_id", "document_id"],
+            "vote_member_overview": ["vote_id", "person_id"], "vote_members": ["vote_id", "mp_id"], "vote_passages": ["vote_id", "document_id"],
             "vote_politikfelder": ["vote_id", "politikfeld"],
             "vote_proceedings": ["vote_id", "proceeding_id"], "votes": ["id"],
             "withheld_contributions": ["id"], "withheld_turns": ["id"], "withheld_units": ["id"],
@@ -2524,6 +2525,124 @@ class ExportDistributionDataTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "changed while it was copied"):
             self._export_acting_after_copy(touch)
         self.assertEqual([p.name for p in self.exports_dir.glob("g-*")], [])
+        self.assertFalse((self.exports_dir / "datenstand.json").exists())
+
+    def overview(self, manifest: dict, table: str) -> list[dict[str, str]]:
+        """The rows of a shipped CSV, as a reader without SQL opens it."""
+        with gzip.open(self.exports_dir / manifest["generation"] / f"{table}-local.csv.gz", "rt", encoding="utf-8", newline="") as handle:
+            return list(csv.DictReader(handle))
+
+    # Value: protects=person_overview has one row per human being, by name, with the counts of all their records, one for a Mandat alone, and none for an office record without a Rede, Beitrag, Stimme or Mandat;
+    #   fails_when=a roll-call name or a roster record gets a row of its own, a count misses one of a person's records, a DIP office record lists a minister twice (43 hold only a Rede the Protokoll does not print), an MdB without a Rede or Stimme is dropped, or the CSV is sorted by key;
+    #   why_new=a reader counted 6,435 mps rows as people, and speeches and vote_members share no mp_id; seam=export
+    def test_person_overview_has_one_row_per_person_with_their_counts(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            now = pulse_store.utc_now()
+            pulse_store.upsert_mp(conn, now=now, display_name="Ada Lovelace, Bundesmin., Bundesministerium der Finanzen", party_id=None,
+                                  identity_key="dip:900", occurrence_id="fixture:dip:900", dip_person_id="900", is_mdb=False)
+            conn.execute("INSERT INTO unprinted_contributions(id, protocol_id, dip_activity_id, kind, mp_id, speaker, created_at, updated_at) "
+                         "SELECT 'u1', '5802', 'a1', 'rede', id, display_name, ?, ? FROM mps WHERE identity_key = 'dip:900'", (now, now))
+            pulse_store.upsert_mp(conn, now=now, display_name="Otto Austritt, MdB, CDU/CSU", party_id=None, identity_key="xml:11004",
+                                  occurrence_id="fixture:xml:11004", xml_redner_id="11004", is_mdb=True)
+            # A roll call is a record of its own, printed "surname, given name", on the same person.
+            party = conn.execute("SELECT party_id FROM mps WHERE id = ?", (self.ids["other_mp"],)).fetchone()[0]
+            voter = pulse_store.upsert_mp(conn, now=now, display_name="Marx, Karl", party_id=party, identity_key="vote:marx",
+                                          occurrence_id="fixture:vote:marx", is_mdb=False)
+            conn.execute("INSERT INTO vote_members(vote_id, mp_id, party_id, vote, abweichung) VALUES ('v2', ?, ?, 'absent', 0)", (voter, party))
+            conn.execute("INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, sequence, mp_id, char_count, created_at, updated_at) "
+                         "VALUES ('c1', '5801', 'ai-5801', 'kurzintervention', 'K1', 90, ?, 12, ?, ?)", (self.ids["other_mp"], now, now))
+            conn.execute("UPDATE speeches SET sprechrolle = 'bundesregierung' WHERE rede_id = 'R6'")
+            person_registry.merge(conn, [conn.execute("SELECT person_id FROM mps WHERE id = ?", (mp_id,)).fetchone()[0]
+                                         for mp_id in (self.ids["other_mp"], voter)])
+        rows = self.overview(self.export(), "person_overview")
+        shown = ("name", "zusammenschluss", "mdb_id", "wahlperioden", "speeches", "speeches_in_sprechrolle", "contributions",
+                 "votes_cast", "votes_absent", "abweichungen", "first_date", "last_date")
+        self.assertEqual([tuple(row[column] for column in shown) for row in rows], [
+            ("Ada Lovelace", "SPD", "11001", "20", "2", "0", "0", "1", "0", "1", "2024-05-15", "2024-05-22"),
+            ("Karl Marx", "CDU/CSU", "", "", "3", "1", "1", "0", "1", "0", "2024-05-15", "2024-05-22"),
+            ("Otto Austritt", "fraktionslos", "11004", "20", "0", "0", "0", "0", "0", "0", "", ""),
+            ("Petra Wechsel", "CDU/CSU", "", "", "1", "0", "0", "0", "0", "0", "2024-05-22", "2024-05-22"),
+            ("Vera Stimme", "CDU/CSU", "", "", "0", "0", "0", "1", "0", "1", "2024-05-22", "2024-05-22"),
+        ])
+
+    # Value: protects=speech_overview reads without a join: day, sitting, page, agenda item, speaker, both party readings, in the order of the sitting, no text;
+    #   fails_when=a minister's Rede counts for a Fraktion or loses the minister's own Zugehörigkeit, the Zugehörigkeit of another day is shown, a heading outgrows an Excel cell, a Rede without a speaker is dropped, or rows are sorted by hash or 20/101 before 20/99;
+    #   why_new=speeches holds no name, date or party name, and 3,004 Reden in a Sprechrolle looked partyless; seam=export
+    def test_speech_overview_reads_without_a_join(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE speeches SET sprechrolle = 'bundesregierung' WHERE rede_id = 'R5'")
+            conn.execute("UPDATE protocols SET document_number = '20/99' WHERE id = '5801'")
+            conn.execute("UPDATE agenda_items SET top_id = 'Einzelplan 12', heading = ? WHERE id = 'ai-5802'", ("W" * 40_000,))
+            # Ada Lovelace changes from the SPD to the CDU/CSU on the day of the second sitting.
+            conn.execute("UPDATE mdb_zugehoerigkeiten SET valid_until = '2024-05-22' WHERE mdb_id = '11001'")
+            conn.execute("INSERT INTO mdb_zugehoerigkeiten(mdb_id, name, wahlperiode, party_id, valid_from, valid_until) "
+                         "SELECT '11001', 'Ada Lovelace', 20, id, '2024-05-22', NULL FROM parties WHERE name = 'CDU/CSU'")
+            speech_ids = {row["rede_id"]: row["id"] for row in conn.execute("SELECT rede_id, id FROM speeches")}
+            ada = conn.execute("SELECT person_id FROM mps WHERE id = ?", (self.ids["speaker_mp"],)).fetchone()[0]
+        rows = self.overview(self.export(), "speech_overview")
+        self.assertEqual(list(rows[0]), [
+            "date", "wahlperiode", "document_number", "page", "top_id", "heading", "name", "zusammenschluss", "zugehoerigkeit",
+            "sprechrolle", "char_count", "person_id", "agenda_item_id", "speech_id"])
+        cut = "W" * 299 + "…"
+        self.assertEqual([tuple(row.values())[:11] for row in rows], [
+            ("2024-05-15", "20", "20/99", "100", "T1", "TOP 1 Haushalt", "Ada Lovelace", "SPD", "SPD", "", "240"),
+            ("2024-05-15", "20", "20/99", "101", "T1", "TOP 1 Haushalt", "Karl Marx", "CDU/CSU", "", "", "100"),
+            ("2024-05-15", "20", "20/99", "102", "T1", "TOP 1 Haushalt", "", "", "", "", "80"),
+            ("2024-05-15", "20", "20/99", "103", "T1", "TOP 1 Haushalt", "Karl Marx", "CDU/CSU", "", "", "150"),
+            ("2024-05-22", "20", "20/101", "104", "Einzelplan 12", cut, "Ada Lovelace", "", "CDU/CSU", "bundesregierung", "90"),
+            ("2024-05-22", "20", "20/101", "105", "Einzelplan 12", cut, "Karl Marx", "CDU/CSU", "", "", "60"),
+            ("2024-05-22", "20", "20/101", "106", "Einzelplan 12", cut, "Petra Wechsel", "SPD", "", "", "70"),
+        ])
+        self.assertEqual((rows[4]["person_id"], rows[4]["agenda_item_id"], rows[4]["speech_id"]), (ada, "ai-5802", speech_ids["R5"]))
+
+    # Value: protects=a Rede on the day two Wahlperioden share is one row, with the Zugehörigkeit of its own Wahlperiode, and has none before that Mandat begins;
+    #   fails_when=speech_overview joins mdb_zugehoerigkeiten by day alone, so a re-elected MdB's Rede matches twice and its key stops the export (20/1 on 2021-10-26), or takes the old Wahlperiode's;
+    #   why_new=the fixture's Mandate all lie in one Wahlperiode; seam=export
+    def test_speech_overview_reads_the_wahlperiode_on_a_changeover_day(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE protocols SET document_number = '19/239' WHERE id = '5801'")
+            conn.execute("UPDATE protocols SET document_number = '20/1' WHERE id = '5802'")
+            # Ends are exclusive: the 19th Wahlperiode still covers the day the 20th begins.
+            conn.execute("UPDATE mdb_zugehoerigkeiten SET valid_from = '2024-05-22' WHERE mdb_id = '11001'")
+            conn.execute("INSERT INTO mdb_zugehoerigkeiten(mdb_id, name, wahlperiode, party_id, valid_from, valid_until) "
+                         "SELECT '11001', 'Ada Lovelace', 19, id, '2024-05-16', '2024-05-23' FROM parties WHERE name = 'CDU/CSU'")
+        rows = [row for row in self.overview(self.export(), "speech_overview") if row["name"] == "Ada Lovelace"]
+        self.assertEqual([(row["date"], row["wahlperiode"], row["zugehoerigkeit"]) for row in rows],
+                         [("2024-05-15", "19", ""), ("2024-05-22", "20", "SPD")])
+
+    # Value: protects=vote_member_overview reads without a join: day, ballot, name, Zusammenschluss the Stimme counts for, vote and Abweichung, with the ballots whose Ja rejects the Antrag marked;
+    #   fails_when=a name stays "surname, given name", the listed Zusammenschluss replaces the one the Stimme counts for, an unknown Abweichung reads as none, or the mark of a reversed ballot is lost;
+    #   why_new=vote_members holds ids only, and 113 ballots mean the opposite of what their vote seems to say; seam=export
+    def test_vote_member_overview_reads_without_a_join(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE votes SET protocol_id = '5802', inverted = 1 WHERE id = 'v2'")
+            party = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM parties")}
+            voter = pulse_store.upsert_mp(conn, now=pulse_store.utc_now(), display_name="Wechsel, Petra", party_id=party["CDU/CSU"],
+                                          identity_key="vote:petra", occurrence_id="fixture:vote:petra", is_mdb=False)
+            conn.execute("INSERT INTO vote_members(vote_id, mp_id, party_id, listed_party_id, vote, abweichung) VALUES ('v2', ?, ?, ?, 'absent', NULL)",
+                         (voter, party["SPD"], party["CDU/CSU"]))
+            petra = person_registry.merge(conn, [conn.execute("SELECT person_id FROM mps WHERE id = ?", (mp_id,)).fetchone()[0]
+                                                 for mp_id in (self.ids["switcher_mp"], voter)])
+        rows = self.overview(self.export(), "vote_member_overview")
+        self.assertEqual(list(rows[0]), [
+            "date", "wahlperiode", "topic", "title", "inverted", "name", "zusammenschluss", "vote", "abweichung", "vote_id", "person_id"])
+        self.assertEqual([tuple(row.values())[:9] for row in rows], [
+            ("2024-05-15", "", "Topic 1", "Erste Abstimmung", "", "Ada Lovelace", "SPD", "no", "1"),
+            ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Petra Wechsel", "SPD", "absent", ""),
+            ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Vera Stimme", "CDU/CSU", "no", "1"),
+        ])
+        self.assertEqual((rows[1]["person_id"], rows[1]["vote_id"]), (petra, "v2"))
+
+    # Value: protects=an export in which one person has two Stimmen in one namentliche Abstimmung is refused, since two people were joined, and nothing is published;
+    #   fails_when=vote_member_overview loses its key or skips the second row, so one Stimme is counted twice or vanishes; why_new=collect_abgeordnete drops the second Stimme without a word; seam=export
+    def test_two_stimmen_of_one_person_in_one_vote_stop_the_export(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("INSERT INTO vote_members(vote_id, mp_id, party_id, vote, abweichung) "
+                         "SELECT 'v2', id, party_id, 'yes', 0 FROM mps WHERE id = ?", (self.ids["switcher_mp"],))
+            person_registry.merge(conn, [row[0] for row in conn.execute(
+                "SELECT m.person_id FROM vote_members vm JOIN mps m ON m.id = vm.mp_id WHERE vm.vote_id = 'v2'")])
+        with self.assertRaisesRegex(RuntimeError, "UNIQUE constraint failed: vote_member_overview"):
+            self.export()
         self.assertFalse((self.exports_dir / "datenstand.json").exists())
 
     # Value: protects=mp_canonical is read from the distribution copy, so it maps exactly the mps rows it is published with even if the store moves on after the copy; fails_when=the mapping is read from the build store (or the caller) instead of the copy; why_new=export snapshot/swap guards had no test; seam=after backup() two mps rows swap persons in the store, its mtime restored so the swap guard passes

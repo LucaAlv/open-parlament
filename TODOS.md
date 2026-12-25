@@ -115,6 +115,8 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 
 **Why:** 7.5 % of WP 21's Reden are missing, so every Rede count for these sittings is too small. The site and the export say so.
 
+**The gap is not random (measured 2026-12-25, 34 sittings).** In WP 21 it is 786 of 10,768 Reden (7.3 %) in 22 of 116 sittings. All 22 are Thursdays, so 13.9 % of the Reden held on a Thursday are missing and none of any other day. By the speaker's Zusammenschluss: Die Linke 9.0 % (116 of 1,283, 8 of them on a record that says Gruppe Die Linke), AfD 8.1 % (205 of 2,544), Grüne 7.9 % (124 of 1,564), CDU/CSU 6.8 % (197 of 2,909), SPD 5.2 % (98 of 1,876); 45 more stand on a record without one. DIP's rows name no Sprechrolle, so a minister's missing Rede counts for the party here, while the stored ones are left out. Shares between groups, days or topics of the late debates are therefore skewed until (3) is done.
+
 **Effort:** S (2), L (3)
 **Priority:** P2
 **Depends on:** None
@@ -712,7 +714,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 **What:** The fix of 2026-11-07 (`docs/stable-ids.md`, `docs/source-errors.md` E7; figures in `docs/plans/shared-redner-ids-old-new.tsv`) leaves these:
 1. **Dr. Carsten Sieling keeps two pages:** the MdB record `xml:11004157` (7 Reden, 62 Stimmen) and the empty DIP row `dip:1886` (MdBR, Bremen). This predates the fix: a DIP row with no party joins no name+party bucket. A reviewed merge names person keys, which are reissued in a fresh build, so it needs a stable way to name them.
 2. ~~**Not scanned: 21/106.**~~ **Done 2026-11-17:** v0.46.6.0 scanned the 719 stored sittings and the 83 T4 sittings' XML and gave `11004105`, `11002190` and `999990055` entries. 21/106 was fetched by T4's last run, whose `reconcile` name check passed (exit 0), so it prints no shared id without an entry.
-3. **`999990109` and `11003609` have no entry,** because their second person sits in an annex and a speaker list that are not stored. The Reden fix of 2026-11-07 did not store Tim Ostermann's annex unit of 19/234; if a later rule does, the build refuses until `999990109` has an entry. The entry is written and waits for the owner: `docs/plans/person-matching/proposed-joins.json`.
+3. **`11003609` has no entry,** because its second person sits in a speaker list that is not stored. `999990109` has one since 2026-12-25.
 4. **The name check does not catch two people who share a word,** such as a given name: a surname change looks the same.
 5. **C5 (Föhr/Mende) was not checked against the PDF.** Its six reviewed occurrences and its partition are unchanged, 0 of its units moved.
 6. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load", and "Roster and replay-profile edges": `test_a_reparse_copies_no_profile_across_a_shared_id` and `ReparseProfileTests` both drive `reparse_cached_xml`).
@@ -1746,7 +1748,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - **A replay keeps an occurrence on its old record when the source first gives it an id** (found replaying the `<name>` speakers build, 2026-11-22): 18/104 `ID1810402200` was stored before as an empty Rede bound to `name-party:Unbekannt|Unbekannt`. After the rule its marker carries Christian Kühn's Redner-ID 11004333, but `person_registry.bind` moves a bound occurrence only on a hard-id conflict, and the old record has no id, so the replayed `mps` row keeps the identity key `name-party:Unbekannt|Unbekannt` (display name "Christian Kühn"). The Rede still counts for Kühn, because the record merges into his person by unique name and party, so no figure is wrong; a fresh build would bind the occurrence to `xml:11004333` directly. Decide whether a record with no official id should yield its occurrence to one with an id, and check the other occurrences bound to `name-party:` records.
 - **`<name>` speakers rule, latent review findings** (code review of `claude/name-speakers-build`, 2026-11-22; none reached by the 806 held files, no figure). (a) `mark_name_speakers` wraps a Rede outside any `<rede>` only up to the next `<name>`, so a chair interjection mid-Rede ("Gestatten Sie eine Zwischenfrage?") would end it and leave the rest as chair text; all 14 current `N<ordinal>` Reden end cleanly at the chair's hand-over. Keep chair turns inside the wrap unless another speaker follows. (b) A Rede bound by `dip:<n>` (18/63 Blankau-Rosenfeldt `ID1806307200:2`) cannot be withheld by an entry: its `xml_redner_id` is None, so the withhold owner check in `parse_protocol_xml` reads None, and `reviewed_units._check` takes only digits for a withhold entry. Compare `dip:` + `dip_person_id` and accept `dip:<n>` there. (c) `name_tag_marker` reads a Fraktion only from a tag without a comma, so "X (SPD), Berichterstatter" stores "(SPD)" as Ortszusatz and no Fraktion; no current entry has that shape. (d) `chair_tag` takes any tag opening with Präsident/Vizepräsident as the chair's, so a guest printed "Präsident der Republik … :" would be skipped as Sitzungsleitung, and `sitting_chairs` would add a bogus chair name; every role-prefixed tag in WP 18–21 today is a real chair. Also `name_tag_marker`'s "names no person" is a plain `ValueError`, reported as corrupt XML like the outside-speaker refusal was before 1765417; make it a `ReviewedUnitsError`, since only a listed entry reaches it. From the /ship review of v0.46.42.0 (Codex, reproduced on synthetic XML; still no held sitting reaches them; deferred by the owner's adjudicator because no figure moves): (e) an unlisted `<name>` inside a `<rede>` stays a `<name>`, so its paragraphs are read as chair text and the withheld record of the host holds only the host's words (`nested_word_count` misses the unlisted turn); count the unlisted turn's words in the withheld record. (f) a `name_fragestunde_frage` entry becomes a flat marker, but the `listed_kind` check runs only in a TOP the parser reads as Fragestunde; under any other heading the question is dropped with no refusal. Require every converted marker to be consumed or refused. Also from that review: a tag printed twice in one host `<rede>` with two different kinds cannot be listed (the key is `rede_id` + tag; it fails loudly), and `name_procedural` finds its TOP only at parent or grandparent depth (a deeper tag fails as "outside any TOP").
 - **`<name>` speakers rule, test gaps** (coverage audit of the /ship of v0.46.42.0: 22 of 30 changed paths tested, 73%; deferred as test hygiene). No unit test covers: `name_tag_marker` on a tag naming no person; a kind that cannot stand outside any `<rede>`; `name_procedural` outside any TOP; `name_rede` outside a `<rede>` whose parent is not a TOP; `name_befragung_antwort` (29 shipped entries) and `name_fragestunde_frage` (6) with the Fragestunde `listed_kind` mismatch; a duplicate (sitting, rede_id, name) entry; `reviewed_units.digest` order-independence for two entries that differ only in `name`; `check_withhold_one.check_sitting` with the default shipped names. The shipped entries are exercised only by the store replay. `MakeEntriesTests` keeps the one-off generator `docs/plans/name-tag-speakers/make_entries.py` alive; retire it once the list is reviewed.
-- **Johanna Wanka is two persons** (found while planning the `<name>` rule, 2026-11-20; a `same_person` entry in `scripts/person_corrections.json` can join her since v0.46.53.0): the XML gives her Redner-ID 999990003 in 18/43–18/108 and 999990030 in 18/121–18/244, and the store keeps one person per id. She has two Personenseiten and two debuts. Heiko Maas (999990001 as minister in WP 18, 11004809 as MdB from WP 19) and Manuela Schwesig (999990002, 999990099) are split the same way in the store today. Ramelow is split the same way (999990081 and 11003824). A reviewed `merges` entry in `scripts/person_corrections.json` would join each pair. Check first that no other holder shares either id (`docs/source-errors.md` E7).
+- ~~**Johanna Wanka is two persons**~~ **Done 2026-12-25:** she, Maas, Schwesig and Ramelow are joined (`docs/plans/person-matching/report.md`, part (c)). (Found while planning the `<name>` rule, 2026-11-20; a `same_person` entry in `scripts/person_corrections.json` can join her since v0.46.53.0): the XML gives her Redner-ID 999990003 in 18/43–18/108 and 999990030 in 18/121–18/244, and the store keeps one person per id. She has two Personenseiten and two debuts. Heiko Maas (999990001 as minister in WP 18, 11004809 as MdB from WP 19) and Manuela Schwesig (999990002, 999990099) are split the same way in the store today. Ramelow is split the same way (999990081 and 11003824). A reviewed `merges` entry in `scripts/person_corrections.json` would join each pair. Check first that no other holder shares either id (`docs/source-errors.md` E7).
 - **A stage direction printed as `<name>` cuts the speaker short** (found by the review of T4 step 2, 2026-11-18). **Built 2026-11-20 on branch `claude/stage-direction-name-d93b24`, approved by the owner on 2026-11-21 (v0.46.37.0)** (ADR 0004 amendment "a stage direction printed as `<name>`", `docs/source-errors.md` E12): a `<name>` whose whole text is one pair of parentheses is read as a `<kommentar>`. The scan of all 806 cached files (replayed 2026-11-21) finds exactly one, 20/25 `ID202506700` (`<name>(Vizepräsident Wolfgang Kubicki räuspert sich)</name>`), and no `<name>` that names no speaker, so that half of the proposed rule is not built. Only that unit moves: Lamya Kaddor's Rede 16 → 18 paragraphs, 5,317 → 5,661 characters, 783 → 835 words; Reden and Beiträge unchanged. Speech rule 9 → 10: the reference store owes one `--offline --repersist` after the merge.
   - **Review of the branch (2026-11-21), deferred, no figure:** (a) `StageDirectionNameTests` and `kaddor()` in `tests/test_a3_round2.py` sit after the `if __name__ == '__main__': unittest.main()` guard, so `python tests/test_a3_round2.py` runs before they are defined and skips them (discover runs them); move them above the guard. (b) `mark_stage_direction_names` renames a parenthesised childless `<name>` anywhere in the tree, also a direct child of a `<tagesordnungspunkt>` or `<sitzungsbeginn>`, where the tests cover nothing; none exists in the 806 files held, so it is latent. Add a TOP-level fixture or restrict the rule to `<name>` inside a `<rede>`. (c) From the ship review (v0.46.37.0): a later protocol that prints a real chair turn behind a parenthesised label, `<name>(Vizepräsident X)</name>`, would be read as a stage direction and the chair's words credited to the previous speaker. None of the 806 files holds one. A guard would count parenthesised `<name>` elements per sitting on each fetch and stop on any sitting other than 20/25.
 - **Display gaps, no figure:** addresses a WP 20/21 protocol prints as `<name>` chair text are not shown as Ansprachen; Solms's 19/1 opening address is loose `<p>` text after the empty `ID19100200`; an Ansprache's `char_count` and text can include chairing (whole-`<rede>` grain, O2).
@@ -2222,6 +2224,10 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 **Why:** Decision Q7 says a field readers need moves into the store when the raw block goes. "What did the Bundestag decide on this law" is a question the release cannot answer today outside namentliche Abstimmungen.
 
+**What these three fields leave open (dataset review of 2026-12-25).** The cached reports hold 23,292 decisions: 748 by namentliche Abstimmung, 121 geheime Wahlen, 39 Verhältniswahlen, 31 Hammelsprünge, and 22,353 without a kind of vote. `votes` has 742 rows, so nearly everything the Bundestag decides is in no table. Beyond the fields above:
+1. **The Vorgang itself:** `beratungsstand` (where a bill stands or how it ended), `initiative` (who brought it in), `datum`, `verkuendung` and `inkrafttreten`. DIP's API gives all five, but `dip-vorgang-cache.json` keeps six other fields of a Vorgang and `proceedings` has no column for them, so the 2,420 Gesetze have to be fetched again. Today a user gets a date and an originator only for a Drucksache (`documents.date` 27,256 and `origin_json` 17,449 of 27,320 rows), and reaches it from a Gesetz only through a Tagesordnungspunkt. Do this with the three fields: one schema number, one export format.
+2. **How each Fraktion voted by show of hands.** DIP does not record it. The chair often says it ("mit den Stimmen der Koalitionsfraktionen gegen die Stimmen der Fraktion Die Linke angenommen"): the words "mit den Stimmen der/des/von" stand 4,132 times in 488 of the 813 sittings, and in a sample of 120 sittings 459 of 510 name a group in the same sentence. Some are ordinary speech. Needs a parser for the chair's words, a dated table of who "die Koalition" was (`REGIERUNGSFRAKTIONEN` has one) and a hand-read sample before anything is published. L, P3, apart from item 1.
+
 **Effort:** M
 **Priority:** P2
 **Depends on:** None
@@ -2252,14 +2258,26 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Placeholder Redner ids put one speaker on two Personenseiten
 
-**What:** (2026-11-25, v0.46.53.0: 14 MdBs, Dahmen among them, are joined by a reviewed `same_person` entry, see `docs/source-errors.md` E15. 2026-12-23: the 8 MdBs with a provisional id that were still open, Träger and Warken among them, are joined too, `docs/plans/split-mdbs/report.md`; the MdB part is done. The government members, Bundesrat members and guests are open and can use one once the owner decides on government roles; the figures below predate both.) (2026-12-23: checked and written down, not applied. All 813 XML files print 21 such persons under two or three Redner-IDs, on 44 pages; Altmaier has a second page from a Rede with an empty id. `docs/plans/person-matching/report.md` has the evidence per name, `proposed-joins.json` beside it the entries to paste. Left to do: the owner's decision, a second reading, then a replay.) (Re-measured 2026-11-12 on the fresh 718-sitting store: 93 placeholder records, 89 with Reden; Dahmen 7/37 and Giffey 34 unchanged. The other per-person figures below predate #141.) 98 `mps` records have an `xml:99999…` key, a placeholder-looking Redner id in the Bundestag XML. 86 of them are a person of their own although the same name also has another person, holding 463 Reden and 1,423 other Beiträge. Examples: Svenja Schulze (48 Reden, 262 Beiträge), Dr. Franziska Giffey (34, 119), Klara Geywitz (27, 157), Dr. Janosch Dahmen (7 Reden under `999990105`, 37 on his main page). Measured 2026-11-05 on e7b06f3: the same in a store-less build and an upgraded store, and E4 does not touch it. Since 2026-11-07 the records `xml:999990108`, `xml:999990124`, `xml:999990127`, `xml:999990134` and `xml:999990141` are gone (`docs/source-errors.md` E7, C8). So for Widmann-Mauz, Kramme and Ferlemann this decision was taken ahead of it: their Staatssekretär units are on their main pages, because no record could stay on an id shared with someone else. Object here if that is wrong for them.
+**What:** The 14 and 8 MdBs (2026-11-25 and 2026-12-23) and the 21 government members, Bundesrat members and guests (2026-12-25) are joined; see Completed. Left: Peter Altmaier's Rede 19/2 `ID19205800`, printed with an empty Redner-ID, is a second person with a page of its own. No list in `scripts/person_corrections.json` can name a Rede without an id. A list keyed by sitting and `rede_id` would do it. Three more Reden are printed with an empty id (18/46 `ID1804617400`, 18/76 `ID1807611000`, 18/104 `ID1810402200`).
 
-**Why:** A reader sees part of a person's Reden on each page, so a page's Reden count is short. This has not been checked against the intent: a comment in `derive.py` reads one such id (`999990013`) as an explicit government role, so the split may be deliberate for some of them, though not obviously for Dahmen, who held no government post. Decide that first, then report the moved person counts and pages old/new.
+**Why:** He is the only person with two rows in `person_overview`, and the page of his other Reden lacks this one.
 
-**Context:** The name matching behind these counts ignores titles and anything after the first comma. Registry territory: needs a registry reviewer.
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
 
-**Effort:** M
-**Priority:** P2
+### Overview tables: what the coverage audit of 2026-12-25 leaves open
+
+**What:** No current input reaches any of these.
+1. `_write_person_overview` (`scripts/build_site.py`) writes several MdB ids of one person into `mdb_id` with a space between them, and `_write_speech_overview` compares that text with a single `mdb_id`. A person with two MdB ids would lose `zugehoerigkeit` on every Rede, without an error. 0 of 1,583 rows have two.
+2. No test fails when an empty heading stays empty in `speech_overview` instead of becoming NULL. The store has no empty heading.
+3. No test fails when `vote_member_overview` sorts the votes of one day as text (1000 before 999). One real day mixes three- and four-digit ids, and the export orders them correctly.
+4. No test fails when the holder of a shared Redner-ID (`on_shared_id` in `scripts/person_registry.py`) loses the page once DIP no longer lists them.
+
+**Why:** Item 1 would drop a column's values silently. The others would let a later change break behaviour that is correct today.
+
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Roster duplicates: what the build and its code review leave open
@@ -2304,7 +2322,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 **What:** DIP issued five MdBs a new person record for a government office and keeps the old MdB record on the roster: Linnemann 1173 → 8250, Otte 615 → 8226, Steiniger 1624 → 8255, Castellucci 1537 → 8247, Bilger 1013 → 8251 (2026-11-12 store). The new record is a person of its own with no Reden, no Stimmen and no page; the MdB page is complete. They are not in `dip_successors`, because there the old record would lose `is_mdb` and the page its biography.
 
-**Why:** The published registry tables count each of them as two persons. No page or figure on a page moves.
+**Why:** The published registry tables count each of them as two persons. **Corrected 2026-12-25:** pages do move. `resolve_unprinted_people` binds what DIP lists behind the cut of a Protokoll file by DIP person, so 88 rows of `unprinted_contributions` (77 Reden, 11 Reden zu Protokoll) of 43 persons stand on such a record. All 43 have a page under another person, for example Florian Hahn, and that page does not name them. `person_overview` leaves these records out, so it lists nobody twice.
 
 **Context:** A `dip_successors` entry in the other direction (new → old), or a reviewed merge, would join them. Decide when the registry tables are first published.
 
@@ -2333,12 +2351,12 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **What:** Left from the section "Mandate und Zugehörigkeit" and the lists by Wahlperiode (2026-12-19). No current figure or row is wrong because of them.
 
 1. **13 pages say "Nicht zugeordnet"** (5 before the 8 MdBs without a Rede got a page on 2026-12-24, see the last point; 29 before the 17 joins of 2026-12-23, `docs/plans/split-mdbs/report.md`; 12 before the roll-call names were joined through the MdB-Stammdaten, `docs/plans/person-matching/report.md`).
-   - Mende's page holds 11005304, which is Föhr's. His own is 11005303, which no `mps` row has; the partition needs `own_ids`. The entry is written and waits for the owner: `docs/plans/person-matching/proposed-joins.json`.
+   - ~~Mende's page holds 11005304, which is Föhr's.~~ **Done 2026-12-25:** the partition gives him his own id 11005303, and his page shows his Mandat.
    - ~~7 are the second page of a person whose first page shows the Mandat: Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen.~~ **Done 2026-12-23** (one page each). The headings of Hollnagel, Nüßlein and Pasemann read "Früheres Mitglied des Bundestages · zuletzt fraktionslos" since 2026-12-24, their last status.
    - The other 4 have no entry to assign: Naser, Stefan Glaser and Winter entered after the Stand of 29.04.2026, and Königshaus held no Mandat from WP 18 on.
    - 8 MdBs known from roll calls alone (Trabert, who sits today, Krüger-Leißner, Edathy, Hinz, Jost, Herdan, Wetterich and Florian Jäger) have a page since 2026-12-24. Each fits exactly one MdB of the file (`person_registry._fitting_mdb_ids`), but `mandate_owners` gives a Mandat only to a holder of the Redner-ID, which the Plenarprotokoll never printed for them. Letting it read that fit would fill their section.
    - Not among them: 16 pages that show no section at all although another page under the same name shows the Mandate (the adversarial review of 2026-12-19, matched by name only). They hold only Reden with a Sprechrolle, so `is_mdb` is false and `mandates` is `[]`: Scholz and Pistorius (2 pages each), Svenja Schulze, Faeser, Klöckner, Maas and Altmaier among them. The split is older than the section; see "Placeholder Redner ids put one speaker on two Personenseiten". Michael Müller is no namesake: DIP gives the Rede of the Regierender Bürgermeister in 19/203 to the person of the MdB (7435).
-2. **A record without the Redner-ID gets it only as the first id of its `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 32 entries today put the Redner-ID first, and a test holds the shipped file to it.
+2. **A record without the Redner-ID gets it only as the first id of its `same_person` entry.** `mp_keys` links each id to the entry's first one. An entry that listed a DIP id first would hide the real Redner-ID behind it, and the person would get no Mandat. All 53 entries today put the id of the MdB-Stammdaten first where there is one, and a test holds the shipped file to it.
 3. **"fraktionslos" can be an absence in the file.** `derive` calls a Mandat day without a membership fraktionslos, and the page repeats it. The file of 29.04.2026 has no such day.
 4. **A vote before WP 18** would make the page say that the MdB-Stammdaten name no Mandat in WP 17, although the store just does not load it. The store holds no such vote.
 5. **Votes inside a Wahlperiode are not strictly newest first on 773 pages.** `collect_abgeordnete` appends the votes of a person's records one after the other and sorts only the Reden. The old single list had the same order.
@@ -2381,7 +2399,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 ### The three groups of the Abgeordnete list: what the first version leaves open
 
 **What:** Left from the list by roll call (2026-12-24, `build_site._current_members`). No row or figure is wrong because of them.
-1. **16 of the 106 rows under "Weitere Rednerinnen und Redner" are the second or third page of somebody in a list above** (14 names, matched by name: Scholz, Pistorius, Klöckner, Faeser, Svenja Schulze, Krings, Ramelow, Maas and others). The page says that this happens. They go, Altmaier's apart, when the joins of `docs/plans/person-matching/proposed-joins.json` are applied ("Placeholder Redner ids put one speaker on two Personenseiten").
+1. **16 of the 106 rows under "Weitere Rednerinnen und Redner" are the second or third page of somebody in a list above** (14 names, matched by name: Scholz, Pistorius, Klöckner, Faeser, Svenja Schulze, Krings, Ramelow, Maas and others). The page says that this happens. **Done 2026-12-25** with the joins of `docs/plans/person-matching/report.md`, part (c); only Altmaier's one Rede with an empty id is left.
 2. **The Fraktion buttons name the Fraktionen of the current members only,** so former MdBs of the FDP or the Gruppe BSW cannot be filtered. It was so before.
 3. **Between two roll calls a newcomer stands in neither list,** and in the third one only after a first Rede. An MdB who returns after an earlier Mandat and has not spoken yet stands among the former members, because the MdB-Stammdaten know only the old Mandat. The page gives the day of its list and says that later changes are missing.
 4. **The names in the export keep the roll-call order** for an MdB who never spoke ("Trabert, Gerhard" in `mps.display_name`, so in recipe r3 as well); the Personenseite turns it round (`registry.given_name_first`).
@@ -2400,6 +2418,26 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Effort:** S each
 **Priority:** P3 (7 and 8: P2, before WP 22 begins)
 **Depends on:** Item 1: the owner's decision on the joins
+
+### Gender, birth year, profession and constituency of the MdBs
+
+**What:** Fill the background fields from the MdB-Stammdaten. `mps.birth_year`, `gender`, `profession`, `wahlkreis` and `bundesland` are exported, but empty in every row: they come only from abgeordnetenwatch.de, and the reference store was built without it (0 rows with an `aw_politician_id`, 2026-12-25). `scripts/stammdaten.py` already reads the official file for the seats and drops these fields.
+1. **Per person:** birth year (from `GEBURTSDATUM`), gender (`GESCHLECHT`: männlich, weiblich, divers) and profession (`BERUF`, free text, one value at the file's Stand). For the 1,498 MdBs of WP 18 to 21 the file gives birth date and gender for all and a profession for 1,459.
+2. **Per Mandat, in a table of its own:** constituency (`WKR_NUMMER`, `WKR_NAME`, `WKR_LAND`), Landesliste (`LISTE`) and kind of Mandat (`MANDATSART`). One column on `mps` cannot hold them: 218 of the 814 MdBs with several of these Wahlperioden have more than one constituency name. 2,419 of 2,815 memberships name a constituency; the other 396 name the Landesliste, so each has a Land.
+3. **Drop the five columns of `mps`** in the same change, or give them this source. Two sources for one field would need a rule for when they differ.
+4. Add gender and birth year to `person_overview`, so the first question needs no join.
+
+Leave `RELIGION` and `FAMILIENSTAND` out: no planned analysis needs them, and religion is a special category under Art. 9 GDPR.
+
+Not covered: people without a Mandat in WP 18 to 21 (94 of the 1,583 rows of `person_overview`: ministers, Bundesrat members, guests) and MdBs who entered after the file's Stand (29.04.2026).
+
+**Why:** Without them the release cannot answer who speaks by gender, age, profession or East and West, which are among the first questions a journalist or researcher asks (dataset review of 2026-12-25).
+
+**Context:** Owner decision Q12 of 2026-11-06 (`docs/plans/v1-scope-review.md`) says no new third-party data enters the release. The file is already a source of it (layer `bundestag-stammdaten`) and the fields are already in the schema, so this changes their source rather than adding a kind of data, but the owner should say so. Then change with it: the source of the fields in `scripts/data_dictionary.json`, in the table of ADR 0003 and in `docs/legal/clinic-2026-11/01-anschreiben.md` and `02-verzeichnis-verarbeitungstaetigkeiten.md`, which all name abgeordnetenwatch.de. The other way to fill them is item 1 of "abgeordnetenwatch profiles for WP 18/19: what item 1.5 leaves open"; it finds some people by name only and likely gives no constituency for MdBs who left after WP 18 or 19 (item 5 there, not measured).
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** The owner's word on Q12
 
 ### Apply the voter-link patch after refetching the WP 18/19 roll-call lists
 
@@ -2879,6 +2917,10 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 **Why:** Speech text no longer includes `<kommentar>` (`speech_text_and_paragraphs`, `scripts/validate_dip_protocol.py`, since the Rede-text fix; 6 of 34,771 stored Reden contain "(Beifall bei", checked 2026-09-30), so the signal is dropped entirely rather than typed and counted. It is the data behind the long-term question "who interrupts the debate most" (PRODUCT.md). Plenarwatch's Zwischenrufe tracker is their most-shared page.
 
+**What the counts will not answer (dataset review of 2026-12-25).** Two decisions to take before the table is built, since each changes its shape:
+- **The key.** This entry says sitting and speech; `docs/plans/zwischenrufe.md`, section 5, says sitting and who had the floor. Only a key by `speech_id` lets a user ask who is heckled or applauded, by person, gender or topic.
+- **The wording and the caller.** `count_sitting` drops both on purpose. Research on tone needs the words of a Zwischenruf and the printed name, and would have to go back to the XML through `rede_id`. Either publish them as a table of their own, after the same privacy check, or say in `docs/data-methods.md` that they are left out and why.
+
 **Context:** Element name per the Bundestag DTD `dbtplenarprotokoll.dtd` (`kommentar` inside `rede`). The reader is built (`scripts/zwischenrufe.py`, v0.49.45.0, census in `docs/plans/zwischenrufe.md`); no table, export or page uses it yet. Fraktion attribution is a regex over a small closed vocabulary ("bei der", "bei Abgeordneten der", "des Abg."), keep an `unattributed` bucket rather than guessing.
 
 **Reader built 2026-12-24** (branch `claude/zwischenrufe-parser`): `scripts/zwischenrufe.py` reads the notes of a sitting into counts, `docs/plans/zwischenrufe.md` holds the census over 813 sittings, its limits and what the wiring needs. Nothing calls it yet; table, export, recipe and page are open and wait for the privacy check named there. Left by its review, none of which moves a count today:
@@ -3341,6 +3383,21 @@ Done when a vote on the archive can be found by topic and its panel answers "wha
 **Effort:** M (remaining source fidelity and measured anchor follow-ups)
 **Priority:** P1 (the 28 quotes), P2 (the rest)
 **Depends on:** None
+
+### Written explanations of vote (§ 31 GO) as data
+
+**What:** Store the written Erklärungen nach § 31 GO that the protocols print in their annexes: who signed, to which vote, and the text. Today `ANNEX_EXCLUSIONS` (`scripts/validate_dip_protocol.py`) keeps them out, and only oral ones are stored, as Beiträge of Kind `erklaerung`. The 813 cached XML files hold 2,104 of them in 175 sittings (WP 18 799, WP 19 626, WP 20 534, WP 21 145); 18/158 prints 37 more in the Sitzungsverlauf.
+1. **A Kind or table of their own,** apart from Reden and from `zu_protokoll`, so that no count of Reden or Beiträge moves.
+2. **The link to the vote.** The annex heading names it in words: 1,689 of the 2,104 stand under a heading that says "namentliche", 1,803 under one that names a Tagesordnungspunkt or Zusatzpunkt. Link only where heading and vote agree, and keep the rest unlinked. 74 are in sittings without any stored roll-call vote, so they probably explain a vote by show of hands, which has no row in `votes`.
+3. **Check for joint declarations.** Each is a `<rede>`, and all but 5 carry one speaker marker. Whether some were handed in by several people, and how the print shows it, has not been read.
+
+**Why:** They are the best source for why somebody broke ranks. Of the 4,485 Abweichungen, 89 are by someone who gave a Rede in the linked debate, but 382 by someone whose written declaration is printed in the same sitting (measured 2026-12-25). The 382 are an upper bound: some of these declarations may explain another vote of the same day.
+
+**Context:** ADR 0002 leaves them out of the written submissions on purpose, because they are no contribution to the debate. That stays true; the ADR needs an amendment that they are stored apart. `docs/data-methods.md` tells readers they are missing (2,092 against CPP-BT, in the 791 sittings both hold). The texts can give personal reasons, conscience and faith among them, so the check in `docs/legal/clinic-2026-11/03-dsfa-schwellenwert.md` has to cover them.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** The owner's decision on the ADR 0002 amendment
 
 ### Mitberatende Ausschüsse on the vote panel
 
@@ -3926,6 +3983,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, 2026-12-25 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id stays open.
 - "Owner decisions of 2026-11-23" (seven decisions for the first release): built by 2026-11-30, but for what is named at the end. Kurzinterventionen, Erwiderungen, Erklärungen and Reden zu Protokoll are Beiträge (v0.46.49.0), paragraph breaks and WP 18 block quotes are kept (v0.46.50.0), the `facts` tables left the export (v0.46.60.0). The clinic packet was never sent (ADR 0003, amendment 2026-12-14). Still open in entries of their own: "Keep the raw vote pages and DIP sitting records" (after the release), item 7 of "E4 /gstack-review: deferred findings", and a sentence in `LICENSE-DATA.md` ("Surface cuts").
 - "protocol_text: what the /ship review of 2026-12-09 leaves open": both items, 2026-12-09.
 - "Store gate checks 8 and 10: edges the gate-leftovers review left": all nine items, 2026-12-08 and 2026-12-09.

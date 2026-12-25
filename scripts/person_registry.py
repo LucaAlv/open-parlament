@@ -408,7 +408,7 @@ def corrected_speaker(speaker: dict[str, Any], protocol_id: Any, rede_id: Any) -
     return speaker
 
 
-def _on_shared_id(record: sqlite3.Row) -> bool:
+def on_shared_id(record: sqlite3.Row) -> bool:
     """A record keyed by a Redner-ID that is under review: what it folded together
     was more than one person, so no occurrence may stay on it. A held id's record
     is its holder's: only the other owners' occurrences leave it, under their own ids."""
@@ -721,7 +721,7 @@ def bind(
         moved = (
             (evidence.get("partition") and evidence.get("partition") != previous["partition"])
             or _hard_id_conflict(json.loads(baseline or previous["evidence_json"]), evidence)
-            or _on_shared_id(previous)
+            or on_shared_id(previous)
         )
         if not moved:
             row = previous

@@ -376,9 +376,9 @@ class CompareStoreValuesTests(unittest.TestCase):
             for n in (1, 2):  # a shared Personenkennung (ext_id): 2 merges
                 mp(f"Ext Person{n}", f"dip:e{n}", dip_person_id=f"e{n}", aw_politician_id=100 + n, aw_match="ext_id", is_mdb=True)
                 mp(f"Ext Person{n}", f"xml:e{n}", xml_redner_id=f"9{n}", aw_politician_id=100 + n, aw_match="ext_id")
-            # a second Redner-ID whose name-found profile corroborates the first: 1 merge
-            mp("Nancy Faeser", "xml:11005452", xml_redner_id="11005452", aw_politician_id=135391, aw_match="ext_id", is_mdb=True)
-            mp("Nancy Faeser", "xml:999990119", party="Regierung", xml_redner_id="999990119", aw_politician_id=135391, aw_match="name", is_mdb=True)
+            # a second Redner-ID (in no reviewed entry) whose name-found profile corroborates the first: 1 merge
+            mp("Erika Ministerin", "xml:11009901", xml_redner_id="11009901", aw_politician_id=135391, aw_match="ext_id", is_mdb=True)
+            mp("Erika Ministerin", "xml:999999901", party="Regierung", xml_redner_id="999999901", aw_politician_id=135391, aw_match="name", is_mdb=True)
             for n in (1, 2, 3):  # one record on each side with one name and party: 3 merges
                 mp(f"Uniq Name{n}", f"dip:u{n}", dip_person_id=f"u{n}", is_mdb=True)
                 mp(f"Uniq Name{n}", f"xml:u{n}", xml_redner_id=f"7{n}")

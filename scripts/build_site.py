@@ -189,6 +189,9 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
     "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
+    "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
+    "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
+    "vote_member_overview": "Eine Zeile je Person und namentlicher Abstimmung mit Tag, Titel, Name, Zusammenschluss, Stimme und Abweichung. Nur in der Verteilkopie.",
     "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
 }
 
@@ -4157,6 +4160,10 @@ _COLUMN_SOURCE_ABGEORDNETENWATCH = {
 }
 _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_documents", "agenda_item_votes", "mdb_zugehoerigkeiten",
                            "mdb_stammdaten_stand"}
+# Ready-made tables for reading without a join, created on the distribution copy.
+# Their rows are stored in reading order, which their CSV keeps: sorted by their
+# hashed key, a table opened in a spreadsheet would look shuffled.
+OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_overview"})
 # The Politikfeld tables are derived by scripts/politikfelder.py from DIP's
 # Sachgebiet labels (proceedings.sachgebiet, which is raw DIP data and so stays
 # "dip"); no model writes them. vote_proceedings is the same module's choice of
@@ -4165,7 +4172,7 @@ _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_docu
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4272,7 +4279,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 43
+EXPORT_FORMAT = 44
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4302,6 +4309,9 @@ _COVERAGE_SOURCES = {
     "vote_members": "vote_members s JOIN votes v ON v.id = s.vote_id LEFT JOIN protocols p ON p.id = v.protocol_id",
 }
 assert set(_COVERAGE_SOURCES) == set(COVERAGE_COUNT_TABLES)
+# speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
+# and a spreadsheet cell holds 32,767.
+OVERVIEW_HEADING_CHARS = 300
 # Exported in the SQLite file but not as a CSV extract: an internal version mark.
 TABLES_WITHOUT_CSV = frozenset({"schema_migrations"})
 BAUSTEINE_LABELS = {"votes": "Namentliche Abstimmungen", "aw-profiles": "abgeordnetenwatch-Profile", "mp-roster": "MdB-Kader"}
@@ -5426,7 +5436,8 @@ def _write_csv(conn: sqlite3.Connection, table: str, columns: list[dict[str, Any
     names = [column["name"] for column in columns]
     pk_columns = [column["name"] for column in columns if column["pk"]]
     order_clause = (
-        f" ORDER BY {', '.join(sqlite_identifier(name) for name in pk_columns)}" if pk_columns else " ORDER BY rowid"
+        f" ORDER BY {', '.join(sqlite_identifier(name) for name in pk_columns)}"
+        if pk_columns and table not in OVERVIEW_TABLES else " ORDER BY rowid"
     )
     select_sql = f"SELECT {', '.join(sqlite_identifier(name) for name in names)} FROM {sqlite_identifier(table)}{order_clause}"
 
@@ -5656,6 +5667,94 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
+
+
+def _write_person_overview(conn: sqlite3.Connection) -> None:
+    """Create ``person_overview`` on the distribution copy: one row per person with
+    a Rede, a Beitrag, a Stimme or a Mandat, pooled as on the Personenseiten
+    (``collect_abgeordnete``), so the table and a page say the same. DIP keeps a
+    record of its own for many holders of an office; one that nothing else hangs on
+    stays a person of the registry but gets no row here, because its holder has one."""
+    conn.execute(
+        "CREATE TABLE person_overview (name TEXT NOT NULL, zusammenschluss TEXT, wahlperioden TEXT, speeches INTEGER NOT NULL, "
+        "speeches_in_sprechrolle INTEGER NOT NULL, contributions INTEGER NOT NULL, votes_cast INTEGER NOT NULL, "
+        "votes_absent INTEGER NOT NULL, abweichungen INTEGER NOT NULL, first_date TEXT, last_date TEXT, mdb_id TEXT, "
+        "person_id TEXT PRIMARY KEY NOT NULL REFERENCES persons(id))"
+    )
+    deviations = dict(conn.execute(
+        "SELECT m.person_id, COUNT(DISTINCT vm.vote_id) FROM vote_members vm JOIN mps m ON m.id = vm.mp_id "
+        "WHERE vm.abweichung = 1 GROUP BY m.person_id"))
+    rows = []
+    for mp in collect_abgeordnete(conn)[0]:
+        if not (mp["speeches"] or mp["contribution_count"] or mp["votes"] or mp["mandates"] or mp["is_mdb"]):
+            continue
+        tally = mp["vote_tally"]
+        days = sorted(unit["date"] for unit in (*mp["speeches"], *mp["contribution_links"], *mp["votes"]) if unit["date"])
+        rows.append((
+            mp["name"], mp["party"], " ".join(map(str, mp["mandate_wahlperioden"])) or None,
+            mp["speech_count"], sum(1 for speech in mp["speeches"] if speech["sprechrolle"]), mp["contribution_count"],
+            tally["yes"] + tally["no"] + tally["abstain"], tally["absent"], deviations.get(mp["id"], 0),
+            days[0] if days else None, days[-1] if days else None,
+            " ".join(sorted({mandate["mdb_id"] for mandate in mp["mandates"] or ()})) or None, mp["id"],
+        ))
+    rows.sort(key=lambda row: (row[0], row[-1]))
+    conn.executemany(f"INSERT INTO person_overview VALUES ({', '.join('?' * 13)})", rows)
+
+
+def _write_speech_overview(conn: sqlite3.Connection) -> None:
+    """Create ``speech_overview`` on the distribution copy, from ``person_overview``:
+    one row per Rede, without its text. ``zusammenschluss`` is the one the Rede
+    counts for (ADR 0001), ``zugehoerigkeit`` the speaker's own on that day; the
+    Wahlperiode joins too, because two of them share the day of a changeover."""
+    conn.execute(
+        "CREATE TABLE speech_overview (date TEXT, wahlperiode INTEGER, document_number TEXT, page INTEGER, top_id TEXT, heading TEXT, "
+        "name TEXT, zusammenschluss TEXT, zugehoerigkeit TEXT, sprechrolle TEXT, char_count INTEGER, "
+        "person_id TEXT REFERENCES persons(id), agenda_item_id TEXT REFERENCES agenda_items(id), "
+        "speech_id TEXT PRIMARY KEY NOT NULL REFERENCES speeches(id))"
+    )
+    conn.execute(
+        f"""
+        INSERT INTO speech_overview
+        SELECT p.date, {_wahlperiode_sql("p")}, p.document_number, s.page, ai.top_id,
+               CASE WHEN length(ai.heading) > {OVERVIEW_HEADING_CHARS}
+                    THEN substr(ai.heading, 1, {OVERVIEW_HEADING_CHARS - 1}) || '…' ELSE NULLIF(ai.heading, '') END,
+               o.name, {derive.ZUSAMMENSCHLUSS_SQL}, zp.name, s.sprechrolle, s.char_count, m.person_id, s.agenda_item_id, s.id
+        FROM speeches s
+        JOIN protocols p ON p.id = s.protocol_id
+        LEFT JOIN agenda_items ai ON ai.id = s.agenda_item_id
+        LEFT JOIN mps m ON m.id = s.mp_id
+        LEFT JOIN parties pa ON pa.id = m.party_id
+        LEFT JOIN person_overview o ON o.person_id = m.person_id
+        LEFT JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = {_wahlperiode_sql("p")}
+             AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until)
+        LEFT JOIN parties zp ON zp.id = z.party_id
+        ORDER BY {_wahlperiode_sql("p")}, {_sitting_number_sql("p")}, s.sequence, s.id
+        """
+    )
+
+
+def _write_vote_member_overview(conn: sqlite3.Connection) -> None:
+    """Create ``vote_member_overview`` on the distribution copy, from
+    ``person_overview``: one row per person and namentliche Abstimmung. The key
+    says that nobody has two Stimmen in one; persons wrongly joined would."""
+    conn.execute(
+        "CREATE TABLE vote_member_overview (date TEXT, wahlperiode INTEGER, topic TEXT, title TEXT, inverted INTEGER, name TEXT NOT NULL, "
+        "zusammenschluss TEXT, vote TEXT, abweichung INTEGER, vote_id TEXT NOT NULL REFERENCES votes(id), "
+        "person_id TEXT NOT NULL REFERENCES persons(id), PRIMARY KEY (vote_id, person_id))"
+    )
+    conn.execute(
+        f"""
+        INSERT INTO vote_member_overview
+        SELECT v.date, {_wahlperiode_sql("p")}, v.topic, v.title, v.inverted, o.name, pa.name, vm.vote, vm.abweichung, v.id, o.person_id
+        FROM vote_members vm
+        JOIN votes v ON v.id = vm.vote_id
+        JOIN mps m ON m.id = vm.mp_id
+        JOIN person_overview o ON o.person_id = m.person_id
+        LEFT JOIN protocols p ON p.id = v.protocol_id
+        LEFT JOIN parties pa ON pa.id = vm.party_id
+        ORDER BY v.date, CAST(v.id AS INTEGER), v.id, o.name, o.person_id
+        """
     )
 
 
@@ -6519,6 +6618,9 @@ def _run_export(
         withheld_coverage = _withheld_coverage(dist_conn)
         excluded_coverage = _excluded_coverage(excluded_sittings)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
+        _write_person_overview(dist_conn)
+        _write_speech_overview(dist_conn)
+        _write_vote_member_overview(dist_conn)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
@@ -11516,8 +11618,11 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         # person this build has no current record of, or as the biography a
         # stale roster partner pools into its live person; a stale record of a
         # person with current records stays off the page (the source no longer
-        # supports its name, party or link key; docs/stable-ids.md).
-        if record["id"] not in assignments and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence)):
+        # supports its name, party or link key; docs/stable-ids.md). The emptied
+        # record of a shared Redner-ID keeps none: it was several people, and each
+        # has a person of their own.
+        if (record["id"] not in assignments and not registry.on_shared_id(record)
+                and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence))):
             evidence.update(id=record["id"], identity_key=record["identity_key"], is_mdb=False, partition=record["partition"])
             historical.append(evidence)
             assignments[record["id"]] = person_id
@@ -11646,7 +11751,9 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             ) or first("party"),
             "title": first("title"),
             "function": _parse_listish(first("function")),
-            "wahlperioden": _parse_listish(first("wahlperiode")),
+            # DIP counts offices in this list too, so only an MdB's record gives it.
+            "wahlperioden": next((listed for r in members if (r["is_mdb"] or r.get("ever_mdb"))
+                                  and (listed := _parse_listish(r.get("wahlperiode")))), []),
             "person_roles": _parse_listish(first("person_roles_json")),
             "profile_url": first("profile_url"),
             "birth_year": first("birth_year"),
@@ -12093,8 +12200,9 @@ def render_abgeordnete_index(
         "<h2>Weitere Rednerinnen und Redner</h2>"
         "<p>Hier stehen die übrigen Seiten von Personen, die im Plenum gesprochen haben, etwa von Vertreterinnen und Vertretern der "
         "Bundesregierung oder des Bundesrates. Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht, "
-        "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Das Plenarprotokoll führt einige "
-        "Personen unter mehreren Redner-IDs. Dann kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.</p>"
+        "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Druckt das Plenarprotokoll zu "
+        "einer Rede keine oder eine andere Redner-ID, kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen "
+        "steht.</p>"
         '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
         + "".join(redner_rows)
         + "</tbody></table>"
