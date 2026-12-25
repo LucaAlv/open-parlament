@@ -24,7 +24,7 @@ DEMO_ENTRIES = reviewed_units.load()["21/84"]
 reviewed_units.use(DEMO_ENTRIES)
 
 import reviewed_vote_links  # noqa: E402
-import validate_dip_protocol as dip  # noqa: E402
+import validate_dip_protocol as dip  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
 
 # Likewise for the vote-link review: a drop or flag entry of a real sitting would
 # act on (or refuse) a synthetic report with that sitting's number. A test of
