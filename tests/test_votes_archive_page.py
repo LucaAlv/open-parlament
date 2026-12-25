@@ -6,6 +6,7 @@ import json
 import re
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -59,15 +60,15 @@ class FrameTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable(
                 [sitting("21/10", "2026-06-11"), sitting("21/9", "2026-06-11"), sitting("20/200", "2024-01-01")]))
-            self.assertEqual(build_site.newest_sitting(store), Sitting("21/10", "2026-06-11"))
-            self.assertIsNone(build_site.newest_sitting(Path(tmp) / "missing.sqlite"))
+            self.assertEqual(build_site.read_sitting_rows(store, date(2026, 12, 22)).newest, Sitting("21/10", "2026-06-11"))
+            self.assertIsNone(build_site.read_sitting_rows(Path(tmp) / "missing.sqlite", date(2026, 12, 22)).newest)
 
-    # Value: protects=a protocol date with a time behind it does not stop the build at the Stand line; fails_when=newest_sitting hands on the raw value, which shell.stand_line refuses; why_new=the Stand line is the first reader that parses the stored date strictly; seam=none; no_claim=an unreadable date, which persist refuses
+    # Value: protects=a protocol date with a time behind it does not stop the build at the Stand line; fails_when=SittingRows.newest hands on the raw value, which shell.stand_line refuses; why_new=the Stand line is the first reader that parses the stored date strictly; seam=none; no_claim=an unreadable date, which persist refuses
     def test_a_protocol_date_with_a_time_is_cut_to_its_day(self) -> None:
         entry = {"report": {"protocol": {"dokumentnummer": "21/2", "datum": "2026-06-11T00:00:00"}, "agenda_items": []}, "page_path": Path("x.html")}
         with tempfile.TemporaryDirectory() as tmp:
             store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable([entry]))
-            self.assertEqual(build_site.newest_sitting(store), Sitting("21/2", "2026-06-11"))
+            self.assertEqual(build_site.read_sitting_rows(store, date(2026, 12, 22)).newest, Sitting("21/2", "2026-06-11"))
 
 
 class RowTests(unittest.TestCase):

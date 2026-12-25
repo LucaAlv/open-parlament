@@ -11,11 +11,11 @@ from datetime import date
 from typing import Callable, Iterable, NamedTuple
 
 import render_html as pulse_html
+import weekly
+from weekly import Week
 
 ONLY_WITH_DOSSIER = "nur Sitzungen mit Dossier"
 COUNTED_SENTENCE = f"Gezählt sind {ONLY_WITH_DOSSIER}."
-
-Week = tuple[int, int]
 
 
 class Sitting(NamedTuple):
@@ -117,12 +117,12 @@ class SittingCoverage:
         return [(number, self.wahlperiode(number)) for number in sorted(numbers) if number >= first]
 
     def week(self, key: Week) -> Share:
-        return self._share(lambda s: pulse_html.iso_week_key(s.day) == key)
+        return self._share(lambda s: weekly.iso_week_key(s.day) == key)
 
     def incomplete_weeks(self, first: Week, last: Week) -> list[tuple[Week, Share]]:
         """The weeks from ``first`` to ``last`` that miss a Dossier, newest first,
         those without any Dossier included."""
-        weeks = {key for s in self.missing or () if (key := pulse_html.iso_week_key(s.day)) and first <= key <= last}
+        weeks = {key for s in self.missing or () if (key := weekly.iso_week_key(s.day)) and first <= key <= last}
         return [(key, self.week(key)) for key in sorted(weeks, reverse=True)]
 
 

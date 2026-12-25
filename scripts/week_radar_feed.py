@@ -33,6 +33,7 @@ import derive
 import render_html as pulse_html
 import sitzungskalender
 import validate_dip_protocol as dip
+import weekly
 
 SCHEMA_VERSION = 1
 FEEDS_DIR = "feeds"
@@ -157,7 +158,7 @@ def _week_payload(
 
     return {
         "week": week_id(week),
-        "label": pulse_html.week_label(week),
+        "label": weekly.week_label(week),
         "monday": monday.isoformat(),
         "sunday": sunday.isoformat(),
         "running": monday <= today <= sunday,

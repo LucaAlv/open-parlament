@@ -7,6 +7,7 @@ import _support  # noqa: F401
 from _support import split_media_screen
 import build_site
 import render_html as pulse_html
+from _sittings import landing, overview
 
 
 class SplitMediaScreenTests(unittest.TestCase):
@@ -36,9 +37,9 @@ class GlobalHeaderTests(unittest.TestCase):
     # Value: protects=a page read in the dark theme prints in the light theme's colours, its own rules included; fails_when=a [data-theme="dark"] rule in the page's <style> stands outside an @media screen block; why_new=tiles and borders of Sitzungen printed in dark-theme colours; seam=none; no_claim=site.css, the shared rules
     def test_page_local_dark_rules_are_screen_only(self) -> None:
         for name, markup in (
-            ("Sitzungen", build_site.render_overview([], [])),
+            ("Sitzungen", overview([])),
             ("Quellen", build_site.render_sources_page([])),
-            ("Start", build_site.render_landing_page([])),
+            ("Start", landing([])),
             ("Dossier", pulse_html.render_html({"protocol": {}, "agenda_items": []})),
         ):
             with self.subTest(name):

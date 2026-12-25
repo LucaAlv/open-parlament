@@ -13,7 +13,9 @@ from pathlib import Path
 import _site_store_fixture as store_fixture
 import _support  # noqa: F401
 import build_site as build
+import derive
 import facts
+from _sittings import sitting
 import persist_store as pulse_store
 import site_store
 
@@ -31,7 +33,7 @@ EXCLUSION = {"document_number": " 21/1 ", "date": "2025-03-25", "reason": "sourc
 
 def item(top: str, heading: str, index: int, speeches: int = 0) -> dict:
     return {"index": index, "top_id": top, "heading": heading, "xml_speech_count": speeches,
-            "xml_speakers": [{"rede_id": f"ID21002{index:02d}{n:02d}", "sequence": n, "text": "Ein Satz.", "char_count": 9, "paragraph_count": 1, "paragraphs": ["Ein Satz."],
+            "xml_speakers": [{"rede_id": f"ID21002{index:02d}{n:02d}", "sequence": n + 1, "text": "Ein Satz.", "char_count": 9, "paragraph_count": 1, "paragraphs": ["Ein Satz."],
                           "speaker": {"display_name": f"Person {index}{n}"}} for n in range(speeches)]}
 
 
@@ -54,6 +56,25 @@ class SittingsStoreTests(unittest.TestCase):
     @staticmethod
     def catalog(records=LISTED):
         return facts.sitting_catalog(records, authoritative=True, fetched_at="2026-01-01T06:00:00Z")
+
+    # Value: protects=a hand-edited date never ends the build or stores a day the record does not name; fails_when=a missing,
+    #   impossible, padded or numeric date raises or is cut to a valid one; why_new=the loader does not check it; seam=exclusion_rows
+    def test_an_unusable_exclusion_date_is_stored_as_none(self) -> None:
+        for value in (None, "", "2014-02-30", "2014-03-13xyz", "2014-03-13\n", "0000-01-01", "٢٠١٤-٠٣-١٣", 20140313, ["2014-03-13"]):
+            with self.subTest(date=value):
+                self.assertIsNone(build.exclusion_rows([{**EXCLUSION, "date": value}])[0]["date"])
+        self.assertIsNone(build.exclusion_rows([{key: value for key, value in EXCLUSION.items() if key != "date"}])[0]["date"])
+
+    # Value: protects=the landing page and the archive open with the newest Sitzung; fails_when=21/9 stands before 21/10 on one
+    #   day, or an undated one leads; seam=site_store.newest_first
+    def test_sittings_stand_newest_first(self) -> None:
+        rows = [sitting("21/9", "2026-06-11"), sitting("21/7", None), sitting("21/10", "2026-06-11"), sitting("21/11", "2026-06-12")]
+        self.assertEqual([row.number for row in site_store.newest_first(rows)], ["21/11", "21/10", "21/9", "21/7"])
+
+    # Value: protects=a card previews the four items with the most Reden; fails_when=ties leave the sitting's order; seam=derive.busiest_items
+    def test_the_busiest_items_keep_the_sitting_order_among_equals(self) -> None:
+        items = sitting("21/1", items=[("a", None, 1), ("b", None, 3), ("c", None, 1), ("d", None, 3), ("e", None, 1)]).items
+        self.assertEqual([item.top_id for item in derive.busiest_items(items)], ["b", "d", "a", "c"])
 
     # Value: protects=the store holds every sitting DIP lists, with or without a dossier, and says when the list was fetched;
     #   fails_when=only the sittings with a dossier are written, or the fetch time is lost; seam=rebuild_database_from_entries

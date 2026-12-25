@@ -18,7 +18,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Protocol, TypeVar
 from urllib.parse import urlsplit
 
 import protocol_text
@@ -28,6 +28,20 @@ from stable_ids import document_issuer, document_number, vote_member_occurrence_
 #: The Stimmen a Mehrheitsvotum is chosen among. "nicht abgegeben" (key
 #: "absent") is not a Stimme.
 MAJORITY_KEYS = ("yes", "no", "abstain")
+
+
+class CountedItem(Protocol):
+    @property
+    def speech_count(self) -> int: ...
+
+
+Item = TypeVar("Item", bound=CountedItem)
+
+
+def busiest_items(items: Iterable[Item], limit: int = 4) -> list[Item]:
+    """The agenda items of a Sitzung with the most Reden, most first; those with
+    equally many stay in the order of the sitting."""
+    return sorted(items, key=lambda item: item.speech_count, reverse=True)[:limit]
 
 
 def majority_vote(counts: Mapping[str, Any] | None) -> str | None:

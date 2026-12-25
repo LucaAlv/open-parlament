@@ -30,6 +30,7 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+from _sittings import landing, overview
 import facts
 import persist_store as pulse_store
 
@@ -773,7 +774,7 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
 
     def test_overview_and_sources_pages_use_the_new_label(self) -> None:
         cases = (
-            (b.render_overview, dict(protocols=[], detail_entries=[], database_page_href="database.html")),
+            (overview, dict(sittings=[], database_page_href="database.html")),
             (b.render_sources_page, dict(entries=[], database_page_href="database.html")),
         )
         for renderer, kwargs in cases:
@@ -785,8 +786,9 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
 
 class RenderLandingPageDatenCardTests(unittest.TestCase):
     def test_daten_card_present_with_meta_or_absent_by_database_page_href(self) -> None:
-        with_page = b.render_landing_page(
+        with_page = landing(
             [],
+            recipe_count=b._recipe_count_word(),
             database_page_href="database.html",
             data_stand="Stand 15.09.2026, 12:00 MESZ · 42 Protokolle",
         )
@@ -802,7 +804,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
         # separate, always-on NAV_ITEMS entry), and a second, unrelated
         # source row also links to its destination, so identify the optional
         # data row by its unique description text.
-        without_page = b.render_landing_page([], database_page_href=None, data_stand=None)
+        without_page = landing([], database_page_href=None, data_stand=None)
         self.assertNotIn("geprüfte SQL-Abfragen", without_page)
 
 

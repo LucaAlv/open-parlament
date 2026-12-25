@@ -33,6 +33,7 @@ import publication_state as publication
 import speech_kinds
 import validate_dip_protocol
 import vote_links
+import weekly
 from features import (
     NAV_ITEMS,
     Selection,
@@ -1589,12 +1590,6 @@ def item_stats(item: dict[str, Any], protocol: dict[str, Any] | None = None) -> 
 # ---------------------------------------------------------------------------
 
 
-# Two sitting weeks further apart than this are not a "Wochenvergleich" any more.
-# Every real gap between consecutive sitting weeks in the archive is at most 10
-# weeks (the summer recess), so this never rejects a legitimate comparison - it
-# only stops a lone historical dossier from being compared against the present.
-MAX_WEEK_GAP = 12
-
 # ---------------------------------------------------------------------------
 # Week radar (puls.html "Themen der Woche")
 #
@@ -1627,29 +1622,6 @@ PARTY_SHORT = {
 WEEKDAY_SHORT = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
 
-def iso_week_key(datum: Any) -> tuple[int, int] | None:
-    """"2026-06-12" -> (2026, 24). None when the date is missing or malformed."""
-    if not datum:
-        return None
-    try:
-        parsed = date.fromisoformat(str(datum)[:10])
-    except ValueError:
-        return None
-    year, week, _ = parsed.isocalendar()
-    return (int(year), int(week))
-
-
-def week_span(earlier: tuple[int, int], later: tuple[int, int]) -> int:
-    """Whole ISO weeks between two week keys."""
-    start = date.fromisocalendar(earlier[0], earlier[1], 1)
-    end = date.fromisocalendar(later[0], later[1], 1)
-    return abs((end - start).days) // 7
-
-
-def week_label(week: tuple[int, int]) -> str:
-    return f"KW {week[1]}/{week[0]}"
-
-
 def group_entries_by_week(entries: list[dict[str, Any]]) -> dict[tuple[int, int], list[dict[str, Any]]]:
     """Bucket dossier entries by the ISO week of their sitting date.
 
@@ -1660,7 +1632,7 @@ def group_entries_by_week(entries: list[dict[str, Any]]) -> dict[tuple[int, int]
     weeks: dict[tuple[int, int], list[dict[str, Any]]] = {}
     for entry in entries:
         protocol = ((entry.get("report") or {}).get("protocol")) or {}
-        key = iso_week_key(protocol.get("datum"))
+        key = weekly.iso_week_key(protocol.get("datum"))
         if key is None:
             continue
         weeks.setdefault(key, []).append(entry)
@@ -1759,7 +1731,7 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
 
     return {
         "week": week,
-        "label": week_label(week),
+        "label": weekly.week_label(week),
         "sitting_count": len(entries),
         "documents": documents,
         "top_count": top_count,
@@ -1869,7 +1841,7 @@ def week_comparison(current: dict[str, Any], previous: dict[str, Any] | None) ->
         "weekdays": weekdays,
         "compared_current": now_stats,
         "compared_previous": before_stats,
-        "gap": week_span(previous["week"], current["week"]),
+        "gap": weekly.week_span(previous["week"], current["week"]),
         "metrics": metrics,
     }
 
@@ -1925,7 +1897,7 @@ def vorgang_occurrences(
         for entry in weeks[week]:
             report = entry.get("report") or {}
             protocol = _entry_protocol(entry)
-            base = {"week": week, "label": week_label(week), "dokumentnummer": protocol.get("dokumentnummer"),
+            base = {"week": week, "label": weekly.week_label(week), "dokumentnummer": protocol.get("dokumentnummer"),
                     "page_path": entry.get("page_path")}
             for item in report.get("agenda_items") or []:
                 add(with_twins((item.get("api") or {}).get("positions") or []),
@@ -2015,7 +1987,7 @@ def week_sparkline_points(
         cuts = [(entry, report_cut(entry.get("report") or {})) for entry in weeks[week]]
         cuts = [(entry, cut) for entry, cut in cuts if cut]
         points.append({
-            "label": week_label(week), "value": stats["speech_count"], "week": week,
+            "label": weekly.week_label(week), "value": stats["speech_count"], "week": week,
             "cut_sittings": [sitting_number(entry) for entry, _cut in cuts],
             "cut_reden": sum(cut["reden"] for _entry, cut in cuts),
             "cut_open": any(not cut["indexed"] or cut["unplaced_reden"] for _entry, cut in cuts),
@@ -2865,7 +2837,7 @@ def topic_row(
     protocol = _entry_protocol(entry)
     stats = item_stats(item, protocol)
     identity = topic_identity(item)
-    current_week = iso_week_key(protocol.get("datum"))
+    current_week = weekly.iso_week_key(protocol.get("datum"))
     speech_count = int(stats["speech_count"])
     party_total = sum(stats["party_counts"].values())
 

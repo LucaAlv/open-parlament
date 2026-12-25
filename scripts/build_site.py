@@ -127,10 +127,11 @@ import site_store
 import sitting_coverage
 import sitzungskalender
 import week_radar_feed
+import weekly
 from derive import V1_FIRST_WAHLPERIODE
 from stable_ids import (
     KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
-    roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
+    parse_wahlperiode, roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -7630,61 +7631,68 @@ def render_database_unavailable_page(features: Selection, *, reason: str | None 
 # ---------------------------------------------------------------------------
 
 
+def day_html(day: str) -> str:
+    """An ISO day as a German date in its <time>."""
+    return f'<time datetime="{day}">{pulse_html.format_date(day)}</time>'
+
+
+def dossier_path(number: str) -> str:
+    """The Dossier of a Sitzung, seen from a page at the root of the site."""
+    return f"protocols/plenarprotokoll-{slugify_document_number(number)}.html"
+
+
 def render_landing_page(
-    entries: list[dict[str, Any]],
+    sittings: Sequence[site_store.StoredSitting],
     *,
+    features: Selection,
+    today: date,
+    recipe_count: str,
     database_page_href: str | None = None,
     data_stand: str | None = None,
     downloads: bool = False,
-    features: Selection | None = None,
-    today: date | datetime | None = None,
-    week: tuple[int, int] | None = None,
+    week: weekly.Week | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
-    """Homepage periods use the same generated entries and selection as puls.html."""
-    features = features or publication_selection()
-    today = resolve_today(today)
-    selected_week, weeks = select_pulse_week(entries, week)
+    """``sittings`` newest first, as ``site_store.sittings`` gives them; ``week``
+    is the one --week names; ``recipe_count`` the number of the Daten page's SQL
+    queries in words."""
+    weeks = weekly.by_week(sittings)
+    selected_week = weekly.select_week(weeks, week)
     esc = pulse_html.esc
     recovery = '<a class="home-action" href="overview.html">Sitzungen ansehen &rarr;</a>'
-    if entries:
-        latest = max(entries, key=entry_sort_key)
-        protocol = entry_protocol(latest)
-        datum = protocol.get("datum")
-        dated = pulse_html.format_date(datum) if pulse_html.iso_week_key(datum) else ""
+    if sittings:
+        latest = sittings[0]
         sitting = f"""
-          <p class="home-meta">Zuletzt verfügbar · Protokoll {esc(sitting_label(latest))}</p>
-          <p>{time_html(datum, dated) if dated else 'Sitzungsdatum nicht verfügbar'}</p>
+          <p class="home-meta">Zuletzt verfügbar · Protokoll {esc(latest.number)}</p>
+          <p>{day_html(latest.date) if weekly.iso_week_key(latest.date) else 'Sitzungsdatum nicht verfügbar'}</p>
           <p>Tagesordnung, Reden und vorliegende Abstimmungen der zuletzt verfügbaren Sitzung.</p>
-          <a class="home-action" href="{esc(dossier_href(latest))}">Sitzungsprotokoll öffnen &rarr;</a>"""
+          <a class="home-action" href="{esc(dossier_path(latest.number))}">Sitzungsprotokoll öffnen &rarr;</a>"""
     else:
         sitting = f'<p>Noch kein Sitzungsprotokoll verfügbar</p>{recovery}'
 
     week_heading = "Ausgewählte Woche" if week is not None else "Wochenübersicht"
     if selected_week is None:
-        weekly = f'<p>Noch keine Woche auswertbar</p>{recovery}'
+        week_html = f'<p>Noch keine Woche auswertbar</p>{recovery}'
     else:
-        week_entries = weeks[selected_week]
         monday = date.fromisocalendar(*selected_week, 1)
         sunday = monday + timedelta(days=6)
-        period = " – ".join(time_html(d.isoformat(), pulse_html.format_date(d.isoformat())) for d in (monday, sunday))
+        period = " – ".join(day_html(d.isoformat()) for d in (monday, sunday))
         share = coverage.week(selected_week)
         running = monday <= today <= sunday
-        count = share.sittings(len(week_entries))
+        count = share.sittings(len(weeks[selected_week]))
         if share.complete:
             count += " bisher erfasst" if running else " erfasst"
         elif running:
             count += ", Woche läuft"
-        earlier = [key for key in weeks if key < selected_week]
-        comparison = bool(earlier and pulse_html.week_span(max(earlier), selected_week) <= pulse_html.MAX_WEEK_GAP)
+        comparison = weekly.comparison_week(weeks, selected_week) is not None
         description = "Themen und Redeanteile der ausgewählten Woche" if week is not None else "Themen und Redeanteile der zuletzt erfassten Woche"
         if comparison:
             description += ", mit Vergleich zur vorherigen erfassten Woche"
         action = "Wochenübersicht und Vergleich öffnen" if comparison else "Wochenübersicht öffnen"
-        undated = len(entries) - sum(len(bucket) for bucket in weeks.values())
+        undated = len(sittings) - sum(len(bucket) for bucket in weeks.values())
         missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
-        weekly = f"""
-          <p class="home-meta">{esc(pulse_html.week_label(selected_week))} · {esc(count)}</p>
+        week_html = f"""
+          <p class="home-meta">{esc(weekly.week_label(selected_week))} · {esc(count)}</p>
           <p>{period}</p>
           <p>{esc(description)}.</p>
           {missing}
@@ -7703,7 +7711,7 @@ def render_landing_page(
     data = ""
     if database_page_href:
         meta = f'<p class="home-meta">{esc(data_stand)}</p>' if data_stand else ""
-        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>{"Downloads, " if downloads else ""}Datenstand{"" if downloads else ", Schema"} und {_recipe_count_word()} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
+        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>{"Downloads, " if downloads else ""}Datenstand{"" if downloads else ", Schema"} und {recipe_count} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
 
     return f"""<!doctype html>
 <html lang="de">
@@ -7753,7 +7761,7 @@ def render_landing_page(
       </header>
       <div class="home-periods">
         <section aria-labelledby="latest-sitting"><h2 id="latest-sitting">Letzte Sitzung</h2>{sitting}</section>
-        <section aria-labelledby="selected-week"><h2 id="selected-week">{week_heading}</h2>{weekly}</section>
+        <section aria-labelledby="selected-week"><h2 id="selected-week">{week_heading}</h2>{week_html}</section>
       </div>
       <section class="home-section" aria-labelledby="other-areas">
         <h2 id="other-areas">Weitere Bereiche</h2><ul class="home-rows">{rows}</ul>
@@ -7967,21 +7975,6 @@ def _month_label(date_iso: str | None) -> str:
     return facts.month_display(f"{year}-{month}")
 
 
-def newest_sitting(database_path: Path) -> render_shell.Sitting | None:
-    """The store's newest Sitzung, for a page's Stand line; None without a store
-    or without a dated protocol. Of two on one day, the higher number."""
-    if not database_path.exists():
-        return None
-    conn = facts.open_readonly(database_path)
-    try:
-        dated = conn.execute("SELECT document_number, date FROM protocols WHERE document_number IS NOT NULL AND date IS NOT NULL").fetchall()
-    finally:
-        conn.close()
-    # The day alone: persist takes a date with a time behind it, the Stand line does not.
-    sittings = [render_shell.Sitting(number, day[:10]) for number, day in dated]
-    return max(sittings, key=lambda sitting: (sitting.date, document_sort_key(sitting.number)), default=None)
-
-
 def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None) -> dict[str, Any]:
     index_path = output_dir / "votes" / "index.html"
     index_path.parent.mkdir(parents=True, exist_ok=True)
@@ -8015,7 +8008,7 @@ def sparkline_coverage_note(
     if not points:
         return ""
     gaps = [
-        f"{pulse_html.week_label(week)}: {share.ratio()}"
+        f"{weekly.week_label(week)}: {share.ratio()}"
         for week, share in coverage.incomplete_weeks(points[0]["week"], points[-1]["week"])
         if week not in compared
     ]
@@ -8044,7 +8037,7 @@ def render_week_comparison_section(
     if not comparison:
         note = (
             "Für einen Wochenvergleich braucht es zwei Wochen mit Sitzung, die höchstens "
-            f"{pulse_html.MAX_WEEK_GAP} Wochen auseinanderliegen. In den erzeugten Auswertungen "
+            f"{weekly.MAX_WEEK_GAP} Wochen auseinanderliegen. In den erzeugten Auswertungen "
             "ist bisher nur eine solche Woche vorhanden."
         )
         cards = ""
@@ -8064,7 +8057,7 @@ def render_week_comparison_section(
               </div>"""
                 )
             # The card's figures are the shown week's alone, so its note names that week.
-            figures_where = f"in den Werten aus {pulse_html.week_label(current_week)}"
+            figures_where = f"in den Werten aus {weekly.week_label(current_week)}"
             coverage_note = "" if coverage.week(current_week).complete else f" {sitting_coverage.COUNTED_SENTENCE}"
             cards = f"""
       <div class="week-grid">
@@ -8078,7 +8071,7 @@ def render_week_comparison_section(
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
           {pulse_html.render_share_shift(current_stats["party_counts"], None, show_deltas=False)}
           <p class="week-note">Anteil an allen Reden der Woche.{_speakers_note(current_stats)}</p>
-          {week_cut_note(weeks[current_week], f"in den Anteilen aus {pulse_html.week_label(current_week)}", "dieser Woche")}
+          {week_cut_note(weeks[current_week], f"in den Anteilen aus {weekly.week_label(current_week)}", "dieser Woche")}
         </article>{votes_card}
       </div>"""
         return f"""
@@ -8332,12 +8325,7 @@ def select_pulse_week(
     archive - callers check this before any output is written.
     """
     weeks = pulse_html.group_entries_by_week(entries)
-    if week is not None:
-        if week not in weeks:
-            available = ", ".join(f"{y}-{w:02d}" for y, w in sorted(weeks)) or "keine"
-            raise ValueError(f"--week {week[0]}-{week[1]:02d} ist nicht im Archiv; vorhanden: {available}")
-        return week, weeks
-    return (max(weeks) if weeks else None), weeks
+    return weekly.select_week(weeks, week), weeks
 
 
 def unknown_week_error(week: tuple[int, int] | None, protocols: list[dict[str, Any]]) -> str | None:
@@ -8345,12 +8333,13 @@ def unknown_week_error(week: tuple[int, int] | None, protocols: list[dict[str, A
     if week is None:
         return None
     known = {
-        key for key in (pulse_html.iso_week_key(protocol.get("datum")) for protocol in protocols) if key is not None
+        key for key in (weekly.iso_week_key(protocol.get("datum")) for protocol in protocols) if key is not None
     }
-    if week in known:
-        return None
-    available = ", ".join(f"{y}-{w:02d}" for y, w in sorted(known)) or "keine"
-    return f"--week {week[0]}-{week[1]:02d} ist nicht im Archiv; vorhanden: {available}"
+    try:
+        weekly.select_week(known, week)
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 
 def reject_unknown_week(week: tuple[int, int] | None, protocols: list[dict[str, Any]], *, note: str = "") -> bool:
@@ -8480,7 +8469,7 @@ def week_header_facts(
     with every date in a <time> element. Its count of Sitzungen names those
     ``coverage`` misses.
     """
-    label = pulse_html.week_label(week)
+    label = weekly.week_label(week)
     monday = date.fromisocalendar(week[0], week[1], 1)
     sunday = monday + timedelta(days=6)
     running = monday <= today <= sunday
@@ -8519,7 +8508,7 @@ def week_header_facts(
         latest += f" vom {time_html(protocol.get('datum'), dated)}"
     clock = f"Auswertung vom {clock}"
 
-    age = pulse_html.week_span(week, pulse_html.iso_week_key(today.isoformat())) if today > sunday else 0
+    age = weekly.week_span(week, weekly.iso_week_key(today.isoformat())) if today > sunday else 0
     if age <= 1:
         return {
             "eyebrow": "Wochenübersicht",
@@ -8925,9 +8914,9 @@ def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], curre
     earlier_weeks = set(earlier.values())
     if len(earlier) == 1:
         (number, week), = earlier.items()
-        parts.append(f"Sitzung {number} ({pulse_html.week_label(week)})")
+        parts.append(f"Sitzung {number} ({weekly.week_label(week)})")
     elif len(earlier_weeks) == 1:
-        week_text = pulse_html.week_label(next(iter(earlier_weeks)))
+        week_text = weekly.week_label(next(iter(earlier_weeks)))
         parts.append(pulse_html.cut_sittings_head(list(earlier), f"aus {week_text}").removeprefix("In "))
     elif earlier:
         parts.append(f"{len(earlier)} Sitzungen früherer Wochen")
@@ -8958,9 +8947,9 @@ def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_w
     found_in = set(missing.values())
     if len(missing) == 1:
         (number, week), = missing.items()
-        head = f"In Sitzung {number} ({pulse_html.week_label(week)})"
+        head = f"In Sitzung {number} ({weekly.week_label(week)})"
     elif len(found_in) == 1:
-        head = pulse_html.cut_sittings_head(list(missing), f"aus {pulse_html.week_label(next(iter(found_in)))}")
+        head = pulse_html.cut_sittings_head(list(missing), f"aus {weekly.week_label(next(iter(found_in)))}")
     else:
         head = pulse_html.cut_sittings_head(list(missing), "früherer Wochen")
     sentence = (f"{head} endet die Protokolldatei vorzeitig; was danach aufgerufen wurde, ist bei DIP noch nicht "
@@ -8988,7 +8977,7 @@ def render_front_page(
     # Sittings without a usable date cannot be placed in a week. They are left
     # out with a warning; the page only exists when at least one dated sitting
     # remains, and the header says how many were skipped.
-    undated = [entry for entry in entries if pulse_html.iso_week_key(entry_protocol(entry).get("datum")) is None]
+    undated = [entry for entry in entries if weekly.iso_week_key(entry_protocol(entry).get("datum")) is None]
     if selected_week is None:
         print("warning: [puls] kein Wochenradar möglich: keine datierte Sitzung", file=sys.stderr)
         return render_pulse_shell(
@@ -9014,24 +9003,24 @@ def render_front_page(
 
     # The previous week is the closest earlier week within MAX_WEEK_GAP; anything
     # further apart is a different era, not a Wochenvergleich.
-    earlier = [key for key in sorted(weeks) if key < selected_week]
+    earlier = weekly.comparison_week(weeks, selected_week)
     comparison = None
-    if earlier and pulse_html.week_span(earlier[-1], selected_week) <= pulse_html.MAX_WEEK_GAP:
-        comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier[-1], weeks[earlier[-1]]))
+    if earlier:
+        comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier, weeks[earlier]))
 
     header = week_header_facts(stats, week_entries, selected_week, today, coverage, is_newest=selected_week == max(weeks))
     if header["warning"]:
         print(header["warning"], file=sys.stderr)
     if not stats["speech_count"]:
         print(
-            f"warning: [puls] {pulse_html.week_label(selected_week)}: keine Reden extrahiert "
+            f"warning: [puls] {weekly.week_label(selected_week)}: keine Reden extrahiert "
             "(leere Eingabe oder Extraktion), Abruf prüfen",
             file=sys.stderr,
         )
     formats = len(radar["formats"])
     remaining = sum(n for _document, _page, n in radar["remaining"])
     log = (
-        f"[puls] {pulse_html.week_label(selected_week)}: "
+        f"[puls] {weekly.week_label(selected_week)}: "
         f"{pulse_html.format_count(stats['sitting_count'], 'Sitzung', 'Sitzungen')}, "
         f"{pulse_html.format_count(len(radar['rows']), 'Thema', 'Themen')}, "
         f"{pulse_html.format_count(formats, 'Frageformat', 'Frageformate')}, "
@@ -11579,7 +11568,7 @@ def write_abgeordnete_pages(
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
     newest: render_shell.Sitting | None = None,
 ) -> dict[str, Any]:
-    """``newest`` is the store's newest Sitzung (``newest_sitting``)."""
+    """``newest`` is the store's newest Sitzung (``SittingRows.newest``)."""
     abg_dir = output_dir / "abgeordnete"
     abg_dir.mkdir(parents=True, exist_ok=True)
     # The stale-page sweep and every page write below happen in this directory;
@@ -11614,37 +11603,23 @@ def write_abgeordnete_pages(
 # ---------------------------------------------------------------------------
 
 
-def _excluded_sitting_date(value: Any) -> str:
-    """The date cell of an excluded sitting. The record is hand-editable and its
-    loader does not check the date, so anything but a real ISO day is named as
-    such; ``format_date`` alone would cut "2014-03-13xyz" to a valid day."""
-    if value is None or value == "":
-        return "Datum nicht angegeben"
-    shown = pulse_html.format_date(value) if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else ""
-    return f'<time datetime="{value}">{shown}</time>' if shown else "Datum ungültig"
-
-
-def _excluded_sittings_list(entries: Collection[dict[str, Any]]) -> str:
-    """The sittings of the exclusion record with number, date and reason, newest
-    first (DESIGN.md, Lists); "" without one, since an empty record does not
-    mean that no sitting is missing."""
-    if not entries:
+def _excluded_sittings_list(exclusions: Sequence[Mapping[str, Any]]) -> str:
+    """The excluded sittings (``site_store.coverage_exclusions``, in sitting
+    order) with number, date and reason, newest first (DESIGN.md, Lists); ""
+    without one, since an empty record does not mean that no sitting is missing."""
+    if not exclusions:
         return ""
-    numbered = sorted(
-        ((normalized_document_number(entry.get("document_number")), entry) for entry in entries),
-        key=lambda pair: _document_number_order(pair[0]), reverse=True,
-    )
     rows = "".join(
         f"""
-        <li data-excluded-sitting="{pulse_html.esc(number)}">
-          <div class="excluded-head">{_excluded_sitting_date(entry.get("date"))} <span>Sitzung {pulse_html.esc(number)}</span></div>
+        <li data-excluded-sitting="{pulse_html.esc(entry["document_number"])}">
+          <div class="excluded-head">{day_html(entry["date"]) if entry["date"] else "Datum nicht angegeben"} <span>Sitzung {pulse_html.esc(entry["document_number"])}</span></div>
           <div>{pulse_html.esc(EXCLUSION_REASONS[entry["reason"]])}</div>
           <div class="muted">{pulse_html.esc(entry["reason_detail"])}</div>
         </li>"""
-        for number, entry in numbered
+        for entry in reversed(exclusions)
     )
-    summary = pulse_html.format_count(len(numbered), "ausgeschlossene Sitzung", "ausgeschlossene Sitzungen")
-    absent = "Diese Sitzung steht" if len(numbered) == 1 else "Diese Sitzungen stehen"
+    summary = pulse_html.format_count(len(exclusions), "ausgeschlossene Sitzung", "ausgeschlossene Sitzungen")
+    absent = "Diese Sitzung steht" if len(exclusions) == 1 else "Diese Sitzungen stehen"
     return f"""<details class="excluded-sittings">
       <summary>{summary} (alle Wahlperioden): Nummer, Datum und Grund</summary>
       <p class="muted">{absent} nicht im Datenbestand. Andere Sitzungen ohne Dossier, etwa aus früheren Wahlperioden oder noch nicht abgerufene, sind hier nicht aufgeführt.</p>
@@ -11698,66 +11673,64 @@ def render_overview_script() -> str:
 
 
 def render_overview(
-    protocols: list[dict[str, Any]],
-    detail_entries: list[dict[str, Any]],
+    sittings: Sequence[site_store.StoredSitting],
+    listed: site_store.Listed,
+    *,
+    features: Selection,
     bill_count: int = 0,
     database_page_href: str | None = None,
-    features: Selection | None = None,
-    excluded_sittings: Collection[dict[str, Any]] = (),
+    exclusions: Sequence[Mapping[str, Any]] = (),
+    warnings: Mapping[str, int] | None = None,
 ) -> str:
-    features = features or publication_selection()
-    # One card per generated dossier, grouped by Wahlperiode: title linking to
-    # the dossier page, the four headline metrics from the validation summary, a
-    # preview of the four busiest agenda items, and the source links
-    # (XML/PDF) plus a warning count when extraction flagged something.
+    """``sittings`` newest first, ``exclusions`` in sitting order, as
+    ``site_store`` gives them. ``warnings`` counts the parser's warnings per
+    protocol id; the store does not hold them yet (A4 slice 3)."""
+    # One card per Sitzung, grouped by Wahlperiode: title linking to the Dossier,
+    # its three figures, a preview of the four busiest agenda items, and the
+    # source links (XML/PDF) plus a warning count when extraction flagged something.
     cards_by_period: dict[str, list[str]] = {}
     database_page_link = (
         f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
     )
     database_footer_link = f" · {database_page_link}" if database_page_link else ""
-    for entry in detail_entries:
-        report = entry["report"]
-        protocol = report.get("protocol") or {}
-        summary = report.get("validation_summary") or {}
-        items = report.get("agenda_items") or []
+    for sitting in sittings:
         top_preview = []
-        for item in sorted(items, key=lambda i: int(i.get("xml_speech_count") or 0), reverse=True)[:4]:
-            label, title = pulse_html.listed_label_and_title(item)
+        for item in derive.busiest_items(sitting.items):
+            label, title = pulse_html.listed_label_and_title({"top_id": item.top_id, "heading": item.heading})
             top_preview.append(
                 "<li>"
                 f"<span>{pulse_html.esc(label)}</span>"
                 f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong>"
-                f"<em>{pulse_html.esc(item.get('xml_speech_count'))} Reden</em>"
+                f"<em>{item.speech_count} Reden</em>"
                 "</li>"
             )
-        warnings = report.get("warnings") or []
+        warning_count = (warnings or {}).get(sitting.id)
         warning_html = ""
-        if warnings:
-            warning_label = "Warnung" if len(warnings) == 1 else "Warnungen"
-            warning_html = f'<span class="warn">{pulse_html.esc(str(len(warnings)))} {warning_label}</span>'
+        if warning_count:
+            warning_label = "Warnung" if warning_count == 1 else "Warnungen"
+            warning_html = f'<span class="warn">{warning_count} {warning_label}</span>'
         source_links = []
-        for label, key in (("XML", "xml_url"), ("PDF", "pdf_url")):
-            safe_url = pulse_html.safe_href(protocol.get(key))
+        for label, url in (("XML", sitting.xml_url), ("PDF", sitting.pdf_url)):
+            safe_url = pulse_html.safe_href(url)
             if safe_url:
                 source_links.append(f'<a href="{pulse_html.esc(safe_url)}">{label}</a>')
 
-        # The Wahlperiode comes from the number, as in the store, not from DIP's field.
-        cards_by_period.setdefault(protocol_wahlperiode(protocol.get("dokumentnummer")), []).append(
+        href = pulse_html.esc(dossier_path(sitting.number))
+        cards_by_period.setdefault(protocol_wahlperiode(sitting.number), []).append(
             f"""
             <article class="session-card">
               <div class="session-main">
                 <div>
-                  <span class="eyebrow">BT-PlPr. {pulse_html.esc(protocol.get('dokumentnummer'))}</span>
-                  <h4><a href="protocols/{pulse_html.esc(entry['page_path'].name)}">{pulse_html.esc(protocol.get('titel'))}</a></h4>
-                  <p>{pulse_html.esc(protocol.get('datum'))}{pulse_html.distributed_phrase(protocol)}</p>
+                  <span class="eyebrow">BT-PlPr. {pulse_html.esc(sitting.number)}</span>
+                  <h4><a href="{href}">{pulse_html.esc(sitting.title)}</a></h4>
+                  <p>{pulse_html.esc(sitting.date)}{pulse_html.distributed_phrase({"verteildatum": sitting.distributed})}</p>
                 </div>
-                <a class="open-button" href="protocols/{pulse_html.esc(entry['page_path'].name)}">Öffnen</a>
+                <a class="open-button" href="{href}">Öffnen</a>
               </div>
               <div class="metrics">
-                <div><span>TOPs</span><strong>{pulse_html.esc(summary.get('xml_top_count'))}</strong></div>
-                <div><span>Reden</span><strong>{pulse_html.esc(summary.get('xml_speech_count'))}</strong></div>
-                <div><span>Drucksachen</span><strong>{pulse_html.sitting_document_count(items)}</strong></div>
-                <div><span>Personen</span><strong>{pulse_html.esc(summary.get('unique_person_ids'))}</strong></div>
+                <div><span>TOPs</span><strong>{sitting.item_count}</strong></div>
+                <div><span>Reden</span><strong>{sitting.speech_count}</strong></div>
+                <div><span>Drucksachen</span><strong>{sitting.document_count}</strong></div>
               </div>
               <ul class="top-preview">{''.join(top_preview)}</ul>
               <div class="session-links">
@@ -11784,10 +11757,10 @@ def render_overview(
 
     # The numbers on the buttons are the cards each one leaves, so they count the
     # dossiers, not the DIP catalogue.
-    total = pulse_html.format_int(len(detail_entries))
+    total = pulse_html.format_int(len(sittings))
     count_line = ""
     if periods:
-        noun = "Sitzung" if len(detail_entries) == 1 else "Sitzungen"
+        noun = "Sitzung" if len(sittings) == 1 else "Sitzungen"
         count_line = (
             f'<p class="session-count" data-session-count aria-live="polite"><strong>{total}</strong> {noun} mit Dossier</p>'
         )
@@ -11817,8 +11790,7 @@ def render_overview(
             for period in periods
         )
         filter_noscript = "<noscript><style>.period-filter { display:none; }</style></noscript>"
-    latest = protocols[0] if protocols else {}
-    generated_latest = detail_entries[0]["report"].get("protocol", {}) if detail_entries else {}
+    newest_number, newest_date = (sittings[0].number, sittings[0].date) if sittings else (None, None)
     return f"""<!doctype html>
 <html lang="de">
 <head>
@@ -11969,7 +11941,7 @@ def render_overview(
     }}
     .metrics {{
       display:grid;
-      grid-template-columns:repeat(4, minmax(90px,1fr));
+      grid-template-columns:repeat(3, minmax(90px,1fr));
       gap:10px;
       margin-top:16px;
     }}
@@ -12072,18 +12044,18 @@ def render_overview(
       <div>
         <div class="latest">
           <span>Neueste API-Sitzung</span>
-          <strong>{pulse_html.esc(latest.get('dokumentnummer', ''))}</strong>
-          <em>{pulse_html.esc(latest.get('datum', ''))}</em>
+          <strong>{pulse_html.esc(listed.number)}</strong>
+          <em>{pulse_html.esc(listed.date)}</em>
         </div>
       </div>
     </header>
     <section class="summary-band">
-      <div><span>API-Sitzungen</span><strong>{pulse_html.esc(len(protocols))}</strong></div>
-      <div><span>Erzeugte Dossiers</span><strong>{pulse_html.esc(len(detail_entries))}</strong></div>
+      <div><span>API-Sitzungen</span><strong>{listed.count}</strong></div>
+      <div><span>Erzeugte Dossiers</span><strong>{len(sittings)}</strong></div>
       <div><span>Verfolgte Gesetzesvorhaben</span><strong>{pulse_html.esc(bill_count)}</strong></div>
       <div><span>Zuletzt erzeugt</span>
-        <strong>{pulse_html.esc(generated_latest.get('dokumentnummer', ''))}</strong>
-        <em>{pulse_html.esc(generated_latest.get('datum', ''))}</em>
+        <strong>{pulse_html.esc(newest_number)}</strong>
+        <em>{pulse_html.esc(newest_date)}</em>
       </div>
     </section>
     <p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
@@ -12094,7 +12066,7 @@ def render_overview(
     {period_filter}
     {count_line}
     {filter_script}
-    {_excluded_sittings_list(excluded_sittings)}
+    {_excluded_sittings_list(exclusions)}
     {session_groups}
     <footer>
       Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. <a href="puls.html">Wochenübersicht</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a>{database_footer_link} · <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
@@ -12855,15 +12827,14 @@ def derive_feature_readiness(
 
 
 def build_sitting_coverage(
-    entries: list[dict[str, Any]], catalog: facts.SittingCatalog | None, today: date
+    sittings: Iterable[site_store.StoredSitting], catalog: facts.SittingCatalog | None, today: date
 ) -> sitting_coverage.SittingCoverage:
-    """Which Sitzungen since the first covered Wahlperiode have a Dossier in this
-    build. ``entries`` is the list the store is rebuilt from. ``catalog`` is the
-    authoritative one or None; one that lists no Sitzung says nothing either."""
-    dossiers = []
-    for protocol in map(entry_protocol, entries):
-        number = normalized_document_number(protocol.get("dokumentnummer"))
-        dossiers.append((number, wahlperiode_of(protocol), pulse_html._parse_datum(protocol.get("datum"))))
+    """Which Sitzungen since the first covered Wahlperiode have a Dossier in the
+    store. ``catalog`` is DIP's whole list or None; one that lists no Sitzung
+    says nothing either."""
+    dossiers = [
+        (sitting.number, parse_wahlperiode(sitting.number), pulse_html._parse_datum(sitting.date)) for sitting in sittings
+    ]
     if catalog is None or not catalog.sittings:
         return sitting_coverage.SittingCoverage.build(dossiers, None, today)
     listed = []
@@ -12877,6 +12848,32 @@ def build_sitting_coverage(
     return sitting_coverage.SittingCoverage.build(
         dossiers, listed, today, catalog_day=pulse_html.format_date(fetched)
     )
+
+
+@dataclass(frozen=True)
+class SittingRows:
+    """What the pages about Sitzungen show, read from the store once."""
+
+    sittings: tuple[site_store.StoredSitting, ...] = ()
+    listed: site_store.Listed = site_store.Listed(0, None, None)
+    exclusions: tuple[dict[str, Any], ...] = ()
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
+
+    @property
+    def newest(self) -> render_shell.Sitting | None:
+        """The newest dated Sitzung, for a page's Stand line."""
+        return next((render_shell.Sitting(sitting.number, sitting.date) for sitting in self.sittings if sitting.date), None)
+
+
+def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
+    """Empty rows without a store."""
+    if not database_path.exists():
+        return SittingRows()
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        sittings = tuple(site_store.sittings(conn))
+        return SittingRows(
+            sittings, site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
+            build_sitting_coverage(sittings, facts.stored_sitting_catalog(conn), today))
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -12978,7 +12975,7 @@ def render_site(
             )
             + "\n",
         )
-    coverage = build_sitting_coverage(entries, facts.load_sitting_catalog(catalog_path), today)
+    rows = read_sitting_rows(database_path, today)
     components = {
         component.feature.id: component
         for component in feature_loader.load(features, include_dev_view=include_dev_view)
@@ -12996,8 +12993,8 @@ def render_site(
         "document_numbers": document_numbers,
         "bill_slugs": bill_slugs or set(),
         "vorgang_cache": vorgang_cache,
-        "coverage": coverage,
-        "newest_sitting": newest_sitting(database_path),
+        "coverage": rows.coverage,
+        "newest_sitting": rows.newest,
     }
     # Visitor-facing areas are always present. They render honest empty states
     # when the corresponding enrichment data has not been acquired yet.
@@ -13022,7 +13019,7 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), component_context["newest_sitting"])
+    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
@@ -13045,14 +13042,15 @@ def render_site(
     )
     index_path.write_text(
         render_landing_page(
-            entries,
+            rows.sittings,
+            features=features,
+            today=today,
+            recipe_count=_recipe_count_word(),
             database_page_href=database_page_href,
             data_stand=data_stand,
             downloads=database_href is not None,
-            features=features,
-            today=today,
             week=week,
-            coverage=coverage,
+            coverage=rows.coverage,
         ),
         encoding="utf-8",
     )
@@ -13061,7 +13059,7 @@ def render_site(
             entries, database_href=database_href, features=features, today=today, week=week,
             vorgang_cache=vorgang_cache,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
-            coverage=coverage,
+            coverage=rows.coverage,
         ),
         encoding="utf-8",
     )
@@ -13070,12 +13068,13 @@ def render_site(
     )
     overview_path.write_text(
         render_overview(
-            protocols,
-            entries,
+            rows.sittings,
+            rows.listed,
+            features=features,
             bill_count=int(bill_output["count"]),
             database_page_href=database_page_href,
-            features=features,
-            excluded_sittings=load_coverage_exclusions(output_dir),
+            exclusions=rows.exclusions,
+            warnings={str(entry_protocol(entry).get("id")): len(entry["report"].get("warnings") or []) for entry in entries},
         ),
         encoding="utf-8",
     )
@@ -13087,7 +13086,7 @@ def render_site(
             database_page_href=database_page_href,
             features=features,
             publication_manifest=publication_manifest,
-            coverage=coverage,
+            coverage=rows.coverage,
         ),
         encoding="utf-8",
     )

@@ -66,7 +66,8 @@ import sqlite_open
 import validate_dip_protocol
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
-from render_html import agenda_topic, format_int, iso_week_key, speaker_party
+from render_html import agenda_topic, format_int, speaker_party
+from weekly import iso_week_key
 
 
 class FactsError(RuntimeError):

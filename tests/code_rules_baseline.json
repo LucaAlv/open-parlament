@@ -149,12 +149,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "render_overview",
-        "expression": "i.get('xml_speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "render_votes_card",
         "expression": "stats.get('vote_count') or 0",
         "count": 1

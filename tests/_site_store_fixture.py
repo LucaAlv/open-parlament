@@ -12,7 +12,7 @@ import io
 import tempfile
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection
 
 import _support  # noqa: F401
 import protocol_cut
@@ -34,6 +34,8 @@ def build_site_store(
     entries: list[dict[str, Any]],
     *,
     vorgang_cache: dict[str, Any] | None = None,
+    catalog: facts.SittingCatalog | None = None,
+    exclusions: Collection[dict[str, Any]] = (),
 ) -> Path:
     """Rebuild OUTPUT_DIR's store from ``entries`` (``{"report": ...}`` dicts) as
     a build does and return its path. The rebuild's console lines are swallowed;
@@ -48,9 +50,15 @@ def build_site_store(
     path = store_path(output_dir)
     with contextlib.redirect_stderr(io.StringIO()):
         site.rebuild_database_from_entries(
-            path, entries, preserve_roster=True, today=TODAY, vorgang_cache=vorgang_cache
+            path, entries, preserve_roster=True, today=TODAY, vorgang_cache=vorgang_cache,
+            catalog=catalog, exclusions=exclusions,
         )
     return path
+
+
+def dip_list(protocols: list[dict[str, Any]], fetched_at: str = "2026-01-01T06:00:00Z") -> facts.SittingCatalog:
+    """DIP's whole list with these protocol records, fetched at ``fetched_at``."""
+    return facts.sitting_catalog(protocols, authoritative=True, fetched_at=fetched_at)
 
 
 def store_people(database_path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
