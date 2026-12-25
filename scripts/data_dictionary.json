@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des über die Protokollseiten und den Titel oder eine Drucksache zugeordneten Tagesordnungspunkts (agenda_items.id); keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer abgeteilten Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -95,7 +95,7 @@
         "politikfeld": {
           "meaning": "Eines der 13 festen Politikfelder oder der explizite Marker untagged; höchstens drei geordnete Zuordnungen pro Objekt.",
           "unit": "Politikfeld-Label als Text oder untagged.",
-          "source": "scripts/politikfelder.py: feste DIP-Sachgebiet-Zuordnung mit dokumentierten Drucksachen-, Einzelplan- oder TOP-Fallbacks; keine Modellklassifikation.",
+          "source": "scripts/politikfelder.py: feste Regel aus DIP-Sachgebiet, Drucksachen und Einzelplan; ein Punkt, der mit einem Einzelplan beginnt, erhält zuerst dessen Politikfelder; keine Modellklassifikation.",
           "license": "eigene-auswertung"
         },
         "rank": {
@@ -107,7 +107,7 @@
         "source": {
           "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag. einzelplan_unknown: Einzelplan ohne Eintrag in der festen Regel, Politikfeld untagged.",
           "unit": "Textcode sachgebiet, drucksache, einzelplan, einzelplan_unknown (Einzelplan, den die feste Regel nicht kennt), top, not_fetched oder untagged; je Tabelle nur anwendbare Stufen.",
-          "source": "scripts/politikfelder.py: Regel aus DIP-Sachgebieten verknüpfter Vorgänge, Drucksachen, ersatzweise WP-spezifischen Einzelplänen (TOP) bzw. verknüpften TOP-Tags (Abstimmung).",
+          "source": "scripts/politikfelder.py: bei einem Punkt, der mit einem Einzelplan beginnt, zuerst der WP-spezifische Einzelplan; sonst der Reihe nach DIP-Sachgebiete verknüpfter Vorgänge, Drucksachen, Einzelplan.",
           "license": "eigene-metadaten-zuordnung"
         }
       }
@@ -163,9 +163,9 @@
           "license": "dip"
         },
         "top_id": {
-          "meaning": "Im Protokoll geführte TOP-Kennung des Tagesordnungspunkts; wo das Protokoll Reden ohne Tagesordnungspunkt druckt, die Bezeichnung aus dem Inhaltsverzeichnis oder der geprüften Liste (docs/data-methods.md, „Begriffe und Zählgrenzen“).",
+          "meaning": "Im Protokoll geführte TOP-Kennung des Tagesordnungspunkts; wo das Protokoll Reden ohne Tagesordnungspunkt oder unter einem falschen druckt, die Bezeichnung aus dem Inhaltsverzeichnis oder der geprüften Liste (docs/data-methods.md, „Begriffe und Zählgrenzen“).",
           "unit": "Protokollbezeichnung des TOP als Text, z. B. 'Tagesordnungspunkt 32', 'Zusatzpunkt 16' oder 'Einzelplan 02'; nicht NULL, die Nummer kann fehlen ('Tagesordnungspunkt', 'Zur Geschäftsordnung').",
-          "source": "Plenarprotokoll-XML: TOP-Verweis aus Überschrift/Referenz.",
+          "source": "Plenarprotokoll-XML: TOP-Verweis aus Überschrift/Referenz; für Debatten, die die XML unter einem anderen Tagesordnungspunkt führt, scripts/reviewed_units.json (Art section).",
           "license": "dip"
         },
         "heading": {

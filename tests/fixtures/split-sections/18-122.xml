@@ -1,0 +1,667 @@
+<?xml version='1.0' encoding='utf-8'?>
+<dbtplenarprotokoll herstellung="Satz: Satzweiss.com Print, Web, Software GmbH, Mainzer Straße 116, 66121 Saarbrücken, www.satzweiss.com, Druck: Printsystem GmbH, Schafwäsche 1-3, 71296 Heimsheim, www.printsystem.de" sitzung-datum="11.09.2015" sitzung-ende-uhrzeit="14:38" sitzung-naechste-datum="23.09.2015" sitzung-nr="122" sitzung-start-uhrzeit="09:01" start-seitennr="11815" vertrieb="Bundesanzeiger Verlagsgesellschaft mbH, Postfach 1 0 05 34, 50445 Köln, Telefon (02 21) 97 66 83 40, Fax (02 21) 97 66 83 44, www.betrifft-gesetze.de" wahlperiode="18">
+  <vorspann>
+    <kopfdaten>
+      <plenarprotokoll-nummer>Plenarprotokoll <wahlperiode>18</wahlperiode>/<sitzungsnr>122</sitzungsnr></plenarprotokoll-nummer>
+      <herausgeber>Deutscher Bundestag</herausgeber>
+      <berichtart>Stenografischer Bericht</berichtart>
+      <sitzungstitel><sitzungsnr>122</sitzungsnr>. Sitzung</sitzungstitel>
+      <veranstaltungsdaten><ort>Berlin</ort>, <datum date="11.09.2015">Freitag, den 11. September 2015</datum></veranstaltungsdaten>
+    </kopfdaten>
+    <inhaltsverzeichnis>
+      <ivz-titel>Inhalt:</ivz-titel>
+      <ivz-block>
+        <ivz-block-titel>Tagesordnungspunkt 1 (Fortsetzung):</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>a) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes über die Feststellung des Bundeshaushaltsplans für das Haushaltsjahr 2016 (Haushaltsgesetz 2016)  Drucksache 18/5500</ivz-eintrag-inhalt>
+          <a href="S11815" typ="druckseitennummer"><seite>11815</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>b) Beratung der Unterrichtung durch die Bundesregierung: Finanzplan des Bundes 2015 bis 2019  Drucksache 18/5501</ivz-eintrag-inhalt>
+          <a href="S11815" typ="druckseitennummer"><seite>11815</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Einzelplan 12</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Bundesministerium für Verkehr und digi­tale Infrastruktur </ivz-eintrag-inhalt>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003516"><name><vorname>Alexander</vorname><nachname>Dobrindt</nachname><rolle><rolle_lang>Bundesminister für Verkehr und digitale Infrastruktur</rolle_lang><rolle_kurz>Bundesminister BMVI</rolle_kurz></rolle></name></redner>Alexander Dobrindt,  Bundesminister BMVI</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11815" ref-type="rede" rid="ID1812200100">
+            <a href="S11815" typ="druckseitennummer"><seite>11815</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11819" ref-type="rede" rid="ID1812200200">
+            <a href="S11819" typ="druckseitennummer"><seite>11819</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD)</ivz-eintrag-inhalt>
+          <a href="S11820" typ="druckseitennummer"><seite>11820</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003496"><name><vorname>Sören</vorname><nachname>Bartol</nachname><fraktion>SPD</fraktion></name></redner>Sören Bartol (SPD)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11821" ref-type="rede" rid="ID1812200300">
+            <a href="S11821" typ="druckseitennummer"><seite>11821</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004070"><name><vorname>Sven-Christian</vorname><nachname>Kindler</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Sven-Christian Kindler (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <xref div="D" pnr="11822" ref-type="rede" rid="ID1812200400">
+            <a href="S11822" typ="druckseitennummer"><seite>11822</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003248"><name><vorname>Arnold</vorname><nachname>Vaatz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Arnold Vaatz (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11824" ref-type="rede" rid="ID1812200500">
+            <a href="S11824" typ="druckseitennummer"><seite>11824</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11826" ref-type="rede" rid="ID1812200600">
+            <a href="S11826" typ="druckseitennummer"><seite>11826</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003545"><name><vorname>Bettina</vorname><nachname>Hagedorn</nachname><fraktion>SPD</fraktion></name></redner>Bettina Hagedorn (SPD)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11827" ref-type="rede" rid="ID1812200700">
+            <a href="S11827" typ="druckseitennummer"><seite>11827</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004190"><name><titel>Dr.</titel><vorname>Valerie</vorname><nachname>Wilms</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Dr. Valerie Wilms (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <xref div="D" pnr="11828" ref-type="rede" rid="ID1812200800">
+            <a href="S11828" typ="druckseitennummer"><seite>11828</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004153"><name><vorname>Reinhold</vorname><nachname>Sendker</nachname><fraktion>CDU/CSU</fraktion></name></redner>Reinhold Sendker (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11830" ref-type="rede" rid="ID1812200900">
+            <a href="S11830" typ="druckseitennummer"><seite>11830</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003545"><name><vorname>Bettina</vorname><nachname>Hagedorn</nachname><fraktion>SPD</fraktion></name></redner>Bettina Hagedorn (SPD)</ivz-eintrag-inhalt>
+          <a href="S11831" typ="druckseitennummer"><seite>11831</seite> <seitenbereich>D</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11833" ref-type="rede" rid="ID1812201000">
+            <a href="S11833" typ="druckseitennummer"><seite>11833</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004138"><name><vorname>Tabea</vorname><nachname>Rößner</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Tabea Rößner (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <a href="S11833" typ="druckseitennummer"><seite>11833</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004017"><name><vorname>Norbert</vorname><nachname>Brackmann</nachname><fraktion>CDU/CSU</fraktion></name></redner>Norbert Brackmann (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11834" ref-type="rede" rid="ID1812201100">
+            <a href="S11834" typ="druckseitennummer"><seite>11834</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004397"><name><vorname>Udo</vorname><nachname>Schiefner</nachname><fraktion>SPD</fraktion></name></redner>Udo Schiefner (SPD)</ivz-eintrag-inhalt>
+          <xref div="D" pnr="11835" ref-type="rede" rid="ID1812201200">
+            <a href="S11835" typ="druckseitennummer"><seite>11835</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004287"><name><vorname>Rita</vorname><nachname>Hagl-Kehl</nachname><fraktion>SPD</fraktion></name></redner>Rita Hagl-Kehl (SPD)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11836" ref-type="rede" rid="ID1812201300">
+            <a href="S11836" typ="druckseitennummer"><seite>11836</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Einzelplan 16</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Bundesministerium für Umwelt, Naturschutz, Bau und Reaktorsicherheit </ivz-eintrag-inhalt>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002672"><name><titel>Dr.</titel><vorname>Barbara</vorname><nachname>Hendricks</nachname><rolle><rolle_lang>Bundesministerin für Umwelt, Naturschutz, Bau und Reaktorsicherheit</rolle_lang><rolle_kurz>Bundesministerin BMUB</rolle_kurz></rolle></name></redner>Dr. Barbara Hendricks, Bundesministerin BMUB</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11837" ref-type="rede" rid="ID1812201400">
+            <a href="S11837" typ="druckseitennummer"><seite>11837</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003740"><name><vorname>Heidrun</vorname><nachname>Bluhm</nachname><fraktion>DIE LINKE</fraktion></name></redner>Heidrun Bluhm (DIE LINKE)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11839" ref-type="rede" rid="ID1812201500">
+            <a href="S11839" typ="druckseitennummer"><seite>11839</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003070"><name><vorname>Marie-Luise</vorname><nachname>Dött</nachname><fraktion>CDU/CSU</fraktion></name></redner>Marie-Luise Dött (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11841" ref-type="rede" rid="ID1812201600">
+            <a href="S11841" typ="druckseitennummer"><seite>11841</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004351"><name><vorname>Peter</vorname><nachname>Meiwald</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Peter Meiwald (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11842" ref-type="rede" rid="ID1812201700">
+            <a href="S11842" typ="druckseitennummer"><seite>11842</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004406"><name><titel>Dr.</titel><vorname>Klaus-Peter</vorname><nachname>Schulze</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Klaus-Peter Schulze (CDU/CSU)</ivz-eintrag-inhalt>
+          <a href="S11844" typ="druckseitennummer"><seite>11844</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004090"><name><vorname>Steffen-Claudio</vorname><nachname>Lemme</nachname><fraktion>SPD</fraktion></name></redner>Steffen-Claudio Lemme (SPD)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11844" ref-type="rede" rid="ID1812201800">
+            <a href="S11844" typ="druckseitennummer"><seite>11844</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004619"><name><vorname>Birgit</vorname><nachname>Menz</nachname><fraktion>DIE LINKE</fraktion></name></redner>Birgit Menz (DIE LINKE)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11846" ref-type="rede" rid="ID1812201900">
+            <a href="S11846" typ="druckseitennummer"><seite>11846</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003890"><name><vorname>Christian</vorname><nachname>Hirte</nachname><fraktion>CDU/CSU</fraktion></name></redner>Christian Hirte (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11847" ref-type="rede" rid="ID1812202000">
+            <a href="S11847" typ="druckseitennummer"><seite>11847</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004333"><name><vorname>Christian</vorname><nachname>Kühn</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion><ortszusatz>(Tübingen)</ortszusatz></name></redner>Christian Kühn (Tübingen) (BÜNDNIS 90/DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <a href="S11848" typ="druckseitennummer"><seite>11848</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003792"><name><vorname>Sylvia</vorname><nachname>Kotting-Uhl</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Sylvia Kotting-Uhl (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11849" ref-type="rede" rid="ID1812202100">
+            <a href="S11849" typ="druckseitennummer"><seite>11849</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002823"><name><vorname>Ute</vorname><nachname>Vogt</nachname><fraktion>SPD</fraktion></name></redner>Ute Vogt (SPD)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11850" ref-type="rede" rid="ID1812202200">
+            <a href="S11850" typ="druckseitennummer"><seite>11850</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004286"><name><vorname>Christian</vorname><nachname>Haase</nachname><fraktion>CDU/CSU</fraktion></name></redner>Christian Haase (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11851" ref-type="rede" rid="ID1812202300">
+            <a href="S11851" typ="druckseitennummer"><seite>11851</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004045"><name><vorname>Michael</vorname><nachname>Groß</nachname><fraktion>SPD</fraktion></name></redner>Michael Groß (SPD)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11853" ref-type="rede" rid="ID1812202400">
+            <a href="S11853" typ="druckseitennummer"><seite>11853</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004440"><name><titel>Dr.</titel><vorname>Anja</vorname><nachname>Weisgerber</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Anja Weisgerber (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11854" ref-type="rede" rid="ID1812202500">
+            <a href="S11854" typ="druckseitennummer"><seite>11854</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004136"><name><vorname>Josef</vorname><nachname>Rief</nachname><fraktion>CDU/CSU</fraktion></name></redner>Josef Rief (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11855" ref-type="rede" rid="ID1812202600">
+            <a href="S11855" typ="druckseitennummer"><seite>11855</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Schlussrunde: Haushaltsgesetz 2016</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004252"><name><titel>Dr.</titel><vorname>André</vorname><nachname>Berghegger</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. André Berghegger (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11857" ref-type="rede" rid="ID1812202700">
+            <a href="S11857" typ="druckseitennummer"><seite>11857</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003584"><name><titel>Dr.</titel><vorname>Gesine</vorname><nachname>Lötzsch</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Gesine Lötzsch (DIE LINKE)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11859" ref-type="rede" rid="ID1812202800">
+            <a href="S11859" typ="druckseitennummer"><seite>11859</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003157"><name><vorname>Johannes</vorname><nachname>Kahrs</nachname><fraktion>SPD</fraktion></name></redner>Johannes Kahrs (SPD)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11860" ref-type="rede" rid="ID1812202900">
+            <a href="S11860" typ="druckseitennummer"><seite>11860</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003547"><name><vorname>Anja</vorname><nachname>Hajduk</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Anja Hajduk (BÜNDNIS 90/DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11862" ref-type="rede" rid="ID1812203000">
+            <a href="S11862" typ="druckseitennummer"><seite>11862</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11001938"><name><titel>Dr.</titel><vorname>Wolfgang</vorname><nachname>Schäuble</nachname><rolle><rolle_lang>Bundesminister der Finanzen</rolle_lang><rolle_kurz>Bundesminister BMF</rolle_kurz></rolle></name></redner>Dr. Wolfgang Schäuble,  Bundesminister BMF</ivz-eintrag-inhalt>
+          <xref div="D" pnr="11863" ref-type="rede" rid="ID1812203100">
+            <a href="S11863" typ="druckseitennummer"><seite>11863</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003547"><name><vorname>Anja</vorname><nachname>Hajduk</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Anja Hajduk (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <a href="S11864" typ="druckseitennummer"><seite>11864</seite> <seitenbereich>B</seitenbereich></a>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE)</ivz-eintrag-inhalt>
+          <xref div="D" pnr="11866" ref-type="rede" rid="ID1812203200">
+            <a href="S11866" typ="druckseitennummer"><seite>11866</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003768"><name><vorname>Petra</vorname><nachname>Hinz</nachname><fraktion>SPD</fraktion><ortszusatz>(Essen)</ortszusatz></name></redner>Petra Hinz (Essen) (SPD)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11868" ref-type="rede" rid="ID1812203300">
+            <a href="S11868" typ="druckseitennummer"><seite>11868</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004070"><name><vorname>Sven-Christian</vorname><nachname>Kindler</nachname><fraktion>BÜNDNIS 90/ DIE GRÜNEN</fraktion></name></redner>Sven-Christian Kindler (BÜNDNIS 90/ DIE GRÜNEN)</ivz-eintrag-inhalt>
+          <xref div="C" pnr="11869" ref-type="rede" rid="ID1812203400">
+            <a href="S11869" typ="druckseitennummer"><seite>11869</seite> <seitenbereich>C</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11002812"><name><vorname>Max</vorname><nachname>Straubinger</nachname><fraktion>CDU/CSU</fraktion></name></redner>Max Straubinger (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="A" pnr="11871" ref-type="rede" rid="ID1812203500">
+            <a href="S11871" typ="druckseitennummer"><seite>11871</seite> <seitenbereich>A</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11003575"><name><titel>Dr.</titel><vorname>Hans-Ulrich</vorname><nachname>Krüger</nachname><fraktion>SPD</fraktion></name></redner>Dr. Hans-Ulrich Krüger (SPD)</ivz-eintrag-inhalt>
+          <xref div="D" pnr="11872" ref-type="rede" rid="ID1812203600">
+            <a href="S11872" typ="druckseitennummer"><seite>11872</seite> <seitenbereich>D</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt><redner id="11004332"><name><vorname>Carsten</vorname><nachname>Körber</nachname><fraktion>CDU/CSU</fraktion></name></redner>Carsten Körber (CDU/CSU)</ivz-eintrag-inhalt>
+          <xref div="B" pnr="11874" ref-type="rede" rid="ID1812203700">
+            <a href="S11874" typ="druckseitennummer"><seite>11874</seite> <seitenbereich>B</seitenbereich></a>
+          </xref>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Nächste Sitzung</ivz-eintrag-inhalt>
+        <a href="S11875" typ="druckseitennummer"><seite>11875</seite> <seitenbereich>D</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-eintrag>
+        <ivz-eintrag-inhalt>Berichtigung</ivz-eintrag-inhalt>
+        <a href="S11875" typ="druckseitennummer"><seite>11875</seite> <seitenbereich>B</seitenbereich></a>
+      </ivz-eintrag>
+      <ivz-block>
+        <ivz-block-titel>Anlage 1</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Liste der entschuldigten Abgeordneten </ivz-eintrag-inhalt>
+          <a href="S11877" typ="druckseitennummer"><seite>11877</seite> <seitenbereich>C</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+      <ivz-block>
+        <ivz-block-titel>Anlage 2</ivz-block-titel>
+        <ivz-eintrag>
+          <ivz-eintrag-inhalt>Amtliche Mitteilungen </ivz-eintrag-inhalt>
+          <a href="S11932" typ="druckseitennummer"><seite>11878</seite> <seitenbereich>A</seitenbereich></a>
+        </ivz-eintrag>
+      </ivz-block>
+    </inhaltsverzeichnis>
+  </vorspann>
+  <sitzungsverlauf>
+    <sitzungsbeginn sitzung-start-uhrzeit="09:01">
+      <a id="S11815" name="S11815" typ="druckseitennummer" />
+      <p klasse="N">Präsident Dr. Norbert Lammert :</p>
+      <p klasse="J_1">Nehmen Sie bitte Platz. Die Sitzung ist eröffnet.</p>
+      <p klasse="J">Guten Morgen, liebe Kolleginnen und Kollegen! Ich begrüße Sie zum letzten Tag unserer Haushaltsberatungen – Tagesordnungspunkt 1 –, die wir nun fortsetzen:</p>
+      <p klasse="T_NaS">a) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes über die Feststellung des Bundeshaushaltsplans für das Haushaltsjahr 2016 (Haushaltsgesetz 2016)</p>
+      <p klasse="T_Drs">Drucksache 18/5500</p>
+      <p klasse="T_Ueberweisung">Überweisungsvorschlag: Haushaltsausschuss</p>
+      <p klasse="T_NaS">b) Beratung der Unterrichtung durch die Bundesregierung</p>
+      <p klasse="T_fett">Finanzplan des Bundes 2015 bis 2019</p>
+      <p klasse="T_Drs">Drucksache 18/5501</p>
+      <p klasse="T_Ueberweisung">Überweisungsvorschlag: Haushaltsausschuss</p>
+      <p klasse="J">Wir hatten bereits am Dienstag für die heutige Debatte eine Redezeit von insgesamt 4 Stunden und 48 Minuten beschlossen.</p>
+      <p klasse="J">Wir beginnen heute mit dem Geschäftsbereich des Bundesministeriums für Verkehr und digitale Infrastruktur, Einzelplan 12.</p>
+      <p klasse="J">Dazu erteile ich dem Bundesminister Alexander Dobrindt das Wort.</p>
+      <kommentar>(Beifall bei der CDU/CSU und der SPD)</kommentar>
+    </sitzungsbeginn>
+    <tagesordnungspunkt top-id="Geschaeftsordnung">
+      <rede id="ID1812200100">
+        <p klasse="redner"><redner id="11003516"><name><vorname>Alexander</vorname><nachname>Dobrindt</nachname><rolle><rolle_lang>Bundesminister für Verkehr und digitale Infrastruktur</rolle_lang><rolle_kurz>Bundesminister BMVI</rolle_kurz></rolle></name></redner>Alexander Dobrindt , Bundesminister für Verkehr und digitale Infrastruktur:</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Meine Damen und Herren! Liebe Kolleginnen und Kollegen! Der Investitionshochlauf ist das Wachstums- und Wohlstands-Upgrade für das digitale Zeitalter. Rund 40 Prozent mehr Geld für unsere Infrastruktur – das gab es in der Vergangenheit noch nie, das ist eine große Leistung der Großen Koalition. Wir starten den Investitionshochlauf und stärken unsere Infrastruktur in Deutschland.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Einen Augenblick.</p>
+        <p klasse="redner"><redner id="11003516"><name><vorname>Alexander</vorname><nachname>Dobrindt</nachname><rolle><rolle_lang>Bundesminister für Verkehr und digitale Infrastruktur</rolle_lang><rolle_kurz>Bundesminister BMVI</rolle_kurz></rolle></name></redner>Alexander Dobrindt , Bundesminister für Verkehr und digitale Infrastruktur:</p>
+        <p klasse="J_1">Ideologisch, liebe Kolleginnen und Kollegen, sind die Grünen an dieser Stelle.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Es ist für unsere Stenografen außerordentlich schwierig, gleichzeitig alle Zwischenrufe sorgfältig fürs Protokoll zu notieren. Deswegen wäre eine gewisse Sequenz auch schon im Sinne der Beweisführung anzustreben.</p>
+        <p klasse="redner"><redner id="11003516"><name><vorname>Alexander</vorname><nachname>Dobrindt</nachname><rolle><rolle_lang>Bundesminister für Verkehr und digitale Infrastruktur</rolle_lang><rolle_kurz>Bundesminister BMVI</rolle_kurz></rolle></name></redner>Alexander Dobrindt , Bundesminister für Verkehr und digitale Infrastruktur:</p>
+        <p klasse="J_1">Ich habe alle mitbekommen. Sie bewegen sich auf der Linie, die ich hier gerade versucht habe darzustellen. Es war nichts Neues dabei.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Herr Minister, ich darf Sie an die Zeit erinnern.</p>
+        <p klasse="redner"><redner id="11003516"><name><vorname>Alexander</vorname><nachname>Dobrindt</nachname><rolle><rolle_lang>Bundesminister für Verkehr und digitale Infrastruktur</rolle_lang><rolle_kurz>Bundesminister BMVI</rolle_kurz></rolle></name></redner>Alexander Dobrindt , Bundesminister für Verkehr und digitale Infrastruktur:</p>
+        <p klasse="J_1">Danke schön. – Meine Damen und Herren, die Zukunft ist digital. Wir sind darauf vorbereitet. Der Haushalt 2016 legt die notwendige Grundlage dafür, um den Investitionshochlauf konsequent weiterentwickeln zu können. Wir werden die digitale Wertschöpfung auch in Deutschland, wo erprobt, getestet und produziert wird, zum Erfolg bringen. Deutschland bleibt auch mit diesem Haushalt Innovationsland.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Roland Claus ist der nächste Redner für die Fraktion Die Linke.</p>
+        </rede>
+      <rede id="ID1812200200">
+        <p klasse="redner"><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE):</p>
+        <p klasse="J_1">Guten Morgen, Herr Präsident! Meine Damen und Herren! Der größte Investitionsetat des Bundes liegt uns allen am Herzen, zuweilen auch auf der Tasche; aber oft dient er einem guten Zweck. Wie leicht zu verstehen ist, sind mit einem so gewaltigen Investitionsetat Tausende Probleme verbunden. Zwei davon sind die entscheidenden.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Herr Kollege Claus, darf der Kollege Dörmann eine Zwischenfrage stellen?</p>
+        <p klasse="redner"><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE):</p>
+        <p klasse="J_1">Darf er gerne.</p>
+        <p klasse="redner"><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD):</p>
+        <p klasse="J_1">Vielen Dank, Herr Kollege Claus. – Herr Kollege Claus, Sie haben gerade suggeriert, dass Zusagen hinsichtlich der Verwendung von Mitteln für den Breitbandausbau, die im Vorfeld der Versteigerung der Mobilfunkfrequenzen gemacht worden sind, nicht eingehalten wurden. Würden Sie mir bestätigen, dass die Zusage, die Mittel gehen in den Breitbandausbau, nur für den Bereich der Digitalen Dividende II gelten, nämlich für den 700-Megahertz-Bereich und den 1,5-Gigahertz-Bereich,</p>
+        <p klasse="redner"><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE):</p>
+        <p klasse="J_1">Ich kann Ihnen ausdrücklich bestätigen, dass Sie gerade nichts Falsches gesagt haben, aber das bessert die Lage überhaupt nicht.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Das war doch jetzt ein schöner Schlusssatz, Herr Claus, oder?</p>
+        <p klasse="redner"><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE):</p>
+        <p klasse="J_1">Herr Bundesminister, seitens der Opposition wurde Ihnen häufig genug angeboten, die großen und schwierigen Infrastruktur- und Investitionsvorhaben gemeinsam anzupacken. Ich habe den Eindruck, in den Koalitionsfraktionen wurde das verstanden, bei Ihnen bin ich mir da noch nicht so sicher. Aber Haushaltsberatungen haben ja auch immer einen Lerneffekt. Bauen wir darauf!</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Sören Bartol erhält nun das Wort für die SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812200300">
+        <p klasse="redner"><redner id="11003496"><name><vorname>Sören</vorname><nachname>Bartol</nachname><fraktion>SPD</fraktion></name></redner>Sören Bartol (SPD):</p>
+        <p klasse="J_1">Herr Präsident! Sehr geehrte Damen und Herren! Liebe Kolleginnen und Kollegen! Deutschland ist ein wirtschaftlich starkes Land. Als fünftgrößte Volkswirtschaft profitieren wir von starken Unternehmen im Mittelstand und in der Industrie. Tausende von Mitarbeiterinnen und Mitarbeitern sichern täglich den wirtschaftlichen Erfolg unseres Landes.</p>
+        <name>Präsident Dr. Norbert Lammert :</name>
+        <p klasse="J_1">Das Wort hat der Kollege Sven-Christian Kindler für die Fraktion BÜNDNIS 90/Die Grünen.</p>
+      </rede>
+      <rede id="ID1812200400">
+        <p klasse="redner"><redner id="11004070"><name><vorname>Sven-Christian</vorname><nachname>Kindler</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Sven-Christian Kindler (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Liebe Kolleginnen und Kollegen! Es geht heute um Grundsätze in der Verkehrspolitik. Ehrlich gesagt, Herr Dobrindt, war ich schon etwas überrascht und es hat mich fassungslos gemacht, dass Sie heute wieder eine Kabarettrede gehalten haben. Es kann doch nicht sein, dass Sie hier eine Rede wie in einem bayerischen Bierzelt halten. Wir müssen über die Verkehrspolitik streiten.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Arnold Vaatz ist der nächste Redner für die CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812200500">
+        <p klasse="redner"><redner id="11003248"><name><vorname>Arnold</vorname><nachname>Vaatz</nachname><fraktion>CDU/CSU</fraktion></name></redner>Arnold Vaatz (CDU/CSU):</p>
+        <p klasse="J_1">Herr Präsident! Meine sehr verehrten Damen und Herren! Der Einzelplan 12, über den wir heute reden, ist einer der größten Erfolge in diesem Haushalt 2016. Er ist zugleich der Erfolg von langjährigen kontinuierlichen Bemühungen, den Finanzbedarf im Verkehrsbereich an den tatsächlichen Handlungsbedarf anzupassen, und ich halte das für eine große Teamleistung, an der sehr viele mitgearbeitet haben. Das beginnt bei Minister Dobrindt, bei Herrn Schäuble und endet bei den Haushältern der Großen Koalition. Wir haben hier meines Erachtens wirklich sehr viel geschafft, und dies ist hier nicht der Platz, diese Dinge kleinzureden.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Für die Fraktion Die Linke hat nun die Kollegin Sabine Leidig das Wort.</p>
+        </rede>
+      <rede id="ID1812200600">
+        <p klasse="redner"><redner id="11004089"><name><vorname>Sabine</vorname><nachname>Leidig</nachname><fraktion>DIE LINKE</fraktion></name></redner>Sabine Leidig (DIE LINKE):</p>
+        <p klasse="J_1">Herr Präsident! Werte Kolleginnen und Kollegen! Liebe Besucherinnen und Besucher! Sehr geehrter Herr Minister, wenn ich Sie so reden höre, dann frage ich mich, ob wir in Parallelwelten leben oder ob es mir peinlich sein sollte, dass ich so eine Rede im Deutschen Bundestag, in einem Entscheidungsgremium eines der wichtigsten Länder der Welt, hören muss.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Ich erteile das Wort der Kollegin Bettina Hagedorn für die SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812200700">
+        <p klasse="redner"><redner id="11003545"><name><vorname>Bettina</vorname><nachname>Hagedorn</nachname><fraktion>SPD</fraktion></name></redner>Bettina Hagedorn (SPD):</p>
+        <p klasse="J_1">Herr Präsident! Liebe Kolleginnen! Liebe Kollegen! Liebe Zuschauer! Herr Minister, es ist eine Freude, einen solchen Etat hier in der ersten Lesung vorstellen zu dürfen. Dieser Etat ist das Ergebnis unserer gemeinsamen Anstrengungen in der Großen Koalition, von Herrn Schäuble und uns Haushältern. So ist es uns möglich, das in Deutschland dringend erforderliche Geld bereitzustellen und für eine nachhaltige Finanzierung zu sorgen. Ich bin froh, dass wir mit dieser positiven Erkenntnis in die Haushaltsberatungen starten können.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Nun hat das Wort die Kollegin Valerie Wilms für die Fraktion BÜNDNIS 90/Die Grünen.</p>
+      </rede>
+      <rede id="ID1812200800">
+        <p klasse="redner"><redner id="11004190"><name><titel>Dr.</titel><vorname>Valerie</vorname><nachname>Wilms</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Dr. Valerie Wilms (BÜNDNIS 90/DIE GRÜNEN):<a id="S11829" name="S11829" typ="druckseitennummer" /></p>
+        <p klasse="J_1">Herr Präsident! Meine Damen und Herren! Werte Kolleginnen und Kollegen! Tja, aus diesem Verkehrsetat kann man nur einen einzigen Schluss ziehen: Der zuständige Minister ist überfordert.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Das Wort hat nun der Kollege Reinhold Sendker – der das vermutlich sofort richtigstellen wird – für die CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812200900">
+        <p klasse="redner"><redner id="11004153"><name><vorname>Reinhold</vorname><nachname>Sendker</nachname><fraktion>CDU/CSU</fraktion></name></redner>Reinhold Sendker (CDU/CSU):</p>
+        <p klasse="J_1">Herr Präsident! Liebe Kolleginnen und Kollegen! Ich darf Ihnen antworten, Frau Kollegin: Unser Land hat auch eine bessere Opposition verdient.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Herr Kollege Sendker, darf die Kollegin Hagedorn noch eine Zwischenfrage stellen?</p>
+        <p klasse="redner"><redner id="11004153"><name><vorname>Reinhold</vorname><nachname>Sendker</nachname><fraktion>CDU/CSU</fraktion></name></redner>Reinhold Sendker (CDU/CSU):</p>
+        <p klasse="J_1">Bitte schön, Frau Kollegin Hagedorn.</p>
+        <p klasse="redner"><redner id="11003545"><name><vorname>Bettina</vorname><nachname>Hagedorn</nachname><fraktion>SPD</fraktion></name></redner>Bettina Hagedorn (SPD):<a id="S11832" name="S11832" typ="druckseitennummer" /></p>
+        <p klasse="J_1">Sehr geschätzter Herr Kollege Sendker, Sie haben gerade eben einige Behauptungen zu ÖPP aufgestellt, über die es in diesem Hause durchaus geteilte Auffassungen gibt.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Frau Kollegin.</p>
+        <p klasse="redner"><redner id="11003545"><name><vorname>Bettina</vorname><nachname>Hagedorn</nachname><fraktion>SPD</fraktion></name></redner>Bettina Hagedorn (SPD):</p>
+        <p klasse="J_1">Sie sind im Moment noch nicht in der Lage, diesen Beweis zu führen.</p>
+        <p klasse="redner"><redner id="11004153"><name><vorname>Reinhold</vorname><nachname>Sendker</nachname><fraktion>CDU/CSU</fraktion></name></redner>Reinhold Sendker (CDU/CSU):</p>
+        <p klasse="J_1">Sehr verehrte Kollegin Hagedorn, Sie wissen, dass wir hier in Deutschland sehr positive Erfahrungen mit den ÖPP-Projekten gemacht haben, die abgeschlossen sind bzw. gerade laufen.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Martin Dörmann ist der nächste Redner für die SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812201000">
+        <p klasse="redner"><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD):</p>
+        <p klasse="J_1">Herr Präsident! Liebe Kolleginnen und Kollegen! Die Koalition will schnelles Internet für alle verwirklichen und hat sich dabei ein sehr ehrgeiziges Ziel gesetzt: Bis 2018 sollen alle Haushalte in Deutschland eine Versorgung mit mindestens 50 Megabit pro Sekunde erhalten.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Herr Kollege Dörmann, darf Ihnen die Kollegin Rößner eine Zwischenfrage stellen?</p>
+        <p klasse="redner"><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD):</p>
+        <p klasse="J_1">Sofort. – Dazu kommt noch, dass mit diesen Milliarden zusätzlich private Investitionen in Milliardenhöhe angeregt werden sollen. Wenn man dann noch hinzurechnet, dass unabhängig davon die Unternehmen die Netze modernisieren und dass jetzt auch – das war unsere Forderung – der LTE-Ausbau beinahe flächendeckend erfolgt, dann geht insgesamt ein zweistelliger Milliardenbetrag in den Netzausbau.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Ich mache allerdings schon darauf aufmerksam, dass das die letzte Zwischenfrage ist, die ich zu diesem Einzelplan zulassen möchte. – Bitte schön.</p>
+        <p klasse="redner"><redner id="11004138"><name><vorname>Tabea</vorname><nachname>Rößner</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Tabea Rößner (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Vielen Dank, Herr Präsident. – Vielen Dank, Kollege Dörmann. Sie haben eben angemahnt, dass die Opposition eine ordentliche Politik machen und sich kritisch mit Ihnen auseinandersetzen solle. Das würden wir gerne tun, wenn zum Beispiel endlich das Förderprogramm für den digitalen Infrastrukturausbau vorgelegt würde. Die Kriterien sind überhaupt nicht klar. Genau davon hängt doch ab, ob man in diesem Zusammenhang von Zukunftsfähigkeit sprechen kann oder nicht. Deshalb interessiert es mich, ob Sie uns die Kriterien hier und heute darlegen können.</p>
+        <p klasse="redner"><redner id="11003517"><name><vorname>Martin</vorname><nachname>Dörmann</nachname><fraktion>SPD</fraktion></name></redner>Martin Dörmann (SPD):</p>
+        <p klasse="J_1">Ich bedanke mich, Frau Kollegin Rößner, für die Zwischenfrage. – Herr Dobrindt hat mehrfach bekundet, dass nun die Rahmenbedingungen zum Erreichen unserer Ausbauziele tatsächlich gesetzt sind. Ich habe gerade dargestellt: Uns stehen mehrere Milliarden Euro von Bund und Ländern sowie private Investitionen zur Verfügung, damit wir wirklich einen Riesensprung machen können.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Das Wort erhält der Kollege Norbert Brackmann für die CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812201100">
+        <p klasse="redner"><redner id="11004017"><name><vorname>Norbert</vorname><nachname>Brackmann</nachname><fraktion>CDU/CSU</fraktion></name></redner>Norbert Brackmann (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Liebe Kolleginnen und Kollegen! Wir diskutieren heute Morgen den Einzelplan 12, Verkehr und digitale Infrastruktur.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Udo Schiefner ist der nächste Redner für die SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812201200">
+        <p klasse="redner"><redner id="11004397"><name><vorname>Udo</vorname><nachname>Schiefner</nachname><fraktion>SPD</fraktion></name></redner>Udo Schiefner (SPD):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Liebe Kolleginnen und Kollegen! Meine sehr geehrten Damen und Herren! Wir haben heute Morgen schon vieles dazu gehört, wie groß und wichtig der Investitionsetat für Verkehr in Deutschland ist.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Herr Kollege</p>
+        <p klasse="redner"><redner id="11004397"><name><vorname>Udo</vorname><nachname>Schiefner</nachname><fraktion>SPD</fraktion></name></redner>Udo Schiefner (SPD):</p>
+        <p klasse="J_1">Deshalb müssen wir – das ist mein letzter Satz – die Rechte und Möglichkeiten dieser Branche und deren Mitarbeiterinnen und Mitarbeiter stärken und müssen vor allen Dingen das Nomadentum auf den Autobahnen und Rastplätzen Deutschlands beseitigen.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Letzte Rednerin zu diesem Einzelhaushalt ist die Kollegin Rita Hagl-Kehl für die SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812201300">
+        <p klasse="redner"><redner id="11004287"><name><vorname>Rita</vorname><nachname>Hagl-Kehl</nachname><fraktion>SPD</fraktion></name></redner>Rita Hagl-Kehl (SPD):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Liebe Kolleginnen und Kollegen! Nicht mit allen verkehrspolitischen Debatten, die in dieser Legislaturperiode schon geführt wurden, haben wir uns europapolitisch Lorbeeren verdient.</p>
+        <name>Präsident Dr. Norbert Lammert:</name>
+        <p klasse="J_1">Ich schließe damit die Aussprache zum Geschäftsbereich des Bundesministeriums für Verkehr und digitale Infrastruktur.</p>
+        <p klasse="T_NaS">Ich rufe nun den Geschäftsbereich des Bundesministeriums für Umwelt, Naturschutz, Bau und Reaktorsicherheit, Einzelplan 16, auf.</p>
+        <p klasse="J">Das Wort hat die zuständige Bundesministerin, Frau Dr. Hendricks.</p>
+        <p klasse="O">– Warten Sie bitte noch einen kleinen Augenblick, bis wir den Schichtwechsel ordnungsgemäß erledigt haben. – Bitte schön.</p>
+      </rede>
+      <rede id="ID1812201400">
+        <p klasse="redner"><redner id="11002672"><name><titel>Dr.</titel><vorname>Barbara</vorname><nachname>Hendricks</nachname><rolle><rolle_lang>Bundesministerin für Umwelt, Naturschutz, Bau und Reaktorsicherheit</rolle_lang><rolle_kurz>Bundesministerin BMUB</rolle_kurz></rolle></name></redner>Dr. Barbara Hendricks, Bundesministerin für Umwelt, Naturschutz, Bau und Reaktorsicherheit:</p>
+        <p klasse="J_1">Herr Präsident! Meine lieben Kolleginnen und Kollegen! Die große Anzahl der Menschen, die auf der Flucht vor Krieg und Vertreibung nach Europa und nach Deutschland kommen, ist in den vergangenen Wochen zum Hauptthema geworden. Auch diese Haushaltsdebatte ist stark davon geprägt. Ich sage: Wir können und werden unter Beweis stellen, zu welcher humanitären Leistung unser Land fähig ist. Es ist bewundernswert, was die vielen Helferinnen und Helfer vor Ort und insbesondere die Verantwortlichen in den Städten und Gemeinden leisten.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächster Rednerin erteile ich das Wort der Abgeordneten Heidrun Bluhm für die Fraktion Die Linke.</p>
+        </rede>
+      <rede id="ID1812201500">
+        <p klasse="redner"><redner id="11003740"><name><vorname>Heidrun</vorname><nachname>Bluhm</nachname><fraktion>DIE LINKE</fraktion></name></redner>Heidrun Bluhm (DIE LINKE):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Sehr geehrte Frau Ministerin! Liebe Kolleginnen und Kollegen! Haushaltsdebatten sind traditionell die Gelegenheit, zu fragen, wie die Regierung mit den Herausforderungen der Gegenwart umgeht und wie sie mit ihrer Haushaltspolitik nicht nur auf Handlungszwänge reagiert, sondern wie sie auch agierend Zukunft gestalten will.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächster Rednerin erteile ich das Wort der Abgeordneten Marie-Luise Dött, CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812201600">
+        <p klasse="redner"><redner id="11003070"><name><vorname>Marie-Luise</vorname><nachname>Dött</nachname><fraktion>CDU/CSU</fraktion></name></redner>Marie-Luise Dött (CDU/CSU):</p>
+        <p klasse="J_1">Herr Präsident! Meine Damen und Herren! Die Bundesregierung hat im Juli einen sehr ordentlichen Haushaltsentwurf vorgelegt – so ordentlich, dass der Deutsche Bundestag auch noch die Möglichkeit hat, die aktuelle Entwicklung zu berücksichtigen. Deutschland wird die zusätzlichen Aufwendungen für die Flüchtlingswelle finanziell bewältigen.</p>
+        <p klasse="T_NaS">(Beifall des Abg. Volkmar Vogel (Kleinsaara) [CDU/CSU])</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächstem Redner erteile ich das Wort dem Abgeordneten Peter Meiwald, Bündnis 90/Die Grünen.</p>
+      </rede>
+      <rede id="ID1812201700">
+        <p klasse="redner"><redner id="11004351"><name><vorname>Peter</vorname><nachname>Meiwald</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Peter Meiwald (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Herr Präsident! Liebe Kolleginnen und Kollegen! Frau Ministerin, Sie haben in Ihrer Rede sehr viel über das Bauen gesprochen, über die Herausforderung, in Deutschland günstigen Wohnraum bereitstellen zu müssen, nicht nur für Flüchtlinge. Dass dies eine große Herausforderung ist, ist unbestritten. Das ist wichtig. Das ist ein zentrales Arbeitsthema, gerade in dieser Zeit.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Herr Kollege, erstens – Stichwort „überschritten“ – haben Sie Ihre Redezeit schon weit überschritten. Zweitens gibt es eine Zwischenfrage. Ich weiß nicht, ob Sie sie noch zulassen wollen. Ich gebe Ihnen noch ein paar Sekunden. Wollen Sie sie zulassen?</p>
+        <p klasse="redner"><redner id="11004351"><name><vorname>Peter</vorname><nachname>Meiwald</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Peter Meiwald (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Ja.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Bitte schön, Herr Kollege.</p>
+        <p klasse="redner"><redner id="11004406"><name><titel>Dr.</titel><vorname>Klaus-Peter</vorname><nachname>Schulze</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Klaus-Peter Schulze (CDU/CSU):</p>
+        <p klasse="J_1">Lieber Kollege, Sie hatten in Ihrer Rede erwähnt, dass der Steinsperling aktuell ausgestorben sei. Ich habe einmal Biologie studiert und gelernt: Das war vor 1950. Außerdem ist er nicht ausgestorben, weil sich die Umwelt so verschlechtert hat, sondern weil andere Arten ihn aus seinem Lebensraum verdrängt haben. Mich würde interes­sieren, woher Sie diese Information haben.</p>
+        <p klasse="redner"><redner id="11004351"><name><vorname>Peter</vorname><nachname>Meiwald</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Peter Meiwald (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Nach meiner Kenntnis hat der Steinsperling schon noch bis zum Ende des letzten Jahrhunderts bei uns gelebt. Dass er ausgestorben ist, hat sicherlich verschiedene Gründe. Die Veränderung der Umwelt, das, was um uns herum passiert, ist genau der Punkt, der uns beschäftigt. Da gibt es viele Einflüsse. Der Einfluss des Menschen darf einfach nicht übergangen werden. Es geht darum, unser Ökosystem insgesamt zu stabilisieren. Der Steinsperling ist da nur ein Beispiel. Die Lerche und andere Vögel sind aktuell bedroht; das hatte ich gesagt.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Das war doch eigentlich ein schönes Schlusswort, Herr Kollege, oder?</p>
+        <p klasse="redner"><redner id="11004351"><name><vorname>Peter</vorname><nachname>Meiwald</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Peter Meiwald (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Zum Schluss möchte ich noch etwas zu den Finanzen sagen, und zwar zu den Subventionen. Die Bundesregierung hat eine Nachhaltigkeitsprüfung für ihren Subventionsbericht eingeführt. Darin wird auf einmal alles, was es an Subventionen gibt – für Agrardiesel, was man den Griechen gerade abgewöhnen möchte, Spitzenausgleich für die Industrie und Stromsteuerbegünstigungen für Unternehmen –, als nachhaltig eingestuft. Das sollte uns zu denken geben. Frau Ministerin, Sie kennen die Stellungnahmen des Umweltbundesamtes dazu. Die Strompreiskompensation läuft der Wirkungsweise des Emissionshandels zuwider; denn der Emissionshandel soll gerade durch einen entsprechenden Preis für Emissionszertifikate Anreize für eine verbesserte Energieeffizienz geben.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Lieber Herr Kollege.</p>
+        <p klasse="redner"><redner id="11004351"><name><vorname>Peter</vorname><nachname>Meiwald</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Peter Meiwald (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Das nur als Beispiel. – Ich glaube, ich komme zum Ende, ehe der Präsident ärgerlich wird.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächstem Redner erteile ich das Wort dem Abgeordneten Steffen-Claudio Lemme von der SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812201800">
+        <p klasse="redner"><redner id="11004090"><name><vorname>Steffen-Claudio</vorname><nachname>Lemme</nachname><fraktion>SPD</fraktion></name></redner>Steffen-Claudio Lemme (SPD):</p>
+        <p klasse="J_1">Herr Präsident! Liebe Kolleginnen und Kollegen! Liebe Gäste! Der Haushaltsentwurf 2016 zeigt bei den Ausgaben im Umwelt- und Baubereich ganz deutlich, wie viele Koalitionsziele wir in dieser Wahlperiode angepackt und umgesetzt haben – beim Umwelt- und Klimaschutz und auch auf dem Weg zu gutem und bezahlbarem Wohnraum.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Zu ihrer ersten Rede im Deutschen Bundestag erteile ich nun der Abgeordneten Birgit Menz, Fraktion Die Linke, das Wort.</p>
+        </rede>
+      <rede id="ID1812201900">
+        <p klasse="redner"><redner id="11004619"><name><vorname>Birgit</vorname><nachname>Menz</nachname><fraktion>DIE LINKE</fraktion></name></redner>Birgit Menz (DIE LINKE):</p>
+        <p klasse="J_1">Danke. – Sehr geehrter Herr Präsident! Werte Kolleginnen und Kollegen! Liebe Gäste! Die Welt blickt im Dezember dieses Jahres nach Paris. Auf der Weltklimakonferenz wollen sich 196 Staaten auf verbindliche Klimaziele einigen. Seit dem Scheitern von Kyoto ist dies der erste ernstzunehmende Anlauf. Eines ist klar: Die Welt braucht einen Klimavertrag, der konkret beschreibt, wie die globale Erwärmung zu begrenzen ist.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Frau Kollegin Menz, im Namen des Hauses beglückwünsche ich Sie zu Ihrer ersten Rede und wünsche noch weitere interessante Debatten.</p>
+        <p klasse="J">Als nächstem Redner erteile ich das Wort dem Abgeordneten Christian Hirte, CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812202000">
+        <p klasse="redner"><redner id="11003890"><name><vorname>Christian</vorname><nachname>Hirte</nachname><fraktion>CDU/CSU</fraktion></name></redner>Christian Hirte (CDU/CSU):</p>
+        <p klasse="J_1">Herr Präsident! Meine sehr geehrten Damen und Herren! Liebe Kolleginnen und Kollegen! Ich möchte es uns ersparen, in aller epischen Breite noch einmal auf alle Einzelheiten des Einzelplans 16 einzugehen. Mein Kollege Lemme von der SPD hat bereits die wichtigsten Punkte angesprochen – vielen Dank dafür –, und ich gehe davon aus, dass mein Kollege aus dem Haushaltsausschuss, Josef Rief, den Baubereich würdigen wird. Deswegen werde ich mich darauf konzentrieren, den Blick auf das Thema zu lenken, das die neue Kollegin gerade angesprochen hat, nämlich auf den Bereich Endlager. Dieser Bereich ist in den letzten Jahren etwas aus dem Blick geraten, weil mit dem Ausstieg aus der Kernkraft das Problem nicht mehr so drängend schien.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Herr Kollege, gestatten Sie eine Zwischenfrage des Kollegen Kühn von BÜNDNIS 90/Die Grünen?</p>
+        <p klasse="redner"><redner id="11003890"><name><vorname>Christian</vorname><nachname>Hirte</nachname><fraktion>CDU/CSU</fraktion></name></redner>Christian Hirte (CDU/CSU):</p>
+        <p klasse="J_1">Ja, bitte.</p>
+        <p klasse="redner"><redner id="11004333"><name><vorname>Christian</vorname><nachname>Kühn</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion><ortszusatz>(Tübingen)</ortszusatz></name></redner>Christian Kühn (Tübingen) (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Herr Kollege, Sie haben gerade angesprochen, dass Menschen aus ihren Wohnungen heraussaniert werden. Das hat aber weniger mit der EnEV zu tun, sondern eher etwas mit der Art und Weise, wie die Modernisierungsumlage in Deutschland über das Mietrecht umlagefähig gemacht wird. Diese Große Koalition hat in ihrem Koalitionsvertrag auf diesen Punkt Bezug genommen. Ich weiß auch, dass das zwischen den Koalitionären diskutiert wird. Können Sie mir vielleicht sagen, wie Ihre Vorstellungen – Sie haben das Heraussanieren selbst beklagt – und die Vorstellungen der Koalition mit Blick auf die Modernisierungsumlage sind, damit ein Heraussanieren in Deutschland nicht mehr möglich ist und die Mieterinnen und Mieter in Berlin und anderswo wirklich effektiv geschützt werden?</p>
+        <p klasse="redner"><redner id="11003890"><name><vorname>Christian</vorname><nachname>Hirte</nachname><fraktion>CDU/CSU</fraktion></name></redner>Christian Hirte (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrter Herr Kollege, vielen Dank für die Nachfrage. Das gibt mir Gelegenheit, die unterschiedlichen Vorstellungen und Grundsatzüberzeugungen deutlich zu machen.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächstem Redner erteile ich das Wort der Abgeordneten Sylvia Kotting-Uhl, BÜNDNIS 90/Die Grünen.</p>
+      </rede>
+      <rede id="ID1812202100">
+        <p klasse="redner"><redner id="11003792"><name><vorname>Sylvia</vorname><nachname>Kotting-Uhl</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Sylvia Kotting-Uhl (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Sehr verehrter Herr Präsident! Liebe Kolleginnen und Kollegen! Liebe Frau Ministerin für Reaktorsicherheit – so möchte ich Sie ansprechen –, der Reaktor, der die Bevölkerung meines Bundeslandes am meisten bedroht, ist nicht Neckarwestheim oder Philippsburg, sondern Fessenheim, das französische Uralt-Pannen-AKW direkt an der Grenze zu Baden-Württemberg – meistens weht der Wind von Westen –, das mal 2016, mal 2018, mal überhaupt nicht abgeschaltet werden soll.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächste Rednerin erteile ich das Wort der Abgeordneten Ute Vogt, SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812202200">
+        <p klasse="redner"><redner id="11002823"><name><vorname>Ute</vorname><nachname>Vogt</nachname><fraktion>SPD</fraktion></name></redner>Ute Vogt (SPD):</p>
+        <p klasse="J_1">Vielen Dank, Herr Präsident. – Liebe Kolleginnen und Kollegen! Ich möchte gerne an das letzte Thema anschließen. Ich bedanke mich für das Lob an die Bundesregierung wegen der klaren Kante. In diesem Fall handelte es sich um einen Entwurf aus dem Geschäftsbereich des Wirtschaftsministers, der mit Sicherheit mit großer und nachhaltiger Unterstützung der Umweltministerin erarbeitet wurde. In diesem Sinne haben Sie völlig recht. Wir waren uns immer – übrigens im ganzen Hause – einig, dass bei der Entsorgung des Atommülls und dem Rückbau der Atomkraftwerke eines gilt, und das ist das Verursacherprinzip.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Auch wenn die Regierung gelobt wird, wäre es schön, wenn das innerhalb der Redezeit erfolgt. Es reißt so ein bisschen ein: Wenn man mit der eigentlichen Rede fertig ist, äußert man noch Lob oder Kritik an der Regierung, wodurch die Redezeit etwas überdehnt wird. Dies ist eine freundliche Bitte an alle nachfolgenden Redner.</p>
+        <p klasse="J">Als nächstem Redner erteile ich das Wort dem Abgeordneten Christian Haase, CDU/CSU-Fraktion.</p>
+      </rede>
+      <rede id="ID1812202300">
+        <p klasse="redner"><redner id="11004286"><name><vorname>Christian</vorname><nachname>Haase</nachname><fraktion>CDU/CSU</fraktion></name></redner>Christian Haase (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Frau Ministerin! Liebe Kolleginnen und Kollegen! Meine sehr geehrten Damen und Herren! Ich hätte es gerne gemacht, aber dann muss ich mir das Lob sparen.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächstem Redner erteile ich das Wort dem Abgeordneten Michael Groß, SPD-Fraktion.</p>
+        </rede>
+      <rede id="ID1812202400">
+        <p klasse="redner"><redner id="11004045"><name><vorname>Michael</vorname><nachname>Groß</nachname><fraktion>SPD</fraktion></name></redner>Michael Groß (SPD):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Sehr geehrte Damen und Herren! Liebe Kolleginnen und Kollegen! Ich nutze gerne meine Zeit, um zu Beginn die Kritik an der Ministerin zurückzuweisen. Ich sage: Sie macht ihre Arbeit hervorragend. Die ersten zwei Jahre sind völlig im Plan. Wir haben vieles umgesetzt, was wir versprochen haben. Das ist völlig anders als vorher. Herzlichen Dank, Barbara Hendricks, für die gute Arbeit.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als nächster Rednerin erteile ich das Wort der Abgeordneten Dr. Anja Weisgerber, CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812202500">
+        <p klasse="redner"><redner id="11004440"><name><titel>Dr.</titel><vorname>Anja</vorname><nachname>Weisgerber</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. Anja Weisgerber (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Werte Kolleginnen und Kollegen! Der Haushalt des Umwelt- und Bauministeriums ist in dieser Woche der letzte Einzelplan, den wir debattieren. Auch wenn momentan die Asylpolitik eine ganz große Herausforderung darstellt, verdient diese Debatte dennoch unsere volle Aufmerksamkeit; denn es geht hier gerade auch um Themen, die für die kommenden Generationen wichtig sind, wie die Umwelt- und Klimapolitik oder der Städtebau.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Als letztem Redner in der Aussprache zu diesem Haushalt erteile ich das Wort Josef Rief, CDU/CSU-Fraktion.</p>
+        </rede>
+      <rede id="ID1812202600">
+        <p klasse="redner"><redner id="11004136"><name><vorname>Josef</vorname><nachname>Rief</nachname><fraktion>CDU/CSU</fraktion></name></redner>Josef Rief (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrter Herr Präsident! Sehr geehrte Damen und Herren! Liebe Besucher auf der Tribüne, vor allen Dingen aus Erolzheim und Bad Wurzach!</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Herr Kollege, es gibt den Wunsch auf eine Zwischenfrage des Kollegen Kühn von der Fraktion BÜNDNIS 90/Die Grünen. – Ach nein, das war nur so eine spontane Armbewegung.</p>
+        <p klasse="redner"><redner id="11004136"><name><vorname>Josef</vorname><nachname>Rief</nachname><fraktion>CDU/CSU</fraktion></name></redner>Josef Rief (CDU/CSU):</p>
+        <p klasse="J_1">Okay.</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Es war nur eine emotionale Aufwallung, aber keine Meldung zu einer Zwischenfrage.</p>
+        <p klasse="Z">(Lothar Binding (Heidelberg) [SPD]: Man könnte wenigstens fragen, ob er den Haushalt von Baden-Württemberg kennt!)</p>
+        <p klasse="redner"><redner id="11004136"><name><vorname>Josef</vorname><nachname>Rief</nachname><fraktion>CDU/CSU</fraktion></name></redner>Josef Rief (CDU/CSU):</p>
+        <p klasse="J_1">Hat mich das jetzt Redezeit gekostet, Herr Präsident?</p>
+        <name>Vizepräsident Peter Hintze:</name>
+        <p klasse="J_1">Ja, die fünf Sekunden kriegen Sie noch.</p>
+        <p klasse="redner"><redner id="11004136"><name><vorname>Josef</vorname><nachname>Rief</nachname><fraktion>CDU/CSU</fraktion></name></redner>Josef Rief (CDU/CSU):</p>
+        <p klasse="J_1">Gut. – Ich glaube, Baden-Württemberg muss 2016 wieder an die Spitze, damit es dort auch so gut vorangeht wie im Bund.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Weitere Wortmeldungen zu diesem Einzelplan liegen mir nicht vor.</p>
+      </rede>
+      <p klasse="T_NaS">Liebe Kolleginnen und Kollegen, wir kommen dann zur Schlussrunde.</p>
+    </tagesordnungspunkt>
+    <tagesordnungspunkt top-id="Tagesordnungspunkt 1">
+      <p klasse="J">Wenn Sie die Plätze gewechselt haben, würde ich gerne die Debatte eröffnen. – Wenn sich alle Kolleginnen und Kollegen gesetzt haben, können wir loslegen; das könnte ein bisschen zügiger gehen.</p>
+      <p klasse="J">Als erster Redner in der Schlussrunde hat Dr. André Berghegger das Wort.</p>
+      <rede id="ID1812202700">
+        <p klasse="redner"><redner id="11004252"><name><titel>Dr.</titel><vorname>André</vorname><nachname>Berghegger</nachname><fraktion>CDU/CSU</fraktion></name></redner>Dr. André Berghegger (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Sehr geehrte Kolleginnen und Kollegen! Meine Damen und Herren! Wir starten nun mit der Schlussrunde in dieser ersten Lesung des Regierungsentwurfes für den Haushaltsplan des Jahres 2016. Wir haben eine Woche mit intensiven Debatten hinter uns. Man kann einige Schwerpunkte erkennen, und man kann beginnen, ein erstes Fazit zu ziehen.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächste Rednerin hat Gesine Lötzsch von der Fraktion Die Linke das Wort.</p>
+        </rede>
+      <rede id="ID1812202800">
+        <p klasse="redner"><redner id="11003584"><name><titel>Dr.</titel><vorname>Gesine</vorname><nachname>Lötzsch</nachname><fraktion>DIE LINKE</fraktion></name></redner>Dr. Gesine Lötzsch (DIE LINKE):</p>
+        <p klasse="J_1">Vielen Dank. – Frau Präsidentin! Meine sehr geehrten Damen und Herren! Ich möchte auf fünf Punkte eingehen, die in der Debatte dieser Woche zu kurz gekommen sind.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächster Redner hat Johannes Kahrs von der SPD-Fraktion das Wort.</p>
+        </rede>
+      <rede id="ID1812202900">
+        <p klasse="redner"><redner id="11003157"><name><vorname>Johannes</vorname><nachname>Kahrs</nachname><fraktion>SPD</fraktion></name></redner>Johannes Kahrs (SPD):</p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Wir haben jetzt ja eine Woche hier diskutiert. Wir hatten eine Anberatung. Wir sind die Einzelhaushalte durchgegangen. Ich glaube, man kann wirklich mit großem Stolz sagen, dass wir uns alle hier in diesem Hause einig sind, die große Aufgabe, die vor uns liegt – die Finanzierung der Kosten für die Flüchtlinge in Deutschland, die Finanzierung von notwendigen Maßnahmen auch in den Ländern, aus denen sie kommen –, mit den großen Summen, die wir in den Bundeshaushalt eingestellt haben, zu meistern. Dass Konsens darüber besteht, das zu tragen, ist, wie ich glaube, ein hohes Gut. Das hat sich ja auch durch alle Reden – sei es von der Regierung, sei es von der Opposition – gezogen. Und das ist etwas, das man gar nicht hoch genug schätzen kann.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächste Rednerin hat Anja Hajduk von der Fraktion Bündnis 90/Die Grünen das Wort.</p>
+      </rede>
+      <rede id="ID1812203000">
+        <p klasse="redner"><redner id="11003547"><name><vorname>Anja</vorname><nachname>Hajduk</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Anja Hajduk (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Frau Präsidentin! Meine sehr verehrten Damen und Herren! Ich glaube, es geht nicht um die Auseinandersetzung eines ausgeglichenen Haushaltes oder nicht. Lieber Johannes Kahrs, wir stellen das jedenfalls nicht infrage. Damit sind die Haushaltsberatungen aber nicht leichter geworden; denn es geht jetzt um die Frage, ob wir in der Lage sind, aufgrund einer sehr großen neuen Herausforderung, vor die unsere Gesellschaft und ganz Europa gestellt ist, in diesem Haushalt entschlossen umzusteuern.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächster Redner hat der Bundesminister Dr. Wolfgang Schäuble das Wort.</p>
+        </rede>
+      <rede id="ID1812203100">
+        <p klasse="redner"><redner id="11001938"><name><titel>Dr.</titel><vorname>Wolfgang</vorname><nachname>Schäuble</nachname><rolle><rolle_lang>Bundesminister der Finanzen</rolle_lang><rolle_kurz>Bundesminister BMF</rolle_kurz></rolle></name></redner>Dr. Wolfgang Schäuble, Bundesminister der Finanzen:</p>
+        <p klasse="J_1">Frau Präsidentin! Meine sehr geehrten Damen und Herren! Frau Kollegin Hajduk, bei allem Respekt: Das Grundgesetz bindet uns zunächst einmal in Bezug auf den Rahmen unseres Handelns. Und Sie wissen es so gut wie ich, dass nach dem Grundgesetz die Länder für die Kommunen zuständig sind.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Herr Minister, lassen Sie eine Zwischenfrage der Kollegin Hajduk zu? – Okay.</p>
+        <p klasse="redner"><redner id="11003547"><name><vorname>Anja</vorname><nachname>Hajduk</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Anja Hajduk (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Herr Minister, das ist ja alles richtig. Ich habe nur angeregt, dass wir es richtig finden, auch eine Grundgesetzänderung ins Auge zu fassen. Ich habe nicht gesagt, dass wir zwischendurch gar nichts machen sollen. Aber wir haben doch bei der großen Herausforderung, eine Einigung über die Bund-Länder-Finanzen zu erzielen, als Bund eine starke Vorschlagsposition, sodass wir auch in die Diskussion einbringen könnten, ob wir nicht an der einen oder anderen Stelle vielleicht auch das Grundgesetz anfassen sollten. Wenn ich richtig unterrichtet bin, schlagen Sie selbst im Hinblick auf die Gründung einer Infrastrukturgesellschaft des Bundes vor, das Grundgesetz anzufassen.</p>
+        <p klasse="redner"><redner id="11001938"><name><titel>Dr.</titel><vorname>Wolfgang</vorname><nachname>Schäuble</nachname><rolle><rolle_lang>Bundesminister der Finanzen</rolle_lang><rolle_kurz>Bundesminister BMF</rolle_kurz></rolle></name></redner>Dr. Wolfgang Schäuble , Bundesminister der Finanzen:</p>
+        <p klasse="J_1">Dann sind wir ja gar nicht weit auseinander, weil ich dem insoweit zustimme. Wir müssen alles daransetzen, in dieser Diskussion voranzukommen und zu einer Einigung zu kommen. Aber diese muss erst erreicht werden. Wir brauchen am 24. September eine Einigung. Diese müssen wir dann dringend in den Haushaltsplanungen berücksichtigen. Bislang ist das noch gar nicht im Haushalt enthalten. Es handelt sich lediglich um Absichtserklärungen. Das kann erst während der Ausschussberatungen geleistet werden. Wir brauchen rasch Klarheit darüber, wie wir das machen können. Deswegen müssen wir am 24. September zu Entscheidungen kommen. Es wird mit Hochdruck an der Beantwortung der Frage gearbeitet, welche Aufgaben durch wen und wie dringend erfüllt werden müssen.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächster Redner hat Roland Claus von der Fraktion Die Linke das Wort.</p>
+        </rede>
+      <rede id="ID1812203200">
+        <p klasse="redner"><redner id="11003065"><name><vorname>Roland</vorname><nachname>Claus</nachname><fraktion>DIE LINKE</fraktion></name></redner>Roland Claus (DIE LINKE):</p>
+        <p klasse="J_1">Frau Präsidentin! Meine Damen und Herren! Ich will zunächst auf die Denkwürdigkeit der Situation eingehen, in der wir diese Beratungen durchführen. Aufmerksame Beobachter dieses Parlaments, also Medienvertreterinnen und -vertreter, die uns schon ein bisschen länger kennen, haben bei der Einschätzung dieser Haushaltswoche den Schluss gezogen, wir hätten sie irgendwie in einem anderen, in einem besseren Klima zustande gebracht. Es ist nicht so, dass die Differenzen nicht wahrgenommen worden wären, aber man hat festgestellt, es habe mehr Achtung vor dem Argument der anderen gegeben. Ich gebe die Hoffnung nicht auf, dass eines Tages auch der Kollege Johannes Kahrs an dieser Verbesserung des Klimas mitwirken wird.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächste Rednerin hat Petra Hinz von der SPD-Fraktion das Wort.</p>
+        </rede>
+      <rede id="ID1812203300">
+        <p klasse="redner"><redner id="11003768"><name><vorname>Petra</vorname><nachname>Hinz</nachname><fraktion>SPD</fraktion><ortszusatz>(Essen)</ortszusatz></name></redner>Petra Hinz (Essen) (SPD):</p>
+        <p klasse="J_1">Liebe Frau Präsidentin! Liebe Kolleginnen und Kollegen! Liebe Besucherinnen und Besucher, die Sie noch anwesend sind und uns zuhören! Ihnen noch einen schönen Tag in Berlin.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächster Redner hat Sven-Christian Kindler von der Fraktion BÜNDNIS 90/Die Grünen das Wort.</p>
+      </rede>
+      <rede id="ID1812203400">
+        <p klasse="redner"><redner id="11004070"><name><vorname>Sven-Christian</vorname><nachname>Kindler</nachname><fraktion>BÜNDNIS 90/DIE GRÜNEN</fraktion></name></redner>Sven-Christian Kindler (BÜNDNIS 90/DIE GRÜNEN):</p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Auch ich bin bewegt von dieser Haushaltswoche und von dem, was wir vielfach vor Ort erlebt haben, davon, wie viele Menschen sich vor Ort für Flüchtlinge einsetzen, für die menschenwürdige Aufnahme und für die Integration. Ich glaube, das, was hier gerade passiert, ist eine großartige Leistung, und dies ist allen Respekt dieses Hohen Hauses wert.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächster Redner hat Max Straubinger von der CDU/CSU-Fraktion das Wort.</p>
+        </rede>
+      <rede id="ID1812203500">
+        <p klasse="redner"><redner id="11002812"><name><vorname>Max</vorname><nachname>Straubinger</nachname><fraktion>CDU/CSU</fraktion></name></redner>Max Straubinger (CDU/CSU):</p>
+        <p klasse="J_1">Frau Präsidentin! Werte Kolleginnen und Kollegen! Zuerst kann man feststellen: Die Aufstellung des Bundeshaushalts, der vorgelegt worden ist und in die weiteren Beratungen geht, war aufgrund der aktuellen Ereignisse eine große Herausforderung. Wir alle in diesem Haus sind uns einig, dass wir der Herausforderung gerecht werden und die Akzente dementsprechend setzen wollen – wobei die Bundesregierung schon in der Vergangenheit die Bundesländer und die Kommunen entlastet hat, dies aber auch in Zukunft vorhat. Ich glaube, dass trotzdem festzustellen ist: Es ist einer der solidesten Haushalte, die wir jemals in der Republik hatten.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als nächster Redner hat Dr. Hans-Ulrich Krüger von der SPD-Fraktion das Wort.</p>
+        </rede>
+      <rede id="ID1812203600">
+        <p klasse="redner"><redner id="11003575"><name><titel>Dr.</titel><vorname>Hans-Ulrich</vorname><nachname>Krüger</nachname><fraktion>SPD</fraktion></name></redner>Dr. Hans-Ulrich Krüger (SPD):</p>
+        <p klasse="J_1">Sehr verehrte Frau Präsidentin! Liebe Kolleginnen und Kollegen! Als eine der wesentlichen Erkenntnisse dieser Haushaltswoche ist festzustellen: Trotz aller humanitären und finanziellen Herausforderungen werden wir voraussichtlich auch in diesem Jahr keine neuen Schulden aufnehmen und einen ausgeglichenen Haushalt haben. Das ist eine beachtliche Leistung, die durch harte Arbeit und den Willen geprägt ist, die positive Entwicklung der letzten Jahre fortzusetzen. Die Koalition hat damit ihre Hausaufgaben gemacht und leistet einen Beitrag zur Generationengerechtigkeit.<a id="S11873" name="S11873" typ="druckseitennummer" /></p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Als letzter Redner in dieser Debatte hat Carsten Körber von der CDU/CSU-Fraktion das Wort.</p>
+        </rede>
+      <rede id="ID1812203700">
+        <p klasse="redner"><redner id="11004332"><name><vorname>Carsten</vorname><nachname>Körber</nachname><fraktion>CDU/CSU</fraktion></name></redner>Carsten Körber (CDU/CSU):</p>
+        <p klasse="J_1">Sehr geehrte Frau Präsidentin! Meine sehr geehrten Damen und Herren! 60 Millionen Menschen sind derzeit weltweit auf der Flucht, so viele wie seit dem Zweiten Weltkrieg nicht mehr. Die meisten, zwei Drittel davon, sind Binnenflüchtlinge in Nahost und Afrika. Aber wir erleben derzeit: Viele flüchten auch nach Europa, allerdings nur die mobilsten und die, die es sich leisten können, einem Schlepper 1 000 Euro oder mehr zu bezahlen. Die, denen es am schlechtesten geht, schaffen häufig nicht einmal den Weg in die Nähe Europas.</p>
+        <name>Vizepräsidentin Edelgard Bulmahn:</name>
+        <p klasse="J_1">Vielen Dank. – Ich schließe die Aussprache.</p>
+        <p klasse="J">Ich bedanke mich bei den Kolleginnen und Kollegen aus dem Haushaltausschuss für das, was sie nicht nur in dieser Woche hinbekommen haben, und komme jetzt zu den Beschlüssen, die wir noch fassen müssen.</p>
+        <p klasse="J">Interfraktionell wird Überweisung der Vorlagen auf den Drucksachen 18/5500 und 18/5501 an den Haushaltsausschuss vorgeschlagen. Sind Sie damit einverstanden? – Davon gehe ich aus. Das ist auch so. Dann sind die Überweisungen so beschlossen.</p>
+        <p klasse="J">Wir sind damit am Schluss unserer heutigen Tagesordnung.</p>
+        <p klasse="J">Ich berufe die nächste Sitzung des Deutschen Bundestages auf Mittwoch, den 23. September 2015, 13 Uhr, ein.</p>
+        <p klasse="J">Die Sitzung ist geschlossen. Ihnen allen hoffentlich zumindest ein wenig Erholung am Wochenende!</p>
+        <p klasse="T_Beratung">(Schluss: 14.38 Uhr)</p>
+        <p klasse="T_fett">Berichtigung</p>
+        <p klasse="J">121. Sitzung, Seite 11781 C, zweiter Absatz, zweiter Satz, ist wie folgt zu lesen: „Dadurch hätten Sie die Chance, auch Migrantenkindern und Flüchtlingskindern eine Integration zu ermöglichen.“</p>
+      </rede>
+    </tagesordnungspunkt>
+    <sitzungsende sitzung-ende-uhrzeit="14:38" />
+  </sitzungsverlauf>
+  </dbtplenarprotokoll>

@@ -270,8 +270,13 @@ class RealSittingTests(unittest.TestCase):
         count = 0
         for path, text in protocol_fixtures():
             with self.subTest(fixture=str(path.relative_to(FIXTURES))):
-                # The 18/10 excerpt needs its own entry for the Rede printed as <name>.
-                dip.parse_protocol_xml(text, reviewed=_support.NAME_ENTRIES_18_10_TOP3 if path.name == "18-10-top3.xml" else None)
+                # An excerpt with a Rede printed as <name> needs the entry that names its speaker.
+                reviewed = []
+                if path.name == "18-10-top3.xml":
+                    reviewed = _support.NAME_ENTRIES_18_10_TOP3
+                elif path.parent.name == "split-sections":
+                    reviewed = _support.speaker_entries(path.stem.replace("-", "/"), text)
+                dip.parse_protocol_xml(text, reviewed=reviewed)
                 count += 1
         self.assertGreaterEqual(count, 75)
 

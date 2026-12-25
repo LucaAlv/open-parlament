@@ -213,10 +213,6 @@ EINZELPLAN_TO_POLITIKFELDER: dict[tuple[str, str], tuple[str, ...]] = {
 #: is not an Einzelplan.
 _EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b(?!\.\d)")
 
-#: A heading that opens with a Beratung, after its list marks ("– ", "15 a) ", "ZP 2 ").
-_BERATUNG_RE = re.compile(
-    r"[\W\dIVX]*(?:ZP[\W\d]*)?(?:[a-z]\)\W*)?(?:(?:Erste|Zweite(?: und dritte)?|Dritte) )?Beratung\b")
-
 Tagging = tuple[list[str], str]
 
 
@@ -490,15 +486,10 @@ def _vorgaenge_of_numbers(
 def _einzelplan_tags(item: Mapping[str, Any], wahlperiode: str) -> tuple[list[str], bool]:
     """(tags, a named Einzelplan is not in the table) from the item's heading and
     TOP id. In 117 TOPs of the archive (2026-10-09) the Einzelplan is only in
-    ``top_id`` ("Einzelplan 04") and the heading is empty. A heading that opens with a
-    Beratung and names no Einzelplan is about its own Vorlage, whatever the TOP id says:
-    18/30 files the EUFOR RCA debate under "Einzelplan 15"."""
-    heading = item.get("heading") or ""
-    if _BERATUNG_RE.match(heading) and "Einzelplan" not in heading:
-        return [], False
+    ``top_id`` ("Einzelplan 04") and the heading is empty."""
     tags: list[str] = []
     unknown = False
-    text = f"{heading} {item.get('top_id') or ''}"
+    text = f"{item.get('heading') or ''} {item.get('top_id') or ''}"
     for match in _EINZELPLAN_RE.finditer(text):
         fields = EINZELPLAN_TO_POLITIKFELDER.get((wahlperiode, match.group(1).zfill(2)))
         if fields is None:
@@ -527,8 +518,8 @@ _EINZELPLAN_FIRST_RE = re.compile(r"(?:[a-z]\)|[–-]|[IVX]+(?:\.\d+)?\b|\d+(?:\
 
 def names_einzelplan_first(item: Mapping[str, Any]) -> bool:
     """Whether a TOP is the budget debate of an Einzelplan: its heading or ``top_id``
-    starts with one. The Drucksachen it prints are those of the whole budget, so its
-    Einzelplan says more about it. A TOP that names an Einzelplan further on (a
+    starts with one. Its Vorgänge and the Drucksachen it prints are those of the whole
+    budget, so its Einzelplan says more about it. A TOP that names an Einzelplan further on (a
     Rechnung des Bundesrechnungshofes among other papers) is not one."""
     return any(_EINZELPLAN_FIRST_RE.match(derive.clean_text(item.get(name))) for name in ("heading", "top_id"))
 
@@ -555,12 +546,14 @@ def tags_for_agenda_item(item: Mapping[str, Any], cache: Mapping[str, Any], *, w
 
     The order is sachgebiet (its Vorgänge), drucksache (the Drucksache numbers
     it names), einzelplan (its heading or ``top_id``), then untagged; a TOP that
-    starts with an Einzelplan takes that before the numbers
-    (``reads_cited_numbers``). A rule that finds no
+    starts with an Einzelplan takes that first, since its Vorgänge and Drucksachen
+    are those of the whole budget (``names_einzelplan_first``). A rule that finds no
     field falls through to the next, so a Vorgang DIP has not yet given a
     Sachgebiet does not end the search. When nothing yields a tag and a needed
     cache entry is missing, the source is ``not_fetched`` instead of ``untagged``.
     """
+    if names_einzelplan_first(item) and (tags := _einzelplan_tags(item, wahlperiode)[0]):
+        return tags, "einzelplan"
     missing = False
     ids = agenda_item_vorgang_ids(item)
     tags, ids_missing = _from_vorgaenge(ids, cache)

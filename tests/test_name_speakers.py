@@ -41,7 +41,7 @@ def parse(body, entries=(), **kwargs):
     try:
         return dip.parse_protocol_xml(document(body, **kwargs))
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 def top(parsed):
@@ -173,7 +173,7 @@ class RefusalTests(unittest.TestCase):
         import build_site as build
         xml = document(CHAIR + '<p>Frau Pantel.</p>' + name('Sylvia Pantel (CDU/CSU)') + SPEECH)
         protocol = {"id": "p1", "dokumentnummer": "18/30", "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/18/18030.xml"}}
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         try:
             with patch.object(dip, "fetch_text", return_value=xml), patch.object(dip, "enrich_with_api") as enrich, \
                     self.assertRaises(dip.DipError) as online:
@@ -189,7 +189,7 @@ class RefusalTests(unittest.TestCase):
                 with self.assertRaises(build.CachedReportError) as replay:
                     build.reparse_cached_xml(output_dir, entries)
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
         self.assertTrue(online.exception.source_rejected)
         self.assertIn("scripts/reviewed_units.json with a name_* kind", str(online.exception))
         printed_replay = f"{replay.exception}. {build.cached_report_fix(replay.exception)}"

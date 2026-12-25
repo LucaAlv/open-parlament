@@ -50,7 +50,7 @@ def parse(body, entries=(), **kwargs):
     try:
         return dip.parse_protocol_xml(sitting(body, **kwargs))
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 def top_of(parsed):
@@ -206,7 +206,7 @@ class StaleEntryTests(unittest.TestCase):
                     with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, '^scripts/reviewed_units.json: 19/1 ' + message):
                         dip.parse_protocol_xml(xml)
                 finally:
-                    reviewed_units.use([])
+                    reviewed_units.use(_support.DEMO_ENTRIES)
 
     def test_an_id_printed_twice_refuses(self):
         xml = sitting(rede('ID1', SCHAEUBLE, '<p>A.</p>') + rede('ID1', SCHAEUBLE, '<p>B.</p>'))
@@ -215,7 +215,7 @@ class StaleEntryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'ID1'):
                 dip.parse_protocol_xml(xml)
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
 
     def test_an_entry_for_another_sitting_is_not_applied(self):
         # T8.
@@ -326,7 +326,7 @@ class RunningStateTests(unittest.TestCase):
             dip.mark_reviewed_units(root, list(entries))
             return [tuple(l) for l in sk.classify_reden(root.find('.//tagesordnungspunkt'), formats)]
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
 
     def test_a_kurzintervention_announced_inside_a_sitzungsleitung_rede_answers_the_last_rede(self):
         body = (rede('ID1', MEMBER_A, DEBATE)
@@ -735,7 +735,7 @@ class RepersistTests(unittest.TestCase):
     def run_reparse(self, xml, entries):
         import build_site as build
         reviewed_units.use(list(entries))
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp)
             (output_dir / 'data' / 'xml').mkdir(parents=True)

@@ -51,6 +51,13 @@ def _read(path: Path) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def stored_vorgaenge(output_dir: Path) -> dict[str, dict[str, Any]]:
+    """Every Vorgang the cache file holds, those of the newest Wahlperiode included: for an offline
+    replay, which can ask for nothing newer (``DipCache.load`` serves an online run)."""
+    vorgaenge = _read(output_dir / "data" / VORGANG_FILENAME).get("vorgaenge")
+    return vorgaenge if isinstance(vorgaenge, dict) else {}
+
+
 def bulk_chunks(folder: Path) -> list[Path]:
     """The staged lists of one Wahlperiode's ``folder``, without the open list of a
     month that has a dated one: ``prefetch_dip_bulk`` stages the newest month

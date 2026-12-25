@@ -292,7 +292,7 @@ class ListedUnitTests(unittest.TestCase):
         loose = {**entry('M1', '11000001', 'loose_rede', '18/23'), 'attach': 'wrap'}
         unit = entry('M1', '11000001', 'erklaerung', '18/23')
         reviewed_units.use([loose, unit])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         for repeated in ([loose, loose], [unit, unit], [unit, entry('M1', '11000001', 'withhold', '18/23')]):
             with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'listed twice'):
                 reviewed_units.use(repeated)
@@ -501,7 +501,7 @@ class WithholdOneTests(unittest.TestCase):
         try:
             return check_withhold_one.check_sitting(sitting(text))
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=the exchange picks reach a listed Kurzintervention and the Erwiderung it makes, and withholding a listed unit
     #   leaves the rest as it was; fails_when=the check parses without unit entries and never withholds a listed one (TODOS item 10);
@@ -540,7 +540,7 @@ class WithholdOneJoinRoundTests(unittest.TestCase):
         try:
             result = check_withhold_one.check_sitting(xml)
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
         for name in ('joined-target', 'joined-target-2', 'joined-target-3'):
             with self.subTest(name):
                 self.assertEqual(result[name], {'withheld': 1, 'problems': []})
@@ -778,7 +778,7 @@ class DipTypedRedenTests(unittest.TestCase):
         try:
             build.refuse_release_with_unlisted_dip_typed_reden('2026.12.01', entries)
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=the diagnostics file and the store gate name the same rows from the cached reports; fails_when=either reads
     #   something else or skips a report; why_new=new guard; seam=none

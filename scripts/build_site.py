@@ -163,7 +163,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer abgeteilten Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), fehlt (no_passage) oder der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -179,7 +179,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "vote_documents": "Drucksachen, die bei namentlichen Abstimmungen referenziert wurden.",
     "vote_passages": "Antrag- und Entschließungsantrag-Drucksachen, die für eine namentliche Abstimmung als Zitatquelle geprüft wurden, mit dem DIP-Vorgang ohne Zusammenfassung, für den sie stehen, und Rang; zitiert wird nur ein Dokument mit documents.forderung_state extracted.",
     "vote_proceedings": "DIP-Vorgänge, um die es bei einer namentlichen Abstimmung geht, mit Rang: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit dem Ergebnis dieser Abstimmung führt; eine Abstimmung über einen Entschließungsantrag steht damit bei dessen eigenem Vorgang, nicht beim Gesetz. Nur wo sich kein solcher Beschluss zuordnen lässt, abgeleitet aus ihren Drucksachen, die genau einen Vorgang nennen, sonst aus denen, die zwei nennen, eingeschränkt auf die Vorgänge ihres Tagesordnungspunkts, wo sie sich überschneiden. Keine Zeile oder unvollständig: siehe votes.context_state (not_fetched: ein Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem hier).",
-    "agenda_item_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je Tagesordnungspunkt, abgeleitet aus dem DIP-Sachgebiet der Vorgänge des Tagesordnungspunkts (siehe proceedings.sachgebiet), bei Bedarf über seine Drucksachen oder seinen Haushalts-Einzelplan (bei einem Punkt, der mit einem Einzelplan beginnt, vor den Drucksachen); Rang und Herkunft stehen in der Zeile.",
+    "agenda_item_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je Tagesordnungspunkt, abgeleitet aus dem DIP-Sachgebiet der Vorgänge des Tagesordnungspunkts (siehe proceedings.sachgebiet), bei Bedarf über seine Drucksachen oder seinen Haushalts-Einzelplan (bei einem Punkt, der mit einem Einzelplan beginnt, zuerst über diesen); Rang und Herkunft stehen in der Zeile.",
     "vote_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je namentlicher Abstimmung, abgeleitet aus dem DIP-Sachgebiet des Vorgangs, unter dem DIP ihren Beschluss führt, sonst ihrer Drucksachen oder ihrer Tagesordnungspunkte; Rang und Herkunft stehen in der Zeile.",
     "vote_fractions": "Summen je Zusammenschluss und namentlicher Abstimmung; leading_vote ist das Mehrheitsvotum, leer bei Gleichstand oder wenn niemand abgestimmt hat.",
     "vote_members": "Einzelne Stimmen von Abgeordneten je namentlicher Abstimmung.",
@@ -2676,6 +2676,7 @@ def reparse_cached_xml(
     # The XML knows nothing of abgeordnetenwatch: the profiles resolved online must
     # survive the re-parse, also for a Person who only asks a Frage in a sitting.
     by_redner_id = redner_id_profiles(entries if profiles_from is None else profiles_from)
+    vorgaenge = dip_cache.stored_vorgaenge(output_dir)
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -2693,7 +2694,7 @@ def reparse_cached_xml(
         profiles = {id(item): speaker_profiles(item) for item in [report, *(report.get("agenda_items") or [])]}
         try:
             parsed = dip.parse_protocol_xml(path.read_text(encoding="utf-8"))
-            dip.reparse_report_xml(report, parsed)
+            dip.reparse_report_xml(report, parsed, vorgaenge)
         except protocol_cut.ProtocolCutError as exc:
             # The file or the cached DIP Aktivitäten say something the cut rule cannot place: a re-fetch cannot help.
             raise CachedReportError(f"{path} of {document_number}: {exc}", [document_number],
@@ -4681,7 +4682,9 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "caveat": (
             "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
             "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
-            "berät, werden alle Reden zu diesen Einzelplänen zugerechnet."
+            "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Bei vielen "
+            "Haushaltsdebatten fehlt diese Verknüpfung noch, deshalb zählen Haushaltsgesetze und Finanzpläne hier zu "
+            "wenige Reden."
         ),
         "method": (
             "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
@@ -6133,6 +6136,7 @@ VOTE_LINK_PRINTED_SOURCE = "sheet 2026-12-23"
 VOTE_LINK_CORRECTED_SOURCES = {
     "source-errors E23": "Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken",
     "source-errors E24": "Als die Drucksachennummer einer Abstimmung berichtigt war, die bundestag.de mit doppelter Wahlperiode druckt",
+    "source-errors E25": "Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt",
 }
 
 
@@ -13422,7 +13426,7 @@ def render_sources_page(
       <section class="panel">
         <h2>Wie die Seite sie nutzt</h2>
         <ul class="method-list">
-          <li><strong>Tagesordnungspunkte</strong><span>Aus der Tagesordnungspunkt-Struktur des Plenarprotokoll-XML gelesen. Die parlamentarische Gliederung bildet die Themen-Grenze.</span></li>
+          <li><strong>Tagesordnungspunkte</strong><span>Aus der Tagesordnungspunkt-Struktur des Plenarprotokoll-XML gelesen. Wo die XML eine Debatte unter einem anderen Tagesordnungspunkt führt, gelten der Aufruf der Sitzungsleitung und das Inhaltsverzeichnis des Protokolls; jede dieser Stellen ist einzeln geprüft. Die parlamentarische Gliederung bildet die Themen-Grenze.</span></li>
           <li><strong>Nur Sitzungen mit Dossier</strong><span>{pulse_html.esc(coverage_method_text(coverage))}</span></li>
           <li><strong>Was als Rede zählt</strong><span>Eine Rede ist ein Redebeitrag zu einem Tagesordnungspunkt. Kurzinterventionen, Erwiderungen, mündliche Erklärungen nach §§ 30 bis 32 der Geschäftsordnung sowie die Fragen und Antworten der Befragung der Bundesregierung und der Fragestunde zählen nicht als Reden, sondern als eigene Beiträge (Tabelle „contributions“ der Daten); die Eingangsberichte einer Befragung sind Reden. Ansprachen des Präsidiums oder von Gästen, etwa bei Gedenkstunden oder zur Eröffnung einer Wahlperiode, sind keine Reden und zählen für keine Fraktion. Sitzungsleitung zählt nie, auch wenn das Protokoll sie als eigene Rede druckt; ebenso wenig der Wahlvorschlag einer Fraktion, die Annahme einer Wahl, die Antwort auf einen Eid und eine Wortmeldung, die nur einen Antrag zur Geschäftsordnung stellt. Für Zeichenzahlen zählt nur der Text der Rede.</span></li>
           <li><strong>Meiste Reden</strong><span>Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. Beiträge, die keine Reden sind, gehen nicht ein.</span></li>

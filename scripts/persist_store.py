@@ -1691,6 +1691,7 @@ def persist_contributions(
             )
         else:
             mp_id, fraktion, sprechrolle = None, None, None
+            registry.unbind(conn, contribution_id)
         page, _quadrant = source_page_ref(contribution.get("source_page"))
         conn.execute(
             """

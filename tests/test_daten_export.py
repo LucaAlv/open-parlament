@@ -389,7 +389,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         reviewed_units.use([
             {**tw.entry("R2", "11000002"), "reads_as": "rede", "turns": {"2": "rede", "3": "zwischenfrage", "4": "own_words"}},
             {**tw.entry("R3", "11000003"), "reads_as": "rede"}])
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         conn = pulse_store.connect(self.db_path)
         try:
             pulse_store.persist_report(conn, tw.report(dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), read, unread))))
@@ -429,7 +429,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         reviewed_units.use([
             {**tw.entry("R2", "11000002"), "reads_as": "rede", "turns": {"2": "rede", "3": "zwischenfrage", "4": "own_words"}},
             {**tw.entry("R3", "11000003"), "reads_as": "rede"}, {**tw.entry("R4", "11000004"), "reads_as": "rede"}])
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         conn = pulse_store.connect(self.db_path)
         try:
             pulse_store.persist_report(conn, tw.report(dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), read, unread, beitrag))))
@@ -494,7 +494,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         import test_erase as te
         xml = te.mixed_sitting()
         reviewed_units.use(te.mixed_entries(xml))
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         conn = pulse_store.connect(self.db_path)
         try:
             pulse_store.persist_report(conn, te.report(dip.parse_protocol_xml(xml), "18/30"))
@@ -537,7 +537,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         import test_erase as te
         xml = te.mixed_sitting()
         reviewed_units.use(te.mixed_entries(xml))
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         conn = pulse_store.connect(self.db_path)
         try:
             pulse_store.persist_report(conn, te.report(dip.parse_protocol_xml(xml), "18/30"))
@@ -580,7 +580,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                  "withheld Reden are also stored as counted.*18/30 ID1")):
             with self.subTest(label):
                 reviewed_units.use(entries)
-                self.addCleanup(reviewed_units.use, [])
+                self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
                 conn = pulse_store.connect(self.db_path)
                 try:
                     pulse_store.persist_report(conn, te.report(dip.parse_protocol_xml(xml), "18/30"))

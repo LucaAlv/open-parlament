@@ -748,7 +748,7 @@ def is_bundestag_xml_url(url: Any) -> bool:
 def printed_drucksachen(docs: Iterable[Mapping[str, Any]] | None) -> list[Mapping[str, Any]]:
     """The Drucksache references among ``docs`` that can be Drucksachen: one
     without a link, or linked to the Bundestag's XML host. The one host test for
-    the parser's ``position_matches_top`` and the vote links."""
+    the parser's ``api_fields`` and the vote links."""
     return [doc for doc in docs or [] if not doc.get("url") or is_bundestag_xml_url(doc["url"])]
 
 

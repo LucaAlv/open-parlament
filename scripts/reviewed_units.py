@@ -124,6 +124,15 @@ entry with a ``kind``:
   It may add ``item``, the ``top-id`` of the Tagesordnungspunkt whose last Rede it is in
   the PDF, where the XML files the ``<rede>``, a whole one, under another (21/30):
   ``validate_dip_protocol.move_misfiled_reden`` puts it there.
+- ``section`` (``docs/source-errors.md`` E25): where a debate begins that the XML files
+  under the ``<tagesordnungspunkt>`` of another one. It names the first Rede of that debate
+  as the parser emits it, beside any other entry that unit has. The entry adds ``item``, the
+  ``top-id`` the debate gets, as the Inhaltsverzeichnis or the chair names it, and
+  ``begins``, the opening words of the paragraph the debate begins with (the chair's call,
+  or the first line of the printed heading), which stands after the Rede before it.
+  ``validate_dip_protocol.split_sections`` puts everything from there on under an item of
+  its own. An empty ``begins`` renames the section that Rede opens and splits nothing: the
+  XML gave the section the ``top-id`` of another debate (18/30).
 
 ``redner_id`` is the first Redner-ID of that unit's owner marker; an entry whose
 unit the sitting does not hold, or whose owner differs, stops the run
@@ -212,7 +221,9 @@ ERASE = "erase"
 PAGE = "page"
 #: Where a ``page`` entry's place was read.
 PAGE_SOURCES = frozenset({"pdf", "dip"})
-KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE, PAGE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
+#: Where a debate begins that the XML files under another one's Tagesordnungspunkt.
+SECTION = "section"
+KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE, PAGE, SECTION}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
 ENTRY_KEYS = frozenset({"sitting", "rede_id", "redner_id", "kind", "reason"})
 WITHHOLD_ENTRY_KEYS = ENTRY_KEYS | {"reads_as"}
 #: What each turn of a withheld unit is, by marker (see the module docstring); it
@@ -232,6 +243,7 @@ LOOSE_ENTRY_KEYS = ENTRY_KEYS | {"attach"}
 OPENING_REDE_ENTRY_KEYS = LOOSE_ENTRY_KEYS | {"item", "page"}
 OWN_WORDS_ENTRY_KEYS = ENTRY_KEYS | {"page"}
 PAGE_ENTRY_KEYS = ENTRY_KEYS | {"page", "printed", "source", "dip"}
+SECTION_ENTRY_KEYS = ENTRY_KEYS | {"item", "begins"}
 ANNEX_ENTRY_KEYS = ENTRY_KEYS | {"name", "label"}
 ANNEX_PARAGRAPHS_ENTRY_KEYS = ENTRY_KEYS | {"first", "last", "after"}
 ERASE_POSITIONAL_ENTRY_KEYS = ENTRY_KEYS | {"text_sha256"}
@@ -318,6 +330,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         opening = loose_kind and str(entry.get("rede_id")).startswith("B")
         own_words = isinstance(entry, dict) and entry.get("kind") == OWN_WORDS
         page_kind = isinstance(entry, dict) and entry.get("kind") == PAGE
+        section_kind = isinstance(entry, dict) and entry.get("kind") == SECTION
         annex_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_REDE
         paragraphs_kind = isinstance(entry, dict) and entry.get("kind") == ANNEX_PARAGRAPHS
         erase_kind = isinstance(entry, dict) and entry.get("kind") == ERASE
@@ -336,6 +349,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
                 else OPENING_REDE_ENTRY_KEYS if opening and entry["kind"] == "loose_rede"
                 else LOOSE_ENTRY_KEYS if loose_kind
                 else OWN_WORDS_ENTRY_KEYS if own_words else PAGE_ENTRY_KEYS | ({"item"} & set(entry)) if page_kind else ANNEX_ENTRY_KEYS if annex_kind
+                else SECTION_ENTRY_KEYS if section_kind
                 else ANNEX_PARAGRAPHS_ENTRY_KEYS if paragraphs_kind
                 else WITHHOLD_ENTRY_KEYS | ({TURNS} if turned else set()) if read_withhold else ENTRY_KEYS)
         if not isinstance(entry, dict) or set(entry) != keys:
@@ -345,7 +359,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         for key in keys - {TURNS}:
             if not isinstance(entry[key], str):
                 raise ReviewedUnitsError(f"{label}: {key} must be a string")
-            if not entry[key].strip() and key not in ("page", "printed", "dip") and not (key == "redner_id" and entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER):
+            if not entry[key].strip() and key not in ("page", "printed", "dip", "begins") and not (key == "redner_id" and entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER):
                 raise ReviewedUnitsError(f"{label}: {key} must be a nonempty string")
         if not SITTING_RE.fullmatch(entry["sitting"]):
             raise ReviewedUnitsError(f"{label}: sitting {entry['sitting']!r} is not WP/NR, e.g. 18/2")
@@ -388,11 +402,16 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         if entry["kind"] in NAME_KINDS_WITHOUT_SPEAKER:
             if entry["redner_id"]:
                 raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry binds no speaker; its redner_id must be empty")
-        elif not (NAME_REDNER_ID_RE if name_kind or page_kind else REDNER_ID_RE).fullmatch(entry["redner_id"]):
+        elif not (NAME_REDNER_ID_RE if name_kind or page_kind or section_kind else REDNER_ID_RE).fullmatch(entry["redner_id"]):
             raise ReviewedUnitsError(f"{label}: redner_id {entry['redner_id']!r} is not a Redner-ID, digits only"
-                                     + (", or dip:<n>" if name_kind or page_kind else ""))
+                                     + (", or dip:<n>" if name_kind or page_kind or section_kind else ""))
         if own_words and entry["page"] and not PAGE_RE.fullmatch(entry["page"]):
             raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant, e.g. 9337A, nor empty")
+        if section_kind:
+            if entry["item"] != entry["item"].strip(" :"):
+                raise ReviewedUnitsError(f"{label}: item {entry['item']!r} is a label without a colon or outer spaces")
+            if entry["begins"] != entry["begins"].strip():
+                raise ReviewedUnitsError(f"{label}: begins {entry['begins']!r} is printed words without outer spaces")
         if page_kind:
             if not PAGE_RE.fullmatch(entry["page"]) or entry["page"] == entry["printed"]:
                 raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant other than the printed one, e.g. 11696A")
@@ -416,7 +435,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         # A zu-Protokoll place can hold several written Reden, one per label.
         key = ((entry["sitting"], entry["rede_id"], entry["name"]) if name_kind
                else (entry["sitting"], entry["rede_id"], "loose marker") if loose_kind
-               else (entry["sitting"], entry["rede_id"], PAGE) if page_kind
+               else (entry["sitting"], entry["rede_id"], entry["kind"]) if page_kind or section_kind
                else (entry["sitting"], entry["rede_id"], "annex", entry["label"]) if annex_kind
                else (entry["sitting"], entry["rede_id"], entry["kind"], entry["first"]) if paragraphs_kind
                else (entry["sitting"], entry["rede_id"]))

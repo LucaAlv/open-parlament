@@ -49,7 +49,7 @@ def parse(blocks, tops, entries=()):
             '<dbtplenarprotokoll wahlperiode="18" sitzung-nr="26"><vorspann><inhaltsverzeichnis>' + ''.join(blocks)
             + '</inhaltsverzeichnis></vorspann><sitzungsverlauf>' + ''.join(tops) + '</sitzungsverlauf></dbtplenarprotokoll>')
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 def pages(parsed):

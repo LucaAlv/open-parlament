@@ -539,7 +539,7 @@ class ContributionTests(unittest.TestCase):
 
     def test_multiple_nested_questions_keep_own_text_and_stable_container(self):
         xml = source('rede-interjections.xml')
-        parsed = dip.parse_protocol_xml(xml)
+        parsed = dip.parse_protocol_xml(xml, [])  # an excerpt of 21/84 without the Reden its entries name
         questions = [c for t in parsed['agenda_items'] for c in t['contributions']]
         self.assertTrue(questions)
         self.assertTrue(all(c['kind'] == sk.ZWISCHENFRAGE for c in questions))

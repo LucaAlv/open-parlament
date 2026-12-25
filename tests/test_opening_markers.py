@@ -33,7 +33,7 @@ def parse(beginn, entries=(), **kwargs):
     try:
         return dip.parse_protocol_xml(document(beginn, **kwargs))
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 # A debate on the day's agenda before the first item, as 20/109 prints it.
@@ -138,7 +138,7 @@ class RefusalTests(unittest.TestCase):
     #   fails_when=a Rede is stored with no page or under a blank item; why_new=new keys; seam=none
     def test_the_list_checks_opening_entries(self):
         good = opening('B1', '11000001', '28204B')
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         reviewed_units.use([good])
         for bad in ({k: v for k, v in good.items() if k != 'item'}, {k: v for k, v in good.items() if k != 'page'},
                     {**good, 'page': '28204'}, {**good, 'page': ''}, {**good, 'item': 'Zur Geschäftsordnung:'},

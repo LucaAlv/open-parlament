@@ -431,7 +431,7 @@ class MarkerParagraphTests(unittest.TestCase):
 class ParsedProtocolTests(unittest.TestCase):
     def test_a_parsed_speech_carries_the_redners_counts_and_the_unattributed_chars(self) -> None:
         xml = (FIXTURES / "rede-interjections.xml").read_text(encoding="utf-8")
-        parsed = dip.parse_protocol_xml(xml)
+        parsed = dip.parse_protocol_xml(xml, [])
         speeches = parsed["agenda_items"][0]["speeches"]
         self.assertEqual([s["rede_id"] for s in speeches], ["ID218401300", "ID218400400", "ID218400200"])
         for speech in speeches:
@@ -447,7 +447,7 @@ class ParsedProtocolTests(unittest.TestCase):
             def list_all(self, path: str, params: dict[str, str]) -> list:
                 return []
 
-        parsed = dip.parse_protocol_xml((FIXTURES / "rede-interjections.xml").read_text(encoding="utf-8"))
+        parsed = dip.parse_protocol_xml((FIXTURES / "rede-interjections.xml").read_text(encoding="utf-8"), [])
         enrichment = dip.enrich_with_api(
             FakeClient(),  # type: ignore[arg-type]
             {"id": "5805", "datum": "2026-09-25"},

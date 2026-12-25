@@ -17,11 +17,14 @@ import reviewed_units  # noqa: E402
 
 # Synthetic test XML reuses real sitting numbers (18/1, 20/1, 21/1, ...), which
 # scripts/reviewed_units.json lists with real <rede> ids: an entry whose <rede> a
-# sitting lacks refuses it. So tests parse with an empty reviewed list, and a
-# test of a real listed sitting installs the shipped one (shipped_reviewed_units).
-reviewed_units.use([])
+# sitting lacks refuses it. So tests parse with no entry but those of the demo
+# sitting, whose fixture records their digest, and a test of a real listed
+# sitting installs the shipped list (shipped_reviewed_units).
+DEMO_ENTRIES = reviewed_units.load()["21/84"]
+reviewed_units.use(DEMO_ENTRIES)
 
 import reviewed_vote_links  # noqa: E402
+import validate_dip_protocol as dip  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
 
 # Likewise for the vote-link review: a drop or flag entry of a real sitting would
 # act on (or refuse) a synthetic report with that sitting's number. A test of
@@ -42,7 +45,7 @@ def shipped_reviewed_units():
     try:
         yield reviewed_units.load()
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(DEMO_ENTRIES)
 
 
 def stamp_reviewed(report: dict) -> dict:
@@ -89,6 +92,18 @@ NAME_ENTRIES_18_10_TOP3 = [{
     "reason": "a whole Rede the chair gave the floor to, printed under <name> (name-tag-speakers.tsv entry 123)",
     "name": "Dr. Alexander S. Neu (DIE LINKE)",
 }] + [entry for entry in reviewed_units.load()["18/10"] if entry["kind"] in reviewed_units.LOOSE_KINDS]
+
+
+def speaker_entries(sitting: str, xml_text: str) -> list[dict[str, str]]:
+    """The shipped entries on speakers printed as ``<name>`` and on units of a kind of their own, for the
+    Reden an excerpt of the sitting still holds: a speaker under ``<name>`` without an entry refuses it."""
+    root = dip.ET.fromstring(xml_text)
+    printed = {rede.get("id"): {dip.elem_text(tag).rstrip(" :") for tag in rede.findall("name")} for rede in root.iter("rede")}
+    loose = {dip.elem_text(tag).rstrip(" :") for top in root.iter("tagesordnungspunkt") for tag in top.findall("name")}
+    return [dict(entry) for entry in reviewed_units.load().get(sitting, [])
+            if entry["kind"] in reviewed_units.NAME_KINDS | reviewed_units.UNIT_KINDS
+            and entry.get("name", "") in {"", *(printed.get(entry["rede_id"], ()) if entry["rede_id"] in printed else loose)}
+            and (entry["rede_id"] in printed or entry.get("name"))]
 
 
 def split_media_screen(css: str) -> tuple[str, list[str]]:

@@ -124,11 +124,11 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 471)
+        self.assertEqual(len(entries), 475)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 415, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+                         {("right", "-"): 419, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
         self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
-                                                                    "source-errors E23": 2, "source-errors E24": 1})
+                                                                    "source-errors E23": 2, "source-errors E24": 1, "source-errors E25": 4})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -465,6 +465,18 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
         self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
+    # Value: protects=DATA.md gives the links a split section made (18/212, vote 450) their own cause; fails_when=they count as links of restored headings or of later sittings; why_new=docs/source-errors.md E25; seam=none
+    def test_the_paragraph_names_the_links_of_split_sections_apart(self) -> None:
+        import build_site as b
+
+        split = [raw(source="source-errors E25", reviewer="Claude Opus 5.6 (one reader, 2026-12-25)")]
+        text = b.vote_link_review_paragraph(reviewed.check({"entries": split}))
+        self.assertIn("Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt, wurde "
+                      "1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("später hinzugekommene", text)
+        self.assertNotIn("Überschriften", text)
+        self.assertNotIn("Abschnitte teilte", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
     # Value: protects=DATA.md says that the link a corrected Drucksache number made (19/234, vote 746) was reviewed, and why it is new; fails_when=its source is refused, counted as a restored heading or a later sheet, or left out; why_new=docs/source-errors.md E24; seam=none
     def test_the_paragraph_names_the_link_of_a_corrected_number_apart(self) -> None:
         import build_site as b
@@ -484,7 +496,7 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden 32 Verknüpfungen früherer Sitzungen "
                       "geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent (Claude Opus) las die "
                       "Belege, die Projektleitung bestätigte die Urteile: 30 richtig, 2 falsch.", text)
-        self.assertIn("Als Einzelfall sind 2 Verknüpfungen entfernt, als nicht sicher geprüft sind 0 markiert", text)
+        self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft sind 0 markiert", text)
         without = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-23"]
         self.assertNotIn("gedruckten Drucksachen", b.vote_link_review_paragraph(without))
 

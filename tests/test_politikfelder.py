@@ -250,15 +250,13 @@ class AgendaItemTests(unittest.TestCase):
         top = dict(item(heading=""), top_id="Einzelplan 04")
         self.assertEqual(self.tags(top, cache_of()), (["Staat & Demokratie"], "einzelplan"))
 
-    def test_a_beratung_of_its_own_takes_no_politikfeld_from_the_einzelplan_in_the_top_id(self) -> None:
-        # 18/30 item 11: the EUFOR RCA debate stands under the top-id "Einzelplan 15" (Gesundheit).
-        for opening in ("– Beratung der Beschlussempfehlung", "a) – Zweite und dritte Beratung", "15 a) Erste Beratung",
-                        "ZP 2 Zweite Beratung", "I. a) Dritte Beratung"):
-            with self.subTest(opening=opening):
-                top = dict(item(heading=f"{opening} zu dem Antrag der Bundesregierung"), top_id="Einzelplan 15")
-                self.assertEqual(self.tags(top, cache_of(), "18"), ([pf.UNTAGGED], "untagged"))
+    def test_a_bill_printed_as_the_heading_of_an_einzelplan_keeps_the_top_id(self) -> None:
+        # 21/91 item 4, the Haushaltsbegleitgesetz under "Einzelplan 08".
+        top = dict(item(heading="4 Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Haushaltsbegleitgesetzes"),
+                   top_id="Einzelplan 08")
+        self.assertEqual(self.tags(top, cache_of(), "21"), (["Wirtschaft & Finanzen"], "einzelplan"))
 
-    def test_a_heading_that_names_an_einzelplan_or_opens_otherwise_keeps_the_top_id(self) -> None:
+    def test_a_heading_beside_an_einzelplan_in_the_top_id_keeps_it(self) -> None:
         for heading, top_id, wahlperiode, tags in (
                 ("Zweite Beratung Einzelplan 15 Bundesministerium für Gesundheit", "Einzelplan 15", "18", ["Gesundheit"]),
                 ("Einzelplan 32Bundesschuld", "Einzelplan 32", "19", ["Wirtschaft & Finanzen"]),
@@ -295,6 +293,15 @@ class AgendaItemTests(unittest.TestCase):
                 self.assertEqual(self.tags(top, cache, "20"), (["Soziales"], "einzelplan"))
                 report = {"protocol": {"dokumentnummer": "20/70"}, "agenda_items": [top]}
                 self.assertEqual(pf.fetch_targets([report], cache_of()), ([], []))
+
+    # Value: protects=the Reden on a ministry's budget stand in that ministry's field whether or not DIP's budget bill is linked to the TOP; fails_when=the Vorgänge are read first ("Einzelplan 05" of 21/24 was Wirtschaft & Finanzen, of 21/17 Außenpolitik); why_new=the split sections of WP 18 and 19 get the link too; seam=tags_for_agenda_item
+    def test_a_top_that_starts_with_an_einzelplan_takes_its_field_before_the_budget_bill(self) -> None:
+        cache = cache_of({"b": vorgang("Öffentliche Finanzen, Steuern und Abgaben")})
+        bill = {"id": "p", "vorgang_id": "b", "titel": "Haushaltsgesetz 2025", "vorgangstyp": "Gesetzgebung"}
+        top = dict(item(heading="", positions=(bill,)), top_id="Einzelplan 05")
+        self.assertEqual(self.tags(top, cache, "21"), (["Außenpolitik"], "einzelplan"))
+        unmapped = dict(top, top_id="Einzelplan 99")
+        self.assertEqual(self.tags(unmapped, cache, "21"), (["Wirtschaft & Finanzen"], "sachgebiet"))
 
     def test_a_top_that_only_mentions_an_einzelplan_keeps_its_drucksachen(self) -> None:
         cache = cache_of({"b": vorgang("Verkehr")}, {"20/1000": ["b"]})
