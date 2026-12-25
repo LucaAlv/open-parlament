@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.51.0] - 2026-12-26
+
+Three new tables can be read without joining anything. They have one row per person, per speech and per vote of a member. And 21 people who had two or three pages each, most of them ministers, now have one. The page of Olaf Scholz listed 74 of his speeches, and 16 more stood on two other pages under his name. It lists all 90 now. No speech, contribution or vote is added or lost.
+
+### Added
+
+- **`person_overview` has one row per person,** 1,583 in all: name, last group, Wahlperioden with a seat, number of speeches, contributions and votes, votes against the own group, and the first and last date.
+- **`speech_overview` has one row per speech,** 61,786 in all, with date, sitting, page, heading, name, group and length, in the order of the sittings. The text is not in it. It stays in `speeches`, and `speech_id` leads there.
+- **`vote_member_overview` has one row per member and roll-call vote,** 506,477 in all, with date, subject, name, group and vote. The rows of each of the 742 votes add up to its official result.
+
+The three tables are in the download only, as CSV and in the SQLite file, which grows by about 130 MB. The download has 39 CSV tables now (36 before), and its format goes from 43 to 44.
+
+### Fixed
+
+- **21 people have one page and one `person_id`.** The official XML prints some speakers under more than one Redner-ID, often a second one while they are in government. Speeches now counted together: Olaf Scholz 90 (74, 15 and 1 before), Heiko Maas 120 (73 and 47), Boris Pistorius 51 (26, 23 and 2), Nancy Faeser 48 (39 and 9), Johanna Wanka 40 (23 and 17), Horst Seehofer 32 (17 and 15). The evidence for each name is in `docs/plans/person-matching/report.md`.
+- **Five speeches of Gabriele Lösekrug-Möller are on her page,** 13 instead of 8. The XML prints them under an ID it also uses for someone else.
+- **81,323 of 81,380 Redner-IDs agree with those of the corpus CPP-BT,** one more than before. All nine speeches and the contribution of Dirk-Ulrich Mende now carry his own ID.
+- **There are 1,583 pages of people (1,606 before).** In the data, 1,797 persons remain of 1,833. Peter Altmaier still appears twice, because one of his speeches, in sitting 19/2, is printed without any Redner-ID.
+- **The number of first speeches is lower in some weeks,** because a second ID had counted as a debut: 4 instead of 6 in the week of 2 June 2014, 1 instead of 4 in the week of 9 September 2019 and 56 instead of 57 in the week of 19 May 2025, for example. This changes 48 of 1,964 weekly figures or their rank among other weeks, and one more week can be published (239 instead of 238).
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.49.49.0] - 2026-12-25
 
 The pages of the budget laws now list the speeches of all their debates. 343 debates with 5,902 speeches, each on the budget of one ministry or office, had no link to that part of the budget, and all but two of them none to the budget law. The page of a budget law therefore listed between 1 and 378 speeches. It lists between 336 and 708 now. No speech, contribution or vote is added or lost, and every vote keeps its agenda item.

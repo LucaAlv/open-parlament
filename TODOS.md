@@ -719,7 +719,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 5. **C5 (Föhr/Mende) was not checked against the PDF.** Its six reviewed occurrences and its partition are unchanged, 0 of its units moved.
 6. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load", and "Roster and replay-profile edges": `test_a_reparse_copies_no_profile_across_a_shared_id` and `ReparseProfileTests` both drive `reparse_cached_xml`).
 7. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
-8. **`_on_shared_id` knows only `xml:` keys.** An old record keyed `aw:` (a trusted lookup under the shared id) or `profile:` that holds a shared id keeps a dip-only rebind, so a replay differs from a fresh build. None exists in the A3 store. Decide on the record's evidence instead of its key prefix.
+8. **`on_shared_id` knows only `xml:` keys.** An old record keyed `aw:` (a trusted lookup under the shared id) or `profile:` that holds a shared id keeps a dip-only rebind, so a replay differs from a fresh build. None exists in the A3 store. Decide on the record's evidence instead of its key prefix.
 9. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
 10. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
 11. **`render_html` corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker. No cached item hits it today.
@@ -2264,6 +2264,16 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 **Effort:** S
 **Priority:** P3
+**Depends on:** None
+
+### An own id in a partition retires a page address without an alias
+
+**What:** (Greptile on PR 350, checked on the rebuilt store 2026-12-26.) Giving a partition owner an `own_ids` entry moves the owner's occurrences to the record of that id. The record left behind keeps its person key but gets no page and no alias. Two addresses that a build of v0.49.49.0 serves are gone: the redirect `p-005036`, which led to Dirk-Ulrich Mende's page `p-003529`, and the former second page of Gabriele Lösekrug-Möller (`person-v1-ca79a5c5…`, Redner-ID 999990109). Their pages themselves are complete.
+
+**Why:** No link breaks today, because nothing is published. `docs/release-policy.md` promises that a retired person key stays as an alias after the first release, and a new `own_ids` entry would break that for a page that existed. An alias fits only where the record left behind held one person: Lösekrug-Möller's did, but the id also stands for Tim Ostermann in 19/234.
+
+**Effort:** S
+**Priority:** P2, before the first `own_ids` entry after the first data release
 **Depends on:** None
 
 ### Overview tables: what the coverage audit of 2026-12-25 leaves open
@@ -3983,7 +3993,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
-- "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, 2026-12-25 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id stays open.
+- "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, v0.49.51.0, 2026-12-26 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id stays open.
 - "Owner decisions of 2026-11-23" (seven decisions for the first release): built by 2026-11-30, but for what is named at the end. Kurzinterventionen, Erwiderungen, Erklärungen and Reden zu Protokoll are Beiträge (v0.46.49.0), paragraph breaks and WP 18 block quotes are kept (v0.46.50.0), the `facts` tables left the export (v0.46.60.0). The clinic packet was never sent (ADR 0003, amendment 2026-12-14). Still open in entries of their own: "Keep the raw vote pages and DIP sitting records" (after the release), item 7 of "E4 /gstack-review: deferred findings", and a sentence in `LICENSE-DATA.md` ("Surface cuts").
 - "protocol_text: what the /ship review of 2026-12-09 leaves open": both items, 2026-12-09.
 - "Store gate checks 8 and 10: edges the gate-leftovers review left": all nine items, 2026-12-08 and 2026-12-09.
