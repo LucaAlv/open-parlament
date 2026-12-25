@@ -723,7 +723,8 @@ class RepersistTests(unittest.TestCase):
     # Value: protects=the replay judges completeness against the cached sitting catalog the build wrote; fails_when=repersist_cached_reports stops passing the catalog so no period is ever complete and the replay publishes no Fakten; why_new=the staged-rebuild test spies the engine call but nothing exercised the repersist caller that loads the file; seam=none
     def test_the_replay_hands_the_cached_catalog_to_the_facts_engine(self) -> None:
         (self.output_dir / "data" / facts.CATALOG_FILENAME).write_text(
-            json.dumps({"authoritative": True, "protocols": [{"dokumentnummer": "21/84", "datum": "2026-03-04"}]}),
+            json.dumps({"authoritative": True, "fetched_at": "2026-03-05T06:00:00Z",
+                        "protocols": [{"id": "s84", "dokumentnummer": "21/84", "datum": "2026-03-04"}]}),
             encoding="utf-8",
         )
         with mock.patch.object(facts, "compute_and_store", wraps=facts.compute_and_store) as engine:
@@ -1395,7 +1396,7 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 21)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 22)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

@@ -368,6 +368,10 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({"render_html", "sitting_coverage", "features", "render"}),
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
+    "reader": (
+        frozenset({"site_store"}),
+        "reads the store's tables into plain rows for the pages and the export; it never writes and renders nothing",
+    ),
     "parse": (
         frozenset({
             "validate_dip_protocol", "vote_links", "reviewed_vote_links", "dip_cache", "sitzungskalender", "protocol_cut",
@@ -396,6 +400,7 @@ LAYERS: tuple[tuple[str, ...], ...] = (
     ("build",),
     ("facts", "feeds"),
     ("store", "pages"),
+    ("reader",),
     ("parse",),
     ("domain",),
     ("base",),

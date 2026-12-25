@@ -1064,7 +1064,7 @@ def _export_dir(root: Path, *, protocols_in_manifest: int | None = None, corrupt
     manifest = site.export_distribution_data(
         db_path, data / "exports", mp_lookup=lookup,
         readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"},
-        catalog_count=2, dossier_count=2, commit="abc123",
+        commit="abc123",
     )
     if corrupt:
         (data / "exports" / manifest["generation"] / "votes-local.csv.gz").write_bytes(b"tampered")

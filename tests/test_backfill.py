@@ -891,7 +891,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 persisted = sorted(
                     entry["report"]["protocol"]["dokumentnummer"] for entry in rebuild.call_args.args[1]
                 ) if rebuild.called else None
-                excluded_for_rebuild[:] = sorted(rebuild.call_args.kwargs["excluded_document_numbers"]) if rebuild.called else []
+                excluded_for_rebuild[:] = sorted(entry["document_number"] for entry in rebuild.call_args.kwargs["exclusions"]) if rebuild.called else []
                 return code, persisted, stderr.getvalue()
 
             # The rebuild is told which sittings are listed, so a listed sitting that is
@@ -991,11 +991,11 @@ class BackfillSelectionTests(unittest.TestCase):
     # Value (TODOS "A3 /gstack-ship review", exclusion record (f)): protects=the record lists
     # only what the store holds: it is written after the staged rebuild, so a run whose rebuild
     # fails leaves it as it was (and a plain --offline render never meets an excluded sitting
-    # the store still holds); fails_when=update_coverage_exclusions runs before the rebuild
+    # the store still holds); fails_when=write_coverage_exclusions runs before the rebuild
     # again, in the --exclude or the --include direction; seam=main (argv), rebuild mocked.
     # Extended by /gstack-ship test coverage audit.
     # Value: protects=overview.html of the run that excludes or takes back a sitting lists the record as that run leaves it;
-    # fails_when=render_site moves above update_coverage_exclusions, so the list lags one build; why_new=render_site is
+    # fails_when=render_site moves above write_coverage_exclusions, so the list lags one build; why_new=render_site is
     # mocked here and its own test cannot see main's order; seam=none; no_claim=the rendered list (render_site mocked)
     def test_the_exclusion_record_is_written_after_the_store_rebuild(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

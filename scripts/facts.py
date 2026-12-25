@@ -53,7 +53,7 @@ import statistics
 import sys
 import textwrap
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, NamedTuple, Sequence
@@ -808,6 +808,8 @@ class SittingCatalog:
     fetched_at: str | None = None
     #: (document number, date) of each unusable entry; the date may be empty.
     unusable_rows: tuple[tuple[str, str], ...] = ()
+    #: The entries as given, for ``persist_store.persist_sitting_catalog``.
+    records: tuple[Mapping[str, Any], ...] = field(default=(), repr=False, compare=False)
 
 
 def sitting_catalog(
@@ -815,6 +817,7 @@ def sitting_catalog(
 ) -> SittingCatalog:
     """Build a catalog from protocol dicts, DIP's (``dokumentnummer``/``datum``)
     or the store's (``document_number``/``date``)."""
+    protocols = tuple(protocols)
     rows: dict[str, dict[str, str]] = {}
     unusable = 0
     unusable_rows: list[tuple[str, str]] = []
@@ -833,7 +836,18 @@ def sitting_catalog(
             continue
         rows[number] = {"document_number": number, "date": day}
     ordered = tuple(sorted(rows.values(), key=lambda row: (row["date"], row["document_number"])))
-    return SittingCatalog(ordered, authoritative, unusable, fetched_at, tuple(unusable_rows))
+    return SittingCatalog(ordered, authoritative, unusable, fetched_at, tuple(unusable_rows), protocols)
+
+
+def stored_sitting_catalog(conn: sqlite3.Connection) -> SittingCatalog | None:
+    """DIP's list as the build store or a release holds it, or None when that
+    build had no whole list."""
+    stand = conn.execute("SELECT fetched_at FROM sitting_catalog_stand").fetchone()
+    if stand is None:
+        return None
+    rows = conn.execute("SELECT document_number, date FROM sittings").fetchall()
+    return sitting_catalog(
+        [{"document_number": number, "date": day} for number, day in rows], authoritative=True, fetched_at=stand[0])
 
 
 def load_sitting_catalog(path: Path) -> SittingCatalog | None:

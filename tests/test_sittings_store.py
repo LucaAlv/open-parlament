@@ -1,0 +1,165 @@
+"""The DIP catalogue and the exclusion record in the build store (A4 slice 2):
+what a rebuild writes to ``sittings``, ``sitting_catalog_stand`` and
+``coverage_exclusions``, and what the pages and the export read back."""
+from __future__ import annotations
+
+import contextlib
+import io
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+import _site_store_fixture as store_fixture
+import _support  # noqa: F401
+import build_site as build
+import facts
+import persist_store as pulse_store
+import site_store
+
+
+def record(identifier: str, number: str, day: str) -> dict:
+    return {"id": identifier, "dokumentnummer": number, "datum": day, "titel": f"Protokoll {number}",
+            "fundstelle": {"pdf_url": f"https://dserver.bundestag.de/btp/{number.replace('/', '')}.pdf"}}
+
+
+#: One sitting DIP lists without a dossier on each side of the stored one.
+LISTED = [record("9003", "21/3", "2025-05-15"), record("9002", "21/2", "2025-05-14"), record("9001", "21/1", "2025-03-25")]
+EXCLUSION = {"document_number": " 21/1 ", "date": "2025-03-25", "reason": "source_defect",
+             "reason_detail": "Die Datei enthält eine andere Sitzung.", "recorded_at": "2026-01-01T00:00:00Z"}
+
+
+def item(top: str, heading: str, index: int, speeches: int = 0) -> dict:
+    return {"index": index, "top_id": top, "heading": heading, "xml_speech_count": speeches,
+            "xml_speakers": [{"rede_id": f"ID21002{index:02d}{n:02d}", "sequence": n, "text": "Ein Satz.", "char_count": 9, "paragraph_count": 1, "paragraphs": ["Ein Satz."],
+                          "speaker": {"display_name": f"Person {index}{n}"}} for n in range(speeches)]}
+
+
+class SittingsStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.output = Path(tmp.name) / "site"
+        self.path = store_fixture.store_path(self.output)
+
+    def rebuild(self, *, catalog=None, exclusions=(), number="21/2", items=()) -> None:
+        report = {"protocol": {"id": "9002", "dokumentnummer": number, "datum": "2025-05-14", "titel": "Protokoll der 2. Sitzung",
+                               "verteildatum": "2025-05-15", "pdf_url": "https://dserver.bundestag.de/btp/21/21002.pdf"},
+                  "agenda_items": list(items)}
+        with contextlib.redirect_stderr(io.StringIO()):
+            build.rebuild_database_from_entries(
+                self.path, store_fixture.persistable([{"report": report}]), catalog=catalog, exclusions=exclusions,
+                today=date(2026, 1, 1))
+
+    @staticmethod
+    def catalog(records=LISTED):
+        return facts.sitting_catalog(records, authoritative=True, fetched_at="2026-01-01T06:00:00Z")
+
+    # Value: protects=the store holds every sitting DIP lists, with or without a dossier, and says when the list was fetched;
+    #   fails_when=only the sittings with a dossier are written, or the fetch time is lost; seam=rebuild_database_from_entries
+    def test_a_rebuild_stores_the_catalogue(self) -> None:
+        self.rebuild(catalog=self.catalog())
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        self.assertEqual([tuple(row) for row in conn.execute("SELECT id, document_number, date, title, pdf_url FROM sittings ORDER BY id")], [
+            ("9001", "21/1", "2025-03-25", "Protokoll 21/1", "https://dserver.bundestag.de/btp/211.pdf"),
+            ("9002", "21/2", "2025-05-14", "Protokoll 21/2", "https://dserver.bundestag.de/btp/212.pdf"),
+            ("9003", "21/3", "2025-05-15", "Protokoll 21/3", "https://dserver.bundestag.de/btp/213.pdf")])
+        stored = facts.stored_sitting_catalog(conn)
+        self.assertEqual((stored.sittings, stored.authoritative, stored.fetched_at),
+                         (self.catalog().sittings, True, "2026-01-01T06:00:00Z"))
+        self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(3, "21/3", "2025-05-15"))
+
+    # Value: protects=a build without DIP's whole list claims none; fails_when=an empty table reads as "DIP lists nothing", which would
+    #   call every period complete; seam=facts.stored_sitting_catalog
+    def test_without_a_whole_catalogue_the_store_claims_none(self) -> None:
+        for catalog in (None, facts.sitting_catalog(LISTED, authoritative=False)):
+            with self.subTest(catalog=catalog):
+                self.rebuild(catalog=catalog)
+                conn = facts.open_readonly(self.path)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM sittings").fetchone()[0], 0)
+                self.assertIsNone(facts.stored_sitting_catalog(conn))
+                # The sittings with a dossier are then all this build knows of.
+                self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(1, "21/2", "2025-05-14"))
+                conn.close()
+
+    # Value: protects=an unusable catalogue entry still counts as one after the round trip through the store, so facts warns about it;
+    #   fails_when=the table drops what it cannot place; seam=facts.stored_sitting_catalog
+    def test_an_entry_that_names_no_sitting_stays_unusable(self) -> None:
+        self.rebuild(catalog=self.catalog([*LISTED, record("77", "SDr 1981", "1981-01-01"), record("78", "21/9", "")]))
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        stored = facts.stored_sitting_catalog(conn)
+        self.assertEqual((len(stored.sittings), stored.unusable), (3, 2))
+
+    # Value: protects=the exclusion record reaches the store with a clean number, in sitting order, and a date that is no real day is
+    #   NULL; fails_when=the pages and the release read the hand-edited file again; seam=rebuild_database_from_entries
+    def test_a_rebuild_stores_the_exclusion_record(self) -> None:
+        other = {**EXCLUSION, "document_number": "18/20", "date": "13.03.2014"}
+        self.rebuild(exclusions=[EXCLUSION, other])
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        detail = EXCLUSION["reason_detail"]
+        self.assertEqual(site_store.coverage_exclusions(conn), [
+            {"document_number": "18/20", "date": None, "reason": "source_defect", "reason_detail": detail},
+            {"document_number": "21/1", "date": "2025-03-25", "reason": "source_defect", "reason_detail": detail}])
+
+    # Value: protects=a sitting listed twice in the hand-edited record stops the rebuild by name, and the old store stays;
+    #   fails_when=it ends in a primary-key error, or two rows are counted as two sittings; seam=rebuild_database_from_entries
+    def test_a_sitting_excluded_twice_stops_the_rebuild(self) -> None:
+        self.rebuild()
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(build.DatabaseRebuildError, "coverage-exclusions.json lists sitting 21/1 twice"):
+            self.rebuild(exclusions=[EXCLUSION, {**EXCLUSION, "document_number": "21/1"}])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    # Value: protects=a page never shows an exclusion the record no longer holds, or misses an edited one; fails_when=an offline render
+    #   takes the store's older copy without a word; seam=exclusion_record_gap
+    def test_an_edited_exclusion_record_needs_a_repersist(self) -> None:
+        self.rebuild(exclusions=[EXCLUSION])
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        self.assertIsNone(build.exclusion_record_gap(conn, [EXCLUSION]))
+        for record_now in ([], [{**EXCLUSION, "reason_detail": "Anderer Grund."}]):
+            with self.subTest(record=record_now):
+                self.assertRegex(build.exclusion_record_gap(conn, record_now), "21/1.*--offline --repersist")
+
+    # Value: protects=the figures of a sitting on overview.html come from the store's rows; fails_when=a count reads the report or
+    #   counts rows of another sitting; seam=site_store.sittings
+    def test_a_stored_sitting_carries_its_figures(self) -> None:
+        self.rebuild(items=[item("Tagesordnungspunkt 1", "Haushalt", 0, 1), item("Zusatzpunkt 1", "", 1, 2),
+                            item("Tagesordnungspunkt 2", "Pflege", 2, 0)])
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        (sitting,) = site_store.sittings(conn)
+        self.assertEqual((sitting.number, sitting.date, sitting.title, sitting.distributed),
+                         ("21/2", "2025-05-14", "Protokoll der 2. Sitzung", "2025-05-15"))
+        self.assertEqual((sitting.item_count, sitting.speech_count, sitting.document_count), (3, 3, 0))
+        self.assertEqual([(i.top_id, i.heading, i.speech_count) for i in sitting.items],
+                         [("Tagesordnungspunkt 1", "Haushalt", 1), ("Zusatzpunkt 1", None, 2), ("Tagesordnungspunkt 2", "Pflege", 0)])
+
+    # Value: protects=the export counts the catalogue and the dossiers itself and takes the exclusions from the store it copies;
+    #   fails_when=a caller has to hand them over and can hand over others; seam=export_distribution_data
+    def test_the_export_reads_catalogue_and_exclusions_from_the_store(self) -> None:
+        self.rebuild(catalog=self.catalog(), exclusions=[EXCLUSION])
+        with contextlib.redirect_stderr(io.StringIO()):
+            manifest = build.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
+        coverage = manifest["coverage"]
+        self.assertEqual((coverage["catalog_count"], coverage["dossier_count"]), (3, 1))
+        self.assertEqual([row["document_number"] for row in coverage["excluded"]], ["21/1"])
+        rows = {table["name"]: table["rows"] for table in manifest["tables"]}
+        self.assertEqual((rows["sittings"], rows["sitting_catalog_stand"], rows["coverage_exclusions"]), (3, 1, 1))
+
+    # Value: protects=a store from before the tables is refused until it is built again; fails_when=initialize() adds them empty and
+    #   the site says no sitting was left out; seam=require_current_schema
+    def test_a_store_without_the_tables_is_refused(self) -> None:
+        self.rebuild()
+        conn = pulse_store.connect(self.path)
+        self.addCleanup(conn.close)
+        conn.execute("DROP TABLE sittings")
+        with self.assertRaisesRegex(RuntimeError, "--offline --repersist"):
+            pulse_store.require_current_schema(conn)
+
+
+if __name__ == "__main__":
+    unittest.main()

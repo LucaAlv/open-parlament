@@ -123,6 +123,7 @@ import build_revision
 import confidential_requests
 import release_changes
 import release_version
+import site_store
 import sitting_coverage
 import sitzungskalender
 import week_radar_feed
@@ -160,6 +161,9 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "mdb_zugehoerigkeiten": "Zugehörigkeit jedes MdB je Wahlperiode und Zeitraum: welcher Zusammenschluss oder fraktionslos, aus den MdB-Stammdaten des Bundestages.",
     "mdb_stammdaten_stand": "Stand und sha256 der MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten und party_seats gebildet und Stimmen in vote_members und vote_fractions umgebucht sind; leer ohne geladene Datei.",
     "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
+    "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
+    "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
+    "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
@@ -968,15 +972,40 @@ def store_coverage_gap(
     return "the store and the cached reports cover different sittings. " + " ".join(parts)
 
 
-def update_coverage_exclusions(
+def exclusion_rows(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The exclusion record as the store holds it: a clean number, the date (None
+    without a usable one), reason code and detail, in sitting order. Raises
+    CoverageExclusionsError for a sitting listed twice, however it is spelled."""
+    rows: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        number = normalized_document_number(entry.get("document_number"))
+        if number in rows:
+            raise CoverageExclusionsError(f"{COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number} twice")
+        rows[number] = {"document_number": number, "date": _exclusion_day(entry.get("date")),
+                        "reason": str(entry.get("reason") or ""), "reason_detail": str(entry.get("reason_detail") or "")}
+    return sorted(rows.values(), key=lambda row: document_sort_key(row["document_number"]))
+
+
+def exclusion_record_gap(store: sqlite3.Connection, entries: Collection[dict[str, Any]]) -> str | None:
+    """None when the store holds the exclusion record as the file has it now;
+    otherwise the refusal. The pages and the export read the store's copy."""
+    recorded, stored = exclusion_rows(entries), site_store.coverage_exclusions(store)
+    if recorded == stored:
+        return None
+    changed = sorted({row["document_number"] for row in [*recorded, *stored] if row not in recorded or row not in stored},
+                     key=document_sort_key)
+    return (f"{COVERAGE_EXCLUSIONS_FILENAME} was changed since the store was built ({', '.join(changed)}). "
+            "Fix: run --offline --repersist, which takes the record into the store.")
+
+
+def planned_coverage_exclusions(
     output_dir: Path, excluded: list[dict[str, Any]], stored: list[dict[str, Any]], *, included: set[str] = frozenset(),
     reason: str | None = None, reason_detail: str | None = None,
-) -> None:
-    """Record each sitting this run excluded (D2) and drop a sitting the run
-    took back with --include-document-number or the store now holds. Untouched
-    when none of that happened, so a build without exclusions writes no file."""
+) -> list[dict[str, Any]]:
+    """The exclusion record after this run: each sitting the run excluded (D2) is
+    in it, and a sitting the run took back with --include-document-number or the
+    store now holds is out of it."""
     entries = {entry["document_number"]: entry for entry in load_coverage_exclusions(output_dir)}
-    before = dict(entries)
     for number in included:
         entries.pop(number, None)
     for entry in stored:
@@ -995,11 +1024,17 @@ def update_coverage_exclusions(
                 "reason_detail": reason_detail.strip(),
                 "recorded_at": dip.utc_now(),
             }
-    if entries == before:
+    # A hand-written entry may lack its date.
+    return sorted(entries.values(), key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
+
+
+def write_coverage_exclusions(output_dir: Path, ordered: list[dict[str, Any]]) -> None:
+    """Write the record ``planned_coverage_exclusions`` gave. Untouched when it
+    holds the same entries, so a build without exclusions writes no file."""
+    before = {entry["document_number"]: entry for entry in load_coverage_exclusions(output_dir)}
+    if {entry["document_number"]: entry for entry in ordered} == before:
         return
     path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
-    # A hand-written entry may lack its date.
-    ordered = sorted(entries.values(), key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
     dip.write_text_atomic(path, json.dumps({"exclusions": ordered}, ensure_ascii=False, indent=2) + "\n")
 
 
@@ -1997,7 +2032,7 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # rebuild that fails part-way must leave it byte for byte as it was, even when
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
-                                  today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
+                                  today=None, upgrade=False, vorgang_cache=None, exclusions=(),
                                   without_stammdaten=False, dip_bulk_dir: Path | None = None,
                                   stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
@@ -2012,8 +2047,9 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     registry is re-minted only on that explicit step. Returns a ``Rebuilt``. Any registry, SQLite,
     OS or facts failure, and missing cached evidence for a stored protocol, raise
     DatabaseRebuildError with the previous store untouched. A stored protocol
-    whose document number is in ``excluded_document_numbers`` (the reviewed
-    exclusions, D2) is not missing evidence: it leaves the store.
+    that ``exclusions`` (the entries of the exclusion record, D2) names is not
+    missing evidence: it leaves the store. ``catalog`` and ``exclusions`` go into
+    the store for the pages and the export (A4 slice 2).
 
     The cached MdB-Stammdaten are read once, for the refiling, the seat counts
     and the Stand alike. With no file cached, a store built with one is not
@@ -2037,7 +2073,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
             rebuilt = _rebuild_database_from_entries(database_path, entries,
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
-                vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
+                vorgang_cache=vorgang_cache, exclusions=exclusions,
                 without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
@@ -2214,12 +2250,16 @@ def _rebuild_database_from_entries(
     today: date | None = None,
     upgrade: bool = False,
     vorgang_cache: dict[str, Any] | None = None,
-    excluded_document_numbers: Collection[str] = (),
+    exclusions: Collection[dict[str, Any]] = (),
     without_stammdaten: bool = False,
     dip_bulk_dir: Path | None = None,
 ) -> Rebuilt:
     """Body of rebuild_database_from_entries (see its docstring); the caller holds the writer lock."""
-    excluded = {normalized_document_number(number) for number in excluded_document_numbers}
+    try:
+        excluded_rows = exclusion_rows(exclusions)
+    except CoverageExclusionsError as exc:
+        raise DatabaseRebuildError(str(exc)) from exc
+    excluded = {row["document_number"] for row in excluded_rows}
     built_with = None
     if database_path.exists():
         try:
@@ -2383,6 +2423,12 @@ def _rebuild_database_from_entries(
             except RuntimeError as exc:  # the roster API failed (dip.DipError): nothing may be swapped in
                 raise DatabaseRebuildError(f"The Abgeordnetenkader could not be fetched: {exc}") from exc
         rebuild_seat_counts(store, cached)
+        if catalog is not None and catalog.authoritative:
+            try:
+                pulse_store.persist_sitting_catalog(store, catalog.records, catalog.fetched_at)
+            except ValueError as exc:
+                raise DatabaseRebuildError(str(exc)) from exc
+        pulse_store.persist_coverage_exclusions(store, excluded_rows)
         try:
             pulse_store.require_current_speech_rules(store)
         except RuntimeError as exc:
@@ -3371,7 +3417,6 @@ def repersist_cached_reports(
     process replaced it since ``stamp``. A caller that has read something for this
     replay already (``protocols``, ``vorgang_cache``) passes the stamp it took before."""
     stamp = stamp or StoreStamp(database_path, output_dir)
-    recorded = recorded_exclusions(output_dir)
     cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True))
     reparse_cached_xml(output_dir, cached)
     require_parsed_reports(cached)
@@ -3380,7 +3425,7 @@ def repersist_cached_reports(
     rebuilt = rebuild_database_from_entries(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
-        today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
+        today=today, upgrade=True, vorgang_cache=vorgang_cache, exclusions=load_coverage_exclusions(output_dir),
         roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
         dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
     )
@@ -4152,7 +4197,7 @@ _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_docu
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4259,7 +4304,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 43
+EXPORT_FORMAT = 44
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -5191,10 +5236,7 @@ def _inputs_hash(
     tag: str,
     license_text: str,
     issues_url: str | None = None,
-    catalog_count: int = 0,
-    dossier_count: int = 0,
     readiness: dict[str, str] | None = None,
-    excluded_sittings: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
     commit: str | None = None,
     codebook_sha256: dict[str, str] | None = None,
 ) -> str:
@@ -5213,9 +5255,6 @@ def _inputs_hash(
         "exporter_sha256": EXPORTER_SHA256,
         "codebook_sha256": codebook_sha256,
         "issues_url": issues_url,
-        "catalog_count": catalog_count,
-        "dossier_count": dossier_count,
-        "excluded": _excluded_coverage(excluded_sittings),
         "readiness": {
             feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
         },
@@ -5603,30 +5642,14 @@ def _exclusion_day(value: Any) -> str | None:
         return None
 
 
-def _excluded_coverage(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The exclusion record as the manifest carries it: number, date (None
-    without a usable one), reason code and detail, in sitting order."""
-    rows = [
-        {"document_number": normalized_document_number(entry.get("document_number")) or str(entry.get("document_number")),
-         "date": _exclusion_day(entry.get("date")),
-         "reason": str(entry.get("reason") or ""), "reason_detail": str(entry.get("reason_detail") or "")}
-        for entry in entries
-    ]
-    return sorted(rows, key=lambda row: _document_number_order(row["document_number"]))
-
-
 def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, Any]], excluded: list[dict[str, Any]]) -> None:
     """Create ``sitting_coverage`` on the distribution copy: one row per stored
     sitting (``_withheld_coverage``'s ``sittings``) and one per excluded sitting
-    (``_excluded_coverage``), whose word counts are unknown and so NULL."""
+    (``site_store.coverage_exclusions``), whose word counts are unknown and so NULL."""
     stored = {row["document_number"] for row in sittings}
-    listed: set[str] = set()
     for number in (row["document_number"] for row in excluded):
         if number in stored:
             raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number}, which the store holds")
-        if number in listed:
-            raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number} twice")
-        listed.add(number)
     conn.execute(
         "CREATE TABLE sitting_coverage (document_number TEXT PRIMARY KEY NOT NULL, protocol_id TEXT REFERENCES protocols(id), date TEXT, "
         "words_stored INTEGER, words_withheld INTEGER, excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)))"
@@ -6246,17 +6269,12 @@ def export_distribution_data(
     recipes: tuple[dict[str, Any], ...] = RECIPES,
     mp_lookup: dict[str, str] | None = None,
     readiness: dict[str, str] | None = None,
-    catalog_count: int = 0,
-    dossier_count: int = 0,
     tag: str = "local",
     license_text: str = "",
     issues_url: str | None = None,
     commit: str | None = None,
     force: bool = False,
-    excluded_sittings: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
 ) -> dict[str, Any]:
-    """``excluded_sittings``: the entries of coverage-exclusions.json (number,
-    reason, detail), counted as nicht erfasst (ausgeschlossen)."""
     if sqlite3.sqlite_version_info < (3, 35, 0):
         raise DataExportUnavailable(
             f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
@@ -6314,10 +6332,7 @@ def export_distribution_data(
             tag=tag,
             license_text=license_text,
             issues_url=issues_url,
-            catalog_count=catalog_count,
-            dossier_count=dossier_count,
             readiness=readiness,
-            excluded_sittings=excluded_sittings,
             commit=commit,
             codebook_sha256=codebook.sha256,
         )
@@ -6345,9 +6360,6 @@ def export_distribution_data(
                 recipes=recipes,
                 has_page_ids=has_page_ids,
                 readiness=readiness,
-                catalog_count=catalog_count,
-                dossier_count=dossier_count,
-                excluded_sittings=excluded_sittings,
                 tag=tag,
                 license_text=license_text,
                 issues_url=issues_url,
@@ -6412,9 +6424,6 @@ def _run_export(
     recipes: tuple[dict[str, Any], ...],
     has_page_ids: set[str],
     readiness: dict[str, str],
-    catalog_count: int,
-    dossier_count: int,
-    excluded_sittings: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     tag: str,
     license_text: str,
     issues_url: str | None,
@@ -6496,7 +6505,8 @@ def _run_export(
         _write_accented_names(dist_conn)
         # Counted once, for this table and for the manifest.
         withheld_coverage = _withheld_coverage(dist_conn)
-        excluded_coverage = _excluded_coverage(excluded_sittings)
+        excluded_coverage = site_store.coverage_exclusions(dist_conn)
+        catalog_count = site_store.listed_sittings(dist_conn).count
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
@@ -6746,7 +6756,7 @@ def _run_export(
         "recipes": recipe_rows,
         "coverage": {
             "catalog_count": catalog_count,
-            "dossier_count": dossier_count,
+            "dossier_count": protocols_count,
             "bausteine": {
                 feature_id: coverage_labels.get(readiness.get(feature_id, "unavailable"), "nicht erfasst")
                 for feature_id in ("votes", "aw-profiles", "mp-roster")
@@ -14373,9 +14383,6 @@ def run_data_pipeline(
                 exports_dir,
                 mp_lookup=mp_lookup,
                 readiness=readiness,
-                catalog_count=len(protocols),
-                dossier_count=len(entries),
-                excluded_sittings=load_coverage_exclusions(output_dir),
                 license_text=license_text,
                 issues_url=issues_url,
                 tag=tag,
@@ -14695,7 +14702,9 @@ def _build() -> int:
         # store is written by a staged rebuild alone.
         store = open_checked_store(database_path)
         try:
-            coverage_gap = store_coverage_gap(store, cached_entries, excluded=recorded_exclusions(output_dir))
+            coverage_gap = store_coverage_gap(
+                store, cached_entries, excluded=recorded_exclusions(output_dir)
+            ) or exclusion_record_gap(store, load_coverage_exclusions(output_dir))
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
@@ -15013,6 +15022,10 @@ def _build() -> int:
                     file=sys.stderr,
                 )
 
+            planned_exclusions = planned_coverage_exclusions(
+                output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
+                reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
+            )
             try:
                 rebuilt_facts = rebuild_database_from_entries(
                     database_path,
@@ -15022,7 +15035,7 @@ def _build() -> int:
                     roster_ingest=ingest_roster if "mp-roster" in enrichments else None,
                     today=resolve_today(getattr(args, "today", None)),
                     vorgang_cache=vorgang_cache,
-                    excluded_document_numbers=listed,
+                    exclusions=planned_exclusions,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
                     dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME,
                     stamp=stamp,
@@ -15039,13 +15052,10 @@ def _build() -> int:
                 return 1
             # Only now, with the store swapped: a run that stops before this leaves
             # the record naming what the store still holds, so no render sees an
-            # excluded sitting beside counts that include it. Its later readers, the
-            # Daten export and the list on overview.html, run after the swap.
+            # excluded sitting beside counts that include it. The pages and the Daten
+            # export read the store's copy, which the rebuild wrote.
             with stamp.locked():
-                update_coverage_exclusions(
-                    output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
-                    reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
-                )
+                write_coverage_exclusions(output_dir, planned_exclusions)
                 # Read only: the published store is written by a staged rebuild alone.
                 store = open_checked_store(database_path)
                 try:
