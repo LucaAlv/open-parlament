@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.49.0] - 2026-12-25
+
+The pages of the budget laws now list the speeches of all their debates. 343 debates with 5,902 speeches, each on the budget of one ministry or office, had no link to that part of the budget, and all but two of them none to the budget law. The page of a budget law therefore listed between 1 and 378 speeches. It lists between 336 and 708 now. No speech, contribution or vote is added or lost, and every vote keeps its agenda item.
+
+### Fixed
+
+- **The page of every budget law since 2014 lists more speeches:** 422 instead of 168 for 2014, 405 instead of 193 for 2015, 401 instead of 175 for 2016, 425 instead of 75 for 2017, 521 instead of 94 for 2018, 525 instead of 16 for 2019, 543 instead of 32 for 2020, 549 instead of 16 for 2021, 663 instead of 19 for 2022, 678 instead of 19 for 2023, 708 instead of 303 for 2024, 708 instead of 278 for 2026 and 705 instead of 378 for 2027. The budget for 2025 was introduced twice: 336 instead of 1 in the 20th Wahlperiode, which held only the first reading, and 675 instead of 309 in the 21st.
+- **The multi-year financial plans (Finanzpläne) grow with them,** because the Bundestag debates each one together with a budget law. The plan for 2018 to 2022 goes from 1 to 510 speeches and the one for 2022 to 2026 from 1 to 660, for example. The plan for 2020 to 2024 had none and has 260. All fifteen are in `docs/plans/budget-debates.md`.
+- **14,203 more links lead from an agenda item to a Drucksache,** 74,846 instead of 60,643. They are the papers of the budget laws and financial plans, which now stand under each debate on them. The links from agenda items to entries of the parliament's database DIP go from 11,882 to 13,049.
+- **Six third readings of a budget no longer count as a second reading too.** They held the entry of the second reading, which ends on the page where they begin.
+- **15 roll-call votes show another kind of paper in the list of votes,** because their agenda item now holds that paper: 14 showed none, and one showed "Beschlussempfehlung" and now shows "Unterrichtung". That last vote, of 4 July 2018, still has a wrong paper: the Bundestag's website prints 19/1077 where 19/1700 is meant.
+
+### Changed
+
+- **Economy and finance has a slightly larger share of the speeches in ten years,** and speeches without a policy field a smaller one. 14 opening debates and last rounds had no field, and now have that of the budget law. Economy and finance goes from 25.7 to 26.2 percent of the text of all speeches in 2014, from 30.1 to 31.1 in 2015, from 24.5 to 25.3 in 2018, from 28.8 to 29.7 in 2022 and from 26.1 to 26.6 in 2025. It moves by 0.3 or 0.4 in 2019, 2020, 2023, 2024 and 2026. 1,035 agenda items have no field now (1,049 before).
+- **The most debated business of November 2022 is the budget law for 2023,** with the 18 speeches of its third reading. It was a motion with 16. This figure counts only debates on a single item of business, and the third reading had counted as one on the law and the financial plan.
+- **The longest debate of the week can be published for nine more weeks,** because it now has a subject. Each is the debate on the budget of the Chancellery in a first reading. The lengths do not change.
+- **The query on the most debated business says why budget laws rank high.** It had said that they count too few speeches.
+
+An offline rebuild adds these links to an existing store. A store from before v0.49.48.0 needs an online update first.
+
 ## [0.49.48.0] - 2026-12-25
 
 In 55 sittings, 1,228 speeches now stand under the debate they were given in. The official XML puts several debates into one agenda item there, mostly on budget days, or gives a debate the name of another item. Whole days of the budgets for 2014 and 2015 were counted as one debate on the budget bill, and a vote on a mission of the Bundeswehr stood under the health budget. No speech, contribution or vote is added or lost.
