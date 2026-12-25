@@ -49,7 +49,7 @@ class OracleTests(unittest.TestCase):
     def test_every_contested_vote_of_the_frozen_sittings_is_reviewed(self) -> None:
         result = reviewed.gate(self.entries, self.sittings)
         self.assertEqual(result["refusals"], [])
-        self.assertEqual(result["contested"], 53)
+        self.assertEqual(result["contested"], 52)
 
 
 def acting(report: dict, vote_id: str, position: int, **fields) -> reviewed.Entry:

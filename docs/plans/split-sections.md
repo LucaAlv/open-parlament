@@ -29,7 +29,7 @@ So each border was read, and an entry quotes the words the new debate begins wit
 
 ## Split or renamed: 55 sittings
 
-87 borders in 39 sittings and 22 wrong or incomplete `top-id`s in 21 sittings, 16 of which have no border. They add 86 items, and in 19/4 the part joins the next section. 1,228 Reden stand under another item, 1,033 of them also under another label. Another 26 Reden (14 in 18/43, 12 in 18/70) keep their debate, but its item has a new number in the sitting and therefore a new id.
+87 borders in 39 sittings and 22 wrong or incomplete `top-id`s in 21 sittings, 16 of which have no border. They add 86 items, and in 19/4 the part joins the next section. 1,228 Reden stand under another item, 1,033 of them also under another label. Another 42 Reden (16 in 18/41, 14 in 18/43, 12 in 18/70) keep their debate, but its item has a new number in the sitting and therefore a new id.
 
 18/18, 18/19, 18/26, 18/28, 18/29, 18/30, 18/31, 18/33, 18/36, 18/41, 18/42, 18/43, 18/45, 18/47, 18/49, 18/50, 18/51, 18/52, 18/53, 18/60, 18/68, 18/69, 18/70, 18/95, 18/119, 18/120, 18/121, 18/122, 18/185, 18/188, 18/193, 18/212, 18/221, 19/4, 19/18, 19/31, 19/46, 19/98, 19/143. Only renamed: 19/110, 19/124, 19/146, 19/212, 19/213, 19/230, 20/17, 20/32, 20/56, 20/79, 20/154, 20/186, 21/29, 21/78, 21/84 (twice), 21/92.
 
