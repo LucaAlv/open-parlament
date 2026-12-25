@@ -35,7 +35,7 @@ A list of places where an official source file says something wrong or files con
   - Präsidentin Bas: "Jetzt erteile ich Ihnen das Wort für Ihre Rede. – Herzlichen Dank."
   - Hilse's speech follows as its own `<rede id="ID201101000">`.
 - **What it should be:** the exchange belongs before Hilse's `<rede>`, or at its start. It is not part of Miersch's speech.
-- **Effect on open-parlament:** the validator refuses the sitting, because Hilse's line would otherwise count as an interjected question in Miersch's speech. 20/11 is excluded since 2026-10-28 (`docs/plans/a3-phase3.md`, 4.4).
+- **Effect on open-parlament:** Miersch's Rede is withheld (reason `refused_nested_contribution`, ADR 0005), because Hilse's line would otherwise count as an interjected question in it. The rest of the sitting is stored. Before Reden could be withheld one by one, the whole sitting was excluded (from 2026-10-28; `docs/plans/a3-phase3.md`, 4.4).
 
 ### E2. 19/2: a minister's speech with an empty person id
 
@@ -50,7 +50,7 @@ A list of places where an official source file says something wrong or files con
 - **Source:** `https://dserver.bundestag.de/btp/18/18104.xml`, `<rede id="ID1810402200">`. It opens with a bare `<name>Christian Kühn ( Tübingen) (BÜNDNIS 90/DIE GRÜNEN) : </name>` instead of `<p klasse="redner"><redner id="…">…</redner></p>`.
 - **What is wrong:** the speaker's person id and Fraktion are not marked up. Their only trace is a free-text name, which also carries a stray space ("( Tübingen)").
 - **Scale:** across the 716 WP 18–21 files, three `<rede>` elements have no `<redner>`. The other two (18/46 `ID1804617400`, 18/76 `ID1807611000`) are Anlage texts that begin with `<p klasse="N_Anlage">`. The 806 files held on 2026-11-26 have six: besides these three, 18/63 `ID1806309700`, also an Anlage text, and 18/117 `ID1811703000` and 18/118 `ID1811802900`. Of the five Anlage texts, 18/63's and 18/76's are Reden zu Protokoll (E17); the other three are Erklärungen nach § 31 GO, which are not stored.
-- **Effect on open-parlament:** the speech has no Fraktion, so Redeanteil for WP 18 lists one Rede under "(ohne Zuordnung)". It is the only such Rede in WP 18–21 (a3-phase4.md, step 3).
+- **Effect on open-parlament until 2026-11-22:** the speech had no Fraktion, so Redeanteil for WP 18 listed one Rede under "(ohne Zuordnung)". It was the only such Rede in WP 18–21 (a3-phase4.md, step 3). Since then a reviewed entry names its speaker (E13), and it counts for BÜNDNIS 90/DIE GRÜNEN.
 
 ### E4. WP 19/20 roll-calls file MdBs under the wrong group (Fraktion changes dated wrong)
 
