@@ -453,7 +453,7 @@ class FrontPageTests(unittest.TestCase):
                 self.entries, database_href=None, features=page_tests.all_selection(), today=today, **kwargs
             )
 
-    # Value: protects=pre-release rule (no output moves): without a calendar cache, or with none that reaches the shown week, puls.html gains no byte; fails_when=a hook writes markup, style or script without a cache; why_new=new hooks in render_front_page; seam=render_front_page; no_claim=real-store output
+    # Value: protects=pre-release rule (no output moves): without a calendar cache, or with none that reaches the shown week, puls.html gains no byte; fails_when=a hook writes markup, style or script without a cache; why_new=new hooks in puls.page; seam=puls.page; no_claim=real-store output
     def test_without_a_cache_the_page_is_unchanged(self) -> None:
         plain = self.render()
         self.assertEqual(self.render(sitzungskalender_cache=None), plain)
@@ -461,7 +461,7 @@ class FrontPageTests(unittest.TestCase):
         for marker in ("next-sitting", "data-sitzungswochen", "Sitzungskalender"):
             self.assertNotIn(marker, plain)
 
-    # Value: protects=with a cache exactly one line, one style rule set and one script reach the page, and the page's other bytes stay; fails_when=the line or script is emitted twice, or removing them does not give the plain page back; why_new=new markup in the header; seam=render_front_page; no_claim=browser behaviour (tests/next_sitting_browser_check.js)
+    # Value: protects=with a cache exactly one line, one style rule set and one script reach the page, and the page's other bytes stay; fails_when=the line or script is emitted twice, or removing them does not give the plain page back; why_new=new markup in the header; seam=puls.page; no_claim=browser behaviour (tests/next_sitting_browser_check.js)
     def test_with_a_cache_one_line_one_script(self) -> None:
         plain = self.render()
         markup = self.render(sitzungskalender_cache=self.cache)
@@ -480,7 +480,7 @@ class FrontPageTests(unittest.TestCase):
         stripped = stripped.replace(cal.NEXT_SITTING_STYLE, "").replace(cal.NEXT_SITTING_SCRIPT, "")
         self.assertEqual(stripped, plain)
 
-    # Value: protects=a page built during the running week hides the line but keeps data and script, so a later reader still sees the next week; fails_when=the hidden state emits nothing; why_new=eng review A3; seam=render_front_page; no_claim=none
+    # Value: protects=a page built during the running week hides the line but keeps data and script, so a later reader still sees the next week; fails_when=the hidden state emits nothing; why_new=eng review A3; seam=puls.page; no_claim=none
     def test_running_shown_week_hides_the_line_but_keeps_data_and_script(self) -> None:
         markup = self.render(sitzungskalender_cache=self.cache, today=date(2026, 6, 11))
         self.assertIn('<p class="next-sitting" hidden data-sitzungswochen=', markup)
@@ -508,7 +508,7 @@ class RenderSiteWiringTests(unittest.TestCase):
                 demo.build_demo(output)
             return (output / "puls.html").read_text(encoding="utf-8"), stderr.getvalue()
 
-    # Value: protects=a cache file in the build's output directory reaches puls.html through render_site, and a damaged one gives the plain page with a warning instead of a failed build; fails_when=render_site stops passing load_cache(output_dir) to render_front_page (or reads another path), so the cached calendar never shows on the real site, or a damaged file aborts the build; why_new=the front-page tests hand the cache to render_front_page directly and main() is stubbed, so the one line that connects file and page was untested; seam=render_site via build_demo_site.build_demo; no_claim=the line's text (NextSittingLineTests)
+    # Value: protects=a cache file in the build's output directory reaches puls.html through render_site, and a damaged one gives the plain page with a warning instead of a failed build; fails_when=render_site stops passing load_cache(output_dir) to puls.page (or reads another path), so the cached calendar never shows on the real site, or a damaged file aborts the build; why_new=the front-page tests hand the cache to puls.page directly and main() is stubbed, so the one line that connects file and page was untested; seam=render_site via build_demo_site.build_demo; no_claim=the line's text (NextSittingLineTests)
     def test_the_cache_file_in_the_output_directory_reaches_puls_html(self) -> None:
         far = {"version": 1, "years": {"2099": [["2099-01-12", "2099-01-16"]]}}
         markup, log = self._build(json.dumps(far))

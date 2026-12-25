@@ -1810,7 +1810,7 @@ class RenderTests(unittest.TestCase):
         # With no tag anywhere there is nothing to filter by, so no filter row.
         self.assertNotIn('data-politikfeld-chip="', _site_store_fixture.archive_page([untagged]))
 
-    # Value: protects=the front page radar takes its chips from the cache render_site is handed, and votes/index.html from the tags persisted with the store (A4 slice 1, plan R4); fails_when=render_site stops handing vorgang_cache to render_front_page, or the archive reads the render-time cache again instead of vote_politikfelder (then a refreshed cache without a repersist would move the archive and not the store); why_new=the other render tests call render_html, write_report_files, the archive rows and week_topic_rows directly; seam=none
+    # Value: protects=the front page radar takes its chips from the cache render_site is handed, and votes/index.html from the tags persisted with the store (A4 slice 1, plan R4); fails_when=render_site stops handing vorgang_cache to puls.page, or the archive reads the render-time cache again instead of vote_politikfelder (then a refreshed cache without a repersist would move the archive and not the store); why_new=the other render tests call render_html, write_report_files, the archive rows and week_topic_rows directly; seam=none
     def test_the_archive_shows_the_persisted_tags_and_the_front_page_the_render_time_cache(self) -> None:
         report = self.report()
         report["agenda_items"][0]["xml_speakers"] = [

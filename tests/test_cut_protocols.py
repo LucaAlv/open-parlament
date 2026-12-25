@@ -1570,7 +1570,7 @@ class PulsWeekSentenceTests(unittest.TestCase):
 
     # Value: protects=with no comparison week the Wochenpuls card still says its Reden and Tagesordnungspunkte stop
     #   at a cut; fails_when=the single week's figures read as the whole week; why_new=TODOS "The shown week's
-    #   Wochenpuls figures lose a cut sitting's part unnamed"; seam=render_front_page
+    #   Wochenpuls figures lose a cut sitting's part unnamed"; seam=puls.page
     def test_a_single_weeks_wochenpuls_card_names_its_cut_sitting(self):
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut=CUT), week_entry("2026-06-12", "21/84")],
                           (2026, 24))
@@ -1616,7 +1616,7 @@ def front_page(entries, week):
 class PulsWeekFloorTests(unittest.TestCase):
     # Value: protects=a week holding a cut sitting DIP has not indexed gives its count of the others as a floor, as
     #   DATA.md and the Daten page do; fails_when=the sentence gives an exact count; why_new=TODOS cut review item 16a;
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_an_unindexed_sitting_makes_the_weeks_count_a_floor(self):
         unindexed = {**CUT, "unplaced_reden": None, "entries": []}
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut=CUT),
@@ -1689,7 +1689,7 @@ class WeekCutNoteBranchTests(unittest.TestCase):
     #   is true for it, read where it renders; the page head names the facts line's Zahlen with the Rangfolge, and
     #   states its place once; fails_when=a note claims Tagesordnungspunkte are missing from a place it does not name,
     #   or names a place twice; why_new=TODOS "The Puls facts line counts a cut week's Reden and Tagesordnungspunkte
-    #   without a note" and the 2026-12-13 review (a, b, d); seam=render_front_page
+    #   without a note" and the 2026-12-13 review (a, b, d); seam=puls.page
     def test_reden_missing(self):
         self.assert_reads([(2, "21/80", "21/83", CUT)],
                           "In Sitzung {a} endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt {where}.")
@@ -1714,7 +1714,7 @@ class WeekCutNoteBranchTests(unittest.TestCase):
 
     # Value: protects=two reports of one sitting, one unindexed, read as one unindexed sitting in both sentences, as
     #   cut_gap_sentence counts distinct sittings; fails_when=the second sentence counts reports and reads „nicht
-    #   mitgezählt“ after „was fehlt, hat DIP noch nicht erfasst“; why_new=plan test 7; seam=render_front_page
+    #   mitgezählt“ after „was fehlt, hat DIP noch nicht erfasst“; why_new=plan test 7; seam=puls.page
     def test_two_reports_of_one_sitting_one_unindexed(self):
         self.assert_reads([(2, "21/80", "21/83", CUT), (2, "21/80", "21/83", self.UNINDEXED)],
                           "In Sitzung {a} endet die Protokolldatei vorzeitig; was fehlt, hat DIP noch nicht erfasst.",
@@ -1722,7 +1722,7 @@ class WeekCutNoteBranchTests(unittest.TestCase):
 
     # Value: protects=on a week whose radar ranks no row (no Rede extracted) the page head names the Zahlen only, in
     #   both forms of the second sentence; fails_when=it names a Rangfolge the page does not show; why_new=the
-    #   2026-12-13 review (c); seam=render_front_page
+    #   2026-12-13 review (c); seam=puls.page
     def test_a_week_with_no_rangfolge(self):
         from test_build_site import SittingWeekComparisonTests as W
         for protocol_cut, first, second in (
@@ -1767,7 +1767,7 @@ class WeekComparisonCutTests(unittest.TestCase):
                 "nach dem Abbruch aufgerufen wurden, sind nicht mitgezählt.</p>")
 
     # Value: protects=a Wochenvergleich against a week holding a cut sitting names it; fails_when=Redeanteil deltas
-    #   shift with no word of it; why_new=TODOS cut review item 11; seam=render_front_page
+    #   shift with no word of it; why_new=TODOS cut review item 11; seam=puls.page
     def test_the_comparison_names_the_earlier_weeks_cut_sitting(self):
         section = self.comparison([week_entry("2026-06-04", "21/81", protocol_cut=CUT),
                                    week_entry("2026-06-11", "21/83")])
@@ -1781,7 +1781,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=with unequal sitting counts only the compared weekdays' cuts are named, and with no shared
     #   weekday every cut of the week whose figures stand beside this one's; fails_when=the note names a sitting no
-    #   compared figure holds, or drops one it does; why_new=TODOS cut review item 11; seam=render_front_page
+    #   compared figure holds, or drops one it does; why_new=TODOS cut review item 11; seam=puls.page
     def test_only_the_compared_sittings_are_named(self):
         thursday = week_entry("2026-06-11", "21/83")
         outside = self.comparison([week_entry("2026-06-03", "21/80", protocol_cut=CUT),
@@ -1803,7 +1803,7 @@ class WeekComparisonCutTests(unittest.TestCase):
     # Value: protects=a week like KW 46/2026 (21/108 cut) says on its Wochenpuls card that its Reden and
     #   Tagesordnungspunkte stop at the cut, and the compared week's note says its TOPs do too; fails_when=the card's
     #   TOP or Reden figure, or the TOP delta, reads as the whole week; why_new=TODOS "The shown week's Wochenpuls
-    #   figures lose a cut sitting's part unnamed"; seam=render_front_page
+    #   figures lose a cut sitting's part unnamed"; seam=puls.page
     def test_the_wochenpuls_card_names_the_shown_weeks_cut_sitting(self):
         section = self.comparison([week_entry("2026-06-02", "21/79"), week_entry("2026-06-03", "21/80", protocol_cut=CUT),
                                    week_entry("2026-06-04", "21/81"), week_entry("2026-06-09", "21/82"),
@@ -1821,7 +1821,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=on a weekday basis the card names only the shown week's cut sittings on the compared weekdays,
     #   whose figures it shows; fails_when=the note names a sitting no shown figure holds, or drops one it does;
-    #   why_new=TODOS "The shown week's Wochenpuls figures lose a cut sitting's part unnamed"; seam=render_front_page
+    #   why_new=TODOS "The shown week's Wochenpuls figures lose a cut sitting's part unnamed"; seam=puls.page
     def test_the_card_names_only_the_compared_weekdays_cut_sittings(self):
         card = self.card(self.comparison([week_entry("2026-06-03", "21/80"), week_entry("2026-06-04", "21/81"),
                                           week_entry("2026-06-09", "21/82", protocol_cut=CUT),
@@ -1832,7 +1832,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=with no shared weekday the card's figures are the whole shown week, so every cut sitting of it
     #   is named; fails_when=a cut sitting drops out of the note; why_new=TODOS "The shown week's Wochenpuls figures
-    #   lose a cut sitting's part unnamed" (basis None, outside-voice review 9); seam=render_front_page
+    #   lose a cut sitting's part unnamed" (basis None, outside-voice review 9); seam=puls.page
     def test_with_no_shared_weekday_the_card_names_every_cut_sitting_of_the_week(self):
         card = self.card(self.comparison([week_entry("2026-06-04", "21/81"),
                                           week_entry("2026-06-09", "21/82", protocol_cut=CUT),
@@ -1854,7 +1854,7 @@ class WeekComparisonCutTests(unittest.TestCase):
     #   whose Reden its shares hold, while the page head names every cut sitting of the week for the Rangfolge;
     #   fails_when=the card names a sitting its shares do not hold, or the page head claims the Redeanteil;
     #   why_new=TODOS "The Puls page-head cut note names the whole week where the Redeanteil card shows only the
-    #   compared days" (option b); seam=render_front_page
+    #   compared days" (option b); seam=puls.page
     def test_the_redeanteil_card_names_only_the_compared_weekdays_cut_sittings(self):
         entries = [week_entry("2026-06-03", "21/80"), week_entry("2026-06-04", "21/81"),
                    week_entry("2026-06-09", "21/82", protocol_cut=CUT),
@@ -1877,7 +1877,7 @@ class WeekComparisonCutTests(unittest.TestCase):
     # Value: protects=comparing whole weeks, or with no shared weekday, the Redeanteil card's shares are the whole
     #   shown week, so every cut sitting of it is named; a week without a cut has no note; fails_when=a cut sitting
     #   drops out of the card's note; why_new=TODOS "The Puls page-head cut note names the whole week …";
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_on_whole_weeks_the_redeanteil_card_names_every_cut_sitting_of_the_week(self):
         title = "Redeanteil der Fraktionen und Gruppen"
         totals = self.card(self.comparison([week_entry("2026-06-03", "21/80"), week_entry("2026-06-04", "21/81"),
@@ -1900,7 +1900,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=with no comparison week the Redeanteil card names the shown week's cut sittings;
     #   fails_when=the single week's shares read as complete; why_new=TODOS "The Puls page-head cut note names the
-    #   whole week …" (option b: the card carries its own note); seam=render_front_page
+    #   whole week …" (option b: the card carries its own note); seam=puls.page
     def test_a_single_weeks_redeanteil_card_names_its_cut_sitting(self):
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut=CUT), week_entry("2026-06-12", "21/84")],
                           (2026, 24))
@@ -1911,7 +1911,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=when an older week is shown, the Wochenpuls and Redeanteil cards leave out a later week's cut
     #   sitting, with a comparison week and without one; fails_when=a card names a sitting its figures do not hold;
-    #   why_new=the 2026-12-13 review (a), plan test 8; seam=render_front_page
+    #   why_new=the 2026-12-13 review (a), plan test 8; seam=puls.page
     def test_the_cards_leave_out_a_later_weeks_cut_sitting(self):
         later = week_entry("2026-06-18", "21/85", protocol_cut=CUT)
         compared = self.comparison([week_entry("2026-06-04", "21/81"), week_entry("2026-06-11", "21/83"), later])
@@ -1923,7 +1923,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=two cut sittings on one weekday are both named on the Wochenpuls and Redeanteil cards, on a
     #   weekday basis; fails_when=one of them drops out of a card's note; why_new=the 2026-12-13 review (a), plan
-    #   test 9; seam=render_front_page
+    #   test 9; seam=puls.page
     def test_two_cut_sittings_on_one_weekday_are_both_named(self):
         section = self.comparison([week_entry("2026-06-03", "21/80"), week_entry("2026-06-04", "21/81"),
                                    week_entry("2026-06-10", "21/82", protocol_cut=CUT),
@@ -1936,7 +1936,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=the page head, the radar's note, names only the shown week's cut sittings; fails_when=a cut
     #   sitting of an earlier or later week is named for this week's Rangfolge; why_new=TODOS "The Puls page-head cut
-    #   note names the whole week …"; seam=render_front_page
+    #   note names the whole week …"; seam=puls.page
     def test_the_page_head_names_only_the_shown_weeks_cut_sittings(self):
         for other in ("2026-06-04", "2026-06-18"):
             with self.subTest(other=other):
@@ -1971,7 +1971,7 @@ class WeekComparisonCutTests(unittest.TestCase):
     #   and earlier weeks, names their cut sittings, with no count, and its count stays as it was; fails_when=a
     #   Vorgang called after a cut is missing from the card with no word of it, a later week's cut is named, or the
     #   count moves; why_new=TODOS "„Wieder auf der Tagesordnung“ and the Wochenradar lose a cut sitting's later
-    #   Vorgänge unnamed"; seam=render_front_page
+    #   Vorgänge unnamed"; seam=puls.page
     def test_the_returning_card_names_the_cut_sittings_it_reads(self):
         count = ('<p class="week-note">1 von 1 Vorgängen dieser Woche standen schon in einer früheren Woche mit '
                  "Sitzung auf der Tagesordnung.</p>")
@@ -2010,7 +2010,7 @@ class WeekComparisonCutTests(unittest.TestCase):
     # Value: protects=the returning card names several earlier cut sittings of one week with that week, alone and
     #   after the shown week's, and counts two reports of one sitting once, shown or earlier; fails_when=one week reads
     #   „früherer Wochen“, or a sitting is counted twice and the shown one drops „dieser Woche“; why_new=the
-    #   2026-12-13 review (b, d), plan test 10; seam=render_front_page
+    #   2026-12-13 review (b, d), plan test 10; seam=puls.page
     def test_the_returning_card_counts_distinct_sittings_and_names_one_earlier_week(self):
         friday = week_entry("2026-06-05", "21/82", protocol_cut=CUT)
         self.assertIn(self.returning_note("In 2 Sitzungen aus KW 23/2026 (21/81, 21/82)"),
@@ -2026,7 +2026,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=the Wochenpuls sparkline names the cut sittings of every week it plots, an older one included;
     #   fails_when=a week's bar reads low with no word that the file stops early; why_new=TODOS "The Puls sparkline
-    #   spans cut weeks without naming them"; seam=render_front_page
+    #   spans cut weeks without naming them"; seam=puls.page
     def test_the_sparkline_names_the_cut_sittings_of_every_plotted_week(self):
         card = self.card(self.comparison([week_entry("2026-05-21", "21/77", protocol_cut=CUT),
                                           week_entry("2026-06-04", "21/81"), week_entry("2026-06-11", "21/83")]),
@@ -2074,7 +2074,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=the Debattenprofil card, which compares whole weeks, names the cut sittings of both, whose TOPs
     #   after the cut the store lacks; fails_when=its deltas shift with no word on the card; why_new=TODOS "The Puls
-    #   sparkline spans cut weeks without naming them" (the Debattenprofil question); seam=render_front_page
+    #   sparkline spans cut weeks without naming them" (the Debattenprofil question); seam=puls.page
     def test_the_debattenprofil_names_the_cut_sittings_of_both_weeks(self):
         tail = " endet die Protokolldatei vorzeitig; Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen im Debattenprofil.</p>"
         one = self.card(self.comparison([week_entry("2026-06-04", "21/81"),
@@ -2096,7 +2096,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=a cut week's bar gets a dashed cap as tall as the Reden DIP lists after the cut, and keeps its
     #   stored count; fails_when=a cut week's dip looks like a quiet week, or the mark moves a figure;
-    #   why_new=TODOS "The Puls sparkline spans cut weeks without naming them"; seam=render_front_page
+    #   why_new=TODOS "The Puls sparkline spans cut weeks without naming them"; seam=puls.page
     def test_a_cut_weeks_bar_carries_a_dashed_cap(self):
         card = self.spark_card(CUT)
         self.assertEqual(card.count('class="spark-gap"'), 1)
@@ -2109,7 +2109,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=a cut whose count is open (DIP has not indexed it, or holds Reden it cannot place and lists none
     #   after the cut) outlines the bar instead of sizing a cap, and a floor keeps its cap with "mindestens";
-    #   fails_when=an open count draws as zero or as exact; why_new=eng review D1; seam=render_front_page
+    #   fails_when=an open count draws as zero or as exact; why_new=eng review D1; seam=puls.page
     def test_an_open_count_outlines_the_bar_and_a_floor_says_mindestens(self):
         unindexed = self.spark_card({**CUT, "unplaced_reden": None, "entries": []}, indexed=False)
         self.assertNotIn("spark-gap", unindexed)
@@ -2132,7 +2132,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=the legend names only the marks drawn, and a cut with no Rede after it (only zu Protokoll
     #   Reden) is named with no mark; fails_when=a legend explains a mark the chart lacks, or omits one it has;
-    #   why_new=design review D5; seam=render_front_page
+    #   why_new=design review D5; seam=puls.page
     def test_the_legend_names_the_marks_drawn(self):
         only_written = {**CUT, "entries": [entry for entry in CUT["entries"] if entry["kind"] == "zu_protokoll"]}
         card = self.spark_card(only_written)
@@ -2185,7 +2185,7 @@ class WeekComparisonCutTests(unittest.TestCase):
 
     # Value: protects=the Wochenpuls sparkline is an image with a label pointing to its table, and the table closes the
     #   card with one row per plotted week; fails_when=the bars are announced as nothing, or the values live only in
-    #   `title`; why_new=TODOS "The Puls sparkline's bars are readable only on hover"; seam=render_front_page
+    #   `title`; why_new=TODOS "The Puls sparkline's bars are readable only on hover"; seam=puls.page
     def test_the_sparkline_is_a_labelled_image_with_its_table(self):
         card = self.spark_card(CUT)
         start = card.index('<div class="week-spark')
@@ -2217,7 +2217,7 @@ class RadarCutTraceTests(unittest.TestCase):
     #   DIP's record, the cut sitting and its dossier's cut section, and the returning card's count stays as it was;
     #   fails_when=the row reads as new, or links a Tagesordnungspunkt the dossier does not hold; why_new=TODOS "The
     #   Wochenradar's „Fortgesetzt“ trace reads earlier weeks' cut sittings unnamed" (KW 46/2025, KW 50/2019);
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_a_first_call_after_an_earlier_weeks_cut_is_named(self):
         html = front_page([week_entry("2026-05-28", "21/78", protocol_cut=CUT,
                                       dip_positions=[dip_position("V", "1. Beratung", 105)]),
@@ -2235,7 +2235,7 @@ class RadarCutTraceTests(unittest.TestCase):
 
     # Value: protects=the trace follows the row's lead Vorgang to its first call after an earlier cut, though another
     #   Vorgang of the same TOP has an older stored call (KW 46/2025, 21/40 TOP 3); fails_when=the row's trace names
-    #   the other Vorgang's call; why_new=plan test 2; seam=render_front_page
+    #   the other Vorgang's call; why_new=plan test 2; seam=puls.page
     def test_the_trace_follows_the_lead_vorgang(self):
         traces = self.shown([week_entry("2026-05-13", "21/75", positions=[stored_position("O", "Beratung", "Antrag")]),
                              week_entry("2026-05-28", "21/78", protocol_cut=CUT,
@@ -2245,7 +2245,7 @@ class RadarCutTraceTests(unittest.TestCase):
 
     # Value: protects=a DIP position before the cut, or in the cut's own quadrant, is not credited to the cut;
     #   fails_when=a position no stored TOP carries reads as called after the cut; why_new=plan test 3 (mutation:
-    #   drop the after_cut filter); seam=render_front_page
+    #   drop the after_cut filter); seam=puls.page
     def test_a_position_before_the_cut_is_not_credited_to_it(self):
         for page, quadrant in ((102, "D"), (103, "B")):
             with self.subTest(page=page, quadrant=quadrant):
@@ -2254,14 +2254,14 @@ class RadarCutTraceTests(unittest.TestCase):
 
     # Value: protects=a call after the shown week's own cut makes no trace: the trace names an earlier week only;
     #   fails_when=the row continues itself; why_new=plan test 4 (mutation: <= for < in topic_row);
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_a_call_after_the_shown_weeks_own_cut_makes_no_trace(self):
         self.assertEqual(self.shown([week_entry("2026-06-04", "21/81")], protocol_cut=CUT,
                                     dip_positions=[dip_position("V", "3. Beratung", 105)]), [])
 
     # Value: protects=a Vorgang stored before an earlier cut and listed again after it keeps the link to its stored
     #   Tagesordnungspunkt; fails_when=the trace names the cut where the dossier holds the call;
-    #   why_new=plan test 12 (mutation: put the after-cut positions first); seam=render_front_page
+    #   why_new=plan test 12 (mutation: put the after-cut positions first); seam=puls.page
     def test_a_stored_call_before_the_cut_keeps_its_link(self):
         traces = self.shown([week_entry("2026-05-28", "21/78", protocol_cut=CUT,
                                         positions=[stored_position("V", "1. Beratung")],
@@ -2272,7 +2272,7 @@ class RadarCutTraceTests(unittest.TestCase):
     # Value: protects=a position whose title names a Tagesordnungspunkt the file prints after the one holding its
     #   last Rede is not called „nach dem Abbruch“ (19/55, TOP 16), while a matching heading before that one changes
     #   nothing; fails_when=the trace says a call the file prints came after its cut; why_new=plan test 13;
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_a_position_named_by_a_later_printed_top_is_not_after_the_cut(self):
         from test_build_site import SittingWeekComparisonTests as W
         bees = "Erste Beratung des Entwurfs eines Gesetzes zur Förderung der Bienen"
@@ -2307,7 +2307,7 @@ class RadarCutTraceTests(unittest.TestCase):
     # Value: protects=a call after the cut whose title only resembles a later printed Tagesordnungspunkt (one law of
     #   the two it amends) keeps its trace; fails_when=the fuzzy title rule alone takes it for the printed one and the
     #   row reads as new, with no note; why_new=TODOS "What the ship review of the Puls radar cut notes left" (1);
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_a_call_that_only_resembles_a_later_printed_top_is_after_the_cut(self):
         self.assertEqual(self.called_beside(
             "Erste Beratung des Entwurfs eines Gesetzes zur Änderung des Einkommensteuergesetzes und des "
@@ -2315,7 +2315,7 @@ class RadarCutTraceTests(unittest.TestCase):
 
     # Value: protects=19/55's Vorgang 239068, whose Tagesordnungspunkt 16 the file prints after its last Rede without
     #   a page or a Drucksache, is not called „nach dem Abbruch“; fails_when=the rule asks for a shared number or page;
-    #   why_new=the heading and title are the store's own, the one position it leaves out; seam=render_front_page
+    #   why_new=the heading and title are the store's own, the one position it leaves out; seam=puls.page
     def test_the_printed_top_of_19_55_is_not_after_the_cut(self):
         name = ("zur Umsetzung der Richtlinie (EU) 2016/2341 des Europäischen Parlaments und des Rates vom 14. Dezember "
                 "2016 über die Tätigkeiten und die Beaufsichtigung von Einrichtungen der betrieblichen Altersversorgung "
@@ -2327,7 +2327,7 @@ class RadarCutTraceTests(unittest.TestCase):
     # Value: protects=a printed heading names a call only by its whole name: an ordinal or another law's name before it,
     #   or more of the name after it, makes another law; the law's short name and the next part of the heading do not;
     #   fails_when=a boundary of the name is dropped or read too widely; why_new=TODOS as above, (3), the substring
-    #   match; seam=render_front_page
+    #   match; seam=puls.page
     def test_a_later_printed_top_names_a_call_by_its_whole_name(self):
         bees = "Gesetz zur Förderung der Bienen"
         for heading, titel, traces in (
@@ -2351,7 +2351,7 @@ class RadarCutTraceTests(unittest.TestCase):
     # Value: protects=a call the file prints under its full title is not called „nach dem Abbruch“ for what stands
     #   around the title; fails_when=a word in -ten that is no ordinal, a two-letter list mark or a „hier:“ note reads
     #   as part of the name; why_new=the wording of stored headings (19/26, 19/224, 19/49) no other fixture holds;
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_a_printed_title_names_the_call_whatever_surrounds_it(self):
         for heading, titel in (
                 ("Beratung der Unterrichtung durch den Wehrbeauftragten Jahresbericht 2017 (59. Bericht)",
@@ -2367,7 +2367,7 @@ class RadarCutTraceTests(unittest.TestCase):
     # Value: protects=where the later printed heading words the matter differently, a Drucksache of DIP's decision that
     #   it prints names the call, in either spelling of the number, and another Drucksache does not; fails_when=a
     #   similar title is enough, or the numbers are compared as text; why_new=TODOS as above, (1), the shared
-    #   Drucksache; seam=render_front_page
+    #   Drucksache; seam=puls.page
     def test_a_shared_drucksache_names_a_call_worded_differently(self):
         heading = ("Beratung der Beschlussempfehlung des Petitionsausschusses (2. Ausschuss) Sammelübersicht 607 zu "
                    "Petitionen")
@@ -2381,7 +2381,7 @@ class RadarCutTraceTests(unittest.TestCase):
 
     # Value: protects=a Drucksache two Tagesordnungspunkte share does not name a call of another title;
     #   fails_when=the shared number alone leaves the call out; why_new=the number is only half of the rule;
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_a_shared_drucksache_alone_does_not_name_a_call(self):
         self.assertEqual(self.called_beside("Beratung des Antrags Mehr Bienen in den Städten", "Bericht zur Fischerei",
                                             printed=["20/301"], decided="20/301"), [self.AFTER_CUT])
@@ -2442,7 +2442,7 @@ class RadarCutNoteTests(unittest.TestCase):
     #   Vorgangspositionen), the radar says its „Fortgesetzt“ lines can lack a call, naming the sitting with its week,
     #   several with their own week or as earlier weeks', right under the method text; fails_when=a row reads as new
     #   with no word of it, or the note names a recorded, shown or later sitting; why_new=plan test 5;
-    #   seam=render_front_page
+    #   seam=puls.page
     def test_an_earlier_cut_sitting_without_dips_record_is_named(self):
         one = self.radar([self.cut("2026-05-28", "21/78", indexed=False)])
         note = '<p class="week-note week-cut">In Sitzung 21/78 (KW 22/2026)' + self.TAIL
@@ -2463,7 +2463,7 @@ class RadarCutNoteTests(unittest.TestCase):
 
     # Value: protects=no note where every earlier cut sitting has DIP's record, for the shown week's or a later week's
     #   cut sittings, or with no row shown; fails_when=the note stands where no „Fortgesetzt“ line can lack a call;
-    #   why_new=plan test 5; seam=render_front_page
+    #   why_new=plan test 5; seam=puls.page
     def test_no_note_where_no_trace_can_lack_a_call(self):
         for name, earlier, shown, parties in (
                 ("recorded", [self.cut("2026-05-28", "21/78")], {}, (("SPD", 100),)),
@@ -2583,7 +2583,7 @@ class SparklineTableHeaderTests(unittest.TestCase):
 
     # Value: protects=a printed puls.html shows the collapsed table's rows; fails_when=the print block loses the
     #   ::details-content override, the wrapper's visible overflow or the summary's caption style;
-    #   why_new=TODOS "The Puls sparkline's table does not print"; seam=render_front_page;
+    #   why_new=TODOS "The Puls sparkline's table does not print"; seam=puls.page;
     #   no_claim=the rules' effect (the print step of tests/run_bills_browser_check.mjs)
     def test_the_print_block_opens_the_table(self):
         html = front_page([week_entry("2026-05-21", "21/77", protocol_cut=CUT), week_entry("2026-06-04", "21/81"),

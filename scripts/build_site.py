@@ -96,7 +96,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
 # file is run directly):
-#   pulse_html  - shared HTML helpers + the per-sitting dossier page renderer
+#   pulse_html  - helpers the pages share, header and footer of the old look, figures of the week
 #   pulse_store - SQLite schema, upserts and report persistence
 #   dip         - DIP API client and the protocol -> report extraction pipeline
 #   aw          - abgeordnetenwatch.de profile lookup and caching

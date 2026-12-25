@@ -1165,7 +1165,7 @@ class SiteTests(unittest.TestCase):
             self.assertNotIn(absent, cards)
 
     # Value: protects=on a whole Dossier page the card's „Bezugsrede“ link and the withheld line's span carry one id, so
-    #   the link lands; fails_when=render_html passes the cards and render_top_withheld different protocols; why_new=TODOS
+    #   the link lands; fails_when=dossier.page passes the cards and render_top_withheld different protocols; why_new=TODOS
     #   "Parent-link tests on a Beitrag card miss four cases" (4); seam=render
     def test_a_dossier_page_links_a_kurzintervention_to_its_withheld_rede(self):
         from stable_ids import withheld_occurrence_id

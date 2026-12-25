@@ -85,9 +85,9 @@ Options:
 | 3 | Abgeordnete (index, detail) (built 2026-12-25, results under L2) | move, restyle | 1; Stage 1 registry items | Reads the store, except `publication_domains`, which comes from the JSON-derived manifest. That input moves in slice 9, so the restyle keeps it as it is |
 | 4 | Static pages: `bundestag.html`, Impressum, Datenschutz (built 2026-12-23, results under L2) | restyle | 1 | No figures. They exercise the shell at depth 0 |
 | 5 | Sitzungen (`overview.html`) and the store half of `index.html` (built 2026-12-25, results under L2) | move and port (slice 2), restyle `overview.html` | Stage 1 done in B; the vote outcome decision (L4) | Slice 2 builds `weekly.py` for the landing page (L4). The landing restyle waits for step 12 |
-| 6 | Dossiers | move, then slices 3, 4 (vote panels), 5, then restyle | "One module that counts Reden and Beiträge" before slice 5 | The speech component needs the paragraphs slice 5 persists (DESIGN.md Speech). Slice 5 also adds position order and position-to-item links (L4) |
+| 6 | Dossiers | move (built 2026-12-25, results under L2), then slices 3, 4 (vote panels), 5, then restyle | "One module that counts Reden and Beiträge" before slice 5 | The speech component needs the paragraphs slice 5 persists (DESIGN.md Speech). Slice 5 also adds position order and position-to-item links (L4) |
 | 6a | New per-vote pages | new | slice 4; DESIGN TODO states (a) to (g) settled with the owner | DESIGN.md has a vote's page (verdict, wall, Zitieren line) that does not exist today. A new page is built on the layer from the store, with no oracle. The dossier panel and the vote lead then link to it |
-| 7 | Aktuell (`puls.html`), with the puls votes card that slice 4 lists | move, then slice 6 and the slice 4 votes card, then restyle | 4, 5 | Return mode and the vote lead. Adopts `weekly.py` |
+| 7 | Aktuell (`puls.html`), with the puls votes card that slice 4 lists | move (built 2026-12-25, results under L2), then slice 6 and the slice 4 votes card, then restyle | 4, 5 | Return mode and the vote lead. Adopts `weekly.py` |
 | 8 | Gesetzesvorhaben | move and port (slice 7), restyle | 5 | D10's dump goes in slice 7 |
 | 9 | Quellen und Methode | move and port (slice 8), restyle | 2, 3 | |
 | 10 | Daten, export, Abgeordnete `publication_domains` | slice 9 (the export module), restyle Daten | "One Persons module" plus the Reden module | Release blocks and the CSV control |
@@ -218,6 +218,11 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **What the review found.** Two rows read "Meiste Reden: Berichtigung", a correction note the parser takes for a heading; they show the item's label now. "2.6.2026" also found 12.6.2026. The archive's note on where a Politikfeld comes from had gone with the filters.
 - **Size.** 1,429,329 bytes became 846,092.
 - **Browser check.** 1280 and 375px, light, dark, print and without JavaScript, for the filter, the search and the excluded list.
+
+**Steps 6 and 7, moves, measured 2026-12-25.** The Dossier is `scripts/render/pages/dossier.py` (39 names out of `render_html.py`), the Wochenübersicht `scripts/render/pages/puls.py` (28 out of `build_site.py`). Both print the old look and stand in `NOT_RESTYLED`.
+- **Check.** An AST comparison finds every moved body unchanged except one docstring. The full site (11,320 files) is identical after each move apart from build stamps: input hash, export time, commit.
+- **Beside the pages.** `scripts/render_dossier.py` renders one report JSON, which `render_html.py` did as a script. `resolve_today`, `entry_protocol` and `dossier_href` are in `render/common.py`. `render_html.py` keeps the figures of the week and the helpers that several pages share.
+- **The build clock moved along.** L2 has `STALE_AFTER_WEEKS`, "Woche läuft" and "Auswertung vom" deleted, not moved. Deleting them changes the page, which a move may not, so the restyle of step 7 does it.
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 

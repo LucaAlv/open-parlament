@@ -45,7 +45,7 @@ class DossierLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dossier_page.page(report)
 
-    # Value: protects=the page render refuses a repeated card key, not only the helper; fails_when=render_html stops calling refuse_repeated_card_keys; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
+    # Value: protects=the page render refuses a repeated card key, not only the helper; fails_when=dossier.page stops calling refuse_repeated_card_keys; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
     def test_a_protocol_whose_beitraege_share_a_card_key_does_not_render(self) -> None:
         report = copy.deepcopy(self.report)
         beitrag = {"kind": "befragung_frage", "sequence": 1, "speaker": {"display_name": "A B"}}
