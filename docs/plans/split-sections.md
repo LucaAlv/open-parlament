@@ -51,7 +51,7 @@ So each border was read, and an entry quotes the words the new debate begins wit
 
 ## Figures that move
 
-Both sides are offline rebuilds of the same copy of the store on 2026-12-25 (813 sittings); old is v0.49.47.0. The cache of the new side holds the twelve answers DIP gave on 2026-12-25 for papers and Vorgänge the debates now apart name; the reference store needs them first (TODOS.md, "Misfiled debates", item 1). Unchanged: Reden (61,786), Beiträge (46,742), votes (742) with every member and total, characters (292,111,768) and withheld units.
+Both sides are offline rebuilds of the same copy of the store on 2026-12-25 (813 sittings); old is v0.49.47.0. The cache of the new side holds the twelve answers DIP gave on 2026-12-25 for papers and Vorgänge the debates now apart name; the reference store holds them too since that day. Unchanged: Reden (61,786), Beiträge (46,742), votes (742) with every member and total, characters (292,111,768) and withheld units.
 
 | Figure | Old | New | Reason |
 |---|---|---|---|
