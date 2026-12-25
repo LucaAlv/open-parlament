@@ -163,7 +163,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer abgeteilten Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), fehlt (no_passage) oder der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -1314,6 +1314,28 @@ def attach_speaker_profiles(
             elif (by_redner_id and redner_id in by_redner_id
                   and registry.redner_id_profile_reaches(speaker, protocol_id, profile_rede_id(protocol_id, item, key, speech, position))):
                 speaker["abgeordnetenwatch"] = copy.deepcopy(by_redner_id[redner_id])
+
+
+def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The Drucksachen the cached reports hold of the budget laws and what DIP says was beraten with them, each
+    Vorgang's from the newest sitting that has any, in the shape of ``dip_cache.stored_vorgaenge``. That cache holds no
+    Vorgang of the newest Wahlperiode, so for its budgets a replay reads here what an online run was told."""
+    found: dict[str, dict[str, Any]] = {}
+    for entry in sorted(entries, key=entry_sort_key):
+        report = entry["report"]
+        positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
+        laws = {str(position.get("vorgang_id")) for position in positions if dip.noted_budget_debates(position)}
+        if not laws:
+            continue
+        wanted = dip.position_vorgang_ids([position for position in positions if str(position.get("vorgang_id")) in laws])
+        held: dict[str, list[dict[str, Any]]] = {}
+        for item in report.get("agenda_items") or []:
+            for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
+                if str(doc.get("vorgang_id")) in wanted:
+                    held.setdefault(str(doc["vorgang_id"]), []).append(doc)
+        for vorgang_id, docs in held.items():
+            found[vorgang_id] = {"drucksachen": dip.unique_by(docs, ("vorgang_id", "dokumentnummer", "url"))}
+    return found
 
 
 def redner_id_profiles(entries: list[dict[str, Any]]) -> dict[str, Any]:
@@ -2566,7 +2588,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     number as misread (``dip.correct_listed_numbers``, E24), "cut" when it was read before the rule
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
-    (``dip.HEADING_PARAGRAPHS_VERSION``).
+    (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
+    Einzelplan on (``dip.lacks_budget_positions``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2584,6 +2607,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("cut")
     if summary.get("heading_paragraphs_version") != dip.HEADING_PARAGRAPHS_VERSION:
         causes.append("heading")
+    if dip.lacks_budget_positions(report):
+        causes.append("budget")
     return tuple(causes)
 
 
@@ -2616,6 +2641,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("numbers", "hold a vote's Drucksache number misread (docs/source-errors.md, E24)"),
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
+        ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2665,7 +2691,9 @@ def reparse_cached_xml(
 ) -> int:
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
-    carry or that ``profiles_from`` (default: ``entries``) holds for them, correct
+    carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
+    budget debates their DIP positions (``dip.match_budget_debates``) with the
+    Drucksachen the DIP cache or ``profiles_from`` holds of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
@@ -2675,8 +2703,9 @@ def reparse_cached_xml(
     Returns how many reports it re-parsed."""
     # The XML knows nothing of abgeordnetenwatch: the profiles resolved online must
     # survive the re-parse, also for a Person who only asks a Frage in a sitting.
-    by_redner_id = redner_id_profiles(entries if profiles_from is None else profiles_from)
-    vorgaenge = dip_cache.stored_vorgaenge(output_dir)
+    known = entries if profiles_from is None else profiles_from
+    by_redner_id = redner_id_profiles(known)
+    vorgaenge = {**budget_drucksachen(known), **dip_cache.stored_vorgaenge(output_dir)}
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -4682,9 +4711,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "caveat": (
             "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
             "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
-            "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Bei vielen "
-            "Haushaltsdebatten fehlt diese Verknüpfung noch, deshalb zählen Haushaltsgesetze und Finanzpläne hier zu "
-            "wenige Reden."
+            "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Haushaltsgesetze "
+            "und Finanzpläne stehen deshalb weit oben."
         ),
         "method": (
             "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "

@@ -4427,28 +4427,56 @@ def position_pages(position: dict[str, Any]) -> tuple[int, int] | None:
     return None if start is None or end is None else (start, end)
 
 
-def noted_budget_debate(position: dict[str, Any]) -> str | None:
-    """The label of the budget debate a DIP position is about, from DIP's note on it: "Einzelplan 05" for
-    "Epl 05 - Auswärtiges Amt", "Schlussrunde" for "Schlussrunde"."""
-    note = re.match(r"Epl (\d\d)\b|Schlussrunde", clean_text(position.get("abstract") or ""))
-    return note and (f"Einzelplan {note[1]}" if note[1] else note[0])
+#: The debates on a budget that are on no single Einzelplan: the one on the minister's speech that opens the first
+#: reading, and the last round of that reading.
+FINANZDEBATTE, SCHLUSSRUNDE = "Allgemeine Finanzdebatte", "Schlussrunde"
+
+
+def noted_budget_debates(position: dict[str, Any]) -> set[str]:
+    """The labels of the budget debates a DIP position is about, from DIP's note on it: "Einzelplan 05" for
+    "Epl 05 - Auswärtiges Amt", both for "Epl 07 - … (zusammenberaten mit Epl 19)", ``FINANZDEBATTE`` and every
+    Einzelplan of the list for "Einbringung Haushaltsgesetz 2021 Allgemeine Finanzdebatte (einschl. Epl 08, 20)"."""
+    note = clean_text(position.get("abstract") or "")
+    if not re.match(r"Epl \d\d\b|Einbringung Haushaltsgesetz\b|Schlussrunde", note):
+        return set()
+    listed = " ".join(re.findall(r"\bEpl (\d\d(?:(?:,| und) \d\d)*)\b", note))
+    return ({f"Einzelplan {number}" for number in re.findall(r"\d\d", listed)}
+            | ({FINANZDEBATTE} if re.search(r"\bAllgemeine[rn]? Finanzdebatte\b", note) else set())
+            | ({SCHLUSSRUNDE} if note.startswith(SCHLUSSRUNDE) else set()))
+
+
+def named_budget_debates(top: dict[str, Any]) -> set[str]:
+    """The labels of the budget debates an item's ``top_id`` or heading names: "Einzelplan 04" for "Einzelplan 4"."""
+    label = clean_text(top.get("top_id") or "")
+    numbers = vote_links.einzelplan_numbers(f"{label} {top.get('heading') or ''}")
+    return {f"Einzelplan {number:02d}" for number in numbers} | {
+        debate for debate in (FINANZDEBATTE, SCHLUSSRUNDE) if label.startswith(debate)}
 
 
 def budget_debate_positions(top: dict[str, Any], positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The positions of a budget debate ``split_sections`` made an item of: the one DIP notes its Einzelplan on, and
-    those of the budget law and the Finanzplan for the whole day, whose notes send the reader to the Einzelpläne for
-    the speakers. The item prints no heading or Drucksache that says so. Only split items: a replay assigns
-    positions again only where a section was split, so on others an online build would differ from it (TODOS.md)."""
-    if top.get("top_source") != "section":
-        return []
-    label = clean_text(top.get("top_id") or "")
-    own = [position for position in positions if noted_budget_debate(position) == label and overlaps(top, position)]
+    """The positions of a budget debate: the ones DIP notes its Einzelplan on, those of the Einzelpläne DIP says were
+    debated with it, and those of the budget law and the Finanzplan for the whole day, whose notes send the reader to
+    the Einzelpläne for the speakers. Neither the title nor a Drucksache of such a position says which debate of the
+    day it is; the item's own label or heading does. The opening debate and the last round of a first reading often
+    stand under the item of the budget law alone ("Tagesordnungspunkt 1"): there DIP's pages say it, where all Reden
+    of the item, on more than one page, begin on those of the position (16 items in 813 sittings, no wrong one)."""
+    debates = [(position, noted) for position in positions
+               if (noted := noted_budget_debates(position)) and overlaps(top, position)]
+    named, reden = named_budget_debates(top), page_span(top.get("page_range"))
+    if not named and reden and reden[0] < reden[1]:
+        for position, noted in debates:
+            pages = position_pages(position)
+            if noted & {FINANZDEBATTE, SCHLUSSRUNDE} and pages and pages[0] <= reden[0] and reden[1] <= pages[1]:
+                named |= noted
+    while together := set().union(*(noted for _position, noted in debates if noted & named)) - named:
+        named |= together
+    own = [position for position, noted in debates if noted & named]
 
     def for_the_day_of(position: dict[str, Any], debate: dict[str, Any]) -> bool:
         day, pages = position_pages(position), position_pages(debate)
         together = {str(linked.get("id")) for linked in position.get("mitberaten") or []} | {str(position.get("vorgang_id"))}
         return (day is not None and pages is not None and day[0] <= pages[0] and pages[1] <= day[1]
-                and noted_budget_debate(position) is None and str(debate.get("vorgang_id")) in together)
+                and not noted_budget_debates(position) and str(debate.get("vorgang_id")) in together)
 
     return own + [position for position in positions if any(for_the_day_of(position, debate) for debate in own)]
 
@@ -6429,6 +6457,18 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
     return result
 
 
+def position_vorgang_ids(positions: list[dict[str, Any]]) -> set[str]:
+    """The Vorgänge DIP positions belong to and those beraten with them."""
+    return ({str(position["vorgang_id"]) for position in positions if position.get("vorgang_id")}
+            | {str(linked["id"]) for position in positions for linked in position.get("mitberaten") or [] if linked.get("id")})
+
+
+def as_budget_debate(position: dict[str, Any]) -> dict[str, Any]:
+    """An item's position marked as one ``budget_debate_positions`` gives it: ``vote_links`` does not read the papers of
+    such a position as a sign that a vote was taken on the item."""
+    return {**position, "budget_debate": True}
+
+
 def no_api_fields() -> dict[str, Any]:
     """The ``api`` of an agenda item that matched nothing in DIP."""
     return {"positions": [], "activities_count": 0, "activities": [], "activities_first": [],
@@ -6446,8 +6486,8 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
     def matches(position: dict[str, Any]) -> bool:
         if not overlaps(top, position):
             return False
-        noted = noted_budget_debate(position)
-        if noted and page_span(top.get("page_range")) is None and noted not in clean_text(f"{top.get('top_id')} {top.get('heading')}"):
+        noted = noted_budget_debates(position)
+        if noted and page_span(top.get("page_range")) is None and not noted & named_budget_debates(top):
             return False  # 18/51: Einzelplan 05, split off from the budget bill nobody spoke to
         # Linked numbers only (every link in the XML has a URL): a replay assigns
         # positions again only where a section was split, so a number the TOP prints
@@ -6470,12 +6510,10 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
     budget = budget_debate_positions(top, positions)
     matching_positions = [position for position in positions if position in budget or matches(position)]
     matching_activities = [activity for activity in activities if activity_in_top(activity, top)]
-    vorgang_ids = {str(position.get("vorgang_id")) for position in matching_positions if position.get("vorgang_id")}
-    vorgang_ids |= {str(linked["id"]) for position in matching_positions
-                    for linked in position.get("mitberaten") or [] if linked.get("id")}
-    linked_drucksachen = [doc for vorgang_id in sorted(vorgang_ids) for doc in drucksachen_of(vorgang_id)]
+    linked_drucksachen = [doc for vorgang_id in sorted(position_vorgang_ids(matching_positions)) for doc in drucksachen_of(vorgang_id)]
     return {
-        "positions": [compact_position(position) for position in matching_positions],
+        "positions": [as_budget_debate(compact_position(position)) if position in budget else compact_position(position)
+                      for position in matching_positions],
         "activities_count": len(matching_activities),
         "activities": [compact_activity(activity) for activity in matching_activities],
         "activities_first": [compact_activity(activity) for activity in matching_activities[:5]],
@@ -6527,10 +6565,59 @@ def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any]
         item["api"] = api_fields(top, records.get("vorgangspositionen") or [], records.get("aktivitaeten") or [], drucksachen_of)
     if uncached:
         report["protocol"]["uncached_vorgaenge"] = sorted(uncached)
-    items = [item for item, _top in pairs]
+    restate_dip_matches(report, [item for item, _top in pairs])
+
+
+def restate_dip_matches(report: dict[str, Any], items: list[dict[str, Any]]) -> None:
+    """Count again which items have DIP records, after a replay matched some."""
     report.setdefault("validation_summary", {}).update(dip_match_counts(items))
     report["warnings"] = dip_match_warnings(items) + [
         warning for warning in report.get("warnings") or [] if warning not in (NO_POSITION_WARNING, NO_ACTIVITY_WARNING)]
+
+
+def lacks_budget_positions(report: dict[str, Any]) -> bool:
+    """Whether an item of a cached report is a budget debate without a position ``budget_debate_positions`` finds for
+    it in the report's own DIP records: the report was matched before the rule and has to be replayed."""
+    records = (report.get("api_records") or {}).get("vorgangspositionen") or []
+    if not any(noted_budget_debates(position) for position in records):
+        return False
+    return any(
+        {str(position.get("id")) for position in budget_debate_positions(item, records)}
+        - {str(position.get("id")) for position in (item.get("api") or {}).get("positions") or [] if position.get("budget_debate")}
+        for item in report.get("agenda_items") or [])
+
+
+def match_budget_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+                         vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
+    """Give the budget debates of a cached report (``pairs``: item, parsed TOP) the positions
+    ``budget_debate_positions`` finds for them among those the report stores, beside the ones they hold, and the
+    Drucksachen ``vorgang_drucksachen`` knows of their Vorgänge. Every replay does this in every sitting, so the rule
+    reaches a report from before it. It only adds, and only to these items: matching a sitting anew
+    (``rematch_dip_records``) would also move links that have nothing to do with a budget."""
+    records = (report.get("api_records") or {}).get("vorgangspositionen") or []
+    changed = False
+    for item, top in pairs:
+        budget = {str(position.get("id")): position for position in budget_debate_positions(top, records)}
+        if not budget:
+            continue
+        api = item["api"]
+        held = {str(position.get("id")): position for position in api["positions"]}
+        matching = {str(position.get("id")): position for position in records if str(position.get("id")) in {*held, *budget}}
+        drucksachen: dict[str, list[dict[str, Any]]] = {}
+        for doc in api["linked_drucksachen"]:
+            drucksachen.setdefault(str(doc.get("vorgang_id")), []).append(doc)
+        for vorgang_id in position_vorgang_ids(list(budget.values())) - set(drucksachen):
+            drucksachen[vorgang_id] = (vorgang_drucksachen.get(vorgang_id) or {}).get("drucksachen") or []
+        matched = {**api,
+                   "positions": [as_budget_debate(held.get(number) or compact_position(position)) if number in budget else held[number]
+                                 for number, position in matching.items()],
+                   "linked_drucksachen": unique_by([doc for vorgang_id in sorted(drucksachen) for doc in drucksachen[vorgang_id]],
+                                                   ("vorgang_id", "dokumentnummer", "url")),
+                   "raw": {**(api.get("raw") or {}), "positions": list(matching.values())}}
+        if matched != api:
+            item["api"], changed = matched, True
+    if changed:
+        restate_dip_matches(report, [item for item, _top in pairs])
 
 
 #: How the warnings of ``restate_unmatched_votes`` read, so a replay finds the old ones.
@@ -6629,6 +6716,7 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
         protocol.pop("uncached_vorgaenge", None)
     if unmatched and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
         rematch_dip_records(report, pairs, vorgang_drucksachen or {})
+    match_budget_debates(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
         generation["available_top_count"] = sum(1 for item in report.get("agenda_items") or [] if item.get("llm_summary"))

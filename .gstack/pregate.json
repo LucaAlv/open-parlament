@@ -18,7 +18,8 @@
    "tests/test_vote_links.py",
    "tests/test_build_site.py",
    "tests/test_vote_acquisition.py",
-   "tests/test_vote_link_oracle.py"
+   "tests/test_vote_link_oracle.py",
+   "tests/test_budget_debates.py"
   ],
   "scripts/vote_link_review.py": [
    "tests/test_vote_link_review.py"
@@ -39,7 +40,7 @@
     "scripts/persist_store.py": ["tests/test_persist_store.py"],
     "scripts/politikfelder.py": ["tests/test_politikfelder.py"],
     "scripts/antrag_text.py": ["tests/test_antrag_text.py"],
-    "scripts/validate_dip_protocol.py": ["tests/test_politikfelder.py", "tests/test_rede_reconciliation.py", "tests/test_reden_outside_tops.py", "tests/test_written_top_association.py", "tests/test_validate_dip_protocol.py", "tests/test_a1_followups.py", "tests/test_loose_markers.py", "tests/test_opening_markers.py", "tests/test_listed_units.py", "tests/test_split_sections.py"],
+    "scripts/validate_dip_protocol.py": ["tests/test_politikfelder.py", "tests/test_rede_reconciliation.py", "tests/test_reden_outside_tops.py", "tests/test_written_top_association.py", "tests/test_validate_dip_protocol.py", "tests/test_a1_followups.py", "tests/test_loose_markers.py", "tests/test_opening_markers.py", "tests/test_listed_units.py", "tests/test_split_sections.py", "tests/test_budget_debates.py"],
     "scripts/render_html.py": ["tests/test_render_html.py", "tests/test_bills.py"],
     "scripts/data_dictionary.json": ["tests/test_daten_export.py", "tests/test_build_site.py"],
     "docs/data-methods.md": ["tests/test_daten_export.py"],

@@ -232,8 +232,7 @@ class SplitReplayTests(unittest.TestCase):
         # Another Einzelplan DIP puts on the same pages is another debate of the same law.
         records.append(position("3", "Haushaltsgesetz 2014", 2605, 2630, vorgang_id="V1", abstract="Epl 16 - Bundesministerium für Umwelt"))
         self.assertEqual(found(top), ["1"])
-        # A replay matches again only where a section was split, so an online build must not match more elsewhere.
-        self.assertEqual(found({**top, "top_source": None}), [])
+        self.assertEqual(found({**top, "top_source": None}), ["1"], "20/186: a section the XML parts itself")
 
     def test_a_second_replay_changes_nothing(self):
         report, split, numbers = self.replay_18_26()

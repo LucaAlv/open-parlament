@@ -78,7 +78,7 @@ Reden on the pages of the budget bills (`agenda_item_positions`):
 | 2017 | 64 | 75 | 2016 to 2020 | 50 | 61 |
 | 2018 | 79 | 94 | 2017 to 2021 | 64 | 79 |
 
-They still list too few: 343 budget debates have no link to the position of their Einzelplan, and 341 of them none to the budget bill (TODOS.md, "Budget debates in general").
+They still listed too few: 343 budget debates had no link to the position of their Einzelplan, and 341 of them none to the budget bill. `docs/plans/budget-debates.md` gives them theirs.
 
 Share of the plenum per Politikfeld (recipe r7, `plenum_zeichen_prozent`; 91 of 238 values move). Until 2020, those of at least one point and the largest of 2016, all from debates split off or renamed:
 
@@ -124,6 +124,6 @@ Stored facts: 12 values move, and 132 percentiles alone, because a value they ar
 | | 2014-W27 | none | 59.7 %; 5 |
 | | 2017-W03 | none | 61.8 %; 1 |
 
-Five facts change whether they may be published. Three may now: the closest roll call of 2014-W39 and the longest debates of 2014-W51 and 2016-W07. Two no longer may: the most Abweichler of 2015-W27 (its rank fell) and the longest debate of 2016-W36, whose new winner, Einzelplan 04 of 18/186, has no DIP position and so no topic (TODOS.md, "Budget debates in general").
+Five facts change whether they may be published. Three may now: the closest roll call of 2014-W39 and the longest debates of 2014-W51 and 2016-W07. Two no longer may: the most Abweichler of 2015-W27 (its rank fell) and the longest debate of 2016-W36, whose new winner, Einzelplan 04 of 18/186, had no DIP position and so no topic (it has since: `docs/plans/budget-debates.md`).
 
 In four of the five weeks, the old "longest debate" was all budget debates of a day under one item. In 2014-W08 it was Tagesordnungspunkt 17 of 18/18 with Tagesordnungspunkt 18 under it. The two last facts are given for a week once every roll call of its sittings has an item (`scripts/facts.py`, "roll-call votes matched no TOP"): 282, 298 and 450 were the only ones missing there.

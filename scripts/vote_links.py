@@ -15,7 +15,10 @@ protocol XML links under it or prints in its heading lines (``xml_drucksachen``,
 ``mitberaten`` Vorgänge included (``api.linked_drucksachen``), except the
 Vorgänge a procedural motion (a position "Geschäftsordnungsantrag" or "Antrag
 zur Geschäftsordnung") names only as ``mitberaten``: the TOP did not deal with
-them. A TOP with no heading and no Rede also has the numbers the chair names in
+them. Nor do those of a Vorgang count that only the positions of a budget debate
+name (``budget_debate``, ``validate_dip_protocol.budget_debate_positions``): each
+debate of the day holds the papers of the whole bill, so they do not say on which
+one a vote was taken. A TOP with no heading and no Rede also has the numbers the chair names in
 it (``called_drucksachen``, read by the parser with ``chair_numbers``).
 
 **Steps, per vote, in this order** (docs/plans/vote-pr-c.md, section 2):
@@ -113,7 +116,8 @@ def title_matches(heading: str | None, title: str | None) -> bool:
 
 
 _PROCEDURAL_MOTION_RE = re.compile(r"(?:Geschäftsordnungsantrag|Antrag zur Geschäftsordnung)")
-_EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b")
+#: "Einzelplan 1.7" (21/42) is the outline number I.7, not Einzelplan 01, as in ``politikfelder._EINZELPLAN_RE``.
+_EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b(?!\.\d)")
 _THIRD_READING_RE = re.compile(r"(?:[IVX]+ |[a-z]\) ?)?[–-]? ?Dritte Beratung")
 #: A section called for several TOPs prints their numbers inside its heading
 #: ("II Zweite und dritte Beratung … III Dritte Beratung …", 21/113).
@@ -143,18 +147,21 @@ def _printed_numbers(item: Mapping[str, Any]) -> set[str]:
 
 def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """The TOP's DIP-linked Bundestag Drucksachen, without those of a Vorgang a
-    procedural motion names only as ``mitberaten`` (step B)."""
+    procedural motion names only as ``mitberaten`` (step B), and without those of a
+    Vorgang only the positions of a budget debate name (``budget_debate``)."""
     api = item.get("api") or {}
-    positions = api.get("positions") or []
-    own = {str(position.get("vorgang_id")) for position in positions if position.get("vorgang_id")}
-    dealt = set(own)
+    dealt = set()
     named = set()
-    for position in positions:
+    for position in api.get("positions") or []:
+        own = {str(position["vorgang_id"])} if position.get("vorgang_id") else set()
         others = {str(other.get("id")) for other in position.get("mitberaten") or [] if other.get("id")}
-        if _PROCEDURAL_MOTION_RE.match(derive.clean_text(position.get("vorgangsposition"))):
+        if position.get("budget_debate"):
+            named |= own | others
+        elif _PROCEDURAL_MOTION_RE.match(derive.clean_text(position.get("vorgangsposition"))):
+            dealt |= own
             named |= others
         else:
-            dealt |= others
+            dealt |= own | others
     return [
         doc for doc in api.get("linked_drucksachen") or []
         if doc.get("dokumentnummer")
@@ -165,8 +172,8 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 def _position_titles(item: Mapping[str, Any]) -> list[str]:
     """The titles of the DIP positions assigned to the TOP and of the Vorgänge
-    beraten with them, as the online run read them."""
-    positions = (item.get("api") or {}).get("positions") or []
+    beraten with them, as the online run read them; not those of a budget debate."""
+    positions = [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("budget_debate")]
     titles = [position.get("titel") for position in positions]
     titles += [linked.get("titel") for position in positions for linked in position.get("mitberaten") or []]
     return [str(title) for title in titles if title]
