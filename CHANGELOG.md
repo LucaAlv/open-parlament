@@ -17,7 +17,7 @@ In 55 sittings, 1,228 speeches now stand under the debate they were given in. Th
 
 - **A debate on the budget of one ministry counts under the policy fields of that ministry.** Where DIP links the budget bill to the debate, it had counted under economy and finance. This moves 60 debates with 1,194 speeches between 2022 and 2026: economy and finance goes from 34.5 to 29.8 percent of the text of all speeches in 2024, from 36.4 to 26.1 in 2025 and from 34.5 to 28.7 in 2026.
 - **Policy fields also move in 2014 and 2015,** the years with the most debates under a wrong item. In 2014, economy and finance goes from 33.6 to 25.7 percent, social policy from 21.9 to 25.1, foreign policy from 29.4 to 24.9 and health from 4.1 to 5.6. In 2015, economy and finance goes from 33.5 to 30.1, and speeches without a policy field from 3.9 to 1.8. The table with the reasons is in `docs/plans/split-sections.md`.
-- **The "longest debate" of five weeks is shorter,** because a whole budget day had been counted as one debate: 192,061 characters instead of 474,087 in the last week of November 2014, for example. The closest vote and the vote with the most dissenters are now given for three weeks that had none.
+- **The "longest debate" of five weeks is shorter,** because several debates had been counted as one, in four of the weeks all budget debates of a day: 192,061 characters instead of 474,087 in the last week of November 2014, for example. The closest vote and the vote with the most dissenters are now given for three weeks that had none.
 
 An offline rebuild of an existing store needs twelve answers from DIP that no earlier version asked for, so run an online update first.
 

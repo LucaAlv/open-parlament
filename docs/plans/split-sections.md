@@ -126,4 +126,4 @@ Stored facts: 12 values move, and 132 percentiles alone, because a value they ar
 
 Five facts change whether they may be published. Three may now: the closest roll call of 2014-W39 and the longest debates of 2014-W51 and 2016-W07. Two no longer may: the most Abweichler of 2015-W27 (its rank fell) and the longest debate of 2016-W36, whose new winner, Einzelplan 04 of 18/186, has no DIP position and so no topic (TODOS.md, "Budget debates in general").
 
-The old "longest debates" were whole budget days under one item. The two last facts are given for a week once every roll call of its sittings has an item (`scripts/facts.py`, "roll-call votes matched no TOP"): 282, 298 and 450 were the only ones missing there.
+In four of the five weeks, the old "longest debate" was all budget debates of a day under one item. In 2014-W08 it was Tagesordnungspunkt 17 of 18/18 with Tagesordnungspunkt 18 under it. The two last facts are given for a week once every roll call of its sittings has an item (`scripts/facts.py`, "roll-call votes matched no TOP"): 282, 298 and 450 were the only ones missing there.
