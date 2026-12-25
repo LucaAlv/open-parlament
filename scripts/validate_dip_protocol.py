@@ -6506,19 +6506,27 @@ def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any]
     """Give the items of a cached report (``pairs``: item, parsed TOP) their DIP records again, from the
     records the report stores: a split leaves the items it made without any and the others with
     those of the debates they lost. The Drucksachen of a Vorgang come from ``vorgang_drucksachen``
-    (the DIP cache) or from what the report already held of it; nothing is requested."""
+    (the DIP cache) or from what the report already held of it; nothing is requested. The Vorgänge
+    asked for that the cache does not hold are noted in ``protocol.uncached_vorgaenge``, so that a
+    replay matches again once it holds one of them."""
     records = report.get("api_records") or {}
     held: dict[str, list[dict[str, Any]]] = {}
     for item, _top in pairs:
         for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
             held.setdefault(str(doc.get("vorgang_id")), []).append(doc)
+    uncached: set[str] = set()
 
     def drucksachen_of(vorgang_id: str) -> list[dict[str, Any]]:
         cached = vorgang_drucksachen.get(vorgang_id)
-        return cached["drucksachen"] if cached else held.get(vorgang_id, [])
+        if cached:
+            return cached["drucksachen"]
+        uncached.add(vorgang_id)
+        return held.get(vorgang_id, [])
 
     for item, top in pairs:
         item["api"] = api_fields(top, records.get("vorgangspositionen") or [], records.get("aktivitaeten") or [], drucksachen_of)
+    if uncached:
+        report["protocol"]["uncached_vorgaenge"] = sorted(uncached)
     items = [item for item, _top in pairs]
     report.setdefault("validation_summary", {}).update(dip_match_counts(items))
     report["warnings"] = dip_match_warnings(items) + [
@@ -6570,8 +6578,9 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     Reden, Beiträge; see ``xml_top_fields``) with what the current parser reads
     from the sitting's XML, leaving every DIP-derived field
     alone, but for a sitting whose sections the reviewed list splits, renames or joins: when its
-    entries change, its items get their DIP records again (``rematch_dip_records``, with
-    ``vorgang_drucksachen``, the Vorgänge the DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
+    entries change, or the DIP cache now holds a Vorgang it lacked at the last match, its items get
+    their DIP records again (``rematch_dip_records``, with ``vorgang_drucksachen``, the Vorgänge the
+    DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
     TOP context; the existing report index remains its stable enrichment key.
 
     An AI summary cites Reden of the old parse. One whose source no longer matches
@@ -6582,7 +6591,8 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     by_index = replay_top_map(report, parsed_xml)
     protocol = report.setdefault("protocol", {})
     protocol["xml_sha256"] = parsed_xml.get("xml_sha256")
-    relisted = protocol.get("reviewed_digest") != parsed_xml.get("reviewed_digest")
+    unmatched = (protocol.get("reviewed_digest") != parsed_xml.get("reviewed_digest")
+                 or any(vorgang_id in (vorgang_drucksachen or {}) for vorgang_id in protocol.get("uncached_vorgaenge") or []))
     protocol["reviewed_digest"] = parsed_xml.get("reviewed_digest")
     protocol["xml_header"] = parsed_xml["xml_protocol"]
     dropped = 0
@@ -6615,7 +6625,9 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
             item["index"] = top["index"]
         report.setdefault("validation_summary", {})["xml_top_count"] = len(parsed_xml["agenda_items"])
         pairs = list(zip(report["agenda_items"], parsed_xml["agenda_items"]))
-    if relisted and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
+    if unmatched:
+        protocol.pop("uncached_vorgaenge", None)
+    if unmatched and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
         rematch_dip_records(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:

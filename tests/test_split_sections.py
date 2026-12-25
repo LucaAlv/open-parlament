@@ -242,6 +242,16 @@ class SplitReplayTests(unittest.TestCase):
         dip.reparse_report_xml(report, split, {})
         self.assertEqual(report, once)
 
+    def test_a_replay_without_the_dip_cache_is_made_good_once_the_cache_is_back(self):
+        report, split, numbers = self.replay_18_26()
+        dip.reparse_report_xml(report, split, {})
+        self.assertEqual([[p["id"] for p in item["api"]["positions"]] for item in report["agenda_items"]], [[], ["2"], []])
+        dip.reparse_report_xml(report, split, numbers)
+        fresh, split, numbers = self.replay_18_26()
+        dip.reparse_report_xml(fresh, split, numbers)
+        self.assertEqual([item["api"] for item in report["agenda_items"]], [item["api"] for item in fresh["agenda_items"]])
+        self.assertEqual([p["id"] for p in report["agenda_items"][2]["api"]["positions"]], ["3"])
+
     def test_a_vorgang_missing_from_the_dip_cache_keeps_the_drucksachen_the_report_held(self):
         report, split, _numbers = self.replay_18_26()
         paper = {"vorgang_id": "V2", "dokumentnummer": "18/976", "url": "u"}
