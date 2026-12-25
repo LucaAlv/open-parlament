@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping, Protocol, TypeVar
 from urllib.parse import urlsplit
@@ -32,6 +32,10 @@ MAJORITY_KEYS = ("yes", "no", "abstain")
 
 class CountedItem(Protocol):
     @property
+    def top_id(self) -> str | None: ...
+    @property
+    def heading(self) -> str | None: ...
+    @property
     def speech_count(self) -> int: ...
 
 
@@ -40,8 +44,33 @@ Item = TypeVar("Item", bound=CountedItem)
 
 def busiest_items(items: Iterable[Item], limit: int = 4) -> list[Item]:
     """The agenda items of a Sitzung with the most Reden, most first; those with
-    equally many stay in the order of the sitting."""
-    return sorted(items, key=lambda item: item.speech_count, reverse=True)[:limit]
+    equally many stay in the order of the sitting. An item the Bundestag
+    interrupted and resumed counts once, with the Reden of all its parts."""
+    return sorted(_resumed_items_joined(items), key=lambda item: item.speech_count, reverse=True)[:limit]
+
+
+def _resumed_items_joined(items: Iterable[Item]) -> list[Item]:
+    """The XML prints one block per part of an interrupted item. A block is a
+    later part when it has the label of an earlier one and no heading, the same
+    one, or one that ends in "(Fortsetzung der Aussprache)". The label alone does
+    not say so: in a budget week many Einzelpläne stand under one
+    Tagesordnungspunkt, each with its own heading."""
+    joined: list[Item] = []
+    of_heading: dict[tuple[str, str], int] = {}
+    newest: dict[str, int] = {}
+    for item in items:
+        label, heading = item.top_id or "", " ".join((item.heading or "").split())
+        at = of_heading.get((label, heading))
+        if at is None and (not heading or heading.endswith("(Fortsetzung der Aussprache)")):
+            at = newest.get(label)
+        if not label or at is None:
+            at = len(joined)
+            joined.append(item)
+        else:
+            joined[at] = replace(joined[at], speech_count=joined[at].speech_count + item.speech_count)
+        of_heading.setdefault((label, heading), at)
+        newest[label] = at
+    return joined
 
 
 def majority_vote(counts: Mapping[str, Any] | None) -> str | None:

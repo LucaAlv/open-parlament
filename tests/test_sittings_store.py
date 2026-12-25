@@ -72,7 +72,25 @@ class SittingsStoreTests(unittest.TestCase):
         rows = [sitting("21/9", "2026-06-11"), sitting("21/7", None), sitting("21/10", "2026-06-11"), sitting("21/11", "2026-06-12")]
         self.assertEqual([row.number for row in site_store.newest_first(rows)], ["21/11", "21/10", "21/9", "21/7"])
 
-    # Value: protects=a card previews the four items with the most Reden; fails_when=ties leave the sitting's order; seam=derive.busiest_items
+    # Value: protects=an item the Bundestag interrupted and resumed counts once, with all its Reden; fails_when=each part is ranked for
+    #   itself, so the busiest item of 21/21 is missing and 21/4 names one twice, or items that only share a label are added up
+    #   (Tagesordnungspunkt I in a budget week); why_new=the XML prints one block per part; seam=derive.busiest_items
+    def test_a_resumed_item_counts_once_with_all_its_reden(self) -> None:
+        def busiest(*items):
+            return [(item.top_id, item.heading, item.speech_count) for item in derive.busiest_items(sitting("21/21", items=items).items, limit=3)]
+
+        self.assertEqual(busiest(("TOP 7", "Rente", 6), ("TOP 8", "Wald", 13), ("TOP 7", None, 9)), [("TOP 7", "Rente", 15), ("TOP 8", "Wald", 13)])
+        self.assertEqual(busiest(("TOP 2", "Regierungserklärung", 31), ("TOP 3", "Wahl", 6), ("TOP 2", "Regierungserklärung ", 97)),
+                         [("TOP 2", "Regierungserklärung", 128), ("TOP 3", "Wahl", 6)])
+        self.assertEqual(busiest(("TOP 2", "Debatte", 19), ("TOP 2", None, 14), ("TOP 3", "Wahl", 0), ("TOP 2", " ", 12)), [("TOP 2", "Debatte", 45), ("TOP 3", "Wahl", 0)])
+        self.assertEqual(busiest(("TOP I", "Einzelplan 1", 5), ("TOP I", "Einzelplan 2", 7), ("TOP I", None, 1), ("TOP I", "Einzelplan 1", 4)),
+                         [("TOP I", "Einzelplan 1", 9), ("TOP I", "Einzelplan 2", 8)])
+        self.assertEqual(busiest(("TOP 2", "Regierungserklärung mit anschließender Aussprache", 20), ("TOP 3", "Wahl", 0),
+                                 ("TOP 2", "Regierungserklärung (Fortsetzung der Aussprache)", 37)),
+                         [("TOP 2", "Regierungserklärung mit anschließender Aussprache", 57), ("TOP 3", "Wahl", 0)])
+        self.assertEqual(busiest((None, None, 2), (None, None, 3)), [(None, None, 3), (None, None, 2)])
+
+    # Value: protects=a row names the items with the most Reden, most first; fails_when=ties leave the sitting's order; seam=derive.busiest_items
     def test_the_busiest_items_keep_the_sitting_order_among_equals(self) -> None:
         items = sitting("21/1", items=[("a", None, 1), ("b", None, 3), ("c", None, 1), ("d", None, 3), ("e", None, 1)]).items
         self.assertEqual([item.top_id for item in derive.busiest_items(items)], ["b", "d", "a", "c"])
