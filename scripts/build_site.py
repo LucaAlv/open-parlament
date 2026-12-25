@@ -5729,7 +5729,7 @@ def _write_speech_overview(conn: sqlite3.Connection) -> None:
         LEFT JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = {_wahlperiode_sql("p")}
              AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until)
         LEFT JOIN parties zp ON zp.id = z.party_id
-        ORDER BY {_wahlperiode_sql("p")}, {_sitting_number_sql("p")}, s.sequence, s.id
+        ORDER BY {_wahlperiode_sql("p")}, {_sitting_number_sql("p")}, ai.item_index, s.sequence, s.id
         """
     )
 

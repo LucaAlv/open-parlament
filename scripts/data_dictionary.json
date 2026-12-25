@@ -2154,7 +2154,7 @@
       }
     },
     "speech_overview": {
-      "meaning": "Eine Zeile je Rede in speeches, mit Tag, Sitzung, Tagesordnungspunkt, Person und Zusammenschluss, ohne den Wortlaut; in der Reihenfolge der Sitzungen und der Reden darin.",
+      "meaning": "Eine Zeile je Rede in speeches, mit Tag, Sitzung, Tagesordnungspunkt, Person und Zusammenschluss, ohne den Wortlaut; in der Reihenfolge der Sitzungen, ihrer Tagesordnungspunkte und der Reden darin.",
       "columns": {
         "date": {
           "meaning": "Tag der Sitzung, in der die Rede gehalten wurde; eine Rede nach Mitternacht steht unter dem Tag, an dem die Sitzung begann.",

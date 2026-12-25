@@ -2566,12 +2566,16 @@ class ExportDistributionDataTests(unittest.TestCase):
         ])
 
     # Value: protects=speech_overview reads without a join: day, sitting, page, agenda item, speaker, both party readings, in the order of the sitting, no text;
-    #   fails_when=a minister's Rede counts for a Fraktion or loses the minister's own Zugehörigkeit, the Zugehörigkeit of another day is shown, a heading outgrows an Excel cell, a Rede without a speaker is dropped, or rows are sorted by hash or 20/101 before 20/99;
+    #   fails_when=a minister's Rede counts for a Fraktion or loses the minister's own Zugehörigkeit, the Zugehörigkeit of another day is shown, a heading outgrows an Excel cell, a Rede without a speaker is dropped, rows are sorted by hash or 20/101 before 20/99, or the first Reden of all Tagesordnungspunkte come before the second ones;
     #   why_new=speeches holds no name, date or party name, and 3,004 Reden in a Sprechrolle looked partyless; seam=export
     def test_speech_overview_reads_without_a_join(self) -> None:
         with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
             conn.execute("UPDATE speeches SET sprechrolle = 'bundesregierung' WHERE rede_id = 'R5'")
             conn.execute("UPDATE protocols SET document_number = '20/99' WHERE id = '5801'")
+            # The sequence of a Rede starts again at 1 in every Tagesordnungspunkt.
+            conn.execute("INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at) "
+                         "SELECT 'ai-5801-2', protocol_id, item_index + 1, 'T2', 'TOP 2 Rente', created_at, updated_at FROM agenda_items WHERE protocol_id = '5801'")
+            conn.execute("UPDATE speeches SET agenda_item_id = 'ai-5801-2', sequence = sequence - 2 WHERE rede_id IN ('R3', 'R4')")
             conn.execute("UPDATE agenda_items SET top_id = 'Einzelplan 12', heading = ? WHERE id = 'ai-5802'", ("W" * 40_000,))
             # Ada Lovelace changes from the SPD to the CDU/CSU on the day of the second sitting.
             conn.execute("UPDATE mdb_zugehoerigkeiten SET valid_until = '2024-05-22' WHERE mdb_id = '11001'")
@@ -2587,8 +2591,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual([tuple(row.values())[:11] for row in rows], [
             ("2024-05-15", "20", "20/99", "100", "T1", "TOP 1 Haushalt", "Ada Lovelace", "SPD", "SPD", "", "240"),
             ("2024-05-15", "20", "20/99", "101", "T1", "TOP 1 Haushalt", "Karl Marx", "CDU/CSU", "", "", "100"),
-            ("2024-05-15", "20", "20/99", "102", "T1", "TOP 1 Haushalt", "", "", "", "", "80"),
-            ("2024-05-15", "20", "20/99", "103", "T1", "TOP 1 Haushalt", "Karl Marx", "CDU/CSU", "", "", "150"),
+            ("2024-05-15", "20", "20/99", "102", "T2", "TOP 2 Rente", "", "", "", "", "80"),
+            ("2024-05-15", "20", "20/99", "103", "T2", "TOP 2 Rente", "Karl Marx", "CDU/CSU", "", "", "150"),
             ("2024-05-22", "20", "20/101", "104", "Einzelplan 12", cut, "Ada Lovelace", "", "CDU/CSU", "bundesregierung", "90"),
             ("2024-05-22", "20", "20/101", "105", "Einzelplan 12", cut, "Karl Marx", "CDU/CSU", "", "", "60"),
             ("2024-05-22", "20", "20/101", "106", "Einzelplan 12", cut, "Petra Wechsel", "SPD", "", "", "70"),
