@@ -1697,6 +1697,10 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 5. No test fails when only the first 100 ids are asked for, when `isdecimal()` is removed, when `_WAHLPERIODE_TWICE_RE` accepts two different Wahlperioden, when the misprint stands only in a vote's topic or title, or when `SHARED_NUMBER_MAX` drops to 281. None combines a misread number with a DIP decision, as vote 746 has.
 6. The `fails_when` comment of `test_a_wahlperiode_printed_twice_…` still describes the effect from before `scripts/dip_decisions.py`.
 7. It was not checked whether `/vorgang?f.id=` returns the Vorgänge of a number in the order the repaired cache holds them, because no DIP key was at hand. The order decides ties between Politikfelder.
+8. Three more paths work today and have no test (coverage audit of the ship, 2026-12-25; each was found by breaking the code on purpose):
+   - An online update that fetches no votes for a sitting it refreshes (`--vote-scan-pages 0`) copies the cached votes into the new report, and with them a misread number, which the re-read then corrects. `test_an_update_corrects_a_misread_vote_number_of_a_kept_sitting` (`tests/test_backfill.py`) covers only a sitting the update keeps. Give the refreshed sitting 21/2 a misread vote as well. Without the correction the update stops with an error and stores nothing.
+   - The pause between the pages of a number above `SHARED_NUMBER_MAX`: `test_a_paced_lookup_pauses_before_its_second_request` asks for 21/9 only.
+   - One Vorgang at two positions of the same number is asked for once.
 
 **Why:** Each would surface as a stopped update or as a wrong Politikfeld after a change that no test notices.
 
