@@ -4,16 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [0.49.47.0] - 2026-12-25
 
-Four roll-call votes now show the policy fields of the paper they were about, and 15 votes gain the text "Worum es geht". The Bundestag numbers its sittings and its Drucksachen the same way, so 18/180 is both a sitting and a Drucksache. The parliament's database DIP answers a search for that number with the business of both. The build took all of it: 72 items for Drucksache 18/180, where 2 are right. A low number is now looked up in a way that finds only the Drucksache.
-
-The vote on the Bundeswehr mission in Iraq of 12 December 2017 showed Wirtschaft & Finanzen, Außenpolitik and Migration. It now shows Außenpolitik and Verteidigung. The vote on the Abgeordnetengesetz of 13 December 2017 had no policy field and now has Staat & Demokratie. The vote on COVID-19 vaccination of 10 December 2021 loses Justiz and keeps Gesundheit. Reden, vote results, Abweichler and members do not change.
+The roll-call vote of 11 June 2021 on the epidemic situation now stands under its agenda item, with the right paper. The page of sitting 19/234 listed it at the end before, as a vote without an agenda item. Three agenda items of other sittings get the policy fields they lacked. Speeches, vote results and the pages of members do not change.
 
 ### Fixed
 
-- **The vote on the epidemic situation of 11 June 2021 names the right paper.** The Bundestag's list of roll-call votes prints its number as "19/19/30398". The build read 19/19, a Bundeswehr mission in Darfur. It now reads 19/30398, so the vote shows Gesundheit instead of Soziales, Verteidigung and Außenpolitik, and it stands under its agenda item (707 of 742 votes have one, before 706). `docs/source-errors.md` (E20) records the misprint.
-- **15 roll-call votes now say what they were about.** They had no "Worum es geht". For 14 of them the old search mixed in the business of a sitting or of another chamber's paper with the same number, up to 342 entries for one number, so the build could not tell which was meant. The 15th is the vote of 11 June 2021.
-- **Four agenda items without a speech change their policy fields.** 18/6 gains Außenpolitik and Wirtschaft & Finanzen, 19/5 and item 5 of 21/1 gain Staat & Demokratie. Item 32 of 21/108 keeps its three in another order.
-- **The week of 7 June 2021 gains two facts,** because all its votes now have an agenda item: the closest vote (11.8 %) and the most Abweichler (14). With one more week to compare, later ranks of these two facts move by at most 1.5 percentage points, and the facts of three weeks change their order.
+- **The vote on the epidemic situation of 11 June 2021 names the right paper and has its agenda item.** The Bundestag's website prints the paper's number as "19/19/30398". The build read 19/19, a paper on a Bundeswehr mission in Darfur. It now reads 19/30398, so the vote stands under item 19 of the sitting. With that, 709 of the 742 roll-call votes have their agenda item (708 before). The link was checked against the Protokoll, and DATA.md counts it among the reviewed ones. `docs/source-errors.md` (E24) records the misprint.
+- **A low Drucksache number no longer brings in unrelated business.** The Bundestag numbers its sittings and its papers the same way, so 18/180 is both. The parliament's database DIP answers a search for that number with the business of both: 72 entries for 18/180, where 2 are right. Papers of the Bundesrat can share a number too. Numbers up to 400 are now looked up in a way that finds only the Bundestag's paper.
+- **Three agenda items get the policy fields they lacked.** The motion on genetically modified maize in sitting 18/6 has foreign policy and economy and finance. The motion on the Abgeordnetengesetz in 19/5 and the number of vice presidents in 21/1 have state and democracy. Item 32 of 21/108 keeps its three fields in another order. None of the four has a speech, so no share of speeches moves.
+- **The week of 7 June 2021 gains two facts,** because all its votes now have an agenda item: the closest vote (11.8 percent) and the most Abweichler (14). Later weeks are compared with one more week. That moves their percentiles by at most 1.6 points, and the facts of three weeks change their order.
+
+A rebuild of an older store with `--offline --repersist` corrects the vote and the week. The agenda items stay as they were until the old answers for low numbers in `data/dip-vorgang-cache.json` are cleaned of the unrelated entries, or deleted and fetched again by an online update.
+
 ## [0.49.46.0] - 2026-12-24
 
 The Bundestag's debate of 27 February 2015 on aid for Greece now has its heading, its papers, its policy fields and its roll-call vote. 11 more agenda items get the heading the Protokoll prints, and seven get an opening line that was missing.

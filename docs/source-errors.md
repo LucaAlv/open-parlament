@@ -330,13 +330,13 @@ A list of places where an official source file says something wrong or files con
 
 ### E24. Vote 746: the list of namentliche Abstimmungen prints the Wahlperiode of a Drucksache twice
 
-- **Status:** verified 2026-12-24 on the cached list entry and the XML of 19/234; corrected by a rule since then.
-- **Source:** the entry of 11 June 2021, "Fortbestehen der epidemischen Lage", in the list of namentliche Abstimmungen on bundestag.de (`https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=746`).
-- **What is wrong:** "Drucksache 19/19/30398".
-- **What it should be:** 19/30398, the Antrag "Feststellung des Fortbestehens der epidemischen Lage von nationaler Tragweite". The Protokoll of 19/234 prints it under Tagesordnungspunkt 19, and DIP's Vorgang 278947 holds it.
+- **Status:** verified 2026-12-24 on the cached list entry and the XML of 19/234, and 2026-12-25 on the page of the vote; corrected by a rule since 2026-12-24.
+- **Source:** the entry of 11 June 2021, "Fortbestehen der epidemischen Lage", in the list of namentliche Abstimmungen on bundestag.de, and the head of the vote's own page (`https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=746`).
+- **What is wrong:** "Drucksache 19/19/30398"; on the page, 19/19 is a link and "/30398" the text after it.
+- **What it should be:** 19/30398, the Antrag "Feststellung des Fortbestehens der epidemischen Lage von nationaler Tragweite". The Protokoll of 19/234 prints it under Tagesordnungspunkt 19, DIP's Vorgang 278947 holds it, and the same page names it in its report and under "Beschluss".
 - **Scale:** the only one of 742 votes with a number of that form.
-- **Effect if uncorrected:** the vote names 19/19, a Bundeswehr mission in Darfur of 2017, so it takes that paper's Politikfelder and "Worum es geht" and hangs on no Tagesordnungspunkt.
-- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and in cached votes (`correct_listed_numbers`): a cached report that still holds the misread number is stale, so the next online update corrects it and asks DIP for 19/30398. `--offline --repersist` corrects it too once `data/dip-vorgang-cache.json` holds 19/30398; without it the replay refuses and leaves the store as it is.
+- **Effect if uncorrected:** the vote names 19/19, a Bundeswehr mission in Darfur of 2017, and hangs on no Tagesordnungspunkt. The page of 19/234 then lists the vote at its end, under "TOP nicht zugeordnet", and the week has no facts on votes. Its Politikfelder and "Worum es geht" are right all the same, because DIP's recorded decision gives the Vorgang (`scripts/dip_decisions.py`).
+- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and in cached votes (`correct_listed_numbers`): a cached report that still holds the misread number is stale, so the next online update or `--offline --repersist` corrects it. The new link is reviewed (`scripts/reviewed_vote_links.json`, source `source-errors E24`).
 
 ## Candidates
 
