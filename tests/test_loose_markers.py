@@ -35,7 +35,7 @@ def parse(body, entries=()):
     try:
         return dip.parse_protocol_xml(document(body))
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 def top(parsed):
@@ -164,7 +164,7 @@ class RefusalTests(unittest.TestCase):
         import build_site as build
         xml = document(OPENING)
         protocol = {"id": "p1", "dokumentnummer": "18/10", "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/18/18010.xml"}}
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         try:
             with patch.object(dip, "fetch_text", return_value=xml), patch.object(dip, "enrich_with_api"), \
                     self.assertRaises(dip.DipError) as online:
@@ -179,7 +179,7 @@ class RefusalTests(unittest.TestCase):
                 with self.assertRaises(build.CachedReportError) as replay:
                     build.reparse_cached_xml(output_dir, entries)
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
         self.assertTrue(online.exception.source_rejected)
         self.assertIn("with a loose_* kind", str(online.exception))
         printed_replay = f"{replay.exception}. {build.cached_report_fix(replay.exception)}"
@@ -193,12 +193,12 @@ class ListTests(unittest.TestCase):
     def test_the_list_checks_loose_entries(self):
         good = loose('M1', '11000001', 'loose_rede', 'wrap')
         reviewed_units.use([good])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         for bad in ({**good, 'rede_id': 'ID1'}, {**good, 'attach': 'prev'}, {**good, 'redner_id': ''},
                     {k: v for k, v in good.items() if k != 'attach'}, {**good, 'kind': 'loose_remark'}):
             with self.subTest(bad), self.assertRaises(reviewed_units.ReviewedUnitsError):
                 reviewed_units.use([bad])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 class PlacementEdgeTests(unittest.TestCase):

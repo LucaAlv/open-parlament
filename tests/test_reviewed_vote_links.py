@@ -128,7 +128,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
                          {("right", "-"): 418, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
         self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
-                                                                    "source-errors E23": 6})
+                                                                    "source-errors E23": 2, "source-errors E24": 4})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -465,6 +465,18 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
         self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
+    # Value: protects=DATA.md gives the links a split section made (18/212, vote 450) their own cause; fails_when=they count as links of restored headings or of later sittings; why_new=docs/source-errors.md E24; seam=none
+    def test_the_paragraph_names_the_links_of_split_sections_apart(self) -> None:
+        import build_site as b
+
+        split = [raw(source="source-errors E24", reviewer="Claude Opus 5.6 (one reader, 2026-12-25)")]
+        text = b.vote_link_review_paragraph(reviewed.check({"entries": split}))
+        self.assertIn("Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt, wurde "
+                      "1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("später hinzugekommene", text)
+        self.assertNotIn("Überschriften", text)
+        self.assertNotIn("Abschnitte teilte", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:
         import build_site as b
@@ -473,7 +485,7 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden 32 Verknüpfungen früherer Sitzungen "
                       "geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent (Claude Opus) las die "
                       "Belege, die Projektleitung bestätigte die Urteile: 30 richtig, 2 falsch.", text)
-        self.assertIn("Als Einzelfall sind 2 Verknüpfungen entfernt, als nicht sicher geprüft sind 0 markiert", text)
+        self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft sind 0 markiert", text)
         without = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-23"]
         self.assertNotIn("gedruckten Drucksachen", b.vote_link_review_paragraph(without))
 

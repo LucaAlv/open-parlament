@@ -81,7 +81,7 @@ def strings(value):
 
 class EntryTests(unittest.TestCase):
     def tearDown(self):
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=D4/D8/D9: an erase entry names a unit by the parser's key, a position-built key with its text
     #   fingerprint, and a speaker with no Redner-ID by dip:<n> or empty; fails_when=a valid entry is refused; why_new=erase kind; seam=reviewed
@@ -254,7 +254,7 @@ class ParserTests(unittest.TestCase):
     #   why_new=TODOS.md "reads_as can override a reviewed presidium kind", reached through erase entries; seam=parser
     def test_an_erase_entry_reading_meets_the_withhold_guards(self):
         import test_withholding as tw
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         chair = ('<rede id="R2"><p klasse="redner"><redner id="77"><name><nachname>Bulmahn</nachname><rolle>'
                  '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
         ansprache = {"sitting": "18/7", "rede_id": "R2", "redner_id": "77", "kind": "ansprache", "reason": "Test."}
@@ -281,7 +281,7 @@ class ParserTests(unittest.TestCase):
     #   and the run stops on the presidium guard; why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open"
     #   item 9c; seam=parser
     def test_a_stale_erase_reading_stops_on_the_identity_mismatch(self):
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         chair = ('<rede id="R2"><p klasse="redner"><redner id="77"><name><nachname>Bulmahn</nachname><rolle>'
                  '<rolle_lang>Vizepräsidentin</rolle_lang></rolle></name></redner></p><p>Abschied.</p></rede>')
         reviewed_units.use([erase("R2", "999", reads_as="rede")])
@@ -325,7 +325,7 @@ class ParserTests(unittest.TestCase):
     #   reviewed_units._check; fails_when=the reading overrides the reviewed kind and the withheld unit comes out would_be
     #   speech, kind None (TODOS.md item 6); why_new=_check keys erase entries apart, so the pair loads; seam=parser
     def test_a_reading_cannot_override_a_listed_unit_kind(self):
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         xml = sitting(rede("R1", "101", "Eins"), rede("R2", "102", "Zwei"), rede("R3", "103", "Drei"))
         kurz = {"sitting": "18/7", "rede_id": "R2", "redner_id": "102", "kind": "kurzintervention", "reason": "Test."}
         top = dip.parse_protocol_xml(xml, reviewed=[kurz])["agenda_items"][0]
@@ -333,7 +333,7 @@ class ParserTests(unittest.TestCase):
         reviewed_units.use([kurz, erase("R2", "102", reads_as="rede")])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 is listed as a kurzintervention"):
             dip.parse_protocol_xml(xml)
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         handed = {**withhold("R2", "102"), "reads_as": "rede"}
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, "18/7 R2 is listed as a kurzintervention"):
             dip.parse_protocol_xml(xml, reviewed=[kurz, handed])
@@ -861,7 +861,7 @@ class StoreTests(unittest.TestCase):
         conn.execute("UPDATE withheld_units SET dip_person_id = NULL")
         conn.commit()
         reviewed_units.use([erase("ID1", "", "18/30")])
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         self.assertEqual(gate.withheld_without_redner_id(path), [])
 
     # Value: protects=D8 in the gate: only an erased Rede passes on a DIP identity; a refused or reviewed Rede of a

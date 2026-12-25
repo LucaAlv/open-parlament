@@ -66,7 +66,7 @@ def parse(*blocks, entries=(), spoken=''):
     try:
         return dip.parse_protocol_xml(document(*blocks, spoken=spoken))
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 def written(parsed):
@@ -262,7 +262,7 @@ class CallerTests(unittest.TestCase):
         import build_site as build
         xml = document(block(f'{SCHUSTER}Ich hoffe auch.</p>'))
         protocol = {'id': 'p1', 'dokumentnummer': SITTING, 'fundstelle': {'xml_url': 'https://dserver.bundestag.de/btp/18/18010.xml'}}
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         with patch.object(dip, 'fetch_text', return_value=xml), patch.object(dip, 'enrich_with_api'), \
                 self.assertRaises(dip.DipError) as online:
             dip.build_report(SimpleNamespace(api_key='test', sleep=0), protocol)
@@ -295,7 +295,7 @@ class CallerTests(unittest.TestCase):
         try:
             result = check_withhold_one.check_sitting(xml)
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
         self.assertEqual(result['middle'], {'withheld': 1, 'problems': []})
 
 
@@ -560,7 +560,7 @@ class LooseParagraphTests(unittest.TestCase):
         try:
             self.assertEqual(check_withhold_one.check_sitting(xml)['middle'], {'withheld': 1, 'problems': []})
         finally:
-            reviewed_units.use([])
+            reviewed_units.use(_support.DEMO_ENTRIES)
 
 
 #: A page anchor in the form that carries text: its <seite> and <seitenbereich> name the page beginning there.
@@ -721,7 +721,7 @@ class ListFormatTests(unittest.TestCase):
     #   rede_id, a missing label or a name with its colon passes the check; why_new=new kind; seam=none
     def test_the_kind_is_checked(self):
         reviewed_units.use([annex('A3', '11004605', 'Christian Petry (SPD)'), annex('ID1802308800', '1', 'Ralph Lenkert (DIE LINKE)')])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
         bad = [
             annex('A0', '1', 'X Y (SPD)'),
             annex('nested:ID1:2', '1', 'X Y (SPD)'),
@@ -734,7 +734,7 @@ class ListFormatTests(unittest.TestCase):
         for entry in bad:
             with self.subTest(entry=entry), self.assertRaises(reviewed_units.ReviewedUnitsError):
                 reviewed_units.use([entry])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=two written Reden in one place (a host <rede> or an A<n> block) are listed by their labels, and one label
     #   listed twice is refused; fails_when=the second text of a place cannot be listed, so its sitting stays refused (E17
@@ -746,7 +746,7 @@ class ListFormatTests(unittest.TestCase):
                 with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'listed twice'):
                     reviewed_units.use([annex(place, '2', 'Charles M. Huber (CDU/CSU)'), annex(place, '9', 'X Y (SPD)',
                                                                                               'Charles M. Huber (CDU/CSU)')])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=the list accepts an annex_paragraphs entry with first, last and after and refuses a malformed one, and keys it by
     #   its first words, so one host can hold two runs; fails_when=a block id, a missing key, words with outer spaces or a run
@@ -775,7 +775,7 @@ class ListFormatTests(unittest.TestCase):
                 reviewed_units.use([entry])
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'listed twice'):
             reviewed_units.use([good, {**good, 'after': 'Andere Stelle:'}])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=one annex <rede> can carry an annex_rede entry, an annex_paragraphs entry and a withhold entry, as a split
     #   host with loose bullets and a withheld Rede needs; fails_when=two kinds share a list key and the second is refused as
@@ -788,7 +788,7 @@ class ListFormatTests(unittest.TestCase):
             with self.subTest([e['kind'] for e in others]):
                 reviewed_units.use([split, *others])
                 self.assertEqual(reviewed_units.for_sitting(SITTING), [split, *others])
-        reviewed_units.use([])
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
     # Value: protects=the reviewed digest ignores the file order of entries that tie on rede_id, kind and name, and the shipped
     #   digests stay as they were (21/84's demo fixture); fails_when=reordering two entries of one host forces a needless replay,

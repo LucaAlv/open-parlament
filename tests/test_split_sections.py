@@ -1,4 +1,4 @@
-"""Sections of the source that hold several debates (18/30, 18/26, 18/60, 18/122, 19/4): one item per debate.
+"""Sections of the source that hold several debates (18/30, 18/26, 18/60, 18/122, 19/4, 19/143): one item per debate.
 
 The fixtures are the real XML, every Rede cut to its Redner line, its first paragraph and what stands
 after its last word: there the chair calls the next debate. Only the sections under test are kept.
@@ -106,6 +106,16 @@ class SplitSectionTests(unittest.TestCase):
         # The Inhaltsverzeichnis lists five Reden under item 15 and ten under item 5; those of item 19 were handed in in writing.
         self.assertEqual([len(item["speeches"]) for item in items], [5, 0, 10])
 
+    def test_19_143_debate_after_the_votes_without_one_leaves_their_item(self):
+        items = dip.parse_protocol_xml(source("19/143"), BORDERS_19_143)["agenda_items"]
+        votes, debate = items
+        self.assertEqual([(item["top_id"], len(item["speeches"])) for item in items], [("Tagesordnungspunkt 27", 0), ("Tagesordnungspunkt 12", 8)])
+        self.assertTrue(debate["heading"].startswith("– Zweite und dritte Beratung"))
+        self.assertIn("Änderung des Regionalisierungsgesetzes", debate["heading"])
+        self.assertNotIn("Regionalisierungsgesetzes", votes["heading"])
+        self.assertIn("19/16909", [paper["dokumentnummer"] for paper in debate["drucksachen"]])
+        self.assertNotIn("19/16909", [paper["dokumentnummer"] for paper in votes["drucksachen"]])
+
     def test_18_122_a_call_the_source_prints_as_a_heading_line_is_no_heading(self):
         items = dip.parse_protocol_xml(source("18/122"), [
             *speakers("18/122"),
@@ -129,6 +139,11 @@ class SplitSectionTests(unittest.TestCase):
 BORDERS_18_26 = [
     border("18/26", "ID1802609500", "11003604", "Tagesordnungspunkt 14", "Ich rufe den Tagesordnungspunkt 14 auf:"),
     border("18/26", "ID1802610000", "11004089", "Tagesordnungspunkt 15", "Ich rufe den Tagesordnungspunkt 15 auf:"),
+]
+
+
+BORDERS_19_143 = [
+    border("19/143", "ID1914305000", "11003625", "Tagesordnungspunkt 12", "Ich rufe den Tagesordnungspunkt 12 auf:"),
 ]
 
 
@@ -188,11 +203,25 @@ class SplitReplayTests(unittest.TestCase):
         dip.reparse_report_xml(report, split, {})
         self.assertEqual(report, once)
 
+    def test_an_item_left_without_reden_keeps_the_dip_records_of_the_pages_it_is_printed_on(self):
+        whole = dip.parse_protocol_xml(source("19/143"), [])
+        first_page = whole["agenda_items"][0]["page_range"]["start"]["page"]
+        # DIP puts the votes on pp. 17900 to 17902 and the debate on 17902; only the debate has Reden.
+        self.assertEqual(int(first_page), 17902)
+        votes = position("1", "30 Jahre Grünes Band", first_page)
+        later = position("2", "30 Jahre Grünes Band", first_page + 1)
+        activity = {"id": "A1", "aktivitaetsart": "Rede", "fundstelle": {"seite": first_page}}
+        report = report_of(whole, [votes, later], [activity], known=("1", "2"))
+        dip.reparse_report_xml(report, dip.parse_protocol_xml(source("19/143"), BORDERS_19_143), {})
+        self.assertEqual([(item["top_id"], [p["id"] for p in item["api"]["positions"]], item["api"]["activities_count"])
+                          for item in report["agenda_items"]],
+                         [("Tagesordnungspunkt 27", ["1"], 0), ("Tagesordnungspunkt 12", [], 1)])
+
     def test_the_offline_build_reads_the_drucksachen_of_a_new_match_from_the_dip_cache(self):
         report, _split, numbers = self.replay_18_26()
         rail = report["api_records"]["vorgangspositionen"][1]
         rail["titel"] = "Den Aufsichtsrat der Deutschen Bahn AG neu und verantwortungsvoll besetzen"
-        self.addCleanup(reviewed_units.use, None)
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         reviewed_units.use(BORDERS_18_26)
         with tempfile.TemporaryDirectory() as tmp:
             path = build_site.xml_cache_path(Path(tmp), "18/26")
@@ -215,7 +244,7 @@ class SplitReplayTests(unittest.TestCase):
 
 class SectionEntryTests(unittest.TestCase):
     def tearDown(self):
-        reviewed_units.use(None)
+        reviewed_units.use(_support.DEMO_ENTRIES)
 
     def test_a_section_entry_stands_beside_another_entry_of_its_rede(self):
         page = {"sitting": "18/30", "rede_id": "ID1803003300", "redner_id": "11002666", "kind": "page", "page": "2513A",

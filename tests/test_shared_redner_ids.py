@@ -84,7 +84,7 @@ def t4_units():
         sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
         rede_ids = {rede.get("id") for rede in root.iter("rede")}
         with _support.shipped_reviewed_units():
-            reviewed = [entry for entry in reviewed_units.for_sitting(sitting) if entry["rede_id"] in rede_ids]
+            reviewed = [entry for entry in reviewed_units.for_sitting(sitting) if entry["rede_id"] in rede_ids and entry["kind"] != reviewed_units.SECTION]
         for item in dip.parse_protocol_xml(xml, reviewed)["agenda_items"]:
             units.extend((sitting, unit["rede_id"], unit["speaker"], unit.get("kind") in derive.SIDELESS_KINDS)
                          for key in ("speeches", "contributions") for unit in item[key])

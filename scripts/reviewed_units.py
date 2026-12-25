@@ -124,7 +124,7 @@ entry with a ``kind``:
   It may add ``item``, the ``top-id`` of the Tagesordnungspunkt whose last Rede it is in
   the PDF, where the XML files the ``<rede>``, a whole one, under another (21/30):
   ``validate_dip_protocol.move_misfiled_reden`` puts it there.
-- ``section`` (``docs/source-errors.md`` E23): where a debate begins that the XML files
+- ``section`` (``docs/source-errors.md`` E24): where a debate begins that the XML files
   under the ``<tagesordnungspunkt>`` of another one. It names the first Rede of that debate
   as the parser emits it, beside any other entry that unit has. The entry adds ``item``, the
   ``top-id`` the debate gets, as the Inhaltsverzeichnis or the chair names it, and

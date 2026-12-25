@@ -44,7 +44,7 @@ a sheet: every row's five verdict columns become one entry, with the TOP's
 heading start and first page read from the store, merged into the file by key.
 It refuses a row without a verdict and a row whose key the file holds with
 another verdict, so no verdict is overwritten silently. ``SOURCE`` is
-``sheet YYYY-MM-DD``, ``plan vote-pr-c`` or ``source-errors E23``; the option repeats.
+``sheet YYYY-MM-DD``, ``plan vote-pr-c``, ``source-errors E23`` or ``source-errors E24``; the option repeats.
 
     python3 scripts/vote_link_review.py --output-dir .context/site \
         --entries docs/plans/vote-links-review.tsv "sheet 2026-11-21"
@@ -83,6 +83,7 @@ from typing import Any, Iterable, Mapping, Sequence
 import gzip
 
 import derive
+import dip_cache
 import persist_store as pulse_store
 import protocol_text as protocol_text_rules
 import validate_dip_protocol as dip
@@ -532,12 +533,13 @@ def write_fixture(output_dir: Path, entries: Iterable[reviewed.Entry], out: Path
         return (int(wp), int(sitting))
 
     sittings = []
+    vorgaenge = dip_cache.stored_vorgaenge(output_dir)
     for number in sorted({entry.protocol for entry in entries}, key=order):
         report_path = output_dir / "data" / f"plenarprotokoll-{slug(number)}.json"
         xml_path = output_dir / "data" / "xml" / f"plenarprotokoll-{slug(number)}.xml"
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
-            dip.reparse_report_xml(report, dip.parse_protocol_xml(xml_path.read_text(encoding="utf-8")))
+            dip.reparse_report_xml(report, dip.parse_protocol_xml(xml_path.read_text(encoding="utf-8")), vorgaenge)
         except (OSError, ValueError, dip.ET.ParseError) as exc:
             raise ReviewInputError(f"{number}: the cached report or XML cannot be re-read ({exc})") from exc
         sittings.append(fixture_sitting(report))
@@ -572,7 +574,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, help="the TSV to write (not with --entries)")
     parser.add_argument("--entries", nargs=2, action="append", default=[], metavar=("SHEET", "SOURCE"),
                         help="merge a filled sheet's verdicts into the entries file instead of writing a sheet; "
-                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c' or 'source-errors E23' (repeatable)")
+                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c', 'source-errors E23' or 'source-errors E24' (repeatable)")
     parser.add_argument("--fixture", type=Path, metavar="OUT",
                         help="write the oracle fixture of every sitting the entries file names to OUT instead of a sheet")
     parser.add_argument("--entries-file", type=Path, default=reviewed.PATH,

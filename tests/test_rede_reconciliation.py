@@ -271,7 +271,7 @@ class RealSittingTests(unittest.TestCase):
         for path, text in protocol_fixtures():
             with self.subTest(fixture=str(path.relative_to(FIXTURES))):
                 # An excerpt with a Rede printed as <name> needs the entry that names its speaker.
-                reviewed = None
+                reviewed = []
                 if path.name == "18-10-top3.xml":
                     reviewed = _support.NAME_ENTRIES_18_10_TOP3
                 elif path.parent.name == "split-sections":

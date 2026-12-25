@@ -62,7 +62,7 @@ class ElectionAcceptanceTests(unittest.TestCase):
     def setUp(self):
         reviewed_units.use([{'sitting': '18/1', 'rede_id': 'ID1', 'redner_id': '1', 'kind': 'sitzungsleitung',
                                 'reason': 'the election of the Präsident'}])
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
 
     def body(self, turn, salutation=''):
         return ('<rede id="ID1">' + redner('1', 'Solms', 'FDP', 'Alterspräsident') + '<p>Ergebnis.</p>'
@@ -245,7 +245,7 @@ class SourceBlockerTests(unittest.TestCase):
         seen = 0
         for path in sorted(_support.FIXTURES.rglob('*.xml')):
             try:
-                parsed = dip.parse_protocol_xml(path.read_text())
+                parsed = dip.parse_protocol_xml(path.read_text(), [])
             except ValueError:
                 continue  # a fixture the parser refuses emits no Beitrag
             lists = [item.get('contributions') or [] for item in parsed['agenda_items']]

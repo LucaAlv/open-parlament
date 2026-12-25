@@ -65,7 +65,7 @@ So they are not outside the sitting's agenda. The source lost one wrapper elemen
 ## Limits stated up front
 
 - Offline replay gives adopted items no DIP positions or activities: the report holds no match for them. A fresh online acquisition of 18/49 matches them by page range and title like any TOP. 18/49 holds 0 positions today on its one item, so nothing is lost.
-- The 25 Reden of "Einzelplan 07" in 18/49 also hold Einzelplan 15 (Inhaltsverzeichnis: 13 + 12). The source wraps them so; unchanged.
+- The 25 Reden of "Einzelplan 07" in 18/49 also hold Einzelplan 15 (Inhaltsverzeichnis: 13 + 12). The source wraps them so; unchanged here, split since 2026-12-25 (`docs/source-errors.md`, E24).
 - `parse_toc` overwrites a repeated block title, so 18/44's 13 Reden of "Tagesordnungspunkt II (Fortsetzung)" have no page. Predates this; filed in TODOS.
 
 ## Eng review (2026-11-07, short, target: this plan)

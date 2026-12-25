@@ -163,9 +163,9 @@
           "license": "dip"
         },
         "top_id": {
-          "meaning": "Im Protokoll geführte TOP-Kennung des Tagesordnungspunkts; wo das Protokoll Reden ohne Tagesordnungspunkt druckt, die Bezeichnung aus dem Inhaltsverzeichnis oder der geprüften Liste (docs/data-methods.md, „Begriffe und Zählgrenzen“).",
+          "meaning": "Im Protokoll geführte TOP-Kennung des Tagesordnungspunkts; wo das Protokoll Reden ohne Tagesordnungspunkt oder unter einem falschen druckt, die Bezeichnung aus dem Inhaltsverzeichnis oder der geprüften Liste (docs/data-methods.md, „Begriffe und Zählgrenzen“).",
           "unit": "Protokollbezeichnung des TOP als Text, z. B. 'Tagesordnungspunkt 32', 'Zusatzpunkt 16' oder 'Einzelplan 02'; nicht NULL, die Nummer kann fehlen ('Tagesordnungspunkt', 'Zur Geschäftsordnung').",
-          "source": "Plenarprotokoll-XML: TOP-Verweis aus Überschrift/Referenz.",
+          "source": "Plenarprotokoll-XML: TOP-Verweis aus Überschrift/Referenz; für Debatten, die die XML unter einem anderen Tagesordnungspunkt führt, scripts/reviewed_units.json (Art section).",
           "license": "dip"
         },
         "heading": {

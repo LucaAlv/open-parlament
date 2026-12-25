@@ -6129,7 +6129,8 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
     links the rule change added, those a heading the parser had missed added
-    (docs/source-errors.md, E23), those reviewed for sittings added later and
+    (docs/source-errors.md, E23), those a split section added (E24), those
+    reviewed for sittings added later and
     those reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
     printed = [entry for entry in entries if entry.source == VOTE_LINK_PRINTED_SOURCE]
@@ -6139,7 +6140,8 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
     added = sum(1 for entry in entries if entry.source == "plan vote-pr-c")
-    restored = [entry for entry in entries if entry.source == "source-errors E23"]
+    causes = (("source-errors E23", "die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken"),
+              ("source-errors E24", "Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt"))
     ruled = sum(by_pattern.values())
     patterns = ", ".join(f"{pattern} {count}" for pattern, count in sorted(by_pattern.items()))
     text = (f"Vor der Veröffentlichung wurden {len(sheet)} Verknüpfungen einer Stichprobe einzeln gegen Protokoll und DIP "
@@ -6152,11 +6154,13 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     if added:
         text += (f" Die Regeländerung band {added} Verknüpfungen neu, die nicht als Zeile in der Stichprobe standen; "
                  "jede wurde im Protokoll gelesen und ist als richtig geprüft.")
-    if restored:
-        restored_right = sum(1 for entry in restored if entry.verdict == "right")
-        links = "wurde 1 neue Verknüpfung" if len(restored) == 1 else f"wurden {len(restored)} neue Verknüpfungen"
-        text += (f" Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, {links} geprüft, "
-                 f"gelesen von einem KI-Agenten (Claude Opus): {restored_right} richtig, {len(restored) - restored_right} falsch.")
+    for source, change in causes:
+        made = [entry for entry in entries if entry.source == source]
+        if made:
+            made_right = sum(1 for entry in made if entry.verdict == "right")
+            links = "wurde 1 neue Verknüpfung" if len(made) == 1 else f"wurden {len(made)} neue Verknüpfungen"
+            text += (f" Als der Parser {change}, {links} geprüft, "
+                     f"gelesen von einem KI-Agenten (Claude Opus): {made_right} richtig, {len(made) - made_right} falsch.")
     if later:
         later_right = sum(1 for entry in later if entry.verdict == "right")
         text += (f" Für später hinzugekommene Sitzungen wurden {len(later)} Verknüpfungen ebenso geprüft, gelesen von einem "
@@ -13410,7 +13414,7 @@ def render_sources_page(
       <section class="panel">
         <h2>Wie die Seite sie nutzt</h2>
         <ul class="method-list">
-          <li><strong>Tagesordnungspunkte</strong><span>Aus der Tagesordnungspunkt-Struktur des Plenarprotokoll-XML gelesen. Die parlamentarische Gliederung bildet die Themen-Grenze.</span></li>
+          <li><strong>Tagesordnungspunkte</strong><span>Aus der Tagesordnungspunkt-Struktur des Plenarprotokoll-XML gelesen. Wo die XML eine Debatte unter einem anderen Tagesordnungspunkt führt, gelten der Aufruf der Sitzungsleitung und das Inhaltsverzeichnis des Protokolls; jede dieser Stellen ist einzeln geprüft. Die parlamentarische Gliederung bildet die Themen-Grenze.</span></li>
           <li><strong>Nur Sitzungen mit Dossier</strong><span>{pulse_html.esc(coverage_method_text(coverage))}</span></li>
           <li><strong>Was als Rede zählt</strong><span>Eine Rede ist ein Redebeitrag zu einem Tagesordnungspunkt. Kurzinterventionen, Erwiderungen, mündliche Erklärungen nach §§ 30 bis 32 der Geschäftsordnung sowie die Fragen und Antworten der Befragung der Bundesregierung und der Fragestunde zählen nicht als Reden, sondern als eigene Beiträge (Tabelle „contributions“ der Daten); die Eingangsberichte einer Befragung sind Reden. Ansprachen des Präsidiums oder von Gästen, etwa bei Gedenkstunden oder zur Eröffnung einer Wahlperiode, sind keine Reden und zählen für keine Fraktion. Sitzungsleitung zählt nie, auch wenn das Protokoll sie als eigene Rede druckt; ebenso wenig der Wahlvorschlag einer Fraktion, die Annahme einer Wahl, die Antwort auf einen Eid und eine Wortmeldung, die nur einen Antrag zur Geschäftsordnung stellt. Für Zeichenzahlen zählt nur der Text der Rede.</span></li>
           <li><strong>Meiste Reden</strong><span>Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. Beiträge, die keine Reden sind, gehen nicht ein.</span></li>

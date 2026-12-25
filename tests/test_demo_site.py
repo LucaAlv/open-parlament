@@ -543,6 +543,7 @@ class DemoSiteTests(unittest.TestCase):
             report["protocol"]["id"] = f"scale-{offset}"
             report["protocol"]["dokumentnummer"] = document_number
             report["protocol"]["titel"] = f"Skalierungsfixture {document_number}"
+            report["protocol"]["reviewed_digest"] = reviewed_units.sitting_digest(document_number)
             reports.append(report)
             protocol = copy.deepcopy(report["protocol"])
             protocol["wahlperiode"] = "21"

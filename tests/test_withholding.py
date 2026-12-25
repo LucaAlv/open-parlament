@@ -415,7 +415,7 @@ class ReviewedListTests(unittest.TestCase):
     def setUp(self):
         # The shipped list, not the empty one _support installs for synthetic XML.
         reviewed_units.use(None)
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
 
     # Value: protects=a listed unit is withheld with reason reviewed, even when it parses; fails_when=the list is ignored; why_new=new list; seam=reviewed
     def test_a_listed_rede_is_withheld(self):
@@ -879,7 +879,7 @@ class NestedTurnReadingTests(unittest.TestCase):
         self.assertEqual((protocol_cut.printed_reden(erased), dip.printed_kind_counts(erased)),
                          (protocol_cut.printed_reden(withheld), dip.printed_kind_counts(withheld)))
         # The file check wants a real Redner-ID (the synthetic XML's "R2-r" is none); it checks shape, not the unit.
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
         filed = {**erase, "redner_id": "11003790"}
         reviewed_units.use([filed])
         self.assertEqual(reviewed_units.for_sitting("18/7")[0]["turns"], turns)
@@ -951,7 +951,7 @@ class NestedTurnReadingTests(unittest.TestCase):
 class StoreTests(unittest.TestCase):
     def setUp(self):
         reviewed_units.use(None)
-        self.addCleanup(reviewed_units.use, [])
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
 
     def persisted(self, xml, reviewed=None, number="18/7"):
         tmp = tempfile.TemporaryDirectory()

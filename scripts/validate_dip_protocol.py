@@ -2340,7 +2340,7 @@ CHAIR_CALL = re.compile(r"(?:Liebe Kolleginnen und Kollegen, )?(?:ich rufe|wir k
 
 def split_sections(root: ET.Element, entries: list[dict[str, str]], sitting: str, created: set[str]) -> None:
     """Give each debate of a ``<tagesordnungspunkt>`` that holds several an item of its own
-    (docs/source-errors.md E23), by the sitting's ``section`` entries
+    (docs/source-errors.md E24), by the sitting's ``section`` entries
     (``scripts/reviewed_units.json``): 18/30 files the budget debates of three ministries and
     the EUFOR RCA debate under "Einzelplan 15".
 
@@ -4291,6 +4291,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             }
         )
 
+    bracket_split_remainders(agenda_items)
     unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries
                        | set(page_entries) - matched_pages)
     if unmatched:
@@ -4349,8 +4350,22 @@ def find_protocol(client: ApiClient, protocol_id: str | None, document_number: s
     return documents[0]
 
 
+def bracket_split_remainders(agenda_items: list[dict[str, Any]]) -> None:
+    """Give an item that ``split_sections`` left without a Rede (19/143: votes without debate, then the debate on
+    the next item) ``between_pages``: from the last page a Rede before it begins on to the first page of the debate
+    split off. ``overlaps`` reads it to match the DIP positions; ``page_range`` counts Reden only and stays empty."""
+    before = None
+    for item, following in zip(agenda_items, [*agenda_items[1:], {}]):
+        if item["page_range"]["start"] is None and following.get("top_source") == "section":
+            debate = following["page_range"]["start"]
+            item["between_pages"] = {"start": before or debate, "end": debate}
+        before = item["page_range"]["end"] or before
+
+
 def overlaps(top: dict[str, Any], position: dict[str, Any]) -> bool:
     page_range = top.get("page_range") or {}
+    if not page_range.get("start"):
+        page_range = top.get("between_pages") or {}
     start_ref = page_range.get("start")
     end_ref = page_range.get("end")
     if not start_ref or not end_ref:

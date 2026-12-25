@@ -43,7 +43,7 @@ class PrintedDrucksachenHostTests(unittest.TestCase):
                     self.assertEqual(dip.is_bundestag_document_url(href), derive.is_bundestag_xml_url(href))
                 self.assertEqual(any(doc["url"] == href for doc in kept), (not href) or derive.is_bundestag_xml_url(href))
         self.assertEqual(derive.printed_drucksachen(None), [])
-        self.assertIn("derive.printed_drucksachen", __import__("inspect").getsource(dip.enrich_with_api))
+        self.assertIn("derive.printed_drucksachen", __import__("inspect").getsource(dip.api_fields))
 
 
 class VoteAbweichlerTests(unittest.TestCase):

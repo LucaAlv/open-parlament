@@ -17,9 +17,11 @@ import reviewed_units  # noqa: E402
 
 # Synthetic test XML reuses real sitting numbers (18/1, 20/1, 21/1, ...), which
 # scripts/reviewed_units.json lists with real <rede> ids: an entry whose <rede> a
-# sitting lacks refuses it. So tests parse with an empty reviewed list, and a
-# test of a real listed sitting installs the shipped one (shipped_reviewed_units).
-reviewed_units.use([])
+# sitting lacks refuses it. So tests parse with no entry but those of the demo
+# sitting, whose fixture records their digest, and a test of a real listed
+# sitting installs the shipped list (shipped_reviewed_units).
+DEMO_ENTRIES = reviewed_units.load()["21/84"]
+reviewed_units.use(DEMO_ENTRIES)
 
 import reviewed_vote_links  # noqa: E402
 import validate_dip_protocol as dip  # noqa: E402
@@ -43,7 +45,7 @@ def shipped_reviewed_units():
     try:
         yield reviewed_units.load()
     finally:
-        reviewed_units.use([])
+        reviewed_units.use(DEMO_ENTRIES)
 
 
 def stamp_reviewed(report: dict) -> dict:
