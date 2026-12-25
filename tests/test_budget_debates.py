@@ -11,6 +11,7 @@ import unittest
 import _support
 import build_site
 import test_split_sections as split_sections
+import test_vote_links as vote_link_tests
 import validate_dip_protocol as dip
 import vote_links
 
@@ -68,6 +69,13 @@ class NumberedDebateTests(unittest.TestCase):
         ):
             with self.subTest(why):
                 self.assertEqual(matched(top, records), [])
+
+
+    def test_another_bill_beraten_over_the_same_pages_is_not_the_budget_for_the_day(self):
+        # 18/41: the debate on this bill ends on page 3571, the one DIP notes the Einzelpläne 01 to 03 on.
+        records = [noted("9", "Epl 09 - Bundesministerium für Wirtschaft", 100, 120), noted("day", "Rednerlisten s. Einzelpläne", 100, 180),
+                   split_sections.position("other", "Lebensversicherungsreformgesetz", 100, 180, vorgang_id="OTHER")]
+        self.assertEqual(matched(item("Einzelplan 09", 100, 119), records), ["9", "day"])
 
 
 class JointDebateTests(unittest.TestCase):
@@ -142,6 +150,18 @@ class VoteTests(unittest.TestCase):
         self.assertEqual(self.linked([item("Einzelplan 06", 2617, 2636), item("Tagesordnungspunkt I", 2657, 2657, LAW)], vote), ([1], "match"))
 
 
+    def test_a_vote_goes_to_the_item_that_dealt_with_the_bill_or_the_finanzplan_beside_the_debate(self):
+        debate = {"id": "6", "vorgang_id": "LAW", "titel": LAW, "budget_debate": True, "mitberaten": [{"id": "PLAN", "titel": PLAN}]}
+        reading = {"id": "3", "vorgang_id": "LAW", "titel": LAW, "mitberaten": [{"id": "PLAN", "titel": PLAN}]}
+        docs = [("21/500", "LAW"), ("21/501", "PLAN")]
+        items = [vote_link_tests.top(1, "Einzelplan 06", docs=docs, positions=[debate]),
+                 vote_link_tests.top(2, "Tagesordnungspunkt I", docs=docs, positions=[debate, reading])]
+        for number, _vorgang in docs:
+            with self.subTest(number):
+                (link,) = vote_links.top_links(items, [vote_link_tests.full_vote("1", "Zusatzantrag", number)]).values()
+                self.assertEqual(link.tops, {1: "drucksache_vorgang"})
+
+
 class OldReport(unittest.TestCase):
     """A report from before the rule, on the XML of 18/30 with its debates parted."""
     maxDiff = None
@@ -182,6 +202,15 @@ class ReplayTests(OldReport):
         self.assertEqual(others(self.report["agenda_items"]), others(before))
         self.assertEqual(self.report["validation_summary"]["tops_with_api_positions"], 3)
 
+    def test_a_debate_keeps_the_position_and_the_papers_it_held(self):
+        motion = split_sections.position("motion", "Entschließungsantrag zur Arbeitsmarktpolitik", 2535, 2560)
+        self.report["api_records"]["vorgangspositionen"].insert(3, motion)  # DIP lists it between "11" and "day"
+        (debate,) = [i for i in self.report["agenda_items"] if i["top_id"] == "Einzelplan 11"]
+        debate["api"]["positions"] = [dip.compact_position(motion)]
+        debate["api"]["linked_drucksachen"] = [{"vorgang_id": "LAW", "dokumentnummer": "18/699"}]
+        dip.reparse_report_xml(self.report, self.parsed, self.papers)
+        self.assertEqual(self.found()["Einzelplan 11"], (["11", "motion", "day"], ["18/699", "17/14301"]))
+
     def test_the_replay_gives_a_debate_what_an_online_build_gives_it(self):
         dip.reparse_report_xml(self.report, self.parsed, self.papers)
         replayed = {i["index"]: i["api"] for i in self.report["agenda_items"]}
@@ -214,6 +243,15 @@ class StaleReportTests(OldReport):
         self.assertNotIn("budget", build_site.stale_causes(self.report))
 
 
+    def test_a_report_whose_budget_positions_are_not_marked_is_stale(self):
+        """Without the mark ``vote_links`` reads the papers of the bill as those of the debate."""
+        dip.reparse_report_xml(self.report, self.parsed, self.papers)
+        for agenda_item in self.report["agenda_items"]:
+            for position in agenda_item["api"]["positions"]:
+                position.pop("budget_debate", None)
+        self.assertTrue(dip.lacks_budget_positions(self.report))
+
+
 class PapersOfTheBillTests(OldReport):
     """The DIP cache holds no Vorgang of the newest Wahlperiode (``dip_cache.DipCache.save``)."""
 
@@ -239,6 +277,13 @@ class PapersOfTheBillTests(OldReport):
     def test_the_newest_cached_sitting_that_holds_the_papers_gives_them(self):
         self.assertEqual(self.replay(self.sitting("2015-09-11", "18/1", "18/2"), self.sitting("2014-04-11", "18/1"),
                                      self.sitting("2015-11-27")), ["18/1", "18/2"])
+
+    def test_the_papers_of_the_finanzplan_come_from_the_other_sitting_too(self):
+        other = self.sitting("2015-09-11", "18/1")
+        other["report"]["api_records"]["vorgangspositionen"][0]["mitberaten"] = [{"id": "PLAN", "titel": PLAN, "vorgangstyp": "Bericht"}]
+        other["report"]["agenda_items"][0]["api"]["linked_drucksachen"] += [
+            {"vorgang_id": "PLAN", "dokumentnummer": "17/14301"}, {"vorgang_id": "UNRELATED", "dokumentnummer": "18/9"}]
+        self.assertEqual(self.replay(other), ["18/1", "17/14301"])
 
     def test_the_dip_cache_goes_before_another_sitting(self):
         self.assertEqual(self.replay(self.sitting("2015-09-11", "18/1"), cached=self.papers), ["18/700", "17/14301"])
