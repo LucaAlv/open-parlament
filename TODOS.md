@@ -2047,11 +2047,57 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 - **Demo builder and a malformed record.** `render_site` now loads the exclusion record itself. `scripts/build_demo_site.py` calls it without `coverage_exclusions_readable`, and `CoverageExclusionsError` is not in `PIPELINE_ERRORS`, so a malformed `data/coverage-exclusions.json` in a demo output directory ends in a traceback rather than the named error. The demo output holds no record today. Load the record once in the caller and pass it in, or catch the error in the demo builder (ship review of 2026-12-18).
 - **Subjects cut by `strip_heading_boilerplate`.** The rows name an item by its heading without the procedural opener. In 2,281 names it leaves a stub where the heading lists a second group of signatories („sowie der Abgeordneten …“, 10) or a Gesetz whose opener was printed as „… Gesetzes zur …“ (11), and a committee's tail („Beschlussempfehlung und Bericht des …“) stays on the end. A heading that opens with „4.“ or „4. a)“ keeps its whole procedure, because `_HEADING_ENUMERATION` does not know the dot: 45 names in 40 sittings, cut at 110 characters before the subject (19/98, 20/30). The Dossier's list of its Tagesordnungspunkte and the facts use the same function, so a better rule needs its own change.
 - **„Berichtigung“ as a heading.** The XML of 21/28 and 19/113 prints a correction note after the closing line, and the parser makes it the last item's heading (Einzelplan 30, 19 Reden; Tagesordnungspunkt 1, 15 Reden). Since 2026-12-25 the Sitzungen page names such an item by its label; the Dossier and the store still carry the wrong heading, and 23 more headings end with a stray „Berichtigung“ (20/8, 21/108), at least one with „Berichtigungen“ (21/110, Einzelplan 30). The parser should stop at the closing line (checklist review of step 5).
-- **A link with `?wahlperiode=` narrows the list late.** `site.js` is deferred, so a slow phone paints all 813 rows first (712 ms) and narrows them when the 814 KB are parsed (4.7 s at 200 KB/s with a 4x slower CPU). The old page ran its script before the first group. Taken on 2026-12-25 for the one shared script; a mark set in the head that hides the list until `site.js` ran would bring it back.
+- **A link with `?wahlperiode=` narrows the list late.** `site.js` is deferred, so a slow phone paints all 813 rows first (712 ms) and narrows them when the 846 KB are parsed (4.7 s at 200 KB/s with a 4x slower CPU). The old page ran its script before the first group. Taken on 2026-12-25 for the one shared script; a mark set in the head that hides the list until `site.js` ran would bring it back.
 - **A protocol date that is no real day** ends `sitzungen.page` with a `ValueError`; `index.html` prints „Sitzungsdatum nicht verfügbar“. All 813 stored dates are valid. `site_store.sittings` could give None for such a date, as `_exclusion_day` does.
 - **Outline contrast.** The light-mode button outline (#85878C) is 3.38:1 on `--paper` #f7f8fa. DESIGN.md gives slip-edge 3.59:1, on its own paper colour.
 
 **Why:** These came up in the landing review, so they are written down here.
+
+**Effort:** S each
+**Priority:** P3
+**Depends on:** None
+
+### What the six reviews of the render branches leave open (2026-12-26)
+
+**What:** One review per branch of steps 3, 5, 6 and 7 (`docs/plans/render-layer-and-order.md`). The correctness defects are fixed; these are left. None moves a figure of the converted pages unless it says so.
+
+Sitzungen:
+- **"N Tagesordnungspunkte" counts the parts of a resumed item.** 29 Sitzungen, 52 too many (20/12 prints 6). The Dossier's tile shows the same number, so the fix is one shared count; `derive._resumed_items_joined` already joins the parts. Predates the branches, moves figures.
+- **34 Sitzungen have a protocol the Bundestag cut short,** and their "N Reden" says nothing about it. The person pages have a note.
+- **"die neueste ist 21/119" can name a Sitzung that has not taken place,** because DIP lists them days ahead.
+- **Names that start mid-sentence:** "und SPD: Zu den Ergebnissen …" (21/50), "und BÜNDNIS 90/DIE GRÜNEN: …" (20/200), 18 with "zu der/dem …". 814 of 2,281 are cut at 110 characters.
+- **An "Aktuelle Stunde" is not named as one:** "Demokratie schützen (12)". The reviewer would add the word; the owner decides.
+- **"PDF" and "XML" as link texts,** 813 times; DESIGN.md wants a text that names the source. The noscript note says "alle Sitzungen" and means those with a Dossier.
+- **An unusable exclusion date reads "ohne Datum"** though the record gives one.
+
+Wochenübersicht and feed:
+- **`render_html.week_topic_rows` ranks each part of a resumed item for itself,** as "Meiste Reden" on the Sitzungen page did. For 21/19 to 21/21 it leaves out Tagesordnungspunkt 7 of 21/21 (6 + 9 = 15 Reden) and lists items with 13; for 20/10 to 20/12 all seven rows are parts of one item. Predates the branches, moves rows of `puls.html` and `feeds/week-radar.json`. `derive._resumed_items_joined` holds the rule.
+
+Store and build:
+- **An older DIP list can replace a newer one.** The store gets the list at the swap, `plenarprotokoll-catalog.json` only in `render_site`. If the export fails in between, `--offline --repersist` puts the old list back without a word. Write the file beside the exclusion record.
+- **A plain `--offline` run judges facts by that file and pages by the store,** and nothing compares the two, as `exclusion_record_gap` does for the exclusions.
+- **An edit by hand of an exclusion that the same run takes back** goes without a word, with the entry.
+- **`_HEADING_SUB_ITEM` knows no nested brackets:** "(Grundgesetz (GG), Artikel 91 b)" would still be cut, and a bracket never closed hides the next sub-item. No stored heading has either.
+- **"18/20", "18/020" and "18 / 20" are three sittings in the exclusion record,** although two docstrings say "however it is spelled".
+- **`site_store.sittings` reads every speech row** for `COUNT(s.id)`; `COUNT(s.agenda_item_id)` uses the index.
+- **`EXPORTER_SHA256` hashes `build_site.py` alone.** Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
+
+Person pages:
+- **Notes run too wide:** 175 characters on one line at 1280px (Thorsten Frei); DESIGN.md wants about 68. `max-width: var(--measure)` for `.note`.
+- **"Die Suche des Browsers findet jeden Namen"** may be untrue: 870 former members stand in a closed `<details>`. Not tried in Safari or Firefox.
+- **A Rede of exactly 240 characters** would lose its last word and get " …" (`abgeordnete.excerpt`). The store holds none.
+- **Votes within a Wahlperiode are not newest first** on 788 of 1,500 pages (773 when first noted). The first group is open now, so it shows.
+- **An empty list always says that no list of members was fetched,** whatever the reason.
+- **Words:** gap title "Nicht abgerufen" (DESIGN.md: "Nicht verfügbar"); "Alle Abgeordnete" should read "Alle Abgeordneten"; "Mandate und Zugehörigkeit" is a caption, no heading.
+
+Upkeep:
+- **`TODOS.md` still names old places** at about a dozen entries, for example the `:visited` rules (now `puls.py` and `render_html.py`), `dossier_href` (`render/common.py`) and the Dossier's inline scripts (`dossier.py`).
+- **Tests reach `resolve_today` and `dossier_href` through `build_site`;** two test names say `render_front_page`, one comment names `update_coverage_exclusions`, about 25 say `render_html` for the Dossier's renderer.
+- **No caller:** `render_html.summary_unavailable_message`, `session_summary_unavailable_message`, `build_site.SYNTHETIC_REDE_ID_RE`, `.open-button` in the CSS.
+- **`dev/komponenten.html`** lacks the Person line, `.excerpt`, `.gaps`, `.onward` and the parts of a Sitzung's row.
+- **The spacing rules `main > section > * + *`** reach every page. They change nothing on the converted ones; check them with each page that is converted next.
+
+**Why:** The reviewers' notes lie outside the repo, so what they left open is written down here.
 
 **Effort:** S each
 **Priority:** P3
