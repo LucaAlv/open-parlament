@@ -24,6 +24,7 @@ import derive
 import persist_store as pulse_store
 import politikfelder as pf
 import render_html as pulse_html
+from render.pages import dossier as dossier_page
 import validate_dip_protocol as dip
 from _support import FIXTURES
 from stable_ids import AgendaKey, agenda_occurrence_id
@@ -1760,7 +1761,7 @@ class RenderTests(unittest.TestCase):
     def test_the_dossier_shows_static_chips_and_none_for_an_untagged_top(self) -> None:
         report = self.report()
         before = copy.deepcopy(report)
-        markup = pulse_html.render_html(report, vorgang_cache=cache_of({"v1": vorgang("Gesundheit", "Recht")}))
+        markup = dossier_page.page(report, vorgang_cache=cache_of({"v1": vorgang("Gesundheit", "Recht")}))
         self.assertIn('<ul class="pf-tags" aria-label="Politikfelder"><li class="pf-tag">Gesundheit</li><li class="pf-tag">Justiz</li></ul>', markup)
         self.assertEqual(markup.count('class="pf-tags"'), 1)  # the Fragestunde TOP has no chip
         self.assertNotIn("untagged", markup)
@@ -1777,7 +1778,7 @@ class RenderTests(unittest.TestCase):
             self.assertNotIn("politikfeld", entry["report_path"].read_text(encoding="utf-8").lower())
 
     def test_no_cache_means_no_chips(self) -> None:
-        self.assertNotIn('class="pf-tags"', pulse_html.render_html(self.report()))
+        self.assertNotIn('class="pf-tags"', dossier_page.page(self.report()))
 
     def archive_rows(self, cache: dict[str, Any] | None):
         entry = {"report": self.report(), "page_path": Path("plenarprotokoll-20-999.html")}

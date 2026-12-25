@@ -1387,6 +1387,7 @@ class GateTests(unittest.TestCase):
 
 import render_html as pulse_html  # noqa: E402
 from render.pages import abgeordnete  # noqa: E402
+from render.pages import dossier as dossier_page  # noqa: E402
 
 
 class CutSentenceTests(unittest.TestCase):
@@ -1477,7 +1478,7 @@ class DossierNoteTests(unittest.TestCase):
     # Value: protects=the dossier's "Von DIP genannt, nicht gedruckt" list prints although its <details> is closed; fails_when=the print rule for .cut-list is missing; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=renderer; no_claim=the printed result, see run_bills_browser_check.mjs
     def test_the_cut_list_opts_into_printing_open(self):
         self.assertRegex(
-            pulse_html.render_html(dossier_report()),
+            dossier_page.page(dossier_report()),
             r"@media print \{[^@]*\.cut-list::details-content \{ content-visibility:visible; display:block; \}",
         )
 
@@ -1485,7 +1486,7 @@ class DossierNoteTests(unittest.TestCase):
     #   at that page and lists DIP's speakers without making them look like Reden; fails_when=a reader takes the
     #   dossier's Redeanteil or ranking for the whole sitting; why_new=step 7; seam=renderer
     def test_the_note_names_the_place_the_counts_the_pdf_page_and_dips_speakers(self):
-        html = pulse_html.render_html(dossier_report())
+        html = dossier_page.page(dossier_report())
         note = html[html.index('<section class="cut-gap"'):html.index("</section>", html.index('<section class="cut-gap"'))]
         self.assertIn("Protokolldatei endet vorzeitig", note)
         self.assertIn("endet nach der Rede auf Seite 103 B", note)
@@ -1501,7 +1502,7 @@ class DossierNoteTests(unittest.TestCase):
     # Value: protects=the link says "ab Seite" only where it opens at that page; fails_when=a cut without a page links the
     #   cover and promises a page; why_new=TODOS cut review item 12; seam=renderer
     def test_the_pdf_link_names_a_page_only_where_it_opens_there(self):
-        html = pulse_html.render_html(dossier_report({**CUT, "page": None, "quadrant": None}))
+        html = dossier_page.page(dossier_report({**CUT, "page": None, "quadrant": None}))
         self.assertIn('<a href="https://www.bundestag.de/pp.pdf">Vollständiges Protokoll als PDF ↗</a>', html)
         self.assertNotIn("Im PDF ab Seite", html)
 
@@ -1514,29 +1515,29 @@ class DossierNoteTests(unittest.TestCase):
             protocol = {"pdf_url": pdf, "xml_header": {"start_page": start_page}}
             for page, href in ((11593, pdf + "#P.11593"), ("11593", pdf + "#P.11593"), (None, pdf), (0, pdf), ("", pdf), ("S. 3", pdf), (-1, pdf)):
                 with self.subTest(start_page=start_page, page=page):
-                    self.assertEqual(pulse_html.pdf_page_href(protocol, page), href)
-        self.assertIsNone(pulse_html.pdf_page_href({"pdf_url": "javascript:alert(1)"}, 11593))
+                    self.assertEqual(dossier_page.pdf_page_href(protocol, page), href)
+        self.assertIsNone(dossier_page.pdf_page_href({"pdf_url": "javascript:alert(1)"}, 11593))
 
     def test_a_whole_sitting_has_no_note(self):
-        self.assertNotIn("<section class=\"cut-gap\"", pulse_html.render_html(dossier_report(None)))
+        self.assertNotIn("<section class=\"cut-gap\"", dossier_page.page(dossier_report(None)))
 
     def test_unindexed_and_dip_placed_cuts_say_so(self):
         unindexed = {**CUT, "entries": []}
         self.assertIn("DIP hat diese Sitzung noch nicht erfasst; wie viel fehlt, ist offen.",
-                      pulse_html.render_html(dossier_report(unindexed, aktivitaeten=())))
+                      dossier_page.page(dossier_report(unindexed, aktivitaeten=())))
         placed = {**CUT, "place_from": "dip"}
-        self.assertIn("endet nach der Rede auf Seite 103 B (Seite laut DIP)", pulse_html.render_html(dossier_report(placed)))
+        self.assertIn("endet nach der Rede auf Seite 103 B (Seite laut DIP)", dossier_page.page(dossier_report(placed)))
         no_quadrant = {**CUT, "quadrant": None}
-        self.assertIn("endet nach der Rede auf Seite 103.", pulse_html.render_html(dossier_report(no_quadrant)))
+        self.assertIn("endet nach der Rede auf Seite 103.", dossier_page.page(dossier_report(no_quadrant)))
 
     # Value: protects=a cut whose count is a floor says "mindestens" and why; fails_when=the dossier says "fehlen danach
     #   0 Reden" for a sitting DIP lists more Reden of; why_new=code review of steps 7-10, finding 2; seam=renderer
     def test_unplaced_dip_reden_make_the_count_a_floor(self):
-        html = pulse_html.render_html(dossier_report({**CUT, "unplaced_reden": 2}))
+        html = dossier_page.page(dossier_report({**CUT, "unplaced_reden": 2}))
         self.assertIn("Laut DIP fehlen danach mindestens 1 Rede und 1 zu Protokoll gegebene Rede; keine Zahl auf dieser Seite "
                       "enthält sie. 2 weitere Reden nennt DIP an der Stelle des Abbruchs, ohne dass sich sagen lässt, ob sie "
                       "davor oder danach liegen.", html)
-        self.assertNotIn("mindestens", pulse_html.render_html(dossier_report()))
+        self.assertNotIn("mindestens", dossier_page.page(dossier_report()))
 
 
 class PulsWeekSentenceTests(unittest.TestCase):
@@ -2602,7 +2603,7 @@ def write_browser_fixture(output: Path) -> None:
     item.update({"index": max(entry["index"] for entry in report["agenda_items"]) + 1, "top_id": "Zur Geschäftsordnung", "heading": ""})
     report["agenda_items"].append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(pulse_html.render_html(report), encoding="utf-8")
+    output.write_text(dossier_page.page(report), encoding="utf-8")
 
 
 if __name__ == "__main__":

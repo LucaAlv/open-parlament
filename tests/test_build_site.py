@@ -32,6 +32,7 @@ import weekly
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
 from render.pages import abgeordnete, sitzungen
+from render.pages import dossier as dossier_page
 import protocol_cut
 import vote_links
 from site_store import Listed
@@ -3047,7 +3048,7 @@ class LegacyVoteShapeTests(unittest.TestCase):
             ("has no id", {"votes": [{"id": " "}]}),
         ):
             with self.subTest(votes=votes), self.assertRaisesRegex(ValueError, reason):
-                pulse_html.render_html({"protocol": {}, "agenda_items": [{"index": 1, **votes}]})
+                dossier_page.page({"protocol": {}, "agenda_items": [{"index": 1, **votes}]})
 
     # Value: protects=a build stopped by a stale cached report ends with an ERROR line naming the file and a fix that works (move it out, then update online), not a traceback; fails_when=a lenient call site lets CachedReportError escape main, or the message points back to the online update that just failed; why_new=the load refusal was tested, its call sites in main were not; seam=none; no_claim=the online entry point (same handler, needs a DIP client)
     def test_a_build_stopped_by_a_stale_report_names_the_file_and_the_fix(self) -> None:
@@ -3531,7 +3532,7 @@ class VotesArchiveTests(unittest.TestCase):
         other["xml_drucksachen"] = [{"dokumentnummer": "20/123"}]  # shared with the vote: vote_links places it here too
         report["sitting_votes"] = [{**voted["votes"][0], "id": 99, "title": "Ohne TOP", "document_numbers": []}]
         rows = _site_store_fixture.archive_rows([{"report": report, "page_path": Path("plenarprotokoll-x.html")}])
-        page = pulse_html.render_html(report)
+        page = dossier_page.page(report)
         self.assertEqual(len(rows), 2)
         for row in rows:
             fragment = row["href"].split("#", 1)[1]

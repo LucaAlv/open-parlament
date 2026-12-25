@@ -10,6 +10,7 @@ import _support
 from _support import split_media_screen
 from _page import Page
 import render_html as pulse_html
+from render.pages import dossier as dossier_page
 import validate_dip_protocol as dip
 
 
@@ -33,7 +34,7 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(index=index):
                 report = copy.deepcopy(self.report)
                 report["agenda_items"][0]["index"] = index
-                page = Page(pulse_html.render_html(report))
+                page = Page(dossier_page.page(report))
                 targets = {card.attrs["id"] for card in page.select(".top-card")}
                 links = [row.attrs["href"][1:] for row in page.select(".attention-row")]
                 self.assertTrue(links)
@@ -42,7 +43,7 @@ class DossierLayoutTests(unittest.TestCase):
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["index"] = '1"&<>'
         with self.assertRaises(ValueError):
-            pulse_html.render_html(report)
+            dossier_page.page(report)
 
     # Value: protects=the page render refuses a repeated card key, not only the helper; fails_when=render_html stops calling refuse_repeated_card_keys; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
     def test_a_protocol_whose_beitraege_share_a_card_key_does_not_render(self) -> None:
@@ -51,18 +52,18 @@ class DossierLayoutTests(unittest.TestCase):
         report["agenda_items"][0]["xml_contributions"] = [{**beitrag, "rede_id": "R 1"}]
         report["xml_contributions"] = [{**beitrag, "rede_id": " R\xa01"}]
         with self.assertRaisesRegex(ValueError, rf"{re.escape(str(report['protocol']['id']))}.*'R 1'"):
-            pulse_html.render_html(report)
+            dossier_page.page(report)
 
     def test_protocol_dev_dump_follows_content_and_is_opt_in(self) -> None:
-        normal = pulse_html.render_html(self.report)
+        normal = dossier_page.page(self.report)
         self.assertNotIn('class="api-overview dev-only"', normal)
-        dev = pulse_html.render_html(self.report, include_dev_view=True)
+        dev = dossier_page.page(self.report, include_dev_view=True)
         self.assertGreater(dev.index('class="api-overview dev-only"'), dev.index('</main>'))
         self.assertLess(dev.index('class="dev-only dev-top-details"'), dev.index('</main>'))
         self.assertIn('class="api-overview dev-only"', dev)
 
     def test_documents_are_metadata_before_metrics_and_speakers_are_full_width(self) -> None:
-        card = self._top_card(pulse_html.render_html(self.report))
+        card = self._top_card(dossier_page.page(self.report))
 
         self.assertLess(card.index('class="top-documents"'), card.index('class="top-bars"'))
         self.assertLess(card.index('class="top-bars"'), card.index('class="speaker-section"'))
@@ -76,7 +77,7 @@ class DossierLayoutTests(unittest.TestCase):
             r'class="detail-grid"[^>]*>\s*<section>\s*<h3>Rednerinnen und Redner</h3>',
         )
         self.assertNotIn("dev-only", card)
-        dev_card = self._top_card(pulse_html.render_html(self.report, include_dev_view=True))
+        dev_card = self._top_card(dossier_page.page(self.report, include_dev_view=True))
         self.assertRegex(dev_card, r'<section class="dev-only dev-top-details">[\s\S]*?class="detail-grid"')
 
     def test_documents_metadata_is_omitted_when_top_has_no_documents(self) -> None:
@@ -84,7 +85,7 @@ class DossierLayoutTests(unittest.TestCase):
         report["agenda_items"][0]["xml_drucksachen"] = []
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
 
-        card = self._top_card(pulse_html.render_html(report))
+        card = self._top_card(dossier_page.page(report))
 
         self.assertNotIn('class="top-documents"', card)
         self.assertNotIn("XML Drucksachen", card)
@@ -98,7 +99,7 @@ class DossierLayoutTests(unittest.TestCase):
         ]
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
 
-        card = self._top_card(pulse_html.render_html(report))
+        card = self._top_card(dossier_page.page(report))
 
         self.assertIn('class="doc-link" href="https://www.bundestag.de/20-123.pdf"', card)
         self.assertIn('<span class="doc-link muted">20/456</span>', card)
@@ -119,7 +120,7 @@ class DossierLayoutTests(unittest.TestCase):
         second["xml_drucksachen"] = [{"dokumentnummer": "20/456", "url": "https://www.bundestag.de/20-456.pdf"}]
         second["api"]["linked_drucksachen"] = [{"dokumentnummer": "20/999", "url": None}]
         report["agenda_items"] = [first, second]
-        markup = pulse_html.render_html(report)
+        markup = dossier_page.page(report)
         card = self._top_card(markup)
         self.assertIn('class="top-documents"', card)
         self.assertEqual(card.count(">20/456<"), 1)
@@ -128,7 +129,7 @@ class DossierLayoutTests(unittest.TestCase):
         self.assertIn(">BR-Drs. 123/23</a>", card)
         # 20/456 (both TOPs), 20/789, BR 123/23, 20/999: four documents, whatever the XML count says.
         report["validation_summary"] = {**(report.get("validation_summary") or {}), "xml_drucksache_count": 0}
-        markup = pulse_html.render_html(report)
+        markup = dossier_page.page(report)
         self.assertIn('<div class="metric"><span>Drucksachen</span><strong>4</strong></div>', markup)
         self.assertEqual(
             [(key, label) for key, label, _href in pulse_html.top_documents(second)],
@@ -150,13 +151,13 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(value=value):
                 report = copy.deepcopy(self.report)
                 report["protocol"] = {**report["protocol"], "verteildatum": value}
-                markup = pulse_html.render_html(report)
+                markup = dossier_page.page(report)
                 self.assertEqual("verteilt am" in markup, expected)
                 self.assertEqual(pulse_html.distributed_phrase(report["protocol"]),
                                  " · verteilt am 2026-06-15" if expected else "")
 
     def test_layout_css_wraps_document_links_and_speaker_names(self) -> None:
-        markup = pulse_html.render_html(self.report)
+        markup = dossier_page.page(self.report)
 
         self.assertRegex(markup, r'\.top-document-links\s*\{[^}]*flex-wrap:wrap;')
         self.assertRegex(
@@ -177,7 +178,7 @@ class DossierLayoutTests(unittest.TestCase):
         # VOTE_RESULT_BADGE_CSS is interpolated into render_html's own <style>
         # block (shared with votes/index.html via the same constant); pin that
         # the dossier page actually carries it, not only the archive page.
-        markup = pulse_html.render_html(self.report)
+        markup = dossier_page.page(self.report)
         self.assertIn(".vote-result-accepted { background:#0f766e; }", markup)
         self.assertIn(".vote-result-rejected { background:#b91c1c; }", markup)
         self.assertIn(".vote-no-result { margin-left:8px;", markup)
@@ -185,14 +186,14 @@ class DossierLayoutTests(unittest.TestCase):
     def test_every_pill_colour_class_has_a_background_rule(self) -> None:
         # .vote-pill sets white text and no background, so a colour class
         # without a rule renders an invisible pill (the "geteilt" tie did).
-        markup = pulse_html.render_html(self.report)
+        markup = dossier_page.page(self.report)
         for key in ("yes", "no", "abstain", "absent", "split"):
             self.assertRegex(markup, rf"\.vote-{key} \{{ background:#[0-9a-f]{{6}}; \}}")
 
     def test_dark_mode_keeps_vote_gap_lines_muted(self) -> None:
         # The dark theme forces every <p> to --ink; these muted vote lines must
         # be listed in the later --muted override or they lose their dimming.
-        markup = pulse_html.render_html(self.report)
+        markup = dossier_page.page(self.report)
         muted_block = re.search(r':root\[data-theme="dark"\] :is\(\s*\.muted,.*?\)\s*\{', markup, re.S).group(0)
         for selector in (".vote-context-head", ".vote-context-gap", ".vote-abweichler-none"):
             self.assertIn(selector, muted_block)
@@ -201,7 +202,7 @@ class DossierLayoutTests(unittest.TestCase):
         # Same relative-path depth as its neighbours (dossiers live one level
         # down, under protocols/) and the same position overview.html uses
         # for this link: right before Quellen.
-        markup = pulse_html.render_html(self.report, database_page_href="../database.html")
+        markup = dossier_page.page(self.report, database_page_href="../database.html")
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
 
         self.assertIn('<a href="../database.html">Daten</a>', footer)
@@ -211,7 +212,7 @@ class DossierLayoutTests(unittest.TestCase):
     def test_footer_omits_daten_when_the_build_has_no_data(self) -> None:
         # Like every other page's Daten link: no href, no link, and no doubled
         # separator where it would have been.
-        markup = pulse_html.render_html(self.report)
+        markup = dossier_page.page(self.report)
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
 
         self.assertNotIn("database.html", footer)
@@ -278,7 +279,7 @@ class AttentionRankingTests(unittest.TestCase):
 
     @classmethod
     def _render(cls, items: list[dict]) -> str:
-        return pulse_html.render_html(
+        return dossier_page.page(
             {
                 "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
                 "validation_summary": {},
@@ -395,7 +396,7 @@ class AttentionRankingTests(unittest.TestCase):
                     self.assertTrue(row.startswith(f'<span class="row-title">{title}</span>'), row)
 
     def test_collapse_is_rendered_server_side_above_the_preview_size(self) -> None:
-        preview = pulse_html.ATTENTION_PREVIEW_ROWS
+        preview = dossier_page.ATTENTION_PREVIEW_ROWS
 
         at_limit = self._aside(self._render([self._item(i, 3) for i in range(1, preview + 1)]))
         self.assertNotRegex(at_limit, r'<aside[^>]*data-collapsed')
@@ -456,8 +457,8 @@ class AttentionRankingTests(unittest.TestCase):
 
     def test_collapse_rules_live_only_in_screen_media_blocks(self) -> None:
         css = self._page_css(self._render([self._item(1, 1)]))
-        desktop_rule = "nth-child(n+%d)" % (pulse_html.ATTENTION_PREVIEW_ROWS + 1)
-        phone_rule = "nth-child(n+%d)" % (pulse_html.ATTENTION_PREVIEW_ROWS_PHONE + 1)
+        desktop_rule = "nth-child(n+%d)" % (dossier_page.ATTENTION_PREVIEW_ROWS + 1)
+        phone_rule = "nth-child(n+%d)" % (dossier_page.ATTENTION_PREVIEW_ROWS_PHONE + 1)
 
         self.assertEqual(css.count(desktop_rule), 1)
         self.assertEqual(css.count(phone_rule), 1)
@@ -534,7 +535,7 @@ class AttentionRankingTests(unittest.TestCase):
         # The script ships on every dossier, including the empty states that
         # render no #attention-list and no toggle; it must return before it
         # touches either.
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         probe = 'document.getElementById("aufmerksamkeitsrang")'
 
         self.assertIn("if (!toggle) return;", script)
@@ -635,7 +636,7 @@ class AttentionRankingTests(unittest.TestCase):
         # ranking_collapsed guards on total_speeches too: seven silent TOPs are
         # more than the preview size, yet nothing must be hidden or toggleable.
         silent = self._aside(
-            self._render([self._item(i, 0, ()) for i in range(1, pulse_html.ATTENTION_PREVIEW_ROWS + 3)])
+            self._render([self._item(i, 0, ()) for i in range(1, dossier_page.ATTENTION_PREVIEW_ROWS + 3)])
         )
 
         self.assertNotRegex(silent, r'<aside[^>]*data-collapsed')
@@ -645,7 +646,7 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertNotIn('class="back-to-rank"', self._render([self._item(i, 0, ()) for i in range(1, 4)]))
 
     def test_missing_agenda_items_key_renders_the_empty_state(self) -> None:
-        markup = pulse_html.render_html({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
+        markup = dossier_page.page({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
         aside = self._aside(markup)
 
         self.assertRegex(aside, r'<aside[^>]*id="aufmerksamkeitsrang"')
@@ -670,15 +671,15 @@ class AttentionRankingTests(unittest.TestCase):
         # smaller one to have any effect. Below the desktop threshold nothing
         # collapses at all - ATTENTION_PREVIEW_ROWS_PHONE + 1 TOPs are shown in
         # full on a phone too.
-        self.assertGreater(pulse_html.ATTENTION_PREVIEW_ROWS_PHONE, 0)
-        self.assertLessEqual(pulse_html.ATTENTION_PREVIEW_ROWS_PHONE, pulse_html.ATTENTION_PREVIEW_ROWS)
+        self.assertGreater(dossier_page.ATTENTION_PREVIEW_ROWS_PHONE, 0)
+        self.assertLessEqual(dossier_page.ATTENTION_PREVIEW_ROWS_PHONE, dossier_page.ATTENTION_PREVIEW_ROWS)
 
         between = self._aside(
-            self._render([self._item(i, 2) for i in range(1, pulse_html.ATTENTION_PREVIEW_ROWS_PHONE + 2)])
+            self._render([self._item(i, 2) for i in range(1, dossier_page.ATTENTION_PREVIEW_ROWS_PHONE + 2)])
         )
         self.assertNotRegex(between, r'<aside[^>]*data-collapsed')
         self.assertNotIn('<button class="attention-toggle"', between)
-        self.assertEqual(between.count('class="attention-row"'), pulse_html.ATTENTION_PREVIEW_ROWS_PHONE + 1)
+        self.assertEqual(between.count('class="attention-row"'), dossier_page.ATTENTION_PREVIEW_ROWS_PHONE + 1)
 
     def test_runtime_script_is_emitted_once_after_the_aside(self) -> None:
         markup = self._render([self._item(i, 2) for i in range(1, 8)])
@@ -698,7 +699,7 @@ class AttentionRankingTests(unittest.TestCase):
         markup = self._render([self._item(i, 2) for i in range(1, 8)])
         aside = self._aside(markup)
         css = self._page_css(markup)
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
 
         # The state contract: server renders data-collapsed="true" and
         # aria-expanded="false"; the first click must expand, the second
@@ -754,7 +755,7 @@ class AttentionRankingTests(unittest.TestCase):
         for absent in ("margin-top:-", "opacity:", "transition:"):
             self.assertNotIn(absent, fade)
         self.assertNotIn("data-more", css)
-        self.assertNotIn("dataset.more", pulse_html.attention_runtime_script())
+        self.assertNotIn("dataset.more", dossier_page.attention_runtime_script())
         self.assertIn(".ranking-head .legend { font-size:12px; color:var(--muted); }", css)
 
     def test_narrow_tracks_shrink_below_long_compound_words(self) -> None:
@@ -784,7 +785,7 @@ class AttentionRankingTests(unittest.TestCase):
         anchor = pulse_html.speech_anchor(item, item["xml_speakers"][0], 0)
         self.assertEqual(anchor, "speech-1-ID-7")
         self.assertIn(f'<details class="speech-card" id="{anchor}">', markup)
-        script = pulse_html.speech_hash_runtime_script()
+        script = dossier_page.speech_hash_runtime_script()
         self.assertEqual(markup.count(script), 1)
         self.assertIn("matches('details.speech-card')", script)
         self.assertIn("addEventListener('hashchange', revealSpeech)", script)
@@ -1123,7 +1124,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
 
     @classmethod
     def _render(cls, count: int = 3) -> str:
-        return pulse_html.render_html(
+        return dossier_page.page(
             {
                 "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
                 "validation_summary": {},
@@ -1132,7 +1133,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
         )
 
     def test_script_is_guarded_when_intersection_observer_or_list_are_missing(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         guard = 'if (!list || typeof IntersectionObserver !== "function") return;'
         self.assertIn(guard, script)
         self.assertLess(script.index(guard), script.index("new IntersectionObserver"))
@@ -1156,9 +1157,9 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # print, irrelevant to matchMedia while reading on screen); the script
         # must stop observing at the same width/height so it never marks a row
         # "current" in a layout with no sticky rail to show it on.
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         css = AttentionRankingTests._page_css(self._render())
-        query = pulse_html.ATTENTION_STATIC_LAYOUT_QUERY
+        query = dossier_page.ATTENTION_STATIC_LAYOUT_QUERY
         self.assertEqual(query, "(max-width: 1120px), (max-height: 480px)")
         self.assertIn(f'window.matchMedia("{query}")', script)
         self.assertNotIn("__STATIC_LAYOUT_QUERY__", script)
@@ -1166,7 +1167,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
         self.assertIn("aside { position:static; max-height:none; }", uncap)
 
     def test_reveal_scrolls_only_the_list_never_the_page(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         observer_part = script.split('document.getElementById("attention-list")', 1)[1]
         self.assertIn("list.scrollBy({", script)
         self.assertNotIn(".scrollIntoView(", observer_part)
@@ -1181,12 +1182,12 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # live in a browser check; the fix is to observe the full viewport
         # (no rootMargin option at all) and let pickCurrent's own rule decide
         # "nearest the top" from live geometry instead.
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         self.assertIn("new IntersectionObserver(onIntersect);", script)
         self.assertNotIn("rootMargin:", script)
 
     def test_pick_current_prefers_a_reached_card_over_one_still_descending(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         for identifier in (
             "if (!reached || top > reached.top) reached = { card, top };",
             "} else if (!pending || top < pending.top) {",
@@ -1209,26 +1210,26 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # The script tag is emitted right after the aside, before <main> -
         # the .top-card elements this half queries do not exist yet at that
         # point in parsing, so this half must wait for DOMContentLoaded.
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         deferred = script.index('document.addEventListener("DOMContentLoaded", () => {')
         list_lookup = script.index('document.getElementById("attention-list")')
         self.assertLess(deferred, list_lookup)
 
     def test_cards_guard_precedes_media_query_setup(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         guard = script.index("if (!cards.length) return;")
         media = script.index("window.matchMedia(")
         self.assertLess(guard, media)
 
     def test_set_current_toggles_the_same_attribute_the_css_keys_on(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         self.assertIn('row.setAttribute("aria-current", "true");', script)
         self.assertIn('previous.removeAttribute("aria-current");', script)
         css = AttentionRankingTests._page_css(self._render())
         self.assertIn('.attention-row[aria-current="true"]', css)
 
     def test_stop_disconnects_and_clears_current_and_start_is_idempotent(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         stop_body = script[script.index("const stop = () => {"):script.index("const sync")]
         for identifier in ("observer.disconnect();", "observer = null;", "inView.clear();", "setCurrent(null);"):
             with self.subTest(identifier=identifier):
@@ -1239,7 +1240,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
     def test_end_of_page_lets_the_lowest_visible_card_win(self) -> None:
         # A final card shorter than the viewport never reaches reachedLine,
         # so at the page end the lowest visible card must beat "reached".
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         body = script[script.index("const pickCurrent = () => {"):script.index("const onViewportChange")]
         self.assertIn("if (!lowest || top > lowest.top) lowest = { card, top };", body)
         # Gated on the page scrolling at all: a dossier that fits one screen
@@ -1251,7 +1252,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
         self.assertLess(body.index("const atBottom"), body.index("const winner = (atBottom && lowest) || reached || pending;"))
 
     def test_scroll_and_resize_recheck_is_frame_throttled_and_torn_down(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         handler = script[script.index("const onViewportChange = () => {"):script.index("const onResize")]
         self.assertIn("if (scrollFrame) return;", handler)
         self.assertIn("window.requestAnimationFrame(", handler)
@@ -1273,7 +1274,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # matchMedia's modern addEventListener is not on every engine this
         # markup might reach; addListener is the deprecated but still-needed
         # fallback for the same "change" notification.
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         self.assertIn("const sync = () => { if (staticLayout.matches) stop(); else start(); };", script)
         self.assertIn('staticLayout.addEventListener("change", sync);', script)
         self.assertIn("staticLayout.addListener(sync);", script)
@@ -1282,7 +1283,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # A tall card can sit in `inView` across many scroll frames with no
         # new intersection event, so pickCurrent must re-measure live rather
         # than trust entry.boundingClientRect from whenever it last fired.
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         self.assertIn("card.getBoundingClientRect().top;", script)
         self.assertNotIn("entry.boundingClientRect", script)
 
@@ -1290,7 +1291,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
         # A sidebar click parks the target card scroll-margin-top below the
         # viewport edge; with a literal 0 it only counted as "reached" because
         # the grid gap (16px) happened to exceed that margin (14px).
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         self.assertIn("reachedLine = parseFloat(window.getComputedStyle(cards[0]).scrollMarginTop) || 0;", script)
         self.assertIn("if (top <= reachedLine) {", script)
         self.assertNotIn("top <= 0", script)
@@ -1305,18 +1306,18 @@ class CurrentTopHighlightTests(unittest.TestCase):
         card_ids = re.findall(r'<article class="top-card" id="([^"]+)"', markup)
         self.assertEqual(len(hrefs), 4)
         self.assertEqual(sorted(hrefs), sorted(card_ids))
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         self.assertIn('const id = (row.getAttribute("href") || "").slice(1);', script)
         self.assertIn("if (id) rows.set(id, row);", script)
         self.assertIn('.filter((card) => rows.has(card.id));', script)
 
     def test_set_current_is_a_no_op_for_the_row_already_current(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         body = script.split("const setCurrent = (id) => {", 1)[1]
         self.assertLess(body.index("if (id === current) return;"), body.index('removeAttribute("aria-current")'))
 
     def test_intersections_update_the_visible_set_before_picking(self) -> None:
-        script = pulse_html.attention_runtime_script()
+        script = dossier_page.attention_runtime_script()
         body = script.split("const onIntersect = (entries) => {", 1)[1]
         added = body.index("if (entry.isIntersecting) inView.add(entry.target.id);")
         removed = body.index("else inView.delete(entry.target.id);")
@@ -1392,9 +1393,9 @@ class WeekRadarHelperTests(unittest.TestCase):
         nothing = {"index": 2, "heading": "Aktuelle Stunde"}
         self.assertIn(
             "Keine Reden; weitere Beiträge siehe oben",
-            pulse_html.render_speech_details(only_questions, pulse_html.item_stats(only_questions)),
+            dossier_page.render_speech_details(only_questions, pulse_html.item_stats(only_questions)),
         )
-        markup = pulse_html.render_speech_details(nothing, pulse_html.item_stats(nothing))
+        markup = dossier_page.render_speech_details(nothing, pulse_html.item_stats(nothing))
         self.assertIn("Keine Reden im XML", markup)
         self.assertNotIn("siehe Beiträge", markup)
 
@@ -1407,7 +1408,7 @@ class WeekRadarHelperTests(unittest.TestCase):
             with self.subTest(record=sorted(record)):
                 item = {"index": 1, "heading": "Aktuelle Stunde",
                         "xml_speakers": [{"rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"}, **record}]}
-                markup = pulse_html.render_speech_details(item, pulse_html.item_stats(item))
+                markup = dossier_page.render_speech_details(item, pulse_html.item_stats(item))
                 self.assertIn("Dieser Bericht enthält keinen Redetext.", markup)
                 self.assertNotIn("Absatz.", markup)
 
@@ -1417,7 +1418,7 @@ class WeekRadarHelperTests(unittest.TestCase):
         item = {"index": 1, "xml_contributions": [
             {"kind": "befragung_frage", "rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"},
              "text": "Erster Absatz.\nZweiter Absatz.", "snippet": "Erster Absatz."}]}
-        markup = pulse_html.render_contribution_details(item, {"id": "1"}, None)
+        markup = dossier_page.render_contribution_details(item, {"id": "1"}, None)
         self.assertIn('<details class="speech-card"', markup)
         self.assertNotIn("Absatz.", markup)
 
@@ -1436,17 +1437,17 @@ class WeekRadarHelperTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 with self.assertRaisesRegex(ValueError, r"18/7.*'R ?1'"):
-                    pulse_html.refuse_repeated_card_keys(bad, bad["protocol"])
+                    dossier_page.refuse_repeated_card_keys(bad, bad["protocol"])
         fine = report([contribution("R1", 1), contribution("R2", 2)], [contribution("R3", 1)], sitting=[contribution("R4", 1)])
-        pulse_html.refuse_repeated_card_keys(fine, fine["protocol"])
+        dossier_page.refuse_repeated_card_keys(fine, fine["protocol"])
 
     def test_a_top_says_what_was_said_there_that_is_no_rede(self) -> None:
         item = {"xml_contributions": [{"kind": "befragung_frage"}] * 2 + [{"kind": "befragung_antwort"}]}
-        markup = pulse_html.render_top_contributions(item)
+        markup = dossier_page.render_top_contributions(item)
         self.assertIn("Weitere Beiträge, keine Reden und nicht mitgezählt: ", markup)
         self.assertIn("2 Fragen in der Befragung der Bundesregierung, 1 Antwort in der Befragung der Bundesregierung.", markup)
-        self.assertEqual(pulse_html.render_top_contributions({}), "")
-        self.assertEqual(pulse_html.render_top_contributions({"xml_contributions": []}), "")
+        self.assertEqual(dossier_page.render_top_contributions({}), "")
+        self.assertEqual(dossier_page.render_top_contributions({"xml_contributions": []}), "")
 
     def test_format_question_counts_leaves_out_zeros(self) -> None:
         counts = {"befragung_frage": 61, "befragung_antwort": 60}
@@ -1820,8 +1821,8 @@ class DossierSourceLinkTests(unittest.TestCase):
         self.assertEqual(links.count("<a "), 1)
         # A TOP whose only reference is such a fragment has no Drucksachen section.
         only_foreign = {"xml_drucksachen": [item["xml_drucksachen"][1]]}
-        self.assertEqual(pulse_html.render_top_documents(only_foreign), "")
-        self.assertIn("<h3>Drucksachen</h3>", pulse_html.render_top_documents(item))
+        self.assertEqual(dossier_page.render_top_documents(only_foreign), "")
+        self.assertIn("<h3>Drucksachen</h3>", dossier_page.render_top_documents(item))
 
     def test_dev_details_pdf_source_links_only_to_http(self) -> None:
         def details(url: str) -> str:

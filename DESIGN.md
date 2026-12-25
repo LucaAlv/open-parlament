@@ -497,7 +497,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
 | Text page | `.lead`, `.contents`, `.text`, `.basis`, `.product` | ground | `body`, `heading-2`, `note`, `reference`, `--target`, `--s3`, `--s5`, the measure | See Long text pages. `.product` keeps the site's name on one line in a sentence |
 | Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, the measure | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
-| Tagesordnungspunkt wording | `.top-parts`, `.top-part`, `.top-marker`, `.top-subject` | the card's `--panel` | `body`, 600 for the subject, `--s4`, `--s1`, 68ch | In today's dossier renderer (`render_html.py`), not in `site.css` yet |
+| Tagesordnungspunkt wording | `.top-parts`, `.top-part`, `.top-marker`, `.top-subject` | the card's `--panel` | `body`, 600 for the subject, `--s4`, `--s1`, 68ch | In today's dossier renderer (`scripts/render/pages/dossier.py`), not in `site.css` yet |
 | Small multiples | `.panels`, `.panel` | ground | 2px `--c`, 1px `--ghost` | **Not built yet.** 3 columns, 2 from 761 to 1000px, 1 up to 760px |
 | Fraktion bar | `.fbar` | either | 4px by 0.78em, `--c` | Always beside the name |
 

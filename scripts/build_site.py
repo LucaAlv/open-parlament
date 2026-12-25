@@ -41,7 +41,7 @@
 #   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
-#   protocols/*.html     ``render_html``   per-sitting dossier (own module)
+#   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
 #   abgeordnete/index.html   ``render/pages/abgeordnete.py``   MP roster with filters
@@ -151,6 +151,7 @@ from render import static as render_static
 from render.markup import href as render_href
 from render.common import protocol_wahlperiode, slugify_document_number
 from render.pages import abgeordnete, bundestag, datenschutz, home, impressum, sitzungen, votes_archive
+from render.pages import dossier as dossier_page
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -1508,7 +1509,7 @@ def report_paths(output_dir: Path, document_number: str) -> tuple[Path, Path, st
 
 
 # Persist one dossier: the JSON report plus its HTML page. The page itself is
-# rendered by the sibling module render_html; mp_lookup lets speaker
+# rendered by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
 def write_report_files(
     report: dict[str, Any],
@@ -1524,7 +1525,7 @@ def write_report_files(
     protocol = report.get("protocol") or {}
     document_number = normalized_document_number(protocol.get("dokumentnummer"))
     report_path, page_path, slug = report_paths(output_dir, document_number)
-    rendered = pulse_html.render_html(
+    rendered = dossier_page.page(
         report, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
         vorgang_cache=vorgang_cache,
@@ -2868,7 +2869,7 @@ def validate_cached_kinds(entries: list[dict[str, Any]]) -> None:
                  for c in item.get("xml_contributions") or []]
         kinds += [m.get("kind") for m in (report.get("validation_summary") or {}).get("contribution_dip_mismatches") or []]
         # The Dossier prints every erased Beitrag under „Auf Verlangen entfernt“
-        # (render_html.render_withheld_contributions), sorted by sequence and
+        # (dossier.render_withheld_contributions), sorted by sequence and
         # anchored by rede_id: refuse a row it would fail on, or that was not erased.
         for item in [report, *(report.get("agenda_items") or [])]:
             for row in item.get("xml_withheld_contributions") or []:

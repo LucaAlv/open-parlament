@@ -28,7 +28,8 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- validate_dip_protocol.py
     |-- speech_kinds.py
     |-- protocol_text.py             # how the parser reads Protokoll XML text: whitespace rule, paragraph join, page anchors left out
-    |-- render_html.py
+    |-- render_dossier.py            # one validation JSON to its Dossier, outside a build
+    |-- render_html.py               # helpers the pages share
     |-- persist_store.py   # library; run as a script it refuses
     |-- person_registry.py
     |-- stable_ids.py
@@ -84,7 +85,7 @@ scripts/abgeordnetenwatch.py
   |
   | writes JSON + HTML detail pages through
   v
-scripts/render_html.py
+scripts/render/pages/dossier.py
   |
   | optionally rebuilds graph store through (a library; the staged rebuild calls it)
   v
@@ -264,17 +265,17 @@ python3 scripts/validate_dip_protocol.py --document-number 21/87 > .context/repo
 
 This is the lowest-level command to use when debugging extraction quality for a single protocol.
 
-### `scripts/render_html.py`
+### `scripts/render/pages/dossier.py` and `scripts/render_html.py`
 
-Standalone HTML renderer for a single validation report JSON. `build_site.py` imports it for dossier pages, but it can also be used directly:
+`dossier.page()` renders the Dossier of one validation report JSON. `build_site.py` calls it for every sitting; `scripts/render_dossier.py` calls it for a single file:
 
 ```bash
-python3 scripts/render_html.py .context/report.json .context/report.html
+python3 scripts/render_dossier.py .context/report.json .context/report.html
 ```
 
-The renderer owns the detailed dossier page HTML, shared site header styles, party colors, vote labels, source links, speaker/profile links, summary presentation, the `PARLIAMENTARY_GLOSSARY` of parliamentary terms (shown as hover/focus explanations on bill pages and listed under "Parlamentarische Begriffe" on `sources.html`), the dossier script that opens a speech linked by its URL fragment (`speech_hash_runtime_script()`), and a footer nav whose Daten link is predicted, before the export runs, by `dossier_database_page_href()` in `build_site.py` from the same conditions the SQLite export uses; a build whose export later fails with `DataExportUnavailable` (old SQLite) still shows the link, landing on `database.html`'s own explanation rather than the recipes page.
+`dossier.py` owns the page, its CSS and its scripts. `render_html.py` holds what several pages share: the header styles of the pages still in the old look, party colors, vote labels, source links, summary presentation, the `PARLIAMENTARY_GLOSSARY` of parliamentary terms (shown as hover/focus explanations on bill pages and listed under "Parlamentarische Begriffe" on `sources.html`). The Dossier has a script that opens a speech linked by its URL fragment (`speech_hash_runtime_script()`) and a footer nav whose Daten link is predicted, before the export runs, by `dossier_database_page_href()` in `build_site.py` from the same conditions the SQLite export uses; a build whose export later fails with `DataExportUnavailable` (old SQLite) still shows the link, landing on `database.html`'s own explanation rather than the recipes page.
 
-The dossier's Meiste Reden sidebar lives here too. On desktop it is sticky and its rows scroll inside the panel; at 1120px and below it renders collapsed to `ATTENTION_PREVIEW_ROWS` rows (`ATTENTION_PREVIEW_ROWS_PHONE` at 720px and below) behind an expand button, protocols without agenda items or extracted speeches get a plain notice instead of a ranking, and print output shows every row without controls. Ranking row labels strip recognized procedural boilerplate from the start of the agenda heading and keep the full normalized heading in the link's `title` tooltip. Both row counts are module constants near the top of the file. An `IntersectionObserver` in `attention_runtime_script()` also tracks which ranking row is "current" as the reader scrolls, setting `aria-current="true"` on the matching `.attention-row` and scrolling it into view inside the list; the observer itself switches off wherever the static-layout media query matches (`ATTENTION_STATIC_LAYOUT_QUERY`, shared between the CSS and the script), since there is no rail to mark "you are here" on. The highlight's styling is `@media screen` only, so printing shows no marker even though the observer keeps running.
+The Dossier's Meiste Reden sidebar lives in `dossier.py` too. On desktop it is sticky and its rows scroll inside the panel; at 1120px and below it renders collapsed to `ATTENTION_PREVIEW_ROWS` rows (`ATTENTION_PREVIEW_ROWS_PHONE` at 720px and below) behind an expand button, protocols without agenda items or extracted speeches get a plain notice instead of a ranking, and print output shows every row without controls. Ranking row labels strip recognized procedural boilerplate from the start of the agenda heading and keep the full normalized heading in the link's `title` tooltip. Both row counts are module constants near the top of the file. An `IntersectionObserver` in `attention_runtime_script()` also tracks which ranking row is "current" as the reader scrolls, setting `aria-current="true"` on the matching `.attention-row` and scrolling it into view inside the list; the observer itself switches off wherever the static-layout media query matches (`ATTENTION_STATIC_LAYOUT_QUERY`, shared between the CSS and the script), since there is no rail to mark "you are here" on. The highlight's styling is `@media screen` only, so printing shows no marker even though the observer keeps running.
 
 ### `scripts/persist_store.py`
 
@@ -610,7 +611,7 @@ python3 scripts/validate_dip_protocol.py --document-number 21/87 \
 Render a single validation JSON to HTML:
 
 ```bash
-python3 scripts/render_html.py .context/report.json .context/report.html
+python3 scripts/render_dossier.py .context/report.json .context/report.html
 ```
 
 Persist every cached report into the build store (the only supported write path):

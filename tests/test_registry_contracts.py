@@ -24,6 +24,7 @@ import build_site as build
 import persist_store as store
 import person_registry as registry
 from render.pages import abgeordnete
+from render.pages import dossier as dossier_page
 from _registry_fixture import RegistryFixture
 from stable_ids import roster_occurrence_id, stable_key
 import protocol_cut
@@ -749,7 +750,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         import render_html as render
         reviewed = report("5570", names=("Garbled Name",), rede_ids={"Garbled Name": "ID2010305900"})
         reviewed["agenda_items"][0]["xml_speakers"][0]["speaker"]["xml_redner_id"] = "11005304"
-        markup = render.render_html(reviewed)
+        markup = dossier_page.page(reviewed)
         self.assertIn("Alexander Föhr", markup)
         self.assertNotIn("Garbled Name", markup)
 

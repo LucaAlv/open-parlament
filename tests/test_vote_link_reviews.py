@@ -18,7 +18,7 @@ from typing import Any
 import _support
 import build_site as build
 import persist_store as pulse_store
-import render_html as page
+from render.pages import dossier as dossier_page
 import reviewed_vote_links as reviewed
 import vote_links
 from _support import FIXTURES
@@ -119,7 +119,7 @@ class PageTests(unittest.TestCase):
         report = fixture_report()
         with reviewed.using(entries):
             vote_links.attribute_votes(report)
-            return page.render_html(report)
+            return dossier_page.page(report)
 
     # Value: protects=the vote panel says a review flagged its TOP as unsure, with the note and the review date (decision 2); fails_when=a flagged link renders like any other; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_flag_shows_its_note_on_the_vote_panel(self) -> None:
@@ -186,7 +186,7 @@ class PageTests(unittest.TestCase):
         report["agenda_items"][1]["top_id"] = "T1"
         with reviewed.using([entry(**FLAG)]):
             vote_links.attribute_votes(report)
-            text = page.render_html(report)
+            text = dossier_page.page(report)
         self.assertIn("Die Zuordnung zu T1 (Abschnitt 1 von 2: „TOP 1 Beratung Testgesetz“) ist nicht sicher geprüft", text)
 
     # Value: protects=a plain --offline build renders a report that still waits for its re-parse, though a reviewed drop fits only what the current parse reads; fails_when=the page looks the entries up strictly, so the first build after an update stops on 18/42 and 19/154 and tells the operator to delete a right entry; why_new=Greptile found the stop in the ship review of the printed Drucksachen; seam=reviewed_vote_links.using
@@ -195,10 +195,10 @@ class PageTests(unittest.TestCase):
         report = fixture_report()
         with reviewed.using([early, entry(**FLAG)]):
             with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
-                page.render_html(copy.deepcopy(report))
+                dossier_page.page(copy.deepcopy(report))
             report["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION - 1  # pregate-literal: INPUTS_VERSION=1 one before the current version, whatever that is
             build.place_cached_votes(report)
-            text = page.render_html(report)
+            text = dossier_page.page(report)
         self.assertEqual(text.count("vote-state-note vote-link-review"), 1)
         self.assertIn("Die Zuordnung zu T1 ist nicht sicher geprüft", text)
 
@@ -211,7 +211,7 @@ class PageTests(unittest.TestCase):
             with reviewed.using(entries):
                 vote_links.attribute_votes(report)
                 self.assertEqual(vote_links.placement_errors(report), [])
-                return page.render_html(report)
+                return dossier_page.page(report)
 
         missing, misfit = entry(vote_id="999"), entry(heading_starts="Ein ganz anderer Titel")
         for state in ("not_requested", "partial", "failed"):

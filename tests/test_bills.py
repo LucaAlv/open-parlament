@@ -22,6 +22,7 @@ import build_site as build
 import derive
 import persist_store as pulse_store
 import render_html as html
+from render.pages import dossier as dossier_page
 import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
 from features.votes import LinkedVotes
@@ -151,7 +152,7 @@ def write_browser_fixture(directory: Path) -> None:
     )
     protocols = directory.parent / "protocols"
     protocols.mkdir(exist_ok=True)
-    (protocols / "plenarprotokoll-21-1.html").write_text(html.render_html(report), encoding="utf-8")
+    (protocols / "plenarprotokoll-21-1.html").write_text(dossier_page.page(report), encoding="utf-8")
 
 
 class PredicateTests(unittest.TestCase):
@@ -245,7 +246,7 @@ class CollectTests(unittest.TestCase):
             for ref in refs:
                 self.assertIn(f'href="{ref["href"]}"', markup)
                 source = current if ref["protocol_number"] == "21/5" else older
-                self.assertIn(f'id="{ref["href"].split("#")[1]}"', html.render_html(source["report"]))
+                self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier_page.page(source["report"]))
         self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-2"))
         # A single speech remains one direct link, and unsafe links fail publication.
         single = build.collect_bill_pages([older])[0]
