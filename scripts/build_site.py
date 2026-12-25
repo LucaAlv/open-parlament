@@ -849,7 +849,7 @@ def load_coverage_exclusions(output_dir: Path) -> list[dict[str, Any]]:
     with a ``document_number``, a ``reason`` from ``EXCLUSION_REASONS`` and a
     nonblank ``reason_detail`` on every entry (gate step 4: a bare "excluded"
     says nothing about why a sitting is missing), or that lists a sitting twice,
-    however it is spelled."""
+    however it is spelled. The numbers come back normalised."""
     path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
     shape = ('it must read {"exclusions": [{"document_number": "21/7", "reason": "<code>", "reason_detail": "<why>", ...}, ...]} '
              f"with reason one of {', '.join(EXCLUSION_REASONS)} (docs/adr/0005-withhold-refused-reden.md)")
@@ -877,7 +877,7 @@ def load_coverage_exclusions(output_dir: Path) -> list[dict[str, Any]]:
         detail = entry.get("reason_detail")
         if not isinstance(detail, str) or not detail.strip():
             raise CoverageExclusionsError(f"{path}: exclusion {number} has no reason_detail; {shape}")
-    return entries
+    return [{**entry, "document_number": normalized_document_number(entry["document_number"])} for entry in entries]
 
 
 def recorded_exclusions(output_dir: Path) -> set[str]:

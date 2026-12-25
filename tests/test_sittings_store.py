@@ -162,6 +162,17 @@ class SittingsStoreTests(unittest.TestCase):
             self.assertFalse(build.coverage_exclusions_readable(self.output))
         self.assertIn("lists sitting 21/1 twice", printed.getvalue())
 
+    # Value: protects=a number typed with a space stays the same sitting all the way through an online build; fails_when=the plan
+    #   looks for "21/1", finds " 21/1 " and stops after every dossier was fetched, or --include-document-number misses the entry;
+    #   seam=planned_coverage_exclusions
+    def test_an_excluded_number_with_spaces_is_the_same_sitting(self) -> None:
+        path = self.output / "data" / build.COVERAGE_EXCLUSIONS_FILENAME
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"exclusions": [EXCLUSION]}), encoding="utf-8")
+        planned = build.planned_coverage_exclusions(self.output, [{"dokumentnummer": "21/1", "datum": "2025-03-25"}], [])
+        self.assertEqual([entry["document_number"] for entry in planned], ["21/1"])
+        self.assertEqual(build.planned_coverage_exclusions(self.output, [], [], included={"21/1"}), [])
+
     # Value: protects=a page never shows an exclusion the record no longer holds, or misses an edited one; fails_when=an offline render
     #   takes the store's older copy without a word; seam=exclusion_record_gap
     def test_an_edited_exclusion_record_needs_a_repersist(self) -> None:
