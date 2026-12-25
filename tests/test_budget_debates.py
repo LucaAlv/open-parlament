@@ -13,6 +13,7 @@ import build_site
 import test_split_sections as split_sections
 import test_vote_links as vote_link_tests
 import validate_dip_protocol as dip
+import vote_link_review
 import vote_links
 
 LAW, PLAN = "Haushaltsgesetz 2016", "Finanzplan des Bundes 2015 bis 2019"
@@ -160,6 +161,17 @@ class VoteTests(unittest.TestCase):
             with self.subTest(number):
                 (link,) = vote_links.top_links(items, [vote_link_tests.full_vote("1", "Zusatzantrag", number)]).values()
                 self.assertEqual(link.tops, {1: "drucksache_vorgang"})
+
+    def test_a_sitting_cut_for_the_vote_link_fixture_gives_the_same_link(self):
+        debate = {"id": "6", "vorgang_id": "LAW", "titel": LAW, "budget_debate": True, "mitberaten": []}
+        items = [vote_link_tests.top(1, "Einzelplan 06", docs=[("21/500", "LAW")], positions=[debate]),
+                 vote_link_tests.top(2, "Tagesordnungspunkt I", docs=[("21/500", "LAW")],
+                                     positions=[{"id": "3", "vorgang_id": "LAW", "titel": LAW, "mitberaten": []}])]
+        report = {"protocol": {"dokumentnummer": "21/25"}, "agenda_items": items,
+                  "sitting_votes": [vote_link_tests.full_vote("1", "Zusatzantrag", "21/500")]}
+        for sitting in (report, vote_link_review.fixture_sitting(report)):
+            (link,) = vote_links.links(sitting, ()).values()
+            self.assertEqual(link.tops, {1: "drucksache_vorgang"})
 
 
 class OldReport(unittest.TestCase):

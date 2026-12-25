@@ -503,7 +503,8 @@ def fixture_sitting(report: Mapping[str, Any]) -> dict[str, Any]:
         source = raw.get("source") or {}
         return {"vorgang_id": raw.get("vorgang_id"), "vorgangsposition": raw.get("vorgangsposition"), "titel": raw.get("titel"),
                 "source": {key: source.get(key) for key in ("seite", "anfangsseite", "endseite")},
-                "mitberaten": [{"id": other.get("id"), "titel": other.get("titel")} for other in raw.get("mitberaten") or []]}
+                "mitberaten": [{"id": other.get("id"), "titel": other.get("titel")} for other in raw.get("mitberaten") or []],
+                **({"budget_debate": True} if raw.get("budget_debate") else {})}
 
     items = []
     for item in report.get("agenda_items") or []:
