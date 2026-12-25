@@ -382,7 +382,17 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn('title="Ein unerkannter Tagesordnungspunkt"', rows[0])
         self.assertNotIn(" title=", rows[1].split(">", 1)[0])
         self.assertIn('class="row-title">Ein unerkannter Tagesordnungspunkt</span>', rows[0])
-        self.assertIn('class="row-title"></span>', rows[1])
+        self.assertIn('class="row-title">TOP 2</span>', rows[1])
+
+    # Value: protects=every „Meiste Reden“ row has a title, and a label that serves as the title stands there once; fails_when=a blank heading leaves the title empty, repeats the label above it, or strips the label like a heading; why_new=419 rows on 181 sitting pages had no title; seam=render_html; no_claim=the item card
+    def test_a_row_without_a_heading_is_titled_by_its_label(self) -> None:
+        long = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"  # 20/76
+        for heading in (None, "", " \n "):
+            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt\xa0&lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
+                with self.subTest(heading=heading, label=label):
+                    item = {**self._item(1, 1), "heading": heading, "top_id": label}
+                    row = re.search(r'<a class="attention-row"[^>]*>(.*?)</a>', self._aside(self._render([item])), re.S).group(1)
+                    self.assertTrue(row.startswith(f'<span class="row-title">{title}</span>'), row)
 
     def test_collapse_is_rendered_server_side_above_the_preview_size(self) -> None:
         preview = pulse_html.ATTENTION_PREVIEW_ROWS
@@ -467,7 +477,9 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertEqual(css.count("aside { position:static; max-height:none; }"), 1)
         for block in ("@media (max-width: 1120px)", "@media (max-width: 720px)", "@media print"):
             self.assertNotIn("max-height:none", self._css_block(css, block), block)
-        print_block = self._css_block(css, "@media print")
+        # The page's own print block is the last one; the vote pills bring theirs.
+        print_block = self._css_block(css[css.rindex("@media print {"):], "@media print")
+        self.assertNotIn("max-height:none", print_block)
         self.assertIn(".attention-toggle, .back-to-rank, .ai-summary-toggle", print_block)
         self.assertIn("[data-ai-summary-body][hidden] { display:block !important; }", print_block)
 
@@ -818,6 +830,24 @@ class TopWordingTests(unittest.TestCase):
             "Beratung der Beschlussempfehlung zu dem Antrag weiterer Abgeordneter Freiwilligkeit der Organspende sichern"])
         self.assertEqual([p.text() for p in head.select(".top-subject")], ["Freiwilligkeit der Organspende sichern"])
         self.assertIn(heading, head.text())
+
+    # Value: protects=a heading read from the deeper classes of Wahlperiode 18 (18/10, 18/54 and ten more) marks its bold subject; fails_when=only T_fett counts as a subject; why_new=the rule joins two branches, and neither had both halves; seam=none
+    def test_a_subject_of_a_deeper_level_is_marked(self) -> None:
+        head, _ = self._head((("T_NaS_NaS", "a) Beratung des Antrags der Abgeordneten"), ("T_E_fett", "Kündigung des Atomabkommens"),
+                              ("T_E_Drs", "Drucksache 18/2610"), ("T_NaS_NaS", "b) Beratung der Unterrichtung")))
+        self.assertEqual([p.text() for p in head.select(".top-subject")], ["Kündigung des Atomabkommens"])
+        self.assertEqual([m.text() for m in head.select(".top-marker")], ["a)", "b)"])
+
+    # Value: protects=a line that makes no part of the heading stays out although its class does elsewhere (18/115 Tagesordnungspunkt 36, 18/159 Zusatzpunkt 4: the Drucksache printed in the class of the heading), and it still ends its item; fails_when=top_parts picks lines by class; why_new=as above; seam=none
+    def test_a_drucksache_in_the_class_of_the_heading_is_left_out_and_ends_its_item(self) -> None:
+        wahl = "Wahl der vom Deutschen Bundestag zu benennenden Mitglieder des Kuratoriums " + "des Deutschen Instituts " * 4
+        head, heading = self._head((("T_Drs", wahl), ("T_Drs", "Drucksache 18/7703")))
+        self.assertEqual([part.text() for part in head.select(".top-part")], [heading])
+        self.assertNotIn("18/7703", head.text())
+        head, _ = self._head((("T_NaS_NaS", "a) Erste Beratung des Entwurfs eines Gesetzes"), ("T_E_fett", "Drucksache 18/5219"),
+                              ("T_ohne_NaS_NaS", "Beratung des Antrags der Fraktion")))
+        self.assertEqual([part.text() for part in head.select(".top-part")],
+                         ["Erste Beratung des Entwurfs eines Gesetzes", "Beratung des Antrags der Fraktion"])
 
     # Value: protects=a report parsed before heading_paragraphs keeps its heading as it was; fails_when=the layout reads the key unguarded or drops the heading; why_new=the demo fixture and older reports lack the key; seam=render_html
     def test_a_top_without_heading_paragraphs_keeps_its_heading_in_one_title(self) -> None:
@@ -1387,7 +1417,7 @@ class WeekRadarHelperTests(unittest.TestCase):
         item = {"index": 1, "xml_contributions": [
             {"kind": "befragung_frage", "rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"},
              "text": "Erster Absatz.\nZweiter Absatz.", "snippet": "Erster Absatz."}]}
-        markup = pulse_html.render_contribution_details(item, {"id": "1"})
+        markup = pulse_html.render_contribution_details(item, {"id": "1"}, None)
         self.assertIn('<details class="speech-card"', markup)
         self.assertNotIn("Absatz.", markup)
 
@@ -1585,6 +1615,14 @@ class SessionSummaryReceiptTests(unittest.TestCase):
         markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])])
         self.assertIn("<p>Zusammenfassung &amp; &lt;Test&gt;</p>", markup)
         self.assertIn("<h3>Erste Beratung &lt;b&gt;x&lt;/b&gt;</h3>", markup)
+
+    # Value: protects=a summary of an item without a heading has a named heading that still links the item, and shows the label once; fails_when=a blank heading renders <h3></h3>, or the label stands beside itself; why_new=the block printed an empty <h3>; seam=render_session_llm_summary
+    def test_a_summary_without_a_heading_is_titled_by_its_label(self) -> None:
+        for heading in (None, " "):
+            with self.subTest(heading=heading):
+                item = {**self._item(1, [{"id": "C1", "rede_id": "r-1"}]), "heading": heading, "top_id": "Aktuelle <Stunde>"}
+                head = re.search(r'<div class="session-summary-item-head">(.*?)</div>', self._render([item]), re.S).group(1)
+                self.assertEqual(head, '<h3><a class="top-jump" href="#top-1">Aktuelle &lt;Stunde&gt;</a></h3>')
 
     def test_section_shape_is_stable(self) -> None:
         markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}]), self._item(2, [])])

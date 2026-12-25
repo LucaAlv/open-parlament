@@ -124,10 +124,11 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 468)
+        self.assertEqual(len(entries), 470)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 412, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20})
+                         {("right", "-"): 414, ("wrong", "-"): 2, ("wrong", "A"): 45, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
+                                                                    "source-errors E23": 2})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
 
@@ -450,6 +451,19 @@ class ReviewParagraphTests(unittest.TestCase):
                       "(Claude Opus): 6 richtig, 2 falsch; die Regel stellt 2 davon nicht mehr her.", text)
         sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
         self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
+
+    # Value: protects=DATA.md does not file a link a restored heading made in an old sitting (18/30, vote 261) under the later sittings; fails_when=its source counts as a later sheet or as nothing; why_new=docs/source-errors.md E23; seam=none
+    def test_the_paragraph_names_the_links_of_restored_headings_apart(self) -> None:
+        import build_site as b
+
+        restored = [raw(source="source-errors E23", reviewer="Claude Opus 5.6 (one reader, 2026-12-23)")]
+        text = b.vote_link_review_paragraph(reviewed.check({"entries": restored}))
+        self.assertIn("Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, wurde 1 neue "
+                      "Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("später hinzugekommene", text)
+        two = b.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E23")]}))
+        self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
+        self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:

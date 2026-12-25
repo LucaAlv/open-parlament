@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.49.39.0] - 2026-12-24
+## [0.49.47.0] - 2026-12-25
 
 Four roll-call votes now show the policy fields of the paper they were about, and 15 votes gain the text "Worum es geht". The Bundestag numbers its sittings and its Drucksachen the same way, so 18/180 is both a sitting and a Drucksache. The parliament's database DIP answers a search for that number with the business of both. The build took all of it: 72 items for Drucksache 18/180, where 2 are right. A low number is now looked up in a way that finds only the Drucksache.
 
@@ -14,6 +14,163 @@ The vote on the Bundeswehr mission in Iraq of 12 December 2017 showed Wirtschaft
 - **15 roll-call votes now say what they were about.** They had no "Worum es geht". For 14 of them the old search mixed in the business of a sitting or of another chamber's paper with the same number, up to 342 entries for one number, so the build could not tell which was meant. The 15th is the vote of 11 June 2021.
 - **Four agenda items without a speech change their policy fields.** 18/6 gains Außenpolitik and Wirtschaft & Finanzen, 19/5 and item 5 of 21/1 gain Staat & Demokratie. Item 32 of 21/108 keeps its three in another order.
 - **The week of 7 June 2021 gains two facts,** because all its votes now have an agenda item: the closest vote (11.8 %) and the most Abweichler (14). With one more week to compare, later ranks of these two facts move by at most 1.5 percentage points, and the facts of three weeks change their order.
+## [0.49.46.0] - 2026-12-24
+
+The Bundestag's debate of 27 February 2015 on aid for Greece now has its heading, its papers, its policy fields and its roll-call vote. 11 more agenda items get the heading the Protokoll prints, and seven get an opening line that was missing.
+
+### Fixed
+
+- **The debate on aid for Greece in sitting 18/89 has its heading, its two papers, its policy fields and its vote.** Its 11 speeches had no heading and no policy field, and its roll-call vote (541 yes, 32 no, 13 abstentions) belonged to no agenda item. The debate now counts under foreign policy and under economy and finance. With that, 708 of the 742 roll-call votes have their agenda item (707 before). The new link was checked against the Protokoll, and DATA.md counts it among the reviewed ones.
+- **11 headings printed among the lines the chair speaks are read.** Six of these agenda items had no heading, and five showed only a line such as "Dritte Beratung". Of all agenda items, 389 still have no heading (396 before). For at least five of these the Protokoll prints one in another section of the file, which is not read yet.
+- **Seven headings show opening lines that were missing,** such as "Beratung des Antrags der Fraktion …" or "Vereinbarte Debatte".
+
+### Changed
+
+- **Policy fields of 2015 move slightly.** In the example query on policy fields over time, economy and finance goes from 33.1 to 33.5 percent of the text of all speeches that year, foreign policy from 25.4 to 25.8, and speeches without a policy field from 4.3 to 3.9.
+
+A store built before this version shows the new headings after a rebuild with `--offline --repersist`.
+
+## [0.49.45.0] - 2026-12-24
+
+A new script counts the reactions the protocols note in brackets: Beifall, Lachen, Zwischenrufe and others, with the group they came from and the group of the person speaking. Nothing on the site and in the data export uses it yet, and no figure moves. It has to pass a privacy check first.
+
+### Added
+
+- **`scripts/zwischenrufe.py` reads the reactions of one sitting** and returns counts only. The result holds no name and no wording.
+- **`docs/plans/zwischenrufe.md` shows the count over all 813 sittings,** 801,847 notes, with how it was checked and where its limits are.
+
+## [0.49.44.0] - 2026-12-24
+
+906 more laws have a page, 2,420 instead of 1,514, among them the Lobbyregistergesetz. They were missing because no agenda item was assigned to them. Each law page now shows the votes that were on this law and lists other votes of the same debate apart from them. Before, a page could show a vote on a rival bill as its own, and the Mindestlohn law and the Lieferkettengesetz showed no vote at all.
+
+### Added
+
+- **Laws without an agenda item have a page** with their readings, dates, decisions and Drucksachen. The page says that no agenda item is assigned and that speeches are therefore not listed.
+- **634 laws that already had a page now also list the readings no agenda item is assigned to,** 699 in all, each with its date and pages in the protocol.
+- **The timeline of a law shows what DIP records for each reading:** the decision, the committees and DIP's note.
+- **Votes on an Entschließungsantrag to a law stand in a list of their own** on the law's page, 34 votes on 27 laws.
+
+### Changed
+
+- **The procedure of a vote comes from DIP's own decision** where date and count fit, for 723 of the 742 votes. The Drucksache numbers decide only for the rest. Three votes have no procedure, 42 before.
+- **44 votes get other Politikfelder through this.** The vote on the epidemische Lage (746) now stands under Gesundheit.
+- **Law pages no longer end in a block of raw records.** It also held the text of speeches the site withholds. All law pages together shrink from 791 to 113 MB.
+
+### Fixed
+
+- **The main list of a law page holds 344 votes instead of 398.** 147 that were on something else are gone from it, 93 that were missing are in it.
+
+## [0.49.43.0] - 2026-12-24
+
+The id of an agenda item now keeps its meaning from one release to the next. Until now it was made from the item's place in the sitting, so an item added to a sitting gave every later item the id of its neighbour. Between the exports of 14 and 19 December, this project's own better reading of the protocols (v0.49.2.0) added a first item to 19 sittings, and 208 ids came to name another item. All ids of agenda items change once with this version. The store has to be rebuilt once from the stored files before the next daily update.
+
+### Changed
+
+- **The id of an agenda item comes from its printed label,** such as "Tagesordnungspunkt 3", and no longer from its place. The ids of questions and answers in the Fragestunde follow the same rule. For 171 of 8,309 items, whose label occurs earlier in the same sitting, the order still counts.
+- **A step of a procedure can belong to several agenda items.** The new table `agenda_item_positions` holds these links, 11,687 instead of 11,590, and the column `proceeding_positions.agenda_item_id` is gone. The format of the data export goes to 43.
+
+### Fixed
+
+- **Ten procedures had a wrong number of Reden in the table of the most debated procedures.** The Haushaltsgesetz 2027 has 378 instead of 291, the Finanzplan 2026 bis 2030 has 345 instead of 79, and the MINUSMA mandate debated in sitting 18/42 has 12 instead of 61.
+- **Nearly all Drucksachen now have a type and a date.** 6,193 of 27,277 had neither, now 64 are left. No procedure lacks its type any more; 423 did.
+- **Some facts of the week name another topic.** A budget debate no longer counts as a debate on one procedure alone, so the most debated procedure of February 2024 is now a Bundeswehr mandate.
+
+## [0.49.42.0] - 2026-12-24
+
+30 agenda items now show the heading the Protokoll prints. 27 of them had none, and 3 showed only the heading of an item added later. One of the 30 is the Bundestag's debate of April 2014 on the military mission EUFOR RCA in the Central African Republic: it was filed under health policy, and its roll-call vote belonged to no agenda item.
+
+### Fixed
+
+- **Headings printed in other places of the source file are read.** The Bundestag's XML marks a few headings in a way the site did not know. It now reads 30 of them, where the usual place gives none. In 11 more items the heading stands among the lines the chair speaks and is not read yet: six of them have no heading, and five show only a line such as "Dritte Beratung". One more heading, for the debate on aid for Greece in sitting 18/89, stands before the first agenda item and is not read yet either. Of all agenda items, 396 still have no heading (423 before).
+- **The debate on EUFOR RCA in sitting 18/30 has its heading, its vote and its policy fields.** It counts under foreign and defence policy instead of health. Only 7 of the 33 speeches in that section belong to this debate. The others are from the budget debate, which the source file puts under the same item.
+- **707 of the 742 roll-call votes have their agenda item** (706 before).
+- **The page of sitting 18/30 no longer says that its roll-call vote matched no agenda item.**
+
+### Changed
+
+- **Policy fields of 2014 move slightly.** In the example query on policy fields over time, health goes from 5.0 to 4.1 percent of the text of all speeches that year, foreign policy from 28.4 to 29.4, and defence from 10.9 to 11.9.
+- **Two weekly facts are compared with one week more.** They are the closest roll-call vote and the vote with the most deviating members. The week of the EUFOR RCA vote now counts, because its votes all have their agenda item. No fact changes its rank.
+
+A store built before this version shows the new headings after a rebuild with `--offline --repersist`. The rebuild stops until the DIP cache holds the Drucksachen 18/1081, 18/1095 and 18/1097; an online update fetches them.
+
+## [0.49.41.0] - 2026-12-24
+
+Every speech now has a page, so every one can be cited. 440 of the 61,786 speeches had none before, and 198 had a wrong page or a wrong quarter of the page. Links from the site into the official PDF now open the printed page they name. About 26,700 of them opened another one: "S. 11593" in sitting 20/97 opened page 11585.
+
+### Fixed
+
+- **Speeches without a page have one.** The site reads more of the table of contents of each Protokoll. Where that gives no sure page, or a wrong one, 468 entries read from the official PDF supply it, 456 of them for speeches. DIP's page stands beside 467 of them for comparison, and DIP agrees with 463.
+- **A speech no longer takes the page of another person's speech.** In seven sittings, entries of the table of contents carried the number of somebody else's speech, and speeches split off another one took over its page.
+- **80 agenda items have a corrected page range,** and three facts cite another page.
+- **Kay Gottschalk's speech in sitting 21/30 stands under agenda item 5,** where the PDF prints it. The Bundestag's XML files it under item 6.
+- **Links into the PDF use the page anchors DIP uses.** Where a PDF has no such anchor, it opens at its start.
+
+### Changed
+
+- **`DATA.md` says where each page comes from and which are known to be wrong.** At least 22 speeches still carry a place the table of contents misprints. In six sittings of the 18th Wahlperiode, 222 speeches stand under the wrong agenda item, an error in the source files.
+
+A store built before this version has to be rebuilt from its stored files with `--offline --repersist`.
+
+## [0.49.40.0] - 2026-12-24
+
+The Daten page now answers three questions about how the parties in the Bundestag vote, for all 742 roll-call votes since 2013. Until now a reader had to write the query alone. Each table comes with its SQL and a CSV file with every row. No existing figure moves.
+
+### Added
+
+- **How often did two Fraktionen or Gruppen vote alike?** The table compares the most frequent vote among the voting members of each ("majority vote" below), for every pair in each Wahlperiode since the 18th: 57 rows. In the current one, CDU/CSU and SPD had the same majority vote in all 100 roll-call votes, Bündnis 90/Die Grünen and Die Linke in 67.
+- **How often did everyone in a Fraktion or Gruppe cast the same vote?** Members who did not vote do not count as a deviation. In the current Wahlperiode the share runs from 75 percent (SPD) to 88 percent (Die Linke).
+- **Which Fraktionen and Gruppen were on the side of the result?** 63 patterns, counted separately for each period with the same governing Fraktionen. In 714 of the 726 votes held under a government formed in the same Wahlperiode, the majority vote of every governing Fraktion matched the result.
+- **"Regierungsfraktion" has a definition.** It means a Fraktion whose party leads ministries, from the day its ministers were appointed to the day the last of them was dismissed. The dates are kept by hand in the SQL, and `DATA.md` lists each with its source. They were last checked on 23 December 2026.
+
+### Changed
+
+- **The export has ten example queries instead of seven,** and its format number goes from 41 to 42. No table, column or ID changes.
+
+## [0.49.38.0] - 2026-12-24
+
+The start page and the pages of single members now say when their counts leave out sittings. The archive holds 244 of the 245 sittings of the 18th Wahlperiode and 116 of the 119 of the 21st, but these pages gave their numbers without saying so. 1,204 of 1,606 member pages now carry a line such as "Ausgewertet sind 116 von 119 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)". The release also corrects wrong labels, unreadable text in dark mode and print. No figure moves.
+
+### Changed
+
+- **The start page names missing sittings of its week.** Where a sitting of the week has no Dossier yet, the line says how many of how many are there. A complete week still reads "3 Sitzungen erfasst".
+- **The Wochenradar says "Woche mit Dossier" where it counts such weeks,** in the chart of Reden per week and in its table. A week chosen by hand is called "Ausgewählte Woche" while a newer one exists, and no longer "Letzte Woche mit Dossier".
+
+### Fixed
+
+- **The Wochenradar names each agenda item by its printed label.** It printed the item's place in the file instead. In the newest week all five ranked items had a wrong number: "Tagesordnungspunkt 1" led to item 22.
+- **Agenda items without a heading are no longer listed with an empty title.** 221 entries on the Sitzungen page and 419 under "Meiste Reden" on 181 Dossier pages now show the label, for example "Einzelplan 11".
+- **Dark mode is readable in three more places:** the "Öffnen" button and the count of warnings on the Sitzungen page, and the source cards on the Quellen page. On the Quellen page, long terms no longer run into the text beside them.
+- **Two things were lost or cut off on paper.** The result of a vote ("Angenommen", "Abgelehnt") now prints as an outlined label, and long code on the Daten page wraps instead of being cut off. The Sitzungen page, the Abgeordnete list and the member pages now print the same from dark mode as from light mode.
+- **The folded table of relationships on the Daten page has column headers.**
+- **The Quellen page says how a vote finds its agenda item.** It named only shared Drucksache numbers. Of the 706 votes with an agenda item, 31 are matched another way: 19 by the Einzelplan (budget section) they name, and 12 by their title or by the number the chair reads out.
+- **Outdated sentences in the README and the project documentation are corrected,** among them how to record why a sitting is left out.
+
+## [0.49.37.0] - 2026-12-24
+
+Every roll-call vote now says how it ended. 25 of the 742 votes read "Ergebnis nicht verfügbar", among them votes on the Grundgesetz, because the Bundestag's website gives no outcome for them that can be used and a plain count of Ja and Nein does not settle a vote that needs a special majority. The Bundestag's own information system DIP records a decision on all 25, and the site now shows it. The outcome of the other 717 votes stays the same.
+
+### Changed
+
+- **DIP's record comes before our own calculation.** 459 votes now take their outcome from DIP, 275 from the Bundestag's website as before, and 8 are still computed from Ja and Nein (442 before). A note on the page says "Laut DIP" where that is the source.
+- **The totals by outcome move with the 25 votes.** Of the proposals voted on, 403 were accepted and 339 rejected; before it was 390 and 327.
+
+### Fixed
+
+- **Eight votes are no longer marked as amendments of the Grundgesetz.** They were debated beside one, were decided together with one, or only cite the Grundgesetz. The count goes from 32 to 24.
+- **An update without fetching votes keeps the outcomes of the votes it already has.** It now reads them again from the newly fetched records.
+
+## [0.49.36.0] - 2026-12-24
+
+A release of the data can now go out only if its data passed the full check, with exactly the code that is released. Until now nothing asked for that check, so data built before a correction could have been published under a version that claims to hold it. The checksums that come with a release now also fit the files a reader downloads. In the trial run of 14 December, 43 of 46 lines named a file under a path the download does not have. No figure moves, and nothing has been published yet.
+
+### Added
+
+- **A release explains its own files.** The release page has a section „Dateien dieser Version“ that says where to start, what each file is for, how to check the files and how to cite the version.
+- **The full check names the data and the code it was run on.** It fails when a script changes while it runs, or when something else changes the database before it ends. The release step refuses a check that is missing, failed, or belongs to other data or other code.
+
+### Fixed
+
+- **All files of a release lie side by side,** as they do on the download page. The `DATA.md` of a release points to `datenstand.json` beside it and no longer to a folder above.
 
 ## [0.49.35.0] - 2026-12-24
 

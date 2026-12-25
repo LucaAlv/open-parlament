@@ -624,9 +624,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 with self.subTest(recipe=recipe["id"]):
                     original = b.RECIPES_BY_ID[recipe["id"]]
                     self.assertEqual(recipe["sql"], original["sql"])
-                    # r7 is a series: a cut one would hide periods.
-                    if recipe["id"] == "r7-politikfelder-jahre":
-                        self.assertNotIn("LIMIT", recipe["sql"])
+                    # A recipe shown as an excerpt keeps every row in its CSV: a cut series or matrix would hide periods or pairs.
+                    if original.get("excerpt"):
+                        self.assertNotRegex(recipe["sql"], r"LIMIT \d+;$")
                     else:
                         self.assertTrue(recipe["sql"].endswith("LIMIT 5;"))
                     cursor = conn.execute(recipe["sql"])
@@ -666,7 +666,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         intro = (self.exports_dir / manifest["generation"] / "DATA.md").read_text().split("## Veröffentlichte SQL-Rezepte\n\n")[1].split("\n")[0]
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
-        self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre.", intro)
+        self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -696,6 +697,17 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Regel des Projekts", block)
         for overstated in ("Unveränderliche Referenz", "wird nicht nachträglich geändert", "veröffentlicht die Dateien"):
             self.assertNotIn(overstated, block)
+
+    # Value: protects=DATA.md says where its reader finds datenstand.json: beside it in a release, whose files lie in one
+    #   folder, and one level up in a local export; fails_when=a release's DATA.md sends the reader to a folder the
+    #   release does not have; why_new=the sentence said "eine Ebene darüber" for both; seam=none; no_claim=the wording
+    def test_datamd_says_where_the_manifest_lies(self) -> None:
+        for tag, place in (("2026.11.01", "liegt im Release neben ihnen"), ("local", "liegt eine Ebene darüber")):
+            with self.subTest(tag):
+                manifest = self.export(tag=tag, commit="abc123def456")
+                codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
+                (line,) = [line for line in codebook.splitlines() if line.startswith("Alle folgenden Dateien gehören zu dieser Generation.")]
+                self.assertIn(f"`datenstand.json` {place} und", line)
 
     # Value: protects=a local export still says it carries no immutable reference and points at no repository release; fails_when=the release sentence leaks into a local export, which has no tag to cite; why_new=the release branch is new; seam=none; no_claim=wording beyond these anchors
     def test_local_export_keeps_the_no_reference_sentence(self) -> None:
@@ -1836,10 +1848,10 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
-    def test_all_thirty_five_csvs_named_and_headered(self) -> None:
+    def test_all_thirty_six_csvs_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 35)
+        self.assertEqual(len(csv_files), 36)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -1889,7 +1901,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 41)
+        self.assertEqual(manifest["export_format"], 43)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2467,6 +2479,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(keys, {
             "agenda_item_documents": ["agenda_item_id", "document_id", "source"],
             "agenda_item_politikfelder": ["agenda_item_id", "politikfeld"],
+            "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
             "agenda_items": ["id"], "contributions": ["id"], "datenstand": ["tag"], "documents": ["id"],
             "mdb_stammdaten_stand": ["sha256"], "mdb_zugehoerigkeiten": ["mdb_id", "wahlperiode", "valid_from"],

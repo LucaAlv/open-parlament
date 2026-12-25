@@ -113,7 +113,7 @@ def build_demo_store(
             "rule": f"was made under speech rule {'(none)' if found is None else found}, not the current rule {speech_kinds.VERSION}",
             "reviewed": "was parsed under other entries of scripts/reviewed_units.json than it holds now for its sitting",
             "votes": f"was parsed before the vote-link rule read its current inputs ({vote_links.INPUTS_VERSION})",
-            "numbers": "holds a vote's Drucksache number misread (docs/source-errors.md, E20)",
+            "numbers": "holds a vote's Drucksache number misread (docs/source-errors.md, E24)",
             "cut": f"was parsed before the current rule for cut Protokoll files ({site.protocol_cut.CUT_RULE_VERSION})",
             "heading": f"was parsed before the current heading paragraphs ({site.dip.HEADING_PARAGRAPHS_VERSION})",
         }

@@ -465,7 +465,7 @@ class PathsTests(unittest.TestCase):
         for copy_ in [placed, *(records[key][0] for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes"))]:
             self.assertEqual(copy_["document_numbers"], ["20/123", "20/999"])
 
-    # Value: protects=a misread number is corrected in a vote that already hangs on a TOP, the copy the vote links and the store read first; fails_when=_misread_votes walks only sitting_votes and api_records; why_new=the other E20 tests hold the vote in sitting_votes; seam=none
+    # Value: protects=a misread number is corrected in a vote that already hangs on a TOP, the copy the vote links and the store read first; fails_when=_misread_votes walks only sitting_votes and api_records; why_new=the other E24 tests hold the vote in sitting_votes; seam=none
     def test_a_replay_corrects_a_misread_number_of_a_vote_under_its_top(self) -> None:
         report = fixture_report()
         [cached] = report["agenda_items"][0]["votes"]
@@ -481,7 +481,7 @@ class PathsTests(unittest.TestCase):
         report["agenda_items"][0]["votes"][0].update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
         with contextlib.redirect_stderr(io.StringIO()) as stderr:
             build.warn_unparsed_reports([{"report": report}])
-        self.assertIn(f"1 hold a vote's Drucksache number misread (docs/source-errors.md, E20) ({report['protocol']['dokumentnummer']})", stderr.getvalue())
+        self.assertIn(f"1 hold a vote's Drucksache number misread (docs/source-errors.md, E24) ({report['protocol']['dokumentnummer']})", stderr.getvalue())
 
     # Value: protects=a re-parse that adds a TOP places a vote under it when the rule links it there (step 2 reads the parse field of the added TOP); fails_when=reparse_cached_xml attributes before the re-parse adds the TOP, or the added TOP lacks called_drucksachen; why_new=TODOS "Check that vote links are right" item 8; seam=none
     def test_a_reparse_that_adds_a_top_places_the_vote_under_it(self) -> None:
@@ -554,7 +554,7 @@ class OnlineReplayParityTests(unittest.TestCase):
             self.assertEqual(build.reparse_cached_xml(Path(tmp), [{"report": cached}]), 1)
         return cached
 
-    # Value: protects=a replay that has the sitting's cached XML corrects a misread vote number before it places the vote (vote 746 has its XML); fails_when=correct_listed_numbers runs only in the no-XML branch, or after attribute_votes; why_new=both E20 replay tests run without cached XML; seam=none
+    # Value: protects=a replay that has the sitting's cached XML corrects a misread vote number before it places the vote (vote 746 has its XML); fails_when=correct_listed_numbers runs only in the no-XML branch, or after attribute_votes; why_new=both E24 replay tests run without cached XML; seam=none
     def test_a_replay_with_xml_corrects_a_misread_number_before_placing_the_vote(self) -> None:
         cached = json.loads(json.dumps(self.online("20/777")))
         records = cached["api_records"]
@@ -753,7 +753,7 @@ class PersistBasisTests(unittest.TestCase):
                     pulse_store.require_current_schema(conn)
             finally:
                 conn.close()
-        self.assertEqual(pulse_store.SCHEMA_VERSION, 20)
+        self.assertEqual(pulse_store.SCHEMA_VERSION, 21)
 
     def test_persist_refuses_a_placement_the_rule_does_not_make(self) -> None:
         built = fixture_report()

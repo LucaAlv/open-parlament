@@ -6,10 +6,11 @@ Typical use (see scripts/publish_release.sh for the wrapper):
     scripts/publish_release.sh --next-version        # e.g. 2026.11.01
     python scripts/build_site.py ... --data-tag 2026.11.01   # builds the export
     scripts/publish_release.sh --exports-dir <site>/data/exports \
-        --output-dir release --initial
+        --output-dir release --initial --gate-receipt <receipt>
 
 The default is a dry run: it checks the export, writes the release directory
-(``<output-dir>/data-<version>/``) and ends with the step that publishes: this
+(``<output-dir>/data-<version>/``, all files in one folder, as GitHub serves
+them) and ends with the step that publishes: this
 script with the same arguments and ``--publish``. The ``gh release create`` command
 ``--publish`` runs is printed for information only, since run by hand it skips every
 check below. A later run reuses an existing release directory only when its files
@@ -20,9 +21,11 @@ is final, ``source_defect`` or ``not_narrowable`` (ADR 0005, "Coverage and the
 bar"), every v1 sitting DIP lists with XML is in the export or on its
 exclusion record (read from the catalog the build left next to the exports
 directory, or ``--catalog``, and then from DIP itself, which needs ``DIP_API_KEY``:
-the saved catalog is as old as the store), and every contested vote link of the export is
+the saved catalog is as old as the store), every contested vote link of the export is
 reviewed (``scripts/reviewed_vote_links.json`` as the export's commit holds it;
-docs/plans/vote-pr-c.md, section 5). This script never pushes, tags or uploads by itself; the only command
+docs/plans/vote-pr-c.md, section 5), and the store gate passed for the export's store at
+its commit (``--gate-receipt``, written by ``validate_store_gate.py``; docs/release-policy.md).
+This script never pushes, tags or uploads by itself; the only command
 that writes to a remote is the ``gh release create`` of ``--publish``.
 
 The release is refused unless its export was built with a release tag, from a
@@ -393,6 +396,38 @@ def vote_link_review_text(refusals: list[str]) -> str:
             "every link of a contested vote has a right entry in scripts/reviewed_vote_links.json, and no entry stops holding)")
 
 
+def gate_receipt_problem(path: Path | None, manifest: dict[str, Any], full_commit: str) -> str | None:
+    """Why the store gate has not passed for this very export, or None. The
+    receipt is the one ``validate_store_gate.py --receipt`` wrote: every check
+    true, for the store the export was made from (``source_sha256``), run by the
+    code of the commit the release cites. The export checks only the speech rule
+    version and the reviewed lists, so a store from before another fix would
+    otherwise go out citing a commit that holds the fix."""
+    if path is None:
+        return ("no store gate receipt is given; run scripts/validate_store_gate.py on a copy of the store, make the export "
+                "from that copy at the same commit, and name the receipt with --gate-receipt")
+    try:
+        receipt = _read_json(path, "store gate receipt")
+    except ReleaseError as exc:
+        return str(exc)
+    checks = receipt.get("checks") if isinstance(receipt, dict) else None
+    if not isinstance(checks, dict) or "all_passed" not in checks:
+        return f"{path} is not a store gate receipt (scripts/validate_store_gate.py --receipt writes one)"
+    problems = []
+    failed = [name for name, passed in checks.items() if passed is not True]
+    if failed:
+        problems.append(f"the store gate failed: {', '.join([name for name in failed if name != 'all_passed'] or failed)}")
+    store, exported = (value if isinstance(value, str) and value else None for value in (receipt.get("store_sha256"), manifest.get("source_sha256")))
+    if store is None or store != exported:
+        problems.append(f"the store gate checked the store {store[:12] if store else 'none'}, the export was made from "
+                        f"{exported[:12] if exported else 'none'}; make the export from the copy the gate checked")
+    commit = str(receipt.get("commit"))
+    if commit != full_commit:
+        shown = commit[:12] if re.fullmatch(r"[0-9a-f]{40}", commit) else commit
+        problems.append(f"the store gate ran at commit {shown}, the export cites {full_commit[:12]}; run both from one clean commit")
+    return f"{'; '.join(problems)} ({path})" if problems else None
+
+
 def withheld_cap_problem(changes: dict[str, Any], confirmed: list[str]) -> str | None:
     """D9 (ADR 0005), D10 (ADR 0007): why a release over ``WITHHELD_CAP``
     withheld units may not go out, or None. Counted, once per Sitzung and key,
@@ -753,19 +788,32 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
 
 
 def _link_or_copy(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.link(source, target)  # exports are replaced as a whole, never edited in place
     except OSError:
         shutil.copy2(source, target)
 
 
+#: The files a release holds beside those of the export's manifest.
+RELEASE_FILES = ("datenstand.json", "changes.json", "CHANGES.md", "SHA256SUMS")
+
+
+def shared_name_problem(manifest: dict[str, Any]) -> str | None:
+    """Why the files of a release cannot lie in one folder, or None. GitHub
+    serves them without folders, and a reader's file system may not tell
+    ``CHANGES.md`` from ``changes.md``."""
+    seen: dict[str, str] = {}
+    for name in (*RELEASE_FILES, *(entry["name"] for entry in manifest["files"])):
+        if other := seen.get(name.casefold()):
+            return f"two files of this release have the name {name}" + (f" ({other})" if other != name else "") + "; a release holds its files in one folder"
+        seen[name.casefold()] = name
+    return None
+
+
 def _write_checksums(directory: Path) -> None:
-    lines = [
-        f"{_sha256(path)}  {path.relative_to(directory).as_posix()}"
-        for path in sorted(directory.rglob("*"), key=lambda p: p.relative_to(directory).as_posix())
-        if path.is_file() and path.name != "SHA256SUMS"
-    ]
+    """One line per file, by the name GitHub serves it under, so that
+    ``shasum -a 256 -c SHA256SUMS`` holds where a reader downloaded them."""
+    lines = [f"{_sha256(path)}  {path.name}" for path in sorted(directory.iterdir(), key=lambda path: path.name)]
     (directory / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -776,7 +824,7 @@ def staging_problem(staging: Path, manifest: dict[str, Any], manifest_sha256: st
     if _sha256(staging / "datenstand.json") != manifest_sha256:
         changed.append("datenstand.json")
     for entry in manifest["files"]:
-        path = staging / manifest["generation"] / entry["name"]
+        path = staging / entry["name"]
         if not path.is_file() or path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
             changed.append(entry["name"])
     if not changed:
@@ -804,24 +852,29 @@ def directory_difference(existing: Path, built: Path) -> str | None:
 
 
 def build_release_directory(
-    *, exports_dir: Path, manifest: dict[str, Any], manifest_sha256: str, version: str, changes: dict[str, Any], output_dir: Path
+    *, exports_dir: Path, manifest: dict[str, Any], manifest_sha256: str, version: str, changes: dict[str, Any], guide: list[str], output_dir: Path
 ) -> tuple[Path, bool]:
-    """The release directory and whether it already existed. An existing one is
+    """The release directory, all files side by side as GitHub serves them, and
+    whether it already existed. An existing one is
     reused only when its files are exactly the ones this run builds (a dry run
     of the same release on the same day, or a publish whose gh call failed)."""
+    problem = shared_name_problem(manifest)
+    if problem:
+        raise ReleaseError(problem)
     release_dir = output_dir / release_version.tag_for(version)
     output_dir.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(dir=output_dir, prefix=".building-"))
     try:
         shutil.copyfile(exports_dir / "datenstand.json", staging / "datenstand.json")
         for entry in manifest["files"]:
-            _link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / manifest["generation"] / entry["name"])
+            _link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / entry["name"])
         problem = staging_problem(staging, manifest, manifest_sha256)
         if problem:
             raise ReleaseError(problem)
         (staging / "changes.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        (staging / "CHANGES.md").write_text(release_changes.render_markdown(changes), encoding="utf-8")
+        (staging / "CHANGES.md").write_text(release_changes.render_markdown(changes, guide), encoding="utf-8")
         _write_checksums(staging)
+        staging.chmod(0o755)  # mkdtemp makes it 0700, which nobody else could read
         if release_dir.exists() or release_dir.is_symlink():
             difference = directory_difference(release_dir, staging) if release_dir.is_dir() and not release_dir.is_symlink() else "not a directory"
             if difference:
@@ -858,11 +911,18 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
              "while a v1 sitting it lists with XML is neither in the export nor on its exclusion record, and asks DIP again for "
              "sittings added since (needs DIP_API_KEY).",
     )
+    parser.add_argument(
+        "--gate-receipt", type=Path,
+        help="The receipt scripts/validate_store_gate.py wrote for the store this export was made from. --publish refuses without one, "
+             "or when a check failed or it names another store or another commit than the export.",
+    )
     parser.add_argument("--publish", action="store_true", help="Create the release through gh. Refuses an export without a licence string (ADR 0003).")
     return parser.parse_args(argv)
 
 
-def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: dict[str, Any], fetched_at: Any) -> None:
+def _would_refuse(
+    out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: dict[str, Any], ungated: str | None, fetched_at: Any,
+) -> None:
     """The dry run's notes of what --publish would refuse on, and from when
     (``fetched_at``) the sitting list is that it judged by."""
     out(f"sitting list: as DIP gave it to the last online build (fetched {fetched_at or 'at an unknown time'}); --publish asks DIP again "
@@ -877,6 +937,8 @@ def _would_refuse(out: Callable[[str], None], waiting: list[str], unreleased: st
         out(f"--publish would refuse: {vote_link_review_text(unreviewed['refusals'])}:")
         for refusal in unreviewed["refusals"]:
             out(f"  {refusal}")
+    if ungated:
+        out(f"--publish would refuse: {ungated}.")
 
 
 def _step_to_publish(out: Callable[[str], None], typed: list[str], *, pending: bool, keeps_directory: bool) -> None:
@@ -932,6 +994,9 @@ def run_release(
         refusals = unreviewed["refusals"]
         shown = "; ".join(refusals[:12]) + ("; …" if len(refusals) > 12 else "")
         raise ReleaseError(f"--publish refused: {vote_link_review_text(refusals)}: {shown}")
+    ungated = gate_receipt_problem(args.gate_receipt, manifest, full_commit)
+    if args.publish and ungated:
+        raise ReleaseError(f"--publish refused: {ungated}")
     if args.publish:
         # The saved catalog is as old as the store, so it cannot show a sitting
         # DIP added since: only DIP can. Last of the local checks, as it costs requests.
@@ -1020,12 +1085,15 @@ def run_release(
     problem = withheld_cap_problem(changes, args.confirm_withheld)
     if problem:
         raise ReleaseError(problem)
+    guide = release_changes.file_guide(manifest["files"], f"{_site().export_citation(manifest)}, https://github.com/{repository}/releases/tag/{tag}")
     header = [
         f"version: {version}",
         f"tag: {tag}",
         f"export format: {manifest['export_format']}" + (" (schema change, see CHANGES.md)" if changes["schema_changed"] else ""),
         f"commit: {full_commit}",
     ]
+    if not ungated:
+        header.append(f"store gate: passed for this export's store ({manifest['source_sha256'][:12]}) and commit ({args.gate_receipt})")
     if published_problem:
         # Only a dry run gets here (--publish refused above). A directory built
         # from the unchecked file would block the corrected --publish in the
@@ -1043,7 +1111,7 @@ def run_release(
             try:
                 built, _ = build_release_directory(
                     exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes,
-                    output_dir=rehearsal,
+                    guide=guide, output_dir=rehearsal,
                 )
             except (ReleaseError, OSError) as exc:
                 # Raised again below, once the notes are out: --publish refuses
@@ -1080,15 +1148,16 @@ def run_release(
             out(f"note: {existing} already exists but could not be read to compare it with this rehearsal ({unreadable}); "
                 "--publish reads it again and refuses it if it differs or stays unreadable: remove it or use a fresh --output-dir")
         out("dry run: nothing was published.")
-        _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
+        _would_refuse(out, waiting, unreleased, unreviewed, ungated, catalog.get("fetched_at"))
         if refused:
             raise refused
         _step_to_publish(out, typed, pending=True, keeps_directory=False)
         return
     release_dir, reused = build_release_directory(
-        exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, output_dir=args.output_dir,
+        exports_dir=args.exports_dir, manifest=manifest, manifest_sha256=manifest_sha256, version=version, changes=changes, guide=guide,
+        output_dir=args.output_dir,
     )
-    files = sorted((path for path in release_dir.rglob("*") if path.is_file()), key=lambda p: p.relative_to(release_dir).as_posix())
+    files = sorted(release_dir.iterdir(), key=lambda path: path.name)
     command = [
         "gh", "release", "create", tag, *map(str, files),
         "--title", f"Daten {version}", "--notes-file", str(release_dir / "CHANGES.md"), "--target", full_commit,
@@ -1108,8 +1177,8 @@ def run_release(
         out(shlex.join(command))
         out("immutability checks: local tags only (best effort); --publish also asks gh for existing releases and origin for the tag. "
             "A --previous-manifest is checked against origin's release tags and against the datenstand.json that release published.")
-        _would_refuse(out, waiting, unreleased, unreviewed, catalog.get("fetched_at"))
-        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed["refusals"]), keeps_directory=True)
+        _would_refuse(out, waiting, unreleased, unreviewed, ungated, catalog.get("fetched_at"))
+        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed["refusals"] or ungated), keeps_directory=True)
         return
     result, failure = _gh(run, repo_root, command[1:], timeout=GH_CREATE_TIMEOUT)
     if failure:

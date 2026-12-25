@@ -221,7 +221,7 @@ class ValidateDipProtocolHelperTests(unittest.TestCase):
             "dokumentnummer": "21/87",
             "fundstelle": {"xml_url": "https://example.test/protocol.xml"},
         }
-        sink: dict[str, str] = {}
+        sink: dict[str, object] = {}
         args = Namespace(
             api_key="test-key",
             sleep=0,
@@ -242,7 +242,7 @@ class ValidateDipProtocolHelperTests(unittest.TestCase):
         ):
             report = dip.build_report(args, protocol=protocol)
         # build_report caches nothing: the caller keeps the XML only once it accepts the report.
-        self.assertEqual(sink, {"text": '<dbtplenarprotokoll wahlperiode="21" sitzung-nr="87">ä</dbtplenarprotokoll>'})
+        self.assertEqual(sink, {"text": '<dbtplenarprotokoll wahlperiode="21" sitzung-nr="87">ä</dbtplenarprotokoll>', "vote_recommendations": []})
         # A report an online update makes carries the current rule marker, so the A1 warning stays silent.
         self.assertEqual(report["validation_summary"]["speech_kinds_version"], speech_kinds.VERSION)
 
@@ -273,7 +273,7 @@ class ValidateDipProtocolHelperTests(unittest.TestCase):
         self.assertEqual(dip.iso_date("15.05.2024"), "2024-05-15")
         self.assertEqual(dip.iso_date("2024-05-15"), "2024-05-15")
         self.assertIsNone(dip.iso_date("15/05/2024"))
-        self.assertEqual(dip.clamp_text("  eins   zwei drei  ", 9), "eins zwe" + "\u2026")
+        self.assertEqual(derive.clamp_text("  eins   zwei drei  ", 9), "eins zwe" + "\u2026")
 
     def test_title_and_position_matching_helpers(self) -> None:
         self.assertEqual(vote_links.norm_title("Test: Gesetz 20/123!"), "test gesetz 20 123")

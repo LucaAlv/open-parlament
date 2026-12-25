@@ -26,6 +26,10 @@ _Avoid_: "Fraktion (Gruppe)", "BSW (Gruppe)"
 The state of an MdB who belongs to no Fraktion and no Gruppe at a given date. It describes the absence of a membership, not an organisation.
 _Avoid_: treating "fraktionslos" as a Fraktion
 
+**Regierungsfraktion**:
+A Fraktion whose party, or one of whose parties, leads ministries in a Bundesregierung formed in the current Wahlperiode, from the day its ministers were appointed until the day the last of them was dismissed. While only a government from the Wahlperiode before is in office, no Fraktion is one. The dates are kept by hand with their source (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`); the store does not hold them, and the MdB-Stammdaten list ministries for WP 21 only and only for ministers who are MdBs.
+_Avoid_: Koalition (an agreement we do not record), nicknames such as Ampel, Regierungslager
+
 **Partei**:
 A political party outside the Bundestag (CDU, CSU, SPD, …). Party membership and parliamentary membership are separate facts: CDU and CSU are two Parteien but form one Fraktion.
 _Avoid_: using "Partei" for a Fraktion
@@ -179,7 +183,7 @@ One parliamentary procedure as DIP records it, such as a Gesetzgebung or an Antr
 _Avoid_: bill (only Gesetzgebung is legislation), proceeding in public text, crediting a bundled Tagesordnungspunkt's Reden to one of its Vorgänge
 
 **Vorgangsposition**:
-One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang.
+One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang. DIP names the Sitzung and the pages, not the Tagesordnungspunkt; the project assigns that. A Vorgangsposition of a Gesetzgebung stays in the data when none can be assigned, and then nobody can say which Reden belong to it.
 _Avoid_: position (unqualified), treating it as a Vorgang
 
 **Vorgangstyp**:
@@ -191,7 +195,7 @@ A Vorgang that is deliberated together with another in the same Vorgangsposition
 _Avoid_: treating the pair as one Gesetzgebung, listing the same debate twice side by side
 
 **Plenarstelle**:
-One Tagesordnungspunkt, in one Sitzung, at which a Vorgang was dealt with, pointing into that Sitzung's Dossier. A Vorgang has one Plenarstelle per Tagesordnungspunkt, however many of its Vorgangspositionen that Tagesordnungspunkt carries.
+One Tagesordnungspunkt, in one Sitzung, at which a Vorgang was dealt with, pointing into that Sitzung's Dossier. A Vorgang has one Plenarstelle per Tagesordnungspunkt, however many of its Vorgangspositionen that Tagesordnungspunkt carries. A Beratung without an assigned Tagesordnungspunkt is not a Plenarstelle; a Gesetzesvorhaben page lists it with its pages and links the Sitzung.
 _Avoid_: Fundstelle (DIP's page reference in a Drucksache or Plenarprotokoll), Debatte
 
 **Drucksache**:
@@ -215,7 +219,7 @@ What a Tagesordnungspunkt is about, in readers' words: the title of the Vorgang 
 _Avoid_: topic as a counting unit, "lead Vorgang" as an attribution rule
 
 **Politikfeld**:
-One of the 13 policy areas the site files Tagesordnungspunkte and votes under (Migration, Soziales, Wirtschaft & Finanzen, Energie & Klima, Verteidigung, Innere Sicherheit, Justiz, Digitales, Gesundheit, Bildung, Verkehr, Außenpolitik, Staat & Demokratie). A Tagesordnungspunkt or vote has one to three, derived by a fixed rule from the Sachgebiet labels DIP gives Vorgänge, or the explicit `untagged` when no such data exists. A Tagesordnungspunkt takes the Sachgebiet of its own Vorgänge, then (only when it has none) of the Vorgänge behind the Drucksachen it names, then its Haushalts-Einzelplan; one whose heading or number starts with an Einzelplan takes that before the Drucksachen, which there are those of the whole budget; a vote takes the Sachgebiet of the Vorgänge behind its own Drucksachen first and only then those of its Tagesordnungspunkte, so a vote on one Vorgang of a bundled Tagesordnungspunkt does not inherit the others'. It describes what an item is about; it never decides which Vorgang a Rede counts for.
+One of the 13 policy areas the site files Tagesordnungspunkte and votes under (Migration, Soziales, Wirtschaft & Finanzen, Energie & Klima, Verteidigung, Innere Sicherheit, Justiz, Digitales, Gesundheit, Bildung, Verkehr, Außenpolitik, Staat & Demokratie). A Tagesordnungspunkt or vote has one to three, derived by a fixed rule from the Sachgebiet labels DIP gives Vorgänge, or the explicit `untagged` when no such data exists. A Tagesordnungspunkt takes the Sachgebiet of its own Vorgänge, then (only when it has none) of the Vorgänge behind the Drucksachen it names, then its Haushalts-Einzelplan; one whose heading or number starts with an Einzelplan takes that before the Drucksachen, which there are those of the whole budget, but an Einzelplan in the number alone counts for nothing where the heading opens with a Beratung (18/30 files the debate on EUFOR RCA under "Einzelplan 15"); a vote takes the Sachgebiet of the Vorgang DIP records its decision under, then of the Vorgänge behind its own Drucksachen and only then those of its Tagesordnungspunkte, so a vote on one Vorgang of a bundled Tagesordnungspunkt does not inherit the others'. While the Vorgang of its decision is not in the Vorgang cache, the vote is `untagged` (source `not_fetched`) and takes nothing from its Drucksachen or Tagesordnungspunkte. It describes what an item is about; it never decides which Vorgang a Rede counts for.
 _Avoid_: Sachgebiet (DIP's own 28 labels, which the 13 Politikfelder fold together), `votes.topic` (the Dachzeile bundestag.de prints over a vote), Thema (the title of a Tagesordnungspunkt), category, tag for the field itself
 
 ### Votes
@@ -331,7 +335,7 @@ The public-facing state shown for a Publication domain — ready, domain_empty, 
 _Avoid_: acquisition state (Presentation state is what the public sees; Acquisition state is the pipeline's own record of what happened)
 
 **context_state**:
-The export column (`votes.context_state`) that says how sure the Vorgänge in `vote_proceedings` are for one namentliche Abstimmung: resolved (its Drucksachen name Vorgänge and every one is in the Vorgang cache), none (the cache knows every Drucksache and none names a Vorgang narrowly) or not_fetched (at least one Vorgang or Drucksache is not in the cache; rows that are known are still listed). It describes the cache, not DIP: not_fetched never means DIP has nothing.
+The export column (`votes.context_state`) that says how sure the Vorgänge in `vote_proceedings` are for one namentliche Abstimmung: resolved (DIP's decision on the vote, or else its Drucksachen, name Vorgänge and every one is in the Vorgang cache), none (no decision of DIP's names a Vorgang for it, the cache knows every Drucksache and none names one narrowly) or not_fetched (at least one Vorgang, or a Drucksache the answer needed, is not in the cache; rows that are known are still listed). It describes the cache, not DIP: not_fetched never means DIP has nothing.
 _Avoid_: reading none and not_fetched as the same, treating no `vote_proceedings` row as "no Vorgang"
 
 **Completeness basis**:
@@ -403,4 +407,4 @@ _Avoid_: Quelle (names this site's data sources), receipt in public text
 
 ## Stable release identities (A.2)
 
-Build-store schema 20 / export format 41 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.
+Build-store schema 21 / export format 43 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.

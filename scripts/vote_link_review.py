@@ -44,7 +44,7 @@ a sheet: every row's five verdict columns become one entry, with the TOP's
 heading start and first page read from the store, merged into the file by key.
 It refuses a row without a verdict and a row whose key the file holds with
 another verdict, so no verdict is overwritten silently. ``SOURCE`` is
-``sheet YYYY-MM-DD`` or ``plan vote-pr-c``; the option repeats.
+``sheet YYYY-MM-DD``, ``plan vote-pr-c`` or ``source-errors E23``; the option repeats.
 
     python3 scripts/vote_link_review.py --output-dir .context/site \
         --entries docs/plans/vote-links-review.tsv "sheet 2026-11-21"
@@ -89,7 +89,7 @@ import validate_dip_protocol as dip
 import vote_links
 import reviewed_vote_links as reviewed
 import sqlite_open
-from stable_ids import source_index
+from stable_ids import agenda_keys
 
 COLUMNS = (
     "stratum", "batch", "protocol", "date", "vote_id", "vote_title", "item_index", "top_id", "top_occurrence", "top_heading",
@@ -290,10 +290,10 @@ class CachedTops:
     def __init__(self, items: Iterable[Mapping[str, Any]]) -> None:
         self.count: Counter[str | None] = Counter()
         self.keyed: dict[tuple[str | None, int], Mapping[str, Any]] = {}
-        for item in sorted(items, key=lambda item: source_index(item.get("index"))):
-            top_id = pulse_store.clean(item.get("top_id"))
-            self.count[top_id] += 1
-            self.keyed[(top_id, self.count[top_id])] = item
+        items = list(items)
+        for item, key in zip(items, agenda_keys(items)):
+            self.count[key.top_id] += 1
+            self.keyed[key] = item
 
     def item_of(self, link: Mapping[str, Any]) -> Mapping[str, Any] | None:
         """The cached TOP of a stored link, or None when the store and the
@@ -572,7 +572,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, help="the TSV to write (not with --entries)")
     parser.add_argument("--entries", nargs=2, action="append", default=[], metavar=("SHEET", "SOURCE"),
                         help="merge a filled sheet's verdicts into the entries file instead of writing a sheet; "
-                        "SOURCE is 'sheet YYYY-MM-DD' or 'plan vote-pr-c' (repeatable)")
+                        "SOURCE is 'sheet YYYY-MM-DD', 'plan vote-pr-c' or 'source-errors E23' (repeatable)")
     parser.add_argument("--fixture", type=Path, metavar="OUT",
                         help="write the oracle fixture of every sitting the entries file names to OUT instead of a sheet")
     parser.add_argument("--entries-file", type=Path, default=reviewed.PATH,

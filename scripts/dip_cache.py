@@ -15,21 +15,27 @@ earlier run fetched.
 
 Both files are saved after every sitting, so a run stopped part-way keeps what
 it fetched. An unreadable file is an empty cache, never an error.
+
+A third source is only read here: ``data/dip-bulk/wp<N>/drucksachen-*.json``, the
+Drucksache positions ``prefetch_dip_bulk`` staged for a whole Wahlperiode.
 """
 
 from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import validate_dip_protocol as dip
+from stable_ids import document_id, document_issuer, document_number, key_text
 
 VORGANG_FILENAME = "dip-vorgang-drucksachen-cache.json"
 PERSON_FILENAME = "dip-person-cache.json"
+BULK_DIRNAME = "dip-bulk"
 PERSON_MAX_AGE_DAYS = 30
 _STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -43,6 +49,56 @@ def _read(path: Path) -> dict[str, Any]:
         print(f"warning: ignoring the unreadable DIP cache {path}: {exc}", file=sys.stderr)
         return {}
     return payload if isinstance(payload, dict) else {}
+
+
+def bulk_chunks(folder: Path) -> list[Path]:
+    """The staged lists of one Wahlperiode's ``folder``, without the open list of a
+    month that has a dated one: ``prefetch_dip_bulk`` stages the newest month
+    without an end, asks for it again once a later month has a sitting, and leaves
+    the open file there."""
+    paths = sorted(folder.glob("drucksachen-*.json"))
+    dated = {path.name.partition("_")[0] for path in paths if not path.name.endswith("_open.json")}
+    return [path for path in paths if not (path.name.endswith("_open.json") and path.name.partition("_")[0] in dated)]
+
+
+def _bulk_drucksachen(bulk_dir: Path) -> Iterator[dict[str, Any]]:
+    """The Drucksache of every staged position, in ``compact_drucksache_position``'s shape."""
+    for folder in sorted(bulk_dir.glob("wp*")):
+        for path in bulk_chunks(folder):
+            for position in _read(path).get("positions") or []:
+                yield position.get("compact") or {}
+
+
+def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str, dict[str, set[str]]]:
+    """What the staged lists say about the Drucksachen with the ``documents`` ids
+    ``wanted``: per id every distinct ``drucksachetyp``, ``datum`` and ``titel``.
+    A Drucksache has one position per Vorgang that cites it, and DIP can word its
+    title after the Vorgang, so a set may hold several."""
+    found: dict[str, dict[str, set[str]]] = {}
+    for drucksache in _bulk_drucksachen(bulk_dir):
+        issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))
+        number = document_number(drucksache.get("dokumentnummer"), issuer)
+        key = document_id(issuer, number) if number else None
+        if key in wanted:
+            values = found.setdefault(key, {"drucksachetyp": set(), "datum": set(), "titel": set()})
+            for field_name, seen in values.items():
+                text = key_text(drucksache.get(field_name))
+                if text:
+                    seen.add(text)
+    return found
+
+
+def bulk_vorgang_drucksachen(bulk_dir: Path, wanted: Collection[str]) -> dict[str, list[dict[str, Any]]]:
+    """The Drucksachen the staged lists give the Vorgang ids ``wanted``, oldest
+    first."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for drucksache in _bulk_drucksachen(bulk_dir):
+        vorgang_id = str(drucksache.get("vorgang_id") or "")
+        if vorgang_id in wanted:
+            found.setdefault(vorgang_id, []).append(drucksache)
+    for drucksachen in found.values():
+        drucksachen.sort(key=lambda drucksache: str(drucksache.get("datum") or ""))
+    return found
 
 
 @dataclass

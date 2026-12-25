@@ -117,15 +117,19 @@ class InterpretationTests(unittest.TestCase):
         self.assertEqual(vote['result_scope'], 'proposition')
         self.assertEqual(derive.vote_outcome(vote), 'rejected')
 
-    def test_special_procedures_always_unknown_without_official(self):
+    def test_special_procedures_stay_unknown_unless_bundestag_or_dip_says(self):
         for title in ('Gesetz zur Änderung des Grundgesetzes', 'Vertrauensfrage',
                       'Konstruktives Misstrauensvotum', 'Wahl des Bundeskanzlers'):
+            self.assertIsNotNone(dip.special_majority_procedure(title))
             for yes, no in ((400, 200), (200, 400), (200, 200), (0, 0)):
-                self.assertEqual(dip.vote_result(official=None, yes_count=yes, no_count=no, procedure_context={'titel': title}), (None, None))
-                self.assertEqual(dip.vote_result(official='accepted', yes_count=yes, no_count=no, title=title), ('accepted', 'official'))
-                self.assertEqual(dip.vote_result(official='rejected', yes_count=yes, no_count=no, title=title), ('rejected', 'official'))
+                counts = {'yes_count': yes, 'no_count': no, 'special_majority': True}
+                self.assertEqual(dip.vote_result(official=None, **counts), (None, None))
+                for word in ('accepted', 'rejected'):
+                    self.assertEqual(dip.vote_result(official=None, dip=word, **counts), (word, 'dip'))
+                    self.assertEqual(dip.vote_result(official=word, dip='accepted', **counts), (word, 'official'))
         for title in ('Antrag zur Beachtung des Grundgesetzes', 'Antrag zur Änderung des Grundgesetzes', 'Gesetz über die Beachtung des Grundgesetzes'):
-            self.assertEqual(dip.vote_result(official=None, yes_count=400, no_count=200, title=title), ('accepted', 'derived'))
+            self.assertIsNone(dip.special_majority_procedure(title))
+        self.assertEqual(dip.vote_result(official=None, yes_count=400, no_count=200), ('accepted', 'derived'))
         self.assertEqual(dip.vote_result(official=None, yes_count=200, no_count=200), ('rejected', 'derived'))
         self.assertEqual(dip.vote_result(official=None, yes_count=0, no_count=0), (None, None))
 

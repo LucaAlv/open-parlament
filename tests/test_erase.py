@@ -772,7 +772,7 @@ class StoreTests(unittest.TestCase):
             "speaker": {"display_name": "Gast"}}, {
             "kind": "kurzintervention", "rede_id": "ID8", "sequence": 98, "parent_rede_id": "ID 1",
             "speaker": {"display_name": "Gast"}}]
-        cards = html.render_contribution_details(item, cached["protocol"])
+        cards = html.render_contribution_details(item, cached["protocol"], None)
         self.assertIn(f'<a href="#{rows["nested:ID2:2"]}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', cards)
         self.assertIn(f'<a href="#{unit_id}">Bezugsrede</a> (Text auf Verlangen entfernt)', cards)
 
@@ -1033,7 +1033,7 @@ class SiteTests(unittest.TestCase):
     #   "Enthaltender Beitrag", or the link and the line disagree on the id; why_new=TODOS (c); seam=render
     def test_a_turn_whose_beitrag_was_erased_links_to_its_line(self):
         import render_html as html
-        from stable_ids import contribution_occurrence_id, source_index, withheld_contribution_id
+        from stable_ids import contribution_occurrence_id, withheld_contribution_id
         xml = (_support.FIXTURES / "a1-historical-18-84.xml").read_text(encoding="utf-8")
         base = dip.parse_protocol_xml(xml, reviewed=[])
         top = next(t for t in base["agenda_items"] if any(c["rede_id"] == "ID1808400600" for c in t["contributions"]))
@@ -1041,8 +1041,8 @@ class SiteTests(unittest.TestCase):
         parsed = dip.parse_protocol_xml(xml, reviewed=[erase("ID1808400600", dip.unit_identity(host["speaker"]), "18/84")])
         item = dict(index=top["index"], **dip.xml_top_fields(parsed["agenda_items"][top["index"] - 1]))
         answer = next(c for c in item["xml_contributions"] if c["rede_id"] == "nested:ID1808400600:2")
-        key = contribution_occurrence_id("18/84", source_index(item["index"]), answer["sequence"], answer["rede_id"])
-        cards = html.render_contribution_details(item, {"id": "18/84"})
+        key = contribution_occurrence_id("18/84", None, answer["sequence"], answer["rede_id"])
+        cards = html.render_contribution_details(item, {"id": "18/84"}, None)
         self.assertNotIn('id="contribution-contribution-', cards)
         start = cards.index(f'id="{key}"')
         card = cards[start:cards.index("</details>", start)]
@@ -1078,14 +1078,14 @@ class SiteTests(unittest.TestCase):
                 orphan = {"kind": "kurzintervention", "sequence": 99, "rede_id": "ID999", "parent_rede_id": "ID998",
                           "speaker": {}, "paragraphs": ["Text."]}
                 item["xml_contributions"] = [*item["xml_contributions"], orphan]
-                cards = html.render_contribution_details(item, {"id": "21/66"})
-                start = cards.index(f'id="{contribution_occurrence_id("21/66", 1, 99, "ID999")}"')
+                cards = html.render_contribution_details(item, {"id": "21/66"}, None)
+                start = cards.index(f'id="{contribution_occurrence_id("21/66", None, 99, "ID999")}"')
                 card = cards[start:cards.index("</details>", start)]
                 self.assertNotIn('href="#', card)
                 self.assertNotIn("Bezugsrede", card)
                 for rid in ("ID216604700", "ID216604800"):
                     [c] = [c for c in item["xml_contributions"] if c["rede_id"] == rid]
-                    start = cards.index(f'id="{contribution_occurrence_id("21/66", 1, c["sequence"], rid)}"')
+                    start = cards.index(f'id="{contribution_occurrence_id("21/66", None, c["sequence"], rid)}"')
                     card = cards[start:cards.index("</details>", start)]
                     self.assertIn(f'<a href="#{anchor}">Bezugsrede</a> ({note})', card)
                 line = html.render_top_withheld(item, {"id": "21/66"})
@@ -1113,12 +1113,12 @@ class SiteTests(unittest.TestCase):
             turn("zwischenfrage", 6, "nested:R2:1", "R2"),
             turn("befragung_frage", 7, "B2\xa0"),
             turn("befragung_antwort", 8, "nested:B2:2", "B2")]}
-        cards = html.render_contribution_details(item, {"id": "21/1"})
+        cards = html.render_contribution_details(item, {"id": "21/1"}, None)
         def card(sequence, rede_id):
-            start = cards.index(f'id="{contribution_occurrence_id("21/1", 1, sequence, rede_id)}"')
+            start = cards.index(f'id="{contribution_occurrence_id("21/1", None, sequence, rede_id)}"')
             return cards[start:cards.index("</details>", start)]
         speech1, speech2 = html.speech_anchor(item, r1, 0), html.speech_anchor(item, r2, 1)
-        beitrag1, beitrag2 = (contribution_occurrence_id("21/1", 1, 4, "B1"), contribution_occurrence_id("21/1", 1, 7, "B2"))
+        beitrag1, beitrag2 = (contribution_occurrence_id("21/1", None, 4, "B1"), contribution_occurrence_id("21/1", None, 7, "B2"))
         for sequence, rede_id, link in ((1, "nested:R1:1", f'<a href="#{speech1}">Enthaltende Rede</a>'),
                                         (2, "nested:R1:2", f'<a href="#{speech1}">Enthaltende Rede</a>'),
                                         (3, "K1", f'<a href="#{speech1}">Bezugsrede</a>'),
@@ -1148,8 +1148,8 @@ class SiteTests(unittest.TestCase):
                         "xml_contributions": [{"kind": kind, "sequence": 2, "rede_id": rede_id, "parent_rede_id": "W1",
                                                "speaker": {}, "paragraphs": ["Text."]}],
                         "xml_withheld": [{"rede_id": "W1", "sequence": 1, "reason": "reviewed", "would_be": would_be}]}
-                cards = html.render_contribution_details(item, {"id": "21/1"})
-                start = cards.index(f'id="{contribution_occurrence_id("21/1", 1, 2, rede_id)}"')
+                cards = html.render_contribution_details(item, {"id": "21/1"}, None)
+                start = cards.index(f'id="{contribution_occurrence_id("21/1", None, 2, rede_id)}"')
                 card = cards[start:cards.index("</details>", start)]
                 with self.subTest(rede_id=rede_id, would_be=would_be):
                     self.assertIn(f'<a href="#{withheld_occurrence_id("21/1", "W1")}">{label}</a> (zurückgehalten)', card)
@@ -1165,7 +1165,7 @@ class SiteTests(unittest.TestCase):
                 "xml_withheld": [{"reason": "withheld", "rede_id": None, "speaker": {}}],
                 "xml_withheld_contributions": [{"kind": "kurzintervention", "rede_id": "", "sequence": 2,
                                                 "reason": "erased", "speaker": {}}]}
-        cards = html.render_contribution_details(item, {"id": "21/1"})
+        cards = html.render_contribution_details(item, {"id": "21/1"}, None)
         self.assertIn('id="contribution-v1-', cards)
         for absent in ('href="#', "Bezugsrede", "Enthaltender Beitrag"):
             self.assertNotIn(absent, cards)

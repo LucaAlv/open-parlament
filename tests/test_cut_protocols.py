@@ -1490,23 +1490,31 @@ class DossierNoteTests(unittest.TestCase):
         self.assertIn("endet nach der Rede auf Seite 103 B", note)
         self.assertIn("den endgültigen Bericht kündigt sie für den 13.10.2026 an", note)
         self.assertIn("Laut DIP fehlen danach 1 Rede und 1 zu Protokoll gegebene Rede", note)
-        self.assertIn('href="https://www.bundestag.de/pp.pdf#page=3"', note)
+        self.assertIn('href="https://www.bundestag.de/pp.pdf#P.103"', note)
         self.assertIn("Von DIP genannt, nicht gedruckt (2)", note)
         self.assertIn("<li>Dora Dreher, MdB, Die Linke · S. 104 A</li>", note)
         self.assertIn("<li>Emil Esch, MdB, CDU/CSU · zu Protokoll</li>", note)
         self.assertNotIn("speech-card", note)
         self.assertNotIn("<a href=\"../abgeordnete", note)
 
-    # Value: protects=the link says "ab Seite" only where it opens at that page; fails_when=a head without a readable
-    #   start page links the cover and promises the page; why_new=TODOS cut review item 12; seam=renderer
+    # Value: protects=the link says "ab Seite" only where it opens at that page; fails_when=a cut without a page links the
+    #   cover and promises a page; why_new=TODOS cut review item 12; seam=renderer
     def test_the_pdf_link_names_a_page_only_where_it_opens_there(self):
-        for start_page in (None, "", "S. 101", "200"):
-            with self.subTest(start_page=start_page):
-                report = dossier_report()
-                report["protocol"]["xml_header"]["start_page"] = start_page
-                html = pulse_html.render_html(report)
-                self.assertIn('<a href="https://www.bundestag.de/pp.pdf">Vollständiges Protokoll als PDF ↗</a>', html)
-                self.assertNotIn("Im PDF ab Seite", html)
+        html = pulse_html.render_html(dossier_report({**CUT, "page": None, "quadrant": None}))
+        self.assertIn('<a href="https://www.bundestag.de/pp.pdf">Vollständiges Protokoll als PDF ↗</a>', html)
+        self.assertNotIn("Im PDF ab Seite", html)
+
+    # Value: protects=a link to a printed page opens that page: the PDF's own anchor P.<page>, which DIP links to, and not a
+    #   page counted from the XML head, which leaves out the Inhaltsverzeichnis at the front (20/97: S. 11593 is file page 21,
+    #   the count gave 13); fails_when=the target needs the start page; why_new=26,733 wrong links; seam=renderer
+    def test_a_printed_page_links_to_the_pdfs_own_anchor(self):
+        pdf = "https://dserver.bundestag.de/btp/20/20097.pdf"
+        for start_page in ("11581", None, "S. 101"):
+            protocol = {"pdf_url": pdf, "xml_header": {"start_page": start_page}}
+            for page, href in ((11593, pdf + "#P.11593"), ("11593", pdf + "#P.11593"), (None, pdf), (0, pdf), ("", pdf), ("S. 3", pdf), (-1, pdf)):
+                with self.subTest(start_page=start_page, page=page):
+                    self.assertEqual(pulse_html.pdf_page_href(protocol, page), href)
+        self.assertIsNone(pulse_html.pdf_page_href({"pdf_url": "javascript:alert(1)"}, 11593))
 
     def test_a_whole_sitting_has_no_note(self):
         self.assertNotIn("<section class=\"cut-gap\"", pulse_html.render_html(dossier_report(None)))
@@ -2152,7 +2160,7 @@ class WeekComparisonCutTests(unittest.TestCase):
                  (2026, 25): [week_entry("2026-06-18", "21/85", protocol_cut=only_written)]}
         table = pulse_html.render_sparkline_table(pulse_html.week_sparkline_points(weeks, (2026, 25)))
         self.assertTrue(table.startswith('<details class="spark-table"><summary>Verlauf als Tabelle '
-                                         '(6 Wochen mit Sitzung)</summary>'))
+                                         '(6 Wochen mit Dossier)</summary>'))
         self.assertIn('<th scope="col">Woche</th><th scope="col" class="num">Reden</th>'
                       '<th scope="col" class="num">Laut DIP fehlende Reden</th>'
                       '<th scope="col">Vorzeitig endende Protokolldateien</th>', table)
@@ -2180,12 +2188,12 @@ class WeekComparisonCutTests(unittest.TestCase):
         start = card.index('<div class="week-spark')
         chart = card[start:card.index("</div>", start)]
         self.assertTrue(chart.startswith(
-            '<div class="week-spark" role="img" aria-label="Reden je Woche mit Sitzung als Säulen; die Werte stehen in '
+            '<div class="week-spark" role="img" aria-label="Reden je Woche mit Dossier als Säulen; die Werte stehen in '
             'der Tabelle „Verlauf als Tabelle“ unter dem Diagramm.">'))
         self.assertNotIn("title=", chart)
         self.assertTrue(card.rstrip().endswith("</details>"))
         table = card[card.index('<details class="spark-table">'):]
-        self.assertIn("(3 Wochen mit Sitzung)", table)
+        self.assertIn("(3 Wochen mit Dossier)", table)
         self.assertEqual(table.count('<th scope="row">'), 3)
         self.assertNotIn("<details class=\"spark-table\" open", card)
 
@@ -2566,7 +2574,7 @@ class SparklineTableHeaderTests(unittest.TestCase):
     def test_the_table_sits_in_a_focusable_scroll_region(self):
         table = self.two_sitting_table()
         self.assertIn('</summary><div class="spark-table-scroll" tabindex="0" role="region" '
-                      'aria-label="Verlauf als Tabelle"><table aria-label="Reden je Woche mit Sitzung">', table)
+                      'aria-label="Verlauf als Tabelle"><table aria-label="Reden je Woche mit Dossier">', table)
         self.assertTrue(table.endswith("</table></div></details>"))
         self.assertNotIn("<section", table)
 

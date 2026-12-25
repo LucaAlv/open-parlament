@@ -149,7 +149,7 @@ class DatenPageTests(unittest.TestCase):
                 self.assertIn(recipe["title"], self.html)
 
     def test_eyebrow_and_lede_count_the_recipes(self) -> None:
-        word = {5: "fünf", 6: "sechs", 7: "sieben", 8: "acht"}[len(b.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(b.RECIPES)]
         self.assertIn(f'<span class="eyebrow">{word.capitalize()} Abfragen</span>', self.html)
         self.assertIn(f"Diese {word} SQL-Abfragen", self.html)
 
@@ -262,6 +262,12 @@ class DatenPageTests(unittest.TestCase):
         self.assertEqual(sum(rows), sum(len(table["foreign_keys"]) for table in self.manifest["tables"]))
         self.assertEqual(regions[1][0], f"Weitere Beziehungen ({rows[1]})")
 
+    # Value: protects=both relationship tables name their columns, with the same words in the same order; fails_when=the collapsed table has no header row, or one that differs from the table above; why_new=the collapsed rows stood without column names; seam=none
+    def test_the_collapsed_relationships_repeat_the_column_headers(self) -> None:
+        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        heads = [re.findall(r'<th scope="col">(.*?)</th>', table) for table in re.findall(r"<table>(.*?)</table>", block, re.S)]
+        self.assertEqual(heads, [["Tabelle", "Spalte", "Ziel", "Löschen"]] * 2)
+
     # Value: protects=a screen-reader user who opens the collapsed relationships table is told by the visible summary how many rows it holds, the number its region label gives; fails_when=the summary counts rows the region does not hold; why_new=the summary said "Alle 52 Beziehungen" over a table of 44 rows; seam=render_daten_schema; no_claim=the first table
     def test_the_relationships_summary_names_the_rows_it_holds(self) -> None:
         _chips, _tables, block = b.render_daten_schema(self.manifest)
@@ -292,7 +298,7 @@ class DatenPageTests(unittest.TestCase):
         recipe = many["recipes"][6]
         recipe["rows"] = recipe["rows"] * 400
         self.assertIn("Auszug: 5 von 2.400 Zeilen, 7 von 17 Spalten.", self.r7_block(b.render_database_page(many)))
-        self.assertEqual(self.html.count("Auszug: "), 1)
+        self.assertEqual(self.html.count("Auszug: "), sum("excerpt" in recipe for recipe in b.RECIPES))
 
     def test_recipe_sql_shown_verbatim(self) -> None:
         for recipe in b.RECIPES:
@@ -305,13 +311,13 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(base=base):
                 page = b.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
-                self.assertEqual(len(artifacts), 9)
+                self.assertEqual(len(artifacts), 12)
                 for file in artifacts:
                     self.assertIn(f'href="{base}{file["name"]}"', page)
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
                 table_count = sum(file["kind"] == "table_csv" for file in self.manifest["files"])
                 self.assertIn(f"CSV-Tabellen ({table_count})", page)
-                self.assertEqual(page.count("Ergebnis als CSV"), 7)
+                self.assertEqual(page.count("Ergebnis als CSV"), len(b.RECIPES))
         r5_block = re.search(r'id="recipe-r5-vorgaenge-meiste-reden-title"(.*?)</section>', self.html, re.S).group(1)
         self.assertEqual(re.findall(r'<th scope="col">(.*?)</th>', r5_block), ["wahlperiode", "title", "typ", "erste_drucksache", "reden", "sitzungen"])
         self.assertIn("BT-PlPr. 20/100", r5_block)

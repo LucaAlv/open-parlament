@@ -128,8 +128,8 @@ import sitting_coverage
 import sitzungskalender
 import week_radar_feed
 from stable_ids import (
-    KEY_VERSION, canonical_dip_person_id, document_sort_key, key_prefix, roster_occurrence_id, source_index,
-    speech_occurrence_id, speech_rede_id,
+    KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
+    roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -161,8 +161,9 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
-    "proceedings": "DIP-Vorgänge, etwa Gesetzgebungsverfahren, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
-    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API.",
+    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
+    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), fehlt (no_passage) oder der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -172,14 +173,14 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
     "withheld_turns": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Einheit ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
     "contributions": "Beiträge, die keine Rede sind: Zwischenfrage, schriftlicher Beitrag (zu_protokoll), Kurzintervention, Erwiderung, mündliche Erklärung (erklaerung), Frage und Antwort der Befragung der Bundesregierung und der Fragestunde, Ansprache (ansprache) des Präsidiums oder eines Gastes, je mit kind, Redner, Textumfang und Volltext. Ohne Seitenangabe bei Fragestunde-Beiträgen; Ein vorgelesener Fragesteller erhält mp_id nur bei eindeutiger Quellevidenz.",
-    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine Drucksache der Abstimmung fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
+    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
     "agenda_item_votes": "Zuordnung von namentlichen Abstimmungen zu Tagesordnungspunkten, mit dem Grund jeder Verknüpfung (basis).",
     "vote_link_reviews": "Geprüfte Verknüpfungen von Abstimmungen und Tagesordnungspunkten, die ein Einzelfalleintrag entfernt oder als unsicher markiert.",
     "vote_documents": "Drucksachen, die bei namentlichen Abstimmungen referenziert wurden.",
     "vote_passages": "Antrag- und Entschließungsantrag-Drucksachen, die für eine namentliche Abstimmung als Zitatquelle geprüft wurden, mit dem DIP-Vorgang ohne Zusammenfassung, für den sie stehen, und Rang; zitiert wird nur ein Dokument mit documents.forderung_state extracted.",
-    "vote_proceedings": "DIP-Vorgänge, um die es bei einer namentlichen Abstimmung geht, mit Rang; abgeleitet aus ihren Drucksachen, die höchstens zwei Vorgänge nennen, eingeschränkt auf die Vorgänge ihres Tagesordnungspunkts, wo sie sich überschneiden. Keine Zeile oder unvollständig: siehe votes.context_state (not_fetched: ein Vorgang oder eine Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem hier).",
+    "vote_proceedings": "DIP-Vorgänge, um die es bei einer namentlichen Abstimmung geht, mit Rang: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit dem Ergebnis dieser Abstimmung führt; eine Abstimmung über einen Entschließungsantrag steht damit bei dessen eigenem Vorgang, nicht beim Gesetz. Nur wo sich kein solcher Beschluss zuordnen lässt, abgeleitet aus ihren Drucksachen, die genau einen Vorgang nennen, sonst aus denen, die zwei nennen, eingeschränkt auf die Vorgänge ihres Tagesordnungspunkts, wo sie sich überschneiden. Keine Zeile oder unvollständig: siehe votes.context_state (not_fetched: ein Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem hier).",
     "agenda_item_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je Tagesordnungspunkt, abgeleitet aus dem DIP-Sachgebiet der Vorgänge des Tagesordnungspunkts (siehe proceedings.sachgebiet), bei Bedarf über seine Drucksachen oder seinen Haushalts-Einzelplan (bei einem Punkt, der mit einem Einzelplan beginnt, vor den Drucksachen); Rang und Herkunft stehen in der Zeile.",
-    "vote_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je namentlicher Abstimmung, abgeleitet aus dem DIP-Sachgebiet ihrer Drucksachen oder ihrer Tagesordnungspunkte; Rang und Herkunft stehen in der Zeile.",
+    "vote_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je namentlicher Abstimmung, abgeleitet aus dem DIP-Sachgebiet des Vorgangs, unter dem DIP ihren Beschluss führt, sonst ihrer Drucksachen oder ihrer Tagesordnungspunkte; Rang und Herkunft stehen in der Zeile.",
     "vote_fractions": "Summen je Zusammenschluss und namentlicher Abstimmung; leading_vote ist das Mehrheitsvotum, leer bei Gleichstand oder wenn niemand abgestimmt hat.",
     "vote_members": "Einzelne Stimmen von Abgeordneten je namentlicher Abstimmung.",
     "persons": "Dauerhafte Personenkennungen und Reihenfolge ihrer Vergabe.",
@@ -1988,7 +1989,8 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
                                   today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
-                                  without_stammdaten=False, stamp: StoreStamp | None = None) -> Rebuilt:
+                                  without_stammdaten=False, dip_bulk_dir: Path | None = None,
+                                  stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
 
     Holds the writer lock; carries the person registry and previous facts forward;
@@ -2010,6 +2012,10 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
     cached file.
 
+    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
+    title of a Drucksache; where they do not name it, the previous store's values
+    stay (``persist_store.fill_missing_metadata``).
+
     ``stamp`` is the store ``entries`` were read beside: another one in its place
     raises StoreReplacedError before anything is staged."""
     # One spelling for the lock, the staging directory and the swap: a rebuild
@@ -2023,7 +2029,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
                 vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
-                without_stammdaten=without_stammdaten)
+                without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
             return rebuilt
@@ -2201,6 +2207,7 @@ def _rebuild_database_from_entries(
     vorgang_cache: dict[str, Any] | None = None,
     excluded_document_numbers: Collection[str] = (),
     without_stammdaten: bool = False,
+    dip_bulk_dir: Path | None = None,
 ) -> Rebuilt:
     """Body of rebuild_database_from_entries (see its docstring); the caller holds the writer lock."""
     excluded = {normalized_document_number(number) for number in excluded_document_numbers}
@@ -2279,6 +2286,7 @@ def _rebuild_database_from_entries(
     try:
         pulse_store.initialize(store)
         registry.begin_build(store)
+        known_documents: list[tuple[Any, ...]] = []
         if database_path.exists():
             previous = facts.open_readonly(database_path)
             try:
@@ -2293,6 +2301,9 @@ def _rebuild_database_from_entries(
                 if missing:
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
+                # An early store has no such table, so nothing to keep.
+                if {"document_type", "date", "title"} <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
+                    known_documents = [tuple(row) for row in previous.execute("SELECT id, document_type, date, title FROM documents")]
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
@@ -2370,6 +2381,7 @@ def _rebuild_database_from_entries(
         log_unmatched_voters(registry.reconcile(store))
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
+        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
@@ -2551,7 +2563,7 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     records one, so its absence proves nothing about the list), "votes" when it
     was parsed before the vote-link rule read what it reads now from the XML
     (``vote_links.INPUTS_VERSION``), "numbers" when it holds a vote's Drucksache
-    number as misread (``dip.correct_listed_numbers``, E20), "cut" when it was read before the rule
+    number as misread (``dip.correct_listed_numbers``, E24), "cut" when it was read before the rule
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``).
@@ -2601,7 +2613,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("rule", f"predate the current speech-counting rule ({speech_kinds.VERSION})"),
         ("reviewed", "were parsed under other entries of scripts/reviewed_units.json than it holds now"),
         ("votes", f"predate the current inputs of the vote-link rule ({vote_links.INPUTS_VERSION})"),
-        ("numbers", "hold a vote's Drucksache number misread (docs/source-errors.md, E20)"),
+        ("numbers", "hold a vote's Drucksache number misread (docs/source-errors.md, E24)"),
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
     ):
@@ -3235,10 +3247,19 @@ def require_vorgang_cache_for_tags(
                     f"Cannot check Politikfelder in {database_path}: incomplete store, tag tables are missing. "
                     "Fix: restore a complete store before replay"
                 )
-            known_tops, known_votes = (
+            tagged_tops, known_votes = (
                 {row[0] for row in conn.execute(f"SELECT DISTINCT {key} FROM {table} WHERE source != 'not_fetched'")}
                 for table, key in (("agenda_item_politikfelder", "agenda_item_id"), ("vote_politikfelder", "vote_id"))
             )
+            # Named by today's rule: a store from before schema 21 keyed a TOP by
+            # its position, and none of those ids is one the replay would write.
+            stored_tops: dict[str, list[dict[str, Any]]] = {}
+            for top, protocol_id, item_index, top_id in conn.execute("SELECT id, protocol_id, item_index, top_id FROM agenda_items"):
+                stored_tops.setdefault(protocol_id, []).append({"id": top, "index": item_index, "top_id": top_id})
+            known_tops = {
+                agenda_occurrence_id(protocol_id, key)
+                for protocol_id, tops in stored_tops.items() for top, key in zip(tops, agenda_keys(tops)) if top["id"] in tagged_tops
+            }
             # A schema-5 store has no context yet, so there is nothing to lose.
             vote_columns = {row[1] for row in conn.execute("PRAGMA table_info(votes)")}
             known_contexts = (
@@ -3272,9 +3293,9 @@ def require_vorgang_cache_for_tags(
         contexts = politikfelder.report_vote_vorgaenge(report, cache)
         passages = antrag_text.report_vote_passages(report, cache, contexts)
         protocol_id = pulse_store.clean((report.get("protocol") or {}).get("id"))
-        for item, (_tags, source) in zip(report.get("agenda_items") or [], item_tags):
+        for key, (_tags, source) in zip(agenda_keys(report.get("agenda_items") or []), item_tags):
             if source == "not_fetched":
-                missing_tops.add(pulse_store.stable_key("agenda", protocol_id, source_index(item.get("index"))))
+                missing_tops.add(agenda_occurrence_id(protocol_id, key))
         for _item, vote in derive.iter_report_votes(report):
             vote_id = pulse_store.clean(vote.get("id"))
             if vote_id:
@@ -3343,7 +3364,8 @@ def repersist_cached_reports(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
         today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
-        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten, stamp=stamp,
+        roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
+        dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
     )
     with stamp.locked():
         write_classification_diagnostics(output_dir, cached)
@@ -3564,10 +3586,13 @@ def reuse_existing_dossier_enrichments(
     *,
     votes: bool,
     profiles: bool,
+    recommendations: list[dict[str, Any]] | None = None,
 ) -> None:
     """Carry cached optional data forward when this update does not refresh it.
     Carried votes then go where ``vote_links`` puts them under this run's TOPs,
-    never where the cached report had them (review checklist class 2)."""
+    never where the cached report had them (review checklist class 2), and are
+    interpreted again from this run's DIP records and ``recommendations``, the
+    chair's announcements in its XML (None: no XML at hand), as a replay does."""
     carry_forward_vote_provenance(report, existing_report)
     # A run that fetched no vote carries every cached one, from all cached TOPs
     # (a repeated top_id included) and the sitting votes alike; vote_links then
@@ -3602,6 +3627,7 @@ def reuse_existing_dossier_enrichments(
 
     if votes:
         vote_links.attribute_votes(report)
+        dip.interpret_report_votes(report, recommendations)
     if not profiles:
         return
 
@@ -3888,7 +3914,8 @@ def write_report_and_page(
     effective_summary_mode = "off" if summary_mode == "reuse" else (
         "auto" if summary_mode == "required" else summary_mode
     )
-    xml_sink: dict[str, str] = {}  # the downloaded XML, kept only with an accepted report
+    # The downloaded XML, kept only with an accepted report, and the chair's announcements in it.
+    xml_sink: dict[str, Any] = {}
     args = argparse.Namespace(
         api_key=api_key,
         protocol_id=str(protocol["id"]),
@@ -3930,6 +3957,7 @@ def write_report_and_page(
         existing_report,
         votes=vote_scan_pages == 0,
         profiles=profile_resolver is None,
+        recommendations=xml_sink.get("vote_recommendations"),
     )
     # Post-processing steps supplied by enrichment components. In reuse mode the
     # summaries component carries cached summaries over; aw-profiles attaches
@@ -4119,8 +4147,8 @@ _TABLE_SOURCE_DERIVED = (
 )
 
 
-# The outcome is mostly computed here from the counts (vote_result); only a
-# minority is read off bundestag.de's Beschluss text, so the column is derived.
+# The outcome is chosen here from three sources (vote_result), and DIP's word on
+# the Vorlage is turned into the ballot's, so the column is derived.
 _COLUMN_SOURCE_DERIVED = {
     ("votes", "result_raw"),
     ("votes", "result_source"),
@@ -4214,7 +4242,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 41
+EXPORT_FORMAT = 43
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4353,6 +4381,48 @@ _WP_LIMIT_METHOD = (
     "obersten Zeilen der jüngsten Wahlperiode und ältere Wahlperioden nur, wenn die jüngste weniger als fünf Zeilen hat."
 )
 
+# The rows of vote_fractions that are no Zusammenschluss (derive.NO_ZUSAMMENSCHLUSS).
+_NO_ZUSAMMENSCHLUSS_SQL = "(" + ", ".join(f"'{name}'" for name in sorted(derive.NO_ZUSAMMENSCHLUSS)) + ")"
+
+# r8 to r10 mark a share over fewer namentliche Abstimmungen than this: below it
+# one Abstimmung moves the share by more than 3.3 percentage points.
+FEW_VOTES = 30
+
+# The Fraktionen whose parties hold ministries in a Bundesregierung formed in the
+# Wahlperiode (CONTEXT.md, Regierungsfraktion), from the day the ministers were
+# appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
+# end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
+# list ministries for WP 21 only and only for ministers who are MdBs, so a
+# change is entered by hand with its source, here and in the table of
+# docs/data-methods.md, and the Stand below moves. A day of a Wahlperiode no row
+# covers has none: a government still in office from the Wahlperiode before was
+# not formed by this Bundestag.
+REGIERUNGSFRAKTIONEN = (
+    # https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202
+    (18, "2013-12-17", None, ("CDU/CSU", "SPD")),
+    # https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772
+    (19, "2018-03-14", None, ("CDU/CSU", "SPD")),
+    # https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148
+    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD")),
+    # The three FDP ministers were dismissed on 2024-11-07; Volker Wissing stayed after leaving the FDP.
+    # https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536
+    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD")),
+    # https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998
+    (21, "2025-05-06", None, ("CDU/CSU", "SPD")),
+)
+# The day somebody last checked that the open row still holds.
+REGIERUNGSFRAKTIONEN_STAND = "23.12.2026"
+_REGIERUNG_VALUES_SQL = ",\n".join(
+    f"    ({wahlperiode}, '{von}', {repr(bis) if bis else 'NULL'}, '{fraktion}')"
+    for wahlperiode, von, bis, fraktionen in REGIERUNGSFRAKTIONEN for fraktion in fraktionen
+)
+
+_FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
+_SELECTION_CAVEAT = (
+    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht; wie "
+    "Fraktionen und Gruppen sonst abstimmten, etwa per Handzeichen, speichert der Datensatz nicht."
+)
+
 # The recipes executed at build time against the distribution copy and
 # rendered next to their SQL (design doc appendix, amended per the eng
 # addendum: R1/R3 join mp_canonical). R1 groups by the canonical id and
@@ -4362,7 +4432,7 @@ _WP_LIMIT_METHOD = (
 # switched Fraktion has one row per Fraktion.
 #
 # A "hidden" column is selected but never rendered as its own cell: a link key,
-# or a figure only the CSV carries (r7). The "link" on a visible column says
+# or a figure only the CSV carries (r7 to r10). The "link" on a visible column says
 # which kind of link to try resolving for that row (see resolve_entity_link).
 # "truncate" caps a cell's visible text, keeping the full value in the HTML
 # title attribute. "excerpt" is how many rows the page shows of a result
@@ -4590,7 +4660,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "       substr(MIN(printf('%09d', " + _sitting_number_sql("p") + ") || p.document_number), 10) AS erste_drucksache\n"
             "FROM proceedings pr\n"
             "JOIN proceeding_positions pp ON pp.proceeding_id = pr.id\n"
-            "JOIN agenda_items ai ON ai.id = pp.agenda_item_id\n"
+            "JOIN agenda_item_positions link ON link.proceeding_position_id = pp.id\n"
+            "JOIN agenda_items ai ON ai.id = link.agenda_item_id\n"
             "JOIN speeches s ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "GROUP BY pr.id, wahlperiode\n"
@@ -4607,9 +4678,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "sitzungen", "meaning": "Anzahl unterschiedlicher Sitzungen dieser Wahlperiode mit verknüpftem TOP und mindestens einer Rede zu diesem Vorgang.", "align": "num"},
         ),
         "depends_on": None,
-        "caveat": "Je Wahlperiode gezählt, die jüngste zuerst.",
+        "caveat": (
+            "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
+            "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
+            "berät, werden alle Reden zu diesen Einzelplänen zugerechnet."
+        ),
         "method": (
-            "Nur Verknüpfungen über proceeding_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
+            "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
             "Wahlperioden erscheint mit einer Zeile je Wahlperiode. Die erste Sitzung ist die mit der kleinsten "
             "Sitzungsnummer als Zahl (21/99 vor 21/100). Reihenfolge: Wahlperiode absteigend, dann Reden, dann "
             "Sitzungen absteigend, dann Kennung. " + _WP_LIMIT_METHOD + " Die CSV folgt der SQL-Projektion; das HTML "
@@ -4779,6 +4854,241 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "liegen nur in manchen Zeiträumen. Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend, dann Zeichen "
             "des Politikfelds im Plenum absteigend, dann Politikfeld, dann Zeichen der Gruppe in diesem Politikfeld "
             "absteigend, dann Gruppenname."
+        ),
+    },
+    {
+        "id": "r8-gleiches-mehrheitsvotum",
+        "title": "Wie oft hatten zwei Fraktionen oder Gruppen dasselbe Mehrheitsvotum?",
+        "excerpt": 10,
+        "sql": (
+            "WITH abstimmung AS (\n"
+            "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode\n"
+            "  FROM votes v\n"
+            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
+            "),\n"
+            "votum AS (\n"
+            "  SELECT a.id, a.date, a.wahlperiode, pa.name AS fraktion, f.leading_vote AS votum\n"
+            "  FROM abstimmung a\n"
+            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
+            "  JOIN parties pa ON pa.id = f.party_id\n"
+            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
+            "),\n"
+            "paar AS (\n"
+            "  SELECT x.wahlperiode, x.date, x.fraktion AS fraktion_a, y.fraktion AS fraktion_b,\n"
+            "         x.votum = y.votum AS gleich,\n"
+            "         x.votum <> y.votum AND 'abstain' NOT IN (x.votum, y.votum) AS gegensatz\n"
+            "  FROM votum x\n"
+            "  JOIN votum y ON y.id = x.id AND y.fraktion > x.fraktion\n"
+            ")\n"
+            "SELECT wahlperiode, fraktion_a, fraktion_b,\n"
+            "       COUNT(gleich) AS abstimmungen,\n"
+            "       ROUND(100.0 * SUM(gleich) / COUNT(gleich), 1) AS gleich_prozent,\n"
+            "       ROUND(100.0 * SUM(gegensatz) / COUNT(gleich), 1) AS ja_gegen_nein_prozent,\n"
+            "       SUM(gleich) AS gleich, SUM(gegensatz) AS ja_gegen_nein,\n"
+            "       COUNT(gleich) - SUM(gleich) - SUM(gegensatz) AS eine_enthaltung,\n"
+            "       COUNT(*) - COUNT(gleich) AS ohne_mehrheitsvotum,\n"
+            "       COUNT(gleich) < " + str(FEW_VOTES) + " AS wenige_abstimmungen,\n"
+            "       COUNT(DISTINCT date) AS tage, MIN(date) AS erste_abstimmung, MAX(date) AS letzte_abstimmung\n"
+            "FROM paar\n"
+            "GROUP BY wahlperiode, fraktion_a, fraktion_b\n"
+            "ORDER BY wahlperiode DESC, fraktion_a, fraktion_b;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
+            {"name": "fraktion_a", "meaning": _FRAKTION_MEANING + "; jedes Paar steht einmal, die im Alphabet frühere zuerst.", "align": "text"},
+            {"name": "fraktion_b", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
+            {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen beide ein Mehrheitsvotum (Ja, Nein oder Enthaltung) hatten.", "align": "num"},
+            {"name": "gleich_prozent", "meaning": "Anteil der Abstimmungen mit demselben Mehrheitsvotum beider, auch Enthaltung, Prozent mit einer Nachkommastelle; leer ohne eine solche Abstimmung.", "align": "num"},
+            {"name": "ja_gegen_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen die eine das Mehrheitsvotum Ja und die andere das Mehrheitsvotum Nein hatte, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen, in denen genau eine der beiden das Mehrheitsvotum Enthaltung hatte.", "align": "num"},
+            {"name": "gleich", "meaning": "Anzahl der Abstimmungen mit demselben Mehrheitsvotum.", "align": "num", "hidden": True},
+            {"name": "ja_gegen_nein", "meaning": "Anzahl der Abstimmungen mit Ja gegen Nein.", "align": "num", "hidden": True},
+            {"name": "eine_enthaltung", "meaning": "Anzahl der Abstimmungen, in denen genau eine der beiden das Mehrheitsvotum Enthaltung hatte.", "align": "num", "hidden": True},
+            {"name": "ohne_mehrheitsvotum", "meaning": "Anzahl der Abstimmungen, in denen beide als Fraktion oder Gruppe vorkommen, aber mindestens eine kein Mehrheitsvotum hatte (Gleichstand oder niemand gab eine Stimme ab); nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
+            {"name": "tage", "meaning": "Anzahl der Tage, an denen beide gemeinsam in einer Abstimmung vorkommen; Abstimmungen eines Tages können zum selben Vorhaben gehören.", "align": "num", "hidden": True},
+            {"name": "erste_abstimmung", "meaning": "Tag der ersten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
+            {"name": "letzte_abstimmung", "meaning": "Tag der letzten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Das Mehrheitsvotum ist die häufigste der abgegebenen Stimmen einer Fraktion oder Gruppe (Ja, Nein oder Enthaltung), "
+            "auch ohne absolute Mehrheit. Dasselbe Mehrheitsvotum heißt nicht dieselbe Begründung und keine Absprache: Zwei "
+            "Fraktionen können denselben Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " In der 20. Wahlperiode "
+            "bestanden nicht alle Fraktionen und Gruppen gleich lang; Anteile mit verschiedenem Nenner beruhen auf verschiedenen Abstimmungen."
+        ),
+        "method": (
+            "Verglichen wird vote_fractions.leading_vote, das Mehrheitsvotum: die häufigste Stimme unter Ja, "
+            "Nein und Enthaltung. Bei Gleichstand oder ohne abgegebene Stimme gibt es keines, und die Abstimmung zählt "
+            "für das Paar nicht. Eine Mindestgröße gibt es nicht. Fraktionslose Mitglieder und solche ohne erkennbaren "
+            "Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei (Die Linke, "
+            "20. Wahlperiode) sind getrennte Zeilen; vom Ende der Fraktion Die Linke bis zur Anerkennung der Gruppen Die Linke "
+            "und BSW zählen ihre Mitglieder als fraktionslos. Gleichnamige Fraktionen verschiedener Wahlperioden werden nie "
+            "zusammengezählt. Ob ein Ja für oder gegen einen Antrag stand (votes.inverted), spielt keine Rolle: Alle stimmten "
+            "über denselben Gegenstand ab, eine Umkehrung träfe beide. Paare ohne gemeinsame Abstimmung haben keine Zeile. "
+            "Reihenfolge: Wahlperiode absteigend, dann die Namen; keine Rangliste."
+        ),
+    },
+    {
+        "id": "r9-einheitliche-stimmen",
+        "title": "Wie oft gaben alle Abstimmenden einer Fraktion oder Gruppe dieselbe Stimme ab?",
+        "excerpt": 5,
+        "sql": (
+            "WITH abstimmung AS (\n"
+            "  SELECT v.id, " + _wahlperiode_sql("p") + " AS wahlperiode\n"
+            "  FROM votes v\n"
+            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
+            "),\n"
+            "summe AS (\n"
+            "  SELECT a.wahlperiode, pa.name AS fraktion, f.leading_vote, f.total_count AS mitglieder,\n"
+            "         f.yes_count > 0 AND f.no_count > 0 AS ja_und_nein,\n"
+            "         MAX(f.yes_count, f.no_count, f.abstain_count) AS haeufigste,\n"
+            "         f.yes_count + f.no_count + f.abstain_count AS stimmen\n"
+            "  FROM abstimmung a\n"
+            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
+            "  JOIN parties pa ON pa.id = f.party_id\n"
+            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
+            ")\n"
+            "SELECT wahlperiode, fraktion,\n"
+            "       SUM(stimmen > 0) AS abstimmungen,\n"
+            "       ROUND(100.0 * SUM(stimmen > 0 AND haeufigste = stimmen) / NULLIF(SUM(stimmen > 0), 0), 1) AS einheitlich_prozent,\n"
+            "       ROUND(100.0 * SUM(ja_und_nein) / NULLIF(SUM(stimmen > 0), 0), 1) AS ja_und_nein_prozent,\n"
+            "       ROUND(100.0 * SUM(CASE WHEN leading_vote IS NOT NULL THEN haeufigste END)\n"
+            "             / SUM(CASE WHEN leading_vote IS NOT NULL THEN stimmen END), 1) AS wie_mehrheit_prozent,\n"
+            "       ROUND(1.0 * SUM(stimmen) / NULLIF(SUM(stimmen > 0), 0), 1) AS stimmen_je_abstimmung,\n"
+            "       SUM(stimmen > 0 AND haeufigste = stimmen) AS einheitlich, SUM(ja_und_nein) AS ja_und_nein,\n"
+            "       SUM(stimmen > 0 AND leading_vote IS NULL) AS gleichstand, SUM(stimmen = 0) AS ohne_stimme,\n"
+            "       MIN(mitglieder) AS mitglieder_min, MAX(mitglieder) AS mitglieder_max,\n"
+            "       SUM(stimmen > 0) < " + str(FEW_VOTES) + " AS wenige_abstimmungen\n"
+            "FROM summe\n"
+            "GROUP BY wahlperiode, fraktion\n"
+            "ORDER BY wahlperiode DESC, fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
+            {"name": "fraktion", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
+            {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen mindestens ein Mitglied Ja, Nein oder Enthaltung abgab.", "align": "num"},
+            {"name": "einheitlich_prozent", "meaning": "Anteil der Abstimmungen, in denen alle abgegebenen Stimmen gleich waren (nur Ja, nur Nein oder nur Enthaltung), Prozent mit einer Nachkommastelle. Eine einzige andere Stimme genügt, damit eine Abstimmung nicht als einheitlich zählt.", "align": "num"},
+            {"name": "ja_und_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen Mitglieder sowohl mit Ja als auch mit Nein stimmten, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen, in denen neben Enthaltungen nur Ja- oder nur Nein-Stimmen vorkamen.", "align": "num", "hidden": True},
+            {"name": "wie_mehrheit_prozent", "meaning": "Anteil der einzelnen Stimmen, die dem Mehrheitsvotum entsprachen, an allen abgegebenen Stimmen der Abstimmungen mit Mehrheitsvotum, Prozent mit einer Nachkommastelle; hängt weniger von der Größe ab als einheitlich_prozent.", "align": "num"},
+            {"name": "stimmen_je_abstimmung", "meaning": "Mittlere Anzahl abgegebener Stimmen (Ja, Nein, Enthaltung) je gezählter Abstimmung, eine Nachkommastelle.", "align": "num", "hidden": True},
+            {"name": "einheitlich", "meaning": "Anzahl der Abstimmungen mit nur einer Art von Stimme.", "align": "num", "hidden": True},
+            {"name": "ja_und_nein", "meaning": "Anzahl der Abstimmungen mit Ja- und Nein-Stimmen.", "align": "num", "hidden": True},
+            {"name": "gleichstand", "meaning": "Anzahl der gezählten Abstimmungen ohne Mehrheitsvotum, weil keine Stimme allein am häufigsten war.", "align": "num", "hidden": True},
+            {"name": "ohne_stimme", "meaning": "Anzahl der Abstimmungen, in denen kein Mitglied eine Stimme abgab; nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "mitglieder_min", "meaning": "Kleinste Mitgliederzahl in einer Abstimmung der Wahlperiode (vote_fractions.total_count: Zuordnung der Abstimmungsseite nach der Berichtigung aus den MdB-Stammdaten).", "align": "num", "hidden": True},
+            {"name": "mitglieder_max", "meaning": "Größte Mitgliederzahl in einer Abstimmung der Wahlperiode, ebenso nach der Berichtigung aus den MdB-Stammdaten.", "align": "num", "hidden": True},
+            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Je mehr Mitglieder abstimmen, desto eher stimmt eines anders: einheitlich_prozent lässt sich zwischen einer "
+            "großen Fraktion und einer kleinen Gruppe nicht direkt vergleichen; wie_mehrheit_prozent, der Anteil der einzelnen "
+            "Stimmen, die dem Mehrheitsvotum entsprachen, hängt weniger davon ab. Warum ein Mitglied anders als die übrigen "
+            "stimmte oder keine Stimme abgab, zeigen diese Zahlen nicht. "
+            + _SELECTION_CAVEAT
+        ),
+        "method": (
+            "Gezählt wird aus den Summen je Fraktion und Gruppe (vote_fractions), ohne nicht abgegebene Stimmen: Sie sagen nichts "
+            "über Anwesenheit oder Meinung. Eine Enthaltung neben Ja-Stimmen macht eine Abstimmung uneinheitlich, ist aber keine "
+            "Abweichung im Sinn von r3-abweichler; ja_und_nein ist deshalb die engere Zählung. Auch sie zählt keine "
+            "Abweichungen: Wo das Mehrheitsvotum Enthaltung ist oder fehlt, ist weder Ja noch Nein eine. Es zählen auch "
+            "Abstimmungen ohne Mehrheitsvotum (gleichstand), nur nicht in wie_mehrheit_prozent. Fraktionslose Mitglieder und solche "
+            "ohne erkennbaren Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei sind "
+            "getrennte Zeilen, gleichnamige Fraktionen verschiedener Wahlperioden ebenso. Reihenfolge: Wahlperiode absteigend, "
+            "dann der Name; keine Rangliste."
+        ),
+    },
+    {
+        "id": "r10-mehrheitsvotum-und-ergebnis",
+        "title": "Bei welchen Fraktionen und Gruppen entsprach das Mehrheitsvotum dem Ergebnis?",
+        "excerpt": 5,
+        "sql": (
+            "WITH regierung(wahlperiode, von, bis, fraktion) AS (\n"
+            "  VALUES\n" + _REGIERUNG_VALUES_SQL + "\n"
+            "),\n"
+            "abstimmung AS (\n"
+            "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         CASE WHEN v.result_raw IS NULL OR v.abweichler_count IS NULL THEN NULL\n"
+            "              WHEN (v.result_raw = 'accepted') <> (v.inverted IS 1 AND v.result_scope IS 'application') THEN 'yes'\n"
+            "              ELSE 'no' END AS ergebnis\n"
+            "  FROM votes v\n"
+            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
+            "),\n"
+            "stimme AS (\n"
+            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.von,\n"
+            "         f.leading_vote IS NOT NULL AND f.leading_vote = a.ergebnis AS wie_ergebnis\n"
+            "  FROM abstimmung a\n"
+            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
+            "  JOIN parties pa ON pa.id = f.party_id\n"
+            "  LEFT JOIN regierung r ON r.wahlperiode = a.wahlperiode AND r.fraktion = pa.name\n"
+            "                       AND a.date >= r.von AND (r.bis IS NULL OR a.date < r.bis)\n"
+            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
+            "),\n"
+            "muster AS (\n"
+            "  SELECT DISTINCT id, wahlperiode, date, ergebnis,\n"
+            "         MAX(von) OVER je AS von,\n"
+            "         group_concat(CASE WHEN von IS NOT NULL THEN fraktion END, ', ') OVER je AS regierungsfraktionen,\n"
+            "         group_concat(CASE WHEN wie_ergebnis THEN fraktion END, ', ') OVER je AS fraktionen_wie_ergebnis,\n"
+            "         COUNT(von) OVER je AS regierend, COUNT(CASE WHEN wie_ergebnis THEN von END) OVER je AS regierend_wie_ergebnis\n"
+            "  FROM stimme\n"
+            "  WINDOW je AS (PARTITION BY id ORDER BY fraktion ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)\n"
+            "),\n"
+            "abschnitt AS (\n"
+            "  SELECT wahlperiode, von, COUNT(ergebnis) AS abstimmungen, COUNT(*) - COUNT(ergebnis) AS ohne_ergebnis,\n"
+            "         MIN(date) AS erste_abstimmung, MAX(date) AS letzte_abstimmung\n"
+            "  FROM muster\n"
+            "  GROUP BY wahlperiode, von\n"
+            ")\n"
+            "SELECT m.wahlperiode, m.von AS regierung_seit, m.regierungsfraktionen, m.fraktionen_wie_ergebnis,\n"
+            "       CASE WHEN m.regierend = 0 THEN NULL WHEN m.regierend_wie_ergebnis = m.regierend THEN 'alle'\n"
+            "            WHEN m.regierend_wie_ergebnis = 0 THEN 'keine' ELSE 'einige' END AS regierungsfraktionen_wie_ergebnis,\n"
+            "       COUNT(*) AS abstimmungen, ROUND(100.0 * COUNT(*) / a.abstimmungen, 1) AS anteil_prozent,\n"
+            "       a.abstimmungen AS abstimmungen_abschnitt, a.ohne_ergebnis, a.erste_abstimmung, a.letzte_abstimmung,\n"
+            "       a.abstimmungen < " + str(FEW_VOTES) + " AS wenige_abstimmungen\n"
+            "FROM muster m\n"
+            "JOIN abschnitt a ON a.wahlperiode = m.wahlperiode AND a.von IS m.von\n"
+            "WHERE m.ergebnis IS NOT NULL\n"
+            "GROUP BY m.wahlperiode, m.von, m.regierungsfraktionen, m.fraktionen_wie_ergebnis\n"
+            "ORDER BY m.wahlperiode DESC, m.von DESC, COUNT(*) DESC, m.fraktionen_wie_ergebnis;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
+            {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
+            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der im SQL eingetragenen Liste; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
+            {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, hatte ein anderes Mehrheitsvotum, auch Enthaltung, oder keines.", "align": "text"},
+            {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
+            {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
+            {"name": "anteil_prozent", "meaning": "Anteil an abstimmungen_abschnitt, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "abstimmungen_abschnitt", "meaning": "Nenner: Anzahl der Abstimmungen des Abschnitts mit bekanntem Ergebnis, deren Gruppensummen zur Namensliste und zur Gesamtzahl passen.", "align": "num", "hidden": True},
+            {"name": "ohne_ergebnis", "meaning": "Anzahl der Abstimmungen des Abschnitts ohne bekanntes Ergebnis (votes.result_raw NULL) oder mit Gruppensummen, die nicht zur Namensliste oder nicht zur Gesamtzahl passen (votes.abweichler_count NULL); nicht im Nenner.", "align": "num", "hidden": True},
+            {"name": "erste_abstimmung", "meaning": "Tag der ersten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
+            {"name": "letzte_abstimmung", "meaning": "Tag der letzten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
+            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Das Muster zeigt, wessen Mehrheitsvotum dem Ergebnis entsprach, nicht, wer es herbeigeführt oder abgesprochen hat: "
+            "Auch wer einen Antrag aus anderen Gründen ablehnt, steht bei einer Ablehnung auf der Seite des Ergebnisses. "
+            "Welche Fraktionen regierten, steht in keiner Tabelle: Die Liste im SQL ist von Hand gepflegt (Stand "
+            + REGIERUNGSFRAKTIONEN_STAND + ", Quellen in DATA.md). "
+            + _SELECTION_CAVEAT
+        ),
+        "method": (
+            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
+            "SQL, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
+            "der nächsten Änderung oder bis zum Ende der Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt "
+            "„Abstimmungsmuster“. Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
+            "Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
+            "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
+            "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
+            "Ergebnis des Antrags (result_scope = application) und ist die Umkehrung belegt (inverted = 1), wird es zurückgedreht. "
+            "Es stammt von bundestag.de, sonst aus der in DIP verzeichneten Beschlussfassung (votes.result_source). Lässt sich der "
+            "Abstimmung aus keiner der beiden Quellen ein Ergebnis zuordnen, ist es aus Ja und Nein berechnet, außer in einem "
+            "Verfahren mit besonderer Mehrheit (votes.procedure_type) oder wo DIP eine solche Mehrheit verzeichnet: Diese "
+            "Abstimmungen zählen dann in ohne_ergebnis. Abschnitte mit wenige_abstimmungen = 1 "
+            "beschreiben einzelne Abstimmungen, keine Regelmäßigkeit. Mehrheitsvotum, Fraktionslose und "
+            "die Trennung von Fraktion und Gruppe wie in r8-gleiches-mehrheitsvotum. Reihenfolge: Wahlperiode absteigend, dann "
+            "Abschnitt absteigend, dann Abstimmungen absteigend, dann die Namen."
         ),
     },
 )
@@ -5558,7 +5868,7 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
         f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
         f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
-        "Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt eine Ebene darüber und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
+        f"Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt {'eine Ebene darüber' if manifest['tag'] == 'local' else 'im Release neben ihnen'} und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
         "| Datei | Art | Zeilen | Bytes | SHA-256 |", "| --- | --- | ---: | ---: | --- |",
     ]
@@ -5779,6 +6089,12 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
     return lines
 
 
+def export_citation(manifest: dict[str, Any]) -> str:
+    """How DATA.md, and the text of the release that carries it, cite an export."""
+    return (f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, "
+            f"letzte gespeicherte Sitzung {_latest_sitting(manifest)}")
+
+
 def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
     """What DATA.md says about an immutable reference. A release export is built
     before its release exists (the release script creates it from this export),
@@ -5799,7 +6115,7 @@ def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, c
             "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten liegt keine ausdrückliche Erlaubnis des Bundestages vor (ADR 0003).", "",
             *confidential_requests.SECTION, "",
             "## Diesen Export zitieren", "",
-            f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, letzte gespeicherte Sitzung {_latest_sitting(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
+            f"{export_citation(manifest)}. SQLite-Datei und ihren SHA-256 aus der Dateiliste mit angeben.",
             *_citation_reference(manifest, citation), ""]
 
 
@@ -5817,8 +6133,9 @@ VOTE_LINK_PRINTED_SOURCE = "sheet 2026-12-23"
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
-    links the rule change added, those reviewed for sittings added later and those
-    reviewed for the printed Drucksachen, all counted from the entries."""
+    links the rule change added, those a heading the parser had missed added
+    (docs/source-errors.md, E23), those reviewed for sittings added later and
+    those reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
     printed = [entry for entry in entries if entry.source == VOTE_LINK_PRINTED_SOURCE]
     later = [entry for entry in entries if entry.source.startswith("sheet ")
@@ -5827,6 +6144,7 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
     added = sum(1 for entry in entries if entry.source == "plan vote-pr-c")
+    restored = [entry for entry in entries if entry.source == "source-errors E23"]
     ruled = sum(by_pattern.values())
     patterns = ", ".join(f"{pattern} {count}" for pattern, count in sorted(by_pattern.items()))
     text = (f"Vor der Veröffentlichung wurden {len(sheet)} Verknüpfungen einer Stichprobe einzeln gegen Protokoll und DIP "
@@ -5839,6 +6157,11 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     if added:
         text += (f" Die Regeländerung band {added} Verknüpfungen neu, die nicht als Zeile in der Stichprobe standen; "
                  "jede wurde im Protokoll gelesen und ist als richtig geprüft.")
+    if restored:
+        restored_right = sum(1 for entry in restored if entry.verdict == "right")
+        links = "wurde 1 neue Verknüpfung" if len(restored) == 1 else f"wurden {len(restored)} neue Verknüpfungen"
+        text += (f" Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, {links} geprüft, "
+                 f"gelesen von einem KI-Agenten (Claude Opus): {restored_right} richtig, {len(restored) - restored_right} falsch.")
     if later:
         later_right = sum(1 for entry in later if entry.verdict == "right")
         text += (f" Für später hinzugekommene Sitzungen wurden {len(later)} Verknüpfungen ebenso geprüft, gelesen von einem "
@@ -6923,15 +7246,16 @@ def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
         """
     visible_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[:8])
     hidden_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[8:])
+    head = '<thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>'
     relationships_block = f"""
       <div class="table-scroll" tabindex="0" role="region" aria-label="Fremdschlüssel">
         <table>
           <caption class="visually-hidden">Fremdschlüssel</caption>
-          <thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>
+          {head}
           <tbody>{visible_relationships}</tbody>
         </table>
       </div>
-      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table><tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
+      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table>{head}<tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
     """
     return chips, "".join(table_rows), relationships_block
 
@@ -7103,6 +7427,8 @@ def _daten_page_styles() -> str:
     footer { padding-top:24px; margin-top:24px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
     @media print {
       .site-header, .download-panel, .recipe-copy { display:none; }
+      /* On screen these blocks scroll; paper would cut them off. */
+      .loslegen pre { white-space:pre-wrap; overflow-wrap:anywhere; }
     }
     @media screen and (max-width: 1024px) {
       .recipe { grid-template-columns:minmax(0,1fr); }
@@ -7285,6 +7611,7 @@ def render_landing_page(
     features: Selection | None = None,
     today: date | datetime | None = None,
     week: tuple[int, int] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     """Homepage periods use the same generated entries and selection as puls.html."""
     features = features or publication_selection()
@@ -7313,8 +7640,13 @@ def render_landing_page(
         monday = date.fromisocalendar(*selected_week, 1)
         sunday = monday + timedelta(days=6)
         period = " – ".join(time_html(d.isoformat(), pulse_html.format_date(d.isoformat())) for d in (monday, sunday))
-        count = pulse_html.format_count(len(week_entries), "Sitzung", "Sitzungen")
-        coverage = "bisher erfasst" if monday <= today <= sunday else "erfasst"
+        share = coverage.week(selected_week)
+        running = monday <= today <= sunday
+        count = share.sittings(len(week_entries))
+        if share.complete:
+            count += " bisher erfasst" if running else " erfasst"
+        elif running:
+            count += ", Woche läuft"
         earlier = [key for key in weeks if key < selected_week]
         comparison = bool(earlier and pulse_html.week_span(max(earlier), selected_week) <= pulse_html.MAX_WEEK_GAP)
         description = "Themen und Redeanteile der ausgewählten Woche" if week is not None else "Themen und Redeanteile der zuletzt erfassten Woche"
@@ -7324,7 +7656,7 @@ def render_landing_page(
         undated = len(entries) - sum(len(bucket) for bucket in weeks.values())
         missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
         weekly = f"""
-          <p class="home-meta">{esc(pulse_html.week_label(selected_week))} · {esc(count)} {coverage}</p>
+          <p class="home-meta">{esc(pulse_html.week_label(selected_week))} · {esc(count)}</p>
           <p>{period}</p>
           <p>{esc(description)}.</p>
           {missing}
@@ -7531,6 +7863,27 @@ def _vote_id_sort_key(vote_id: Any) -> tuple[int, str]:
     return (int(text), "") if text.isdigit() else (-1, text)
 
 
+def vote_panel_href(vote: Mapping[str, Any], document_number: str | None) -> str | None:
+    """The vote's own panel (D9), on the dossier the build writes for the sitting
+    under the same slug (report_paths), from a page one directory down."""
+    if not document_number:
+        return None
+    _, page_path, _ = report_paths(Path(), document_number)
+    return f"../protocols/{page_path.name}#{votes_feature.vote_anchor_id(vote)}"
+
+
+def read_law_votes(database_path: Path) -> votes_feature.LinkedVotes:
+    """The stored votes for the Gesetzesvorhaben pages; empty without a store file
+    (``main`` refuses an offline render without one)."""
+    if not database_path.exists():
+        return votes_feature.LinkedVotes()
+    conn = facts.open_readonly(database_path)
+    try:
+        return votes_feature.linked_votes(conn)
+    finally:
+        conn.close()
+
+
 def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
     """Every roll-call vote in the store, one row per vote id (A4 slice 1).
 
@@ -7558,10 +7911,6 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             for fraction in derive.merge_fractions(vote.get("fractions"))
             if (position := _fraction_position(fraction, vote.get("inverted") is True)) is not None
         }
-        page_href = None
-        if entry.document_number:
-            _, page_path, _ = report_paths(Path(), entry.document_number)
-            page_href = f"../protocols/{page_path.name}"
         rows.append({
             "vote": vote,
             "politikfelder": politikfelder.shown(entry.tagging),
@@ -7570,9 +7919,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             "fraction_positions": fraction_positions,
             "procedure_type": _vote_procedure_type(vote, item, entry.sitting_documents),
             "abweichler": vote["abweichler_count"],
-            # The vote's own panel (D9), on the dossier the build writes for the
-            # sitting under the same slug (report_paths).
-            "href": f"{page_href}#{votes_feature.vote_anchor_id(vote)}" if page_href else None,
+            "href": vote_panel_href(vote, entry.document_number),
             "month": _month_label(vote.get("date")),
         })
     return sorted(
@@ -7809,17 +8156,17 @@ def render_week_comparison_section(
             "Anteil an allen Reden der verglichenen Sitzungstage, Ver&auml;nderung in Prozentpunkten "
             f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
         )
-        spark_note = "Verlauf aller Sitzungstage: Reden je Woche mit Sitzung"
+        spark_note = "Verlauf über alle Wochentage: Reden je Woche"
     elif basis is None:
-        sittings_note += " Kein gemeinsamer Sitzungstag; kein Wochenpuls- oder Redeanteil-Vergleich."
-        share_note = "Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag f&uuml;r einen Vergleich."
-        spark_note = "Reden je Woche mit Sitzung"
+        sittings_note += " Kein gemeinsamer Sitzungstag mit Dossier; kein Wochenpuls- oder Redeanteil-Vergleich."
+        share_note = "Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag mit Dossier f&uuml;r einen Vergleich."
+        spark_note = "Reden je Woche"
     else:
         share_note = (
             "Anteil an allen Reden der Woche, Ver&auml;nderung in Prozentpunkten "
             f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
         )
-        spark_note = "Reden je Woche mit Sitzung"
+        spark_note = "Reden je Woche"
     share_note += _speakers_note(compared_current)
 
     # A cut file shifts every figure and delta of its week, so each side names the
@@ -8087,6 +8434,8 @@ def week_header_facts(
     week: tuple[int, int],
     today: date,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    *,
+    is_newest: bool = True,
 ) -> dict[str, Any]:
     """Eyebrow, h1 and the facts sentence of the page header.
 
@@ -8096,7 +8445,9 @@ def week_header_facts(
     is always "Auswertung vom". A past week within one ISO week of today reads
     "Stand: ..."; anything older leads with its age ("Letzte Woche mit
     Dossier: vor N Wochen"), and past STALE_AFTER_WEEKS the age moves to a
-    "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None). Returns
+    "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None).
+    ``is_newest`` is False for a week chosen while a newer one has a Dossier: both
+    phrases would be false for it, so its age reads "Ausgewählte Woche". Returns
     {"eyebrow", "h1", "facts", "running", "warning", "stale"}; `facts` is HTML
     with every date in a <time> element. Its count of Sitzungen names those
     ``coverage`` misses.
@@ -8150,7 +8501,7 @@ def week_header_facts(
             "warning": warning,
             "stale": None,
         }
-    if age > STALE_AFTER_WEEKS:
+    if age > STALE_AFTER_WEEKS and is_newest:
         # The flag beside the h1 carries the age; the facts line does not repeat it.
         return {
             "eyebrow": "Wochenübersicht",
@@ -8163,7 +8514,7 @@ def week_header_facts(
     return {
         "eyebrow": "Wochenübersicht",
         "h1": f"Was der Bundestag in {label} verhandelt hat",
-        "facts": f"Letzte Woche mit Dossier: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
+        "facts": f"{'Letzte Woche mit Dossier' if is_newest else 'Ausgewählte Woche'}: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
         "running": False,
         "warning": warning,
         "stale": None,
@@ -8277,7 +8628,7 @@ def render_radar_row(
     if row["has_votes"]:
         badge_html = '<a class="badge radar-badge" href="bundestag.html#abstimmen">namentlich abgestimmt</a>'
 
-    foot_parts = [pulse_html.format_sitting_date(row["datum"]), f"Tagesordnungspunkt {row['index']}", "Debatte im Protokoll öffnen"]
+    foot_parts = [pulse_html.format_sitting_date(row["datum"]), derive.clean_text(row["top_id"]), "Debatte im Protokoll öffnen"]
     foot_html = f'<p class="radar-open"><a href="{href}">{" · ".join(esc(part) for part in foot_parts if part)}</a></p>'
 
     width = row["speech_count"] / peak * 100 if peak else 0.0
@@ -8376,7 +8727,8 @@ def render_radar_also(radar: dict[str, Any]) -> str:
     esc = pulse_html.esc
     formats = []
     for item in radar["formats"]:
-        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), f"TOP {item['index']}") if p)
+        label = re.sub(r"^Tagesordnungspunkt(?= )", "TOP", derive.clean_text(item["top_id"]))
+        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), label) if p)
         counts = pulse_html.format_question_counts(item["speech_count"], item["contribution_counts"])
         share = f" · {pulse_html.format_percent(item['share'])}" if item["speech_count"] else ""
         formats.append(
@@ -8639,7 +8991,7 @@ def render_front_page(
     if earlier and pulse_html.week_span(earlier[-1], selected_week) <= pulse_html.MAX_WEEK_GAP:
         comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier[-1], weeks[earlier[-1]]))
 
-    header = week_header_facts(stats, week_entries, selected_week, today, coverage)
+    header = week_header_facts(stats, week_entries, selected_week, today, coverage, is_newest=selected_week == max(weeks))
     if header["warning"]:
         print(header["warning"], file=sys.stderr)
     if not stats["speech_count"]:
@@ -9266,14 +9618,21 @@ BILL_STEP_RANK = {
     "Beschlussempfehlung und Bericht": 16,
     "Bericht": 16,
     "Namentliche Abstimmung": 25,
+    "Feststellung der Tagesordnung": 28,
+    "Protokollerklärung/Begleiterklärung zum Vermittlungsverfahren": 29,
     "Beratung": 30,
     "Beratung und Ausschussüberweisung": 30,
     "Plenarberatung": 30,
     "1. Beratung": 30,
     "2. Beratung": 32,
     "3. Beratung": 34,
+    "Zurückverweisung an die Ausschüsse": 36,
+    "Zurückverweisung an die Ausschüsse in 2./3. Beratung": 36,
     "Gesetzesbeschluss": 40,
 }
+#: DIP words a Geschäftsordnungsantrag by its aim ("… auf Absetzung von der TO");
+#: every one is dealt with before the Beratung it is about.
+GESCHAEFTSORDNUNG_RANK = 28
 BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
 
 
@@ -9283,21 +9642,6 @@ def bill_slug(bill: dict[str, Any]) -> str:
     return "bill-" + slugify_document_number(identity)
 
 
-# Only a Gesetzgebung is legislation (CONTEXT.md): a Vorgang whose DIP
-# Vorgangstyp says so. An Entschließungsantrag or Antrag that accompanies one is
-# its own Vorgang, and a Rechtsverordnung is none even when the Bundestag must
-# consent to it. The old keyword test kept anything mentioning "gesetz",
-# "Grundgesetz" or "gesetzliche Krankenversicherung" as well.
-def is_gesetzgebung(position: dict[str, Any]) -> bool:
-    return str(position.get("vorgangstyp") or "") == "Gesetzgebung"
-
-
-# The set of Drucksache numbers attached to a bill, used to match roll-call
-# votes to it.
-def doc_numbers(docs: list[dict[str, Any]]) -> set[str]:
-    return {str(doc.get("dokumentnummer")) for doc in docs if doc.get("dokumentnummer")}
-
-
 # The Vorgänge on an agenda item that are not Gesetzgebungen, one row each with
 # the Drucksachen DIP links to it. Sharing an agenda item is all they have in
 # common with a Gesetzgebung there: nothing here says one accompanies another.
@@ -9305,7 +9649,7 @@ def _related_vorgaenge(positions: list[dict[str, Any]], linked_docs: list[dict[s
     rows: dict[str, dict[str, Any]] = {}
     for position in positions:
         vorgang_id = str(position.get("vorgang_id") or "")
-        if not vorgang_id or is_gesetzgebung(position):
+        if not vorgang_id or derive.is_gesetzgebung(position):
             continue
         row = rows.setdefault(
             vorgang_id,
@@ -9328,14 +9672,26 @@ def _related_vorgaenge(positions: list[dict[str, Any]], linked_docs: list[dict[s
 
 # Re-index the built dossiers by legislative procedure.
 #
-# Input: the dossier entries of this build. Output: one normalised bill record
-# per procedure, sorted newest activity first, ready for render_bills_index and
+# Every Gesetzgebung DIP records in one of the sittings gets a record, whether or
+# not a Tagesordnungspunkt lists it.
+#
+# Input: the dossier entries of this build, the stored votes (read_law_votes) and
+# the folder of the staged DIP lists; a caller that needs no vote lists or no
+# Drucksachen leaves them out. Output: one normalised bill record per procedure,
+# sorted newest activity first, ready for render_bills_index and
 # render_bill_detail.
-def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str, str] | None = None) -> list[dict[str, Any]]:
+def collect_bill_pages(
+    detail_entries: list[dict[str, Any]],
+    mp_lookup: dict[str, str] | None = None,
+    votes: votes_feature.LinkedVotes = votes_feature.LinkedVotes(),
+    dip_bulk_dir: Path | None = None,
+) -> list[dict[str, Any]]:
     bills: dict[str, dict[str, Any]] = {}
     speaker_counts: dict[str, dict[str, dict[str, Any]]] = {}
     seen_speeches: dict[str, set[str]] = {}
-    seen_agenda_items: dict[str, set[tuple[Any, Any]]] = {}
+    item_votes: dict[str, set[str]] = {}
+    # Vorgang id of a law -> the votes on an Entschließungsantrag to it.
+    entschliessung_votes: dict[str, set[str]] = {}
     # id(event) -> where it came from, for BILL_EVENT_ORIGIN_RANK; kept out of
     # the event itself because bills.json publishes the whole record.
     event_origin: dict[int, str] = {}
@@ -9345,24 +9701,79 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
         event_origin[id(event)] = origin
 
     def step_rank(event: dict[str, Any]) -> int:
-        rank = BILL_STEP_RANK.get(str(event.get("kind") or ""))
+        kind = str(event.get("kind") or "")
+        if kind.startswith("Geschäftsordnungsantrag"):
+            return GESCHAEFTSORDNUNG_RANK
+        rank = BILL_STEP_RANK.get(kind)
         return rank if rank is not None else BILL_EVENT_ORIGIN_RANK[event_origin[id(event)]]
+
+    def bill_record(key: str, vorgang_id: str, title: str, vorgangstyp: str) -> dict[str, Any]:
+        return bills.setdefault(
+            key,
+            {
+                "id": key,
+                "vorgang_id": vorgang_id,
+                "title": title,
+                "type": vorgangstyp,
+                "primary_document": "",
+                "introduced_by": [],
+                "latest_date": "",
+                "latest_step": "",
+                "protocol_refs": [],
+                "documents": [],
+                "positions": [],
+                "related": [],
+                "events": [],
+                "votes": [],
+                "entschliessung_votes": [],
+                "other_votes": [],
+            },
+        )
+
+    def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
+        bill["documents"].extend(docs)
+        bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
+        if not bill.get("primary_document"):
+            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs))
+        for doc in docs:
+            add_event(
+                bill,
+                "document",
+                {
+                    "date": first_value(doc.get("datum"), fallback_date),
+                    "kind": first_value(doc.get("drucksachetyp"), "Drucksache"),
+                    "title": first_value(doc.get("titel"), fallback_title),
+                    "source": _document_citation(doc) if doc.get("dokumentnummer") else "",
+                    "url": doc.get("url"),
+                },
+            )
 
     # Walk every dossier, every agenda item, every DIP position within it.
     for entry in detail_entries:
         report = entry["report"]
         protocol = report.get("protocol") or {}
         protocol_href = f"../protocols/{entry['page_path'].name}"
-        for item in report.get("agenda_items") or []:
-            api = item.get("api") or {}
-            linked_docs = api.get("linked_drucksachen") or []
-            positions = api.get("positions") or []
-            item_votes = item.get("votes") or []
+        # key -> name and pages of its positions on this sitting's Tagesordnungspunkte.
+        item_steps: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
+        dip_positions = {
+            str(position.get("id")): position
+            for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
+            if isinstance(position, dict)
+        }
+        for position in dip_positions.values():
+            if position.get("vorgangstyp") == derive.ENTSCHLIESSUNGSANTRAG:
+                for law in derive.entschliessungsantrag_laws(position):
+                    entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
+        items = report.get("agenda_items") or []
+        # The store's rule for which item a position was debated at (agenda_item_positions).
+        for item, positions in zip(items, vote_links.item_positions(items)):
+            linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
-            # Entschließungsanträge, Anträge and the like. DIP does not say which
+            # Entschließungsanträge, Anträge and the like. DIP has no field for the
             # Gesetzgebung one of them belongs to when an item bundles several
-            # procedures, so each Gesetzgebung page lists them as the other
-            # Vorgänge of the same item, not as its own companions.
+            # procedures (only the title of an Entschließungsantrag names it), so
+            # each Gesetzgebung page lists them as the other Vorgänge of the same
+            # item, not as its own companions.
             related = _related_vorgaenge(positions, linked_docs)
             # A position is one step of a procedure (first reading, committee
             # report, ...). Collect the documents that belong to this procedure,
@@ -9388,7 +9799,7 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                         }
                     )
                 # Skip anything that is not a Gesetzgebung.
-                if not is_gesetzgebung(position):
+                if not derive.is_gesetzgebung(position):
                     continue
 
                 # Identity for the bill: the DIP Vorgang id when present, else a
@@ -9400,38 +9811,18 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                     position.get("titel"),
                 )
                 key = f"vorgang:{fallback_key}"
-                bill = bills.setdefault(
+                bill = bill_record(
                     key,
-                    {
-                        "id": key,
-                        "vorgang_id": vorgang_id,
-                        "title": first_value(position.get("titel"), item.get("heading"), "Unbenannter Vorgang"),
-                        "type": first_value(position.get("vorgangstyp"), "Gesetzgebung"),
-                        "primary_document": "",
-                        "introduced_by": [],
-                        "latest_date": "",
-                        "latest_step": "",
-                        "protocol_refs": [],
-                        "documents": [],
-                        "positions": [],
-                        "related": [],
-                        "events": [],
-                        "votes": [],
-                        "raw": {"agenda_items": []},
-                    },
+                    vorgang_id,
+                    first_value(position.get("titel"), item.get("heading"), "Unbenannter Vorgang"),
+                    first_value(position.get("vorgangstyp"), "Gesetzgebung"),
                 )
                 bill["related"].extend(row for row in related if row["vorgang_id"] != vorgang_id)
                 bill["title"] = first_value(bill.get("title"), position.get("titel"), item.get("heading"))
                 bill["type"] = first_value(position.get("vorgangstyp"), bill.get("type"))
-                bill["documents"].extend(position_docs)
                 bill["positions"].append(position)
-                bill["introduced_by"].extend(
-                    origin
-                    for doc in position_docs
-                    for origin in (doc.get("urheber") or [])
-                )
-                if not bill.get("primary_document"):
-                    bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in position_docs))
+                raw_position = dip_positions.get(str(position.get("id")), {})
+                item_steps.setdefault(key, []).append((str(position.get("vorgangsposition") or ""), _page_span(raw_position)))
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
@@ -9445,26 +9836,9 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                     "speech_count": item.get("xml_speech_count") or 0,
                 }
                 bill["protocol_refs"].append(ref)
-                # Several DIP positions can repeat one agenda item; keep its raw copy once.
-                agenda_key = (protocol_href, source_index(item["index"]) if item.get("index") is not None else id(item))
-                if agenda_key not in seen_agenda_items.setdefault(key, set()):
-                    seen_agenda_items[key].add(agenda_key)
-                    bill["raw"]["agenda_items"].append({"protocol": protocol, "item": item})
-
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
-                for doc in position_docs:
-                    add_event(
-                        bill,
-                        "document",
-                        {
-                            "date": first_value(doc.get("datum"), protocol.get("datum")),
-                            "kind": first_value(doc.get("drucksachetyp"), "Drucksache"),
-                            "title": first_value(doc.get("titel"), position.get("titel")),
-                            "source": _document_citation(doc) if doc.get("dokumentnummer") else "",
-                            "url": doc.get("url"),
-                        }
-                    )
+                add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
                 add_event(
                     bill,
                     "position",
@@ -9474,30 +9848,15 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                         "title": first_value(position.get("titel"), item.get("heading")),
                         "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
                         "url": ref["href"],
+                        "details": position_details(raw_position),
                     }
                 )
 
-                # Attach roll-call votes from this agenda item, but only when the
-                # vote's Drucksache numbers overlap the bill's - an agenda item
-                # can bundle several procedures, and a vote must not be credited
-                # to the wrong one.
-                numbers = doc_numbers(position_docs)
-                for vote in item_votes:
-                    vote_numbers = set(vote.get("document_numbers") or [])
-                    if numbers and vote_numbers and not (numbers & vote_numbers):
-                        continue
-                    bill["votes"].append(vote)
-                    add_event(
-                        bill,
-                        "vote",
-                        {
-                            "date": first_value(vote.get("date"), protocol.get("datum")),
-                            "kind": "Namentliche Abstimmung",
-                            "title": vote.get("title"),
-                            "source": ", ".join(vote.get("document_numbers") or []),
-                            "url": vote.get("detail_url"),
-                        }
-                    )
+                # The item's roll-call votes; which of them are on this bill is
+                # decided below, from the store's vote_proceedings.
+                item_votes.setdefault(key, set()).update(
+                    votes.of_item.get((str(protocol.get("id")), source_index(item.get("index"))), [])
+                )
 
                 # Tally who spoke about this bill and how much, keyed by the
                 # person the store bound the speech to, else by name+party (two
@@ -9544,6 +9903,56 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
                     if speaker.get("xml_redner_id") and not entry_count.get("xml_redner_id"):
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
+        # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
+        # Which Reden belong to one is not known, so none is counted. A Nachtrag
+        # carries the name of the step it adds to and follows it.
+        unassigned: dict[str, list[dict[str, Any]]] = {}
+        for position in dip.law_positions_without_item(report):
+            unassigned.setdefault(f"vorgang:{position['vorgang_id']}", []).append(position)
+        for key, positions in unassigned.items():
+            positions.sort(key=lambda position: bool(position.get("nachtrag")))
+            bill = bill_record(key, str(positions[0]["vorgang_id"]), first_value(positions[0].get("titel"), "Unbenannter Vorgang"), "Gesetzgebung")
+            for position in positions:
+                bill["positions"].append(dip.compact_position(position))
+                pages = _printed_pages([position])
+                add_event(
+                    bill,
+                    "position",
+                    {
+                        "date": protocol.get("datum"),
+                        "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
+                        "title": first_value(position.get("titel")),
+                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')}{f', {pages}' if pages else ''}",
+                        "url": (position.get("fundstelle") or {}).get("pdf_url"),
+                        "details": position_details(position),
+                    },
+                )
+            readings = [position for position in positions if _is_separate_reading(position, item_steps.get(key, []))]
+            if readings:
+                bill["protocol_refs"].append({
+                    "protocol_number": protocol.get("dokumentnummer"),
+                    "protocol_date": protocol.get("datum"),
+                    "protocol_title": protocol.get("titel"),
+                    "top_id": None,
+                    "heading": None,
+                    "href": protocol_href,
+                    "speech_count": None,
+                    "without_item": True,
+                    "steps": unique_values([position.get("vorgangsposition") for position in readings]),
+                    "pages": _printed_pages(readings),
+                })
+
+    # A law on no Tagesordnungspunkt has no linked Drucksachen; the staged DIP
+    # lists hold them by Vorgang.
+    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
+    if undocumented and dip_bulk_dir is not None:
+        for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
+            add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
+        unnamed = sum(not bill["documents"] for bill in undocumented.values())
+        if unnamed:
+            print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
+                  "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)
+
     # Second pass: de-duplicate the accumulated lists, sort the timeline, and
     # derive the "latest step / latest date" shown on the index cards.
     for key, bill in bills.items():
@@ -9551,7 +9960,29 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        bill["votes"] = unique_records(bill["votes"], ("id",))
+        # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
+        bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
+        # A vote is on this bill when the store links it to its Vorgang, wherever
+        # it was called; the votes on an Entschließungsantrag to it and the other
+        # votes of its agenda items are listed apart.
+        own = set(votes.of_vorgang.get(bill["vorgang_id"], []))
+        beside = entschliessung_votes.get(bill["vorgang_id"], set()) - own
+        bill["votes"] = law_vote_rows(votes, own)
+        bill["entschliessung_votes"] = law_vote_rows(votes, beside)
+        bill["other_votes"] = law_vote_rows(votes, item_votes.get(key, set()) - own - beside)
+        for vote in bill["votes"]:
+            add_event(
+                bill,
+                "vote",
+                {
+                    "date": vote["date"],
+                    "kind": "Namentliche Abstimmung",
+                    "title": vote["title"],
+                    "source": f"BT-PlPr. {vote['protocol_number']}" if vote["protocol_number"] else "",
+                    "url": vote["href"],
+                    "vote_id": vote["id"],
+                },
+            )
         bill["introduced_by"] = unique_values(bill["introduced_by"])
         bill["slug"] = bill_slug(bill)
         bill["speakers"] = sorted(
@@ -9561,7 +9992,9 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
         )
         for speaker in bill["speakers"]:
             speaker["speeches"].sort(key=lambda ref: str(ref.get("protocol_date") or ""), reverse=True)
-        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source"))
+        # Two votes of one day can share a title (an Änderungsantrag, the law), and
+        # the Einzelpläne of a Haushaltsgesetz are steps of one name on one TOP.
+        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source", "vote_id", "details"))
         # On a date tie the procedurally later step leads (BILL_STEP_RANK); the
         # stable sort keeps insertion order among equal ranks.
         bill["events"].sort(key=lambda event: (str(event.get("date") or ""), step_rank(event)), reverse=True)
@@ -9576,23 +10009,93 @@ def collect_bill_pages(detail_entries: list[dict[str, Any]], mp_lookup: dict[str
     return sorted(by_title, key=lambda bill: str(bill.get("latest_date") or ""), reverse=True)
 
 
+def _page_span(position: Mapping[str, Any]) -> tuple[int, int] | None:
+    """First and last page of a raw Vorgangsposition, None when DIP gives none."""
+    source = position.get("fundstelle") or {}
+    try:
+        return int(source["anfangsseite"]), int(source["endseite"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _printed_pages(positions: list[dict[str, Any]]) -> str:
+    """"S. 27594A–27602D" for raw positions of one sitting, overlapping page ranges
+    joined, the others listed; "" when DIP gives no page."""
+    ranges: list[list[tuple[int, str]]] = []
+    for position in sorted((p for p in positions if _page_span(p)), key=lambda p: (_page_span(p), str(p["fundstelle"].get("anfangsquadrant") or ""))):
+        source = position["fundstelle"]
+        start, end = _page_span(position)
+        first, last = (start, str(source.get("anfangsquadrant") or "")), (end, str(source.get("endquadrant") or ""))
+        if ranges and first[0] <= ranges[-1][1][0]:
+            ranges[-1][1] = max(ranges[-1][1], last)
+        else:
+            ranges.append([first, last])
+    labels = [f"{first[0]}{first[1]}" + (f"–{last[0]}{last[1]}" if last != first else "") for first, last in ranges]
+    return f"S. {', '.join(labels)}" if labels else ""
+
+
+def _is_separate_reading(position: Mapping[str, Any], item_steps: list[tuple[str, tuple[int, int] | None]]) -> bool:
+    """Whether a raw position no Tagesordnungspunkt lists is a Beratung of its own:
+    not a referral, a Geschäftsordnungsantrag or a Nachtrag, and not a step printed
+    where this law already stands on a Tagesordnungspunkt of the sitting
+    (``item_steps``: name and pages of its positions there). A 3. Beratung follows
+    the 2. under the same item: DIP puts it on that item's last page, or pages later
+    where a roll call was counted first. Only a Haushaltsgesetz, whose 2. Beratung
+    goes by Einzelplan, has an item of its own for the 3."""
+    step = str(position.get("vorgangsposition") or "")
+    if position.get("nachtrag") or not re.match(r"\d\.|Beratung", step):
+        return False
+    names = [name for name, _span in item_steps]
+    if step.startswith("3.") and any(name.startswith("2.") for name in names) and not any("Einzelpl" in name for name in names):
+        return False
+    pages = _page_span(position)
+    return pages is None or not any(span and span[0] <= pages[0] <= span[1] for _name, span in item_steps)
+
+
+def _is_record(value: Any) -> bool:
+    return isinstance(value, dict)
+
+
+def position_details(position: Mapping[str, Any]) -> tuple[str, ...]:
+    """What DIP records about one step of a Vorgang besides its name and page, one
+    line each: every decision, the committees of an Überweisung, and DIP's note.
+    ``position`` is the raw Vorgangsposition; the store keeps none of the three."""
+    lines = [f"In DIP als {label} geführt" for field, label in (("nachtrag", "Nachtrag"), ("fortsetzung", "Fortsetzung")) if position.get(field)]
+    for decision in filter(_is_record, position.get("beschlussfassung") or []):
+        # DIP puts some notes in brackets of its own: "(zu Artikel 125c GG)".
+        note = str(decision.get("abstimm_ergebnis_bemerkung") or "").strip()
+        note = re.sub(r"^\(([^()]*)\)$", r"\1", note)
+        text = ", ".join(str(part) for part in (decision.get("beschlusstenor"), decision.get("abstimmungsart"), decision.get("mehrheit"), note) if part)
+        if decision.get("dokumentnummer"):
+            text += f" ({decision['dokumentnummer']})"
+        if decision.get("seite"):
+            text += f", S. {decision['seite']}"
+        lines.append(f"Beschluss laut DIP: {text}")
+    committees = []
+    for referral in filter(_is_record, position.get("ueberweisung") or []):
+        marks = ", ".join(part for part in ("federführend" if referral.get("federfuehrung") else "", str(referral.get("ueberweisungsart") or "")) if part)
+        committees.append(f"{referral.get('ausschuss') or 'Ausschuss nicht erfasst'}{f' ({marks})' if marks else ''}")
+    if committees:
+        lines.append(f"Ausschüsse laut DIP: {'; '.join(committees)}")
+    note = " ".join(str(position.get("abstract") or "").split())
+    if note:
+        lines.append(f"Vermerk in DIP: {note}")
+    return tuple(lines)
+
+
+def law_vote_rows(votes: votes_feature.LinkedVotes, vote_ids: Iterable[str]) -> list[dict[str, Any]]:
+    """The stored votes ``vote_ids`` with the link to their panel, newest first."""
+    rows = [{**votes.votes[vote_id], "href": vote_panel_href(votes.votes[vote_id], votes.votes[vote_id]["protocol_number"])}
+            for vote_id in vote_ids]
+    return sorted(rows, key=lambda vote: (vote["date"] or "", _vote_id_sort_key(vote["id"])), reverse=True)
+
+
 def _title_sort_key(title: Any) -> list[Any]:
     """Approximates Intl.Collator('de', {sensitivity: 'base', numeric: true})."""
     text = "".join(ch for ch in unicodedata.normalize("NFD", str(title or "")) if not unicodedata.combining(ch)).casefold()
     # Digit runs compare by length then digits: numeric order without int(), which
     # refuses very long runs.
     return [(0, len(part.lstrip("0")), part.lstrip("0")) if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", text) if part]
-
-
-# Collapsed raw-JSON block used in the "Quellen und Daten" section of a bill page.
-def render_bill_json_details(title: str, payload: Any) -> str:
-    text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-    return (
-        '<details class="raw-block">'
-        f"<summary>{pulse_html.esc(title)}</summary>"
-        f"<pre>{pulse_html.esc(text)}</pre>"
-        "</details>"
-    )
 
 
 # Overview enhancement: static rows -> metadata matches -> ordered page.
@@ -9967,32 +10470,6 @@ def bill_styles() -> str:
       font-style:normal;
       overflow-wrap:anywhere;
     }
-    .raw-block {
-      margin-top:12px;
-      border:1px solid #dfe5ed;
-      border-radius:8px;
-      background:#fbfcfd;
-      overflow:hidden;
-    }
-    .raw-block summary {
-      min-height:34px;
-      padding:8px 10px;
-      cursor:pointer;
-      color:var(--blue);
-      font-size:13px;
-      font-weight:700;
-    }
-    .raw-block pre {
-      max-height:420px;
-      overflow:auto;
-      margin:0;
-      padding:10px;
-      border-top:1px solid #e6ebf2;
-      font-size:12px;
-      line-height:1.45;
-      white-space:pre-wrap;
-      overflow-wrap:anywhere;
-    }
     footer { padding-top:24px; color:var(--muted); font-size:12px; }
     @media (max-width: 900px) {
       .page-header, .content-grid { grid-template-columns:1fr; }
@@ -10070,19 +10547,18 @@ def bill_page_styles() -> str:
     .bill-events li:last-child, .bill-documents li:last-child, .bill-speakers li:last-child,
     .bill-votes li:last-child, .bill-debates li:last-child, .bill-related li:last-child { border-bottom:0; padding-bottom:0; }
     .bill-page .bill-event-date { font-size:16px; margin-top:20px; color:var(--muted); }
+    .bill-votes .vote-result { font-weight:600; }
     .bill-speaker-name, .bill-speaker-role, .bill-speaker-count { display:block; }
     .bill-speaker-name { font-weight:650; }
     .bill-speaker-role { margin-top:3px; }
     .bill-speaker-count { margin-top:5px; font-size:14px; color:var(--muted); }
-    .bill-page .bill-document-meta { font-size:14px; }
+    .bill-page :is(.bill-document-meta,.bill-step-fact) { font-size:14px; }
     .bill-speaker-speeches { margin-top:5px; }
     .bill-speaker-speeches summary, .bill-speech-links a { min-height:44px; padding:10px 0; font-size:14px; line-height:1.5; }
     .bill-speaker-speeches summary { cursor:pointer; color:var(--blue); }
     .bill-speech-links a { display:block; }
     .bill-more-speakers { margin-top:16px; }
-    .bill-more-speakers summary, .bill-page .raw-block summary { min-height:44px; cursor:pointer; font-size:16px; line-height:1.5; padding:10px 0; color:var(--blue); }
-    .bill-page .raw-block { background:var(--panel); border-color:var(--line); }
-    .bill-page .raw-block summary { padding:10px; }
+    .bill-more-speakers summary { min-height:44px; cursor:pointer; font-size:16px; line-height:1.5; padding:10px 0; color:var(--blue); }
     .bill-term-link { text-decoration-line:underline; text-decoration-style:dotted; text-underline-offset:4px; }
     .bill-tooltip {
       position:fixed; z-index:20; width:max-content; max-width:min(320px,calc(100vw - 24px));
@@ -10134,9 +10610,13 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
         date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
         event = pulse_html.render_parliamentary_term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id=f"result-{index}-event")
         counts = " · ".join((
-            pulse_html.format_count(len(bill.get("documents") or []), "Dokument", "Dokumente"),
+            # A law always has a Drucksache: with none stored, the count is unknown, not 0.
+            *((pulse_html.format_count(len(bill["documents"]), "Dokument", "Dokumente"),) if bill.get("documents") else ()),
             pulse_html.format_count(len(bill.get("protocol_refs") or []), "Beratung im Plenum", "Beratungen im Plenum"),
             pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
+            *((pulse_html.format_count(len(bill["entschliessung_votes"]), "Abstimmung über einen Entschließungsantrag dazu",
+                                       "Abstimmungen über Entschließungsanträge dazu"),) if bill.get("entschliessung_votes") else ()),
+            *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
         ))
         rows.append(f"""
         <article class="bill-result" data-bill-row data-rank="{index}" data-id="{pulse_html.esc(bill['id'])}"
@@ -10205,11 +10685,11 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
 
 
 def _bill_event_href(value: Any) -> str:
-    """Accept an allowlisted official source or our generated dossier anchor."""
+    """Accept an allowlisted official source or our generated dossier page, with or without an anchor."""
     href = str(value or "")
     if href.startswith("https://"):
         return pulse_html.source_url(href, "bundestag-dip")
-    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+)", href):
+    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html(?:#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+|vote-[A-Za-z0-9_-]+))?", href):
         return href
     raise publication.PublicationStateError("unsafe bill timeline URL")
 
@@ -10228,6 +10708,24 @@ def _document_citation(doc: dict[str, Any]) -> str:
     if chamber:
         return f"{chamber}-{'PlPr.' if protocol else 'Drs.'} {number}"
     return f"{'Plenarprotokoll' if protocol else 'Drucksache'} {number} (Kammer nicht erfasst)"
+
+
+def render_law_votes(votes: list[dict[str, Any]]) -> str:
+    """One vote list of a Gesetzesvorhaben page; "" for none. The description says
+    what was voted on: an Änderungsantrag often carries the law's own title."""
+    rows = []
+    for vote in votes:
+        label = pulse_html.esc(vote.get("title") or "Namentliche Abstimmung")
+        if vote.get("href"):
+            label = f'<a href="{pulse_html.esc(_bill_event_href(vote["href"]))}">{label}</a>'
+        description = f'<p>{pulse_html.esc(vote["description"])}</p>' if vote.get("description") else ""
+        facts_line = " · ".join((
+            pulse_html.format_date(vote.get("date")) or "Datum nicht erfasst",
+            f'BT-PlPr. {pulse_html.esc(vote.get("protocol_number") or "ohne Nummer")}',
+            votes_feature.render_result_badge(vote),
+        ))
+        rows.append(f"<li><strong>{label}</strong>{description}<p>{facts_line}</p></li>")
+    return f'<ul class="bill-votes">{"".join(rows)}</ul>' if rows else ""
 
 
 def bill_coverage_sentence(bill: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
@@ -10268,7 +10766,8 @@ def render_bill_detail(
                 label = "Quelle nicht verknüpft"
             distinct_title = str(event.get("title") or "")
             title_html = f'<p>{pulse_html.esc(distinct_title)}</p>' if distinct_title and distinct_title != bill.get("title") else ""
-            event_rows.append(f'<li><strong>{term(kind, tip_id=f"event-{event_index}")}</strong>{title_html}<p>{label}</p></li>')
+            details = "".join(f'<p class="bill-step-fact">{pulse_html.esc(line)}</p>' for line in event.get("details") or ())
+            event_rows.append(f'<li><strong>{term(kind, tip_id=f"event-{event_index}")}</strong>{title_html}{details}<p>{label}</p></li>')
             event_index += 1
         date_label = pulse_html.format_date(date_iso) or "Datum nicht erfasst"
         date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
@@ -10342,6 +10841,11 @@ def render_bill_detail(
         else:
             label = pulse_html.esc(label)
         date_label = pulse_html.format_date(ref.get("protocol_date")) or "Datum nicht erfasst"
+        if ref.get("without_item"):
+            steps = ", ".join(ref.get("steps") or [])
+            parts = (date_label, pulse_html.esc(steps), pulse_html.esc(ref.get("pages") or ""), "kein Tagesordnungspunkt zugeordnet")
+            debates.append(f'<li><strong>{label}</strong><p>{" · ".join(part for part in parts if part)}</p></li>')
+            continue
         # Only TOP ids get the Tagesordnungspunkt term; Zusatzpunkt or
         # Einzelplan ids keep their own label.
         top_id = " ".join(str(ref.get("top_id") or "").split())
@@ -10353,13 +10857,36 @@ def render_bill_detail(
             top = pulse_html.esc(top_id)
         debates.append(f'<li><strong>{label}</strong><p>{date_label} · {top}</p></li>')
 
-    votes = []
-    for vote in bill.get("votes") or []:
-        label = pulse_html.esc(vote.get("title") or "Namentliche Abstimmung")
-        if vote.get("detail_url"):
-            label = f'<a href="{pulse_html.esc(pulse_html.source_url(vote["detail_url"], "bundestag-roll-call"))}">{label}</a>'
-        date_label = pulse_html.format_date(vote.get("date")) or "Datum nicht erfasst"
-        votes.append(f'<li><strong>{label}</strong><p>{date_label}</p></li>')
+    top_term = term("Tagesordnungspunkt", tip_id="plenarstellen-top")
+    open_debates = sum(bool(ref.get("without_item")) for ref in bill.get("protocol_refs") or [])
+    pages_note = "die Seiten des Protokolls, die DIP für die Beratung angibt, und führt zur Seite der Sitzung."
+    if open_debates == len(debates) and debates:
+        debates_intro = f"Keiner dieser Beratungen ist ein {top_term} zugeordnet. Jeder Eintrag nennt {pages_note}"
+    elif open_debates:
+        debates_intro = (
+            f"Ein Eintrag mit {top_term} führt zu der Stelle der Sitzung, an der dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. "
+            f"Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen. Ein Eintrag ohne Tagesordnungspunkt nennt {pages_note}"
+        )
+    else:
+        debates_intro = (
+            f"Jeder Eintrag verknüpft einen {top_term} einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. "
+            "Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen."
+        )
+
+    vote_list = render_law_votes(bill.get("votes") or [])
+    entschliessung_votes = render_law_votes(bill.get("entschliessung_votes") or [])
+    entschliessung_votes_html = (
+        "<h3>Abstimmungen über Entschließungsanträge zu diesem Gesetz</h3>"
+        "<p>Hier ging es nicht um das Vorhaben selbst, sondern um einen Entschließungsantrag dazu. "
+        f"Ein solcher Antrag ändert den Text des Gesetzes nicht.</p>{entschliessung_votes}"
+    ) if entschliessung_votes else ""
+    other_votes = render_law_votes(bill.get("other_votes") or [])
+    other_votes_html = (
+        "<h3>Weitere namentliche Abstimmungen am selben Tagesordnungspunkt</h3>"
+        "<p>Diese Abstimmungen fanden an einem Tagesordnungspunkt statt, an dem auch dieses Vorhaben beraten wurde. "
+        f"In den erfassten Daten sind sie diesem Vorhaben nicht zugeordnet.</p>{other_votes}"
+    ) if other_votes else ""
+    on_itself = " über dieses Vorhaben selbst" if entschliessung_votes or other_votes else ""
 
     latest_date = pulse_html.format_date(bill.get("latest_date")) or "Datum nicht erfasst"
     latest_step = term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id="latest-event")
@@ -10368,6 +10895,20 @@ def render_bill_detail(
     authors = pulse_html.esc(", ".join(bill.get("introduced_by") or []) or "nicht erfasst")
     coverage_sentence = bill_coverage_sentence(bill, coverage)
     coverage_note = f"\n          <p>{pulse_html.esc(coverage_sentence)}</p>" if coverage_sentence else ""
+    if not bill.get("without_item"):
+        open_note = (
+            f"\n          <p>Bei {pulse_html.format_count(open_debates, 'Beratung', 'Beratungen')} im Plenum ist kein Tagesordnungspunkt zugeordnet. "
+            "Reden von dort können hier fehlen.</p>"
+        ) if open_debates else ""
+        speaker_html = f"""<p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>{coverage_note}{open_note}
+          <p>Angegeben ist die {term('Fraktion', tip_id='speaker-fraktion')} oder {term('Sprechrolle', tip_id='speaker-role')} im Protokoll. Die Reden am gemeinsamen Tagesordnungspunkt können mehrere Vorhaben betreffen.</p>
+          {speaker_list}"""
+    else:
+        where = " Die Seiten der Sitzungen sind unter „Beratungen im Plenum“ verlinkt." if debates else ""
+        speaker_html = (
+            "<p>Diesem Vorhaben ist in den erfassten Daten kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt; "
+            f"das heißt nicht, dass keine gehalten wurden.{where}</p>{coverage_note}"
+        )
     sections = (("verlauf", "Verlauf"), ("plenarstellen", "Beratungen im Plenum"), ("redner", "Rednerinnen und Redner"),
                 ("abstimmungen", "Abstimmungen"), ("dokumente", "Dokumente"), ("quellen", "Quellen und Daten"))
     anchors = "".join(f'<a href="#{id}">{label}</a>' for id, label in sections)
@@ -10395,17 +10936,17 @@ def render_bill_detail(
       </section></div>
       <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
         <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          <p>Jeder Eintrag verknüpft einen {term("Tagesordnungspunkt", tip_id="plenarstellen-top")} einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.</p>
+          <p>{debates_intro}</p>
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>
-          <p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>{coverage_note}
-          <p>Angegeben ist die {term('Fraktion', tip_id='speaker-fraktion')} oder {term('Sprechrolle', tip_id='speaker-role')} im Protokoll. Die Reden am gemeinsamen Tagesordnungspunkt können mehrere Vorhaben betreffen.</p>
-          {speaker_list}
+          {speaker_html}
         </section>
         <section class="panel" id="abstimmungen"><h2>Abstimmungen</h2>
           <p>Hier sind nur verknüpfte {term('namentliche Abstimmungen', tip_id='vote-kind')} aufgeführt.</p>
-          {'<ul class="bill-votes">' + ''.join(votes) + '</ul>' if votes else '<p>Keine namentliche Abstimmung in den erfassten Daten verknüpft.</p>'}
+          {vote_list or f'<p>Keine namentliche Abstimmung{on_itself} in den erfassten Daten verknüpft.</p>'}
+          {entschliessung_votes_html}
+          {other_votes_html}
         </section>
       </aside>
       <div class="bill-reading-rest">
@@ -10415,9 +10956,8 @@ def render_bill_detail(
           {related_html}
         </section>
         <section class="panel" id="quellen"><h2>Quellen und Daten</h2>
-          <p>DIP-Vorgang: {pulse_html.esc(bill.get('vorgang_id') or 'nicht erfasst')}. Die Übersicht zeigt nur die in den ausgewerteten Sitzungen verknüpften Quellen.</p>
+          <p>DIP-Vorgang: {pulse_html.esc(bill.get('vorgang_id') or 'nicht erfasst')}. Die Übersicht zeigt nur die in den erfassten Daten verknüpften Quellen.</p>
           <p><a href="../sources.html">Quellen und Methode</a> · {term('Gesetzgebung', tip_id='law-definition')}</p>
-          {render_bill_json_details('Erfasste Quelldaten', bill)}
         </section>
       </div>
     </main>
@@ -11183,10 +11723,12 @@ def abgeordnete_styles() -> str:
       cursor:pointer;
     }
     .party-chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
+    @media screen {
     :root[data-theme="dark"] :is(.filter-bar input[type="search"], .party-chip) { background:var(--surface-2); color:var(--ink); }
     :root[data-theme="dark"] .party-chip.is-active { background:var(--blue-soft); color:var(--blue); }
     /* bill_styles paints these white; the bill pages and the votes archive keep that. */
     :root[data-theme="dark"] :is(.field, .local-nav a, .source-link) { background:var(--surface-2); }
+    }
     .mp-table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
     .redner-group { margin-top:32px; }
     .redner-group h2 { margin:0 0 6px; font-size:20px; }
@@ -11263,7 +11805,9 @@ def abgeordnete_styles() -> str:
     .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
     .mandate-table tbody tr:last-child > * { border-bottom:0; }
     /* The shared dark rules mute every th. */
+    @media screen {
     :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
+    }
     .mandate-table time { white-space:nowrap; }
     .mandate-table td > div { padding-left:12px; text-indent:-12px; }
     .mandate-narrow { display:none; }
@@ -11738,10 +12282,29 @@ def _vote_group_count(votes: list[dict[str, Any]]) -> str:
     return f"{cast} abgegeben{absent}"
 
 
+def person_coverage_text(mp: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
+    """What a Personenseite's counts leave out: one sentence per Wahlperiode of
+    the person with a Sitzung without a Dossier, newest first. Their Wahlperioden
+    are those the page shows: of a Rede, Beitrag, Stimme or Mandat, and the ones
+    the Überblick lists. A page with none speaks of the whole covered range."""
+    units = [unit for key in ("speeches", "contribution_links", "votes") for unit in mp.get(key) or []]
+    periods = {_protocol_wahlperiode(unit.get("document_number")) for unit in units}
+    periods.update(str(number) for number in mp.get("wahlperioden") or [])
+    periods.update(str(mandate["wahlperiode"]) for mandate in mp.get("mandates") or [])
+    sentences = [
+        share.sentence(f"der {number}. Wahlperiode")
+        for number, share in reversed(coverage.per_wahlperiode(V1_FIRST_WAHLPERIODE))
+        if str(number) in periods
+    ] or [coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")]
+    # Without a catalogue every Wahlperiode gives the same short sentence.
+    return " ".join(dict.fromkeys(filter(None, sentences)))
+
+
 def render_abgeordnete_detail(
     mp: dict[str, Any],
     features: Selection | None = None,
     publication_domains: dict[str, Any] | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
     features = features or publication_selection()
     # Joined roll-call records may supply a Bundestag profile when no
@@ -11848,6 +12411,8 @@ def render_abgeordnete_detail(
             floor=unprinted["floor"], unindexed=unprinted["unindexed"])) + "</p>"
         if unprinted else ""
     )
+    coverage_text = person_coverage_text(mp, coverage)
+    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_text)}</p>\n    ' if coverage_text else ""
     domains = publication_domains or {}
     notices = "".join(
         (
@@ -11883,7 +12448,7 @@ def render_abgeordnete_detail(
       <div class="metric"><span>Reden</span><strong>{pulse_html.esc(mp.get('speech_count') or 0)}</strong></div>
       <div class="metric"><span>Namentliche Abstimmungen</span><strong>{pulse_html.esc(participation)}</strong></div>
     </section>
-    {notices}
+    {coverage_note}{notices}
     <div class="content-grid">
       <main>
         {overview}
@@ -11952,7 +12517,7 @@ def write_abgeordnete_pages(
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
             stale_page.unlink()
     for mp in detail_mps:
-        _write_person_page(abg_dir, mp["id"], render_abgeordnete_detail(mp, features, publication_domains))
+        _write_person_page(abg_dir, mp["id"], render_abgeordnete_detail(mp, features, publication_domains, coverage))
     for mp in detail_mps:
         for alias in mp.get("aliases", []):
             target = pulse_html.esc(f"{mp['id']}.html")
@@ -12080,10 +12645,11 @@ def render_overview(
         items = report.get("agenda_items") or []
         top_preview = []
         for item in sorted(items, key=lambda i: int(i.get("xml_speech_count") or 0), reverse=True)[:4]:
+            label, title = pulse_html.listed_label_and_title(item)
             top_preview.append(
                 "<li>"
-                f"<span>{pulse_html.esc(item.get('top_id'))}</span>"
-                f"<strong>{pulse_html.esc(pulse_html.short(item.get('heading'), 110))}</strong>"
+                f"<span>{pulse_html.esc(label)}</span>"
+                f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong>"
                 f"<em>{pulse_html.esc(item.get('xml_speech_count'))} Reden</em>"
                 "</li>"
             )
@@ -12336,7 +12902,9 @@ def render_overview(
       padding:9px 10px;
       background:#fbfcfd;
     }}
+    @media screen {{
     :root[data-theme="dark"] .metrics div {{ background:var(--surface-2); border-color:var(--line); }}
+    }}
     .metrics strong {{ display:block; margin-top:3px; font-size:21px; }}
     .top-preview {{
       list-style:none;
@@ -12376,6 +12944,10 @@ def render_overview(
       font-weight:650;
     }}
     .warn {{ color:#8a4a00; }}
+    @media screen {{
+      :root[data-theme="dark"] .open-button {{ background:var(--panel); border-color:var(--line); }}
+      :root[data-theme="dark"] .warn {{ color:var(--amber); }}
+    }}
     .section-head {{
       margin-top:26px;
       padding-top:20px;
@@ -12558,6 +13130,7 @@ def render_sources_page(
          "zitierte Plenarprotokolle als „BT-PlPr.“ mit Nummer, etwa „BT-PlPr. 21/84“."),
         ("Namentliche Abstimmungen: Ergebnisse und Einzelstimmen",
          "Quelle „Deutscher Bundestag“ (Ergebnisse und Namenslisten auf bundestag.de). "
+         "Der Ausgang stammt von bundestag.de, sonst aus der in DIP verzeichneten Beschlussfassung, sonst aus unserer Rechnung Ja gegen Nein. "
          "Das Plenarprotokoll nennt Ja, Nein und Enthaltungen. Die Weiterverbreitung der Listen ist ungeklärt."),
         ("MdB-Stammdaten: Mitgliedschaften und Stand der Datei",
          'Quelle „Deutscher Bundestag – <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten</a>“. '
@@ -12677,6 +13250,9 @@ def render_sources_page(
       padding:14px;
       background:#fbfcfd;
     }}
+    @media screen {{
+    :root[data-theme="dark"] .source-card {{ background:var(--surface-2); border-color:var(--line); }}
+    }}
     .source-card p {{ font-size:14px; }}
     .source-card a {{
       display:inline-flex;
@@ -12693,26 +13269,24 @@ def render_sources_page(
     }}
     .method-list li {{
       display:grid;
-      grid-template-columns:150px minmax(0,1fr);
+      grid-template-columns:190px minmax(0,1fr);
       gap:12px;
       padding-bottom:10px;
       border-bottom:1px solid #eef1f5;
       line-height:1.45;
     }}
     .method-list li:last-child {{ border-bottom:0; padding-bottom:0; }}
-    .method-list strong {{ color:#273142; }}
+    /* The labels are long compound nouns, so their column is wide and they may
+       hyphenate instead of running into the text beside them. */
+    .method-list strong {{ color:#273142; hyphens:auto; overflow-wrap:anywhere; }}
     .method-list span, .method-list .licence-layers {{ color:var(--muted); }}
     .licence-layers p {{ margin:0 0 10px; }}
     .licence-layers table {{ width:100%; margin:0 0 10px; border-collapse:collapse; font-size:14px; }}
     .licence-layers th, .licence-layers td {{ padding:6px 8px 6px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; overflow-wrap:anywhere; }}
     .licence-layers tbody th {{ font-weight:600; color:var(--ink); }}
-    /* Glossary entries are link targets from the Debattenprofil on puls.html.
-       Their terms are long compound nouns, so the term column is wider and may
-       hyphenate instead of running into the explanation. */
+    /* Glossary entries are link targets from the Debattenprofil on puls.html. */
     .method-list li {{ scroll-margin-top:16px; }}
     .method-list.glossary {{ margin-top:14px; }}
-    .method-list.glossary li {{ grid-template-columns:190px minmax(0,1fr); }}
-    .method-list.glossary strong {{ hyphens:auto; overflow-wrap:anywhere; }}
     .method-list li:target {{
       background:#eef4ff;
       border-radius:6px;
@@ -12773,7 +13347,7 @@ def render_sources_page(
       .shell {{ padding:18px 14px; }}
       .page-header, .source-grid {{ grid-template-columns:1fr; }}
       h1 {{ font-size:29px; }}
-      .method-list li, .method-list.glossary li {{ grid-template-columns:1fr; gap:3px; }}
+      .method-list li {{ grid-template-columns:1fr; gap:3px; }}
       .status-row {{ grid-template-columns:1fr; }}
       table, thead, tbody, tr, th, td {{ display:block; }}
       thead {{ display:none; }}
@@ -12809,7 +13383,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Maßgebliches Protokoll</span>
             <h3>Bundestag Plenarprotokoll XML</h3>
-            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP.</p>
+            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP. Bei 456 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls.</p>
             <a href="https://search.dip.bundestag.de/api/v1/plenarprotokoll">DIP Plenarprotokoll API</a>
           </article>
           <article class="source-card">
@@ -12827,7 +13401,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Namentliche Abstimmungen</span>
             <h3>Namentliche Abstimmungen</h3>
-            <p>Abstimmungssummen, Fraktionssummen und einzelne Stimmen kommen von den Bundestag-Seiten zu namentlichen Abstimmungen und werden über Sitzungsdatum und Drucksachennummern zugeordnet. Führt eine Seite ein Mitglied unter einem Zusammenschluss, dem es laut den geladenen MdB-Stammdaten an diesem Tag nicht angehörte, zählt seine Stimme für den Zusammenschluss aus den Stammdaten; das Dossier nennt jede solche Abstimmung.</p>
+            <p>Abstimmungssummen, Fraktionssummen und einzelne Stimmen kommen von den Bundestag-Seiten zu namentlichen Abstimmungen und werden der Sitzung über das Datum zugeordnet. Wie eine Abstimmung ihren Tagesordnungspunkt findet, steht unten unter „Abstimmungspanels“. Führt eine Seite ein Mitglied unter einem Zusammenschluss, dem es laut den geladenen MdB-Stammdaten an diesem Tag nicht angehörte, zählt seine Stimme für den Zusammenschluss aus den Stammdaten; das Dossier nennt jede solche Abstimmung.</p>
             <a href="https://www.bundestag.de/parlament/plenum/abstimmung">Bundestag namentliche Abstimmungen</a>
           </article>
           <article class="source-card">
@@ -12848,7 +13422,7 @@ def render_sources_page(
           <li><strong>Redner und Fraktionen</strong><span>Aus den Redner-Knoten im XML-Protokoll gelesen. Regierungsrollen werden angezeigt, wenn das XML eine Rolle statt einer Fraktion liefert.</span></li>
           <li><strong>Abgeordnetenprofile</strong><span>Jeder Name verlinkt das passende Profil auf abgeordnetenwatch.de. Zugeordnet wird über die Bundestags-Redner-ID, ersatzweise über Name und Fraktion; nur eindeutige Treffer werden verlinkt, mehrdeutige bleiben ohne Link.</span></li>
           <li><strong>Verknüpfte Dokumente</strong><span>Kombiniert Drucksachen, die im Protokoll unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, mit zugehörigen DIP-Vorgangspositionen der Sitzung.</span></li>
-          <li><strong>Abstimmungspanels</strong><span>Werden nur angezeigt, wenn eine namentliche Abstimmung am selben Datum über überlappende Drucksachennummern einem Tagesordnungspunkt zugeordnet werden kann.</span></li>
+          <li><strong>Abstimmungspanels</strong><span>Werden angezeigt, wenn eine namentliche Abstimmung derselben Sitzung dem Tagesordnungspunkt zugeordnet ist: meist über eine gemeinsame Drucksachennummer, sonst über den Einzelplan, den sie nennt, über ihren Titel oder den Aufruf der Sitzungsleitung.</span></li>
           <li id="ki-zusammenfassungen"><strong>KI-Zusammenfassungen</strong><span>Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.</span></li>
           {database_method_item}
           {licence_method_item}
@@ -13339,6 +13913,7 @@ def render_site(
         "mp_lookup": mp_lookup,
         "collect_bill_pages": collect_bill_pages,
         "write_bill_pages": write_bill_pages,
+        "read_law_votes": read_law_votes,
         "write_abgeordnete_pages": write_abgeordnete_pages,
         "database_path": database_path,
         "document_numbers": document_numbers,
@@ -13399,6 +13974,7 @@ def render_site(
             features=features,
             today=today,
             week=week,
+            coverage=coverage,
         ),
         encoding="utf-8",
     )
@@ -15380,6 +15956,7 @@ def _build() -> int:
                     vorgang_cache=vorgang_cache,
                     excluded_document_numbers=listed,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
+                    dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME,
                     stamp=stamp,
                 ).facts_report
             except derive.SprechrolleError as exc:

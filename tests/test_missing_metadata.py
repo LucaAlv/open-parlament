@@ -1,0 +1,131 @@
+"""What the sittings' own DIP answers leave empty (a Drucksache only the protocol XML
+names, a Vorgang no position names) is filled from the DIP lists and the Vorgang
+cache on disk, once every report is persisted. A filled cell never changes."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import build_site as build
+from _support import FIXTURES
+
+
+def listed(number: str, titel: str, typ: str = "Antrag", datum: str = "2024-05-02", herausgeber: str = "BT") -> dict:
+    """A Drucksache as one Vorgangsposition of the staged DIP list names it."""
+    return {"id": f"{number}-{titel}", "datum": datum, "compact": {
+        "dokumentnummer": number, "herausgeber": herausgeber, "drucksachetyp": typ, "datum": datum, "titel": titel}}
+
+
+class MissingMetadataTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.output = Path(tmp.name)
+        self.report = json.loads((FIXTURES / "report.json").read_text())
+        self.report["validation_summary"] = {"speech_kinds_version": build.pulse_store.speech_kinds.VERSION, "protocol_cut": None,
+                                             "cut_rule_version": build.pulse_store.protocol_cut.CUT_RULE_VERSION}
+        self.report["agenda_items"][0]["xml_drucksachen"] = [
+            {"dokumentnummer": number, "url": None} for number in ("20/7", "20/8", "20/9", "20/456")
+        ]
+
+    def stage(self, wahlperiode: int, *positions: dict) -> None:
+        folder = self.output / "data" / "dip-bulk" / f"wp{wahlperiode}"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"drucksachen-2024-05-0{len(list(folder.iterdir())) + 1}_x.json").write_text(json.dumps({"positions": list(positions)}))
+
+    def rebuilt(self, vorgang_cache: dict | None = None) -> tuple[sqlite3.Connection, str]:
+        path = self.output / "data" / "open-parlament.sqlite"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            build.rebuild_database_from_entries(path, [{"report": self.report}], vorgang_cache=vorgang_cache,
+                                                dip_bulk_dir=self.output / "data" / "dip-bulk")
+        conn = sqlite3.connect(path)
+        self.addCleanup(conn.close)
+        return conn, stderr.getvalue()
+
+    def documents(self, conn: sqlite3.Connection) -> dict[str, tuple]:
+        return {row[0]: row[1:] for row in conn.execute("SELECT document_number, document_type, date, title FROM documents")}
+
+    # Value: protects=a Drucksache only the XML names gets type, date and title from the staged DIP lists, a title DIP words in several ways stays empty while its one type and date are filled, and what a sitting's own answer filled stays; fails_when=the first candidate title is taken (a Drucksache of 48 Fragen would carry the title of one), the lists overwrite a filled cell, or a Bundesrat number fills the Bundestag Drucksache of the same number; why_new=1,550 Drucksachen had no type although the lists on disk name 1,501; seam=rebuild_database_from_entries to SQL
+    def test_a_drucksache_only_the_xml_names_is_filled_from_the_staged_lists(self) -> None:
+        self.stage(20, listed("20/7", "Antrag A"), listed("20/8", "Frage 1", "Fragen"),
+                   listed("20/456", "Ein anderer Titel", "Bericht", "2020-01-01"))
+        self.stage(19, listed("20/7", "Antrag A"), listed("20/8", "Frage 2", "Fragen"),
+                   listed("20/9", "Gesetzesbeschluss", "Beschluss", herausgeber="BR"))
+        conn, stderr = self.rebuilt()
+        documents = self.documents(conn)
+        self.assertEqual(documents["20/7"], ("Antrag", "2024-05-02", "Antrag A"))
+        self.assertEqual(documents["20/8"], ("Fragen", "2024-05-02", None))
+        self.assertEqual(documents["20/9"], (None, None, None))
+        self.assertEqual(documents["20/456"], ("Beschlussempfehlung", "2024-05-14", "Beschlussempfehlung zum Testgesetz"))
+        self.assertNotIn("dip-bulk", stderr)
+
+    # Value: protects=a store built where nobody ran the bulk prefetch still builds, and the run says why the types stay empty; fails_when=the missing folder raises, or the cells stay empty without a word; why_new=the folder is optional and gitignored; seam=rebuild_database_from_entries, its stderr
+    def test_a_missing_folder_warns_and_leaves_the_cells_empty(self) -> None:
+        conn, stderr = self.rebuilt()
+        self.assertEqual(self.documents(conn)["20/7"], (None, None, None))
+        self.assertRegex(stderr, r"warning: .*dip-bulk.*prefetch_dip_bulk\.py")
+
+    # Value: protects=a rebuild where the staged lists are gone keeps the type, date and title the previous store holds, and says so, while a Drucksache no store knew stays empty; fails_when=the fresh store replaces the filled one with empty cells and the run still succeeds; why_new=every rebuild starts from an empty store; seam=rebuild_database_from_entries; no_claim=a list DIP changed
+    def test_a_rebuild_without_the_lists_keeps_what_the_previous_store_knew(self) -> None:
+        self.stage(20, listed("20/7", "Antrag A"), listed("20/8", "Frage 1", "Fragen"), listed("20/8", "Frage 2", "Fragen"))
+        filled = self.documents(self.rebuilt()[0])
+        shutil.rmtree(self.output / "data" / "dip-bulk")
+        self.report["agenda_items"][0]["xml_drucksachen"].append({"dokumentnummer": "20/10", "url": None})
+        for _rebuild in range(2):
+            conn, stderr = self.rebuilt()
+            self.assertEqual(self.documents(conn), {**filled, "20/10": (None, None, None)})
+            self.assertRegex(stderr, r"warning: .*\b2 Drucksachen keep .*previous store.*prefetch_dip_bulk\.py")
+        self.assertEqual(filled["20/7"], ("Antrag", "2024-05-02", "Antrag A"))
+
+    # Value: protects=the previous store fills only what the staged lists do not name, so a prefetch DIP stopped half-way or an unreadable chunk empties no cell, while a value the lists no longer agree on goes; fails_when=the carry-over asks for the wp folder, which exists before its first chunk does, or every known value is carried over; why_new=the lists are staged one month at a time; seam=rebuild_database_from_entries
+    def test_the_previous_store_fills_only_what_the_lists_do_not_name(self) -> None:
+        self.report["agenda_items"][0]["xml_drucksachen"].append({"dokumentnummer": "20/10", "url": None})
+        self.stage(20, listed("20/7", "Antrag A"))
+        self.stage(20, listed("20/8", "Antrag B"))
+        self.stage(20, listed("20/10", "Antrag C"))
+        self.rebuilt()
+        lost, unreadable = sorted((self.output / "data" / "dip-bulk" / "wp20").iterdir())[1:]
+        lost.write_text(json.dumps({"positions": [listed("20/7", "Antrag A, neu gefasst")]}))
+        unreadable.write_text("{")
+        conn, stderr = self.rebuilt()
+        documents = self.documents(conn)
+        self.assertEqual(documents["20/7"], ("Antrag", "2024-05-02", None))
+        self.assertEqual(documents["20/8"], ("Antrag", "2024-05-02", "Antrag B"))
+        self.assertEqual(documents["20/10"], ("Antrag", "2024-05-02", "Antrag C"))
+        self.assertRegex(stderr, r"\b2 Drucksachen keep .*previous store")
+
+    # Value: protects=a value DIP corrected between two downloads of the newest month is filled as DIP has it now; fails_when=the open list of that month, which the prefetch leaves beside the dated one, still counts, so old and new value disagree and the cell stays empty; why_new=the newest month is staged twice; seam=rebuild_database_from_entries
+    def test_a_finished_month_replaces_its_open_list(self) -> None:
+        folder = self.output / "data" / "dip-bulk" / "wp20"
+        folder.mkdir(parents=True)
+        for name, *positions in (("2024-05-01_open", listed("20/7", "Alter Titel"), listed("20/8", "Antrag B")),
+                                 ("2024-05-01_2024-05-31", listed("20/7", "Neuer Titel")),
+                                 ("2024-06-01_open", listed("20/8", "Antrag B"))):
+            (folder / f"drucksachen-{name}.json").write_text(json.dumps({"positions": positions}))
+        documents = self.documents(self.rebuilt()[0])
+        self.assertEqual((documents["20/7"][2], documents["20/8"][2]), ("Neuer Titel", "Antrag B"))
+
+    # Value: protects=a Vorgang only a roll call or a linked Drucksache names gets its Vorgangstyp and title from the Vorgang cache, and a Vorgang a Tagesordnungspunkt lists keeps its own; fails_when=the type stays NULL (423 Vorgänge, 251 of them Entschließungsanträge), or the cache overwrites what the position said; why_new=the vote path left the type empty, the linked Drucksache (363 Vorgänge) the title too; seam=rebuild_database_from_entries to SQL
+    def test_a_vorgang_without_a_type_gets_it_from_the_cache(self) -> None:
+        cache = {"version": 1, "dokumentnummern": {"20/123": ["vote-only", "vorgang-1"]}, "vorgaenge": {
+            "vote-only": {"sachgebiet": [], "titel": "Entschließung", "vorgangstyp": "Entschließungsantrag BT", "abstract": None},
+            "vorgang-1": {"sachgebiet": [], "titel": "Cache-Titel", "vorgangstyp": "Antrag", "abstract": None},
+        }}
+        self.report["agenda_items"][0]["api"]["linked_drucksachen"].append({"dokumentnummer": "20/457", "vorgang_id": "linked-only"})
+        cache["vorgaenge"]["linked-only"] = {"sachgebiet": [], "titel": "Mitberatener Antrag", "vorgangstyp": "Antrag", "abstract": None}
+        conn, _stderr = self.rebuilt(cache)
+        self.assertEqual(conn.execute("SELECT id, title, proceeding_type FROM proceedings ORDER BY id").fetchall(),
+                         [("linked-only", "Mitberatener Antrag", "Antrag"), ("vorgang-1", "Testgesetz", "Gesetzgebung"), ("vote-only", "Entschließung", "Entschließungsantrag BT")])
+
+
+if __name__ == "__main__":
+    unittest.main()

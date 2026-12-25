@@ -417,7 +417,7 @@ class DemoSiteTests(unittest.TestCase):
             with self.assertRaisesRegex(demo.DemoFixtureError, r"before the current heading paragraphs"):
                 demo.build_demo(root / "site", fixture)
 
-    # Value: protects=a fixture that holds a vote's Drucksache number as misread ("20/20/123" as 20/20, E20) is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "numbers" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    # Value: protects=a fixture that holds a vote's Drucksache number as misread ("20/20/123" as 20/20, E24) is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "numbers" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
     def test_a_fixture_with_a_misread_vote_number_is_refused_by_cause(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
