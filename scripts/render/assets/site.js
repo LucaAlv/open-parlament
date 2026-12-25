@@ -188,7 +188,8 @@
     let period = "";
     const apply = () => {
       const query = sittingSearch.value.trim();
-      const found = finder(query);
+      // No row's text is this long, and a pasted page would be too large a pattern.
+      const found = finder(query.slice(0, 100));
       let shown = 0;
       groups.forEach(({ group, period: own, rows }) => {
         let left = 0;

@@ -128,9 +128,11 @@
       ['02.06.', ['21/10']], ['2024', ['20/9', '20/8']], ['OHNE', ['ohne Nummer']], ['99/1', []],
       ['Sitzung 21/12', ['21/12']], ['sitzung  20/', ['20/9', '20/8']], ['2.06.2026', ['21/10']], ['02.6.2026', ['21/10']], ['12.6.2026', ['21/12']],
       ['0', ['21/12', '21/11', '21/10', '20/9', '20/8']], ['12.0', ['21/12']], ['02', ['21/10']], ['1/12', []], ['21.12', []],
+      // After a query with a hit: a handler that throws would leave that hit standing.
+      ['21/11', ['21/11']], ['1'.repeat(40000), []],
     ]) {
       type(query);
-      equal(numbers(), expected, `the sittings found by "${query}"`);
+      equal(numbers(), expected, `the sittings found by "${query.slice(0, 40)}"`);
       equal(text(count), `${expected.length} von 6 Sitzungen mit Dossier`, `the count line for "${query}"`);
       equal(none.checkVisibility(), expected.length === 0, `the gap "Keine Treffer" for "${query}"`);
       equal(groups.filter((g) => g.querySelector('h2').checkVisibility()).length, new Set(expected.map((n) => n.split('/')[0])).size, `headings for "${query}"`);
