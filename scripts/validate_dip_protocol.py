@@ -2341,7 +2341,7 @@ CHAIR_CALL = re.compile(r"(?:Liebe Kolleginnen und Kollegen, )?(?:ich rufe|wir k
 def split_sections(root: ET.Element, entries: list[dict[str, str]], sitting: str, created: set[str]) -> None:
     """Give each debate of a ``<tagesordnungspunkt>`` that holds several an item of its own
     (docs/source-errors.md E24), by the sitting's ``section`` entries
-    (``scripts/reviewed_units.json``): 18/30 files the budget debates of three ministries and
+    (``scripts/reviewed_units.json``): 18/30 files the budget debates of two ministries and
     the EUFOR RCA debate under "Einzelplan 15".
 
     An entry names the first Rede of a debate. The debate begins at the paragraph that opens
@@ -4351,17 +4351,23 @@ def find_protocol(client: ApiClient, protocol_id: str | None, document_number: s
 
 
 def bracket_split_remainders(agenda_items: list[dict[str, Any]]) -> None:
-    """Give an item ``between_pages`` where ``split_sections`` split off the debate after it: from the last page a
-    Rede up to there begins on to the first page of that debate. What the item was voted on stands there, after its
-    last Rede (18/36: the 3. Beratung) or without any (19/143: votes without debate). ``overlaps`` reads it to match
-    the DIP positions; ``page_range`` counts Reden only."""
-    before = None
-    for item, following in zip(agenda_items, [*agenda_items[1:], {}]):
-        before = item["page_range"]["end"] or before
+    """Give ``between_pages`` to the item ``split_sections`` split a debate off after: from the last page a Rede up to
+    there begins on to the first page of that debate. What the item was voted on stands there, after its last Rede
+    (18/36: the 3. Beratung) or without any (19/143: votes without debate). Every item without a Rede since the last
+    one can stand there too (18/30: nine), so all of them get those pages, with the Drucksachen only other items print
+    as ``printed_elsewhere``. ``api_fields`` reads both to match the DIP positions; ``page_range`` counts Reden only."""
+    printed = [{str(doc.get("dokumentnummer")) for doc in derive.printed_drucksachen(item.get("drucksachen"))} for item in agenda_items]
+    before, silent = None, []
+    for index, (item, following) in enumerate(zip(agenda_items, [*agenda_items[1:], {}])):
+        spoken = item["page_range"]["end"]
+        before, silent = spoken or before, [] if spoken else [*silent, index]
         debate = following["page_range"]["start"] if following.get("top_source") == "section" else None
         if debate:
             out_of_order = before and page_number(before["page"]) > page_number(debate["page"])  # 18/33
-            item["between_pages"] = {"start": debate if out_of_order or not before else before, "end": debate}
+            for held in silent or [index]:
+                others = set().union(*printed[:held], *printed[held + 1:]) - printed[held]
+                agenda_items[held]["between_pages"] = {
+                    "start": debate if out_of_order or not before else before, "end": debate, "printed_elsewhere": sorted(others)}
 
 
 def page_span(pages: dict[str, Any] | None) -> tuple[int, int] | None:
@@ -6381,7 +6387,11 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
         }
         if xml_numbers and xml_numbers & position_drucksache_numbers(position, numbers_of):
             return True
-        return vote_links.title_matches(top.get("heading"), position.get("titel"))
+        if not vote_links.title_matches(top.get("heading"), position.get("titel")):
+            return False
+        # 18/30: "Kommission" in the title of the Vorgang whose Drucksache Tagesordnungspunkt 8 prints, not this item.
+        elsewhere = (top.get("between_pages") or {}).get("printed_elsewhere")
+        return not elsewhere or position_drucksache_numbers(position, numbers_of).isdisjoint(elsewhere)
 
     budget = budget_debate_positions(top, positions)
     matching_positions = [position for position in positions if position in budget or matches(position)]

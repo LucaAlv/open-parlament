@@ -565,7 +565,7 @@ class PrintedDrucksachenTests(unittest.TestCase):
         self.assertEqual(self.printed(line, "20/207"),
                          [right, ("22/13168", "https://dserver.bundestag.de/btd/22/131/2213168.pdf")])
 
-    # Value: protects=an online build and a replay give a TOP the same DIP positions: a replay never assigns positions again, so a number only printed must not decide one; fails_when=position_matches_top counts a number without a URL; why_new=printed numbers entered top["drucksachen"]; seam=enrich_with_api
+    # Value: protects=an online build and a replay give a TOP the same DIP positions: a replay assigns positions again only where a section was split, so a number only printed must not decide one; fails_when=api_fields counts a number without a URL; why_new=printed numbers entered top["drucksachen"]; seam=enrich_with_api
     def test_only_a_linked_number_assigns_a_dip_position(self) -> None:
         class FakeClient:
             def list_all(self, path, params):

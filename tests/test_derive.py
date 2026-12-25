@@ -31,7 +31,7 @@ class PrintedDrucksachenHostTests(unittest.TestCase):
     HREFS = (None, "", "https://www.bundestag.de/x.xml", "https://dserver.bundestag.de/btd/21/065/2106561.pdf",
              "https://syriahr.com/2024/12/06/story", "http://www.bundestag.de/x", "https://www.bundestag.de.evil.com/x")
 
-    # Value: protects=the parser's extract_drucksachen and the vote links (derive.xml_drucksachen) apply one host test, and position_matches_top reads the printed numbers through derive.printed_drucksachen; fails_when=either side gets its own host test again; why_new=TODOS.md "Check that vote links are right" item 10; seam=none
+    # Value: protects=the parser's extract_drucksachen and the vote links (derive.xml_drucksachen) apply one host test, and api_fields reads the printed numbers through derive.printed_drucksachen; fails_when=either side gets its own host test again; why_new=TODOS.md "Check that vote links are right" item 10; seam=none
     def test_parser_and_vote_links_share_one_host_test(self):
         import validate_dip_protocol as dip
         docs = [{"dokumentnummer": "21/1", "url": href} for href in self.HREFS]

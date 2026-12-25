@@ -493,6 +493,25 @@ class PersistReportTests(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_a_turn_without_a_known_person_keeps_no_binding_of_the_turn_that_had_its_id(self) -> None:
+        # 18/19: a debate split off moved the Fragestunde turns up, and an asker the XML gives no id took the place of another.
+        report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
+        item = report["agenda_items"][0]
+        turn = {"kind": "fragestunde_frage", "rede_id": None, "parent_rede_id": None, "sequence": 2, "source_page": None,
+                "speaker": item["xml_speakers"][0]["speaker"], "char_count": 4, "text": "Wie?"}
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "pulse.sqlite")
+            try:
+                bound = []
+                for speaker in (turn["speaker"], {"xml_redner_id": None, "display_name": "Jan Köstering"}):
+                    item["xml_contributions"] = [{**turn, "speaker": json.loads(json.dumps(speaker))}]
+                    pulse_store.persist_report(conn, report)
+                    bound.append([row[0] is not None for row in conn.execute(
+                        "SELECT b.person_id FROM contributions c LEFT JOIN person_bindings b ON b.id = c.id")])
+                self.assertEqual(bound, [[True], [False]])
+            finally:
+                conn.close()
+
     def _counts(self, conn) -> dict[str, int]:
         tables = [
             "protocols",

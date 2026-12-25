@@ -132,7 +132,7 @@ entry with a ``kind``:
   or the first line of the printed heading), which stands after the Rede before it.
   ``validate_dip_protocol.split_sections`` puts everything from there on under an item of
   its own. An empty ``begins`` renames the section that Rede opens and splits nothing: the
-  XML gave the section the ``top-id`` of a later debate (18/30).
+  XML gave the section the ``top-id`` of another debate (18/30).
 
 ``redner_id`` is the first Redner-ID of that unit's owner marker; an entry whose
 unit the sitting does not hold, or whose owner differs, stops the run

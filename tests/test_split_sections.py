@@ -306,9 +306,9 @@ class SplitReplayTests(unittest.TestCase):
         return dip.api_fields(item, [position(str(pages), "30 Jahre Grünes Band", *pages)], [], lambda _id: [])["positions"] != []
 
     def test_the_pages_of_an_item_without_reden_run_from_the_rede_before_it_to_the_debate_split_off(self):
-        # 19/143: the votes of Tagesordnungspunkt 27 on pp. 17900 and 17901, the last Rede before them on 17898.
+        # 19/143: the votes of Tagesordnungspunkte 26 and 27 on pp. 17898 to 17901, the last Rede before them on 17898.
         items = self.items_on((17890, 17898), None, None, ("section", 17902), None, (17905, 17906))
-        self.assertEqual([self.on_item(item, 17900) for item in items], [False, False, True, False, False, False])
+        self.assertEqual([self.on_item(item, 17900) for item in items], [False, True, True, False, False, False])
         self.assertEqual([self.on_item(items[2], page) for page in (17897, 17898, 17902, 17903)], [False, True, True, False])
 
     def test_the_final_vote_after_the_last_rede_belongs_to_the_debate_it_closes(self):
@@ -328,6 +328,23 @@ class SplitReplayTests(unittest.TestCase):
         found = lambda heading: [p["id"] for p in dip.api_fields({**bill, "heading": heading}, records, [], lambda _id: [])["positions"]]
         self.assertEqual(found(law), ["day"])
         self.assertEqual(found(f"{law} Einzelplan 05 Auswärtiges Amt"), ["day", "debate"], "an item that names the Einzelplan")
+
+    def test_a_title_alone_does_not_claim_the_position_of_a_drucksache_another_item_prints(self):
+        # 18/30: the pages of Tagesordnungspunkt 5 (Wahl der Kommission) reach back over Tagesordnungspunkt 8, which prints 18/1068.
+        def found(printed_by_the_other, printed_by_the_item=()):
+            page = lambda first, last: {"page_range": {"start": first and {"page": first}, "end": last and {"page": last}}}
+            linked = lambda numbers: [{"dokumentnummer": number, "url": "https://dserver.bundestag.de/btd/x.pdf"} for number in numbers]
+            items = [{"heading": "Verkehr", "drucksachen": [], **page(2470, 2479)},
+                     {"heading": "Endlagersuche", "drucksachen": linked(printed_by_the_other), **page(None, None)},
+                     {"heading": "Kommission Lagerung", "drucksachen": linked(printed_by_the_item), **page(None, None)},
+                     {"heading": None, "drucksachen": [], "top_source": "section", **page(2483, 2490)}]
+            dip.bracket_split_remainders(items)
+            records = [position("616782", "Kommission Lagerung hoch radioaktiver Abfallstoffe", 2481)]
+            return [index for index, item in enumerate(items, start=1)
+                    if dip.api_fields(item, records, [], lambda _id: [{"dokumentnummer": "18/1068"}])["positions"]]
+        self.assertEqual(found(["18/1068"]), [2])
+        self.assertEqual(found(["18/1070"]), [3], "a Drucksache of another Vorgang")
+        self.assertEqual(found(["18/1068"], ["18/1068"]), [2, 3], "both items print it")
 
     def test_a_debate_printed_before_the_pages_of_the_item_it_follows_leaves_that_item_its_own_page(self):
         # 18/33: the item before Tagesordnungspunkt 16 ends on p. 2853, the debate split off begins on 2826.

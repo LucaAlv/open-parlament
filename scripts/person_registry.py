@@ -773,6 +773,13 @@ def bind(
         conn.execute("INSERT INTO person_bindings VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET record_id=excluded.record_id, person_id=excluded.person_id", (occurrence, record_id, home))
     return record_id, home, identity, evidence
 
+
+def unbind(conn: sqlite3.Connection, occurrence: str) -> None:
+    """Drop the binding of an occurrence that names no known person. A Fragestunde turn goes by its place in the
+    agenda item, so after a change of the items another turn can stand under the id (18/19)."""
+    conn.execute("DELETE FROM person_bindings WHERE id = ?", (occurrence,))
+
+
 def merge(conn: sqlite3.Connection, keys: list[str], survivor: str | None = None) -> str:
     keys = {resolve(conn, key) for key in keys}
     placeholders = ",".join("?" for _ in keys)

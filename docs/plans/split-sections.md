@@ -16,9 +16,9 @@ So each border was read, and an entry quotes the words the new debate begins wit
 - **The next section already has that `top-id` and prints no heading:** the part joins it (19/4, Tagesordnungspunkt 3).
 - **`begins` empty:** the first debate of the section stands under a wrong `top-id`; the item is renamed. The report keeps the printed one as `source_top_id`.
 - **The section begins without a debate** (18/50: the budget bill is called and nobody speaks to it; 19/143: 16 votes): the first item keeps the heading and has no Rede.
-- **Pages of the item before a border:** what is voted on after its last Rede stands before the next debate (18/36 and 18/221: the 3. Beratung), and an item without a Rede has no page range at all. So the parser notes `between_pages`, from the last page a Rede up to there begins on to the first page of the debate split off, and `overlaps` matches DIP positions by them too. The report does not keep them.
+- **Pages of the item before a border:** what is voted on after its last Rede stands before the next debate (18/36 and 18/221: the 3. Beratung), and an item without a Rede has no page range at all. So the parser notes `between_pages`, from the last page a Rede up to there begins on to the first page of the debate split off, and `overlaps` matches DIP positions by them too. Every item without a Rede since the last one gets them, for they can all stand there (18/30: nine). A title alone does not claim a position whose Drucksache only another item prints (18/30: Tagesordnungspunkt 5, the election of a Kommission, against Tagesordnungspunkt 8 on another Kommission). The report does not keep these pages.
 - **Budget debates split off** print no heading and no Drucksache, so nothing but DIP's own note ("Epl 05 - Auswärtiges Amt", "Schlussrunde") names their position. `budget_debate_positions` matches by it, and adds the positions of the budget bill and the Finanzplan for the whole day. The item that keeps the bill's heading and has no Rede does not hold the position of the Einzelplan that begins on its page.
-- Rede ids, texts, kinds, pages and speakers do not change. Only the item does.
+- Rede ids, texts, kinds, pages and speakers do not change. Only the item does. A Fragestunde turn has no Rede id and goes by its place in the item, so 317 turns of 18/19 and 18/53 get another id, and 292 of the old ids now name another turn. The person bound to an id is dropped where the turn now under it names no known person (`person_registry.unbind`; two turns of 18/19).
 
 ## Labels
 
@@ -60,13 +60,13 @@ Both sides are offline rebuilds of the same copy of the store on 2026-12-25 (813
 | – second or later of their `top_id` | 171 | 189 | debates of a second budget reading keep "Tagesordnungspunkt II" |
 | `agenda_item_votes` | 708 | 712 | 282 (18/42), 298 (18/47), 450 (18/212) and 490 (19/4) find their item; 261 moves from "Einzelplan 15" to Tagesordnungspunkt 6 of 18/30 |
 | `vote_link_reviews` | 2 | 1 | the link of 282 to a wrong item no longer arises, so none is dropped |
-| `agenda_item_positions` | 11,687 | 11,833 | none lost. Split budget debates get the position of their Einzelplan and those of the budget bill and the Finanzplan for the day (`budget_debate_positions`); the other new ones match by the pages, heading or Drucksachen of their own debate |
-| `agenda_item_documents` | 58,193 | 60,486 | 2,228 from DIP, most of them the papers of the budget bill on each of its debates, and 65 printed Drucksachen that stand under two debates of a section; no link is lost |
-| `proceedings`, `proceeding_positions`, `documents` | 10,024, 16,403, 27,277 | 10,033, 16,433, 27,282 | come with those positions |
+| `agenda_item_positions` | 11,687 | 11,882 | none lost. Split budget debates get the position of their Einzelplan and those of the budget bill and the Finanzplan for the day (`budget_debate_positions`); 12 items without a Rede before a split get the 51 positions that stand there (`between_pages`); the other new ones match by the pages, heading or Drucksachen of their own debate |
+| `agenda_item_documents` | 58,193 | 60,643 | 2,388 more from DIP, most of them the papers of the budget bill on each of its debates, and 65 printed Drucksachen that stand under two debates of a section. Three links go: 18/42 Tagesordnungspunkt IV listed the papers of the mission debated before it (MINUSMA), which keep their own item |
+| `proceedings`, `proceeding_positions`, `documents` | 10,024, 16,403, 27,277 | 10,062, 16,469, 27,313 | come with those positions |
 | `agenda_item_politikfelder` | 14,378 | 14,505 | each debate has its own fields |
-| – `einzelplan` / `sachgebiet` / `drucksache` / `untagged` | 485 / 10,198 / 2,644 / 1,051 | 648 / 10,163 / 2,646 / 1,048 | a debate named after an Einzelplan takes its fields from it, before the budget bill (`tags_for_agenda_item`) |
+| – `einzelplan` / `sachgebiet` / `drucksache` / `untagged` | 485 / 10,198 / 2,644 / 1,051 | 648 / 10,180 / 2,628 / 1,049 | a debate named after an Einzelplan takes its fields from it, before the budget bill (`tags_for_agenda_item`); items that get positions take theirs from the Vorgang instead of the printed Drucksachen |
 | Reden an item–Inhaltsverzeichnis comparison lists | 840 in 59 sittings | 350 in 40 | the rest are calls of two items together and names of budget items |
-| Pages with other text | – | 19 of 2,420 in `bills/`, 825 of 6,209 in `abgeordnete/`, 68 of 813 in `protocols/` | persons, Reden and Tagesordnungspunkte of the debates that moved; the number of pages is unchanged |
+| Pages with other text | – | 32 of 2,420 in `bills/`, 825 of 6,209 in `abgeordnete/`, 68 of 813 in `protocols/` | persons, Reden and Tagesordnungspunkte of the debates that moved; the number of pages is unchanged |
 
 Reden on the pages of the budget bills (`agenda_item_positions`):
 
@@ -78,7 +78,7 @@ Reden on the pages of the budget bills (`agenda_item_positions`):
 | 2017 | 64 | 75 | 2016 to 2020 | 50 | 61 |
 | 2018 | 79 | 94 | 2017 to 2021 | 64 | 79 |
 
-They still list too few: 313 budget debates of other sittings have no link to their position (TODOS.md, "Budget debates in general").
+They still list too few: 343 budget debates have no link to the position of their Einzelplan, and 341 of them none to the budget bill (TODOS.md, "Budget debates in general").
 
 Share of the plenum per Politikfeld (recipe r7, `plenum_zeichen_prozent`; 91 of 238 values move). The largest until 2020, all from debates split off or renamed:
 
@@ -120,5 +120,7 @@ Stored facts: 12 values move, and 132 percentiles alone, because a value they ar
 | Closest roll call; most Abweichler | 2014-W26 | none | 56.6 %; 14 |
 | | 2014-W27 | none | 59.7 %; 5 |
 | | 2017-W03 | none | 61.8 %; 1 |
+
+Five facts change whether they may be published. Three may now: the closest roll call of 2014-W39 and the longest debates of 2014-W51 and 2016-W07. Two no longer may: the most Abweichler of 2015-W27 (its rank fell) and the longest debate of 2016-W36, whose new winner, Einzelplan 04 of 18/186, has no DIP position and so no topic (TODOS.md, "Budget debates in general").
 
 The old "longest debates" were whole budget days under one item. The two last facts are given for a week once every roll call of its sittings has an item (`scripts/facts.py`, "roll-call votes matched no TOP"): 282, 298 and 450 were the only ones missing there.
