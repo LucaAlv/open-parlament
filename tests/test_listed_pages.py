@@ -2,6 +2,7 @@
 print entries with no ``<xref>`` ("Kerstin Kassner (DIE LINKE) 11097 A", 18/115) and entries
 whose ``rid`` is the id of no ``<rede>`` in the file (18/26 ``ID1802602900``)."""
 
+import json
 import re
 import unittest
 
@@ -434,6 +435,21 @@ class StatedSourceTests(unittest.TestCase):
         count = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
         page = build_site.render_sources_page([], features=build_site.publication_selection())
         self.assertIn(f'Bei {count} Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls', page)
+
+    # Value: protects=DATA.md and the methods page give the same number of pages from the PDF, and it is the number of `page` entries that correct one; fails_when=entries are added and one of the texts keeps the old count; why_new=the dictionary still said 456 and five after 24 more entries; seam=reviewed list
+    def test_the_data_dictionary_gives_the_number_of_pages_from_the_pdf(self) -> None:
+        methods = (_support.SCRIPTS.parent / 'docs' / 'data-methods.md').read_text(encoding='utf-8')
+        reden = re.search(r'Seither stammen (\d+) Stellen von Reden aus der amtlichen PDF', methods)[1]
+        beitraege, withheld, turns = re.search(r'gelten für (\w+) Beiträge, (\w+) zurückgehaltene Einheiten und (\w+) Wortmeldungen', methods).groups()
+        number = {'zwei': 2, 'drei': 3, 'vier': 4, 'fünf': 5, 'sechs': 6, 'sieben': 7, 'acht': 8, 'neun': 9}
+        corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['page'] != e['printed']]
+        self.assertEqual(int(reden) + number[beitraege] + number[withheld] + number[turns], len(corrected))
+        tables = json.loads((_support.SCRIPTS / 'data_dictionary.json').read_text(encoding='utf-8'))['tables']
+        for table, column, stated in (('speeches', 'page', f'Bei {reden} Reden, für die'), ('speeches', 'page_quadrant', f'Bei {reden} Reden, für die'),
+                                      ('contributions', 'page', f'Bei {beitraege} Beiträgen die amtliche PDF')):
+            with self.subTest(table=table, column=column):
+                self.assertIn(stated, tables[table]['columns'][column]['source'])
+
 
 
 if __name__ == '__main__':
