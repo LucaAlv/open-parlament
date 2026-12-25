@@ -13417,6 +13417,15 @@
     },
     {
       "sitting": "18/41",
+      "rede_id": "ID1804100600",
+      "redner_id": "11003034",
+      "kind": "section",
+      "reason": "the chair has Einzelplan 03 voted on without a debate and calls Tagesordnungspunkt II.4 (Einzelplan 08) here, inside the same section \"Tagesordnungspunkt II\" (docs/source-errors.md E24)",
+      "item": "Tagesordnungspunkt II",
+      "begins": "Wir kommen nun zu den Tagesordnungspunkten II.4 a und II.4 b:"
+    },
+    {
+      "sitting": "18/41",
       "rede_id": "ID1804102200",
       "redner_id": "11004091",
       "kind": "section",
@@ -14055,6 +14064,15 @@
       "begins": "Ich rufe den Zusatzpunkt 3 auf:"
     },
     {
+      "sitting": "19/110",
+      "rede_id": "ID1911001700",
+      "redner_id": "11002617",
+      "kind": "section",
+      "reason": "the chair calls the Geschäftsbereich Wirtschaft und Energie, Einzelplan 09, before this Rede; the XML gives the section the top-id \"Einzelplan 08\" (docs/source-errors.md E24)",
+      "item": "Einzelplan 09",
+      "begins": ""
+    },
+    {
       "sitting": "19/124",
       "rede_id": "ID1912404600",
       "redner_id": "11003574",
@@ -14145,6 +14163,33 @@
       "begins": ""
     },
     {
+      "sitting": "20/154",
+      "rede_id": "ID2015405500",
+      "redner_id": "11005203",
+      "kind": "section",
+      "reason": "the chair calls Zusatzpunkte 5 and 6 before this Rede, and the Inhaltsverzeichnis lists it under \"Zusatzpunkt 6\"; the XML gives the section the top-id \"Tagesordnungspunkt 5 und 6\" (docs/source-errors.md E24)",
+      "item": "Zusatzpunkt 5 und 6",
+      "begins": ""
+    },
+    {
+      "sitting": "20/186",
+      "rede_id": "ID2018604200",
+      "redner_id": "11004097",
+      "kind": "section",
+      "reason": "the chair calls the Schlussrunde before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Einzelplan\" without a number (docs/source-errors.md E24)",
+      "item": "Schlussrunde",
+      "begins": ""
+    },
+    {
+      "sitting": "21/29",
+      "rede_id": "ID212902100",
+      "redner_id": "11003209",
+      "kind": "section",
+      "reason": "the chair calls Einzelplan 09 before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Einzelplan\" without a number (docs/source-errors.md E24)",
+      "item": "Einzelplan 09",
+      "begins": ""
+    },
+    {
       "sitting": "21/78",
       "rede_id": "ID217800100",
       "redner_id": "11005251",
@@ -14160,6 +14205,24 @@
       "kind": "section",
       "reason": "the chair calls Tagesordnungspunkt 32 before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Tagesordnungspunkt 23\" (docs/source-errors.md E24)",
       "item": "Tagesordnungspunkt 32",
+      "begins": ""
+    },
+    {
+      "sitting": "21/84",
+      "rede_id": "ID218403600",
+      "redner_id": "11004825",
+      "kind": "section",
+      "reason": "the chair calls Tagesordnungspunkt 33 before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Tagesordnungspunkt\" without a number (docs/source-errors.md E24)",
+      "item": "Tagesordnungspunkt 33",
+      "begins": ""
+    },
+    {
+      "sitting": "21/92",
+      "rede_id": "ID219203000",
+      "redner_id": "11002765",
+      "kind": "section",
+      "reason": "the chair calls Einzelplan 05 before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Einzelplan\" without a number (docs/source-errors.md E24)",
+      "item": "Einzelplan 05",
       "begins": ""
     }
   ]

@@ -518,8 +518,8 @@ _EINZELPLAN_FIRST_RE = re.compile(r"(?:[a-z]\)|[–-]|[IVX]+(?:\.\d+)?\b|\d+(?:\
 
 def names_einzelplan_first(item: Mapping[str, Any]) -> bool:
     """Whether a TOP is the budget debate of an Einzelplan: its heading or ``top_id``
-    starts with one. The Drucksachen it prints are those of the whole budget, so its
-    Einzelplan says more about it. A TOP that names an Einzelplan further on (a
+    starts with one. Its Vorgänge and the Drucksachen it prints are those of the whole
+    budget, so its Einzelplan says more about it. A TOP that names an Einzelplan further on (a
     Rechnung des Bundesrechnungshofes among other papers) is not one."""
     return any(_EINZELPLAN_FIRST_RE.match(derive.clean_text(item.get(name))) for name in ("heading", "top_id"))
 
@@ -546,12 +546,14 @@ def tags_for_agenda_item(item: Mapping[str, Any], cache: Mapping[str, Any], *, w
 
     The order is sachgebiet (its Vorgänge), drucksache (the Drucksache numbers
     it names), einzelplan (its heading or ``top_id``), then untagged; a TOP that
-    starts with an Einzelplan takes that before the numbers
-    (``reads_cited_numbers``). A rule that finds no
+    starts with an Einzelplan takes that first, since its Vorgänge and Drucksachen
+    are those of the whole budget (``names_einzelplan_first``). A rule that finds no
     field falls through to the next, so a Vorgang DIP has not yet given a
     Sachgebiet does not end the search. When nothing yields a tag and a needed
     cache entry is missing, the source is ``not_fetched`` instead of ``untagged``.
     """
+    if names_einzelplan_first(item) and (tags := _einzelplan_tags(item, wahlperiode)[0]):
+        return tags, "einzelplan"
     missing = False
     ids = agenda_item_vorgang_ids(item)
     tags, ids_missing = _from_vorgaenge(ids, cache)

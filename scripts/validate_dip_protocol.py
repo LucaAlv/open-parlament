@@ -4351,33 +4351,67 @@ def find_protocol(client: ApiClient, protocol_id: str | None, document_number: s
 
 
 def bracket_split_remainders(agenda_items: list[dict[str, Any]]) -> None:
-    """Give an item that ``split_sections`` left without a Rede (19/143: votes without debate, then the debate on
-    the next item) ``between_pages``: from the last page a Rede before it begins on to the first page of the debate
-    split off. ``overlaps`` reads it to match the DIP positions; ``page_range`` counts Reden only and stays empty."""
+    """Give an item ``between_pages`` where ``split_sections`` split off the debate after it: from the last page a
+    Rede up to there begins on to the first page of that debate. What the item was voted on stands there, after its
+    last Rede (18/36: the 3. Beratung) or without any (19/143: votes without debate). ``overlaps`` reads it to match
+    the DIP positions; ``page_range`` counts Reden only."""
     before = None
     for item, following in zip(agenda_items, [*agenda_items[1:], {}]):
-        if item["page_range"]["start"] is None and following.get("top_source") == "section":
-            debate = following["page_range"]["start"]
-            item["between_pages"] = {"start": before or debate, "end": debate}
         before = item["page_range"]["end"] or before
+        debate = following["page_range"]["start"] if following.get("top_source") == "section" else None
+        if debate:
+            out_of_order = before and page_number(before["page"]) > page_number(debate["page"])  # 18/33
+            item["between_pages"] = {"start": debate if out_of_order or not before else before, "end": debate}
+
+
+def page_span(pages: dict[str, Any] | None) -> tuple[int, int] | None:
+    """First and last page of a ``page_range`` or ``between_pages``."""
+    start, end = (page_number(((pages or {}).get(key) or {}).get("page")) for key in ("start", "end"))
+    return None if start is None or end is None else (start, end)
 
 
 def overlaps(top: dict[str, Any], position: dict[str, Any]) -> bool:
-    page_range = top.get("page_range") or {}
-    if not page_range.get("start"):
-        page_range = top.get("between_pages") or {}
-    start_ref = page_range.get("start")
-    end_ref = page_range.get("end")
-    if not start_ref or not end_ref:
+    """Whether a DIP position touches the pages of the item's Reden or, for an item with ``between_pages``, those: any
+    of them where it has no Rede, else only a position that ends there (one that goes on is the next debate's)."""
+    pages, reden, between = position_pages(position), page_span(top.get("page_range")), page_span(top.get("between_pages"))
+    if pages is None:
         return False
-    top_start = page_number(start_ref.get("page"))
-    top_end = page_number(end_ref.get("page"))
+    if reden and pages[0] <= reden[1] and pages[1] >= reden[0]:
+        return True
+    return between is not None and between[0] <= pages[1] and pages[0] <= between[1] and (reden is None or pages[1] <= between[1])
+
+
+def position_pages(position: dict[str, Any]) -> tuple[int, int] | None:
     fundstelle = position.get("fundstelle") or {}
-    pos_start = page_number(fundstelle.get("anfangsseite") or fundstelle.get("seite"))
-    pos_end = page_number(fundstelle.get("endseite") or fundstelle.get("seite") or pos_start)
-    if None in {top_start, top_end, pos_start, pos_end}:
-        return False
-    return int(pos_start) <= int(top_end) and int(pos_end) >= int(top_start)
+    start = page_number(fundstelle.get("anfangsseite") or fundstelle.get("seite"))
+    end = page_number(fundstelle.get("endseite") or fundstelle.get("seite") or start)
+    return None if start is None or end is None else (start, end)
+
+
+def noted_budget_debate(position: dict[str, Any]) -> str | None:
+    """The label of the budget debate a DIP position is about, from DIP's note on it: "Einzelplan 05" for
+    "Epl 05 - Auswärtiges Amt", "Schlussrunde" for "Schlussrunde"."""
+    note = re.match(r"Epl (\d\d)\b|Schlussrunde", clean_text(position.get("abstract") or ""))
+    return note and (f"Einzelplan {note[1]}" if note[1] else note[0])
+
+
+def budget_debate_positions(top: dict[str, Any], positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The positions of a budget debate ``split_sections`` made an item of: the one DIP notes its Einzelplan on, and
+    those of the budget law and the Finanzplan for the whole day, whose notes send the reader to the Einzelpläne for
+    the speakers. The item prints no heading or Drucksache that says so. Only split items: a replay assigns
+    positions again only where a section was split, so on others an online build would differ from it (TODOS.md)."""
+    if top.get("top_source") != "section":
+        return []
+    label = clean_text(top.get("top_id") or "")
+    own = [position for position in positions if noted_budget_debate(position) == label and overlaps(top, position)]
+
+    def for_the_day_of(position: dict[str, Any], debate: dict[str, Any]) -> bool:
+        day, pages = position_pages(position), position_pages(debate)
+        together = {str(linked.get("id")) for linked in position.get("mitberaten") or []} | {str(position.get("vorgang_id"))}
+        return (day is not None and pages is not None and day[0] <= pages[0] and pages[1] <= day[1]
+                and noted_budget_debate(position) is None and str(debate.get("vorgang_id")) in together)
+
+    return own + [position for position in positions if any(for_the_day_of(position, debate) for debate in own)]
 
 
 def activity_page(activity: dict[str, Any]) -> int | None:
@@ -6324,14 +6358,17 @@ def no_api_fields() -> dict[str, Any]:
 def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]],
                drucksachen_of: Callable[[str], list[dict[str, Any]]]) -> dict[str, Any]:
     """The ``api`` of a parsed TOP: the sitting's DIP Vorgangspositionen and Aktivitäten that belong to
-    it by page, and for a position by Drucksache number or title too, with the Drucksachen
-    ``drucksachen_of`` knows of their Vorgänge."""
+    it by page, and for a position by Drucksache number, title or ``budget_debate_positions`` too, with
+    the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
     def numbers_of(vorgang_id: str) -> set[str]:
         return {str(doc.get("dokumentnummer")) for doc in drucksachen_of(vorgang_id) if doc.get("dokumentnummer")}
 
     def matches(position: dict[str, Any]) -> bool:
         if not overlaps(top, position):
             return False
+        noted = noted_budget_debate(position)
+        if noted and page_span(top.get("page_range")) is None and noted not in clean_text(f"{top.get('top_id')} {top.get('heading')}"):
+            return False  # 18/51: Einzelplan 05, split off from the budget bill nobody spoke to
         # Linked numbers only (every link in the XML has a URL): a replay assigns
         # positions again only where a section was split, so a number the TOP prints
         # as plain text would give an online build positions that a replayed report
@@ -6346,7 +6383,8 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
             return True
         return vote_links.title_matches(top.get("heading"), position.get("titel"))
 
-    matching_positions = [position for position in positions if matches(position)]
+    budget = budget_debate_positions(top, positions)
+    matching_positions = [position for position in positions if position in budget or matches(position)]
     matching_activities = [activity for activity in activities if activity_in_top(activity, top)]
     vorgang_ids = {str(position.get("vorgang_id")) for position in matching_positions if position.get("vorgang_id")}
     vorgang_ids |= {str(linked["id"]) for position in matching_positions
