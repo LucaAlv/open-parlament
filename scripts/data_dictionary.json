@@ -182,7 +182,7 @@
         },
         "page_start_quadrant": {
           "meaning": "Quadrant der ersten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
-          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
           "source": "Quadrant der Stelle, die page_start liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
@@ -194,7 +194,7 @@
         },
         "page_end_quadrant": {
           "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
-          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; einmal der Parserrest '4038' (18/45).",
           "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
@@ -1265,7 +1265,7 @@
         },
         "page_quadrant": {
           "meaning": "Quadrant der gedruckten Seite, sofern die Quelle ihn angibt.",
-          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; vereinzelt Parserreste wie 'S' oder '4038'.",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 479 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-25), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
