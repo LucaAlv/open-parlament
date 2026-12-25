@@ -475,6 +475,22 @@ class PathsTests(unittest.TestCase):
             build.reparse_cached_xml(Path(tmp), [{"report": report}])
         self.assertEqual([v["document_numbers"] for v in report["agenda_items"][0]["votes"]], [["20/123"]])
 
+    # Value: protects=vote 532 names the Haushaltsgesetz 2018 (19/1700) and not the Kleine Anfrage 19/1077 the list misprints, read online or replayed, and no other vote loses 19/1077; fails_when=the misprint is not listed, or is applied to every vote; why_new=E24 read only a doubled Wahlperiode; seam=none
+    def test_the_misprinted_number_of_vote_532_is_corrected(self) -> None:
+        listed = (Path(__file__).parent / "fixtures" / "roll_call_list.html").read_text(encoding="utf-8").replace("20/123 und 20/456.", "19/1077, 19/1701.")
+        for vote_id, meant in (("532", "19/1700"), ("12345", "19/1077")):
+            with self.subTest(vote_id):
+                numbers = dip.parse_roll_call_list_page(listed.replace("canvas-na-12345", f"canvas-na-{vote_id}"))[0]["document_numbers"]
+                self.assertIn(meant, numbers)
+                self.assertEqual(len({"19/1077", "19/1700"} & set(numbers)), 1)
+                report = fixture_report()
+                report["agenda_items"][0]["votes"][0].update(
+                    id=vote_id, topic="", title="", document_numbers=["19/1077", "19/1701"], description="Einzelplan 14 (Drucksachen 19/1077, 19/1701)")
+                self.assertEqual("numbers" in build.stale_causes(report), vote_id == "532")
+                dip.correct_listed_numbers(report)
+                self.assertEqual(report["agenda_items"][0]["votes"][0]["document_numbers"], [meant, "19/1701"])
+                self.assertNotIn("numbers", build.stale_causes(report))
+
     # Value: protects=the offline warning names the misread vote number and its sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "numbers" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
     def test_a_misread_number_is_named_in_the_stale_warning(self) -> None:
         report = fixture_report()

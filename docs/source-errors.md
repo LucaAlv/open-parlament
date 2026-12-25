@@ -35,7 +35,7 @@ A list of places where an official source file says something wrong or files con
   - Präsidentin Bas: "Jetzt erteile ich Ihnen das Wort für Ihre Rede. – Herzlichen Dank."
   - Hilse's speech follows as its own `<rede id="ID201101000">`.
 - **What it should be:** the exchange belongs before Hilse's `<rede>`, or at its start. It is not part of Miersch's speech.
-- **Effect on open-parlament:** the validator refuses the sitting, because Hilse's line would otherwise count as an interjected question in Miersch's speech. 20/11 is excluded since 2026-10-28 (`docs/plans/a3-phase3.md`, 4.4).
+- **Effect on open-parlament:** Miersch's Rede is withheld (reason `refused_nested_contribution`, ADR 0005), because Hilse's line would otherwise count as an interjected question in it. The rest of the sitting is stored. Before Reden could be withheld one by one, the whole sitting was excluded (from 2026-10-28; `docs/plans/a3-phase3.md`, 4.4).
 
 ### E2. 19/2: a minister's speech with an empty person id
 
@@ -50,7 +50,7 @@ A list of places where an official source file says something wrong or files con
 - **Source:** `https://dserver.bundestag.de/btp/18/18104.xml`, `<rede id="ID1810402200">`. It opens with a bare `<name>Christian Kühn ( Tübingen) (BÜNDNIS 90/DIE GRÜNEN) : </name>` instead of `<p klasse="redner"><redner id="…">…</redner></p>`.
 - **What is wrong:** the speaker's person id and Fraktion are not marked up. Their only trace is a free-text name, which also carries a stray space ("( Tübingen)").
 - **Scale:** across the 716 WP 18–21 files, three `<rede>` elements have no `<redner>`. The other two (18/46 `ID1804617400`, 18/76 `ID1807611000`) are Anlage texts that begin with `<p klasse="N_Anlage">`. The 806 files held on 2026-11-26 have six: besides these three, 18/63 `ID1806309700`, also an Anlage text, and 18/117 `ID1811703000` and 18/118 `ID1811802900`. Of the five Anlage texts, 18/63's and 18/76's are Reden zu Protokoll (E17); the other three are Erklärungen nach § 31 GO, which are not stored.
-- **Effect on open-parlament:** the speech has no Fraktion, so Redeanteil for WP 18 lists one Rede under "(ohne Zuordnung)". It is the only such Rede in WP 18–21 (a3-phase4.md, step 3).
+- **Effect on open-parlament until 2026-11-22:** the speech had no Fraktion, so Redeanteil for WP 18 listed one Rede under "(ohne Zuordnung)". It was the only such Rede in WP 18–21 (a3-phase4.md, step 3). Since then a reviewed entry names its speaker (E13), and it counts for BÜNDNIS 90/DIE GRÜNEN.
 
 ### E4. WP 19/20 roll-calls file MdBs under the wrong group (Fraktion changes dated wrong)
 
@@ -298,14 +298,16 @@ A list of places where an official source file says something wrong or files con
 - **Effect on open-parlament until 2026-12-23:** nine units of 21/30 had a wrong page, seven Reden, a Kurzintervention and an Erwiderung. Gottschalk's Rede counted for Tagesordnungspunkt 6, whose range was 3183 A to 3193 C instead of 3184 B to 3193 C. In 21/6 Engelhard's Rede had 448 A instead of 448 B.
 - **Our side:** such an entry gives nobody a page, but for the three with a namesake, whose page stands (`names_somebody_else`). The places come from the PDF (`page` entries of `scripts/reviewed_units.json`). Gottschalk's entry names the `item` the PDF prints his Rede under, and `move_misfiled_reden` in `scripts/validate_dip_protocol.py` puts it there.
 
-### E22. WP 18: the Inhaltsverzeichnis names the wrong place of a Rede
+### E22. WP 18 to 21: the Inhaltsverzeichnis names the wrong place of a Rede
 
-- **Status:** verified 2026-12-23 on the XML and the PDF of each sitting.
+- **Status:** verified 2026-12-23 and 2026-12-25 on the XML and the PDF of each sitting.
 - **Source:** `https://dserver.bundestag.de/btp/18/18007.xml` lists "Jan Korte (DIE LINKE)" at 364 C (`rid="ID1800703600"`), `https://dserver.bundestag.de/btp/18/18074.xml` "Susann Rüthrich (SPD)" at 7106 D (`rid="ID1807403700"`). The Inhaltsverzeichnis of each PDF prints the same. No `<rede>` in either file carries the `rid`; the Reden stand outside any `<rede>` (E14).
 - **What it should be:** 364 B and 7106 B, where the PDF prints the speaker's name and where DIP has the Rede.
 - **Which:** the same with seven Reden printed inside another person's `<rede>`, XML → PDF and DIP: 18/11 Lothar Binding 718 B → 718 D, 18/17 Bettina Kudla 1319 D → 1320 D, 18/29 Doris Wagner 2401 C → 2401 D, 18/30 Albert Rupprecht 2467 D → 2467 C and Kai Gehring 2472 C → 2472 B, 18/34 Volker Beck 2920 B → 2920 C, 18/68 Michaela Engelmeier 6490 D → 6490 C.
-- **Scale:** these nine, and at least 22 more Reden in the 66 sittings whose PDF was read, which still carry the printed place (TODOS.md, "Reden whose Inhaltsverzeichnis entry prints no page"). The other sittings are unchecked: where DIP lists exactly one Rede of the person in the sitting, its quadrant differs from the Inhaltsverzeichnis on the same page for 1,038 of 51,853 Reden, and either source can be the wrong one (18/23 Heiko Maas is on 1828 D, where DIP has 1828 B).
-- **Our side:** the nine have a `page` entry with the misprinted place (`printed`) in `scripts/reviewed_units.json`.
+- **Also a wrong page, in three entries that carry the right Rede-ID** (XML → PDF and DIP): 18/83 Henning Otte `ID1808300500` 7802 C → 7902 C, 18/121 Petra Crone `ID1812106000` 11735 C → 11799 D, and the Rede zu Protokoll of Doris Wagner in 18/133 `ID1813313700` 13058 A → 13057 D.
+- **Also a wrong quadrant, in 21 entries that carry the right Rede-ID** (XML → PDF): 18/2 `ID1800202200` 63 B → A, 18/10 `ID1801001300` 598 D → C, 18/17 `ID1801702200` 1231 D → C, 18/22 `ID1802201500` 1723 D → C, 18/26 `ID1802601700` 2023 B → A and `ID1802602000` 2028 B → A, 18/27 `ID1802704100` 2216 D → C, 18/39 `ID1803909000` 3434 C → A and `ID1803909300` 3437 D → B, 18/43 `ID1804303300` 3891 B → A, 18/57 `ID1805701700` 5247 D → C, 18/63 `ID1806306800` 5888 D → C, 18/66 `ID1806602800` 6143 B → A and `ID1806610800` 6250 S → A, 18/91 `ID1809109000` 8692 D → C, 18/94 `ID1809403500` 8934 C → D and `ID1809406900` 8977 B → A, 19/18 `ID191803200` 1548 FFF → A, 20/85 `ID208507900` 10136 C → D and `ID208510000` 10159 C → D, 21/30 `ID213017200` 3192 C → D. DIP agrees with the PDF except for 18/26 `ID1802601700`, where it has the misprint. The Inhaltsverzeichnis of the PDF prints the same misprints, except for 19/18 and 21/30, where only the XML has them.
+- **Scale:** these 33. Another 11 Reden of the 66 sittings whose PDF was read stand so near the line between two quadrants that the label and DIP outvote the Inhaltsverzeichnis; they keep the printed place (TODOS.md, "Reden whose Inhaltsverzeichnis entry prints no page"). The other sittings are unchecked: where DIP lists exactly one Rede of the person in the sitting, its quadrant differs from the Inhaltsverzeichnis on the same page for 1,038 of 51,853 Reden, and either source can be the wrong one (18/23 Heiko Maas is on 1828 D, where DIP has 1828 B).
+- **Our side:** each has a `page` entry with the misprinted place (`printed`) in `scripts/reviewed_units.json`.
 
 ### E23. WP 18 and 19: 41 Tagesordnungspunkte print their heading in the wrong element or paragraph class
 
@@ -329,15 +331,16 @@ A list of places where an official source file says something wrong or files con
 - **Effect still there:** the five other items without a heading have no Politikfeld (62 Reden).
 - **Our side:** `validate_dip_protocol.heading_paragraphs` and `heading_lines` read the places of the 41 and of the seven lines in class `O` (`docs/project-documentation.md`), and `adopt_reden_outside_tops` the heading of 18/89. The headings and lines in another section: TODOS.md, "Read headings printed in another section". Single lines of other headings are still missing: TODOS.md, "Heading lines printed in other classes are missing".
 
-### E24. Vote 746: the list of namentliche Abstimmungen prints the Wahlperiode of a Drucksache twice
+### E24. Votes 746 and 532: the list of namentliche Abstimmungen misprints the number of a Drucksache
 
 - **Status:** verified 2026-12-24 on the cached list entry and the XML of 19/234, and 2026-12-25 on the page of the vote; corrected by a rule since 2026-12-24.
 - **Source:** the entry of 11 June 2021, "Fortbestehen der epidemischen Lage", in the list of namentliche Abstimmungen on bundestag.de, and the head of the vote's own page (`https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=746`).
 - **What is wrong:** "Drucksache 19/19/30398"; on the page, 19/19 is a link and "/30398" the text after it.
 - **What it should be:** 19/30398, the Antrag "Feststellung des Fortbestehens der epidemischen Lage von nationaler Tragweite". The Protokoll of 19/234 prints it under Tagesordnungspunkt 19, DIP's Vorgang 278947 holds it, and the same page names it in its report and under "Beschluss".
 - **Scale:** the only one of 742 votes with a number of that form.
+- **A second misprint, vote 532** (verified 2026-12-25 on the cached list entry, the XML of 19/45 and the DIP records of that sitting): the entry of 4 July 2018, "Geschäftsbereich des Bundesministeriums der Verteidigung", prints "Drucksachen 19/1077, 19/1701, …". 19/1077 is a Kleine Anfrage on tuberculosis and smallpox. Meant is 19/1700, the Haushaltsgesetz 2018, whose second reading the vote belongs to: the Protokoll prints "Drucksachen 19/1700, 19/1701" at the call, and DIP holds 19/1700 as the Gesetzentwurf. Until 2026-12-25 the vote listed the Kleine Anfrage, and the archive called the paper "Unterrichtung", the kind of 19/1701. The printed text stays in the vote's description.
 - **Effect if uncorrected:** the vote names 19/19, a Bundeswehr mission in Darfur of 2017, and hangs on no Tagesordnungspunkt. The page of 19/234 then lists the vote at its end, under "TOP nicht zugeordnet", and the week has no facts on votes. Its Politikfelder and "Worum es geht" are right all the same, because DIP's recorded decision gives the Vorgang (`scripts/dip_decisions.py`).
-- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and in cached votes (`correct_listed_numbers`): a cached report that still holds the misread number is stale, so the next online update or `--offline --repersist` corrects it. The new link is reviewed (`scripts/reviewed_vote_links.json`, source `source-errors E24`).
+- **Our side:** `_WAHLPERIODE_TWICE_RE` in `scripts/validate_dip_protocol.py` drops the first of two equal Wahlperioden, on the list page and in cached votes (`correct_listed_numbers`): a cached report that still holds the misread number is stale, so the next online update or `--offline --repersist` corrects it. The new link is reviewed (`scripts/reviewed_vote_links.json`, source `source-errors E24`). The number of vote 532 stands in `LISTED_MISPRINTS`, by vote and number, and is corrected in the same two places.
 
 ### E25. WP 18 to 21: 55 sittings file whole debates under another Tagesordnungspunkt
 
@@ -349,6 +352,14 @@ A list of places where an official source file says something wrong or files con
 - **What it should be:** one `<tagesordnungspunkt>` for each debate, with the `top-id` the Inhaltsverzeichnis gives it.
 - **Effect on open-parlament until 2026-12-25:** 1,228 Reden stood under another Tagesordnungspunkt, most of them with the heading, the Drucksachen and the Politikfelder of another debate or of the whole budget. 1,033 of them stood under another number or name, or under none; the others are debates of a second budget reading, which share "Tagesordnungspunkt II" or "I". Roll-call vote 261 (EUFOR RCA) stood under an item that also held the Einzelpläne 11 and 16; 282 (18/42), 298 (18/47), 450 (18/212) and 490 (19/4) stood under none.
 - **Our side:** each border and each wrong `top-id` has an entry of the kind `section` in `scripts/reviewed_units.json`, which `validate_dip_protocol.split_sections` applies. How the borders were read, and which sections are not split: `docs/plans/split-sections.md`.
+
+### E26. 20/54: two Reden on an election stand inside the debate the chair interrupted for it
+
+- **Status:** verified 2026-12-25 on the XML, the PDF and the DIP records of the sitting.
+- **Source:** `https://dserver.bundestag.de/btp/20/20054.xml`, `<rede>` `ID205410500` (Peter Boehringer) and `ID205410600` (Alexander Ulrich), in `<tagesordnungspunkt top-id="Tagesordnungspunkt 16">`.
+- **What is wrong:** the chair interrupts the debate on Tagesordnungspunkt 16, a tax law, to read out the results of the elections under the Tagesordnungspunkte 11 b, 12 and 13. He then gives both the floor, closes "dieser Vorgang" and goes on with "Wir kommen zurück zu Tagesordnungspunkt 16". The section never ends in between, so both Reden count for the tax law.
+- **What it should be:** the item of the elections. The Inhaltsverzeichnis, in the XML and in the PDF, lists both under Tagesordnungspunkt 13. They speak on the election under 11 b (the Gremium of the Bundeswehrfinanzierungs- und sondervermögensgesetz), and DIP links both to that Vorgang (291487).
+- **Our side:** each has a `page` entry with `item` "Tagesordnungspunkt 11" in `scripts/reviewed_units.json`. The chair calls the items 11 to 13 together, and the XML has one section for them under that label. A pair of `section` entries would have cut the debate on 16 in two and left its last five Reden without heading, papers and Politikfeld.
 
 ## Candidates
 
@@ -427,3 +438,11 @@ A list of places where an official source file says something wrong or files con
 - **Source:** DIP's Aktivitäten for Plenarprotokoll 18/54, Dr. Peter Tauber (CDU/CSU): an Erwiderung (Aktivität 376657) at p. 4911B, where the XML prints his Rede `ID1805401600` (4912B), and a Rede (Aktivität 376655) at p. 4915B, where it prints his Erwiderung `ID1805401800`.
 - **What looks wrong:** the two Aktivitäten are typed the other way round. Vizepräsidentin Roth calls him in as „Nächster Redner in der Debatte“, and the turn is a full Rede of 13,213 characters. The later turn of 1,144 characters answers Höhn's Kurzintervention on that Rede, after which the chair calls the next Kurzintervention.
 - **Effect on open-parlament:** none on the figures. The rules already store a Rede and an Erwiderung, and an entry in `scripts/reviewed_units.json` records each one (`rede` for `ID1805401600`, `erwiderung` for `ID1805401800`). The `rede` entry takes the Rede off the guard's list, which had made it a release blocker: check 7 of the store gate (`scripts/validate_store_gate.py`) and a tagged export (`build_site.refuse_release_with_unlisted_dip_typed_reden`) refuse an unlisted row. C9 does not cover it: there DIP types one turn and omits another, here it swaps two.
+
+### C11. 21/9156: DIP's full text was still the advance copy
+
+- **Status:** candidate. The PDF was read on 2026-12-25; the DIP text is the one fetched by the online build after 2026-11-12, and DIP was not asked again.
+- **Source:** DIP `/drucksache-text`, id 292374 (Entschließungsantrag 21/9156, "aktualisiert" 2026-11-12T10:05:51+01:00).
+- **What looks wrong:** the text carries the note "Vorabfassung – wird durch die lektorierte Fassung ersetzt". The PDF at `https://dserver.bundestag.de/btd/21/091/2109156.pdf` is the edited edition and differs in more than twelve places of the demands, for example "Investitionsprogramm Kita" for "Investitionsprogramm-Kita".
+- **To check:** whether DIP has replaced its text since. If so, there is nothing to report.
+- **Effect on open-parlament:** the vote on it (1039) quotes no demands, because the quote would not be the official wording (`antrag_text.WITHHELD_QUOTES`).
