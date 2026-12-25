@@ -197,11 +197,12 @@ def render_abgeordnete_script() -> str:
         });
         return shown;
       };
-      // "Angezeigt" counts the rows on screen: rows of the former-MdB section
-      // count only while it is open.
+      // The count is of the rows on screen: rows of the former-MdB section count
+      // only while it is open.
       const updateCount = () => {
         const formerShown = formerSection && formerSection.open ? formerVisible : 0;
-        if (counter) counter.textContent = String(visible + formerShown + rednerVisible);
+        const shown = visible + formerShown + rednerVisible;
+        if (counter) counter.textContent = `${shown.toLocaleString("de-DE")} ${shown === 1 ? "Person" : "Personen"} angezeigt`;
       };
       const apply = () => {
         // Trim after folding: a pasted combining mark in front of a space is
@@ -321,7 +322,7 @@ def render_abgeordnete_index(
               <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
               <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
               <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('mandate_wahlperioden') or []))}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
+              <td class="num">{pulse_html.format_int(mp.get('speech_count') or 0)}</td>
             </tr>
             """
         for mp in former
@@ -341,13 +342,16 @@ def render_abgeordnete_index(
         if former
         else ""
     )
-    parties = sorted({mp["party"] for mp in listed if mp.get("party")})
+    # By size, as every list of Fraktionen (DESIGN.md Layout); fraktionslos is none.
+    sizes = Counter(mp["party"] for mp in listed if mp.get("party"))
+    parties = sorted(sizes, key=lambda party: (party in derive.NO_ZUSAMMENSCHLUSS, -sizes[party], party))
     fraktionen = [party for party in parties
                   if party not in derive.NO_ZUSAMMENSCHLUSS and party not in (derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW)]
     party_chips = "".join(
         f'<button class="party-chip" type="button" data-party-filter="{pulse_html.esc(party)}">{pulse_html.esc(party)}</button>'
         for party in parties
     )
+    locations = any(mp.get("wahlkreis") or mp.get("bundesland") for mp in listed)
     rows = []
     for mp in listed:
         rows.append(
@@ -355,8 +359,8 @@ def render_abgeordnete_index(
             <tr data-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
               <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
               <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(_location_label(mp))}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
+              {f"<td>{pulse_html.esc(_location_label(mp))}</td>" if locations else ""}
+              <td class="num">{pulse_html.format_int(mp.get('speech_count') or 0)}</td>
             </tr>
             """
         )
@@ -378,7 +382,7 @@ def render_abgeordnete_index(
             <tr data-redner-row data-party="" data-search="{pulse_html.esc(search_key)}">
               <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a></td>
               <td>{pulse_html.esc(label)}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
+              <td class="num">{pulse_html.format_int(mp.get('speech_count') or 0)}</td>
             </tr>
             """
         )
@@ -414,7 +418,16 @@ def render_abgeordnete_index(
             ("den MdB-Stammdaten des Deutschen Bundestages", any(mp.get("mandates") for mp in mps)),
         ) if used
     )
-    membership_origin = f"Mitgliedschaft und Fraktion aus {membership_sources}; " if membership_sources else ""
+    origins = [
+        text for text, used in (
+            ("Personenstammdaten aus der DIP-API", any(mp.get("wahlperioden") for mp in mps)),
+            (f"Mitgliedschaft und Fraktion aus {membership_sources}", membership_sources),
+            ("Wahlkreis und Bundesland von abgeordnetenwatch.de (CC0)", locations),
+            ("Reden aus den Plenarprotokollen des Bundestages", any(mp.get("speech_count") for mp in mps)),
+        ) if used
+    ]
+    origin_note = "Quellen: " + "; ".join(origins) + ". " if origins else ""
+    search_label = "Nach Name, Wahlkreis oder Bundesland suchen" if locations else "Nach Name suchen"
     coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
     coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_sentence)}</p>\n    ' if coverage_sentence else ""
     return f"""<!doctype html>
@@ -435,25 +448,24 @@ def render_abgeordnete_index(
         <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
       </div>
       <div class="follow-summary">
-        <span class="eyebrow">Angezeigt</span>
-        <strong data-mp-count>{pulse_html.esc(len(listed) + len(redner))}</strong>
+        <strong data-mp-count>{pulse_html.format_count(len(listed) + len(redner), "Person", "Personen")} angezeigt</strong>
       </div>
     </header>
     <section class="summary-grid">
       <div class="metric"><span>Abgeordnete</span><strong>{pulse_html.esc(len(listed))}</strong></div>
       <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(fraktionen))}</strong></div>
-      <div class="metric"><span>Mit Reden</span><strong>{pulse_html.esc(with_speeches)}</strong></div>
-      <div class="metric"><span>Reden gesamt</span><strong>{pulse_html.esc(total_speeches)}</strong></div>
+      <div class="metric"><span>Abgeordnete mit Reden</span><strong>{pulse_html.format_int(with_speeches)}</strong></div>
+      <div class="metric"><span>Reden dieser Abgeordneten</span><strong>{pulse_html.format_int(total_speeches)}</strong></div>
     </section>
     {coverage_note}{notices}
     <div class="filter-bar">
-      <input type="search" data-mp-search placeholder="Nach Name, Wahlkreis oder Bundesland suchen…" aria-label="Abgeordnete suchen">
+      <input type="search" data-mp-search aria-label="{search_label}">
       <div class="party-filters" role="group" aria-label="Nach Fraktion filtern">{party_chips}</div>
     </div>
-    {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahlkreis / Bundes&shy;land</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
+    {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th>' + ('<th>Wahlkreis und Bundes&shy;land</th>' if locations else '') + '<th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
     {former_section}
     {redner_section}
-    <footer>Personenstammdaten aus der DIP-API; {membership_origin}Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>{pulse_html.esc(origin_note)}<a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {render_abgeordnete_script()}
   {pulse_html.page_scripts(features)}
@@ -481,10 +493,27 @@ def redner_details(mp: dict[str, Any]) -> list[str]:
 
 
 def redner_label(mp: dict[str, Any]) -> str:
-    """The eyebrow of a Personenseite outside both lists of MdBs. A page kept only by
+    """What the page calls a Person outside both lists of MdBs. A page kept only by
     registry evidence (no Rede, no Beitrag) does not call its Person a Redner."""
     parts = (["Redner"] if has_spoken(mp) else []) + redner_details(mp)
     return " · ".join(parts) or "Keine Reden erfasst"
+
+
+def person_line(mp: dict[str, Any]) -> list[tuple[str, str | None]]:
+    """What the page says the person is, in parts of (words, Fraktion). An MdB is
+    shown as one and a former MdB as a former one (CONTEXT.md, Personenseite);
+    everyone else is a Redner with the Sprechrolle they spoke in."""
+    membership, party = mp.get("membership"), mp.get("party")
+    if membership == "current":
+        parts = [("", party) if party else ("Fraktion unbekannt", None)]
+    elif membership:
+        parts = [("Früheres Mitglied des Bundestages", None), *([("zuletzt", party)] if party else [])]
+    else:
+        # The Fraktion the protocols record, where nothing says who sits today.
+        parts = [(redner_label(mp), None), *([("Fraktion", party)] if mp.get("mandat_in_protocols") and party else [])]
+    if membership and mp.get("sprechrollen"):  # redner_label names it for the others
+        parts.append((f"Sprechrolle {', '.join(mp['sprechrollen'])}", None))
+    return parts
 
 
 # PAGE: abgeordnete/<id>.html - one MP profile.
@@ -501,22 +530,48 @@ def render_contributions_panel(mp: dict[str, Any]) -> str:
         speech_kinds.validate_kind(kind)
     fields = "".join(
         f'<div class="field"><span>{pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[kind][1]))}</span>'
-        f"<strong>{pulse_html.esc(counts[kind])}</strong></div>"
+        f"<strong>{pulse_html.format_int(counts[kind])}</strong></div>"
         for kind in speech_kinds.CONTRIBUTION_KINDS
         if counts.get(kind)
     )
-    links = "".join(
-        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#{pulse_html.esc(c["id"])}">'
-        f'BT-PlPr. {pulse_html.esc(c["document_number"])} · {pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0]))}</a></li>'
-        for c in mp.get("contribution_links") or []
-    )
+    groups = _wahlperiode_groups([
+        (unit,
+         f'<li>{_row_date(unit.get("date"))} '
+         f'<a href="../protocols/plenarprotokoll-{slugify_document_number(unit["document_number"])}.html#{pulse_html.esc(unit["id"])}">'
+         f'{pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[unit["kind"]][0]))}</a> '
+         f'BT-PlPr. {pulse_html.esc(unit["document_number"])}</li>')
+        for unit in mp.get("contribution_links") or []
+    ], lambda units: pulse_html.format_count(len(units), "Beitrag", "Beiträge"))
     return (
         '<section class="panel">'
         "<h2>Weitere Beiträge (keine Reden)</h2>"
         "<p>Zwischenfragen, schriftliche Beiträge, Kurzinterventionen, Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.</p>"
-        f'<div class="field-grid">{fields}</div><ul>{links}</ul>'
+        f'<div class="field-grid">{fields}</div>'
+        f'{"<p>Quelle: Plenarprotokolle des Bundestages, bei jedem Beitrag genannt</p>" if groups else ""}{groups}'
         "</section>"
     )
+
+
+def person_facts(mp: dict[str, Any]) -> list[tuple[str, list[tuple[str, str]]]]:
+    """(source, its fields) for each source that supplied one. DIP gives the
+    Funktionen and Wahlperioden, the abgeordnetenwatch.de profile the rest
+    (``build_site.collect_abgeordnete``)."""
+    # Functions only when DIP carries roles beyond plain "MdB".
+    roles = [str(role) for role in mp.get("person_roles") or [] if str(role).strip().lower() != "mdb"]
+    sources = (
+        ("Personendaten des DIP", (
+            ("Wahlperioden", ", ".join(str(number) for number in mp.get("wahlperioden") or [])),
+            ("Funktionen", ", ".join(roles)),
+        )),
+        ("abgeordnetenwatch.de", (
+            ("Geburtsjahr", mp.get("birth_year")),
+            ("Beruf", mp.get("profession")),
+            ("Wahlkreis", mp.get("wahlkreis")),
+            ("Bundesland", mp.get("bundesland")),
+        )),
+    )
+    return [(source, [(label, str(value)) for label, value in fields if value])
+            for source, fields in sources if any(value for _, value in fields)]
 
 
 def _mandate_span(valid_from: str | None, valid_until: str | None, *, open_from: str) -> str:
@@ -567,8 +622,8 @@ def render_mandates_section(mp: dict[str, Any]) -> str:
             f'<td class="mandate-wide">{span}</td><td>{_zugehoerigkeit_lines(mandate["zugehoerigkeiten"])}</td></tr>'
         )
     notes = [
-        f"Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand {stand}. Erfasst ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode; "
-        "Änderungen nach diesem Stand fehlen."
+        f"Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand {stand}",
+        f"Mandate sind ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode erfasst; Änderungen nach diesem Stand fehlen.",
     ]
     if any(len(mandate["zugehoerigkeiten"]) > 1 for mandate in mandates):
         notes.append("Am Tag eines Wechsels zählt die neue Zugehörigkeit.")
@@ -615,6 +670,30 @@ def _vote_group_count(votes: list[dict[str, Any]]) -> str:
     return f"{cast} abgegeben{absent}"
 
 
+#: The length of a stored excerpt (``validate_dip_protocol.snippet_of``).
+EXCERPT_LENGTH = 240
+
+
+def excerpt(speech: dict[str, Any]) -> str:
+    """The first words of a Rede, with an ellipsis where they were cut."""
+    text = speech.get("snippet") or ""
+    return text.strip() + (" …" if len(text) >= EXCERPT_LENGTH else "")
+
+
+def speech_reference(speech: dict[str, Any]) -> str:
+    """Where the Rede is printed: "BT-PlPr. 21/84, S. 10276"."""
+    return ", ".join(
+        part for part in (
+            f'BT-PlPr. {speech["document_number"]}' if speech.get("document_number") else "",
+            f'S. {speech["page"]}' if speech.get("page") else "",
+        ) if part)
+
+
+def _row_date(value: str | None) -> str:
+    day = pulse_html.format_date(value)
+    return f'<time datetime="{pulse_html.esc(value)}">{day}</time>' if day else "ohne Datum"
+
+
 def person_coverage_text(mp: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
     """What a Personenseite's counts leave out: one sentence per Wahlperiode of
     the person with a Sitzung without a Dossier, newest first. Their Wahlperioden
@@ -645,53 +724,34 @@ def render_abgeordnete_detail(
     profile_link = ""
     if mp.get("profile_url"):
         profile_href = pulse_html.source_url(mp["profile_url"], "public-profile")
-        profile_source = "abgeordnetenwatch.de" if (urlparse(profile_href).hostname or "").endswith("abgeordnetenwatch.de") else "Bundestag"
+        profile_source = "abgeordnetenwatch.de" if (urlparse(profile_href).hostname or "").endswith("abgeordnetenwatch.de") else "bundestag.de"
         profile_link = (
             f'<a class="source-link" href="{pulse_html.esc(profile_href)}" target="_blank" rel="noopener">'
-            f"{profile_source}-Profil ↗</a>"
+            f"Profil auf {profile_source}</a>"
         )
 
-    # "Überblick" grid: only fields that actually exist in the data are shown -
-    # the page never invents a placeholder biography.
-    overview_fields = []
-    if mp.get("birth_year"):
-        overview_fields.append(f'<div class="field"><span>Geburtsjahr</span><strong>{pulse_html.esc(mp["birth_year"])}</strong></div>')
-    if mp.get("profession"):
-        overview_fields.append(f'<div class="field"><span>Beruf</span><strong>{pulse_html.esc(mp["profession"])}</strong></div>')
-    if mp.get("bundesland"):
-        overview_fields.append(f'<div class="field"><span>Bundesland</span><strong>{pulse_html.esc(mp["bundesland"])}</strong></div>')
-    wahlperioden = ", ".join(str(w) for w in (mp.get("wahlperioden") or []))
-    if wahlperioden:
-        overview_fields.append(f'<div class="field"><span>Wahlperioden</span><strong>{pulse_html.esc(wahlperioden)}</strong></div>')
-    # Committees only when DIP carries roles beyond plain "MdB".
-    committees = [r for r in (mp.get("person_roles") or []) if str(r).strip().lower() != "mdb"]
-    if committees:
-        overview_fields.append(f'<div class="field"><span>Funktionen</span><strong>{pulse_html.esc(", ".join(str(c) for c in committees))}</strong></div>')
-    if not overview_fields and not mp.get("mandates"):
-        overview_fields.append('<div class="field"><span>Hinweis</span><strong>Keine weiteren Stammdaten verfügbar.</strong></div>')
-
-    # Without a field the panel says there is nothing more, which the Mandate below would contradict.
-    overview = (
-        f'<section class="panel"><h2>Überblick</h2><div class="field-grid">{"".join(overview_fields)}</div></section>'
-        if overview_fields else ""
+    # Only fields that exist in the data are shown, under the source they came
+    # from; the page never invents a placeholder biography.
+    overview = "".join(
+        f'<p>Quelle: {source}</p><div class="field-grid">'
+        + "".join(f'<div class="field"><span>{label}</span><strong>{pulse_html.esc(value)}</strong></div>' for label, value in fields)
+        + "</div>"
+        for source, fields in person_facts(mp)
     )
-    sources = "Stammdaten aus der DIP-API und abgeordnetenwatch.de"
-    if mp.get("mandates"):
-        sources += ", Mandate und Zugehörigkeiten aus den MdB-Stammdaten des Deutschen Bundestages"
-    if mp.get("votes"):
-        sources += ", namentliche Abstimmungen von bundestag.de"
+    if not overview and not mp.get("mandates"):
+        overview = "<p>Keine weiteren Stammdaten verfügbar.</p>"
+    # Without a field the panel says there is nothing more, which the Mandate below would contradict.
+    overview = f'<section class="panel"><h2>Überblick</h2>{overview}</section>' if overview else ""
 
     speeches = []
     for speech in mp.get("speeches") or []:
         slug = slugify_document_number(speech.get("document_number") or "")
-        href = f"../protocols/plenarprotokoll-{slug}.html"
-        page = f'S. {speech["page"]}' if speech.get("page") else ""
-        heading = pulse_html.esc(speech.get("heading") or "Tagesordnungspunkt")
-        snippet = pulse_html.esc((speech.get("snippet") or "").strip())
         speeches.append((speech,
             '<li class="speech-row">'
-            f'<span class="meta"><a href="{pulse_html.esc(href)}">BT-PlPr. {pulse_html.esc(speech.get("document_number"))}</a><br>{pulse_html.esc(speech.get("date") or "")} · {pulse_html.esc(page)}</span>'
-            f'<span><strong>{heading}</strong>{("<br>" + snippet) if snippet else ""}</span>'
+            f'<span class="meta">{_row_date(speech.get("date"))}</span>'
+            f'<span><strong><a href="../protocols/plenarprotokoll-{pulse_html.esc(slug)}.html">{pulse_html.esc(speech.get("heading") or "Tagesordnungspunkt")}</a></strong>'
+            f'<br>{pulse_html.esc(speech_reference(speech))}'
+            f'{"<br>" + pulse_html.esc(excerpt(speech)) if excerpt(speech) else ""}</span>'
             "</li>"
         ))
 
@@ -706,7 +766,7 @@ def render_abgeordnete_detail(
             )
         votes.append((vote,
             '<li class="vote-row">'
-            f'<time>{pulse_html.esc(vote.get("date") or "")}</time>'
+            f'{_row_date(vote.get("date"))}'
             f'<span>{title}</span>'
             f'<span class="badge vote-badge {pulse_html.esc(direction)}">{pulse_html.esc(label)}</span>'
             "</li>"
@@ -716,27 +776,15 @@ def render_abgeordnete_detail(
 
     tally = mp.get("vote_tally") or {}
     participation = tally.get("yes", 0) + tally.get("no", 0) + tally.get("abstain", 0)
-    # An MdB is shown as one and a former MdB as a former one (CONTEXT.md,
-    # Personenseite); everyone else is a Redner with the Sprechrolle they spoke in.
-    membership, party = mp.get("membership"), mp.get("party")
+    membership = mp.get("membership")
     index_link = '<a href="index.html">Alle Abgeordnete</a>'
-    if membership:
-        role_metrics = (
-            f'<div class="metric"><span>{"Fraktion" if membership == "current" else "Fraktion zuletzt"}</span><strong>{pulse_html.esc(party or "—")}</strong></div>'
-            f'<div class="metric"><span>Wahlkreis</span><strong>{pulse_html.esc(mp.get("wahlkreis") or "—")}</strong></div>'
-        )
-        if membership == "current":
-            eyebrow, back_links = party or "Fraktion unbekannt", index_link
-        else:
-            eyebrow = "Früheres Mitglied des Bundestages" + (f" · zuletzt {party}" if party else "")
-            back_links = f'<a href="index.html#fruehere-abgeordnete">Frühere Abgeordnete</a>{index_link}'
+    if membership == "former":
+        back_links = f'<a href="index.html#fruehere-abgeordnete">Frühere Abgeordnete</a>{index_link}'
+    elif not membership and has_spoken(mp):
+        back_links = f'<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>{index_link}'
     else:
-        eyebrow = redner_label(mp)
-        # The Fraktion the protocols record, where nothing says who sits today.
-        role_metrics = f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(party)}</strong></div>' if mp.get("mandat_in_protocols") and party else ""
-        back_links = ('<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else "") + index_link
-    if mp.get("sprechrollen"):
-        role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
+        back_links = index_link
+    line = " · ".join(f"{words} {fraktion or ''}".strip() for words, fraktion in person_line(mp))
     unprinted = mp.get("unprinted")
     unprinted_note = (
         '<p class="cut-note">' + pulse_html.esc(pulse_html.cut_gap_sentence(
@@ -770,16 +818,14 @@ def render_abgeordnete_detail(
         <nav class="local-nav" aria-label="Abgeordneten-Navigation">
           {back_links}
         </nav>
-        <span class="eyebrow">{pulse_html.esc(eyebrow)}</span>
         <h1>{pulse_html.esc(mp.get('name'))}</h1>
-        <p>{sources} sowie alle in den erfassten Plenarprotokollen erkannten Reden.</p>
+        <p class="person-line">{pulse_html.esc(line)}</p>
       </div>
       <div class="actions">{profile_link}</div>
     </header>
     <section class="summary-grid">
-      {role_metrics}
-      <div class="metric"><span>Reden</span><strong>{pulse_html.esc(mp.get('speech_count') or 0)}</strong></div>
-      <div class="metric"><span>Namentliche Abstimmungen</span><strong>{pulse_html.esc(participation)}</strong></div>
+      <div class="metric"><span>Reden</span><strong>{pulse_html.format_int(mp.get('speech_count') or 0)}</strong></div>
+      <div class="metric"><span>Stimmen in namentlichen Abstimmungen</span><strong>{pulse_html.format_int(participation)}</strong></div>
     </section>
     {coverage_note}{notices}
     <div class="content-grid">
@@ -788,19 +834,21 @@ def render_abgeordnete_detail(
         {render_mandates_section(mp)}
         <section class="panel">
           <h2>Reden im Bundestag</h2>
+          {"<p>Quelle: Plenarprotokolle des Bundestages, bei jeder Rede genannt</p>" if speeches else ""}
           {unprinted_note}
-          {speech_groups or '<ul class="doc-list"><li>In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.</li></ul>'}
+          {speech_groups or '<ul class="doc-list"><li>In den erfassten Plenarprotokollen wurden keine Reden erkannt.</li></ul>'}
         </section>
         {render_contributions_panel(mp)}
       </main>
       <aside>
         <section class="panel">
           <h2>Namentliche Abstimmungen</h2>
+          {"<p>Quelle: bundestag.de, bei jeder Abstimmung verlinkt</p>" if votes else ""}
           {vote_groups or '<ul class="doc-list"><li>Keine namentlichen Abstimmungen erfasst.</li></ul>'}
         </section>
       </aside>
     </div>
-    <footer>Diese Seite zeigt nur Angaben aus den genannten Quellen. <a href="index.html">Alle Abgeordnete</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
+    <footer>Diese Seite zeigt nur Angaben aus den Quellen, die sie bei jedem Abschnitt nennt. <a href="index.html">Alle Abgeordnete</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
   </div>
   {pulse_html.page_scripts(features)}
 </body>

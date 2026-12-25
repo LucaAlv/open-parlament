@@ -454,8 +454,8 @@ def section(markup: str, heading: str) -> str | None:
 
 class MandateSectionTests(unittest.TestCase):
     HEADING = "Mandate und Zugehörigkeit"
-    ORIGIN = ("Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand 29.04.2026. Erfasst ab der 18. Wahlperiode; "
-              "Änderungen nach diesem Stand fehlen.")
+    ORIGIN = ("Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand 29.04.2026 "
+              "Mandate sind ab der 18. Wahlperiode erfasst; Änderungen nach diesem Stand fehlen.")
     SWITCH = "Am Tag eines Wechsels zählt die neue Zugehörigkeit."
     BARTSCH = [
         mandate(21, "2025-03-25", None, ("Die Linke", "2025-03-25", None)),
@@ -513,33 +513,47 @@ class MandateSectionTests(unittest.TestCase):
                          f"{self.HEADING} Nicht verfügbar. Dieser Datenstand enthält keine MdB-Stammdaten.")
         self.assertIsNone(self.shown(mandates=[], is_mdb=False))
 
-    # Value: protects=the Überblick does not deny Stammdaten the table below it shows, and the intro names the
+    # Value: protects=the Überblick does not deny Stammdaten the table below it shows, and the page names the
     #   MdB-Stammdaten exactly where their rows stand; fails_when=both statements stand on one page; why_new=140 pages
     #   have Mandate and no biography; seam=render_abgeordnete_detail
-    def test_overview_and_intro_agree_with_the_section(self):
-        denial, intro = "Keine weiteren Stammdaten verfügbar.", "Mandate und Zugehörigkeiten aus den MdB-Stammdaten"
+    def test_overview_and_origin_agree_with_the_section(self):
+        denial, origin = "Keine weiteren Stammdaten verfügbar.", "Quelle: MdB-Stammdaten"
         bare = abgeordnete.render_abgeordnete_detail(person(mandates=self.BARTSCH))
         self.assertIsNone(section(bare, "Überblick"))
         self.assertNotIn(denial, bare)
-        self.assertIn(intro, bare)
+        self.assertIn(origin, text_of(bare))
         self.assertIsNotNone(section(abgeordnete.render_abgeordnete_detail(person(mandates=self.BARTSCH, birth_year=1958)), "Überblick"))
         unmatched = abgeordnete.render_abgeordnete_detail(person(mandates=None))
         self.assertIn(denial, section(unmatched, "Überblick"))
-        self.assertNotIn(intro, unmatched)
+        self.assertNotIn(origin, text_of(unmatched))
 
-    # Value: protects=the footer's "nur Angaben aus den genannten Quellen": a page with Stimmen names bundestag.de, one
-    #   without does not; fails_when=the intro leaves out the source of the votes; why_new=the old footer made no claim
-    #   about named sources; seam=render_abgeordnete_detail
-    def test_the_intro_names_the_source_of_the_votes(self):
-        def intro(**fields: Any) -> str:
-            return text_of(re.search(r"<h1>.*?</h1>\s*<p>(.*?)</p>", abgeordnete.render_abgeordnete_detail(person(**fields)), re.S).group(1))
+    # Value: protects=the page names a source exactly where it supplied something: DIP, abgeordnetenwatch.de, the
+    #   protocols, bundestag.de; fails_when=a source is named by default; why_new=every page named DIP and
+    #   abgeordnetenwatch.de, though no page of the store of 2026-12-24 has a field from the second and 239 have none
+    #   from the first; seam=render_abgeordnete_detail
+    def test_the_page_names_only_sources_that_supplied_something(self):
+        def sources(**fields: Any) -> list[str]:
+            page = text_of(abgeordnete.render_abgeordnete_detail(person(mandates=[], is_mdb=False, **fields)).split("<h1>", 1)[1])
+            return re.findall(r"Quelle: (Personendaten des DIP|abgeordnetenwatch\.de|Plenarprotokolle des Bundestages|bundestag\.de)", page)
 
-        votes = [vote("21/5", "yes")]
-        self.assertEqual(intro(mandates=self.BARTSCH, votes=votes),
-                         "Stammdaten aus der DIP-API und abgeordnetenwatch.de, Mandate und Zugehörigkeiten aus den MdB-Stammdaten "
-                         "des Deutschen Bundestages, namentliche Abstimmungen von bundestag.de sowie alle in den erfassten "
-                         "Plenarprotokollen erkannten Reden.")
-        self.assertNotIn("bundestag.de", intro(mandates=self.BARTSCH))
+        self.assertEqual(sources(), [])
+        self.assertEqual(sources(wahlperioden=[21]), ["Personendaten des DIP"])
+        for field in ("birth_year", "profession", "wahlkreis", "bundesland"):
+            self.assertEqual(sources(**{field: "1958"}), ["abgeordnetenwatch.de"])
+        self.assertEqual(sources(speeches=[speech("21/5", "T")]), ["Plenarprotokolle des Bundestages"])
+        self.assertEqual(sources(votes=[vote("21/5", "yes")]), ["bundestag.de"])
+
+    # Value: protects=dates as the site writes them and an excerpt that shows where it was cut; fails_when=an ISO date is
+    #   printed, or a cut sentence reads as a whole one; why_new=both stood on 1,600 pages; seam=render_abgeordnete_detail
+    def test_rows_print_german_dates_and_mark_a_cut_excerpt(self):
+        speeches = [{**speech("21/5", "Kurz"), "snippet": "Danke."}, {**speech("21/5", "Lang"), "snippet": "x" * 240}]
+        markup = abgeordnete.render_abgeordnete_detail(person(speeches=speeches, votes=[vote("21/5", "yes")]))
+        text = text_of(markup.split("<h1>", 1)[1])
+        self.assertEqual(text.count("01.05.2025"), 3)
+        self.assertNotIn("2025-05-01", text)
+        self.assertIn("Danke. ", text)
+        self.assertNotIn("Danke. …", text)
+        self.assertIn("x" * 240 + " …", text)
 
     # Value: protects=the sources page says when a shown end is a day early: only for a Mandat of the same Wahlperiode;
     #   fails_when=the sentence also covers the constituent day, where the old Mandat keeps its last day; why_new=1,944
@@ -612,14 +626,14 @@ class WahlperiodeGroupTests(MandateFixture, unittest.TestCase):
             "21. Wahlperiode · 1 Stimme abgegeben, 1 nicht abgegeben",
             "20. Wahlperiode · 2 Stimmen abgegeben, 1 nicht abgegeben",
             "Wahlperiode unbekannt · 1 Stimme abgegeben"])
-        self.assertIn("<span>Namentliche Abstimmungen</span><strong>4</strong>", markup)
+        self.assertIn("Stimmen in namentlichen Abstimmungen 4 ", text_of(markup))
 
     # Value: protects=a page without Reden or votes keeps its sentence and gets no empty group; fails_when=grouping
     #   swallows the empty state; why_new=both lists now go through one helper; seam=render_abgeordnete_detail
     def test_empty_lists_keep_their_sentence(self):
         markup = abgeordnete.render_abgeordnete_detail(person())
         self.assertNotIn('class="wp-group"', markup)
-        self.assertIn("In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.", markup)
+        self.assertIn("In den erfassten Plenarprotokollen wurden keine Reden erkannt.", markup)
         self.assertIn("Keine namentlichen Abstimmungen erfasst.", markup)
 
     # Value: protects=a printed Personenseite holds every row, as it did before the groups; fails_when=the print rule is

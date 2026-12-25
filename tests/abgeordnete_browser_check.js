@@ -67,7 +67,7 @@
     const type = async query => { search.value = query; search.dispatchEvent(new Event('input', { bubbles: true })); await settle(); };
     const chip = name => document.querySelector(`[data-party-filter="${name}"]`);
     const initial = { count: counter.textContent.trim(), formerOpen: former.open };
-    assert(!initial.formerOpen && initial.count === '6', `the page starts with the count ${initial.count} and the former table ${initial.formerOpen ? 'open' : 'closed'}, not 6 and closed`);
+    assert(!initial.formerOpen && initial.count === '6 Personen angezeigt', `the page starts with the count ${initial.count} and the former table ${initial.formerOpen ? 'open' : 'closed'}, not 6 Personen angezeigt and closed`);
     for (const step of found.steps || [found]) {
       // A step sets the query first, then clicks its chip (a second click on the same chip removes it).
       await type(step.query);
@@ -80,7 +80,7 @@
     }
     assert(state.formerOpen === found.expect.formerOpen, `${options.case}: the former table is ${state.formerOpen ? 'open' : 'closed'}, expected ${found.expect.formerOpen ? 'open' : 'closed'}`);
     const expectedCount = found.expect.current.length + (found.expect.formerOpen ? found.expect.former.length : 0) + found.expect.redner.length;
-    assert(counter.textContent.trim() === String(expectedCount), `${options.case}: the count reads ${counter.textContent.trim()}, expected ${expectedCount}`);
+    assert(counter.textContent.trim() === `${expectedCount} ${expectedCount === 1 ? 'Person' : 'Personen'} angezeigt`, `${options.case}: the count reads ${counter.textContent.trim()}, expected ${expectedCount}`);
     if (failures.length) throw new Error(failures.join('\n'));
     return { case: options.case, ...state, count: counter.textContent.trim() };
   }
@@ -126,7 +126,7 @@
         continue;
       }
       const reden = row.lastElementChild;
-      assert(visible(reden) && /^\d+$/.test(reden.textContent.trim()), `${here}: the Reden cell is not displayed or not a number ("${reden.textContent.trim()}")`);
+      assert(visible(reden) && /^\d{1,3}(\.\d{3})*$/.test(reden.textContent.trim()), `${here}: the Reden cell is not displayed or not a number ("${reden.textContent.trim()}")`);
       assert(reden.getBoundingClientRect().right <= width, `${here}: Reden cell right edge ${Math.round(reden.getBoundingClientRect().right)} > ${width}`);
       // The Fraktion is on screen exactly once: under the name up to 760px, in its column from 761px.
       const party = row.dataset.party;

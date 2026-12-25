@@ -818,10 +818,10 @@ class CitationLabelTests(unittest.TestCase):
         mp["contribution_counts"] = {"zwischenfrage": 1}
         mp["contribution_links"] = [{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage"}]
         markup = abgeordnete.render_abgeordnete_detail(mp)
-        self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-v1-c1">BT-PlPr. 21/84', markup)
+        self.assertRegex(markup, r'href="../protocols/plenarprotokoll-21-84.html#contribution-v1-c1">Zwischenfrage</a>[^\n]*BT-PlPr. 21/84')
         self.assertNotIn("#contribution-contribution-", markup)
-        self.assertIn('href="../protocols/plenarprotokoll-21-84.html">BT-PlPr. 21/84</a>', markup)
-        self.assertIn("S. 7B", markup)
+        self.assertIn('href="../protocols/plenarprotokoll-21-84.html">', markup)
+        self.assertIn("BT-PlPr. 21/84, S. 7B", markup)
         self.assertIn("&lt;TOP&gt;", markup)
 
     def test_xml_pills_qualify_bundesrat_and_drop_a_reference_off_the_xml_host(self) -> None:
@@ -1345,26 +1345,20 @@ class CurrentPulseOrderTests(unittest.TestCase):
         def page(mp: dict[str, Any]) -> str:
             return abgeordnete.render_abgeordnete_detail(mp, default_selection())
 
-        self.assertIn('<span class="eyebrow">SPD</span>', page(mdb))
-        self.assertIn("<span>Fraktion</span><strong>SPD</strong>", page(mdb))
-        self.assertNotIn("<span>Sprechrolle</span>", page(mdb))
-        self.assertIn('<span class="eyebrow">CDU/CSU</span>', page(minister))
-        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(minister))
-        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(minister))
+        def line(mp: dict[str, Any]) -> str:
+            return re.sub(r"<[^>]+>", "", re.search(r'<p class="person-line">(.*?)</p>', page(mp), re.S).group(1))
+
+        self.assertEqual(line(mdb), "SPD")
+        self.assertEqual(line(minister), "CDU/CSU · Sprechrolle Bundesregierung")
         self.assertNotIn("#weitere-redner", page(minister))
-        self.assertIn('<span class="eyebrow">Früheres Mitglied des Bundestages · zuletzt fraktionslos</span>', page(left))
-        self.assertIn("<span>Fraktion zuletzt</span><strong>fraktionslos</strong>", page(left))
+        self.assertEqual(line(left), "Früheres Mitglied des Bundestages · zuletzt fraktionslos · Sprechrolle Bundesregierung")
         self.assertIn('href="index.html#fruehere-abgeordnete"', page(left))
-        self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page(guest))
-        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(guest))
-        self.assertNotIn("<span>Fraktion</span>", page(guest))
+        self.assertEqual(line(guest), "Redner · Bundesregierung")
         self.assertIn('href="index.html#weitere-redner"', page(guest))
         # Without anything that says who sits today the protocols still give the Fraktion.
-        self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", page(spoke_as_mdb))
-        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(spoke_as_mdb))
-        self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', page(orphan))
+        self.assertEqual(line(spoke_as_mdb), "Redner · Mitglied des Bundestages laut Plenarprotokoll · Fraktion CDU/CSU")
+        self.assertEqual(line(orphan), "Keine Reden erfasst")
         self.assertNotIn("Redner", page(orphan))
-        self.assertNotIn("<span>Sprechrolle</span>", page(orphan))
 
         index = abgeordnete.render_abgeordnete_index([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only], default_selection())
         current, rest = index.split('id="fruehere-abgeordnete"', 1)
@@ -1373,7 +1367,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertEqual([re.findall(r'<a href="(p\d)\.html">', part) for part in (current, former, redner)],
                          [["p1", "p6"], ["p7"], ["p2", "p3", "p5"]])
         self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>2</strong></div>', current)
-        self.assertIn("<strong data-mp-count>5</strong>", current)
+        self.assertRegex(current, r"data-mp-count[^>]*>5 Personen angezeigt<")
         self.assertIn("<td>20</td>", former)
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
