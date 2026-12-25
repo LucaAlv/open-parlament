@@ -88,7 +88,9 @@ DETAIL = person(
     mandates=[{"mdb_id": "11000001", "wahlperiode": 20, "valid_from": "2021-10-26", "valid_until": "2025-03-26", "zugehoerigkeiten": [
         {"party": "BÜNDNIS 90/DIE GRÜNEN", "valid_from": "2021-10-26", "valid_until": "2024-02-02"},
         {"party": "fraktionslos", "valid_from": "2024-02-02", "valid_until": "2025-03-26"}]}],
-    speeches=[{"document_number": number, "heading": heading, "date": day, "page": "14405", "snippet": "Meine Damen und Herren! " * 10}
+    speeches=[{"document_number": number, "heading": heading, "date": day, "page": "14405", "char_count": 3466,
+                # One word as long as the longest in the store, which a phone has to break.
+                "snippet": "Meine Damen und Herren! Das „Gesundheitsversorgungsstärkungsgesetz“, " + "liebe Gäste, " * 12}
               for number, heading, day in (("21/84", TITLE, "2026-06-12"), ("20/9", "Aktuelle Stunde", "2022-01-13"))],
     contribution_counts={"zwischenfrage": 1},
     contribution_links=[{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage", "date": "2026-06-12"}],

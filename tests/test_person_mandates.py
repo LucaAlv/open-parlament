@@ -549,7 +549,7 @@ class MandateSectionTests(unittest.TestCase):
     # Value: protects=dates as the site writes them and an excerpt that shows where it was cut; fails_when=an ISO date is
     #   printed, or a cut sentence reads as a whole one; why_new=both stood on 1,600 pages; seam=person_page
     def test_rows_print_german_dates_and_mark_a_cut_excerpt(self):
-        speeches = [{**speech("21/5", "Kurz"), "snippet": "Danke."}, {**speech("21/5", "Lang"), "snippet": ("x" * 222 + " Meine Damen und Herren")[:240]}]
+        speeches = [{**speech("21/5", "Kurz"), "snippet": "Danke."}, {**speech("21/5", "Lang"), "char_count": 900, "snippet": ("x" * 222 + " Meine Damen und Herren")[:240]}]
         markup = abgeordnete.person_page(person(speeches=speeches, votes=[vote("21/5", "yes")]))
         text = text_of(markup.split("<h1>", 1)[1])
         self.assertEqual(text.count("01.05.2025"), 3)
@@ -558,6 +558,14 @@ class MandateSectionTests(unittest.TestCase):
         self.assertNotIn("Danke. …", text)
         self.assertIn("Meine Damen und …", text)
         self.assertNotIn("und H", text)
+
+    # Value: protects=an excerpt cut right after a word shows the cut too: the store strips the space behind it, so it is
+    #   239 long; fails_when=the cut is read from the length alone; why_new=8,979 excerpts printed as whole; seam=excerpt
+    def test_an_excerpt_cut_after_a_word_is_marked_and_keeps_the_word(self):
+        cut = "x" * 224 + " zu stellen ab."
+        self.assertEqual(len(cut), 239)
+        self.assertEqual(abgeordnete.excerpt({"snippet": cut, "char_count": 3466}), cut + " …")
+        self.assertEqual(abgeordnete.excerpt({"snippet": cut, "char_count": 239}), cut)
 
     # Value: protects=the sources page says when a shown end is a day early: only for a Mandat of the same Wahlperiode;
     #   fails_when=the sentence also covers the constituent day, where the old Mandat keeps its last day; why_new=1,944

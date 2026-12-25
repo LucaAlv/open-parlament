@@ -561,8 +561,13 @@ async function main() {
       try { await ws.evaluate(`(${abgeordneteCheck})(${JSON.stringify({ width })})`); }
       catch (error) { abgeordneteFailures.push(error.message); }
     }
+    await ws.call('Emulation.setEmulatedMedia', { media: 'print', features: [] });
+    await openAbgeordnete(1440);
+    try { await ws.evaluate(`(${abgeordneteCheck})({ width: 1440, print: true })`); }
+    catch (error) { abgeordneteFailures.push(error.message); }
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
     if (abgeordneteFailures.length) throw new Error(`Abgeordnete list check failed ${abgeordneteFailures.length} time(s):\n${abgeordneteFailures.join('\n')}`);
-    console.log(`PASS Abgeordnete list: ${caseNames.length} search cases, 5 widths`);
+    console.log(`PASS Abgeordnete list: ${caseNames.length} search cases, 5 widths, print`);
     const personCheck = fs.readFileSync(path.join(__dirname, 'person_page_browser_check.js'), 'utf8');
     for (const [label, width, height] of [['desktop', 1280, 900], ['phone', 375, 812], ['narrow phone', 320, 640]]) {
       for (const [scheme, media, ground] of [['light', '', 'rgb(255, 255, 255)'], ['dark', '', 'rgb(35, 36, 39)'], ['dark', 'print', 'rgb(255, 255, 255)']]) {

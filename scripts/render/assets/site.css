@@ -430,7 +430,7 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 /* The last row a filter leaves, not the last in the list. */
 .rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 1px solid var(--hair); }
 .vrow > time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
-.vrow-body { display: grid; gap: var(--s3); }
+.vrow-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--s6); }
 .vrow-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
 .vrow-title > a { display: block; padding-block: 12px; margin-block: -12px; }
@@ -463,7 +463,7 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .facts > div { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0 var(--s5); padding-block: var(--s2); }
 .facts > div + div { border-top: 1px solid var(--hair); }
 .facts dt { color: var(--ink-2); font: var(--t-note); letter-spacing: var(--ls-note); }
-.excerpt { max-width: var(--measure); hyphens: auto; }
+.excerpt { max-width: var(--measure); overflow-wrap: anywhere; hyphens: auto; }
 .cast { display: flex; align-items: center; gap: var(--s2); font: var(--t-note); letter-spacing: var(--ls-note); }
 .prose { max-width: var(--measure); hyphens: auto; }
 .prose > * + * { margin-top: var(--s3); }
@@ -615,4 +615,6 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 /* On paper nothing can be opened, so every group is. */
 @media print {
   .fold::details-content { content-visibility: visible; block-size: auto; }
+  /* It counts what the screen shows, without the closed group. */
+  [data-mp-count] { display: none; }
 }

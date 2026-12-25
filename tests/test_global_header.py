@@ -7,7 +7,6 @@ import _support  # noqa: F401
 from _support import split_media_screen
 import build_site
 import render_html as pulse_html
-from render.pages import abgeordnete
 
 
 class SplitMediaScreenTests(unittest.TestCase):

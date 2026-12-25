@@ -82,7 +82,8 @@
     // An empty list hides with its header, and only a filter nobody matches shows the gap.
     for (const [key, [label, selector]] of [['current', tableSelectors[0]], ['former', tableSelectors[1]], ['redner', tableSelectors[2]]]) {
       const table = rowsOf(selector)[0].closest('table'), shown = table.checkVisibility({ contentVisibilityAuto: true });
-      if (key !== 'former') assert(shown === (state[key].length > 0), `${options.case}: the ${label} is ${shown ? 'shown' : 'hidden'} with ${state[key].length} rows`);
+      if (key === 'former') assert(former.checkVisibility() === (state.former.length > 0), `${options.case}: the former section is ${former.checkVisibility() ? 'shown' : 'hidden'} with ${state.former.length} rows`);
+      else assert(shown === (state[key].length > 0), `${options.case}: the ${label} is ${shown ? 'shown' : 'hidden'} with ${state[key].length} rows`);
     }
     const nobody = !state.current.length && !state.former.length && !state.redner.length;
     const gap = document.querySelector('[data-no-results]');
@@ -99,8 +100,12 @@
   // ---- Layout at the width the runner emulated ----
   const width = options.width;
   assert(Number.isFinite(width), 'the layout check needs { width }');
-  former.open = true;
-  assert(former.open, 'the former-MdB section did not open');
+  // A section the reader opened by hand stays open when a filter that found someone in it goes.
+  const query = async text => { search.value = text; search.dispatchEvent(new Event('input', { bubbles: true })); await settle(); };
+  former.open = true; await settle();
+  await query(document.querySelector('[data-former-mp-row]').dataset.search.split(' ')[0]);
+  await query('');
+  assert(former.open, 'the former-MdB section did not stay open');
   // Count the displayed rows in all three tables, so rows hidden by a filter cannot measure 0 and pass.
   const displayed = {};
   for (const [label, selector] of tableSelectors) {
@@ -109,6 +114,14 @@
     assert(displayed[label] === rows.length && rows.length > 0, `${width}px, ${label}: ${displayed[label]} of ${rows.length} rows displayed, expected all`);
   }
   if (failures.length) throw new Error(failures.join('\n'));
+  if (options.print) {
+    // Every list is printed, so the count of what the screen shows stays off the paper.
+    former.open = false; await settle();
+    assert(rowsOf('[data-former-mp-row]')[0].getClientRects().length > 0, 'print: the closed section prints no rows');
+    assert(!counter.checkVisibility(), `print: the count "${counter.textContent.trim()}" is printed`);
+    if (failures.length) throw new Error(failures.join('\n'));
+    return { print: true };
+  }
   const doc = document.documentElement;
   assert(doc.clientWidth <= width, `${width}px: the layout viewport is ${doc.clientWidth}px wide, past ${width}px`);
   assert(doc.scrollWidth <= doc.clientWidth, `${width}px: the page scrolls sideways (scrollWidth ${doc.scrollWidth} > clientWidth ${doc.clientWidth})`);

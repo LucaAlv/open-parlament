@@ -582,7 +582,7 @@ def _votes_section(mp: Person) -> Html:
 
 def _vote_group_count(votes: list[Mapping[str, Any]]) -> str:
     """"182 Stimmen abgegeben, 12 nicht abgegeben"; the first figure counts what
-    the page head's "Namentliche Abstimmungen" counts."""
+    the page head's "Stimmen in namentlichen Abstimmungen" counts."""
     directions = Counter((vote.get("vote") or "").lower() for vote in votes)
     cast = format_count(sum(directions[side] for side in ("yes", "no", "abstain")), "Stimme", "Stimmen")
     absent = f", {format_int(directions['absent'])} nicht abgegeben" if directions["absent"] else ""
@@ -594,11 +594,12 @@ EXCERPT_LENGTH = 240
 
 
 def excerpt(speech: Person) -> str:
-    """The first words of a Rede. The store cuts them at a length, so the last
-    one can be half a word: it gives way to an ellipsis."""
-    text = speech.get("snippet") or ""
+    """The first words of a Rede, with an ellipsis where the store cut them. At
+    the full length the last one can be half a word and goes; a shorter excerpt
+    was cut after a word, whose space the store strips."""
+    text = (speech.get("snippet") or "").strip()
     if len(text) < EXCERPT_LENGTH:
-        return text.strip()
+        return f"{text} …" if text and speech.get("char_count", 0) > len(text) else text
     return (text.rpartition(" ")[0] or text).strip() + " …"
 
 
