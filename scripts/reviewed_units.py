@@ -123,7 +123,9 @@ entry with a ``kind``:
   entry is stale and stops the run (``validate_dip_protocol.apply_reviewed_pages``).
   It may add ``item``, the ``top-id`` of the Tagesordnungspunkt whose last Rede it is in
   the PDF, where the XML files the ``<rede>``, a whole one, under another (21/30):
-  ``validate_dip_protocol.move_misfiled_reden`` puts it there.
+  ``validate_dip_protocol.move_misfiled_reden`` puts it there. Such an entry may repeat
+  the printed place in ``page``, where only the item is wrong (20/54). Items called together
+  are one item under the first number, so ``item`` can name another number than the PDF (20/54).
 - ``section`` (``docs/source-errors.md`` E25): where a debate begins that the XML files
   under the ``<tagesordnungspunkt>`` of another one. It names the first Rede of that debate
   as the parser emits it, beside any other entry that unit has. The entry adds ``item``, the
@@ -413,8 +415,9 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             if entry["begins"] != entry["begins"].strip():
                 raise ReviewedUnitsError(f"{label}: begins {entry['begins']!r} is printed words without outer spaces")
         if page_kind:
-            if not PAGE_RE.fullmatch(entry["page"]) or entry["page"] == entry["printed"]:
-                raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant other than the printed one, e.g. 11696A")
+            if not PAGE_RE.fullmatch(entry["page"]) or (entry["page"] == entry["printed"] and "item" not in entry):
+                raise ReviewedUnitsError(f"{label}: page {entry['page']!r} is not a page and quadrant other than the printed one, e.g. 11696A "
+                                         "(only an entry with an item, which moves the Rede, may repeat the printed one)")
             if entry["source"] not in PAGE_SOURCES:
                 raise ReviewedUnitsError(f"{label}: source {entry['source']!r} is not one of {', '.join(sorted(PAGE_SOURCES))}")
             if not DIP_PAGES_RE.fullmatch(entry["dip"]) or (entry["source"] == "dip" and entry["page"] not in entry["dip"].split(", ")):

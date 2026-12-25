@@ -367,6 +367,16 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(answer(cache(texte={})).state, "not_fetched")
         self.assertEqual(answer(cache(texte={"D1": {"text": "Nur Feststellungen."}})).state, "no_passage")
 
+    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
+    def test_a_quote_the_pdf_disproves_is_withheld(self) -> None:
+        for number in ("21/7020", "21/9156"):
+            with self.subTest(number):
+                known = cache(nummern={number: [drucksache(number=number, typ="Entschließungsantrag")]})
+                context = politikfelder.report_vote_vorgaenge(report(), known)["12345"]
+                result = antrag_text.vote_passages({"document_numbers": [number]}, context, known, wahlperiode="21")
+                [passage] = result.by_vorgang["vorgang-1"]
+                self.assertEqual((passage.number, passage.forderung, passage.state, result.state), (number, None, "no_passage", "no_passage"))
+
     # Value: protects=a reprint of one number resolves to its latest record; fails_when=persist order picks the record; why_new=antrag_text is new; seam=none
     def test_a_reprint_resolves_to_the_latest_record(self) -> None:
         records = [drucksache(drucksache_id="D0", datum="2024-01-09"), drucksache()]
@@ -615,6 +625,16 @@ class PanelTests(unittest.TestCase):
         markup = self.panel(cache(texte={"D1": {"text": "Nur Feststellungen."}}))
         self.assertIn("Keine Beschreibung in DIP", markup)
         self.assertNotIn("Antragstext nicht abgerufen", markup)
+
+
+class DescriptionTests(unittest.TestCase):
+    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld (votes 1015 and 1039); fails_when=the text of no_passage in the description of documents or votes names only the missing passage; why_new=WITHHELD_QUOTES gave no_passage a second reason; seam=none
+    def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
+        for table in ("documents", "votes"):
+            with self.subTest(table):
+                _chips, rows, _ = build.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
+                before, _, _ = rows.partition("(no_passage)")
+                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht")
 
 
 if __name__ == "__main__":

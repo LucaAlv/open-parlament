@@ -222,3 +222,21 @@ Derived, not site-measured: each of the ten newly extractable reference document
 
 Remaining misses (17 of 91 documents: 10 demand-bearing, 7 without a demands section): footnotes in the passage 20/9155, 21/354, 21/4750, 21/2553 (fail closed); `möge beschließen` 20/10055; `fordert` without a Bundesregierung object 20/14699; direct motion to revoke a regulation 20/3596; source defect 20/2345; lost structure refused 18/2742, 18/3154; no applicable demands section (not in the demands denominators) 20/9775, 20/10194, 20/14150, 18/4689, 19/17095, 19/17032, 19/17286. Reaching 90% of the reference cohort (62/68) needs two more of the footnote, `möge beschließen`, no-object or revoke documents, each a separate rule with its own fidelity risk.
 
+## Run 5: the 28 quotes no audit had seen (2026-12-25, extractor 10 to 11)
+
+The reference store of 2026-12-25 quotes 88 documents in 89 votes. 28 of them, in 29 votes, are not in the 91-document corpus. Each was compared with its PDF, downloaded from `dserver.bundestag.de` on 2026-12-25. No DIP request was made.
+
+**Method.** `pdftotext` was not installed, so the PDFs were read with pdfplumber, which gives each line with its position on the page; this is the one deviation from Run 4. For each document the operative part of the PDF, without running heads, was compared word by word with the stored quote. Every line-end hyphen decision was listed and read, and the numbered and lettered items of the PDF were matched with the paragraphs of the quote.
+
+**Result.** 26 of the 28 quotes equal the PDF word for word, with the same items in the same order. Two do not:
+
+| Document | Vote | Defect | Now |
+|---|---|---|---|
+| 21/7020 | 1015 | the footnote at the foot of page 2, a URL marked with an asterisk, stands in the middle of demand 2 | withheld (`no_passage`) |
+| 21/9156 | 1039 | the cached DIP text is the advance copy ("Vorabfassung – wird durch die lektorierte Fassung ersetzt"); the PDF, now the edited edition, words and punctuates the demands differently in more than twelve places, for example "a) die Ende 2026 auslaufende …; die Mittel" for "a) Die Ende 2026 auslaufenden … . Die Mittel" | withheld (`no_passage`) |
+
+Both are in `antrag_text.WITHHELD_QUOTES`, a list by Drucksache number. No extraction rule changed. `_FOOTNOTE` knows numbered footnotes only; a rule for asterisks is left open. 21/9156 can be quoted again once its text has been fetched anew and compared. It is the only quoted document whose cached text carries the advance copy's watermark.
+
+**Correct but not complete:** 19/16151 (vote 649) has a second list of demands under III ("fordert die Bundesregierung des Weiteren auf"). The rule quotes the first operative part only, so the quote is verbatim and leaves III out.
+
+On the reference store this makes 86 quoted documents in 87 votes, and 19 votes without a passage where there were 17.

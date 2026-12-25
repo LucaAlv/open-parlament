@@ -1189,29 +1189,32 @@ def listed_pages(root: ET.Element, top: ET.Element, rid_pages: dict[str, dict[st
 
 def move_misfiled_reden(root: ET.Element, entries: Collection[dict[str, str]], sitting: str) -> None:
     """Put each ``<rede>`` whose ``page`` entry names the ``item`` the PDF prints it under
-    behind the last Rede of that item: the XML of 21/30 files the last Rede on
-    Tagesordnungspunkt 5 in the middle of Tagesordnungspunkt 6 (docs/source-errors.md
-    E21). Runs after every mark that counts elements in document order. A Rede or item
+    behind the last Rede of that item, or at the end of one that has none (20/54, E26):
+    the XML of 21/30 files the last Rede on Tagesordnungspunkt 5 in the middle of
+    Tagesordnungspunkt 6 (docs/source-errors.md E21). Runs after every mark that counts elements in document order. A Rede or item
     the sitting does not hold once, or a Rede that is there already, stops the run."""
     tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
     for entry in entries:
         if "item" not in entry:
             continue
         found = [(top, rede) for top in tops for rede in top.findall("rede") if rede.get("id") == entry["rede_id"]]
-        targets = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"] and top.find("rede") is not None]
+        named = [top for top in tops if clean_text(top.get("top-id") or "") == entry["item"]]
+        # The XML can cut one item in two sections of the same label; the debate is the one with Reden.
+        targets = [top for top in named if top.find("rede") is not None] or named
         if len(found) != 1 or len(targets) != 1 or found[0][0] is targets[0]:
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']}): the entry moves it to {entry['item']}, "
-                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items with a Rede, or the Rede is there "
+                f"but the sitting holds the Rede {len(found)} times and {len(targets)} such items, or the Rede is there "
                 "already; the entry is stale or misapplied")
         (source, rede), target = found[0], targets[0]
         source.remove(rede)
-        target.insert(list(target).index(target.findall("rede")[-1]) + 1, rede)
+        last = target.findall("rede")[-1:]
+        target.insert(list(target).index(last[0]) + 1 if last else len(target), rede)
 
 
 def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, str]], rid_pages: dict[str, dict[str, Any]],
                          entry_pages: dict[str, dict[str, Any]], matched: set[str], sitting: str) -> None:
-    """Give each Rede of one TOP that one of ``entries`` (the sitting's ``page`` entries
+    """Give each Rede of one TOP, or of an annex, that one of ``entries`` (the sitting's ``page`` entries
     by id) lists the page it was read at, in ``entry_pages``. An entry whose speaker is
     another, or whose ``printed`` is not what the Inhaltsverzeichnis gives the Rede
     (``rid_pages`` by id, ``entry_pages`` by person), is stale and stops the run."""
@@ -3294,12 +3297,15 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
 
 def written_contributions(root: ET.Element, agenda_items: list[dict[str, Any]],
                          rid_pages: dict[str, dict[str, Any]],
-                         statuses: dict[str, str] | None = None) -> list[dict[str, Any]]:
+                         statuses: dict[str, str] | None = None, *,
+                         page_entries: dict[str, dict[str, str]] | None = None,
+                         matched_pages: set[str] | None = None, sitting: str = "") -> list[dict[str, Any]]:
     """Only explicitly typed written submissions; an uncertain TOP stays null.
 
     ``statuses``, when given, records ``zu_protokoll`` for each annex Rede read and
     ``excluded_annex:<rule>`` for each Rede of a block an ``ANNEX_EXCLUSIONS`` rule
-    keeps out (``reconcile_reden``)."""
+    keeps out (``reconcile_reden``). ``page_entries`` are the sitting's ``page`` entries,
+    ``matched_pages`` receives the ids of those applied (``apply_reviewed_pages``)."""
     unassigned = []
     tops_by_id: dict[str, list[dict[str, Any]]] = {}
     for top in agenda_items:
@@ -3355,9 +3361,12 @@ def written_contributions(root: ET.Element, agenda_items: list[dict[str, Any]],
             if statuses is not None:
                 record_status(statuses, rid, speech_kinds.REDE_STATUS[speech_kinds.ZU_PROTOKOLL])
             own, _nested = speech_segments(child, inline=True)
+            reviewed_page: dict[str, dict[str, Any]] = {}
+            apply_reviewed_pages([child], page_entries or {}, rid_pages, reviewed_page,
+                                 set() if matched_pages is None else matched_pages, sitting)
             unit = contribution_unit(speech_kinds.ZU_PROTOKOLL, rid, None, sequence,
                                      parse_redner(child.find("./p[@klasse='redner']/redner")),
-                                     own.paragraphs, rid_pages.get(rid) or annex_pages.get(rid))
+                                     own.paragraphs, reviewed_page.get(rid) or rid_pages.get(rid) or annex_pages.get(rid))
             unit["annex_type"] = annex_type
             unit["top_association_evidence"] = association_evidence
             if target is not None:
@@ -4325,8 +4334,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         )
 
     bracket_split_remainders(agenda_items)
-    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries
-                       | set(page_entries) - matched_pages)
+    unmatched = sorted((set(reviewed_entries) | set(unit_entries) | set(own_words_entries)) - matched_entries)
     if unmatched:
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "
@@ -4341,7 +4349,13 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             f"scripts/reviewed_units.json: {sitting}: a name_procedural entry outside any TOP; it has nowhere to be recorded")
     mark_annex_texts(root, [entry for entry in sitting_entries if entry["kind"] in reviewed_units.ANNEX_KINDS], split_parts,
                      set(inventory))
-    sitting_contributions = written_contributions(root, agenda_items, rid_pages, statuses)
+    sitting_contributions = written_contributions(root, agenda_items, rid_pages, statuses, page_entries=page_entries,
+                                                  matched_pages=matched_pages, sitting=sitting)
+    stale_pages = sorted(set(page_entries) - matched_pages)
+    if stale_pages:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} gives {', '.join(stale_pages)} a page, which names no Rede of a TOP and no "
+            "Rede zu Protokoll in this sitting's XML; the entry is stale or misapplied")
     for ansprache in name_ansprachen:
         ansprache["sequence"] = len(sitting_contributions) + 1
         sitting_contributions.append(ansprache)
@@ -5473,17 +5487,24 @@ def roll_call_vote_url(vote_id: str) -> str:
 
 #: A number the list prints with its Wahlperiode twice: vote 746 has "Drucksache 19/19/30398" (docs/source-errors.md, E24).
 _WAHLPERIODE_TWICE_RE = re.compile(r"\b([1-9][0-9])/(?=\1/[0-9])")
+#: Numbers the list misprints, checked against the Protokoll and DIP: (vote id, as printed) -> the Drucksache meant (E24).
+LISTED_MISPRINTS = {
+    ("532", "19/1077"): "19/1700",
+}
 
 
-def _listed_numbers(text: str) -> set[str]:
-    """The Drucksache numbers a vote's text on the list page names; "19/19/30398" is 19/30398, not 19/19."""
-    return set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text)))
+def _listed_numbers(text: str, vote_id: str) -> set[str]:
+    """The Drucksache numbers the text of a vote on the list page means: "19/19/30398" is 19/30398, not 19/19,
+    and a listed misprint (``LISTED_MISPRINTS``) is the number meant."""
+    return {LISTED_MISPRINTS.get((vote_id, number), number)
+            for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text))}
 
 
 def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[str]]]:
     """(vote, the numbers it should have) for every copy of a vote that ``report``
-    holds with "19/19/30398" read as 19/19. Only the numbers in its topic, title
-    and description are judged; any other it was given stays."""
+    holds with "19/19/30398" read as 19/19, or with a number of ``LISTED_MISPRINTS``.
+    Only the numbers in its topic, title and description are judged; any other it was
+    given stays."""
     records = report.get("api_records") or {}
     for vote in [
         *(vote for item in report.get("agenda_items") or [] for vote in derive.item_votes(item)),
@@ -5492,11 +5513,12 @@ def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], lis
           for vote in records.get(key) or []),
     ]:
         text = " ".join(str(vote.get(key) or "") for key in ("topic", "title", "description"))
-        if not _WAHLPERIODE_TWICE_RE.search(text):
+        printed = set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text))
+        meant = _listed_numbers(text, str(vote.get("id")))
+        if meant == printed:
             continue
-        meant = _listed_numbers(text)
         held = vote.get("document_numbers") or []
-        numbers = sorted(set(held) - (set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)) - meant) | meant)
+        numbers = sorted(set(held) - (printed - meant) | meant)
         if numbers != held:
             yield vote, numbers
 
@@ -5530,8 +5552,8 @@ def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
         heading = strip_tags(heading_matches[-1]) if heading_matches else ""
         if topic and heading.startswith(topic):
             heading = clean_text(heading[len(topic) :])
-        document_numbers = sorted(_listed_numbers(strip_tags(block)))
         vote_id = vote_id_match.group(1)
+        document_numbers = sorted(_listed_numbers(strip_tags(block), vote_id))
         entries.append(
             {
                 "id": vote_id,

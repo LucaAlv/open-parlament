@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.50.0] - 2026-12-25
+
+Known errors that came from the Bundestag's own files are corrected before the first data release. 24 page references say what the official PDF prints, two speeches count for the election they were about and no longer for a tax law, one roll-call vote names the right bill, and two motions are no longer quoted because the quote was not the official wording. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **24 page references are right,** 23 of speeches and one of a written speech. Three named a wrong page: Henning Otte in sitting 18/83 is on 7902 C (7802 C before), Petra Crone in 18/121 on 11799 D (11735 C) and Doris Wagner's written speech in 18/133 on 13057 (13058). The other 21 named the wrong quarter of the right page. The page ranges of ten agenda items change with them.
+- **Two speeches of sitting 20/54 stand under the election they were about.** Peter Boehringer and Alexander Ulrich speak on the result of an election, for which the chair interrupts the debate on a tax law. That debate has 9 speeches now (11 before), and the agenda item of the elections has 2 (none before).
+- **The roll-call vote of 4 July 2018 on the defence budget names the budget law for 2018,** Drucksache 19/1700. The Bundestag's website prints 19/1077, a parliamentary question on tuberculosis. The list of votes now calls the paper "Gesetzentwurf" and no longer "Unterrichtung". The table of documents has 27,319 rows (27,320 before), because only this vote named the question.
+- **Two motions are no longer quoted,** 21/7020 and 21/9156. In one a footnote stood inside a demand. The other came from an advance copy that the Bundestag has since edited. 86 motions are quoted in 87 votes now (88 in 89 before), and 19 votes are marked as having no quotable passage (17 before). All 28 quotes that had not been compared with their PDF were compared; the other 26 match it word for word.
+- **The README describes the current data:** 813 of 814 sittings (718 before), 99 passages withheld in 71 sittings, and 34 sittings whose official file stops before the end.
+- **The data dictionary no longer warns of stray values that are gone.** The quarter of a page is always A, B, C or D for speeches. One agenda item, in sitting 18/45, still has "4038" as the quarter of its last page.
+
+### Changed
+
+- **The page on sources says that 479 speeches take their page from the PDF** (456 before). The notes on method also count six contributions (five before).
+- **The longest debate of the week of 19 September 2022 is compared with 35 debates** (34 before), because the elections of 20/54 now hold speeches. The debate itself is the same.
+
+An existing store needs one offline rebuild (`--offline --repersist`); the build refuses an older one.
+
 ## [0.49.49.0] - 2026-12-25
 
 The pages of the budget laws now list the speeches of all their debates. 343 debates with 5,902 speeches, each on the budget of one ministry or office, had no link to that part of the budget, and all but two of them none to the budget law. The page of a budget law therefore listed between 1 and 378 speeches. It lists between 336 and 708 now. No speech, contribution or vote is added or lost, and every vote keeps its agenda item.
