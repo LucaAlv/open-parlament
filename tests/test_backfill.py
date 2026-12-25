@@ -158,6 +158,29 @@ class RetainedScopeTests(unittest.TestCase):
         for n in (1, 2, 3):
             self.assertTrue((self.output_dir / "data" / f"plenarprotokoll-21-{n}.json").exists())
 
+    # Value: protects=an online update that keeps a sitting's cached report corrects a vote number cached misread ("20/20/123" as 20/20, vote 746) before it asks DIP for numbers and stores the vote; fails_when=only --repersist corrects it, so the update stores the other paper and never fetches the right one; why_new=review of the vote 746 fix found the update skipped it; seam=main with refresh_vorgang_cache faked
+    def test_an_update_corrects_a_misread_vote_number_of_a_kept_sitting(self) -> None:
+        kept = report_for(3, acquisition=COMPLETE_VOTES)
+        [vote] = kept["agenda_items"][0]["votes"]
+        vote.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        kept["agenda_items"][0]["votes"], kept["sitting_votes"] = [], [vote]
+        write_cached(self.output_dir, kept)
+        refreshed = write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))
+
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[refreshed])
+
+        self.assertEqual(code, 0, stderr)
+        [asked] = [entry["report"] for entry in self.refresh.call_args.args[1]
+                   if entry["report"]["protocol"]["dokumentnummer"] == "21/3"]
+        self.assertEqual([v["document_numbers"] for v in asked["agenda_items"][0]["votes"]], [["20/123"]])
+        conn = sqlite3.connect(self.database)
+        try:
+            stored = conn.execute(
+                "SELECT d.document_number FROM vote_documents v JOIN documents d ON d.id = v.document_id WHERE v.vote_id = ?", (vote["id"],)).fetchall()
+        finally:
+            conn.close()
+        self.assertEqual(stored, [("20/123",)])
+
     # Value: protects=the online build hands --without-stammdaten to its rebuild, as --offline --repersist does,
     #   and leaves it off by default (TODOS E4 deferred item 1, sibling path); fails_when=main's online call drops
     #   the flag, so an online build over a store built with a file can never be rebuilt without it; why_new=item 1;

@@ -368,6 +368,15 @@ class ValidateDipProtocolParserTests(unittest.TestCase):
         )
         self.assertEqual(dip.parse_roll_call_list_page(html)[0]["document_numbers"], ["20/10000", "20/123", "20/9999"])
 
+    # Value: protects=a number the list prints with its Wahlperiode twice is read as the Drucksache meant (vote 746: "Drucksache 19/19/30398"); fails_when=the page's text is scanned as printed, so the vote names 19/19, another Drucksache, and takes its Politikfelder and "Worum es geht"; why_new=no test had a garbled number; seam=none
+    def test_a_wahlperiode_printed_twice_does_not_name_another_drucksache(self) -> None:
+        html = (FIXTURES / "roll_call_list.html").read_text(encoding="utf-8").replace(
+            "20/123 und 20/456.", "20/20/30398, 20/456 und 20/20."
+        )
+        self.assertEqual(dip.parse_roll_call_list_page(html)[0]["document_numbers"], ["20/123", "20/20", "20/30398", "20/456"])
+        self.assertEqual(
+            dip.parse_roll_call_list_page(html.replace(" und 20/20.", "."))[0]["document_numbers"], ["20/123", "20/30398", "20/456"])
+
     def test_parse_roll_call_list_page(self) -> None:
         entries = dip.parse_roll_call_list_page((FIXTURES / "roll_call_list.html").read_text(encoding="utf-8"))
 

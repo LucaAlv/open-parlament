@@ -33,7 +33,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable, Collection, Iterable, Literal, Mapping, NamedTuple
+from typing import Any, Callable, Collection, Iterable, Iterator, Literal, Mapping, NamedTuple
 
 import derive
 import publication_state as publication
@@ -495,12 +495,45 @@ def fetch_vorgaenge(
     return records
 
 
+#: The highest number a Drucksache can share with another document DIP would also
+#: match: a sitting (at most 282 in a Wahlperiode so far), or the two-digit year of a
+#: Bundesrat Drucksache (its 19/20 is number 19 of 2020). 400 leaves room.
+SHARED_NUMBER_MAX = 400
+
+
 def resolve_dokumentnummer(client: ApiClient, number: str, *, page_pause: float = 0.0) -> list[dict[str, Any]]:
-    """The Vorgänge a Drucksache number belongs to, as raw DIP records. One lookup
-    per number (a list_all, so two requests): a repeated ``f.dokumentnummer``
-    returns one deduplicated union, so a batch cannot say which number belongs to
-    which Vorgang."""
-    return client.list_all("/vorgang", {"f.dokumentnummer": number}, page_pause=page_pause)
+    """The Vorgänge a Bundestag Drucksache number belongs to, as raw DIP records.
+    One lookup per number (a list_all): a repeated ``f.dokumentnummer`` returns one
+    deduplicated union, so a batch cannot say which number belongs to which Vorgang.
+
+    A number up to SHARED_NUMBER_MAX is looked up through its positions, one more
+    request. ``/vorgang`` matches the Plenarprotokoll of that number too, and
+    ``f.dokumentart`` does not help there: it asks for any Drucksache of the Vorgang,
+    not for one with this number (18/180: 71 Vorgänge with it, 72 without, 2 right;
+    2026-12-24). A position has one document, so there both filters mean the same one."""
+    tail = number.rpartition("/")[2]
+    if tail.isdecimal() and int(tail) > SHARED_NUMBER_MAX:
+        return client.list_all("/vorgang", {"f.dokumentnummer": number}, page_pause=page_pause)
+    try:
+        positions = client.list_all(
+            "/vorgangsposition", {"f.dokumentnummer": number, "f.dokumentart": "Drucksache"}, page_pause=page_pause
+        )
+    except DipShapeError as exc:
+        # Its documents are positions, which the caller would cache as Vorgänge.
+        raise DipShapeError(str(exc)) from exc
+    ids = list(dict.fromkeys(
+        vorgang_id({"id": position.get("vorgang_id")}) for position in positions
+        if (position.get("fundstelle") or {}).get("herausgeber") in (None, "BT")
+    ))
+    if not ids:
+        return []
+    if page_pause:
+        time.sleep(page_pause)
+    documents = client.list_all("/vorgang", {"f.id": ids}, page_pause=page_pause)
+    missing = set(ids) - {str(document.get("id")).strip() for document in documents}
+    if missing:
+        raise DipShapeError(f"DIP did not return Vorgang {', '.join(sorted(missing))} of Drucksache {number}", documents)
+    return documents
 
 
 #: Drucksache numbers per ``/drucksache?f.dokumentnummer=`` request. Each record
@@ -5410,6 +5443,47 @@ def roll_call_vote_url(vote_id: str) -> str:
     return f"{BT_BASE_URL}/parlament/plenum/abstimmung/abstimmung?id={urllib.parse.quote(vote_id)}"
 
 
+#: A number the list prints with its Wahlperiode twice: vote 746 has "Drucksache 19/19/30398" (docs/source-errors.md, E24).
+_WAHLPERIODE_TWICE_RE = re.compile(r"\b([1-9][0-9])/(?=\1/[0-9])")
+
+
+def _listed_numbers(text: str) -> set[str]:
+    """The Drucksache numbers a vote's text on the list page names; "19/19/30398" is 19/30398, not 19/19."""
+    return set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text)))
+
+
+def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[str]]]:
+    """(vote, the numbers it should have) for every copy of a vote that ``report``
+    holds with "19/19/30398" read as 19/19. Only the numbers in its topic, title
+    and description are judged; any other it was given stays."""
+    records = report.get("api_records") or {}
+    for vote in [
+        *(vote for item in report.get("agenda_items") or [] for vote in derive.item_votes(item)),
+        *(report.get("sitting_votes") or []),
+        *(vote for key in ("roll_call_vote_candidates", "matched_roll_call_votes", "sitting_votes")
+          for vote in records.get(key) or []),
+    ]:
+        text = " ".join(str(vote.get(key) or "") for key in ("topic", "title", "description"))
+        if not _WAHLPERIODE_TWICE_RE.search(text):
+            continue
+        meant = _listed_numbers(text)
+        held = vote.get("document_numbers") or []
+        numbers = sorted(set(held) - (set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)) - meant) | meant)
+        if numbers != held:
+            yield vote, numbers
+
+
+def holds_misread_numbers(report: dict[str, Any]) -> bool:
+    """Whether ``correct_listed_numbers`` would change ``report``."""
+    return any(True for _ in _misread_votes(report))
+
+
+def correct_listed_numbers(report: dict[str, Any]) -> None:
+    """Give every vote of a cached report the numbers its text means (``_misread_votes``)."""
+    for vote, numbers in _misread_votes(report):
+        vote["document_numbers"] = numbers
+
+
 def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     blocks = re.split(r'(?=<div class="col-xs-12 bt-slide">)', html_text)
@@ -5428,7 +5502,7 @@ def parse_roll_call_list_page(html_text: str) -> list[dict[str, Any]]:
         heading = strip_tags(heading_matches[-1]) if heading_matches else ""
         if topic and heading.startswith(topic):
             heading = clean_text(heading[len(topic) :])
-        document_numbers = sorted(set(derive.VOTE_DOCUMENT_NUMBER_RE.findall(strip_tags(block))))
+        document_numbers = sorted(_listed_numbers(strip_tags(block)))
         vote_id = vote_id_match.group(1)
         entries.append(
             {

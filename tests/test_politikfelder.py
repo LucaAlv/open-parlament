@@ -925,7 +925,7 @@ class CacheFileTests(unittest.TestCase):
 
 
 class FakeClient:
-    """An ApiClient stand-in that answers ``/vorgang`` from a dict and records the calls."""
+    """An ApiClient stand-in that answers ``/vorgang`` and a number's positions from a dict and records the calls."""
 
     def __init__(
         self, records: dict[str, dict[str, Any]], numbers: dict[str, list[str]] | None = None, fail: bool = False,
@@ -943,12 +943,94 @@ class FakeClient:
             raise dip.DipError("boom")
         if "f.id" in params:
             return [{"id": i, **self.records[i]} for i in params["f.id"] if i in self.records]
+        if path == "/vorgangsposition":
+            return [{"id": f"position of {i}", "vorgang_id": i} for i in self.numbers.get(params["f.dokumentnummer"], [])]
         return [{"id": i, **self.records[i]} for i in self.numbers.get(params["f.dokumentnummer"], [])]
 
 
 def raw(*sachgebiete: str) -> dict[str, Any]:
     return {"sachgebiet": list(sachgebiete), "abstract": "A", "vorgangstyp": "Antrag", "aktualisiert": "2026-01-01",
             "deskriptor": [{"name": "Wolf", "typ": "Sachbegriffe"}, {"name": "Bund", "typ": "Geografisch"}]}
+
+
+class MatchingClient:
+    """Answers as DIP matched on 2026-12-24: a filter on ``/vorgang`` is met by any
+    document of the Vorgang, each filter by a different one if need be, while a
+    ``/vorgangsposition`` has one document that must meet them all."""
+
+    def __init__(self, documents: dict[str, list[tuple[str, str, str]]]):
+        self.documents = documents  # Vorgang id -> (dokumentart, herausgeber, dokumentnummer) of each position
+        self.calls: list[str] = []
+
+    def list_all(self, path: str, params: dict[str, Any] | None = None, **_: Any) -> list[dict[str, Any]]:
+        self.calls.append(path)
+        params = params or {}
+        art, number = params.get("f.dokumentart"), params.get("f.dokumentnummer")
+        if path == "/vorgangsposition":
+            return [
+                {"id": f"{vorgang}-{n}", "vorgang_id": vorgang,
+                 "fundstelle": {"dokumentart": a, "herausgeber": h, "dokumentnummer": d}}
+                for vorgang, papers in self.documents.items() for n, (a, h, d) in enumerate(papers)
+                if art in (None, a) and number in (None, d)
+            ]
+        return [
+            {"id": vorgang, **raw("Recht")} for vorgang, papers in self.documents.items()
+            if vorgang in params.get("f.id", [vorgang])
+            and (art is None or any(a == art for a, _h, _d in papers))
+            and (number is None or any(d == number for _a, _h, d in papers))
+        ]
+
+
+class ResolveNumberTests(unittest.TestCase):
+    # Value: protects=a Drucksache number names only the Vorgänge of that Bundestag Drucksache, not those of the sitting or the Bundesrat Drucksache with the same number; fails_when=the lookup asks /vorgang by number, with or without f.dokumentart, so 18/180 gets the 70 Vorgänge of sitting 18/180 and their Politikfelder; why_new=every fake answered a number from a dict of its own, so none could match a Plenarprotokoll; seam=dip.resolve_dokumentnummer
+    def test_a_number_shared_with_a_sitting_names_only_the_drucksache(self) -> None:
+        client = MatchingClient({
+            "own": [("Drucksache", "BT", "18/180"), ("Plenarprotokoll", "BT", "18/5")],
+            "debated in the sitting": [("Drucksache", "BT", "18/8800"), ("Plenarprotokoll", "BT", "18/180")],
+            "of the Bundesrat": [("Drucksache", "BR", "18/180")],
+            "own, high": [("Drucksache", "BT", "17/253")],
+            "debated in the last sitting": [("Plenarprotokoll", "BT", "17/253")],
+        })
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "18/180")], ["own"])
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "17/253")], ["own, high"])
+
+    # Value: protects=a new Drucksache, numbered above any sitting, costs one request, so an update stays inside what DIP answers; fails_when=every number is looked up through its positions; why_new=the positions request is new; seam=dip.resolve_dokumentnummer
+    def test_only_a_number_a_sitting_can_have_costs_a_second_request(self) -> None:
+        client = MatchingClient({"a": [("Drucksache", "BT", "21/9001")], "b": [("Drucksache", "BT", "21/9")]})
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "21/9001")], ["a"])
+        self.assertEqual(client.calls, ["/vorgang"])
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "21/9")], ["b"])
+        self.assertEqual(client.calls, ["/vorgang", "/vorgangsposition", "/vorgang"])
+        self.assertEqual(dip.resolve_dokumentnummer(client, "21/10"), [])
+        # Without a position there is no id to ask for, and an empty f.id would ask for every Vorgang.
+        self.assertEqual(client.calls[3:], ["/vorgangsposition"])
+
+    # Value: protects=a positions answer cut off or without a usable vorgang_id leaves the number to be asked again, and no position is cached as a Vorgang; fails_when=the error hands the positions on as documents, which the caller caches by id; why_new=the positions request is new; seam=dip.resolve_dokumentnummer
+    def test_an_unusable_positions_answer_hands_on_no_documents(self) -> None:
+        position = {"id": "p1", "vorgang_id": "a"}
+        for answer in (
+            {"return_value": [position, {"id": "p2"}]},
+            {"return_value": [position, {"id": "p2", "vorgang_id": " "}]},
+            {"side_effect": dip.DipShapeError("cut off", [position])},
+        ):
+            with self.subTest(answer), self.assertRaises(dip.DipShapeError) as raised:
+                dip.resolve_dokumentnummer(mock.Mock(list_all=mock.Mock(**answer)), "21/9")
+            self.assertEqual(raised.exception.documents, [])
+
+    # Value: protects=a number whose positions name a Vorgang DIP then does not return is asked again, not cached without it; fails_when=the records that came are taken as the whole answer; why_new=the records are fetched by id only since the positions request; seam=dip.resolve_dokumentnummer
+    def test_a_vorgang_missing_from_the_answer_leaves_the_number_incomplete(self) -> None:
+        client = FakeClient({"a": raw("Recht")}, {"21/9": ["a", "gone"]})
+        with self.assertRaises(dip.DipShapeError) as raised:
+            dip.resolve_dokumentnummer(client, "21/9")
+        self.assertEqual([d["id"] for d in raised.exception.documents], ["a"])
+
+    # Value: protects=a paced lookup of a shared number pauses before its second request and paces the pages of both, so it stays under DIP's bot-challenge rate; fails_when=the sleep between the requests or page_pause on either is dropped; why_new=the second request is new and every caller test sets the pause to 0; seam=dip.time.sleep patched
+    def test_a_paced_lookup_pauses_before_its_second_request(self) -> None:
+        client = mock.Mock(list_all=mock.Mock(side_effect=[[{"id": "p", "vorgang_id": "a"}], [{"id": "a"}]]))
+        with mock.patch.object(dip.time, "sleep") as sleep:
+            dip.resolve_dokumentnummer(client, "21/9", page_pause=0.5)
+        self.assertEqual(sleep.call_args_list, [mock.call(0.5)])
+        self.assertEqual([call.kwargs for call in client.list_all.call_args_list], [{"page_pause": 0.5}] * 2)
 
 
 class FetchTests(unittest.TestCase):
@@ -959,10 +1041,10 @@ class FetchTests(unittest.TestCase):
                     "protocol": {"dokumentnummer": "21/5"},
                     "agenda_items": [
                         item(1, positions=(position("a"), position("b"))),
-                        item(2, heading="Beratung", numbers=("21/7",)),
+                        item(2, heading="Beratung", numbers=("21/7007",)),
                         item(3, heading="Fragestunde"),
                     ],
-                    "sitting_votes": [{"id": "s", "document_numbers": ["21/8"]}],
+                    "sitting_votes": [{"id": "s", "document_numbers": ["21/8008"]}],
                 }
             }
         ]
@@ -978,16 +1060,16 @@ class FetchTests(unittest.TestCase):
     def test_only_missing_vorgaenge_and_numbers_are_fetched_and_the_cache_is_saved(self) -> None:
         client = FakeClient(
             {"a": raw("Gesundheit"), "b": raw("Recht"), "c": raw("Kultur"), "d": raw("Energie")},
-            {"21/7": ["c"], "21/8": ["d"]},
+            {"21/7007": ["c"], "21/8008": ["d"]},
         )
         cache = cache_of({"a": dip.vorgang_cache_record(raw("Gesundheit"))})
         stats, saved, _ = self.run_refresh(client, cache)
         id_calls = [params["f.id"] for path, params in client.calls if "f.id" in params]
         self.assertEqual(id_calls, [["b"]])  # a was complete, so it stays cached
         number_calls = [params["f.dokumentnummer"] for _, params in client.calls if "f.dokumentnummer" in params]
-        self.assertEqual(number_calls, ["21/7", "21/8"])  # the Fragestunde names none
+        self.assertEqual(number_calls, ["21/7007", "21/8008"])  # the Fragestunde names none
         self.assertEqual(stats["nummern"], 2)
-        self.assertEqual(saved["dokumentnummern"], {"21/7": ["c"], "21/8": ["d"]})
+        self.assertEqual(saved["dokumentnummern"], {"21/7007": ["c"], "21/8008": ["d"]})
         self.assertEqual(saved["vorgaenge"]["c"]["sachgebiet"], ["Kultur"])
         self.assertEqual(saved["vorgaenge"]["c"]["deskriptor_sachbegriffe"], ["Wolf"])
         self.assertEqual(saved["vorgaenge"]["c"]["abstract"], "A")
@@ -998,7 +1080,7 @@ class FetchTests(unittest.TestCase):
                   "aktualisiert": "2025-01-01", "sachgebiet": [], "deskriptor_sachbegriffe": ["Alt"]}
         cache = cache_of(
             {"a": dict(cached), "b": dict(cached)} | {n: dip.vorgang_cache_record(raw("Recht")) for n in "cd"},
-            {"21/7": ["c"], "21/8": ["d"]},
+            {"21/7007": ["c"], "21/8008": ["d"]},
         )
         answer_a = {"sachgebiet": ["Gesundheit"], "aktualisiert": "2026-02-02",
                     "deskriptor": [{"name": "Neu", "typ": "Sachbegriffe"}]}  # no titel, abstract or vorgangstyp
@@ -1019,7 +1101,7 @@ class FetchTests(unittest.TestCase):
     def test_a_refetch_stores_a_none_for_a_key_the_old_record_lacks_and_an_uncached_id_whole(self) -> None:
         cache = cache_of(
             {"a": {"sachgebiet": [], "deskriptor_sachbegriffe": []}, "c": dip.vorgang_cache_record(raw("Recht"))},
-            {"21/7": ["a", "c", "e"]},
+            {"21/7007": ["a", "c", "e"]},
         )
         client = FakeClient({"a": {"sachgebiet": ["Gesundheit"]}, "e": raw("Recht")})
         _, saved, _ = self.run_refresh(client, cache)
@@ -1033,7 +1115,7 @@ class FetchTests(unittest.TestCase):
         records = {"a": raw("Gesundheit"), "b": raw("Recht")}
         cache = cache_of(
             {n: dip.vorgang_cache_record(raw("Recht")) for n in "bcd"} | {"a": dip.vorgang_cache_record(raw())},
-            {"21/7": ["c"], "21/8": ["d"]},
+            {"21/7007": ["c"], "21/8008": ["d"]},
         )
         client = FakeClient(records)
         self.run_refresh(client, cache)
@@ -1102,10 +1184,10 @@ class FetchTests(unittest.TestCase):
 
     # Value: protects=when the Vorgang pass shows the API is down, the Drucksache-number lookups are not even tried; fails_when=the `if not down` guard is dropped, so a dead API or a bot challenge gets one more call per number at 0.5 s pacing after the breaker already tripped; why_new=the breaker test's id pass names no Drucksache number, so it cannot tell; seam=none
     def test_an_outage_on_the_id_pass_skips_the_number_lookups(self) -> None:
-        many = [item(i, positions=(position(f"v{i}"),)) for i in range(1, 7)] + [item(7, numbers=("21/7",))]
+        many = [item(i, positions=(position(f"v{i}"),)) for i in range(1, 7)] + [item(7, numbers=("21/7007",))]
         self.entries = [{"report": {"protocol": {"dokumentnummer": "21/5"}, "agenda_items": many}}]
         self.enterContext(mock.patch.object(dip, "VORGANG_BATCH", 1))
-        client = FakeClient({}, {"21/7": ["x"]}, fail=True)
+        client = FakeClient({}, {"21/7007": ["x"]}, fail=True)
         stats, _saved, _err = self.run_refresh(client, pf.empty_cache())
         self.assertEqual([p for _, p in client.calls if "f.dokumentnummer" in p], [])
         self.assertEqual((stats["nummern"], stats["nummern_failed"]), (0, 0))
@@ -1156,9 +1238,9 @@ class FetchTests(unittest.TestCase):
     # Value: protects=an online build does not ask DIP again for the Vorgänge of a number that names more than MAX_NUMBER_FANOUT, which neither a tag nor a vote's prose reads; fails_when=fetch_targets walks every resolved number, so the 295 lists of oral questions and petitions add 139 batches to each update, DIP goes silent and the new sitting's numbers are never looked up; why_new=printed Drucksachen brought those lists in; seam=none
     def test_fetch_targets_leaves_the_vorgaenge_of_a_wide_number_alone(self) -> None:
         wide = [f"w{i}" for i in range(pf.MAX_NUMBER_FANOUT + 1)]
-        report = {"protocol": {"dokumentnummer": "21/5"}, "sitting_votes": [{"id": "s", "document_numbers": ["21/7", "21/8"]}],
-                  "agenda_items": [item(1, numbers=("21/7", "21/8"))]}
-        cache = cache_of({v: vorgang() for v in wide}, {"21/7": wide, "21/8": wide[1:]})
+        report = {"protocol": {"dokumentnummer": "21/5"}, "sitting_votes": [{"id": "s", "document_numbers": ["21/7007", "21/8008"]}],
+                  "agenda_items": [item(1, numbers=("21/7007", "21/8008"))]}
+        cache = cache_of({v: vorgang() for v in wide}, {"21/7007": wide, "21/8008": wide[1:]})
         self.assertEqual(pf.fetch_targets([report], cache), (wide[1:], []))
 
     # Value: protects=a paced caller's list_all pauses before every page after the first, so one lookup (two requests) stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a lookup is two requests; seam=none
@@ -1175,14 +1257,14 @@ class FetchTests(unittest.TestCase):
             dip.vorgang_cache_record({"id": "x", "sachgebiet": "Gesundheit"})
         self.assertEqual(dip.vorgang_cache_record({"sachgebiet": None, "deskriptor": "x"})["sachgebiet"], [])
         bad = {"sachgebiet": "Gesundheit", "abstract": "A"}
-        client = FakeClient({"a": bad, "b": bad, "c": raw("Verkehr")}, {"21/7": ["b"]})
+        client = FakeClient({"a": bad, "b": bad, "c": raw("Verkehr")}, {"21/7007": ["b"]})
         self.entries = [{"report": {"protocol": {"dokumentnummer": "21/5"}, "agenda_items": [
-            item(1, positions=(position("a"),)), item(2, numbers=("21/7",)), item(3, positions=(position("c"),)),
+            item(1, positions=(position("a"),)), item(2, numbers=("21/7007",)), item(3, positions=(position("c"),)),
         ]}}]
         self.enterContext(mock.patch.object(dip, "VORGANG_BATCH", 1))
         stats, saved, err = self.run_refresh(client, pf.empty_cache())
         self.assertEqual(sorted(saved["vorgaenge"]), ["c"])
-        self.assertEqual(saved["dokumentnummern"]["21/7"], ["b"])
+        self.assertEqual(saved["dokumentnummern"]["21/7007"], ["b"])
         self.assertEqual((stats["vorgaenge_failed"], stats["nummern_failed"], stats["shape_errors"]), (1, 0, 2))
         self.assertIn("b", pf.fetch_targets([self.entries[0]["report"]], saved)[0])
         self.assertIn("unexpected sachgebiet", err)
@@ -1215,12 +1297,12 @@ class FetchTests(unittest.TestCase):
         ids = [str(i) for i in range(101)]
         self.entries = [{"report": {"agenda_items": [
             item(i, positions=(position(key),)) for i, key in enumerate(ids, 1)
-        ] + [item(102, numbers=("21/7",))]}}]
-        client = FakeClient({key: raw("Recht") for key in ids} | {"0": {"sachgebiet": False}}, {"21/7": ["1", "0"]})
+        ] + [item(102, numbers=("21/7007",))]}}]
+        client = FakeClient({key: raw("Recht") for key in ids} | {"0": {"sachgebiet": False}}, {"21/7007": ["1", "0"]})
         stats, saved, err = self.run_refresh(client, pf.empty_cache())
         self.assertEqual(len(saved["vorgaenge"]), 100)
         self.assertEqual((stats["vorgaenge"], stats["vorgaenge_failed"], stats["shape_errors"]), (100, 1, 2))
-        self.assertEqual(saved["dokumentnummern"], {"21/7": ["1", "0"]})
+        self.assertEqual(saved["dokumentnummern"], {"21/7007": ["1", "0"]})
         self.assertEqual(pf.fetch_targets([self.entries[0]["report"]], saved), (["0"], []))
         self.assertIn("Vorgang validation", err)
 
@@ -1270,13 +1352,13 @@ class FetchTests(unittest.TestCase):
                 with mock.patch.object(dip.ApiClient, "get_json", side_effect=pages), contextlib.redirect_stderr(io.StringIO()):
                     records = dip.fetch_vorgaenge(client, [str(i) for i in range(100)])
                 self.assertEqual(set(records), {str(i) for i in range(99)})
-                self.entries = [{"report": {"agenda_items": [item(1, numbers=("21/7",))]}}]
+                self.entries = [{"report": {"agenda_items": [item(1, numbers=("21/7007",))]}}]
                 with mock.patch.object(dip.ApiClient, "get_json", side_effect=pages):
                     stats, saved, _ = self.run_refresh(client, pf.empty_cache())
                 self.assertEqual(len(saved["vorgaenge"]), 99)
                 self.assertEqual(saved["dokumentnummern"], {})
                 self.assertEqual(stats["nummern_failed"], 1)
-                self.assertEqual(pf.fetch_targets([self.entries[0]["report"]], saved)[1], ["21/7"])
+                self.assertEqual(pf.fetch_targets([self.entries[0]["report"]], saved)[1], ["21/7007"])
 
     # Value: protects=integer DIP IDs are normalized to string cache keys while malformed IDs remain retryable; fails_when=vorgang_id rejects integers or the caller stores them under a non-string key; why_new=the existing case covers only string IDs and malformed values; seam=none; no_claim=live DIP ID types (fixture response)
     def test_unusable_ids_keep_good_records_and_leave_membership_retryable(self) -> None:
@@ -1286,7 +1368,7 @@ class FetchTests(unittest.TestCase):
                 stats, saved, _ = self.run_refresh(client, pf.empty_cache())
                 self.assertEqual(set(saved["vorgaenge"]), {"a"})
                 self.assertEqual(saved["dokumentnummern"], {})
-                self.assertEqual(pf.fetch_targets([self.entries[0]["report"]], saved), (["b"], ["21/7", "21/8"]))
+                self.assertEqual(pf.fetch_targets([self.entries[0]["report"]], saved), (["b"], ["21/7007", "21/8008"]))
         client.list_all.return_value = [{"id": "a", **raw("Recht")}, {}]
         _, saved, _ = self.run_refresh(client, pf.empty_cache())
         self.assertEqual(set(saved["vorgaenge"]), {"a"})
@@ -1323,7 +1405,7 @@ class FetchTests(unittest.TestCase):
         reports = [self.entries[0]["report"]]
         cache = cache_of(
             {"a": vorgang("Recht"), "b": vorgang("Recht"), "c": vorgang("Kultur"), "d": vorgang("Energie")},
-            {"21/7": ["c"], "21/8": ["d"]},
+            {"21/7007": ["c"], "21/8008": ["d"]},
         )
         self.assertEqual(pf.fetch_targets(reports, cache), ([], []))
 
