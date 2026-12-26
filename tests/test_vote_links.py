@@ -111,12 +111,14 @@ class ItemPositionsTests(unittest.TestCase):
             placed(5, "Tagesordnungspunkt III", "20411C-20429D", heading="Dritte Beratung des Entwurfs eines Gesetzes … (Haushaltsgesetz 2017)", printed=["18/9200", "18/9825"],
                    dip=[("160321", "20411A-20411B", "2. Beratung (Gesetzentwurf)", "", "18/9200, 18/9825")])),
             [["160321"], []])
-        self.assertEqual(places(  # 21/25: the third reading stands as part c) of a joint heading
+        # 21/25: the third reading stands as part c) of a joint heading, and the item that opens the week names the law too. The nearest wins.
+        self.assertEqual(places(
+            placed(1, "Tagesordnungspunkt I", None, heading="a) Zweite Beratung des Entwurfs … (Haushaltsgesetz 2025 HG 2025)", printed=["21/500", "21/501"]),
             placed(6, "Tagesordnungspunkt I", None, heading="hier: Einzelplan 32 Bundesschuld hier: Haushaltsgesetz 2025", printed=["21/1061"]),
             placed(7, "Tagesordnungspunkt II", "2658C-2677B", printed=["21/500"],
                    heading="a) Zweite und dritte Beratung des Haushaltsbegleitgesetzes 2025 c) Dritte Beratung des Entwurfs … (Haushaltsgesetz 2025 HG 2025)",
                    dip=[("676729", "2657D-2658A", "2. Beratung (Gesetzentwurf)", "", "21/500, 21/1061")])),
-            [["676729"], []])
+            [[], ["676729"], []])
         # 19/121: the paper of the report on the court case is printed by TOP 32 alone.
         self.assertEqual(places(
             placed(7, "Tagesordnungspunkt 32", None, printed=["19/14383"]),

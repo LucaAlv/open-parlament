@@ -311,6 +311,26 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         self.assertEqual([[doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]] for item in report["agenda_items"]], [["18/477"], []])
         self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["held"])
 
+    # Value: protects=a replay matches the DIP records again for an item whose opening line ended the Rede before it (18/33 TOP 24 gains
+    #   position 125116 and six Drucksachen); fails_when=restore_cut_headings restores that line without naming the item; why_new=the
+    #   replay above only reads <sitzungsbeginn>; seam=reparse; no_claim=an online build, which matches every item anyway
+    def test_a_replay_matches_again_when_the_opening_line_ended_the_rede_before(self):
+        parsed = dip.parse_protocol_xml(cut_protocol(
+            "", ("Tagesordnungspunkt 6", REDE.format(inner=p("J", "Ich rufe die Tagesordnungspunkte 24 a bis 24 d auf:")
+                 + p("T_ZP_NaS", "24 a) Erste Beratung des Gesetzes zum Luftverkehrsabkommen mit Georgien"))),
+            ("Tagesordnungspunkt 24", p("T_NaS", "b) Stadtentwicklungsbericht") + REDE.replace("0100", "0200").format(inner=""))))
+        for top, page in zip(parsed["agenda_items"], (2700, 2720)):
+            top["page_range"] = {end: {"page": page, "quadrant": "C"} for end in ("start", "end")}
+        report = split_sections.report_of(parsed, [
+            split_sections.position("georgia", "Gesetz zum Luftverkehrsabkommen mit Georgien", 2720, 2720),
+            split_sections.position("city", "Stadtentwicklungsbericht", 2720, 2720)])
+        cached = report["agenda_items"][1]
+        self.assertIn("Georgien", cached["heading"])
+        cached.update(heading="b) Stadtentwicklungsbericht", heading_paragraphs=[])
+        report["protocol"]["reviewed_digest"] = parsed.get("reviewed_digest")
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual([[position["id"] for position in item["api"]["positions"]] for item in report["agenda_items"]], [[], ["georgia", "city"]])
+
 
 class HeadingInsideTheFirstRedeTests(unittest.TestCase):
     """19/1, 19/9 and 19/19 file the heading lines of five TOPs inside the TOP's first <rede>."""
