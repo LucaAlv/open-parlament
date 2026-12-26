@@ -180,10 +180,12 @@ def attention_runtime_script() -> str:
 
       const setCurrent = (id) => {
         if (id === current) return;
-        if (current) {
-          const previous = rows.get(current);
-          if (previous) previous.removeAttribute("aria-current");
+        const previous = current ? rows.get(current) : null;
+        if (id && previous && previous === rows.get(id)) {
+          current = id; // the next card of a resumed item: its row stays marked
+          return;
         }
+        if (previous) previous.removeAttribute("aria-current");
         current = id;
         if (!id) return;
         const row = rows.get(id);

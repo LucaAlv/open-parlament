@@ -362,6 +362,15 @@ class AttentionRankingTests(unittest.TestCase):
                                 "2 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
                                 "4 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen."])
 
+    # Value: protects=the button that opens the ranking says how many rows there are; fails_when=it counts the parts of a resumed item, or a list
+    #   of few items collapses because one has many parts; seam=dossier.page
+    def test_the_ranking_button_counts_items_not_parts(self) -> None:
+        parts = [{**self._item(i, 1), "top_id": "TOP 1", "heading": "Rente"} for i in (1, 2, 3)]
+        preview = dossier_page.ATTENTION_PREVIEW_ROWS
+        self.assertNotIn('<button class="attention-toggle"', self._aside(self._render([*parts, *(self._item(i, 1) for i in range(4, preview + 3))])))
+        over = self._aside(self._render([*parts, *(self._item(i, 1) for i in range(4, preview + 4))]))
+        self.assertIn(f">Alle {preview + 1} Tagesordnungspunkte anzeigen</button>", over)
+
     def test_row_titles_show_topic_and_keep_full_heading_in_tooltip(self) -> None:
         topic = (
             'zur "Sicherung & Zukunft" <Thema> mit einem sehr langen ergänzenden Abschnitt, '
@@ -1335,6 +1344,8 @@ class CurrentTopHighlightTests(unittest.TestCase):
         script = dossier_page.attention_runtime_script()
         body = script.split("const setCurrent = (id) => {", 1)[1]
         self.assertLess(body.index("if (id === current) return;"), body.index('removeAttribute("aria-current")'))
+        # Nor does the next part of the same item move the list the reader has scrolled.
+        self.assertLess(body.index("if (id && previous && previous === rows.get(id)) {"), body.index('removeAttribute("aria-current")'))
 
     def test_intersections_update_the_visible_set_before_picking(self) -> None:
         script = dossier_page.attention_runtime_script()

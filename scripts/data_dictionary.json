@@ -142,7 +142,7 @@
       }
     },
     "agenda_items": {
-      "meaning": "Tagesordnungspunkte eines Plenarprotokolls.",
+      "meaning": "Tagesordnungspunkte eines Plenarprotokolls; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt.",
       "columns": {
         "id": {
           "meaning": "Projektkennung dieses Tagesordnungspunkts.",
