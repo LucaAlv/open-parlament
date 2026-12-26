@@ -7,7 +7,7 @@ The bug classes `/gstack-ship` kept finding between v0.6 and v0.26 after earlier
 - **Build session:** when you finish a change, before handing it to `/gstack-ship`.
 - **`/land`:** its fresh-eyes subagent answers the diff classes, and `/land` itself runs the checks no diff review replaces that the diff can reach.
 - **`mattpocock-skills:code-review`:** run it as a third sub-agent beside Standards and Spec. Paste this file into its prompt and let it report class by class, without the 400-word cap.
-- **Start of `/gstack-ship`:** if the "Checks no diff review replaces" or the "Independent review" below have no result for this branch yet, run them before ship's own steps.
+- **Start of `/gstack-ship`:** if the "Checks no diff review replaces" or the "Independent review" below have no result that covers this branch's tip, run them before ship's own steps.
 - **`/review`:** apply every class to the branch's diff.
 - **Fix commits:** apply only class 13 to a commit that fixes a review finding.
 
@@ -15,7 +15,7 @@ Done means every class below is either answered for this diff, with the file and
 
 `tests/test_code_rules.py` enforces parts of classes 1 and 5, and the import layers, on every test run. A class it covers is answered by a green run for those parts. Review a diff that changes the file's `SQLITE_OPENERS`, `GROUPS`, `LAYERS` or `KNOWN_CYCLES`, or adds to `tests/code_rules_baseline.json`, as an architecture change: check each new `nullable_comparisons` reason against the code. The `or_zero` baseline only shrinks.
 
-**Small diffs** have under 200 changed lines, counted without the bookkeeping files: `git diff --shortstat origin/main...HEAD -- . ':!VERSION' ':!CHANGELOG.md' ':!TODOS.md'`. They answer only the classes whose trigger the diff hits, with no list of untouched ones, and need no Codex pass. A diff that changes only documentation answers class 11 alone. Ship's small-fix runs have logged no findings, so the full pass there costs more than it finds.
+**Small diffs** have under 200 changed lines, counted without the bookkeeping files. Commit everything that will ship, then run `git diff --shortstat origin/main...HEAD -- . ':!VERSION' ':!CHANGELOG.md' ':!TODOS.md'`; a branch stacked on another one names that branch in place of `main`, here and in the Codex pass. Small diffs answer only the classes whose trigger the diff hits, with no list of untouched ones, and need no Codex pass. A diff that changes only documentation answers class 11 alone. Ship's small-fix runs have logged no findings, so the full pass there costs more than it finds.
 
 ## Diff classes
 
@@ -50,11 +50,11 @@ Done means every class below is either answered for this diff, with the file and
 A diff of 200 changed lines or more, counted as for "Small diffs" above, gets two reviews before `/gstack-ship` (owner's decision, 2026-12-26). Run each once, on the tip you hand to ship:
 
 1. The built-in `code-review` skill at `high`.
-2. One Codex pass: `git fetch origin`, then `codex review --base origin/main`, in the background. If Codex cannot run, name the missing pass in the landing note or the PR body.
+2. One Codex pass: `git fetch origin`, then `codex review --base origin/main` in the background, with its output in a file: it prints its whole run, and the findings stand at the end. If Codex cannot run, name the missing pass in the landing note or the PR body.
 
-`/land` runs both in its review step. A branch that skipped `/land` gets both before ship's own steps. Put the result of each in the landing note or the PR body, so the next session sees that they ran.
+`/land` runs both in its review step. A branch that skipped `/land` gets both before ship's own steps. Put the result of each, with the commit it read, in the landing note or the PR body. Commits after that one are covered if they fix review findings, merge the base, or touch the bookkeeping files alone; after any other commit, run both again.
 
-They have to run here because `/gstack-ship` starts no reviewer of its own: since gstack 1.115 a change that a revert can undo gets tests, a scan for loosened checks, and CI. The Codex pass is the one that pays most: in this repo's gstack review logs up to 2026-12-26, the second model raised about two thirds of the critical findings (62 of 95, by the reviewers' own severities).
+They have to run here because, since gstack 1.115, `/gstack-ship` gives a change that a revert can undo only tests, a scan for loosened checks, and CI. For harm a revert cannot undo it still asks for a second look on the open PR; that comes on top of these two. The Codex pass is the one that pays most: in this repo's gstack review logs up to 2026-12-26, the second model raised about two thirds of the critical findings (62 of 95, by the reviewers' own severities).
 
 ## Checks no diff review replaces
 
