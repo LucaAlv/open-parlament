@@ -289,9 +289,9 @@ def _require_review_date(reviewed: str, entry: str) -> None:
 
 
 def _validate_dip_successors(entries: list[Any], text: Any) -> dict[str, str]:
-    """A re-issued DIP person record names its successor: both ids in the
-    canonical form, no self-successor, no duplicate, no chain (so no cycle).
-    Returns the map old id -> successor."""
+    """A second DIP person record names its successor, the record that speaks for
+    the person: both ids in the canonical form, no self-successor, no duplicate, no
+    chain (so no cycle). Returns the map superseded id -> successor."""
     successor_of: dict[str, str] = {}
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or set(entry) != _SUCCESSOR_FIELDS:
@@ -357,8 +357,9 @@ def same_person() -> Mapping[str, str]:
 
 
 def dip_successors() -> Mapping[str, str]:
-    """Re-issued DIP person records (scripts/person_corrections.json): old id ->
-    the record DIP now keeps for the same person. Built once per corrections file."""
+    """Second DIP person records (scripts/person_corrections.json): superseded id ->
+    the record that speaks for the same person, which for an MdB is the roster's,
+    even when DIP issued the office record later. Built once per corrections file."""
     return corrections()["successor_of"]
 
 
@@ -369,8 +370,8 @@ def current_dip_person_id(value: Any) -> str | None:
 
 
 def superseded_dip_person(evidence: dict[str, Any]) -> bool:
-    """Whether a record's DIP id is a re-issued record's old id: its successor
-    speaks for the person, so the old record grants no page and joins no one."""
+    """Whether another DIP record of the same person, its successor, speaks for the
+    person, so this one grants no page and joins no one."""
     return canonical_dip_person_id(evidence.get("dip_person_id")) in dip_successors()
 
 
@@ -1256,7 +1257,7 @@ def mandate_owners(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
 
 @dataclass(frozen=True)
 class Mandates:
-    """The MdB-Stammdaten as the last pass of ``match_rows`` reads them: each MdB
+    """The MdB-Stammdaten as pass 4 of ``match_rows`` reads them: each MdB
     id's names and the days its Mandate cover (first day, and the first day no
     longer covered or None while open), the MdB ids by the last part of a surname,
     and the day of the file's Stand."""
@@ -1400,10 +1401,50 @@ def _stammdaten_groups(components: Mapping[str, list[dict[str, Any]]], mandates:
                            for name in printed_names(row)})
 
 
-def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Mandates | None = None) -> tuple[dict, dict]:
+def _dip_activity_groups(
+    components: dict[str, list[dict[str, Any]]], stale: list[dict[str, Any]],
+) -> tuple[list[list[str]], list[str]]:
+    """The components that DIP's activities show to be one person, and the names of
+    the speakers they contradict (``match_rows``, pass 5).
+
+    A person has one DIP id. Where a speaker's activities name another one than its
+    component, a second activity or the ``stale`` roster record that would join it
+    holds, or where one DIP id leads to components that cannot be one person, nobody
+    under these ids joins."""
+    former: dict[str, set[str]] = {}
+    root_of = {row["id"]: root for root, members in components.items() for row in members}
+    for row, members in _stale_roster_partners(stale, components) if stale else ():
+        former.setdefault(root_of[members[0]["id"]], set()).update(_merge_external_ids([row])["dip"])
+    roots_of: dict[str, set[str]] = {}
+    named: set[str] = set()
+    contradicted: set[str] = set()
+    for root, members in components.items():
+        activities = _dip_activity_persons(members)
+        dip_ids = activities | _merge_external_ids(members)["dip"]
+        named |= activities
+        for dip_id in dip_ids:
+            roots_of.setdefault(dip_id, set()).add(root)
+        if activities and len(dip_ids | former.get(root, set())) > 1:
+            contradicted |= dip_ids | former.get(root, set())
+    contradicted |= {dip_id for dip_id in named if not _one_person([components[root] for root in roots_of[dip_id]])}
+    return ([sorted(roots_of[dip_id]) for dip_id in sorted(named - contradicted)],
+            sorted({row["display_name"] for members in components.values() for row in members
+                    if _dip_activity_persons([row]) & contradicted}))
+
+
+def _dip_activity_persons(rows: Iterable[dict[str, Any]]) -> set[str]:
+    """The DIP persons whose activities name one of these speakers, by current id."""
+    return {current_dip_person_id(value) for row in rows for value in row.get("dip_activity_ids", ())}
+
+
+def match_rows(
+    rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Mandates | None = None, stale: list[dict[str, Any]] | None = None,
+) -> tuple[dict, dict]:
     """Group rows into persons. ``guesses=False`` stops after the passes that rest
     on a shared Personenkennung; the name-based passes only ever propose. Without
-    ``mandates`` the pass that reads the MdB-Stammdaten does nothing."""
+    ``mandates`` the pass that reads the MdB-Stammdaten does nothing. ``stale``
+    records join nobody here, but a roster record among them can keep DIP's
+    activities from joining its person to another DIP record."""
     # Union-find: link rows that share any external id into one person.
     parent = {row["id"]: row["id"] for row in rows}
     totals = {"ext_id": 0, "same_identity": 0, "corroborated_name": 0, "dip_activity": 0, "unique_name": 0, "stammdaten_name": 0, "buckets_split_namesakes": 0, "buckets_split_3plus": 0,
@@ -1488,31 +1529,6 @@ def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Ma
         # Any printed name in common corroborates: a record may be printed under several.
         if _names(row) & _names(by_id[other]) and not _external_ids_conflict(strong_ids(find(row["id"])), strong_ids(find(other))):
             union(row["id"], other, "corroborated_name")
-
-    # Pass 1c: the record DIP keeps for a person and the speaker DIP names in its
-    # activities (``note_dip_speakers``). DIP issues many holders of an office a
-    # record that prints no Fraktion, so no name+party bucket reaches it. It is
-    # recomputed like every guess. Where the sittings contradict each other (one
-    # speaker under two DIP persons, one DIP person as two speakers whose ids
-    # contradict), nobody the contradiction touches joins, and the log names them.
-    dip_ids_of: dict[str, set[str]] = {}
-    speakers_of: dict[str, set[str]] = {}
-    for row in rows:
-        for dip_id in {current_dip_person_id(value) for value in row.get("dip_activity_ids", ())}:
-            dip_ids_of.setdefault(find(row["id"]), set()).add(dip_id)
-            speakers_of.setdefault(dip_id, set()).add(row["id"])
-    contradicted = set().union(*(dip_ids for dip_ids in dip_ids_of.values() if len(dip_ids) > 1))
-    joins = {}
-    for dip_id, speakers in speakers_of.items():
-        roots = sorted({find(node) for node in (*speakers, first_for_key.get(f"dip:{dip_id}")) if node})
-        if dip_id not in contradicted and _one_person([members_by_root[root] for root in roots]):
-            joins[dip_id] = roots
-        else:
-            contradicted.add(dip_id)
-    totals["dip_contradicted"] = sorted({by_id[node]["display_name"] for dip_id in contradicted for node in speakers_of[dip_id]})
-    for _, (first, *others) in sorted(joins.items()):
-        for other in others:
-            union(other, first, "dip_activity")
 
     rows_of: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
@@ -1659,12 +1675,23 @@ def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Ma
             for other in others:
                 union(other, first, "stammdaten_name")
 
-    # Group the merged rows back into one bucket per person.
-    components: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        components.setdefault(find(row["id"]), []).append(row)
+    def components() -> dict[str, list[dict[str, Any]]]:
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            grouped.setdefault(find(row["id"]), []).append(row)
+        return grouped
 
-    return components, totals
+    # Pass 5: the record DIP keeps for a person and the speaker DIP names in its
+    # activities (``note_dip_speakers``). DIP issues many holders of an office a
+    # record that prints no Fraktion, so no name+party bucket reaches it. It is
+    # recomputed like every guess. It runs last, so that all that is known of a
+    # person can contradict it: DIP may file an MdB's activities under a new office
+    # record, and the page must not lose the roster record that passes 2 and 4 found.
+    groups, totals["dip_contradicted"] = _dip_activity_groups(components(), stale or [])
+    for first, *others in groups:
+        for other in others:
+            union(other, first, "dip_activity")
+    return components(), totals
 
 def _load_rows(conn: sqlite3.Connection, touched: set[str]) -> list[dict[str, Any]]:
     """Every record's evidence with its current person, its partition and whether
@@ -1787,7 +1814,8 @@ def _guess_merges(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> dict[
     tear a durable merge apart. A group that would join two partitions, or
     persons whose official ids contradict, stays split; otherwise the person
     issued first keeps its key."""
-    components, totals = match_rows([row for row in rows if row["live"]], mandates=load_mandates(conn))
+    components, totals = match_rows([row for row in rows if row["live"]], mandates=load_mandates(conn),
+                                    stale=[row for row in rows if not row["live"]])
     parent: dict[str, str] = {}
 
     def find(person: str) -> str:

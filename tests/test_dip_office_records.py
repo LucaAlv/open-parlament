@@ -148,7 +148,34 @@ class DipOfficeRecordTests(RegistryFixture, unittest.TestCase):
         self.assertEqual({(mp["name"].split(",")[0], tuple(mp["wahlperioden"])) for mp in build.collect_abgeordnete(conn)[0]},
                          {(name, (19, 20)) for name, *_ in TWO_DIP_RECORDS[:5]} | {("Alexander Schweitzer", ())})
 
-    # Value: protects=the build log names the speakers DIP's activities contradict, and says nothing without one; fails_when=a contradiction leaves a person split in silence; why_new=the log line is the only sign that a reviewed entry is needed; seam=none
+    # Value: protects=an MdB keeps the one page with biography and Reden when DIP issues a new office record and files the activities under it; fails_when=the activity joins the speaker before the roster record of its name and Fraktion is considered, live or no longer listed, or nothing names the case; why_new=for each of the five shipped MdB entries the rule alone would have moved all Reden to a page without biography, in silence; seam=none
+    def test_an_unreviewed_office_record_leaves_the_mdbs_page_whole(self):
+        def erika(dip_id, titel):
+            r = sitting("s1", [("1", "Erika Beispiel")], [(dip_id, titel)])
+            r["agenda_items"][0]["xml_speakers"][0]["speaker"]["fraktion"] = "SPD"
+            return r
+
+        def roster(conn):
+            self.up(conn, stable_ids.roster_occurrence_id("500"), "dip:500", "Erika Beispiel, MdB, SPD", dip="500", mdb=True, party="SPD", wahlperiode="[20, 21]")
+
+        office = erika("9000", "Erika Beispiel, Bundesmin., Bundesministerium für Verkehr")
+        for listed_again in (True, False):
+            with self.subTest(listed_again=listed_again):
+                self.builds += 1
+                conn = self.open_store(f"build-{self.builds}.sqlite")
+                registry.begin_build(conn)
+                roster(conn)
+                store.persist_report(conn, erika("500", "Erika Beispiel, MdB, SPD"))
+                registry.reconcile(conn)
+                conn = self.next_build(conn)
+                if listed_again:
+                    roster(conn)
+                store.persist_report(conn, office)
+                totals = registry.reconcile(conn)
+                self.assertEqual(self.grouping(conn), {frozenset({"dip:500", "xml:1"}), frozenset({"dip:9000"})})
+                self.assertEqual(totals["dip_contradicted"], ["Erika Beispiel"])
+
+    # Value: protects=the build log names the speakers DIP's activities contradict, whom another match may still have joined, and says nothing without one; fails_when=a contradiction leaves a person split in silence; why_new=the log line is the only sign that a reviewed entry is needed; seam=none
     def test_the_log_names_the_speakers_dip_contradicts(self):
         def logged(totals):
             log = io.StringIO()
@@ -159,7 +186,7 @@ class DipOfficeRecordTests(RegistryFixture, unittest.TestCase):
         self.build(sitting("s1", [("1", "Florian Hahn")], [HAHN]))
         self.assertEqual(logged(self.totals), "")
         self.build(sitting("s1", [("1", "Florian Hahn")], [HAHN]), sitting("s2", [("2", "Florian Hahn")], [HAHN]))
-        self.assertEqual(logged(self.totals), "DIP persons: 1 speaker not joined, because DIP's activities contradict each other "
+        self.assertEqual(logged(self.totals), "DIP persons: 1 speaker not joined through DIP's activities, which contradict each other or the speaker's own DIP record "
                                               "(review: dip_successors or same_person): Florian Hahn\n")
 
 

@@ -672,7 +672,7 @@ class RandomEvidenceTests(EvidenceHelpers, unittest.TestCase):
 
 
 class StammdatenNameTests(unittest.TestCase):
-    """The last pass of ``match_rows``: roll-call records without an MdB id join the
+    """Pass 4 of ``match_rows``: roll-call records without an MdB id join the
     one MdB of the MdB-Stammdaten their printed name and vote days fit."""
     STAND = "2026-04-29T08:03:03+00:00"
     BIO = "https://www.bundestag.de/abgeordnete/biografien/E/example_ada-{}?subview=na"

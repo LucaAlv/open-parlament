@@ -11373,12 +11373,13 @@ def log_unmatched_voters(totals: Mapping[str, Any]) -> None:
 
 
 def log_contradicted_dip_persons(totals: Mapping[str, Any]) -> None:
-    """Name the speakers that DIP's activities give two DIP persons, or whose DIP
-    person they also give to another speaker (``person_registry.match_rows``, pass
-    1c). They join no DIP record until a reviewed entry says who is who."""
+    """Name the speakers that DIP's activities give two DIP persons or another one
+    than their own DIP record, or whose DIP person they also give to another speaker
+    (``person_registry.match_rows``, pass 5). That pass joins them with nobody until a
+    reviewed entry says who is who; what the other passes joined stays."""
     names = totals["dip_contradicted"]
     if names:
-        print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined, because DIP's activities contradict each other "
+        print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined through DIP's activities, which contradict each other or the speaker's own DIP record "
               f"(review: dip_successors or same_person): {_named(names)}", file=sys.stderr)
 
 
