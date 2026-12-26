@@ -42,7 +42,7 @@ A list of places where an official source file says something wrong or files con
 - **Status:** verified 2026-10-29.
 - **Source:** `https://dserver.bundestag.de/btp/19/19002.xml`, `<rede id="ID19205800">`: `<redner id=""><name><vorname>Peter</vorname><nachname>Altmaier</nachname><rolle><rolle_lang>Bundesminister der Finanzen</rolle_lang>…`.
 - **What is wrong:** the `id` attribute is empty, here and in the table-of-contents entry for the same speech. Altmaier was an MdB with an id of his own. Across the 716 WP 18–21 files this is the only speech with an empty id. 19/6 has 18 empty ids for Dr. Ole Schröder (Parl. Staatssekretär), but only in its table of contents.
-- **Effect on open-parlament:** the speech is stored with Sprechrolle `bundesregierung` but no person, so its 6,180 characters count as unattributed. It is the only unattributed speech in WP 18–21 (a3-phase4.md, step 3).
+- **Effect on open-parlament:** the speech is stored with Sprechrolle `bundesregierung` but no person, so its 6,180 characters count as unattributed. It is the only unattributed speech in WP 18–21 (a3-phase4.md, step 3). Since 2026-12-26 it stands on Altmaier's page: DIP's activity record names him (816), and no other speaker of the sitting has the name (`docs/stable-ids.md`, "DIP records and DIP's activities").
 
 ### E3. 18/104: a speech with no `<redner>` element
 

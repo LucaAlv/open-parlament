@@ -5,7 +5,7 @@ Built 2026-12-23 on `claude/one-person-one-page` (cut from main 8f7623d).
 | Part | State |
 |---|---|
 | (a) Roll-call names joined through the MdB-Stammdaten | built |
-| (b) DIP records of people without a Rede, Stimme or page | measured only: TODOS.md, "Government-office DIP records", leaves it to the owner |
+| (b) DIP records of people without a Rede, Stimme or page | built 2026-12-26 on the owner's decision: a rule that reads DIP's activities, and six reviewed entries |
 | (c) Government members, Bundesrat members and guests under two or three Redner-IDs | applied 2026-12-25 on the owner's decision, after a second reading |
 
 **What the figures were measured on.** A clone of the 813-sitting reference store, replayed by main, on which this branch's `reconcile` ran once more. `reconcile` is the step that groups records into persons. That is not a replay: the XML and the reports were not read again, and recipes r1 and r3, the export and a full build from nothing were not run. Both ran on 2026-12-24, together with six other branches: the replay shows what "What a replay should show" lists, and a build from nothing gives the same 1,833 persons.
@@ -95,7 +95,40 @@ The last three are their last status, but not the one most of their Reden were g
 | Victor Perli | 11004849 | 430 → 431 | 413 → 414 | 431 | 40 | 4 | `p-002324` |
 | Ali Al-Dailami | 11005007 | 186 → 187 | 136 → 137 | 187 | 17 | 9 | `p-003117` |
 
-## (b) DIP records without a page: measured, not built
+## (b) DIP records without a page
+
+### Built 2026-12-26: DIP's activities instead of the name alone
+
+After (c), 214 persons were one DIP record alone. The rule below ("Rule measured") was not built. Instead a DIP record joins the one speaker whose printed name fits it in a sitting where DIP gives it an activity (`docs/stable-ids.md`, "DIP records and DIP's activities").
+
+**The proof, checked against joins made another way.** 1,367 DIP ids that already had a person hold this proof. 1,366 name exactly that person. The other is Peter Altmaier (816), who also names his own Rede 19/2 `ID19205800`, printed without a Redner-ID. As a second check, the page and quadrant DIP gives for a Rede were compared with the stored Reden without looking at the name: the majority names the right person for all 1,365 ids that can be compared, and 99.7 % of the single matches do. No sitting names two people of one name.
+
+| Outcome | Records |
+|---|---:|
+| Joined by the rule | 193 |
+| Joined with a reviewed `dip_successors` entry, because the person has two DIP ids | 7 |
+| No speaker of the name in the 813 sittings: stay a person of their own | 14 |
+
+45 of the 200 rest on one sitting.
+
+**The six entries.** Linnemann (8250, roster 1173), Bilger (8251, 1013), Steiniger (8255, 1624), Castellucci (8247, 1537) and Otte (8226, 615): DIP moved all activities to the office record, and the roster record has none. The entry points to the roster record, which keeps the biography. Alexander Schweitzer has two office records, 7793 and 8281.
+
+**The 14.** Twelve are named only for answers and never print as a speaker: Kues (749), Leutheusser-Schnarrenberger (1214), Mücke (1234), Seibert (1329), Harald Braun (1369), Seeger (1804), Hebestreit (7538), Hölscher (7587), Dimroth (7597), Pirscher (7855), Henckel (7856) and Kornelius (8175). Wolf Biermann (1833) prints without a Redner-ID in 18/64. Thomas Steffen (8188) has one Rede in DIP, in 21/18; the XML of that sitting prints only Dr. Till Steffen, MdB. The place on the page would have joined the two, so the rule asks for the name.
+
+**Measured on a replay of all 813 sittings**, against the store of v0.49.51.0:
+
+| Figure | Old | New |
+|---|---:|---:|
+| Persons with a current record | 1,797 | 1,596 |
+| Personenseiten | 1,583 | 1,582 |
+| Rows of `person_overview` | 1,583 | 1,582 |
+| Rows of `unprinted_contributions` on a person without a page | 88 | 0 |
+| `person_aliases` | 55 | 61 |
+| Fakt `erste-reden`, week 47 of 2017 | 37 | 36 |
+
+Unchanged: Reden (61,786), Beiträge (46,742), `vote_members` (506,477), and the record each of them hangs on. The 200 joined groups are the predicted ones, and no other person changed. The text of 45 pages changed: 43 now name the Reden DIP lists behind the cut of a Protokoll file, and Altmaier's two pages are one, with 36 Reden instead of 35 and 1. That is also why the Fakt moves: he had counted as a new speaker. 97 pages have another address, because DIP's record was often issued first; the old addresses redirect.
+
+### Measured 2026-12-23: a rule by name alone
 
 After (a), 227 persons are one DIP record alone, with no Rede, no Stimme and no page. For most of them another person of the same name holds the Reden: DIP's record of an officeholder gives no Fraktion, so the rule that compares name and Fraktion does not reach it.
 

@@ -2254,16 +2254,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ## Abgeordnete
 
-### Placeholder Redner ids put one speaker on two Personenseiten
-
-**What:** The 14 and 8 MdBs (2026-11-25 and 2026-12-23) and the 21 government members, Bundesrat members and guests (2026-12-25) are joined; see Completed. Left: Peter Altmaier's Rede 19/2 `ID19205800`, printed with an empty Redner-ID, is a second person with a page of its own. No list in `scripts/person_corrections.json` can name a Rede without an id. A list keyed by sitting and `rede_id` would do it. Three more Reden are printed with an empty id (18/46 `ID1804617400`, 18/76 `ID1807611000`, 18/104 `ID1810402200`).
-
-**Why:** He is the only person with two rows in `person_overview`, and the page of his other Reden lacks this one.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### An own id in a partition retires a page address without an alias
 
 **What:** (Greptile on PR 350, checked on the rebuilt store 2026-12-26.) Giving a partition owner an `own_ids` entry moves the owner's occurrences to the record of that id. The record left behind keeps its person key but gets no page and no alias. Two addresses that a build of v0.49.49.0 serves are gone: the redirect `p-005036`, which led to Dirk-Ulrich Mende's page `p-003529`, and the former second page of Gabriele Lösekrug-Möller (`person-v1-ca79a5c5…`, Redner-ID 999990109). Their pages themselves are complete.
@@ -2326,24 +2316,10 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3
 **Depends on:** None
 
-### Government-office DIP records: a second person without a page
-
-**What:** DIP issued five MdBs a new person record for a government office and keeps the old MdB record on the roster: Linnemann 1173 → 8250, Otte 615 → 8226, Steiniger 1624 → 8255, Castellucci 1537 → 8247, Bilger 1013 → 8251 (2026-11-12 store). The new record is a person of its own with no Reden, no Stimmen and no page; the MdB page is complete. They are not in `dip_successors`, because there the old record would lose `is_mdb` and the page its biography.
-
-**Why:** The published registry tables count each of them as two persons. **Corrected 2026-12-25:** pages do move. `resolve_unprinted_people` binds what DIP lists behind the cut of a Protokoll file by DIP person, so 88 rows of `unprinted_contributions` (77 Reden, 11 Reden zu Protokoll) of 43 persons stand on such a record. All 43 have a page under another person, for example Florian Hahn, and that page does not name them. `person_overview` leaves these records out, so it lists nobody twice.
-
-**Context:** A `dip_successors` entry in the other direction (new → old), or a reviewed merge, would join them. Decide when the registry tables are first published.
-
-**Measured 2026-12-23** (`docs/plans/person-matching/report.md`): the five are part of a larger group. 227 persons are a DIP record alone, with no Rede, Stimme or page. For 192 of them exactly one other person has the same name, and that person's Wahlperioden lie inside DIP's list; joining them on that rule would take the 1,833 persons to 1,641. The five above are not among the 192, because their two DIP ids contradict. The Überblick of those 192 pages would gain the field "Wahlperioden" with DIP's list, which counts offices as well as Mandate. Not built, because this entry waits for the decision. DIP's activity records name the person of each Rede (`api_records.aktivitaeten[].person_id` in the cached reports), which would be proof instead of a guess.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### Registry fix review (dip_successors, live preserved roster rows): deferred findings (2026-11-13)
 
 **What:** Non-correctness findings from the `code-review high` of the registry fix (`docs/plans/registry-split-koestering-krampe.md`). None moves a figure on the 2026-11-12 reference store. The review's one gate gap (no hard replay-vs-fresh check once the input is itself a replay) was fixed in the same branch with `replay_vs_fresh`, and so was the page keying of `person_pages` (a person with a binding the input lacks showed as lost plus gained instead of changed).
-- (a) **A `dip_successors` entry cannot be withdrawn in a replay.** Pass 1 joins the old and new records durably (the retired person key stays an alias), and the old row is stored with `is_mdb = 0` and no `ever_mdb`. Deleting or correcting the entry therefore leaves the merge in place. `_read_roster_rows` then keeps the old row only through `is_mdb`, `roster_member` or `superseded_dip_person`, and all three are false, so every offline replay drops the record until the next `--enrich mp-roster` build. A wrong entry needs a `splits` entry, and the removal needs the old row to come back from the roster. Latent: both entries are reviewed.
+- (a) **A `dip_successors` entry cannot be withdrawn in a replay.** Pass 1 joins the old and new records durably (the retired person key stays an alias), and the old row is stored with `is_mdb = 0` and no `ever_mdb`. Deleting or correcting the entry therefore leaves the merge in place. `_read_roster_rows` then keeps the old row only through `is_mdb`, `roster_member` or `superseded_dip_person`, and all three are false, so every offline replay drops the record until the next `--enrich mp-roster` build. A wrong entry needs a `splits` entry, and the removal needs the old row to come back from the roster. Latent: all eight entries are reviewed. (The six added 2026-12-26 name no roster record as the old one, so the lost roster row cannot happen to them; the merge stays all the same.)
 - (b) **A successor the roster stops listing.** `ingest_mdb_roster` warns when the roster lists a superseded id without its successor, but `upsert_mp` still stores the old record as a non-MdB, so the person has no roster MdB record at all. If DIP dropped 8257 and kept 8054, Krampe's page would lose `is_mdb`, the roster Wahlperioden and the biography until the entry is edited. Consider keeping `is_mdb` on the old record when its successor is not on this roster, or refusing the build. Latent.
 - (d) **Test gap:** no test drives `run_gate` with the new checks (`replay_keeps_input_grouping_and_pages`, `fresh_build_lists_the_input_roster`, `replay_groups_like_fresh`): the snapshot taken before the replay, and the fresh store passed to `replay_vs_fresh`. A refactor that snapshots after the replay would pass every unit test. Only the full-data receipt shows the checks working.
 - (e) ~~**Efficiency:** `dip_successors()` rebuilt its dict on every call.~~ Done 2026-11-17 (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
@@ -3981,7 +3957,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
-- "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, v0.49.51.0, 2026-12-26 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id stays open.
+- "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker to join, 2026-12-26 (`docs/plans/person-matching/report.md`, part (b)).
+- "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, v0.49.51.0, 2026-12-26 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id joined him on 2026-12-26 through DIP's activities (part (b)).
 - "Owner decisions of 2026-11-23" (seven decisions for the first release): built by 2026-11-30, but for what is named at the end. Kurzinterventionen, Erwiderungen, Erklärungen and Reden zu Protokoll are Beiträge (v0.46.49.0), paragraph breaks and WP 18 block quotes are kept (v0.46.50.0), the `facts` tables left the export (v0.46.60.0). The clinic packet was never sent (ADR 0003, amendment 2026-12-14). Still open in entries of their own: "Keep the raw vote pages and DIP sitting records" (after the release), item 7 of "E4 /gstack-review: deferred findings", and a sentence in `LICENSE-DATA.md` ("Surface cuts").
 - "protocol_text: what the /ship review of 2026-12-09 leaves open": both items, 2026-12-09.
 - "Store gate checks 8 and 10: edges the gate-leftovers review left": all nine items, 2026-12-08 and 2026-12-09.

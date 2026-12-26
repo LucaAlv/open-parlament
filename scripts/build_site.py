@@ -5676,8 +5676,8 @@ def _write_person_overview(conn: sqlite3.Connection) -> None:
     """Create ``person_overview`` on the distribution copy: one row per person with
     a Rede, a Beitrag, a Stimme or a Mandat, pooled as on the Personenseiten
     (``collect_abgeordnete``), so the table and a page say the same. DIP keeps a
-    record of its own for many holders of an office; one that nothing else hangs on
-    stays a person of the registry but gets no row here, because its holder has one."""
+    record of its own for many holders of an office; one that no speaker fits stays
+    a person of the registry but gets no row here."""
     conn.execute(
         "CREATE TABLE person_overview (name TEXT NOT NULL, zusammenschluss TEXT, wahlperioden TEXT, speeches INTEGER NOT NULL, "
         "speeches_in_sprechrolle INTEGER NOT NULL, contributions INTEGER NOT NULL, votes_cast INTEGER NOT NULL, "
