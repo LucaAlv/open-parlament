@@ -1,10 +1,7 @@
 {
- "status": "awaiting the owner's decision, not applied",
+ "status": "applied 2026-12-25",
  "how_to_apply": [
-  "Nothing reads this file. The evidence per name and the open decision are in report.md beside it.",
-  "same_person: append the entries to same_person in scripts/person_corrections.json. The reviewed date is the first reading; no second reader has read them.",
-  "partitions_new: append the entry to partitions. partitions_changed: it replaces the entry of the same xml_redner_id, and differs from it only by own_ids.",
-  "Then run --offline --repersist. A join leaves aliases, so undoing one later needs a new store."
+  "Nothing reads this file. It is the proposal as written on 2026-12-23; scripts/person_corrections.json holds the entries that apply."
  ],
  "same_person": [
   {

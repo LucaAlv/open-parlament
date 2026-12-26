@@ -1117,6 +1117,16 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(rows["Alexander Föhr"]["aw_politician_id"], 123)
         self.assertIsNone(rows["Dirk-Ulrich Mende"]["aw_politician_id"])
         self.assertIsNone(rows["Dirk-Ulrich Mende"]["profile_url"])
+        evidence = {rec["identity_key"]: json.loads(rec["evidence_json"]) for rec in self.rows("person_records")}
+        self.assertIsNone(evidence["xml:11005303"].get("aw_politician_id"))  # Mende, under his own id
+        self.assertEqual(evidence["partition:11005304:foehr"]["aw_politician_id"], 123)
+        # The same entry without Mende's own id: his record is a partition of the shared one.
+        labels = {"Alexander Föhr": "foehr", "Dirk-Ulrich Mende": "mende"}
+        partitioned = self.correction_file({"partitions": [{"xml_redner_id": "11005304", "labels": labels, "profile_owner": "foehr"}]})
+        partitioned.start()
+        self.addCleanup(partitioned.stop)
+        self.db = self.root / "partitioned.sqlite"
+        self.rebuild([r])
         evidence = {rec["partition"]: json.loads(rec["evidence_json"]) for rec in self.rows("person_records")}
         self.assertEqual(evidence["mende"]["aw_match"], "partitioned")
         self.assertTrue(evidence["mende"]["profile_blocked"])
@@ -1133,7 +1143,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         self.assertIsNone(recorded.get("profile_url"))
         # Value: protects=a partition without profile_owner leaves no record that links the contaminated shared profile; fails_when=a missing profile_owner is read as no restriction, in corrected_speaker or in the record's profile_blocked; why_new=only the shipped file, which names an owner, was tested; seam=none
         self.db = self.root / "ownerless.sqlite"
-        ownerless = {"partitions": [{"xml_redner_id": "11005304", "labels": {"Alexander Föhr": "foehr", "Dirk-Ulrich Mende": "mende"}}]}
+        ownerless = {"partitions": [{"xml_redner_id": "11005304", "labels": labels}]}
         with self.subTest("partition without profile_owner"), self.correction_file(ownerless):
             self.rebuild([r])
             self.assertEqual(len(self.rows("person_records")), 2)
