@@ -255,8 +255,9 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         self.assertEqual(own["heading"], "Eigene Überschrift")
 
     # Value: protects=an item whose first line ends the <rede> before it has that line in its heading and its Drucksache, and the
-    #   item before loses both (18/46, 18/82, 18/33 where the chair misnames Zusatzpunkt 12); fails_when=the line stays in the Rede,
-    #   or is dropped beside the title's class; why_new=eight items lacked it; seam=parse
+    #   item before loses both (18/46, 18/82, 18/33 where the chair misnames Zusatzpunkt 12), and so has every later opening line of
+    #   the item; fails_when=the line stays in the Rede, or one is dropped beside the title's class, so that two motions seem to come
+    #   from one Fraktion; why_new=eight items lacked it; seam=parse
     def test_the_opening_line_that_ends_the_rede_before_goes_to_its_item(self):
         first = ('<p klasse="T_Drs">Drucksache <a href="https://dserver.bundestag.de/btd/18/017/1801773.pdf">18/1773</a></p>')
         for call, label, line, rest in (
@@ -269,7 +270,7 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
                          + p("J", call) + p("T_ZP_NaS", line) + first)),
                     (label, p("T_fett", rest) + p("T_Drs", "Drucksache 18/1873") + p("T_ZP_NaS", "ZP 5 Beratung"))))
                 self.assertEqual((before["heading"], before["xml_drucksachen"]), ("Davor", []))
-                self.assertEqual(item["heading"], f"{line} {rest}")
+                self.assertEqual(item["heading"], f"{line} {rest} ZP 5 Beratung")  # else the first mover stands for both motions
                 self.assertEqual([doc["dokumentnummer"] for doc in item["xml_drucksachen"]], ["18/1773", "18/1873"])
 
     # Value: protects=the chair's call, printed in a heading class at the end of a Rede (18/112 TOP 11), and lines of another item

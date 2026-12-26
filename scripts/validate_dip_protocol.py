@@ -2480,7 +2480,7 @@ def restore_cut_headings(root: ET.Element) -> set[int]:
     the day (the last round of a budget reading, 18/122). At the end of the last <rede> before an item: its opening
     line, up to the last word of that <rede> (18/46). The source prints it as the line of a Zusatzpunkt, also "32 a)";
     here it is the item's own, so it takes the class of a first-level heading, else ``heading_lines`` would leave it out
-    beside the title. In 18/33 the chair calls Zusatzpunkt 12 "Tagesordnungspunkt 12", and the line itself says "ZP 12".
+    beside the title. So does each later line of that class in the item, the opening line of a motion called with it. In 18/33 the chair calls Zusatzpunkt 12 "Tagesordnungspunkt 12", and the line itself says "ZP 12".
 
     Runs after ``split_sections``, which makes and names items."""
     restored: set[int] = set()
@@ -2502,7 +2502,7 @@ def restore_cut_headings(root: ET.Element) -> set[int]:
         if run[-1] is next(child for child in reversed(last) if child.tag != "a") and (zusatzpunkt or called_by(top, call)):
             move_to_front(run, last, top)
             restored.add(id(top))
-            for paragraph in run:
+            for paragraph in top.findall("p"):  # its later opening lines too: 18/82 calls the motions of two Fraktionen together
                 if paragraph.get("klasse") == "T_ZP_NaS":
                     paragraph.set("klasse", "T_NaS")
     return restored
