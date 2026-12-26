@@ -183,16 +183,17 @@ class ZusammenfuehrungTests(unittest.TestCase):
         self.assertEqual(stats["buckets_split_namesakes"], 1)
 
     def test_a_second_redner_id_with_a_corroborating_name_found_id_rejoins_the_person(self) -> None:
-        # Nancy Faeser: an MdB Redner-ID (aw found by ext_id) and a 99999xxxx id for
-        # her Reden as Ministerin, whose name search returned the same profile.
-        mdb = self.speaker("Nancy Faeser", "11005452", aw=135391, match="ext_id", page=True)
-        minister = self.speaker("Nancy Faeser", "999990119", aw=135391, match="name", party="Regierung", separate=True, page=True)
+        # An MdB Redner-ID (aw found by ext_id) and a 99999xxxx id for the same name's
+        # Reden as Ministerin, whose name search returned the same profile. Invented ids:
+        # a pair listed in person_corrections.json joins before this rule is asked.
+        mdb = self.speaker("Erika Ministerin", "11009901", aw=135391, match="ext_id", page=True)
+        minister = self.speaker("Erika Ministerin", "999999901", aw=135391, match="name", party="Regierung", separate=True, page=True)
         mps, lookup, canonical, stats = self.collect()
         self.assertEqual(canonical[mdb], canonical[minister])
         self.assertEqual(len(mps), 1)
         self.assertEqual(stats["merges_corroborated_name"], 1)
         # Both Redner-IDs reach the one page.
-        self.assertEqual(lookup["xml:11005452"], lookup["xml:999990119"])
+        self.assertEqual(lookup["xml:11009901"], lookup["xml:999999901"])
 
     def test_a_namesakes_profile_is_no_corroboration(self) -> None:
         # Sonja Lemke's name search returned Steffi Lemke's profile: the names differ.

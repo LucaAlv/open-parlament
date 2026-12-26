@@ -1396,7 +1396,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("Mitgliedschaft und Fraktion aus den namentlichen Abstimmungen auf bundestag.de und den MdB-Stammdaten des Deutschen Bundestages", listed)
         self.assertNotIn("Abgeordnetenkader", listed)
         self.assertNotIn("bis auf Weiteres", listed)
-        self.assertIn("Das Plenarprotokoll führt einige Personen unter mehreren Redner-IDs.", listed)
+        self.assertIn("Druckt das Plenarprotokoll zu einer Rede keine oder eine andere Redner-ID, kann hier eine weitere Seite", listed)
 
         # Where nothing says whether a Mandat lasts, the row reads "Mitglied des Bundestages" and the text above it must allow for that.
         unsure = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership=None, mandat_in_protocols=True)
