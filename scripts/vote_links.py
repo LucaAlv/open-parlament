@@ -58,6 +58,7 @@ decision 1 in docs/plans/vote-links-and-figures.md).
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any, Iterable, Mapping, NamedTuple
 
 import derive
@@ -122,6 +123,10 @@ _THIRD_READING_RE = re.compile(r"(?:[IVX]+ |[a-z]\) ?)?[–-]? ?Dritte Beratung"
 #: A section called for several TOPs prints their numbers inside its heading
 #: ("II Zweite und dritte Beratung … III Dritte Beratung …", 21/113).
 _JOINT_THIRD_READING_RE = re.compile(r"\s[IVX]{1,5} (?:[–-] ?)?Dritte Beratung")
+#: DIP's note on the position of one Einzelplan ("Epl 03 - Bundesrat").
+_EINZELPLAN_NOTE_RE = re.compile(r"Epl (\d\d)\b")
+#: The heading of the item that votes on the budget bill itself ("hier: Haushaltsgesetz 2026").
+_BUDGET_LAW_RE = re.compile(r"\bHaushaltsgesetz \d{4}\b")
 _LEADING_MARKS_RE = re.compile(r"\W+")
 _CHAIR_CALL_RE = re.compile(r"\bDrucksachen? ((?:\d{2}/\d+\b(?: ?(?:,|und|sowie) ?)?)+)")
 _CHAIR_NUMBER_RE = re.compile(r"\d{2}/\d+")
@@ -232,21 +237,101 @@ def _adjoins(item: Mapping[str, Any], position: Mapping[str, Any]) -> bool:
     return start < end and (top_start == end < top_end or top_start < start == top_end)
 
 
+def _raw_position(item: Mapping[str, Any], position: Mapping[str, Any]) -> Mapping[str, Any]:
+    """DIP's own record of a TOP's position, with the quarter pages, the note and the
+    decisions that the compact list leaves out; empty where the report holds none."""
+    raw = ((item.get("api") or {}).get("raw") or {}).get("positions") or []
+    return next((record for record in raw if position.get("id") and record.get("id") == position["id"]), {})
+
+
+def _quarter(page: Any, quadrant: Any, default: str) -> tuple[int, str] | None:
+    """A place in the Protokoll that sorts: the page and its quarter ("A" to "D"),
+    ``default`` where the source names none."""
+    number = _page(page)
+    return None if number is None else (number, quadrant if quadrant in {"A", "B", "C", "D"} else default)
+
+
+def _side(item: Mapping[str, Any], position: Mapping[str, Any]) -> str:
+    """"before" or "after" where a DIP position ends before a TOP begins or begins
+    after it ended, by page and quarter page; else "" (also where a page is unknown).
+    A missing quarter counts as the whole page."""
+    pages, place = item.get("page_range") or {}, _raw_position(item, position).get("fundstelle") or {}
+    top_start, top_end = pages.get("start") or {}, pages.get("end") or {}
+    begins = _quarter(top_start.get("page"), top_start.get("quadrant"), "A")
+    ended = _quarter(top_end.get("page"), top_end.get("quadrant"), "D")
+    start = _quarter(place.get("anfangsseite") or place.get("seite"), place.get("anfangsquadrant"), "A")
+    end = _quarter(place.get("endseite") or place.get("seite") or place.get("anfangsseite"), place.get("endquadrant"), "D")
+    if begins is None or ended is None or start is None or end is None:
+        return ""
+    return "before" if end < begins else "after" if start > ended else ""
+
+
+def _einzelplaene(item: Mapping[str, Any]) -> set[int]:
+    return einzelplan_numbers(f"{item.get('top_id') or ''} {item.get('heading') or ''}")
+
+
+def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mapping[str, Any]) -> int | None:
+    """The TOP without Reden, so without pages, that a position ending before TOP
+    ``index`` belongs to: the nearest one before it that names the position's
+    Einzelplan (DIP's note "Epl 03 - Bundesrat"), that is the "Haushaltsgesetz 2017"
+    for the second reading of the bill under its third, or that prints a paper the
+    Bundestag decided on there. None where TOP ``index`` has the same mark itself."""
+    item, raw = items[index], _raw_position(items[index], position)
+    if _side(item, position) != "before":
+        return None
+    noted = _EINZELPLAN_NOTE_RE.match(derive.clean_text(raw.get("abstract")))
+    decided = _canonical(
+        number for decision in raw.get("beschlussfassung") or []
+        if "Änderungsantrag" not in str(decision.get("beschlusstenor") or "")
+        for number in _CHAIR_NUMBER_RE.findall(str(decision.get("dokumentnummer") or "")))
+
+    heading_here = derive.clean_text(item.get("heading"))
+    second_reading = (raw.get("vorgangsposition") == "2. Beratung (Gesetzentwurf)"
+                      and "Dritte Beratung" in heading_here and bool(_BUDGET_LAW_RE.search(heading_here)))
+
+    def marked(top: Mapping[str, Any]) -> bool:
+        if noted:
+            return int(noted.group(1)) in _einzelplaene(top)
+        if second_reading:
+            heading = derive.clean_text(top.get("heading"))
+            return bool(_BUDGET_LAW_RE.search(heading)) and "Dritte Beratung" not in heading
+        return bool(decided & _printed_numbers(top))
+
+    if marked(item):
+        return None
+    return next((other for other in range(index - 1, -1, -1)
+                 if not (items[other].get("page_range") or {}).get("start") and marked(items[other])), None)
+
+
 def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any]]]:
     """The DIP positions debated under each TOP. A report lists a position under
     every TOP that shares a page and a title or Drucksache with it, so also under
     the next debate on the same subject when that begins on the page where the
     position ends (19/2: UNAMID on pp. 67-75, UNMISS from p. 75). Such a TOP loses
-    the position while another TOP that lists it does not merely adjoin it."""
+    the position while another TOP that lists it does not merely adjoin it, and so
+    does one whose quarter pages the position does not reach (18/4: the Vereidigung
+    from 230D and the TOP "Wahl" on 230C). A position left under one TOP that begins
+    after it goes to the TOP without Reden it belongs to (``_decided_before``)."""
     listed = [list((item.get("api") or {}).get("positions") or []) for item in items]
+
+    def beside(item: Mapping[str, Any], position: Mapping[str, Any]) -> bool:
+        return _adjoins(item, position) or bool(_side(item, position))
+
     held = {
         position["id"] for item, positions in zip(items, listed)
-        for position in positions if position.get("id") and not _adjoins(item, position)
+        for position in positions if position.get("id") and not beside(item, position)
     }
-    return [
-        [position for position in positions if position.get("id") not in held or not _adjoins(item, position)]
+    kept = [
+        [position for position in positions if position.get("id") not in held or not beside(item, position)]
         for item, positions in zip(items, listed)
     ]
+    places = Counter(position.get("id") for positions in kept for position in positions)
+    result: list[list[Mapping[str, Any]]] = [[] for _ in items]
+    for index, positions in enumerate(kept):
+        for position in positions:
+            target = _decided_before(items, index, position) if places[position.get("id")] == 1 else None
+            result[index if target is None else target].append(position)
+    return result
 
 
 def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
