@@ -74,8 +74,9 @@ SUMMARY_SCHEMA_VERSION = 1
 #: from its XML (``build_site.stale_causes``, cause "heading"). 1: the ``T_`` <p>
 #: children. 2: <top-titel> and the lines that open the first <rede> too; ``heading``
 #: read from the deeper classes too. 3: the opening line in class O, and the lines in
-#: <sitzungsbeginn> of an item named "Zusatztagesordnungspunkt" (18/89).
-HEADING_PARAGRAPHS_VERSION = 3
+#: <sitzungsbeginn> of an item named "Zusatztagesordnungspunkt" (18/89). 4: the lines the
+#: chair's call assigns to an item from outside its section (``restore_cut_headings``).
+HEADING_PARAGRAPHS_VERSION = 4
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -2446,6 +2447,73 @@ def split_sections(root: ET.Element, entries: list[dict[str, str]], sitting: str
             verlauf.insert(place, section)
 
 
+def called_by(top: ET.Element, call: ET.Element | None) -> bool:
+    """Whether a paragraph names the item by its kind and number, as the chair calls it: "die Zusatzpunkte 7 bis 9",
+    "Tagesordnungspunkte 1 a und 1 b", "unserer Haushaltsberatungen – Tagesordnungspunkt 1 –"."""
+    label = re.fullmatch(r"(Tagesordnungspunkt|Zusatz(?:tagesordnungs)?punkt) (\d+)", clean_text(top.get("top-id")))
+    if call is None or call.tag != "p" or label is None:
+        return False
+    kind = "Tagesordnungspunkt" if label[1] == "Tagesordnungspunkt" else "Zusatz(?:tagesordnungs)?punkt"
+    return re.search(rf"\b{kind}(?:en?)? {label[2]}(?!\w|[.]\d)", elem_text(call)) is not None
+
+
+def heading_runs(parent: ET.Element) -> list[tuple[ET.Element | None, list[ET.Element]]]:
+    """Each unbroken run of ``T_`` <p> among the children that holds a heading line, with the element before it.
+    An <a>, which marks a page, breaks none."""
+    runs: list[tuple[ET.Element | None, list[ET.Element]]] = []
+    before, run = None, []
+    for child in [child for child in parent if child.tag != "a"] + [None]:
+        if child is not None and child.tag == "p" and (child.get("klasse") or "").startswith("T_"):
+            run.append(child)
+            continue
+        if heading_lines(_printed_lines(run)):
+            runs.append((before, run))
+        before, run = child, []
+    return runs
+
+
+def restore_cut_headings(root: ET.Element) -> set[int]:
+    """Move heading lines the source prints outside their item (docs/source-errors.md E23) into it, and return the
+    items (``id`` of the element) that got some. The chair's call right before the lines says whose they are.
+
+    In <sitzungsbeginn>: the heading of the one item of that kind and number that has none, which can be the last of
+    the day (the last round of a budget reading, 18/122). At the end of the last <rede> before an item: its opening
+    line, up to the last word of that <rede> (18/46). The source prints it as the line of a Zusatzpunkt, also "32 a)";
+    here it is the item's own, so it takes the class of a first-level heading, else ``heading_lines`` would leave it out
+    beside the title. In 18/33 the chair calls Zusatzpunkt 12 "Tagesordnungspunkt 12", and the line itself says "ZP 12".
+
+    Runs after ``split_sections``, which makes and names items."""
+    restored: set[int] = set()
+    tops = root.findall("./sitzungsverlauf/tagesordnungspunkt")
+    for beginn in root.findall("./sitzungsverlauf/sitzungsbeginn"):
+        for call, run in heading_runs(beginn):
+            without = [top for top in tops if called_by(top, call) and not heading_lines(heading_paragraphs(top))]
+            if len(without) == 1:
+                move_to_front(run, beginn, without[0])
+                restored.add(id(without[0]))
+    for previous, top in zip(tops, tops[1:]):
+        last = next((child for child in reversed(previous) if child.tag != "a"), None)
+        runs = heading_runs(last) if last is not None and last.tag == "rede" else []
+        if not runs:
+            continue
+        call, run = runs[-1]
+        printed = re.match(r"ZP (\d+)\b", elem_text(run[0]))
+        zusatzpunkt = printed and re.fullmatch(rf"Zusatz(?:tagesordnungs)?punkt {printed[1]}", clean_text(top.get("top-id")))
+        if run[-1] is next(child for child in reversed(last) if child.tag != "a") and (zusatzpunkt or called_by(top, call)):
+            move_to_front(run, last, top)
+            restored.add(id(top))
+            for paragraph in run:
+                if paragraph.get("klasse") == "T_ZP_NaS":
+                    paragraph.set("klasse", "T_NaS")
+    return restored
+
+
+def move_to_front(run: list[ET.Element], parent: ET.Element, top: ET.Element) -> None:
+    for n, paragraph in enumerate(run):
+        parent.remove(paragraph)
+        top.insert(n, paragraph)
+
+
 def toc_block_label(block: ET.Element) -> str:
     """The item an Inhaltsverzeichnis block names, as a ``top-id``: its title, a
     title broken with "-" joined to its ``A_TOP`` continuation, without the colon."""
@@ -3934,6 +4002,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     mark_roleless_chairs(root)
     move_misfiled_reden(root, page_entries.values(), sitting)
     split_sections(root, [entry for entry in sitting_entries if entry["kind"] == reviewed_units.SECTION], sitting, split_parts)
+    restored = restore_cut_headings(root)
     for index, top in enumerate(root.findall("./sitzungsverlauf/tagesordnungspunkt"), start=1):
         printed_heading = heading_paragraphs(top)
         heading = joined_heading(printed_heading)
@@ -4315,6 +4384,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 **{mark: top.get(mark) for mark in TOP_MARKS},
                 "heading": heading,
                 "heading_paragraphs": printed_heading,
+                "heading_restored": id(top) in restored,  # restore_cut_headings; no field of a report
                 "question_formats": sorted(top_format.formats),
                 "xml_turn_diagnostics": diagnostics,
                 "drucksachen": top_drucksachen(top, sitting),
@@ -6512,7 +6582,7 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
         if noted and page_span(top.get("page_range")) is None and not noted & named_budget_debates(top):
             return False  # 18/51: Einzelplan 05, split off from the budget bill nobody spoke to
         # Linked numbers only (every link in the XML has a URL): a replay assigns
-        # positions again only where a section was split, so a number the TOP prints
+        # positions again only where a section was split or a heading restored, so a number the TOP prints
         # as plain text would give an online build positions that a replayed report
         # lacks. The rule may count them once every assignment is replayed (TODOS.md,
         # "Vote links: the Vorgang-level side of patterns B and C").
@@ -6562,11 +6632,12 @@ def dip_match_counts(items: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
-                        vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
-    """Give the items of a cached report (``pairs``: item, parsed TOP) their DIP records again, from the
-    records the report stores: a split leaves the items it made without any and the others with
-    those of the debates they lost. The Drucksachen of a Vorgang come from ``vorgang_drucksachen``
-    (the DIP cache) or from what the report already held of it; nothing is requested. The Vorgänge
+                        vorgang_drucksachen: Mapping[str, dict[str, Any]],
+                        only: Collection[int] | None = None) -> None:
+    """Give the items of a cached report (``pairs``: item, parsed TOP), or those whose TOP has its ``index`` in ``only``,
+    their DIP records again, from the records the report stores: a split leaves the items it made without any
+    and the others with those of the debates they lost, and an item without its heading matched none by title.
+    The Drucksachen of a Vorgang come from ``vorgang_drucksachen`` (the DIP cache) or from what the report already held of it; nothing is requested. The Vorgänge
     asked for that the cache does not hold are noted in ``protocol.uncached_vorgaenge``, so that a
     replay matches again once it holds one of them."""
     records = report.get("api_records") or {}
@@ -6584,7 +6655,11 @@ def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any]
         return held.get(vorgang_id, [])
 
     for item, top in pairs:
-        item["api"] = api_fields(top, records.get("vorgangspositionen") or [], records.get("aktivitaeten") or [], drucksachen_of)
+        if only is None or top["index"] in only:
+            item["api"] = api_fields(top, records.get("vorgangspositionen") or [], records.get("aktivitaeten") or [], drucksachen_of)
+    earlier = report["protocol"].pop("uncached_vorgaenge", None) or []
+    if only is not None:  # what the items left alone still lack
+        uncached |= {vorgang_id for vorgang_id in earlier if vorgang_id not in vorgang_drucksachen}
     if uncached:
         report["protocol"]["uncached_vorgaenge"] = sorted(uncached)
     restate_dip_matches(report, [item for item, _top in pairs])
@@ -6686,8 +6761,9 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     """Replace what a cached report holds of the XML-derived fields (heading,
     Reden, Beiträge; see ``xml_top_fields``) with what the current parser reads
     from the sitting's XML, leaving every DIP-derived field
-    alone, but for a sitting whose sections the reviewed list splits, renames or joins: when its
-    entries change, or the DIP cache now holds a Vorgang it lacked at the last match, its items get
+    alone, but for an item that gets back a heading printed outside its section (``restore_cut_headings``)
+    and for a sitting whose sections the reviewed list splits, renames or joins: when that heading or the
+    entries change, or the DIP cache now holds a Vorgang it lacked at the last match, these items get
     their DIP records again (``rematch_dip_records``, with ``vorgang_drucksachen``, the Vorgänge the
     DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
     TOP context; the existing report index remains its stable enrichment key.
@@ -6705,9 +6781,12 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     protocol["reviewed_digest"] = parsed_xml.get("reviewed_digest")
     protocol["xml_header"] = parsed_xml["xml_protocol"]
     dropped = 0
+    reheaded: set[int] = set()
     for item in report.get("agenda_items") or []:
         top = by_index.get(item.get("index"))
         if top is not None:
+            if top.get("heading_restored") and (unmatched or item.get("heading") != top["heading"]):
+                reheaded.add(top["index"])
             for mark in TOP_MARKS:
                 item.pop(mark, None)
             item.update(xml_top_fields(top))
@@ -6734,10 +6813,12 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
             item["index"] = top["index"]
         report.setdefault("validation_summary", {})["xml_top_count"] = len(parsed_xml["agenda_items"])
         pairs = list(zip(report["agenda_items"], parsed_xml["agenda_items"]))
-    if unmatched:
-        protocol.pop("uncached_vorgaenge", None)
     if unmatched and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
         rematch_dip_records(report, pairs, vorgang_drucksachen or {})
+    elif reheaded:
+        rematch_dip_records(report, pairs, vorgang_drucksachen or {}, reheaded)
+    elif unmatched:
+        protocol.pop("uncached_vorgaenge", None)
     match_budget_debates(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
