@@ -63,8 +63,9 @@ def resumed_parts(blocks: Iterable[tuple[str | None, str | None]]) -> list[list[
     items in the order of their first part. ``blocks`` are label and heading.
 
     The XML prints one block per part of an interrupted item. A block is a later
-    part when it has the label of an earlier one and no heading, the same one, or
-    one that ends in "(Fortsetzung der Aussprache)". The label alone does not say
+    part when it has the label of an earlier one and the same heading; without a
+    heading, or with one that ends in "(Fortsetzung der Aussprache)", it goes on
+    with the newest item of that label. The label alone does not say
     so: in a budget week many Einzelpläne stand under one Tagesordnungspunkt, each
     with its own heading."""
     joined: list[list[int]] = []
@@ -72,9 +73,8 @@ def resumed_parts(blocks: Iterable[tuple[str | None, str | None]]) -> list[list[
     newest: dict[str, list[int]] = {}
     for position, (top_id, raw_heading) in enumerate(blocks):
         label, heading = (" ".join((text or "").split()) for text in (top_id, raw_heading))
-        parts = of_heading.get((label, heading))
-        if parts is None and (not heading or heading.endswith("(Fortsetzung der Aussprache)")):
-            parts = newest.get(label)
+        continues = not heading or heading.endswith("(Fortsetzung der Aussprache)")
+        parts = newest.get(label) if continues else of_heading.get((label, heading))
         if not label or parts is None:
             parts = []
             joined.append(parts)

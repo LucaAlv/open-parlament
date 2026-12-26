@@ -2062,7 +2062,6 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 **What:** One review per branch of steps 3, 5, 6 and 7 (`docs/plans/render-layer-and-order.md`). The correctness defects are fixed; these are left. None moves a figure of the converted pages unless it says so.
 
 Sitzungen:
-- **"N Tagesordnungspunkte" counts the parts of a resumed item.** 29 Sitzungen, 52 too many (20/12 prints 6). The Dossier's tile shows the same number, so the fix is one shared count over `derive.resumed_parts`. The Wochenübersicht's head, its Wochenvergleich and the feed's `top_count` (`render_html.week_stats`) count the parts too, in 22 weeks: 25 instead of 12 for 2022-W2, 37 instead of 36 for 2026-W42. Predates the branches, moves figures.
 - **34 Sitzungen have a protocol the Bundestag cut short,** and their "N Reden" says nothing about it. The person pages have a note.
 - **"die neueste ist 21/119" can name a Sitzung that has not taken place,** because DIP lists them days ahead.
 - **Names that start mid-sentence:** "und SPD: Zu den Ergebnissen …" (21/50), "und BÜNDNIS 90/DIE GRÜNEN: …" (20/200), 18 with "zu der/dem …". 814 of 2,281 are cut at 110 characters.
@@ -2070,8 +2069,8 @@ Sitzungen:
 - **"PDF" and "XML" as link texts,** 813 times; DESIGN.md wants a text that names the source. The noscript note says "alle Sitzungen" and means those with a Dossier.
 - **An unusable exclusion date reads "ohne Datum"** though the record gives one.
 
-Dossier and facts:
-- **Three more places treat each part of a resumed item as an item of its own,** besides the number of Tagesordnungspunkte above (`derive.resumed_parts` holds the rule; the rankings on the Sitzungen page, the Wochenübersicht and its feed follow it). All predate the branches. (1) `facts.py` "laengste-debatte" groups by `agenda_items.id`: the longest debate is too short in 4 of 278 weeks, e.g. 20/10 to 20/12 (89,693 characters for 20/12; all parts of Tagesordnungspunkt 2 of 20/11 have 556,722), 21/3 to 21/5 (406,744 → 555,097), and with it the comparison with earlier weeks. Needs a new `version` of the fact. (2) The ranking at the top of a Dossier (`pages/dossier.py`, `stats_by_index`) lists the parts as separate rows in 17 Dossiers, each with a right count for its part. (3) `facts.py` "meistdiskutierter-vorgang" leaves out the Reden of parts without a DIP position: 5 of 18 for Tagesordnungspunkt 7 of 20/169, so May 2024 should be 18 instead of 16, with another Vorgang. No card shows this fact at the moment (`below_floor`).
+Resumed items:
+- **The later parts of a resumed item carry neither its Vorgang nor its Politikfeld.** DIP's positions stand at one part only, and each part is a row of its own (`agenda_items`). Measured 2026-12-26: ten items in eight Sitzungen, 138 Reden, 53 of them under eight items whose first part has a Politikfeld (21/21 Tagesordnungspunkt 7: Gesundheit and Soziales for 6 Reden, "untagged" for 9). So the Gesetzesvorhaben page of 21/21 lists 6 of 15 Reden, and the recipes that go through `agenda_item_positions` or `agenda_item_politikfelder` (`r7-politikfelder-jahre`) miss them too. The counts, the rankings and the facts are right (`derive.resumed_parts`, `facts.ITEM_PARTS_CTE`). A fix gives each part the item's Vorgänge at persist and moves stored rows; it predates the branches.
 
 Store and build:
 - **An older DIP list can replace a newer one.** The store gets the list at the swap, `plenarprotokoll-catalog.json` only in `render_site`. If the export fails in between, `--offline --repersist` puts the old list back without a word. Write the file beside the exclusion record.

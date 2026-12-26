@@ -1294,14 +1294,16 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
         document = str(protocol.get("dokumentnummer") or "")
         documents.append(document)
         items = report.get("agenda_items") or []
-        top_count += len(items)
+        joined_items = resumed_items_joined(items)
+        top_count += len(joined_items)
         sitting_parties: Counter[str] = Counter()
         sitting_speeches = 0
         sitting_chars = 0
         sitting_chars_complete = True
         sitting_speakers_complete = True
         sitting_vote_ids: set[str] = set()
-        first_vote_index = None
+        # The link goes to the part that has the vote.
+        first_vote_index = next((source_index(item.get("index")) for item in items if derive.item_votes(item)), None)
         for item in items:
             stats = item_stats(item, protocol)
             speech_count += stats["speech_count"]
@@ -1322,11 +1324,9 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
             if stats["speech_count"] and sum(stats["party_counts"].values()) < stats["speech_count"]:
                 speakers_incomplete += 1
                 sitting_speakers_complete = False
-            votes = derive.item_votes(item)
-            if votes:
+        for item in joined_items:
+            if derive.item_votes(item):
                 vote_top_count += 1
-                if first_vote_index is None:
-                    first_vote_index = source_index(item.get("index"))
             item_types: set[str] = set()
             for position in ((item.get("api") or {}).get("positions") or []):
                 if position.get("vorgangstyp"):
@@ -1346,7 +1346,7 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
         sittings.append({
             "datum": protocol.get("datum"),
             "speech_count": sitting_speeches,
-            "top_count": len(items),
+            "top_count": len(joined_items),
             "total_chars": sitting_chars,
             "chars_complete": sitting_chars_complete,
             "speakers_complete": sitting_speakers_complete,

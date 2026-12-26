@@ -2628,6 +2628,22 @@ class WeekTopicRowsTests(unittest.TestCase):
         self.assertEqual(second["identity"]["lead_title"], "Waldgesetz")
         self.assertEqual([n for _, _, n in radar["remaining"]], [1])
 
+    # Value: protects=the week counts a resumed Tagesordnungspunkt once: in its number, per Vorgangstyp ("jeder Tagesordnungspunkt einmal") and
+    #   among those with a namentliche Abstimmung, while the link goes to the part that has the vote; fails_when=2022-W2 says 25 for its 12;
+    #   seam=week_stats
+    def test_the_week_counts_a_resumed_item_once(self) -> None:
+        vote = {"id": "v", "title": "V"}
+        stats = pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [
+            self._part(1, "Tagesordnungspunkt 7", "Rente", [("SPD", 100)], [self._pos("R1", "Rentenantrag")]),
+            self._part(2, "Tagesordnungspunkt 8", "Wald", [("SPD", 100)] * 2, [self._pos("W1", "Waldantrag")]),
+            self._part(3, "Tagesordnungspunkt 7", "", [("AfD", 100)], [self._pos("R1", "Rentenantrag")], votes=[vote]),
+            self._part(4, "Tagesordnungspunkt 7", "", [], votes=[{**vote, "id": "w"}]),
+        ])])
+        self.assertEqual((stats["top_count"], stats["sittings"][0]["top_count"], stats["vote_top_count"]), (2, 2, 1))
+        self.assertEqual(stats["vorgangstyp_counts"], {"Antrag": 2})
+        self.assertEqual((stats["speech_count"], stats["party_counts"], stats["total_chars"]), (4, {"SPD": 3, "AfD": 1}, 400))
+        self.assertEqual(stats["vote_sittings"][0][2:], (3, 2))
+
     # Value: protects=a KI-Zusammenfassung stands beside the Reden it covers, and its receipts lead to them; fails_when=the summary of one
     #   part stands for a debate of two, or an empty later part takes a right summary away; seam=week_topic_rows
     def test_a_summary_of_one_part_does_not_stand_for_the_whole_item(self) -> None:

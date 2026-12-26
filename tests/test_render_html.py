@@ -343,6 +343,25 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertEqual(rows, ["2", "6", "4", "7", "3", "1", "5"], "rows must be sorted by speech count, descending")
         self.assertNotIn("<h2>Meiste Reden <span", aside, "no count badge; the header tile already carries the number")
 
+    # Value: protects=the Dossier counts and ranks an interrupted and resumed Tagesordnungspunkt once, with the Reden of all its parts, and each
+    #   part's card says that its Reden are a part; fails_when=20/11 lists one debate eight times, the tile disagrees with the Sitzungen page, or
+    #   the row does not know its later cards, so the marker stays on another item; seam=dossier.page; no_claim=the marker in a browser
+    def test_a_resumed_item_is_one_row_and_one_tagesordnungspunkt(self) -> None:
+        def part(index: int, label: str, heading: str | None, count: int) -> dict[str, Any]:
+            return {**self._item(index, count), "top_id": label, "heading": heading}
+
+        markup = self._render([{**part(1, "TOP 7", "Rente", 0), "xml_speakers": []}, part(2, "TOP 8", "Wald", 5), part(3, "TOP 7", None, 2), part(4, "TOP 7", None, 4)])
+        aside = self._aside(markup)
+        self.assertEqual(re.findall(r'<a class="attention-row" href="#top-(\d+)"[^>]*>', aside), ["3", "2"])
+        self.assertIn('<a class="attention-row" href="#top-3" data-cards="top-1 top-3 top-4" title="Rente">', aside)
+        self.assertIn("6 Reden", aside)
+        self.assertIn("<span>Tagesordnungspunkte</span><strong>2</strong>", markup)
+        said = re.findall(r"<p>(\d+ von 11 extrahierten Reden gehören zu [^<]*)</p>", markup)
+        self.assertEqual(said, ["0 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
+                                "5 von 11 extrahierten Reden gehören zu diesem Tagesordnungspunkt.",
+                                "2 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
+                                "4 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen."])
+
     def test_row_titles_show_topic_and_keep_full_heading_in_tooltip(self) -> None:
         topic = (
             'zur "Sicherung & Zukunft" <Thema> mit einem sehr langen ergänzenden Abschnitt, '
@@ -1299,7 +1318,8 @@ class CurrentTopHighlightTests(unittest.TestCase):
         self.assertIn("scroll-margin-top:var(--aside-gap);", AttentionRankingTests._css_block(css, ".top-card"))
 
     def test_every_ranking_row_targets_a_rendered_card_id(self) -> None:
-        # The observer pairs rows and cards by href "#top-N" <-> id "top-N"
+        # The observer pairs rows and cards by href "#top-N" <-> id "top-N", or
+        # by data-cards for a resumed item, whose one row stands for several cards,
         # and drops cards without a row; pin both halves of that pairing.
         markup = self._render(4)
         hrefs = re.findall(r'<a class="attention-row" href="#([^"]+)"', markup)
@@ -1307,8 +1327,8 @@ class CurrentTopHighlightTests(unittest.TestCase):
         self.assertEqual(len(hrefs), 4)
         self.assertEqual(sorted(hrefs), sorted(card_ids))
         script = dossier_page.attention_runtime_script()
-        self.assertIn('const id = (row.getAttribute("href") || "").slice(1);', script)
-        self.assertIn("if (id) rows.set(id, row);", script)
+        self.assertIn('const ids = row.dataset.cards || (row.getAttribute("href") || "").slice(1);', script)
+        self.assertIn('ids.split(" ").forEach((id) => { if (id) rows.set(id, row); });', script)
         self.assertIn('.filter((card) => rows.has(card.id));', script)
 
     def test_set_current_is_a_no_op_for_the_row_already_current(self) -> None:

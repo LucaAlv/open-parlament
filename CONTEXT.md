@@ -175,7 +175,7 @@ _Avoid_: sitting week, Plenarwoche, "Sitzungswoche" for this period
 ### Parliamentary business
 
 **Tagesordnungspunkt**:
-One item on the Tagesordnung of one Sitzung, including a Zusatzpunkt added to it. Every Rede is given under exactly one Tagesordnungspunkt, and that Tagesordnungspunkt is what the Rede addresses. One Tagesordnungspunkt can deal with several Vorgänge at once (verbundene Beratung). Reden given before the first one, mostly zur Geschäftsordnung, are stored under an item of their own at the start of the Sitzung (ADR 0004, amendment 2026-12-17).
+One item on the Tagesordnung of one Sitzung, including a Zusatzpunkt added to it. Every Rede is given under exactly one Tagesordnungspunkt, and that Tagesordnungspunkt is what the Rede addresses. One Tagesordnungspunkt can deal with several Vorgänge at once (verbundene Beratung). Reden given before the first one, mostly zur Geschäftsordnung, are stored under an item of their own at the start of the Sitzung (ADR 0004, amendment 2026-12-17). One that is interrupted and resumed stays one Tagesordnungspunkt; the Plenarprotokoll prints it in parts, and the store keeps each part as a row (`derive.resumed_parts`).
 _Avoid_: agenda item in public text, "Thema" for the item itself, Debatte (a Tagesordnungspunkt can pass without any Rede)
 
 **Vorgang**:

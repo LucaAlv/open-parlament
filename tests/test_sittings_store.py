@@ -90,6 +90,15 @@ class SittingsStoreTests(unittest.TestCase):
                          [("TOP 2", "Regierungserklärung mit anschließender Aussprache", 57), ("TOP 3", "Wahl", 0)])
         self.assertEqual(busiest((None, None, 2), (None, None, 3)), [(None, None, 3), (None, None, 2)])
 
+    # Value: protects=the number of Tagesordnungspunkte counts an interrupted and resumed item once, and a continuation belongs to the
+    #   item before it; fails_when=20/12 says nine or more Tagesordnungspunkte for its six, or the second continuation of Tagesordnungspunkt I
+    #   goes to the Einzelplan of the first; seam=StoredSitting.item_count, derive.resumed_parts
+    def test_a_resumed_item_is_one_tagesordnungspunkt(self) -> None:
+        blocks = [("TOP 2", "Debatte", 19), ("TOP 2", None, 14), ("TOP 3", "Wahl", 0), ("TOP 2", None, 12)]
+        self.assertEqual(sitting("20/12", items=blocks).item_count, 2)
+        budget = [("TOP I", "Einzelplan 1"), ("TOP I", None), ("TOP I", "Einzelplan 2"), ("TOP I", None)]
+        self.assertEqual(derive.resumed_parts(budget), [[0, 1], [2, 3]])
+
     # Value: protects=a row names the items with the most Reden, most first; fails_when=ties leave the sitting's order; seam=derive.busiest_items
     def test_the_busiest_items_keep_the_sitting_order_among_equals(self) -> None:
         items = sitting("21/1", items=[("a", None, 1), ("b", None, 3), ("c", None, 1), ("d", None, 3), ("e", None, 1)]).items

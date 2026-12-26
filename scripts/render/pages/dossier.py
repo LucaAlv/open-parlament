@@ -19,7 +19,7 @@ from features import Selection, publication_selection
 from render_html import (
     PARTY_COLORS, POLITIKFELD_CHIP_CSS, contribution_counts, distinct_document_count, distributed_phrase, esc,
     format_count, format_date, format_int, format_percent, global_header_styles, item_stats,
-    listed_label_and_title, mp_page_href, page_head, page_scripts, percent, render_global_header,
+    listed_label_and_title, mp_page_href, page_head, page_scripts, percent, render_global_header, resumed_items_joined,
     render_party_stack, render_politikfeld_tags, report_cut, safe_href, short, source_page_text, source_url,
     speech_anchor, strip_heading_boilerplate, top_documents, vote_key,
 )
@@ -143,8 +143,9 @@ def attention_runtime_script() -> str:
       if (!list || typeof IntersectionObserver !== "function") return;
       const rows = new Map();
       list.querySelectorAll(".attention-row").forEach((row) => {
-        const id = (row.getAttribute("href") || "").slice(1);
-        if (id) rows.set(id, row);
+        // A resumed item has several cards and one row.
+        const ids = row.dataset.cards || (row.getAttribute("href") || "").slice(1);
+        ids.split(" ").forEach((id) => { if (id) rows.set(id, row); });
       });
       const cards = Array.from(document.querySelectorAll(".top-card")).filter((card) => rows.has(card.id));
       if (!cards.length) return;
@@ -949,9 +950,12 @@ def page(
     total_votes = len({vote_key(vote) for _, vote in report_votes})
     sitting_votes = [vote for item, vote in report_votes if item is None]
 
+    # An interrupted and resumed item has a card per part and one row, which goes to the first card with a Rede.
+    parts_of_items = [[items[part] for part in parts] for parts in derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items)]
+    ranked = [(item, item_stats(item, protocol), parts) for item, parts in zip(resumed_items_joined(items), parts_of_items)]
+    resumed_speeches = {part["index"]: stats["speech_count"] for _, stats, parts in ranked if len(parts) > 1 for part in parts}
     attention_rows = []
-    for item in sorted(items, key=lambda x: stats_by_index[x["index"]]["speech_count"], reverse=True):
-        stats = stats_by_index[item["index"]]
+    for item, stats, parts in sorted(ranked, key=lambda row: row[1]["speech_count"], reverse=True):
         speech_share = percent(stats["speech_count"], total_speeches)
         text_share = percent(stats["total_chars"], total_chars)
         normalized_heading = " ".join(str(item.get("heading") or "").split())
@@ -959,14 +963,16 @@ def page(
         if normalized_heading:  # the row's tooltip has the whole heading, but no label
             title = short(strip_heading_boilerplate(normalized_heading), 78)
         heading_title = f' title="{esc(normalized_heading)}"' if normalized_heading else ""
+        cards = " ".join(f"top-{source_index(part['index'])}" for part in parts)
         attention_rows.append(
-            '<a class="attention-row" href="#top-{index}"{heading_title}>'
+            '<a class="attention-row" href="#top-{index}"{cards}{heading_title}>'
             '{top}'
             '<span class="row-title">{title}</span>'
             '<span class="mini-bars" title="Türkis: Anteil an allen Reden dieser Sitzung. Ocker: Anteil am extrahierten Redetext."><i style="width:{speech_share:.2f}%"></i><b style="width:{text_share:.2f}%"></b></span>'
             '<span class="row-metric">{speeches} Reden · {speech_share_label} der Sitzung</span>'
             "</a>".format(
                 index=esc(source_index(item["index"])),
+                cards=f' data-cards="{esc(cards)}"' if len(parts) > 1 else "",
                 heading_title=heading_title,
                 top=f'<span class="row-top">{esc(label)}</span>' if label else "",
                 title=esc(title),
@@ -990,10 +996,10 @@ def page(
         ranking_body = '<p class="ranking-empty">Keine Reden im XML extrahiert – kein Ranking möglich.</p>'
     else:
         ranking_body = f'<div class="attention-list" id="attention-list">{"".join(attention_rows)}</div>'
-    ranking_collapsed = has_ranking and len(items) > ATTENTION_PREVIEW_ROWS
+    ranking_collapsed = has_ranking and len(ranked) > ATTENTION_PREVIEW_ROWS
     aside_attrs = ' data-collapsed="true"' if ranking_collapsed else ""
     if ranking_collapsed:
-        label_more = f"Alle {esc(len(items))} Tagesordnungspunkte anzeigen"
+        label_more = f"Alle {esc(len(ranked))} Tagesordnungspunkte anzeigen"
         attention_toggle = (
             '<button class="attention-toggle" type="button" aria-expanded="false" aria-controls="attention-list" '
             f'data-label-more="{label_more}" data-label-less="Weniger anzeigen">{label_more}</button>'
@@ -1056,13 +1062,15 @@ def page(
             if "dev-view" in components
             else ""
         )
+        whole = resumed_speeches.get(item["index"])
+        belongs_to = "diesem Tagesordnungspunkt." if whole is None else f"diesem Teil des Tagesordnungspunkts, {whole} zum ganzen."
         if total_speeches:
             top_bars = f"""
               <div class="top-bars">
                 <div>
                   <label>Redeanteil <strong>{format_percent(speech_share)}</strong></label>
                   <div class="bar" title="{stats['speech_count']} von {total_speeches} Reden in dieser Sitzung"><span style="width:{speech_share:.2f}%"></span></div>
-                  <p>{stats['speech_count']} von {total_speeches} extrahierten Reden gehören zu diesem Tagesordnungspunkt.</p>
+                  <p>{stats['speech_count']} von {total_speeches} extrahierten Reden gehören zu {belongs_to}</p>
                 </div>
                 <div>
                   <label>Textumfang <strong>{format_percent(text_share)}</strong></label>
@@ -2174,7 +2182,7 @@ def page(
         <p class="subtitle">Sitzung vom {esc(protocol.get('datum'))}{distributed_phrase(protocol)}</p>
       </div>
       <div class="meta-grid">
-        <div class="metric"><span>Tagesordnungspunkte</span><strong>{esc(summary.get('xml_top_count'))}</strong></div>
+        <div class="metric"><span>Tagesordnungspunkte</span><strong>{esc(len(ranked))}</strong></div>
         <div class="metric"><span>Reden</span><strong>{esc(summary.get('xml_speech_count'))}</strong></div>
         <div class="metric"><span>Drucksachen</span><strong>{esc(distinct_document_count(documents_by_index.values()))}</strong></div>
         <div class="metric"><span>Abstimmungen</span><strong>{esc(total_votes)}</strong></div>

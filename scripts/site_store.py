@@ -10,6 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
+import derive
 from stable_ids import document_sort_key, parse_wahlperiode
 
 
@@ -37,7 +38,8 @@ class StoredSitting:
 
     @property
     def item_count(self) -> int:
-        return len(self.items)
+        """Its Tagesordnungspunkte, an interrupted and resumed one once."""
+        return len(derive.resumed_parts((item.top_id, item.heading) for item in self.items))
 
     @property
     def speech_count(self) -> int:
