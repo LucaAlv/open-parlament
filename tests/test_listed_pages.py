@@ -381,7 +381,7 @@ class ReviewedPageTests(unittest.TestCase):
         stegner, = [e for e in reviewed_units.load()['20/97'] if e['rede_id'] == 'ID209713400']
         self.assertEqual((stegner['page'], stegner['dip']), ('11733D', '11733D'))
 
-    # Value: protects=the places of 27 units whose Inhaltsverzeichnis entry is wrong, as read in the PDFs of 17 sittings on
+    # Value: protects=the places of 27 units whose Inhaltsverzeichnis entry is wrong, as read in the PDFs of 19 sittings on
     #   2026-12-25 and 26 (18/83 Otte: page 7902, listed 7802); fails_when=an entry is dropped, or one of the two places changes;
     #   why_new=wrong pages in the store; seam=reviewed list
     def test_the_places_the_pdf_disproves_are_corrected(self):
