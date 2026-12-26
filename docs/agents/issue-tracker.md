@@ -46,9 +46,9 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 ## Relationship to TODOS.md
 
-gstack skills (/gstack-ship, /gstack-review, plan reviews) keep their backlog in TODOS.md. Both are live:
+gstack skills (/gstack-ship, /review, plan reviews) keep their backlog in TODOS.md. Both are live:
 
 - **TODOS.md**: small or deferred items found during reviews/ships; not yet specced.
-- **GitHub Issues**: specced, actionable work (to-spec, to-tickets, /gstack-spec, triage).
+- **GitHub Issues**: specced, actionable work (to-spec, to-tickets, triage).
 - **Promoting a TODO**: create the issue, then replace the TODOS.md entry with `→ #NN`. Never track one item in both places.
 - Before creating an issue, grep TODOS.md for the same item and promote it rather than duplicating.
