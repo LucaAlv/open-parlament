@@ -2403,7 +2403,9 @@ def _rebuild_database_from_entries(
             pulse_store.require_current_speech_rules(store)
         except RuntimeError as exc:
             raise DatabaseRebuildError(str(exc)) from exc
-        log_unmatched_voters(registry.reconcile(store))
+        totals = registry.reconcile(store)
+        log_unmatched_voters(totals)
+        log_contradicted_dip_persons(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
@@ -11368,6 +11370,16 @@ def log_unmatched_voters(totals: Mapping[str, Any]) -> None:
     names = totals["voters_unmatched"]
     if names:
         print(f"roll-call names: {len(names)} fit no single MdB of the MdB-Stammdaten: {_named(names)}", file=sys.stderr)
+
+
+def log_contradicted_dip_persons(totals: Mapping[str, Any]) -> None:
+    """Name the speakers that DIP's activities give two DIP persons, or whose DIP
+    person they also give to another speaker (``person_registry.match_rows``, pass
+    1c). They join no DIP record until a reviewed entry says who is who."""
+    names = totals["dip_contradicted"]
+    if names:
+        print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined, because DIP's activities contradict each other "
+              f"(review: dip_successors or same_person): {_named(names)}", file=sys.stderr)
 
 
 def _collect_mandates(

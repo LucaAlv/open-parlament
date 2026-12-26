@@ -371,7 +371,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         conn = pulse_store.connect(root / "data" / "open-parlament.sqlite")
         try:
             def mp(name, identity, *, party="SPD", **fields):
-                return pulse_store.upsert_mp(conn, now=NOW, display_name=name, party_id=pulse_store.upsert_party(conn, party, NOW),
+                return pulse_store.upsert_mp(conn, now=NOW, display_name=name, party_id=pulse_store.upsert_party(conn, party, NOW) if party else None,
                                              identity_key=identity, occurrence_id=f"fixture:{identity}", **fields)
             for n in (1, 2):  # a shared Personenkennung (ext_id): 2 merges
                 mp(f"Ext Person{n}", f"dip:e{n}", dip_person_id=f"e{n}", aw_politician_id=100 + n, aw_match="ext_id", is_mdb=True)
@@ -389,6 +389,10 @@ class CompareStoreValuesTests(unittest.TestCase):
                 mp(f"Peter Mueller{n}", f"xml:p{n}a", xml_redner_id=f"p{n}a")
                 mp(f"Peter Mueller{n}", f"xml:p{n}b", xml_redner_id=f"p{n}b")
                 mp(f"Peter Mueller{n}", f"dip:p{n}", dip_person_id=f"p{n}", is_mdb=True)
+            # an office record DIP's activities name for a speaker: 1 merge
+            mp("Olaf Amtsträger, Bundesmin.", "dip:77", party=None, dip_person_id="77")
+            pulse_store.registry.note_dip_speakers(conn, {mp("Olaf Amtsträger", "xml:o1", xml_redner_id="o1"): {"Olaf Amtsträger"}},
+                                                   [{"person_id": "77", "titel": "Olaf Amtsträger, Bundesmin."}])
             # a roll-call spelling only the MdB-Stammdaten lead to its MdB: 1 merge
             mp("Dr. Angela Merkel", "xml:11001478", party="CDU/CSU", xml_redner_id="11001478")
             voter = mp("Merkel, Dr. Angela Dorothea", "vote-only:merkel", party="CDU/CSU")
@@ -400,7 +404,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
-        expected = {"rows": 28, "entries": 21, "merges_ext_id": 2, "merges_corroborated_name": 1, "merges_unique_name": 3, "merges_stammdaten_name": 1,
+        expected = {"rows": 30, "entries": 22, "merges_ext_id": 2, "merges_corroborated_name": 1, "merges_dip_activity": 1, "merges_unique_name": 3, "merges_stammdaten_name": 1,
                     "buckets_split_namesakes": 4, "buckets_split_3plus": 2}
         store = compare.open_store(root)
         try:
@@ -413,6 +417,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         for label, key in (("mps rows", "rows"), ("Personen after Zusammenführung", "entries"),
                            ("merges by Personenkennung (ext_id)", "merges_ext_id"),
                            ("merges by corroborated name-found id", "merges_corroborated_name"),
+                           ("merges by the person DIP names in an activity", "merges_dip_activity"),
                            ("merges by unique name + party", "merges_unique_name"),
                            ("merges by name and Mandat days in the MdB-Stammdaten", "merges_stammdaten_name"),
                            ("name buckets left split: two on one side", "buckets_split_namesakes"),

@@ -1574,6 +1574,7 @@ def resolve_speaker(
     occurrence_id: str,
     protocol: dict[str, Any] | None = None,
     sideless: bool = False,
+    printed: dict[str, set[str]] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """The store row of the person a Rede or Beitrag names: ``(mp_id,
     fraktion, sprechrolle)``, bound to the registry as ``occurrence_id``.
@@ -1581,7 +1582,9 @@ def resolve_speaker(
     normalised the same way parties.name is; NULL when the XML names none (a
     minister speaking in role, or a merged record naming two), and the reader
     then falls back to the MP's party. ``sideless`` (an Ansprache, ADR 0004)
-    gives no Sprechrolle: the presidium's or a guest's role counts for no side."""
+    gives no Sprechrolle: the presidium's or a guest's role counts for no side.
+    ``printed`` collects the names a sitting prints for each row
+    (``person_registry.note_dip_speakers``)."""
     speaker = registry.corrected_speaker(speaker or {}, protocol_id, rede_id)
     profile = speaker.get("abgeordnetenwatch") or {}
     party_name = speaker_party_name(speaker, protocol)
@@ -1609,6 +1612,8 @@ def resolve_speaker(
         aw_politician_id=aw_politician_id,
         aw_match=profile.get("match"),
     )
+    if printed is not None:
+        printed.setdefault(mp_id, set()).add(display_name)
     return mp_id, derive.speech_zusammenschluss(speaker, protocol), None if sideless else derive.sprechrolle(speaker)
 
 
@@ -1619,6 +1624,7 @@ def persist_speeches(
     agenda_item_id: str,
     now: str,
     protocol: dict[str, Any] | None = None,
+    printed: dict[str, set[str]] | None = None,
 ) -> None:
     for position, speech in enumerate(item.get("xml_speakers") or [], start=1):
         # The Rede's position among the TOP's <rede> elements (D3, ADR 0005),
@@ -1629,7 +1635,7 @@ def persist_speeches(
         rede_id = speech_rede_id(protocol_id, source_index(item.get("index")), sequence, speech.get("rede_id"))
         speech_id = speech_occurrence_id(protocol_id, rede_id)
         mp_id, speech_fraktion, sprechrolle = resolve_speaker(
-            conn, speech.get("speaker"), now, protocol_id, rede_id, speech_id, protocol
+            conn, speech.get("speaker"), now, protocol_id, rede_id, speech_id, protocol, printed=printed
         )
         page, quadrant = source_page_ref(speech.get("source_page"))
         conn.execute(
@@ -1674,6 +1680,7 @@ def persist_contributions(
     agenda_key: AgendaKey | None,
     now: str,
     protocol: dict[str, Any] | None = None,
+    printed: dict[str, set[str]] | None = None,
 ) -> None:
     for contribution in item.get("xml_contributions") or []:
         speech_kinds.validate_kind(contribution["kind"])
@@ -1687,7 +1694,7 @@ def persist_contributions(
         if speaker and speaker.get("xml_redner_id"):
             mp_id, fraktion, sprechrolle = resolve_speaker(
                 conn, speaker, now, protocol_id, rede_id, contribution_id, protocol,
-                sideless=contribution["kind"] in derive.SIDELESS_KINDS,
+                sideless=contribution["kind"] in derive.SIDELESS_KINDS, printed=printed,
             )
         else:
             mp_id, fraktion, sprechrolle = None, None, None
@@ -2376,7 +2383,9 @@ def persist_report(
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
-        persist_contributions(conn, protocol_id, report, None, None, now, protocol)
+        # The names the sitting prints for each speaker, for DIP's activities below.
+        printed: dict[str, set[str]] = {}
+        persist_contributions(conn, protocol_id, report, None, None, now, protocol, printed)
         persist_withheld_contributions(conn, protocol_id, report.get("xml_withheld_contributions") or [], None, now)
         # The report is a complete snapshot for this sitting. Remove old votes
         # from the sitting that disappeared from the refreshed report; linked
@@ -2399,10 +2408,11 @@ def persist_report(
             agenda_ids[source_index(item.get("index"))] = agenda_item_id
             persist_positions(conn, positions, agenda_item_id, now, vorgang_cache)
             persist_agenda_documents(conn, item, agenda_item_id, now)
-            persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol)
-            persist_contributions(conn, protocol_id, item, agenda_item_id, agenda_key, now, protocol)
+            persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol, printed)
+            persist_contributions(conn, protocol_id, item, agenda_item_id, agenda_key, now, protocol, printed)
             persist_withheld(conn, protocol_id, item, agenda_item_id, now)
             persist_withheld_contributions(conn, protocol_id, item.get("xml_withheld_contributions") or [], agenda_item_id, now)
+        registry.note_dip_speakers(conn, printed, (report.get("api_records") or {}).get("aktivitaeten") or [])
         for _item, vote in report_vote_pairs:
             persist_vote(conn, vote, protocol_id, now, top_link_step=vote_bases[_vote_id(vote)].step)
         # The sitting's review records are the entries applied now, never an older run's.

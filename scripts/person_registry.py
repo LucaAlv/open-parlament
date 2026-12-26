@@ -780,6 +780,34 @@ def unbind(conn: sqlite3.Connection, occurrence: str) -> None:
     conn.execute("DELETE FROM person_bindings WHERE id = ?", (occurrence,))
 
 
+def note_dip_speakers(conn: sqlite3.Connection, printed: Mapping[str, set[str]], aktivitaeten: Iterable[Mapping[str, Any]]) -> None:
+    """Note on a sitting's speaker records which DIP person each of them is.
+
+    DIP names the person of every Rede, question and answer it lists for a
+    sitting. Where one speaker record of the sitting (``printed``: record id ->
+    the names printed for it) fits the name of one DIP person, and DIP names
+    nobody else of that name there, the two are one person: ``match_rows`` joins
+    them. The ids are a set, so the order of the sittings decides nothing."""
+    named: dict[str, set[frozenset[str]]] = {}
+    for activity in aktivitaeten:
+        dip_id = canonical_dip_person_id(activity.get("person_id"))
+        if dip_id:
+            named.setdefault(dip_id, set()).add(_speaker_words(activity.get("titel")))
+    spoken = {record: {_speaker_words(name) for name in names} for record, names in printed.items()}
+    for dip_id, names in named.items():
+        if any(_one_name(names, others) for other, others in named.items()
+               if current_dip_person_id(other) != current_dip_person_id(dip_id)):
+            continue
+        records = [record for record, words in spoken.items() if _one_name(names, words)]
+        if len(records) != 1:
+            continue
+        evidence = json.loads(conn.execute("SELECT evidence_json FROM person_records WHERE id=?", records).fetchone()[0])
+        if dip_id not in evidence.get("dip_activity_ids", ()):
+            evidence["dip_activity_ids"] = sorted({*evidence.get("dip_activity_ids", ()), dip_id})
+            conn.execute("UPDATE person_records SET evidence_json=? WHERE id=?",
+                         (json.dumps(evidence, ensure_ascii=False, sort_keys=True), records[0]))
+
+
 def merge(conn: sqlite3.Connection, keys: list[str], survivor: str | None = None) -> str:
     keys = {resolve(conn, key) for key in keys}
     placeholders = ",".join("?" for _ in keys)
@@ -1269,6 +1297,20 @@ def _plain_words(name: str) -> list[str]:
             if not word.endswith(".") and word not in _MP_TITLE_WORDS and word not in _NAME_PARTICLES]
 
 
+def _speaker_words(name: Any) -> frozenset[str]:
+    """The words that name a person in a protocol's speaker line or a DIP titel
+    ("Florian Hahn, Staatsmin., Auswärtiges Amt"): what stands before the first
+    comma, as ``_plain_words`` reads it."""
+    return frozenset(_plain_words(str(name or "").split(",", 1)[0]))
+
+
+def _one_name(left: set[frozenset[str]], right: set[frozenset[str]]) -> bool:
+    """Whether a name of one side can be a name of the other: the words of one are
+    all in the other, at least two of them. A surname alone proves nothing: DIP
+    files a Rede of Till Steffen under Thomas Steffen (21/18)."""
+    return any(len(a & b) >= 2 and (a <= b or b <= a) for a in left for b in right)
+
+
 def _hyphen_parts(words: list[str]) -> list[str]:
     return [part for word in words for part in word.split("-") if part]
 
@@ -1364,8 +1406,8 @@ def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Ma
     ``mandates`` the pass that reads the MdB-Stammdaten does nothing."""
     # Union-find: link rows that share any external id into one person.
     parent = {row["id"]: row["id"] for row in rows}
-    totals = {"ext_id": 0, "same_identity": 0, "corroborated_name": 0, "unique_name": 0, "stammdaten_name": 0, "buckets_split_namesakes": 0, "buckets_split_3plus": 0,
-              "voters_unmatched": []}
+    totals = {"ext_id": 0, "same_identity": 0, "corroborated_name": 0, "dip_activity": 0, "unique_name": 0, "stammdaten_name": 0, "buckets_split_namesakes": 0, "buckets_split_3plus": 0,
+              "voters_unmatched": [], "dip_contradicted": []}
 
     def find(node: str) -> str:
         while parent[node] != node:
@@ -1446,6 +1488,31 @@ def match_rows(rows: list[dict[str, Any]], *, guesses: bool = True, mandates: Ma
         # Any printed name in common corroborates: a record may be printed under several.
         if _names(row) & _names(by_id[other]) and not _external_ids_conflict(strong_ids(find(row["id"])), strong_ids(find(other))):
             union(row["id"], other, "corroborated_name")
+
+    # Pass 1c: the record DIP keeps for a person and the speaker DIP names in its
+    # activities (``note_dip_speakers``). DIP issues many holders of an office a
+    # record that prints no Fraktion, so no name+party bucket reaches it. It is
+    # recomputed like every guess. Where the sittings contradict each other (one
+    # speaker under two DIP persons, one DIP person as two speakers whose ids
+    # contradict), nobody the contradiction touches joins, and the log names them.
+    dip_ids_of: dict[str, set[str]] = {}
+    speakers_of: dict[str, set[str]] = {}
+    for row in rows:
+        for dip_id in {current_dip_person_id(value) for value in row.get("dip_activity_ids", ())}:
+            dip_ids_of.setdefault(find(row["id"]), set()).add(dip_id)
+            speakers_of.setdefault(dip_id, set()).add(row["id"])
+    contradicted = set().union(*(dip_ids for dip_ids in dip_ids_of.values() if len(dip_ids) > 1))
+    joins = {}
+    for dip_id, speakers in speakers_of.items():
+        roots = sorted({find(node) for node in (*speakers, first_for_key.get(f"dip:{dip_id}")) if node})
+        if dip_id not in contradicted and _one_person([members_by_root[root] for root in roots]):
+            joins[dip_id] = roots
+        else:
+            contradicted.add(dip_id)
+    totals["dip_contradicted"] = sorted({by_id[node]["display_name"] for dip_id in contradicted for node in speakers_of[dip_id]})
+    for _, (first, *others) in sorted(joins.items()):
+        for other in others:
+            union(other, first, "dip_activity")
 
     rows_of: dict[str, list[dict[str, Any]]] = {}
     for row in rows:

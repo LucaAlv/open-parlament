@@ -185,6 +185,42 @@
       "successor": "8220",
       "evidence": "Fraktion change of Jan Wenzel Schmidt (WP 20 and 21). DIP 7406 'Jan Wenzel Schmidt, MdB, AfD' (aktualisiert 2025-03-11) is listed only by the /person roster; the cached Plenarprotokolle sample 8220 'Jan Wenzel Schmidt, MdB, fraktionslos' (aktualisiert 2026-04-09), with the same name and Wahlperioden [20, 21]. Redner-ID 11005210 is one speaker.",
       "reviewed": "2026-11-12"
+    },
+    {
+      "dip_person_id": "8250",
+      "successor": "1173",
+      "evidence": "Office record of Dr. Carsten Linnemann. DIP issued 8250 'Dr. Carsten Linnemann, Bundesmin., Bundesministerium für Gesundheit' for the office and keeps 1173 'Dr. Carsten Linnemann, MdB, CDU/CSU' on the /person roster. It moved the activities to the new record: the cached reports give 8250 63 activities (18/3 to 21/116) and 1173 none. In 47 sittings DIP gives 8250 an activity and the Plenarprotokoll XML prints exactly one speaker of the name, always Redner-ID 11004098. The entry points from the office record to the roster record, which holds the Mandat and the biography.",
+      "reviewed": "2026-12-26"
+    },
+    {
+      "dip_person_id": "8251",
+      "successor": "1013",
+      "evidence": "Office record of Steffen Bilger. DIP issued 8251 'Steffen Bilger, Bundesmin., Bundesministerium für Verkehr' for the office and keeps 1013 'Steffen Bilger, MdB, CDU/CSU' on the /person roster. It moved the activities to the new record: the cached reports give 8251 500 activities (18/31 to 21/113) and 1013 none. In 105 sittings DIP gives 8251 an activity and the Plenarprotokoll XML prints exactly one speaker of the name, always Redner-ID 11004011. The entry points from the office record to the roster record, which holds the Mandat and the biography.",
+      "reviewed": "2026-12-26"
+    },
+    {
+      "dip_person_id": "8255",
+      "successor": "1624",
+      "evidence": "Office record of Johannes Steiniger. DIP issued 8255 'Johannes Steiniger, Parl. Staatssekr., Bundesministerium für Wirtschaft und Energie' for the office and keeps 1624 'Johannes Steiniger, MdB, CDU/CSU' on the /person roster. It moved the activities to the new record: the cached reports give 8255 100 activities (18/37 to 21/112) and 1624 none. In 73 sittings DIP gives 8255 an activity and the Plenarprotokoll XML prints exactly one speaker of the name, always Redner-ID 11004418. The entry points from the office record to the roster record, which holds the Mandat and the biography.",
+      "reviewed": "2026-12-26"
+    },
+    {
+      "dip_person_id": "8247",
+      "successor": "1537",
+      "evidence": "Office record of Dr. Lars Castellucci. DIP issued 8247 'Dr. Lars Castellucci, Beauftr. d. Bundesregierung' for the office and keeps 1537 'Dr. Lars Castellucci, MdB, SPD' on the /person roster. It moved the activities to the new record: the cached reports give 8247 146 activities (18/11 to 21/105) and 1537 none. In 114 sittings DIP gives 8247 an activity and the Plenarprotokoll XML prints exactly one speaker of the name, always Redner-ID 11004257. The entry points from the office record to the roster record, which holds the Mandat and the biography.",
+      "reviewed": "2026-12-26"
+    },
+    {
+      "dip_person_id": "8226",
+      "successor": "615",
+      "evidence": "Office record of Henning Otte. DIP issued 8226 'Henning Otte, Wehrbeauftr. d. Dt. Bundestages' for the office and keeps 615 'Henning Otte, MdB, CDU/CSU' on the /person roster. It moved the activities to the new record: the cached reports give 8226 121 activities (18/10 to 21/68) and 615 none. In 96 sittings DIP gives 8226 an activity and the Plenarprotokoll XML prints exactly one speaker of the name, always Redner-ID 11003821. The entry points from the office record to the roster record, which holds the Mandat and the biography.",
+      "reviewed": "2026-12-26"
+    },
+    {
+      "dip_person_id": "7793",
+      "successor": "8281",
+      "evidence": "Two office records of Alexander Schweitzer: 7793 'MdBR (Ministerpräsident), Rheinland-Pfalz' (activities in 20/202 and 20/214) and 8281 'Bundesmin., Bundesministerium für Arbeit und Soziales' (21/113). Neither is on the /person roster of the MdBs. In all three sittings the Plenarprotokoll XML prints one speaker of the name, Redner-ID 999990149. The later record speaks for the person.",
+      "reviewed": "2026-12-26"
     }
   ],
   "same_person": [
