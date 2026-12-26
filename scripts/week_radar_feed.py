@@ -50,7 +50,9 @@ STABILITY = (
     "schema_version. Links are relative to the site root. Weeks are newest first. "
     "In speeches_by_group, sprechrolle holds the release's codes (bundesregierung, bundesrat, weitere); "
     "a Rede in a Sprechrolle is counted on that side only, so a row need not equal "
-    "GROUP BY fraktion, sprechrolle on the release."
+    "GROUP BY fraktion, sprechrolle on the release. An interrupted and resumed Tagesordnungspunkt is one row "
+    "per Sitzung with the Reden of all its parts, which are separate agenda_items on the release; top_index "
+    "is its first part with a Rede."
 )
 #: The radar names a Sprechrolle side by its display label; the release stores the code.
 _ROLE_CODES = {label: code for code, label in derive.SPRECHROLLE_LABELS.items()}

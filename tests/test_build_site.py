@@ -2604,6 +2604,50 @@ class WeekTopicRowsTests(unittest.TestCase):
         radar = pulse_html.week_topic_rows(weeks[(2026, 24)], index, total=stats["speech_count"], dossier_href_for=self._href, **kwargs)
         return radar, stats
 
+    def _part(self, index: int, label: str, heading: str, speakers: list[tuple[str, int]], positions: list | None = None, **fields: Any) -> dict[str, Any]:
+        """One block of the XML; an interrupted Tagesordnungspunkt has several with one label."""
+        return {**self._item(index, speakers, positions), "top_id": label, "heading": heading, **fields}
+
+    # Value: protects=an item the Bundestag interrupted and resumed is one topic of the week, with the Reden, Fraktionen, Vorgänge
+    #   and votes of all its parts; fails_when=each part ranks for itself, so 21/19 to 21/21 leave out an item with 15 Reden and
+    #   20/10 to 20/12 list one item seven times, or a part without a Rede gets the link; seam=week_topic_rows
+    def test_a_resumed_item_is_one_topic_with_all_its_parts(self) -> None:
+        entry = self._entry("2026-06-12", "21/84", [
+            self._part(1, "Tagesordnungspunkt 7", "Rente", [], [self._pos("R1", "Rentengesetz", "Gesetzgebung", "1. Beratung")]),
+            self._part(2, "Tagesordnungspunkt 8", "Wald", [("SPD", 100)] * 4, [self._pos("W1", "Waldgesetz")]),
+            self._part(3, "Tagesordnungspunkt 7", "", [("SPD", 100)] * 2, votes=[{"id": "v"}]),
+            self._part(4, "Tagesordnungspunkt 9", "Wahl", [("AfD", 100)]),
+            self._part(5, "Tagesordnungspunkt 7", "Rente (Fortsetzung der Aussprache)", [("AfD", 100)] * 3, [self._pos("R2", "Rentenantrag")]),
+        ])
+        radar, stats = self._radar([entry], rank_limit=2, hard_cap=2)
+        first, second = radar["rows"]
+        self.assertEqual((first["speech_count"], first["party_counts"], first["speakers_complete"]), (5, {"SPD": 2, "AfD": 3}, True))
+        self.assertEqual((first["identity"]["lead_title"], first["identity"]["vorgang_ids"], first["heading"]), ("Rentengesetz", ["R1", "R2"], "Rente"))
+        self.assertEqual((first["index"], first["has_votes"]), (3, True))  # the debate starts at the first part with a Rede
+        self.assertAlmostEqual(first["share"], 5 / stats["speech_count"] * 100)
+        self.assertEqual(second["identity"]["lead_title"], "Waldgesetz")
+        self.assertEqual([n for _, _, n in radar["remaining"]], [1])
+
+    # Value: protects=a KI-Zusammenfassung stands beside the Reden it covers, and its receipts lead to them; fails_when=the summary of one
+    #   part stands for a debate of two, or an empty later part takes a right summary away; seam=week_topic_rows
+    def test_a_summary_of_one_part_does_not_stand_for_the_whole_item(self) -> None:
+        summary = {"text": "Kurz", "source_chunks": [{"id": "c1"}]}
+        for later, kept in (([], summary), ([("AfD", 100)], None)):
+            with self.subTest(later=later):
+                radar, _ = self._radar([self._entry("2026-06-12", "21/84", [
+                    self._part(1, "Tagesordnungspunkt 7", "Rente", [("SPD", 100)] * 2, llm_summary=summary),
+                    self._part(2, "Tagesordnungspunkt 7", "", later)])])
+                self.assertEqual([row["summary"] for row in radar["rows"]], [kept])
+
+    # Value: protects=a resumed Befragung is listed once with all Fragen; fails_when=20/209 lists it twice; seam=week_topic_rows
+    def test_a_resumed_question_format_is_listed_once(self) -> None:
+        parts = [question_format_item(self._part(n, "Tagesordnungspunkt 2", heading, []), heading, 2, 1)
+                 for n, heading in ((1, "Befragung der Bundesregierung"), (3, ""))]
+        parts[1]["question_formats"] = parts[0]["question_formats"]
+        radar, _ = self._radar([self._entry("2026-06-12", "21/84", parts)])
+        (listed,) = radar["formats"]
+        self.assertEqual((listed["heading"], listed["index"], sum(listed["contribution_counts"].values())), ("Befragung der Bundesregierung", 1, 6))
+
     def test_rows_rank_across_sittings_with_formats_in_the_denominator(self) -> None:
         radar, stats = self._radar(self._week())
         # pregate-literal: EXPORT_FORMAT=29 the 29 is a speech count, not the export format

@@ -50,26 +50,37 @@ def busiest_items(items: Iterable[Item], limit: int = 4) -> list[Item]:
 
 
 def _resumed_items_joined(items: Iterable[Item]) -> list[Item]:
-    """The XML prints one block per part of an interrupted item. A block is a
-    later part when it has the label of an earlier one and no heading, the same
-    one, or one that ends in "(Fortsetzung der Aussprache)". The label alone does
-    not say so: in a budget week many Einzelpläne stand under one
-    Tagesordnungspunkt, each with its own heading."""
-    joined: list[Item] = []
-    of_heading: dict[tuple[str, str], int] = {}
-    newest: dict[str, int] = {}
-    for item in items:
-        label, heading = item.top_id or "", " ".join((item.heading or "").split())
-        at = of_heading.get((label, heading))
-        if at is None and (not heading or heading.endswith("(Fortsetzung der Aussprache)")):
-            at = newest.get(label)
-        if not label or at is None:
-            at = len(joined)
-            joined.append(item)
-        else:
-            joined[at] = replace(joined[at], speech_count=joined[at].speech_count + item.speech_count)
-        of_heading.setdefault((label, heading), at)
-        newest[label] = at
+    blocks = list(items)
+    return [
+        blocks[parts[0]] if len(parts) == 1
+        else replace(blocks[parts[0]], speech_count=sum(blocks[part].speech_count for part in parts))
+        for parts in resumed_parts((item.top_id, item.heading) for item in blocks)
+    ]
+
+
+def resumed_parts(blocks: Iterable[tuple[str | None, str | None]]) -> list[list[int]]:
+    """Which blocks of a Sitzung are one agenda item: the positions of its parts,
+    items in the order of their first part. ``blocks`` are label and heading.
+
+    The XML prints one block per part of an interrupted item. A block is a later
+    part when it has the label of an earlier one and no heading, the same one, or
+    one that ends in "(Fortsetzung der Aussprache)". The label alone does not say
+    so: in a budget week many Einzelpläne stand under one Tagesordnungspunkt, each
+    with its own heading."""
+    joined: list[list[int]] = []
+    of_heading: dict[tuple[str, str], list[int]] = {}
+    newest: dict[str, list[int]] = {}
+    for position, (top_id, raw_heading) in enumerate(blocks):
+        label, heading = (" ".join((text or "").split()) for text in (top_id, raw_heading))
+        parts = of_heading.get((label, heading))
+        if parts is None and (not heading or heading.endswith("(Fortsetzung der Aussprache)")):
+            parts = newest.get(label)
+        if not label or parts is None:
+            parts = []
+            joined.append(parts)
+        parts.append(position)
+        of_heading.setdefault((label, heading), parts)
+        newest[label] = parts
     return joined
 
 

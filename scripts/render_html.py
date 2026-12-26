@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 from urllib.parse import urlparse
 
 import derive
@@ -2127,6 +2127,38 @@ def topic_row(
     }
 
 
+def resumed_items_joined(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The agenda items of a report, an interrupted and resumed one once
+    (``derive.resumed_parts``)."""
+    groups = derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items)
+    return [items[parts[0]] if len(parts) == 1 else _joined_item([items[part] for part in parts]) for parts in groups]
+
+
+def _joined_item(parts: list[dict[str, Any]]) -> dict[str, Any]:
+    """The parts of one agenda item as one: named by the first, with the Reden,
+    Beiträge, votes, Drucksachen and DIP positions of all. ``index`` is that of the
+    first part with a Rede (else a Beitrag), where its debate starts in the
+    Dossier. A KI-Zusammenfassung covers one part, so it stays only where no other
+    part has a Rede."""
+    stats = [item_stats(part) for part in parts]
+    speaking = [part for part, part_stats in zip(parts, stats) if part_stats["speech_count"]]
+    start = (speaking or [part for part in parts if part.get("xml_contributions")] or parts)[0]
+
+    def all_of(key: str, records: Iterable[dict[str, Any]] = parts) -> list[Any]:
+        return [value for record in records for value in record.get(key) or []]
+
+    apis = [part.get("api") or {} for part in parts]
+    return {
+        **parts[0],
+        "index": start.get("index"),
+        "xml_speakers": [speaker for part_stats in stats for speaker in part_stats["speakers"]],
+        "xml_speech_count": sum(part_stats["speech_count"] for part_stats in stats),
+        **{key: all_of(key) for key in ("xml_contributions", "xml_drucksachen", "votes")},
+        "api": {**apis[0], **{key: all_of(key, apis) for key in ("positions", "linked_drucksachen")}},
+        "llm_summary": speaking[0].get("llm_summary") if len(speaking) == 1 else None,
+    }
+
+
 def week_topic_rows(
     week_entries: list[dict[str, Any]],
     occurrences: dict[str, list[dict[str, Any]]],
@@ -2141,6 +2173,7 @@ def week_topic_rows(
 
     `total` is the week's speech count from week_stats() so the header and every
     share use one denominator. Zero-speech items and question formats never rank.
+    An item the Bundestag interrupted and resumed is one row per sitting.
     Rows are sorted by speech count, then newest sitting first, then agenda order.
     Every row tied with the `rank_limit`-th count is included; if that tied group
     does not fit within `hard_cap`, the list is cut back to the last full rank and
@@ -2158,7 +2191,7 @@ def week_topic_rows(
         report = entry.get("report") or {}
         protocol = _entry_protocol(entry)
         dossier_href = dossier_href_for(entry)
-        for item in report.get("agenda_items") or []:
+        for item in resumed_items_joined(report.get("agenda_items") or []):
             speech_count = int(item_stats(item)["speech_count"])
             counts = contribution_counts(item)
             question_format = is_question_format(item)
