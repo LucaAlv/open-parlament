@@ -134,7 +134,7 @@ A list of places where an official source file says something wrong or files con
   - `id="999990124"`: Annette Widmann-Mauz in 18/39, 18/53, 18/72, 18/84 and 18/91; Dr. Andreas Bovenschulte in 20/21.
   - `id="999990108"`: Anette Kramme in 18/53, 18/72 and 18/78; Maika Friemann-Jennert in 19/228.
   - `id="999990127"`: Enak Ferlemann in 18/44, 18/54, 18/59, 18/76, 18/81, 18/87 and 18/91; Peter Beuth in 20/46, 20/75 and 20/95.
-  - `id="999990109"`: Gabriele Lösekrug-Möller in ten sittings of WP 18, seven of them with a Rede; Tim Ostermann in an annex of 19/234.
+  - `id="999990109"`: Gabriele Lösekrug-Möller in ten sittings of WP 18, five of them with a Rede; Tim Ostermann in an annex of 19/234.
   - `id="11003609"`: Sibylle Pfeiffer; Michael Roth, once, in the speaker list of 18/230.
   - `id="11004105"`: Dr. Thomas de Maizière's own id, printed for him in 69 sittings of WP 18 and 19 (in part of WP 18 as "Dr. Thomas Maizière"); Bundespräsident Dr. Frank-Walter Steinmeier's address in 18/223 (`ID1822300400`), whose own id is `11004167`.
   - `id="11002190"`: Dr. Hermann Otto Solms's own id; Präsident Dr. Wolfgang Schäuble's inaugural address in 19/1 (`ID19101300`), whose own id is `11001938`. The table of contents of 19/1 also prints it for Dr. Marco Buschmann (FDP), whose own id is `11004023`; a table of contents is not stored.
