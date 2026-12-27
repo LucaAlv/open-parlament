@@ -250,6 +250,9 @@ BAR_METRICS = {
     ("mini-bars", "b"): "Textumfang",
 }
 BAR_CLASSES = frozenset(bars_class for bars_class, _ in BAR_METRICS)
+#: The Stimme on the person pages of builds before v0.50.0.0, next to ``vote-badge``. No page is written with it any
+#: more and no stylesheet names it, but a build to compare with can hold it.
+BADGE_STIMMEN = ("yes", "no", "abstain", "absent")
 #: The Stimme on ``render.components.votes.cast``: its classes carry the meaning only next to ``cast``.
 CAST_STIMMEN = {"v-ja": "yes", "v-nein": "no", "v-enth": "abstain", "v-abs": "absent"}
 #: Classes that carry a meaning only next to ``week-delta``.
@@ -296,6 +299,7 @@ MEANING_SELECTORS = (
 def class_meanings(classes: list[str]) -> list[str]:
     """The meanings the class tokens of one element carry, in a fixed order."""
     found = [MEANING_CLASSES[name] for name in classes if name in MEANING_CLASSES]
+    found += [f"Stimme {name}" for name in BADGE_STIMMEN if "vote-badge" in classes and name in classes]
     found += [f"Stimme {stimme}" for name, stimme in CAST_STIMMEN.items() if "cast" in classes and name in classes]
     found += [f"week-delta {name}" for name in WEEK_DELTAS if "week-delta" in classes and name in classes]
     if "spark-bar" in classes and "open" in classes:

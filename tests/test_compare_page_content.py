@@ -684,7 +684,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(kinds(pill("accepted"), pill("rejected")), ["state"])
         self.assertEqual(kinds(pill("accepted"), pill("accepted")), [])
 
-    def test_the_two_forms_of_a_stimme_mean_the_same(self) -> None:
+    def test_the_forms_of_a_stimme_mean_the_same(self) -> None:
         self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="vote-no">Ja</span>'), ["state"])
         # The new design's one Stimme (render.components.votes.cast).
         def cast(mark: str) -> str:
@@ -693,6 +693,14 @@ class StateTests(unittest.TestCase):
         for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
             self.assertEqual(kinds(f'<span class="vote-{old}">X</span>', cast(new)), [])
         self.assertEqual(kinds('<span class="vote-yes">X</span>', cast("v-nein")), ["state"])
+        # The badge of the person pages before the redesign. No page has it now; the builds a redesign is compared with do.
+        def badge(stimme: str) -> str:
+            return f'<span class="badge vote-badge {stimme}">X</span>'
+
+        for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
+            self.assertEqual(kinds(badge(old), cast(new)), [])
+        self.assertEqual(kinds(badge("yes"), cast("v-nein")), ["state"])
+        self.assertEqual(kinds(badge("yes"), badge("no")), ["state"])
 
     def test_muted_is_gained_and_lost(self) -> None:
         self.assertEqual(kinds("<p>a</p>", '<p class="muted">a</p>'), ["state"])
