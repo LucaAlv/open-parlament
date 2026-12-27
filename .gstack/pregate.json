@@ -103,6 +103,7 @@
     "scripts/build_demo_site.py": ["tests/test_demo_site.py"],
     "scripts/features/facts.py": ["tests/test_features.py", "tests/test_build_site.py"],
     "tests/_site_store_fixture.py": ["tests/test_build_site.py"],
+    "tests/_sittings.py": ["tests/test_build_site.py", "tests/test_data_pipeline_cli.py", "tests/test_global_header.py", "tests/test_sittings_store.py"],
     "scripts/reviewed_units.py": ["tests/test_withholding.py", "tests/test_loose_markers.py", "tests/test_opening_markers.py", "tests/test_listed_units.py", "tests/test_split_sections.py"],
     "scripts/reviewed_units.json": ["tests/test_withholding.py", "tests/test_loose_markers.py", "tests/test_opening_markers.py", "tests/test_rede_reconciliation.py", "tests/test_listed_units.py", "tests/test_split_sections.py"],
     "scripts/check_withhold_one.py": ["tests/test_withholding.py", "tests/test_listed_units.py", "tests/test_annex_texts.py"],
