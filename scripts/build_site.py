@@ -107,6 +107,7 @@ import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
 import protocol_cut
+import reviewed_end_times
 import reviewed_vote_links
 import dip_cache
 import abgeordnetenwatch as aw
@@ -297,9 +298,10 @@ def build_dossiers_with_progress(
         print(f"[dossiers] [{index}/{total}] {action}: {label}.", file=sys.stderr, flush=True)
         try:
             entry = build_dossier(protocol, existing_report)
-        # main has checked the reviewed list itself, so a ReviewedUnitsError here is
+        # main has checked the reviewed lists themselves, so an error of one here is
         # about this sitting's file, and so is an unmapped role.
-        except (dip.DipError, derive.SprechrolleError, reviewed_units.ReviewedUnitsError) as exc:
+        except (dip.DipError, derive.SprechrolleError, reviewed_units.ReviewedUnitsError,
+                reviewed_end_times.ReviewedEndTimesError) as exc:
             elapsed = time.monotonic() - started
             refused = not isinstance(exc, dip.DipError) or exc.source_rejected
             if refused and existing_report is None:
@@ -4042,9 +4044,11 @@ def write_report_and_page(
                 + ", ".join(missing)
                 + ". Fix: increase --summary-max-calls, provide provider credentials, or use --summary-mode auto."
             )
-    # Before anything is written: the rebuild refuses an unmapped role too, but by
-    # then this report would have taken the place of the one that is cached.
+    # Before anything is written: the rebuild refuses an unmapped role and a corrected
+    # end time that no longer fits too, but by then this report would have taken the
+    # place of the one that is cached.
     derive.check_sprechrollen([report])
+    pulse_store.corrected_end(report.get("protocol") or {})
     with stamp.locked() if stamp is not None else contextlib.nullcontext():
         if "text" in xml_sink:
             xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
@@ -15541,6 +15545,12 @@ def _build() -> int:
     except reviewed_vote_links.ReviewedVoteLinksError as exc:
         print(f"ERROR [reviewed-vote-links]: {exc}. Fix: repair scripts/reviewed_vote_links.json (docs/plans/vote-pr-c.md, section 4), then re-run.", file=sys.stderr)
         return 1
+    # And the corrected end times: a malformed file must not count as a refusal of every sitting.
+    try:
+        reviewed_end_times.in_force()
+    except reviewed_end_times.ReviewedEndTimesError as exc:
+        print(f"ERROR [reviewed-end-times]: {exc}. Fix: repair scripts/reviewed_end_times.json (docs/plans/cut-protocols.md, step 3b), then re-run.", file=sys.stderr)
+        return 1
 
     if getattr(args, "validate_publication", None):
         try:
@@ -16190,6 +16200,9 @@ def _build() -> int:
     except reviewed_units.ReviewedUnitsError as exc:
         print(f"ERROR [reviewed-units]: {exc}. The previous store is untouched. Fix: correct the entry named above in "
               "scripts/reviewed_units.json (docs/adr/0005-withhold-refused-reden.md), then re-run.", file=sys.stderr)
+        return 1
+    except reviewed_end_times.ReviewedEndTimesError as exc:
+        print(f"ERROR [reviewed-end-times]: {exc}. The previous store is untouched.", file=sys.stderr)
         return 1
 
     # Step 4: export the Daten distribution files, then render the rest of the
