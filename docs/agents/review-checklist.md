@@ -52,7 +52,7 @@ A diff of 200 changed lines or more, counted as for "Small diffs" above, gets tw
 1. The built-in `code-review` skill at `high`.
 2. One Codex pass: `git fetch origin`, then `codex review --base origin/main` in the background, with its output in a file: it prints its whole run, and the findings stand at the end. If Codex cannot run, name the missing pass in the landing note or the PR body.
 
-`/land`'s judge runs both in its review step. A branch that goes to `/gstack-ship` without `/land` gets both before ship's own steps. Put the result of each, with the commit it read, in the landing note or the PR body. Commits after that one are covered if they fix review findings, merge the base, or touch the bookkeeping files alone; after any other commit, run both again.
+`/land`'s judge runs both in its review step. A branch that goes to `/gstack-ship` without `/land` gets both before ship's own steps. Put the result of each, with the commit it read, in the landing note or the PR body. Commits after that one are covered if they fix review findings, merge the base, touch the bookkeeping files alone, or are the doc corrections and tests that `/open-pr` adds, which answer class 11; after any other commit, run both again.
 
 They have to run here because `/open-pr` does not review code, and since gstack 1.115 `/gstack-ship` gives a change that a revert can undo only tests, a scan for loosened checks, and CI. For harm a revert cannot undo it still asks for a second look on the open PR; that comes on top of these two. The Codex pass is the one that pays most: in this repo's gstack review logs up to 2026-12-26, the second model raised about two thirds of the critical findings (62 of 95, by the reviewers' own severities).
 
