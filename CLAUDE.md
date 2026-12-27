@@ -16,7 +16,7 @@ Source: user, 2026-12-08: "fix the critical finding make sure the rest are in TO
 
 ## Landing
 
-`docs/agents/landing.md` holds what `/land` needs in this repo: the test steps, the diff review, the small-diff threshold, and the ship steps for a small diff. A branch `/land` handed over keeps its landing note in `$(git rev-parse --git-dir)/landing-note.md`; when `/gstack-ship` opens its PR, the body starts with that note under `## Landing note`.
+`docs/agents/landing.md` holds what `/land` and `/open-pr` need in this repo: the test steps, the diff review, the small-diff threshold, and the ship steps. A branch `/land` handed over keeps its landing note in `$(git rev-parse --git-dir)/landing-note.md`; when `/gstack-ship` opens its PR, the body starts with that note under `## Landing note`.
 
 ## Skill routing
 
@@ -28,7 +28,7 @@ Route by request type:
 - Bugs/errors → diagnosing-bugs
 - Diff review before landing → code-review
 - Visual design, critique or polish → /impeccable
-- Land a finished branch → /land; ship/PR → /gstack-ship
+- Land a finished branch → /land, which opens the PR; ship what a revert cannot undo → /gstack-ship
 - Backlog-ready spec/issue → /to-spec or /to-tickets, which only the user can start
 
 ## Agent skills

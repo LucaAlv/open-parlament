@@ -5,7 +5,7 @@ The bug classes `/gstack-ship` kept finding between v0.6 and v0.26 after earlier
 ## When and how to apply it
 
 - **Build session:** when you finish a change, before handing it to `/gstack-ship`.
-- **`/land`:** its fresh-eyes subagent answers the diff classes, and `/land` itself runs the checks no diff review replaces that the diff can reach.
+- **`/land`:** its judge runs the checks no diff review replaces that the diff can reach, and a fresh-eyes subagent answers the diff classes.
 - **`mattpocock-skills:code-review`:** run it as a third sub-agent beside Standards and Spec. Paste this file into its prompt and let it report class by class, without the 400-word cap.
 - **Start of `/gstack-ship`:** if the "Checks no diff review replaces" or the "Independent review" below have no result that covers this branch's tip, run them before ship's own steps.
 - **`/review`:** apply every class to the branch's diff.
@@ -47,18 +47,18 @@ Done means every class below is either answered for this diff, with the file and
 
 ## Independent review
 
-A diff of 200 changed lines or more, counted as for "Small diffs" above, gets two reviews before `/gstack-ship` (user, 2026-12-26: "code-review + Codex"; 2026-12-27: "the codex reviews were usually worth it"). Run each once, on the tip you hand to ship:
+A diff of 200 changed lines or more, counted as for "Small diffs" above, gets two reviews before its PR opens (user, 2026-12-26: "code-review + Codex"; 2026-12-27: "the codex reviews were usually worth it"). Run each once, on the finished branch:
 
 1. The built-in `code-review` skill at `high`.
 2. One Codex pass: `git fetch origin`, then `codex review --base origin/main` in the background, with its output in a file: it prints its whole run, and the findings stand at the end. If Codex cannot run, name the missing pass in the landing note or the PR body.
 
-`/land` runs both in its review step. A branch that skipped `/land` gets both before ship's own steps. Put the result of each, with the commit it read, in the landing note or the PR body. Commits after that one are covered if they fix review findings, merge the base, or touch the bookkeeping files alone; after any other commit, run both again.
+`/land`'s judge runs both in its review step. A branch that goes to `/gstack-ship` without `/land` gets both before ship's own steps. Put the result of each, with the commit it read, in the landing note or the PR body. Commits after that one are covered if they fix review findings, merge the base, or touch the bookkeeping files alone; after any other commit, run both again.
 
-They have to run here because, since gstack 1.115, `/gstack-ship` gives a change that a revert can undo only tests, a scan for loosened checks, and CI. For harm a revert cannot undo it still asks for a second look on the open PR; that comes on top of these two. The Codex pass is the one that pays most: in this repo's gstack review logs up to 2026-12-26, the second model raised about two thirds of the critical findings (62 of 95, by the reviewers' own severities).
+They have to run here because `/open-pr` does not review code, and since gstack 1.115 `/gstack-ship` gives a change that a revert can undo only tests, a scan for loosened checks, and CI. For harm a revert cannot undo it still asks for a second look on the open PR; that comes on top of these two. The Codex pass is the one that pays most: in this repo's gstack review logs up to 2026-12-26, the second model raised about two thirds of the critical findings (62 of 95, by the reviewers' own severities).
 
 ## Checks no diff review replaces
 
-Run these before `/gstack-ship` whenever the diff can reach them:
+Run these before the PR opens whenever the diff can reach them:
 
 - **Figures:** replay the change with the README recipe "Validate a data correction" (a `cp -cR` baseline of `.context/site`, the change applied to a second copy, `scripts/compare_store_values.py`) and report the figures that moved, with old and new values (CLAUDE.md pre-release rule). Diff reviews have missed figure bugs that only a replay showed: the stale `registry.bind` bindings in class 3 surfaced as a replay count that differed from a fresh build.
 - **Fresh vs incremental:** a from-scratch build and an incremental build give identical CSVs and pages.
