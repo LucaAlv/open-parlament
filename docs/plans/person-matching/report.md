@@ -1,4 +1,4 @@
-# One person, one page: roll-call names joined, office records measured, 21 persons joined
+# One person, one page: roll-call names joined, office records joined, 21 persons joined
 
 Built 2026-12-23 on `claude/one-person-one-page` (cut from main 8f7623d).
 
@@ -107,7 +107,7 @@ After (c), 214 persons were one DIP record alone. The rule below ("Rule measured
 |---|---:|
 | Joined by the rule | 193 |
 | Joined with a reviewed `dip_successors` entry, because the person has two DIP ids | 7 |
-| No speaker of the name in the 813 sittings: stay a person of their own | 14 |
+| No speaker record of the name in the 813 sittings: stay a person of their own | 14 |
 
 45 of the 200 rest on one sitting.
 
