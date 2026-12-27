@@ -5,7 +5,7 @@ import contextlib
 import io
 import itertools
 import unittest
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_site as build
 import persist_store as store
 import person_registry as registry
