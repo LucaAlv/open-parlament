@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.0.0] - 2026-12-27
+
+The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
+
+### Added
+
+- **The sittings page has a search by number or date.** "21/84", "Sitzung 21/84", "09.07.2026" and "9.7.2026" all work. As before, the list can be narrowed to one Wahlperiode.
+- **Three tables say what the dataset covers.** `sittings` has one row for each of the 4,696 Protokolle that DIP lists, with or without a page here. `sitting_catalog_stand` says when that list was fetched. `coverage_exclusions` names the sittings left out as a whole, with the reason: one, sitting 18/20. The download has 42 CSV tables (39 before), and its format goes from 44 to 45.
+
+### Changed
+
+- **The page of a member names the source of each block** and prints dates in the German form. Contributions that are no speeches now stand by Wahlperiode with their date, as speeches and votes did before.
+- **The sittings page has one row per sitting** and names the three agenda items with the most speeches. It says how many sittings DIP lists: 4,678. The 4,696 it gave before included 18 special prints that are no sittings.
+- **Lists on paper say what they were narrowed by.** The filters themselves are not printed. This holds for votes, members and sittings.
+- **The tile "Personen" is gone from the sittings page.** It counted everyone DIP names in a sitting, not those who spoke.
+- **Building the site offline stops when a stored report and the database disagree on the date of a sitting,** or when the list of excluded sittings changed after the database was built. The message names the command that fixes it.
+
+### Fixed
+
+- **36 sittings have the right number of agenda items.** Sitting 20/11 has 6 (13 before), 19/23 has 9 (14) and 19/22 has 5 (9). The ranking by speeches on the pages of these sittings has one row per item.
+- **The weekly page counts and ranks an interrupted debate once,** so the week of 23 November 2026 has 30 agenda items (32 before). The comparison with the week of 7 December 2026 takes Wednesday to Friday of both weeks, as before: 33 agenda items against 22 (24 before), which is 50.0 % more and no longer 37.5 %. The feed `week-radar.json` counts the same way.
+- **The longest debate of the week of 12 May 2025 has 555,097 characters** (406,744 before), because all its parts count. In May 2024 the bill discussed most has 18 speeches (16). No page shows that figure. The other 1,962 weekly and monthly figures stay the same.
+- **A shortened excerpt of a speech ends after a whole word and with "…".** The 61,781 on the pages of members broke off after 240 characters, often inside a word, and nothing showed it.
+
+In ten items in eight sittings, the later parts are still not linked to the bill or policy field of the first part. That concerns 138 speeches. An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.49.53.0] - 2026-12-27
 
 43 people's pages now name 88 speeches they left out. The official file of 34 sittings stops before the end, and DIP, the Bundestag's documentation system, lists the speeches that are missing there. It lists many of them under a second record that it keeps for a person in a government office, and the dataset took that record for another person without a page. Most of these second records now belong to the person who holds the office. Peter Altmaier, who had two pages, has one. No speech, contribution or vote is added or lost.

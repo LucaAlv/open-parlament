@@ -39,6 +39,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - step 1, the shared layer: ~~`scripts/render/`, one stylesheet, fonts, page shell~~ (built 2026-12-17), ~~`scripts/compare_page_content.py` and `tests/_page.py`~~ (v0.49.8.0);
    - ~~step 2, the pilot restyle of `votes/index.html`~~ (v0.49.23.0, 2026-12-22, gate results in the plan under L2);
    - ~~step 4, the restyle of `bundestag.html`, Impressum and Datenschutz~~ (built 2026-12-23, results in the plan under L2);
+   - ~~step 3, the move and restyle of the Abgeordnete pages~~, ~~step 5, the Sitzungen page moved, read from the store and restyled, and the landing page moved and read from the store~~, and the moves of step 6 (Dossier) and step 7 (`puls.html`): v0.50.0.0, 2026-12-27, results in the plan under L2;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
    Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Slice 2 took schema 22 and export format 45, so the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
@@ -2057,6 +2058,20 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 **Priority:** P3
 **Depends on:** None
 
+### Two items of the render plan that steps 3 to 7 left out (2026-12-27)
+
+**What:**
+1. **A release recipe states the week figures.** L4 (bucket 3) wants a recipe on the Daten page that gives Reden, Tagesordnungspunkte and characters per week as `puls.html` shows them. `RECIPES` has ten, none about a week.
+2. **The landing page has one wording for every state of a week.** L4 (bucket 4) deletes "bisher erfasst" and "Woche läuft". Both are still in `scripts/render/pages/home.py`.
+
+**Why:** Without (1) a reader cannot recompute the week's figures with a given query. (2) depends on the day of the build, so the text goes stale when an update is late.
+
+**Context:** Deferred from plan: `docs/plans/render-layer-and-order.md`, found by the plan audit of v0.50.0.0; the owner chose to ship without them on 2026-12-27. (1) fits step 7's port, when `puls.html` reads the store (slice 6). The query has to count a resumed item once, as `facts.ITEM_PARTS_CTE` does. (2) fits step 12, the restyle of the landing page.
+
+**Effort:** S each
+**Priority:** P1 (before the site goes online)
+**Depends on:** (1) step 7's port, (2) step 12
+
 ### What the six reviews of the render branches leave open (2026-12-26)
 
 **What:** One review per branch of steps 3, 5, 6 and 7 (`docs/plans/render-layer-and-order.md`). The correctness defects are fixed; these are left. None moves a figure of the converted pages unless it says so.
@@ -2068,6 +2083,7 @@ Sitzungen:
 - **An "Aktuelle Stunde" is not named as one:** "Demokratie schützen (12)". The reviewer would add the word; the owner decides.
 - **"PDF" and "XML" as link texts,** 813 times; DESIGN.md wants a text that names the source. The noscript note says "alle Sitzungen" and means those with a Dossier.
 - **An unusable exclusion date reads "ohne Datum"** though the record gives one.
+- **A link with `?wahlperiode=` may show all rows for a moment.** The filter was an inline script before the list; it now runs from `site.js` after the page is parsed. The browser check covers the end state only.
 
 Resumed items:
 - **The later parts of a resumed item carry neither its Vorgang nor its Politikfeld.** DIP's positions stand at one part only, and each part is a row of its own (`agenda_items`). Measured 2026-12-26: ten items in eight Sitzungen, 138 Reden, 56 of them under eight items whose first part has a Politikfeld (21/21 Tagesordnungspunkt 7: Gesundheit and Soziales for 6 Reden, "untagged" for 9). So the Gesetzesvorhaben page of 21/21 lists 6 of 15 Reden, and the recipes that go through `agenda_item_positions` or `agenda_item_politikfelder` (`r7-politikfelder-jahre`) miss them too. The fact `laengste-rede` also names a Rede's topic from its own part, so one in a later part can have none (Krings in 20/10; that week shows no fact, because its protocols are incomplete). The counts, the rankings and the facts `laengste-debatte` and `meistdiskutierter-vorgang` take whole items (`derive.resumed_parts`, `facts.ITEM_PARTS_CTE`). A fix gives each part the item's Vorgänge at persist and moves stored rows; it predates the branches.
@@ -2410,7 +2426,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 6. ~~**"Weitere Beiträge" is still one list,** up to 889 links on one page.~~ **Done 2026-12-25** (restyle): grouped by Wahlperiode like the Reden, with the date on each row.
 7. **Test gaps:** two Mandate of one person in one Wahlperiode with a gap between them, a person whose only matching name is an older one (of the record or of the Stammdaten), Reden in a Wahlperiode without a Mandat (the note speaks of Stimmen only), and the Mandat dates under the Wahlperiode below 760px. Two more: a vote whose sitting number gives no Wahlperiode must not reach the "kein Mandat" note (without the `{"unbekannt"}` guard in `_mandates` the page crashes; the store holds no such vote), and the order of several such notes.
    - The order of two calls in the store rebuild (`build_site.py`): `rebuild_seat_counts` must run before `registry.reconcile`, or `load_mandates` finds no Stammdaten, the last matching pass joins nobody and logs nothing, and 29 MdBs are split again. With the two calls swapped, 11 test modules that rebuild a store or test the matching stay green (805 tests, 2026-12-24). A test that rebuilds with a cached Stammdaten file and a roll-call name only that pass can join would catch it, and should read the "roll-call names" log line too.
-8. **Print comment:** the comment above `.spark-table::details-content` in `scripts/render/pages/puls.py` names the other opt-in print rules (`.excluded-sittings`, `.cut-list`), but not `.fold` in `scripts/render/assets/site.css`. Add it.
+8. **Print comment:** the comment above `.spark-table::details-content` in `scripts/render/pages/puls.py` names the other opt-in print rules (the Sitzungen page's excluded list, the dossier's cut list), but not `.fold` in `scripts/render/assets/site.css`. Add it.
 9. **Browsers without `::details-content` print a closed Wahlperiode as its summary line alone** (`.fold` in `site.css`). Before the groups, the page printed every Rede and vote there too. Decide whether that stays as progressive enhancement or a `beforeprint` handler opens the groups; the site's other closed lists with this print rule raise the same question.
 10. ~~**"Wahlperioden" in the Überblick can name a Wahlperiode the table does not, and the other way round** (19 pages).~~ Done 2026-12-25: the field stands under "Quelle: Personendaten des DIP", the table under its own source.
 11. ~~**DESIGN.md, "It names what the rows were read from", counts three sources of a person page.** The intro also names bundestag.de (votes) and the Plenarprotokolle, and DIP and abgeordnetenwatch.de share one line there instead of one each. The sentence before this branch ("two sources") had the same fault.~~ **Done 2026-12-25** (restyle): DESIGN.md names the sources of the sheet and of the lists below it, and the page names each where it is used.
@@ -2518,7 +2534,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22); `bundestag.html`, `impressum.html` and `datenschutz.html` followed (2026-12-23). Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22); `bundestag.html`, `impressum.html` and `datenschutz.html` followed (2026-12-23), `overview.html` and the pages under `abgeordnete/` with v0.50.0.0. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
@@ -3929,7 +3945,7 @@ Tests fake HTTP six ways: the global `urllib.request.urlopen` (`test_abgeordnete
 **What:** `publication_state` maps a Publication domain's facts to the notice a page shows (state, wording, source link), and every page renders that notice. Today each domain dict carries both `acquisition_state` and `presentation_state` (`publication_state.py` 240–241), but only the sources page reads `presentation_state` (`build_site.py` 12394, defaulting to "unavailable"). Three places read `acquisition_state` instead, default it to "complete" and keep their own wording:
 - votes `_STATUS_COPY` (`features/votes.py` 439, 553);
 - `_domain_gaps` (`scripts/render/pages/abgeordnete.py`);
-- the Dossier's profile notice (`render_html.py` 3340–3348, the `votes` strings as on the person pages; the profile string there reads "Angaben von abgeordnetenwatch.de …" since 2026-12-25).
+- the Dossier's profile notice (`scripts/render/pages/dossier.py`, the strings that begin "Hinweis: Profilverknüpfungen wurden nicht abgerufen."; on the person pages the profile string reads "Angaben von abgeordnetenwatch.de …" since 2026-12-25).
 
 None of them goes through `derive_presentation_state` (`publication_state.py` 96), which folds in the record and rejection counts.
 
