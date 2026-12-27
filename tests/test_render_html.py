@@ -2042,6 +2042,9 @@ class SplitHeadingTests(unittest.TestCase):
              "Solarstrom", "Beratung des Antrags der Fraktion der AfD"),
             ("Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD: Zur Lage am Arbeitsmarkt",
              "Zur Lage am Arbeitsmarkt", "Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD"),
+            ("Beratung der Antwort der Bundesregierung auf die Große Anfrage der Abgeordneten Enrico Muster, Eva Beispiel, weiterer Abgeordneter "
+             "und der Fraktion der AfD Folgen der Transformation",
+             "Folgen der Transformation", "Beratung der Antwort der Bundesregierung auf die Große Anfrage der Fraktion der AfD"),
             # The source also writes the two readings out (20/109).
             ("Zweite Beratung und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Reform des Wahlrechts",
              "Gesetz zur Reform des Wahlrechts", "Zweite Beratung und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs"),

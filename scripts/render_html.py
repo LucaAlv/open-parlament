@@ -1979,7 +1979,7 @@ _HEADING_REPORT = re.compile(
     r"\s+(?:des|der)\s+(?:\S+\s+){0,3}?\S*[Aa]usschuss(?:es)?\b.*$|\s+Berichtigung(?:en)?(?:\s+\d.*)?$"
 )
 _HEADING_NAMES = re.compile(r"\b(?:der|den)\s+Abgeordneten\s+.+?\s+und\s+der\s+(?=Fraktion|Gruppe)")
-_HEADING_JOINED = re.compile(rf"^(?:sowie|und)\s+(?:der|des)\s+{_HEADING_BY}(?=\s+\S)")
+_HEADING_JOINED = re.compile(rf"^(?:sowie|und|auf\s+die\s+Große\s+Anfrage)\s+(?:der|des)\s+{_HEADING_BY}(?=\s+\S)")
 _HEADING_COMMITTEE = re.compile(r"(?<=\bBeschlussempfehlung)\s.+?(?=\szu\s+(?:dem|der)\s+\S+\s+(?:der|des|durch)\b)")
 # "Jahresbericht 2015" is the subject, whoever reported it.
 _HEADING_REPORTED = re.compile(r"^(?:Beratung|zu)\s+der\s+Unterrichtung\s+durch\s+(?:die|den)\s+(?:Bundesregierung|Wehrbeauftragten?)(?=\s+\S)")
@@ -2035,6 +2035,7 @@ def split_heading(heading: Any) -> HeadingParts:
                 subject = _HEADING_GENITIVE.sub(_heading_nominative, re.sub(r"^…\s*", "", subject), count=1)
             break
     # A second group that tabled it too: "… sowie der Abgeordneten … und der Fraktion der SPD".
+    # Or whose Große Anfrage the Bundesregierung answers.
     while procedure and (joined := _HEADING_JOINED.match(subject)):
         procedure, subject = f"{procedure} {joined[0]}", subject[joined.end():].strip()
     if reported := _HEADING_REPORTED.match(subject):
