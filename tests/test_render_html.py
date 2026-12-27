@@ -2042,6 +2042,13 @@ class SplitHeadingTests(unittest.TestCase):
              "Solarstrom", "Beratung des Antrags der Fraktion der AfD"),
             ("Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD: Zur Lage am Arbeitsmarkt",
              "Zur Lage am Arbeitsmarkt", "Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD"),
+            # The source also writes the two readings out (20/109).
+            ("Zweite Beratung und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Reform des Wahlrechts",
+             "Gesetz zur Reform des Wahlrechts", "Zweite Beratung und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs"),
+            # The Haushaltsausschuss reports on the cost of the same bill: no further item (18/100).
+            ("Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Kleinanlegerschutzgesetzes Beschlussempfehlung und "
+             "Bericht des Finanzausschusses (7. Ausschuss) – Bericht des Haushaltsausschusses (8. Ausschuss) gemäß § 96 der Geschäftsordnung",
+             "Kleinanlegerschutzgesetz", "Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs"),
         ):
             with self.subTest(heading[:50]):
                 self.assertEqual(pulse_html.split_heading(heading), (subject, procedure, False))
@@ -2062,6 +2069,10 @@ class SplitHeadingTests(unittest.TestCase):
             ("Beratung der Beschlussempfehlung und des Berichts des Ausschusses für Kultur und Medien (22. Ausschuss) zu dem Antrag der "
              "Fraktionen der CDU/CSU und SPD Koloniales Erbe aufarbeiten – zu dem Antrag der Fraktion der FDP Sammlungsgut aufarbeiten",
              "Koloniales Erbe aufarbeiten", True),
+            # A dash can stand before the first Antrag too (20/160).
+            ("Beratung der Beschlussempfehlung und des Berichts des Ausschusses für Bildung, Forschung und Technikfolgenabschätzung "
+             "(18. Ausschuss) – zu dem Antrag der Fraktion der CDU/CSU Hochschulen öffnen – zu dem Antrag der Fraktion der AfD Hochschulen schützen",
+             "Hochschulen öffnen", True),
         ):
             with self.subTest(heading[:50]):
                 parts = pulse_html.split_heading(heading)

@@ -2572,6 +2572,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
       - **The Fraktion filter is not in the URL,** as the Wahlperiode filter is, so a narrowed list cannot be shared.
       - **Fragestunde rows repeat.** One person has 717 rows titled "Frage oder Nachfrage in der Fragestunde". One row per sitting with a count would say the same.
       - **The Sitzungen list is 29 % taller** (223,693 px instead of 173,938 at 1280 px, 401,594 instead of 306,138 at 375 px), because a row now prints whole subjects and what each was on for.
+      - **A Rede the XML gives no id would get a dead anchor.** The store then holds a synthetic id (`2184:3:1`), which `_speech_target` puts into the link, while the Dossier numbers such a card by its place (`speech-3-1`). No Rede in the store has one today (2026-12-27: all 108,427 links from person pages to a Dossier's anchor resolve).
     - ~~**The search and the Fraktion buttons show without script,** with a note that they need it.~~ **Done 2026-12-25** (step 5), with the filter buttons above.
   - **The Analysen link** on the specimen points at `analysen/index.html`, which does not exist yet. Only dev builds show it, and the link audit never sees a dev build.
 - **Deferred from the `/gstack-ship` review of the shared layer (2026-12-18).** None of these is reached by a page today:

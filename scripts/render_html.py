@@ -1952,7 +1952,7 @@ def strip_heading_boilerplate(heading: Any) -> str:
 
 
 # What split_heading() needs beyond the openers. The words an item opens with:
-_HEADING_READING = r"(?:(?:Erste|Zweite|Dritte)\s+(?:und\s+dritte\s+)?Beratung\b|Beratung\s+(?:des|der)\b)"
+_HEADING_READING = r"(?:(?:Erste|Zweite|Dritte)\s+(?:und\s+dritte\s+)?Beratung\b(?:\s+und\s+dritte\s+Beratung\b)?|Beratung\s+(?:des|der)\b)"
 _HEADING_START = (
     rf"(?:{_HEADING_READING}|Abgabe\s+einer\b|"
     r"Aktuelle\s+Stunde\b|Vereinbarte\s+Debatte\b|Wahl\s+(?:der|des|eines|von)\b)"
@@ -1963,11 +1963,17 @@ _HEADING_NUMBER = re.compile(rf"^(?:ZP|Zusatzpunkt|TOP)?\s*(?:\d{{1,3}}|[IVX]{{1
 _HEADING_QUANTITY = re.compile(r"^\d{1,3}\s+(?:Jahre?|Tage?|Prozent|Millionen|Milliarden)\b")
 # A further item that no " b) " announces.
 _HEADING_NEXT = re.compile(
-    rf"\s+(?:[–—-]\s*)?(?:(?:ZP\s*)?\d{{1,3}}\s+)?(?={_HEADING_READING}|(?<!und\s)Bericht\s+des\s+Haushaltsausschusses)|"
+    rf"\s+(?:[–—-]\s*)?(?:(?:ZP\s*)?\d{{1,3}}\s+)?(?={_HEADING_READING})|"
     rf"\s+[–—-]\s*(?=zu\s+(?:dem|der)\s+(?:Antrag|Unterrichtung)\s+(?:der|des|durch)\b)"
 )
-# "Beschlussempfehlung und Bericht des … Ausschusses (6. Ausschuss)", and the
-# corrections the XML prints after the sitting.
+# "Beratung der Beschlussempfehlung … (18. Ausschuss) – zu dem Antrag …": the first
+# Antrag the report is on. Its dash starts no further item.
+_HEADING_REFERRAL = re.compile(
+    r"^(Beratung\s+der\s+Beschlussempfehlung\b(?:(?!\s[–—-]|\bzu\s+(?:dem|der)\s+\S+\s+(?:der|des|durch)\b).)*)\s[–—-]\s*(?=zu\s+(?:dem|der)\s)"
+)
+# "Beschlussempfehlung und Bericht des … Ausschusses (6. Ausschuss)", the report of
+# the Haushaltsausschuss on what a bill costs, and the corrections the XML prints
+# after the sitting.
 _HEADING_REPORT = re.compile(
     r"\s+(?:[–—-]\s*)?(?:(?:Zweite\s+)?Beschlussempfehlung(?:\s+und\s+(?:der\s+)?(?:Zweiter\s+)?(?:Bericht|Teilbericht))?|(?:Zweiter\s+)?Bericht)"
     r"\s+(?:des|der)\s+(?:\S+\s+){0,3}?\S*[Aa]usschuss(?:es)?\b.*$|\s+Berichtigung(?:en)?(?:\s+\d.*)?$"
@@ -2014,6 +2020,7 @@ def split_heading(heading: Any) -> HeadingParts:
         if shorter == text:
             break
         text = shorter
+    text = _HEADING_REFERRAL.sub(r"\1 ", text)
     opening = re.match(_HEADING_START, text)
     further = [match.start() for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]][:1]
     further += [match.start() for match in _HEADING_NEXT.finditer(text, opening.end() if opening else 1)][:1]
