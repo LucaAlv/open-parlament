@@ -172,7 +172,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, und bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -2674,7 +2674,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
-    Einzelplan on (``dip.lacks_budget_positions``).
+    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
+    names for one of its Reden (``dip.lacks_spoken_readings``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2694,6 +2695,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("heading")
     if dip.lacks_budget_positions(report):
         causes.append("budget")
+    if dip.lacks_spoken_readings(report):
+        causes.append("readings")
     return tuple(causes)
 
 
@@ -2727,6 +2730,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
+        ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2777,7 +2781,7 @@ def reparse_cached_xml(
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
-    budget debates their DIP positions (``dip.match_budget_debates``) with the
+    budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
     Drucksachen the DIP cache or ``profiles_from`` holds of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
@@ -8333,7 +8337,7 @@ def collect_bill_pages(
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
         # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
-        # Which Reden belong to one is not known, so none is counted. A Nachtrag
+        # DIP names no stored Rede for one (``dip.spoken_readings``), so none is counted. A Nachtrag
         # carries the name of the step it adds to and follows it.
         unassigned: dict[str, list[dict[str, Any]]] = {}
         for position in dip.law_positions_without_item(report):
