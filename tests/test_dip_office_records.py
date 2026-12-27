@@ -62,6 +62,12 @@ class DipOfficeRecordTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(self.grouping(conn), {frozenset({"dip:8208", "xml:11004049"}), frozenset({"xml:2"})})
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM person_aliases").fetchone()[0], 0)
 
+    # Value: protects=any name the sitting prints for a speaker can be the one DIP names, and an activity without a DIP person decides nothing; fails_when=only the last printed name is read, or such an activity counts as a namesake; why_new=every other case prints one name per speaker and names a DIP person per activity; seam=none
+    def test_every_printed_name_counts_and_an_activity_without_a_person_does_not(self):
+        r = sitting("s1", [("1", "Florian Hahn"), ("1", "Staatsminister Hahn")], [HAHN])
+        r["api_records"]["aktivitaeten"].append({"id": "s1-x", "aktivitaetsart": "Rede", "person_id": None, "titel": HAHN[1]})
+        self.assertEqual(self.grouping(self.build(r)), {frozenset({"dip:8208", "xml:1"})})
+
     # Value: protects=a DIP record joins only a speaker whose printed name is its own, titles and accents aside; fails_when=a shared surname is enough, or an accent or title keeps one person apart; why_new=DIP files a Rede of Till Steffen under Staatssekretär Thomas Steffen (21/18), and prints Francois for François de Rugy (19/9); seam=none
     def test_only_the_speaker_of_its_name_joins(self):
         for printed, titel, joined in (
@@ -69,6 +75,7 @@ class DipOfficeRecordTests(RegistryFixture, unittest.TestCase):
                 ("Dr. Thomas Steffen", "Thomas Steffen, Staatssekr., Bundesministerium für Wirtschaft und Energie", True),
                 ("François de Rugy", "Francois de Rugy, Gast", True),
                 ("Karl Müller", "Karl Muller, Gast", False),
+                ("Karl Müller", "Müller, Gast", False),
                 ("Karl Heinz Müller", "Karl Müller, Gast", True),
                 ("Karl Heinz Müller", "Karl Peter Müller, Gast", False)):
             with self.subTest(printed=printed, titel=titel):
